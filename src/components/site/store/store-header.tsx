@@ -7,7 +7,7 @@ import { promoBg } from "@/components/site/promo-banner";
 import { VerifiedMark } from "@/components/site/store-card";
 import { StoreActions } from "@/components/site/store-actions";
 import type { EventSource } from "@/lib/constants";
-import { CoverControls, InfoPills } from "./header-controls";
+import { ClosedNotice, CoverControls, InfoPills, InfoTitle } from "./header-controls";
 import type { StoreContacts } from "./types";
 import { Emoji } from "@/components/brand/emoji";
 
@@ -44,44 +44,48 @@ export function StoreHeader({
   const bg = promoBg(store.brandColor);
   return (
     <div>
-      {/* capa: foto da loja ou fundo da marca com a ilustração num "prato" branco */}
+      {/* capa: foto da loja ou composição 3D (ilustração principal + itens do cardápio) sobre a cor da marca */}
       <div
-        className="relative -mx-4 h-[148px] overflow-hidden sm:-mx-6 sm:h-[200px] md:mx-0 md:mt-5 md:rounded-[12px] lg:h-[220px]"
-        style={store.coverUrl ? undefined : { background: bg }}
+        className="relative -mx-4 h-[168px] overflow-hidden sm:-mx-6 sm:h-[210px] md:mx-0 md:mt-5 md:rounded-[16px] lg:h-[240px]"
+        style={store.coverUrl ? undefined : { background: `linear-gradient(135deg, ${bg} 0%, color-mix(in srgb, ${bg} 72%, #000) 100%)` }}
       >
         {store.coverUrl ? (
-          <img src={store.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+          <>
+            <img src={store.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+            <span aria-hidden className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
+          </>
         ) : (
           <>
             <span
               aria-hidden
+              className="absolute inset-0 opacity-60"
+              style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / .16) 1.4px, transparent 1.6px)", backgroundSize: "18px 18px" }}
+            />
+            <span
+              aria-hidden
               className="absolute inset-0"
-              style={{ background: "radial-gradient(70% 120% at 80% 50%, rgb(255 255 255 / .22), transparent 70%)" }}
+              style={{ background: "radial-gradient(55% 90% at 78% 55%, rgb(255 255 255 / .30), transparent 70%)" }}
             />
             <span
               aria-hidden
-              className="absolute right-[8%] top-[40%] aspect-square h-[130%] rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10),0_14px_30px_-12px_rgb(0_0_0/.45)] sm:right-[14%] sm:top-[34%]"
-            />
-            <span
-              aria-hidden
-              className="absolute right-[22%] top-[44%] rotate-[-8deg] select-none text-[76px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.25)] sm:right-[calc(14%+62px)] sm:top-[40%] sm:text-[104px]"
+              className="absolute right-[8%] top-[44%] -translate-y-1/2 rotate-[-8deg] select-none text-[100px] leading-none drop-shadow-[0_16px_18px_rgb(0_0_0/.32)] sm:right-[12%] sm:top-1/2 sm:text-[136px] lg:text-[156px]"
             >
               <Emoji char={emoji} />
             </span>
             {extraEmojis[0] && (
               <span
                 aria-hidden
-                className="absolute bottom-3 left-[38%] hidden rotate-[14deg] select-none text-[64px] leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.25)] md:block"
+                className="absolute bottom-[26px] right-[42%] rotate-[14deg] select-none text-[54px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] sm:bottom-4 sm:right-[calc(12%+140px)] sm:text-[64px] lg:right-[calc(12%+164px)]"
               >
-                {extraEmojis[0]}
+                <Emoji char={extraEmojis[0]} />
               </span>
             )}
             {extraEmojis[1] && (
               <span
                 aria-hidden
-                className="absolute left-[56%] top-5 hidden -rotate-[16deg] select-none text-[44px] leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.25)] lg:block"
+                className="absolute right-[46%] top-[14%] -rotate-[16deg] select-none text-[38px] leading-none opacity-95 drop-shadow-[0_8px_10px_rgb(0_0_0/.25)] sm:right-[calc(12%+168px)] sm:top-[16%] sm:text-[50px] lg:right-[calc(12%+200px)]"
               >
-                {extraEmojis[1]}
+                <Emoji char={extraEmojis[1]} />
               </span>
             )}
           </>
@@ -89,74 +93,80 @@ export function StoreHeader({
         <CoverControls favorite={favorite} />
       </div>
 
-      <div className="relative md:px-6">
-        <div className="flex items-end justify-between gap-4">
-          <StoreLogo
-            name={store.name}
-            logoUrl={store.logoUrl}
-            color={store.brandColor}
-            size={88}
-            className="-mt-10 ring-4 ring-bg max-sm:!size-[72px] max-sm:!text-[26px] md:-mt-12"
-          />
-          <div className="hidden pt-3 lg:block">
-            <StoreActions
-              storeId={store.id}
-              source={source}
-              whatsapp={contacts.whatsapp}
-              phone={contacts.phone}
-              maps={contacts.maps}
-              instagram={contacts.instagram}
-              className="justify-end"
-            />
-          </div>
-        </div>
+      <div className="relative -mx-4 -mt-4 rounded-t-[18px] bg-bg px-4 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:rounded-none md:px-6">
+        <StoreLogo
+          name={store.name}
+          logoUrl={store.logoUrl}
+          color={store.brandColor}
+          size={88}
+          className="-mt-9 shadow-[0_4px_14px_-4px_rgb(0_0_0/.25)] ring-4 ring-bg max-sm:!size-[72px] max-sm:!text-[26px] md:-mt-12"
+        />
 
-        <div className="mt-2.5">
-          <h1 className="flex flex-wrap items-center gap-x-1.5 text-[22px] font-semibold leading-tight text-ink sm:text-[28px]">
-            {store.name}
-            {store.verified && <VerifiedMark className="size-5 sm:size-6" />}
-          </h1>
+        <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:items-start md:gap-10">
+          <div className="min-w-0">
+            <InfoTitle>
+              <h1 className="flex flex-wrap items-center gap-x-1.5 text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[28px]">
+                {store.name}
+                {store.verified && <VerifiedMark className="size-5 sm:size-6" />}
+              </h1>
+            </InfoTitle>
 
-          <p className="mt-1 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
-            <a href="#avaliacoes" className="inline-flex items-center gap-1 hover:underline">
-              <Rating value={store.ratingAvg} count={store.ratingCount} />
-              {store.ratingCount > 0 && <span className="text-fg-3">({store.ratingCount})</span>}
-            </a>
-            <Dot />
-            <Link href={`/categoria/${store.category.slug}?from=CATEGORY`} className="hover:text-coral">
-              {store.category.name}
-            </Link>
-            <Dot />
-            <span>{store.neighborhood}</span>
-            <Dot />
-            <span title="Faixa de preço" className="tracking-wider">
-              {"$".repeat(store.priceLevel)}
-              <span className="text-fg-3/70">{"$".repeat(Math.max(0, 4 - store.priceLevel))}</span>
-            </span>
-          </p>
-          {store.tagline && <p className="mt-1.5 text-[14px] text-fg-2">{store.tagline}</p>}
-
-          <div className="mt-4 md:grid md:grid-cols-[minmax(0,460px)_1fr] md:items-start md:gap-6">
-            <InfoPills />
-            <div className="hidden md:flex md:justify-end lg:hidden">
-              <Link href="#avaliacoes" className="inline-flex h-10 items-center gap-1 text-[14px] font-medium text-coral">
-                Ver avaliações <ChevronRight className="size-4" />
+            <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
+              {store.ratingCount > 0 ? (
+                <a href="#avaliacoes" className="inline-flex items-center gap-1 font-medium text-ink hover:underline">
+                  <Rating value={store.ratingAvg} count={store.ratingCount} />
+                  <span className="font-normal text-fg-2">
+                    ({store.ratingCount} {store.ratingCount === 1 ? "avaliação" : "avaliações"})
+                  </span>
+                  <ChevronRight className="size-4 text-fg-3" />
+                </a>
+              ) : (
+                <Rating value={0} count={0} />
+              )}
+            </p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
+              <Link href={`/categoria/${store.category.slug}?from=CATEGORY`} className="hover:text-coral">
+                {store.category.name}
               </Link>
+              <Dot />
+              <span>{store.neighborhood}</span>
+              <Dot />
+              <span title="Faixa de preço" className="tracking-wider">
+                {"$".repeat(store.priceLevel)}
+                <span className="text-fg-3/70">{"$".repeat(Math.max(0, 4 - store.priceLevel))}</span>
+              </span>
+            </p>
+            {store.tagline && <p className="mt-1.5 text-[14px] text-fg-2">{store.tagline}</p>}
+
+            <div className="mt-5 hidden md:block">
+              <StoreActions
+                storeId={store.id}
+                source={source}
+                whatsapp={contacts.whatsapp}
+                phone={contacts.phone}
+                maps={contacts.maps}
+                instagram={contacts.instagram}
+              />
             </div>
           </div>
 
-          <div className="lg:hidden">
-            <StoreActions
-              storeId={store.id}
-              source={source}
-              whatsapp={contacts.whatsapp}
-              phone={contacts.phone}
-              maps={contacts.maps}
-              instagram={contacts.instagram}
-              layout="scroll"
-              className="-mx-4 mt-3 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0"
-            />
+          <div className="mt-4 md:mt-3">
+            <ClosedNotice className="mb-3" />
+            <InfoPills />
           </div>
+        </div>
+
+        <div className="md:hidden">
+          <StoreActions
+            storeId={store.id}
+            source={source}
+            whatsapp={contacts.whatsapp}
+            phone={contacts.phone}
+            maps={contacts.maps}
+            instagram={contacts.instagram}
+            layout="scroll"
+            className="-mx-4 mt-3 px-4 sm:-mx-6 sm:px-6"
+          />
         </div>
       </div>
     </div>
