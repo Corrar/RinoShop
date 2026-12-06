@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import { requireMerchant } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { PageHeader } from "@/components/ui/misc";
+import { StoreForm } from "@/components/painel/store-form";
+import { updateStore } from "./actions";
+
+export const metadata: Metadata = { title: "Como sua loja aparece" };
+
+const DEFAULT_BAIRROS = ["Centro", "Jardim Bela Vista", "Vila Nova", "Jardim São Paulo", "Jardim América", "Zona Rural"];
+
+export default async function LojaPage() {
+  const { store } = await requireMerchant();
+  const [categories, hoods] = await Promise.all([
+    db.category.findMany({
+      where: { OR: [{ active: true }, { id: store.categoryId }] },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, icon: true, keywords: true },
+    }),
+    db.store.findMany({ distinct: ["neighborhood"], select: { neighborhood: true } }),
+  ]);
+  const neighborhoods = [...new Set([...DEFAULT_BAIRROS, ...hoods.map((h) => h.neighborhood)])].sort((a, b) =>
+    a.localeCompare(b, "pt-BR"),
+  );
+
+  return (
+    <div className="grid gap-8">
+      <PageHeader
+        eyebrow="Sua vitrine"
+        title="Como sua loja aparece"
+        description="Tudo o que o cliente vê no RinoShop: nome, fotos, contatos, entrega e horários. A prévia ao lado mostra o resultado na hora."
+      />
+      <StoreForm
+        action={updateStore}
+        categories={categories}
+        neighborhoods={neighborhoods}
+        store={{
+          slug: store.slug,
+          name: store.name,
+          tagline: store.tagline,
+          description: store.description,
+          categoryId: store.categoryId,
+          logoUrl: store.logoUrl,
+          coverUrl: store.coverUrl,
+          brandColor: store.brandColor,
+          whatsapp: store.whatsapp,
+          phone: store.phone,
+          instagram: store.instagram,
+          website: store.website,
+          email: store.email,
+          address: store.address,
+          neighborhood: store.neighborhood,
+          deliveryAvailable: store.deliveryAvailable,
+          pickupAvailable: store.pickupAvailable,
+          deliveryFee: store.deliveryFee,
+          deliveryTimeMin: store.deliveryTimeMin,
+          deliveryTimeMax: store.deliveryTimeMax,
+          priceLevel: store.priceLevel,
+          tags: store.tags,
+          openingHours: store.openingHours,
+          ratingAvg: store.ratingAvg,
+          ratingCount: store.ratingCount,
+          verified: store.verified,
+        }}
+      />
+    </div>
+  );
+}

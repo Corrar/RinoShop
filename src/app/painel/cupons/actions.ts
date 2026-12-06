@@ -1,0 +1,157 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireMerchant } from "@/lib/auth";
+import { getStoreLimits } from "@/lib/billing";
+import { DISCOUNT_TYPES } from "@/lib/constants";
+import { db } from "@/lib/db";
+import { parseMoney } from "@/lib/format";
+import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** datas do formulário são dias no fuso de Rinópolis (UTC-3) */
+const dayStart = (d: string) => new Date(`${d}T00:00:00.000-03:00`);
+const dayEnd = (d: string) => new Date(`${d}T23:59:59.999-03:00`);
+
+const schema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9_-]{3,20}$/, "Use de 3 a 20 letras/números, sem espaços (ex.: BEMVINDO10)."),
+    title: z.string().trim().min(3, "Escreva um título curto, ex.: 10% na primeira compra.").max(60),
+    description: z.string().trim().max(300, "Use no máximo 300 caracteres."),
+    discountType: z.enum(DISCOUNT_TYPES, { message: "Escolha o tipo de desconto." }),
+    discountValue: z.string().optional(),
+    minOrder: z
+      .string()
+      .optional()
+      .transform((v) => (v?.trim() ? parseMoney(v) : null)),
+    startsAt: z.string().regex(DATE, "Informe a data de início."),
+    endsAt: z
+      .string()
+      .optional()
+      .refine((v) => !v || DATE.test(v), "Data inválida."),
+    maxUses: z
+      .string()
+      .optional()
+      .transform((v) => (v?.trim() ? Number.parseInt(v, 10) : null))
+      .refine((v) => v == null || (Number.isFinite(v) && v > 0 && v <= 100000), "Informe um número maior que zero."),
+  })
+  .transform((v, ctx) => {
+    let value = 0;
+    if (v.discountType === "PERCENT") {
+      value = Number.parseInt(String(v.discountValue ?? "").replace(/\D/g, ""), 10);
+      if (!Number.isFinite(value) || value < 1 || value > 100) {
+        ctx.addIssue({ code: "custom", path: ["discountValue"], message: "Informe uma porcentagem entre 1 e 100." });
+        return z.NEVER;
+      }
+    } else if (v.discountType === "FIXED") {
+      value = parseMoney(v.discountValue);
+      if (value <= 0) {
+        ctx.addIssue({ code: "custom", path: ["discountValue"], message: "Informe o valor do desconto." });
+        return z.NEVER;
+      }
+    }
+    if (v.endsAt && v.endsAt < v.startsAt) {
+      ctx.addIssue({ code: "custom", path: ["endsAt"], message: "O fim precisa ser depois do início." });
+      return z.NEVER;
+    }
+    return { ...v, discountValue: value };
+  });
+
+async function ownedCoupon(id: string) {
+  const { store } = await requireMerchant();
+  const coupon = await db.coupon.findFirst({ where: { id, storeId: store.id } });
+  return { store, coupon };
+}
+
+function revalidate(slug: string) {
+  revalidatePath("/painel/cupons");
+  revalidatePath("/painel");
+  revalidatePath("/cupons");
+  revalidatePath(`/loja/${slug}`);
+}
+
+/** Cupons que contam no limite do plano: ligados e ainda não vencidos */
+async function countLiveCoupons(storeId: string, exceptId?: string) {
+  return db.coupon.count({
+    where: {
+      storeId,
+      active: true,
+      OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }],
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+  });
+}
+
+export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { store } = await requireMerchant();
+  const id = String(fd.get("id") ?? "");
+  const parsed = schema.safeParse(formToObject(fd));
+  if (!parsed.success) return invalid(parsed.error);
+  const v = parsed.data;
+  const active = checked(fd, "active");
+
+  const existing = id ? await db.coupon.findFirst({ where: { id, storeId: store.id } }) : null;
+  if (id && !existing) return { ok: false, message: "Cupom não encontrado." };
+
+  const clash = await db.coupon.findFirst({
+    where: { storeId: store.id, code: v.code, ...(existing ? { id: { not: existing.id } } : {}) },
+  });
+  if (clash) return { ok: false, message: "Você já tem um cupom com esse código.", errors: { code: ["Código já usado em outro cupom da sua loja."] } };
+
+  const endsAt = v.endsAt ? dayEnd(v.endsAt) : null;
+  const stillValid = !endsAt || endsAt >= new Date();
+  if (active && stillValid) {
+    const limits = await getStoreLimits(store.id);
+    if (limits.maxCoupons != null && (await countLiveCoupons(store.id, existing?.id)) >= limits.maxCoupons) {
+      return {
+        ok: false,
+        message: `Seu plano permite ${limits.maxCoupons} cupom(ns) ativo(s) ao mesmo tempo. Pause outro cupom ou faça um upgrade em Plano.`,
+      };
+    }
+  }
+
+  const data = {
+    code: v.code,
+    title: v.title,
+    description: v.description,
+    discountType: v.discountType,
+    discountValue: v.discountValue,
+    minOrder: v.minOrder && v.minOrder > 0 ? v.minOrder : null,
+    startsAt: dayStart(v.startsAt),
+    endsAt,
+    maxUses: v.maxUses,
+    active,
+  };
+  if (existing) await db.coupon.update({ where: { id: existing.id }, data });
+  else await db.coupon.create({ data: { ...data, storeId: store.id } });
+
+  revalidate(store.slug);
+  redirect(`/painel/cupons?salvo=${existing ? "editado" : "novo"}`);
+}
+
+export async function toggleCouponActive(id: string) {
+  const { store, coupon } = await ownedCoupon(id);
+  if (!coupon) return { ok: false, message: "Cupom não encontrado." };
+  if (!coupon.active) {
+    const limits = await getStoreLimits(store.id);
+    if (limits.maxCoupons != null && (await countLiveCoupons(store.id, coupon.id)) >= limits.maxCoupons)
+      return { ok: false, message: "Limite de cupons ativos do seu plano atingido." };
+  }
+  await db.coupon.update({ where: { id: coupon.id }, data: { active: !coupon.active } });
+  revalidate(store.slug);
+  return { ok: true };
+}
+
+export async function deleteCoupon(id: string) {
+  const { store, coupon } = await ownedCoupon(id);
+  if (!coupon) return;
+  await db.coupon.delete({ where: { id: coupon.id } });
+  revalidate(store.slug);
+  redirect("/painel/cupons?salvo=removido");
+}
