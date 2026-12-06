@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
-import { ColorField, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
+import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { PlacementPreview } from "./ad-preview";
 import type { PreviewStore } from "./store-preview";
 
@@ -144,7 +144,7 @@ export function PromotionWizard({
     }
     setStepError(null);
     setStep(to);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToTopOf(formRef.current);
   }
 
   return (

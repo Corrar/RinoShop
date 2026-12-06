@@ -16,6 +16,13 @@ import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "./action-state";
 
+/** Rola a janela (só na vertical) até o topo do elemento, se ele estiver acima da tela */
+export function scrollToTopOf(el: HTMLElement | null, offset = 80) {
+  if (!el) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - offset;
+  if (top < window.scrollY) window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+}
+
 /**
  * useActionState + envio manual (evita o reset automático de formulário do React 19,
  * que apagaria o que o lojista digitou quando a validação falha).

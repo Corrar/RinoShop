@@ -10,7 +10,7 @@ import { FormMessage } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
-import { ColorField, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
+import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 
 type Category = { id: string; name: string; icon: string; color: string };
@@ -148,8 +148,10 @@ export function OnboardingWizard({
   }
 
   const topRef = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
   useEffect(() => {
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (mounted.current) scrollToTopOf(topRef.current);
+    mounted.current = true;
   }, [step]);
 
   return (

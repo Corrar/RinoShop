@@ -16,6 +16,8 @@ import { cancelPromotion } from "./actions";
 
 export const metadata: Metadata = { title: "Destaques" };
 
+const SHORT: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short", year: "2-digit" };
+
 const STATUS_TONE: Record<PromotionStatus, BadgeTone> = {
   PENDING_PAYMENT: "amber",
   PENDING_REVIEW: "sky",
@@ -93,7 +95,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                   <p className="font-display text-[16px] font-semibold tracking-tight">{a.name}</p>
                   <p className="mt-1 line-clamp-3 text-[12.5px] leading-relaxed text-fg-3">{a.description}</p>
                 </div>
-                <div className="mt-auto flex items-end justify-between gap-2 border-t-[.5px] border-line pt-3">
+                <div className="mt-auto grid gap-1 border-t-[.5px] border-line pt-3">
                   <span>
                     <b className="font-display text-xl tracking-tight">{money(a.pricePerDay)}</b>
                     <span className="text-xs text-fg-3">/dia</span>
@@ -161,7 +163,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                     </div>
                     <p className="mt-1.5 truncate font-semibold">{p.title}</p>
                     <p className="text-[12.5px] text-fg-3">
-                      {date(p.startsAt)} – {date(new Date(p.endsAt.getTime() - 1))} · {p.days} dias · {money(p.amount)}
+                      {date(p.startsAt, SHORT)} – {date(new Date(p.endsAt.getTime() - 1), SHORT)} · {p.days} dias · {money(p.amount)}
                     </p>
                     {status === "REJECTED" && p.rejectReason && (
                       <p className="mt-1 text-[12.5px] text-danger">Motivo: {p.rejectReason}</p>

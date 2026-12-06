@@ -61,7 +61,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       };
 
   return (
-    <div className="relative min-h-dvh overflow-hidden">
+    <div className="relative min-h-dvh overflow-clip">
       <div className="aurora opacity-60" />
       <div className="relative mx-auto grid w-full max-w-[1120px] gap-8 px-4 py-6 sm:px-6 lg:py-10">
         <header className="flex items-center justify-between gap-4">

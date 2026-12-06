@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const timeClass =
-  "h-10 w-[92px] rounded-xl border-[.5px] border-line bg-sunken px-2.5 text-center font-mono text-[14px] text-fg outline-none focus:border-line-2 focus:bg-raised";
+  "h-10 w-full min-w-0 rounded-xl border-[.5px] border-line bg-sunken px-2 text-[14px] tabular-nums text-fg outline-none focus:border-line-2 focus:bg-raised [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
 
 export function HoursEditor({
   name,
@@ -52,7 +52,7 @@ export function HoursEditor({
           <div
             key={d}
             className={cn(
-              "grid gap-3 rounded-2xl px-3.5 py-3 transition-colors sm:grid-cols-[150px_1fr_auto] sm:items-start",
+              "grid gap-3 rounded-2xl px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
               open ? "bg-sunken" : "bg-sunken/50",
             )}
           >
@@ -73,7 +73,10 @@ export function HoursEditor({
             <div className="grid gap-2">
               {!open && <p className="flex h-10 items-center text-[13.5px] text-fg-3">Fechado</p>}
               {slots.map(([a, b], i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
+                <div
+                  key={i}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:max-w-[360px] sm:gap-2"
+                >
                   <input
                     type="time"
                     value={a}
@@ -92,7 +95,7 @@ export function HoursEditor({
                   <button
                     type="button"
                     onClick={() => setDay(d, slots.filter((_, j) => j !== i))}
-                    className="grid size-10 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-danger"
+                    className="grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-danger"
                     aria-label="Remover horário"
                   >
                     <Trash2 className="size-4" />
@@ -117,7 +120,7 @@ export function HoursEditor({
             </div>
 
             {open && (
-              <div className="flex flex-wrap gap-1 sm:flex-col sm:items-end">
+              <div className="-ml-2 flex flex-wrap gap-1 sm:col-start-2">
                 <button
                   type="button"
                   onClick={() => copyToAll(d)}
