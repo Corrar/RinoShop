@@ -30,8 +30,8 @@ export function Delta({
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-0.5 font-mono text-[11.5px] font-medium",
-          onColor ? "" : Math.abs(pp) < 0.05 ? "text-fg-3" : good ? "text-mint" : "text-coral",
+          "inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[11.5px] font-semibold tabular-nums",
+          onColor ? "" : Math.abs(pp) < 0.05 ? "bg-sunken text-fg-2" : good ? "bg-mint-soft text-[#2e7d4f]" : "bg-coral-soft text-coral",
           className,
         )}
       >
@@ -42,7 +42,17 @@ export function Delta({
   }
   if (change === undefined) return null;
   if (change === null)
-    return <span className={cn("font-mono text-[11.5px] font-medium", onColor ? "" : "text-mint", className)}>novo</span>;
+    return (
+      <span
+        className={cn(
+          "inline-flex rounded-full px-1.5 py-px text-[11.5px] font-semibold",
+          onColor ? "" : "bg-mint-soft text-[#2e7d4f]",
+          className,
+        )}
+      >
+        novo
+      </span>
+    );
   const flat = Math.abs(change) < 0.005;
   const up = change > 0;
   const good = invert ? !up : up;
@@ -50,8 +60,8 @@ export function Delta({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 font-mono text-[11.5px] font-medium",
-        onColor ? "" : flat ? "text-fg-3" : good ? "text-mint" : "text-coral",
+        "inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[11.5px] font-semibold tabular-nums",
+        onColor ? "" : flat ? "bg-sunken text-fg-2" : good ? "bg-mint-soft text-[#2e7d4f]" : "bg-coral-soft text-coral",
         className,
       )}
       title="Variação vs. período anterior"
@@ -74,7 +84,7 @@ export function kpiMoney(cents: number) {
   return Math.abs(cents) >= 1_000_000 ? moneyCompact(cents) : money(cents);
 }
 
-/** Card escuro de KPI com número grande em Bricolage */
+/** Card branco de KPI: ícone em chip colorido suave, número grande em ink */
 export function Kpi({
   label,
   value,
@@ -95,22 +105,27 @@ export function Kpi({
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-[22px] border-[.5px] border-line-2 bg-card p-4 shadow-mat sm:p-5",
+        "relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white p-4 sm:p-5",
         className,
       )}
     >
-      {accent && <i className="absolute inset-x-0 top-0 h-px opacity-70" style={{ background: accent }} />}
+      {accent && <i className="absolute inset-x-0 top-0 h-[3px]" style={{ background: accent }} aria-hidden />}
       <div className="flex items-center gap-2">
         {icon && (
-          <span className="grid grid-cols-1 size-6 place-items-center rounded-full bg-sunken text-fg-2 [&_svg]:size-3.5" style={accent ? { color: accent } : undefined}>
+          <span
+            className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 [&_svg]:size-3.5"
+            style={accent ? { color: accent, background: `color-mix(in srgb, ${accent} 12%, white)` } : undefined}
+          >
             {icon}
           </span>
         )}
-        <span className="eyebrow truncate !text-[10.5px] !text-fg-3">{label}</span>
+        <span className="truncate text-[12.5px] font-medium text-fg-2">{label}</span>
       </div>
-      <div className="mt-3 truncate font-display text-[22px] font-bold leading-none tracking-[-0.045em] sm:text-[26px] xl:text-[30px]">{value}</div>
+      <div className="mt-3 truncate text-[22px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums sm:text-[24px] xl:text-[28px]">
+        {value}
+      </div>
       {(delta || hint) && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-fg-3">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-fg-2">
           {delta}
           {hint && <span className="truncate">{hint}</span>}
         </div>
@@ -135,7 +150,7 @@ export function Meter({ value, color = "var(--color-mint)", className }: { value
 export function SectionTitle({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn("mb-3 flex items-end justify-between gap-3", className)}>
-      <h2 className="font-display text-xl font-semibold tracking-tight">{children}</h2>
+      <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">{children}</h2>
       {action}
     </div>
   );
@@ -176,18 +191,18 @@ export function StatusBadge({ status, label, className }: { status: string; labe
 export function Pager({ page, pages, hrefFor }: { page: number; pages: number; hrefFor: (p: number) => string }) {
   if (pages <= 1) return null;
   return (
-    <div className="flex items-center justify-between gap-3 px-1 pt-4 text-[13px] text-fg-3">
+    <div className="flex items-center justify-between gap-3 px-1 pt-4 text-[13px] text-fg-2">
       <span>
         Página {page} de {pages}
       </span>
       <div className="flex gap-2">
         {page > 1 && (
-          <Link className="rounded-full bg-sunken px-3.5 py-1.5 text-fg-2 shadow-hi hover:text-fg" href={hrefFor(page - 1)}>
+          <Link className="rounded-[10px] border border-line-2 bg-white px-3.5 py-1.5 font-medium text-fg hover:border-coral hover:text-coral" href={hrefFor(page - 1)}>
             ← Anterior
           </Link>
         )}
         {page < pages && (
-          <Link className="rounded-full bg-sunken px-3.5 py-1.5 text-fg-2 shadow-hi hover:text-fg" href={hrefFor(page + 1)}>
+          <Link className="rounded-[10px] border border-line-2 bg-white px-3.5 py-1.5 font-medium text-fg hover:border-coral hover:text-coral" href={hrefFor(page + 1)}>
             Próxima →
           </Link>
         )}

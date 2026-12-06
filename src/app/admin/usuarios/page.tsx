@@ -5,7 +5,7 @@ import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
+import { UnderlineTabs } from "@/components/painel/ui";
 import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
 import { qs, sp } from "@/components/admin/bits";
 import { requireAdmin } from "@/lib/auth";
@@ -31,15 +31,15 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
     <div className="grid grid-cols-1 gap-6">
       <PageHeader eyebrow="Operação" title="Usuários" description="Quem usa o RinoShop: consumidores, empresários e administradores." />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          className="bg-card shadow-mat ring-[.5px] ring-line-2"
+      <div className="flex flex-wrap items-end justify-between gap-x-3 border-b border-line">
+        <UnderlineTabs
+          className="border-b-0"
           items={[
             { label: "Todos", count: total, href: `/admin/usuarios${qs({ ...f, papel: undefined })}`, active: !f.papel },
             ...ROLES.map((r) => ({ label: ROLE_LABEL[r], count: roles[r] ?? 0, href: `/admin/usuarios${qs({ ...f, papel: r })}`, active: f.papel === r })),
           ]}
         />
-        <form method="get" className="flex w-full gap-2 sm:w-auto">
+        <form method="get" className="flex w-full gap-2 pb-3 pt-1 sm:w-auto">
           {f.papel && <input type="hidden" name="papel" value={f.papel} />}
           <Input name="q" defaultValue={f.q} placeholder="Nome ou e-mail…" className="h-10 sm:!w-64" />
           <Select name="status" defaultValue={f.status ?? ""} className="h-10 !w-32 shrink-0" aria-label="Situação">
@@ -77,7 +77,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                   <tr key={u.id} className={u.active ? undefined : "opacity-60"}>
                     <td>
                       <div className="flex min-w-[220px] items-center gap-3">
-                        <span className="grid grid-cols-1 size-9 shrink-0 place-items-center rounded-full bg-sunken font-display text-[13px] font-bold shadow-hi">
+                        <span className="grid grid-cols-1 size-9 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-bold">
                           {initials(u.name)}
                         </span>
                         <span className="grid grid-cols-1 min-w-0 leading-tight">

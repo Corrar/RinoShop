@@ -56,24 +56,16 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
       {sp.pago === "1" && <SavedToast message="Pagamento confirmado! Seu plano já está ativo." />}
 
       {!billing && (
-        <section className="relative overflow-hidden rounded-[28px] bg-mint p-6 text-white shadow-vivid sm:p-8">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-25"
-            style={{
-              backgroundImage: "radial-gradient(rgb(255 255 255 / .7) 1px, transparent 1.5px)",
-              backgroundSize: "18px 18px",
-              maskImage: "linear-gradient(110deg, transparent 35%, #000)",
-            }}
-          />
+        <section className="relative overflow-hidden rounded-2xl border border-mint/30 bg-mint-soft p-5 sm:p-6">
           <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/25">
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-mint text-white">
               <PartyPopper className="size-6" />
             </span>
             <div>
-              <h2 className="font-display text-[24px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]">
+              <h2 className="text-[20px] font-bold leading-tight tracking-[-0.02em] text-[#2e7d4f] sm:text-[22px]">
                 Grátis durante o lançamento
               </h2>
-              <p className="mt-1 max-w-2xl text-[14.5px] leading-relaxed text-white/90">
+              <p className="mt-1 max-w-2xl text-[14px] leading-relaxed text-fg">
                 Durante o lançamento o RinoShop é 100% gratuito — você será avisado antes de qualquer cobrança. Aproveite
                 todos os recursos sem limite de produtos ou cupons.
               </p>
@@ -85,12 +77,12 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
       <Card>
         <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-2xl bg-amber text-ink">
+            <span className="grid size-11 place-items-center rounded-full bg-coral-soft text-coral">
               <Crown className="size-5" />
             </span>
             <div>
-              <p className="eyebrow !text-[10.5px]">Plano atual</p>
-              <p className="font-display text-xl font-semibold tracking-tight">
+              <p className="eyebrow">Plano atual</p>
+              <p className="flex flex-wrap items-center gap-2 text-xl font-bold tracking-tight text-ink">
                 {sub?.plan.name ?? "Grátis"}{" "}
                 <Badge tone={subStatus === "ACTIVE" || subStatus === "FREE" ? "mint" : subStatus === "TRIAL" ? "sky" : "danger"}>
                   {billing ? SUBSCRIPTION_STATUS_LABEL[subStatus] : "Grátis no lançamento"}
@@ -98,11 +90,11 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
               </p>
             </div>
           </div>
-          <div className="text-[13px] text-fg-3 sm:text-right">
+          <div className="text-[13px] text-fg-2 sm:text-right">
             {billing && sub?.currentPeriodEnd ? (
               <p>
                 {subStatus === "TRIAL" ? "Teste grátis até" : subStatus === "ACTIVE" ? "Renova em" : "Vencimento"}{" "}
-                <b className="text-fg-2">{date(sub.currentPeriodEnd)}</b>
+                <b className="text-ink">{date(sub.currentPeriodEnd)}</b>
               </p>
             ) : null}
             <p>
@@ -121,29 +113,34 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
             <article
               key={plan.id}
               className={cn(
-                "relative flex flex-col gap-5 rounded-[28px] p-6",
-                hl ? "bg-lavender text-ink shadow-vivid md:-translate-y-2" : "border-[.5px] border-line-2 bg-card shadow-mat",
+                "relative flex flex-col gap-5 rounded-2xl bg-white p-6",
+                hl ? "border-2 border-coral shadow-mat md:-translate-y-2" : "border border-line",
               )}
             >
               {hl && (
-                <span className="absolute right-5 top-5 rounded-full bg-ink px-2.5 py-1 text-[11px] font-semibold text-white">
+                <span className="absolute -top-3 left-6 rounded-full bg-coral px-3 py-1 text-[11.5px] font-bold text-white">
                   Mais escolhido
                 </span>
               )}
+              {current && (
+                <span className="absolute right-5 top-5 rounded-full bg-mint-soft px-2.5 py-0.5 text-[11.5px] font-semibold text-[#2e7d4f]">
+                  Atual
+                </span>
+              )}
               <div>
-                <p className={cn("eyebrow", hl && "!text-ink/70")}>{plan.name}</p>
+                <p className={cn("text-[15px] font-semibold", hl ? "text-coral" : "text-ink")}>{plan.name}</p>
                 <p className="mt-3 flex items-baseline gap-1">
-                  <span className="font-display text-[40px] font-bold leading-none tracking-[-0.045em]">
+                  <span className="text-[38px] font-extrabold leading-none tracking-[-0.02em] text-ink">
                     {plan.priceMonthly ? money(plan.priceMonthly).replace(",00", "") : "R$ 0"}
                   </span>
-                  <span className={cn("text-[13px]", hl ? "text-ink/60" : "text-fg-3")}>/mês</span>
+                  <span className="text-[13px] text-fg-2">/mês</span>
                 </p>
-                <p className={cn("mt-2 text-[13.5px]", hl ? "text-ink/75" : "text-fg-3")}>{plan.description}</p>
+                <p className="mt-2 text-[13.5px] text-fg-2">{plan.description}</p>
               </div>
-              <ul className="grid gap-2 text-[13.5px]">
+              <ul className="grid gap-2.5 border-t border-line pt-4 text-[13.5px] text-fg">
                 {features.map((f) => (
                   <li key={f} className="flex items-start gap-2">
-                    <Check className={cn("mt-0.5 size-4 shrink-0", hl ? "text-ink" : "text-mint")} />
+                    <Check className="mt-0.5 size-4 shrink-0 text-mint" />
                     {f}
                   </li>
                 ))}
@@ -152,8 +149,8 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                 {current ? (
                   <span
                     className={cn(
-                      "inline-flex h-12 w-full items-center justify-center rounded-full text-[14px] font-semibold",
-                      hl ? "bg-ink/10" : "bg-sunken text-fg-2",
+                      "inline-flex h-12 w-full items-center justify-center rounded-[10px] text-[14px] font-semibold",
+                      hl ? "bg-coral-soft text-coral" : "bg-sunken text-fg",
                     )}
                   >
                     {billing ? "Seu plano atual" : "Incluído no lançamento"}
@@ -161,8 +158,8 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                 ) : !billing ? (
                   <span
                     className={cn(
-                      "inline-flex h-12 w-full items-center justify-center rounded-full text-[13px] font-medium",
-                      hl ? "bg-ink/10 text-ink/70" : "bg-sunken text-fg-3",
+                      "inline-flex h-12 w-full items-center justify-center rounded-[10px] border border-dashed text-[13px] font-medium",
+                      hl ? "border-coral/40 text-coral" : "border-line-2 text-fg-2",
                     )}
                     title="Durante o lançamento não há cobrança"
                   >
@@ -171,9 +168,9 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                 ) : (
                   <ActionButton
                     action={subscribeToPlan.bind(null, plan.id)}
-                    variant={hl ? "primary" : "secondary"}
+                    variant={hl ? "primary" : "outline"}
                     size="lg"
-                    className={cn("w-full", hl && "bg-ink text-white hover:bg-black")}
+                    className="w-full"
                   >
                     {plan.priceMonthly > 0 ? `Assinar por ${money(plan.priceMonthly)}/mês` : "Mudar para o grátis"}
                   </ActionButton>
@@ -212,17 +209,17 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                 {transactions.map((t) => (
                   <tr key={t.id}>
                     <td className="whitespace-nowrap text-fg-2">{date(t.paidAt ?? t.createdAt)}</td>
-                    <td className="max-w-[280px] truncate">{t.description.replace(/ \([a-z0-9-]+\)$/, "")}</td>
-                    <td className="text-fg-3">{TRANSACTION_TYPE_LABEL[t.type as TransactionType] ?? t.type}</td>
+                    <td className="max-w-[280px] truncate text-ink">{t.description.replace(/ \([a-z0-9-]+\)$/, "")}</td>
+                    <td className="text-fg-2">{TRANSACTION_TYPE_LABEL[t.type as TransactionType] ?? t.type}</td>
                     <td>
                       <Badge tone={TX_TONE[t.status as TransactionStatus] ?? "neutral"}>
                         {TRANSACTION_STATUS_LABEL[t.status as TransactionStatus] ?? t.status}
                       </Badge>
                     </td>
-                    <td className="whitespace-nowrap text-right font-semibold">{money(t.amount)}</td>
+                    <td className="whitespace-nowrap text-right font-semibold text-ink tabular-nums">{money(t.amount)}</td>
                     <td className="text-right">
                       {t.status === "PENDING" && (
-                        <ButtonLink href={`/painel/pagamento/${t.id}`} size="sm" variant="secondary">
+                        <ButtonLink href={`/painel/pagamento/${t.id}`} size="sm" variant="primary">
                           Pagar
                         </ButtonLink>
                       )}

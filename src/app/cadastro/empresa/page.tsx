@@ -61,33 +61,40 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       };
 
   return (
-    <div className="relative min-h-dvh overflow-clip">
-      <div className="aurora opacity-60" />
-      <div className="relative mx-auto grid w-full max-w-[1120px] gap-8 px-4 py-6 sm:px-6 lg:py-10">
-        <header className="flex items-center justify-between gap-4">
+    <div className="min-h-dvh bg-sunken">
+      <header className="sticky top-0 z-20 border-b border-line bg-white">
+        <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between gap-4 px-4 sm:px-6">
           <Logo suffix="empresas" />
           {user ? (
-            <span className="truncate text-[13px] text-fg-3">
-              Conectado como <b className="text-fg-2">{user.name.split(" ")[0]}</b>
+            <span className="truncate text-[13px] text-fg-2">
+              Conectado como <b className="font-semibold text-ink">{user.name.split(" ")[0]}</b>
             </span>
           ) : (
-            <Link href="/entrar?next=/cadastro/empresa" className="text-[13px] font-semibold text-fg-2 hover:text-fg">
+            <Link
+              href="/entrar?next=/cadastro/empresa"
+              className="inline-flex h-9 items-center rounded-[10px] border border-line-2 px-3.5 text-[13px] font-semibold text-coral hover:bg-coral-soft"
+            >
               Já tenho conta
             </Link>
           )}
-        </header>
-
+        </div>
+      </header>
+      <div className="mx-auto grid w-full max-w-[1120px] gap-8 px-4 py-6 sm:px-6 lg:py-10">
         {!store && (
-          <section className="grid gap-4 lg:max-w-[640px]">
-            <span className="eyebrow">Para empresas de Rinópolis</span>
-            <h1 className="font-display text-[34px] font-bold leading-[0.98] tracking-[-0.045em] sm:text-[48px]">
+          <section className="relative isolate overflow-hidden rounded-2xl bg-coral p-6 text-white sm:p-8">
+            <div className="absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-white/10" aria-hidden />
+            <div className="absolute -bottom-28 right-40 -z-10 size-56 rounded-full bg-white/10" aria-hidden />
+            <span className="inline-flex rounded-full bg-white/20 px-3 py-1 text-[12px] font-semibold">
+              Para empresas de Rinópolis
+            </span>
+            <h1 className="mt-3 max-w-[640px] text-[28px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[40px]">
               Coloque sua loja na palma da mão de toda a cidade.
             </h1>
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <ul className="mt-5 grid max-w-[720px] gap-2.5 sm:grid-cols-2">
               {PERKS.map((p) => (
-                <li key={p.text} className="flex items-center gap-2.5 text-[13.5px] text-fg-2">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-coral">
-                    <p.icon className="size-3.5" />
+                <li key={p.text} className="flex items-center gap-2.5 text-[13.5px] font-medium text-white">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-coral">
+                    <p.icon className="size-4" />
                   </span>
                   {p.text}
                 </li>

@@ -10,10 +10,11 @@ import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/acti
 import { BannerPreview } from "@/components/admin/banner-preview";
 import { Kpi, Meter, SectionTitle, StatusBadge } from "@/components/admin/bits";
 import { getPromotionsBoard, PROMO_STATE_LABEL } from "@/lib/queries/admin";
-import { AD_TYPE_LABEL, TRANSACTION_STATUS_LABEL, VIVID, type AdType, type TransactionStatus } from "@/lib/constants";
+import { AD_TYPE_LABEL, TRANSACTION_STATUS_LABEL, type AdType, type TransactionStatus } from "@/lib/constants";
 import { centsToInput, date, money, number, percent, relative } from "@/lib/format";
 import { occupancy, sum } from "@/lib/finance";
 import { approvePromotion, endPromotion, expirePromotions, rejectPromotion, updateAdProduct } from "./actions";
+import { PALETTE } from "@/components/painel/ui";
 
 export const metadata: Metadata = { title: "Destaques" };
 
@@ -44,10 +45,10 @@ export default async function PromotionsPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Em análise" icon={<Clock3 />} accent={VIVID.amber} value={b.pending.length} hint="aguardando você" />
-        <Kpi label="No ar agora" icon={<Radio />} accent={VIVID.mint} value={b.live.length} hint={`CTR médio ${percent(ctr(liveClicks, liveImpressions))}`} />
-        <Kpi label="Agendados" icon={<CalendarClock />} accent={VIVID.sky} value={b.scheduled.length} hint="começam em breve" />
-        <Kpi label="Receita de destaques" icon={<Wallet />} accent={VIVID.lavender} value={money(totalRevenue)} hint="desde o início" />
+        <Kpi label="Em análise" icon={<Clock3 />} accent={PALETTE.amber} value={b.pending.length} hint="aguardando você" />
+        <Kpi label="No ar agora" icon={<Radio />} accent={PALETTE.mint} value={b.live.length} hint={`CTR médio ${percent(ctr(liveClicks, liveImpressions))}`} />
+        <Kpi label="Agendados" icon={<CalendarClock />} accent={PALETTE.sky} value={b.scheduled.length} hint="começam em breve" />
+        <Kpi label="Receita de destaques" icon={<Wallet />} accent={PALETTE.lavender} value={money(totalRevenue)} hint="desde o início" />
       </div>
 
       {/* Fila de aprovação */}
@@ -71,6 +72,8 @@ export default async function PromotionsPage() {
                       imageUrl={p.imageUrl}
                       ctaLabel={p.ctaLabel}
                       storeName={p.store.name}
+                      storeLogoUrl={p.store.logoUrl}
+                      storeColor={p.store.brandColor}
                     />
                   </div>
                   <CardBody className="grid grid-cols-1 gap-4">
@@ -85,7 +88,7 @@ export default async function PromotionsPage() {
                         </small>
                       </div>
                       <div className="text-right">
-                        <b className="block font-display text-lg tracking-tight">{money(p.amount)}</b>
+                        <b className="mb-1 block text-lg font-bold text-ink tabular-nums">{money(p.amount)}</b>
                         {paid ? (
                           <Badge tone="mint">Pago</Badge>
                         ) : (
@@ -93,7 +96,7 @@ export default async function PromotionsPage() {
                         )}
                       </div>
                     </div>
-                    <Sunken className="grid grid-cols-3 divide-x-[.5px] divide-line py-2.5 text-center text-[12.5px]">
+                    <Sunken className="grid grid-cols-3 divide-x divide-line py-2.5 text-center text-[12.5px]">
                       <span>
                         <span className="block text-fg-3">Início</span>
                         <b>{date(p.startsAt, { day: "2-digit", month: "short" })}</b>
@@ -112,7 +115,7 @@ export default async function PromotionsPage() {
                         <CheckCircle2 className="size-4" /> Aprovar
                       </ActionButton>
                     </div>
-                    <details className="group rounded-2xl bg-sunken/60 px-4 py-3">
+                    <details className="group rounded-xl border border-line px-4 py-3">
                       <summary className="cursor-pointer list-none text-[13px] font-medium text-fg-2 hover:text-fg">
                         Recusar com motivo{paid ? " (estorna o pagamento)" : ""}…
                       </summary>
@@ -247,7 +250,7 @@ export default async function PromotionsPage() {
             <Card key={a.id}>
               <CardHeader>
                 <div className="min-w-0">
-                  <div className="eyebrow mb-1.5 !text-[10px] !text-fg-3">{a.type}</div>
+                  <div className="mb-1 text-[12px] font-medium text-fg-2">{AD_TYPE_LABEL[a.type as AdType] ?? a.type}</div>
                   <CardTitle className="truncate">{a.name}</CardTitle>
                 </div>
                 <Badge tone={a.active ? "mint" : "neutral"}>{a.active ? "À venda" : "Pausado"}</Badge>
@@ -256,11 +259,11 @@ export default async function PromotionsPage() {
                 <div className="grid grid-cols-1 gap-1.5">
                   <div className="flex items-baseline justify-between text-[12.5px] text-fg-3">
                     <span>Vagas ocupadas agora</span>
-                    <span className="font-mono text-fg-2">
+                    <span className="tabular-nums text-fg-2">
                       {a.live}/{a.maxActive}
                     </span>
                   </div>
-                  <Meter value={occupancy(a.live, a.maxActive)} color={a.live >= a.maxActive ? VIVID.coral : VIVID.mint} />
+                  <Meter value={occupancy(a.live, a.maxActive)} color={a.live >= a.maxActive ? PALETTE.coral : PALETTE.mint} />
                   <div className="flex justify-between text-[12px] text-fg-3">
                     <span>{a._count.promotions} vendidos</span>
                     <span>{money(a.revenue)} faturados</span>

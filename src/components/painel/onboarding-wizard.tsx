@@ -50,37 +50,59 @@ function maskDocument(v: string) {
 }
 
 function Steps({ labels, current }: { labels: string[]; current: number }) {
+  const pct = ((current + 1) / labels.length) * 100;
   return (
-    <ol className="flex items-center gap-2">
-      {labels.map((l, i) => (
-        <li key={l} className="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            className={cn(
-              "grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-bold transition-colors",
-              i < current ? "bg-mint text-white" : i === current ? "bg-fg text-ink" : "bg-sunken text-fg-3",
-            )}
-          >
-            {i < current ? <Check className="size-3.5" /> : i + 1}
-          </span>
-          <span className={cn("truncate text-[12.5px] font-medium", i === current ? "text-fg" : "text-fg-3", i !== current && "hidden sm:inline")}>
-            {l}
-          </span>
-          {i < labels.length - 1 && <span className="h-px min-w-3 flex-1 bg-line-2" />}
-        </li>
-      ))}
-    </ol>
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between gap-3 text-[12.5px]">
+        <span className="font-semibold text-coral">
+          Passo {current + 1} de {labels.length}
+        </span>
+        <span className="text-fg-2">{labels[current]}</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
+        <div className="h-full rounded-full bg-coral transition-[width] duration-500 ease-soft" style={{ width: `${pct}%` }} />
+      </div>
+      <ol className="flex items-center gap-2">
+        {labels.map((l, i) => (
+          <li key={l} className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              className={cn(
+                "grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-bold transition-colors",
+                i < current
+                  ? "bg-coral text-white"
+                  : i === current
+                    ? "bg-white text-coral ring-2 ring-coral"
+                    : "bg-sunken text-fg-3",
+              )}
+            >
+              {i < current ? <Check className="size-3.5" /> : i + 1}
+            </span>
+            <span
+              className={cn(
+                "truncate text-[12.5px] font-medium",
+                i === current ? "text-ink" : i < current ? "text-fg" : "text-fg-3",
+                i !== current && "hidden sm:inline",
+              )}
+            >
+              {l}
+            </span>
+            {i < labels.length - 1 && <span className={cn("h-px min-w-3 flex-1", i < current ? "bg-coral" : "bg-line-2")} />}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
 function PlanNote({ plan }: { plan: { headline: string; detail: string } }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl bg-mint/10 p-4 text-[13px]">
+    <div className="flex items-start gap-3 rounded-xl border border-mint/30 bg-mint-soft p-4 text-[13px]">
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-mint text-white">
         <Gift className="size-4" />
       </span>
       <div>
-        <p className="font-semibold text-mint">{plan.headline}</p>
-        <p className="mt-0.5 leading-relaxed text-fg-2">{plan.detail}</p>
+        <p className="font-semibold text-[#2e7d4f]">{plan.headline}</p>
+        <p className="mt-0.5 leading-relaxed text-fg">{plan.detail}</p>
       </div>
     </div>
   );
@@ -174,15 +196,15 @@ export function OnboardingWizard({
           setStepError(null);
           onSubmit(e);
         }}
-        className="grid gap-6 rounded-[28px] border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-8"
+        className="grid gap-6 rounded-2xl border border-line bg-white p-5 sm:p-8"
       >
         <Steps labels={labels} current={step} />
 
         {/* CONTA */}
         <section className={cn("grid gap-4", !isAccountStep && "hidden")} aria-hidden={!isAccountStep}>
           <div>
-            <h2 className="font-display text-[24px] font-bold tracking-[-0.035em]">Primeiro, sua conta</h2>
-            <p className="mt-1 text-[13.5px] text-fg-3">É com ela que você entra no painel da loja.</p>
+            <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Primeiro, sua conta</h2>
+            <p className="mt-1 text-[13.5px] text-fg-2">É com ela que você entra no painel da loja.</p>
           </div>
           {!loggedUser && (
             <>
@@ -192,7 +214,7 @@ export function OnboardingWizard({
               <Field label="E-mail" htmlFor="email" error={err("email")}>
                 <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="voce@email.com" />
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid items-start gap-4 sm:grid-cols-2">
                 <Field label="Crie uma senha" htmlFor="password" error={err("password")} hint="Mínimo de 8 caracteres.">
                   <div className="relative">
                     <Input
@@ -218,9 +240,9 @@ export function OnboardingWizard({
                   <Input id="ownerPhone" name="ownerPhone" inputMode="tel" value={ownerPhone} onChange={(e) => setOwnerPhone(maskPhone(e.target.value))} autoComplete="tel" placeholder="(18) 99876-5432" />
                 </Field>
               </div>
-              <p className="text-[13px] text-fg-3">
+              <p className="text-[13px] text-fg-2">
                 Já tem conta no RinoShop?{" "}
-                <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-fg underline-offset-4 hover:underline">
+                <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-coral underline-offset-4 hover:underline">
                   Entre
                 </Link>{" "}
                 e continue daqui.
@@ -232,8 +254,8 @@ export function OnboardingWizard({
         {/* NEGÓCIO */}
         <section className={cn("grid gap-4", isAccountStep && "hidden")} aria-hidden={isAccountStep}>
           <div>
-            <h2 className="font-display text-[24px] font-bold tracking-[-0.035em]">Agora, seu negócio</h2>
-            <p className="mt-1 text-[13.5px] text-fg-3">
+            <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Agora, seu negócio</h2>
+            <p className="mt-1 text-[13.5px] text-fg-2">
               {loggedUser ? `Olá, ${loggedUser.name.split(" ")[0]}! ` : ""}Conte como os clientes conhecem a sua loja.
             </p>
           </div>
@@ -242,7 +264,7 @@ export function OnboardingWizard({
           </Field>
           <Field label="Categoria" error={err("categoryId")}>
             <input type="hidden" name="categoryId" value={categoryId} />
-            <div className="grid max-h-[300px] grid-cols-2 gap-1.5 overflow-y-auto rounded-2xl bg-sunken p-1.5 sm:grid-cols-3">
+            <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-line p-2 sm:grid-cols-3">
               {categories.map((c) => (
                 <button
                   key={c.id}
@@ -250,13 +272,15 @@ export function OnboardingWizard({
                   onClick={() => setCategoryId(c.id)}
                   aria-pressed={c.id === categoryId}
                   className={cn(
-                    "flex min-h-12 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors",
-                    c.id === categoryId ? "bg-fg text-ink shadow-key" : "text-fg-2 hover:bg-hover hover:text-fg",
+                    "flex min-h-12 items-center gap-2 rounded-[10px] border px-2.5 py-2 text-left text-[13px] font-medium transition-colors",
+                    c.id === categoryId
+                      ? "border-coral bg-coral-soft text-coral"
+                      : "border-transparent bg-sunken text-ink hover:border-line-2",
                   )}
                 >
                   <span
-                    className="grid size-7 shrink-0 place-items-center rounded-lg"
-                    style={{ background: c.id === categoryId ? c.color : `color-mix(in srgb, ${c.color} 22%, transparent)`, color: c.id === categoryId ? "#0B0B0B" : c.color }}
+                    className="grid size-8 shrink-0 place-items-center rounded-full bg-white"
+                    style={{ color: `color-mix(in srgb, ${c.color} 75%, #1a1a1a)` }}
                   >
                     <CategoryIcon name={c.icon} className="size-3.5" />
                   </span>
@@ -265,7 +289,7 @@ export function OnboardingWizard({
               ))}
             </div>
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="WhatsApp da loja" htmlFor="whatsapp" error={err("whatsapp")} hint="Os clientes vão chamar neste número.">
               <Input id="whatsapp" name="whatsapp" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(maskPhone(e.target.value))} placeholder="(18) 99876-5432" />
             </Field>
@@ -273,7 +297,7 @@ export function OnboardingWizard({
               <Input id="document" name="document" inputMode="numeric" value={document} onChange={(e) => setDocument(maskDocument(e.target.value))} placeholder="00.000.000/0000-00" />
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
+          <div className="grid items-start gap-4 sm:grid-cols-[1fr_200px]">
             <Field label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número, em Rinópolis - SP.">
               <Input id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua XV de Novembro, 250" />
             </Field>
@@ -324,7 +348,7 @@ export function OnboardingWizard({
             tagline: "",
             logoUrl: null,
             coverUrl: null,
-            brandColor: category?.color ?? "#EE5641",
+            brandColor: category?.color ?? "#EA1D2C",
             categoryName: category?.name ?? "Categoria",
             categoryIcon: category?.icon ?? "Store",
             neighborhood,
@@ -340,7 +364,7 @@ export function OnboardingWizard({
             tags: [],
           }}
         />
-        <p className="text-center text-xs text-fg-3">Você completa fotos, horários e produtos depois, no painel.</p>
+        <p className="text-center text-xs text-fg-2">Você completa fotos, horários e produtos depois, no painel.</p>
       </aside>
     </div>
   );
@@ -365,19 +389,19 @@ export function OnboardingLook({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      <form ref={ref} onSubmit={onSubmit} className="grid gap-6 rounded-[28px] border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-8">
+      <form ref={ref} onSubmit={onSubmit} className="grid gap-6 rounded-2xl border border-line bg-white p-5 sm:p-8">
         <Steps labels={labels} current={labels.length - 1} />
-        <div className="flex items-start gap-3 rounded-2xl bg-mint/10 p-4">
+        <div className="flex items-start gap-3 rounded-xl border border-mint/30 bg-mint-soft p-4">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-mint text-white">
             <Check className="size-4" />
           </span>
-          <p className="text-[13.5px] leading-relaxed text-fg-2">
-            <b className="text-mint">{store.name} foi criada!</b> Agora deixe ela com a sua cara — leva 1 minuto.
+          <p className="text-[13.5px] leading-relaxed text-fg">
+            <b className="text-[#2e7d4f]">{store.name} foi criada!</b> Agora deixe ela com a sua cara — leva 1 minuto.
           </p>
         </div>
         <div>
-          <h2 className="font-display text-[24px] font-bold tracking-[-0.035em]">Deixe sua loja bonita</h2>
-          <p className="mt-1 text-[13.5px] text-fg-3">Dá para mudar tudo isso depois em “Como aparece”.</p>
+          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Deixe sua loja bonita</h2>
+          <p className="mt-1 text-[13.5px] text-fg-2">Dá para mudar tudo isso depois em “Como aparece”.</p>
         </div>
         <Field
           label="Frase de destaque"
@@ -395,7 +419,7 @@ export function OnboardingLook({
         </Field>
         <FormMessage state={state} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Link href="/painel?bem-vindo=1" className="text-center text-[13px] font-medium text-fg-3 hover:text-fg">
+          <Link href="/painel?bem-vindo=1" className="text-center text-[13px] font-semibold text-fg-2 hover:text-coral">
             Pular por enquanto
           </Link>
           <PendingButton pending={pending} variant="coral" size="lg" pendingText="Salvando…">

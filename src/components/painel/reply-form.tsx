@@ -30,18 +30,18 @@ export function ReplyForm({
 
   if (!editing && saved) {
     return (
-      <div className="grid gap-1.5 rounded-2xl border-l-2 border-coral bg-sunken px-4 py-3">
+      <div className="grid gap-1.5 rounded-xl border-l-[3px] border-coral bg-sunken px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-fg-2">Resposta de {storeName}</span>
+          <span className="text-[12.5px] font-semibold text-ink">Resposta de {storeName}</span>
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs text-fg-3 hover:bg-hover hover:text-fg"
+            className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-coral hover:bg-coral-soft"
           >
             <Pencil className="size-3" /> Editar
           </button>
         </div>
-        <p className="text-[13.5px] text-fg-2">{saved}</p>
+        <p className="text-[13.5px] text-fg">{saved}</p>
       </div>
     );
   }
@@ -70,7 +70,7 @@ export function ReplyForm({
               key={q}
               type="button"
               onClick={() => setText(q)}
-              className="rounded-full border-[.5px] border-dashed border-line-2 px-2.5 py-1 text-left text-xs text-fg-3 hover:border-fg-3 hover:text-fg"
+              className="rounded-full border border-line-2 bg-white px-3 py-1 text-left text-xs text-fg hover:border-coral hover:text-coral"
             >
               {q}
             </button>

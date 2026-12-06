@@ -6,25 +6,16 @@ import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/c
 import { Table } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select } from "@/components/ui/field";
-import { StatCard } from "@/components/ui/stat-card";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
 import { StatusBadge } from "@/components/admin/bits";
 import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/admin";
 import { db } from "@/lib/db";
-import {
-  STORE_STATUS_LABEL,
-  SUBSCRIPTION_STATUS,
-  SUBSCRIPTION_STATUS_LABEL,
-  TRANSACTION_STATUS_LABEL,
-  VIVID,
-  type StoreStatus,
-  type SubscriptionStatus,
-  type TransactionStatus,
-} from "@/lib/constants";
+import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
 import { date, money, number, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
+import { ToneStatCard } from "@/components/painel/ui";
 
 export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -63,7 +54,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <CategoryIcon name={s.category.icon} className="size-3" /> {s.category.name}
               </Badge>
             </div>
-            <h1 className="truncate font-display text-[28px] font-bold tracking-[-0.04em] sm:text-[34px]">{s.name}</h1>
+            <h1 className="truncate text-[24px] font-bold tracking-[-0.02em] text-ink sm:text-[30px]">{s.name}</h1>
             <p className="truncate text-[14px] text-fg-3">{s.tagline || "Sem slogan"}</p>
           </div>
         </div>
@@ -102,30 +93,30 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
       </header>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard
+        <ToneStatCard
           label="Visitas · 30 dias"
           icon={<Eye />}
-          color={VIVID.amber}
+          tone="amber"
           value={number(metrics.views)}
           rows={[
             { label: "Cupons copiados", value: number(metrics.coupons) },
             { label: "Favoritos", value: number(metrics.favorites) },
           ]}
         />
-        <StatCard
+        <ToneStatCard
           label="Contatos · 30 dias"
           icon={<MessageCircle />}
-          color={VIVID.lavender}
+          tone="lavender"
           value={number(metrics.contacts)}
           rows={[
             { label: "WhatsApp", value: number(metrics.whatsapp) },
             { label: "Conversão", value: metrics.views ? `${((metrics.contacts / metrics.views) * 100).toFixed(1).replace(".", ",")}%` : "—" },
           ]}
         />
-        <StatCard
+        <ToneStatCard
           label="Receita gerada"
           icon={<Wallet />}
-          color={VIVID.mint}
+          tone="mint"
           value={money(revenue.paid)}
           rows={[
             { label: "Compras pagas", value: number(revenue.paidCount) },
@@ -230,7 +221,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <tbody>
                   {s.transactions.map((t) => (
                     <tr key={t.id}>
-                      <td className="whitespace-nowrap font-mono text-[12px] text-fg-2">{date(t.paidAt ?? t.createdAt, { day: "2-digit", month: "2-digit", year: "2-digit" })}</td>
+                      <td className="whitespace-nowrap tabular-nums text-[12px] text-fg-2">{date(t.paidAt ?? t.createdAt, { day: "2-digit", month: "2-digit", year: "2-digit" })}</td>
                       <td className="min-w-[180px] text-fg-2">{t.description}</td>
                       <td>
                         <StatusBadge status={t.status} label={TRANSACTION_STATUS_LABEL[t.status as TransactionStatus] ?? t.status} />
@@ -275,9 +266,9 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               <Sunken className="mb-4 flex items-center justify-between px-4 py-3">
                 <span>
                   <span className="block text-[12px] text-fg-3">Plano atual</span>
-                  <b className="font-display text-lg">{s.subscription?.plan.name ?? "Sem assinatura"}</b>
+                  <b className="text-lg">{s.subscription?.plan.name ?? "Sem assinatura"}</b>
                 </span>
-                <span className="text-right font-mono text-[12.5px] text-fg-2">
+                <span className="text-right tabular-nums text-[12.5px] text-fg-2">
                   {s.subscription ? `${money(s.subscription.plan.priceMonthly)}/mês` : "—"}
                 </span>
               </Sunken>

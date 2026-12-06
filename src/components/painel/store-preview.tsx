@@ -1,6 +1,5 @@
-import { Bike, Clock, MapPin, MessageCircle, Phone, ShoppingBag, Star } from "lucide-react";
+import { BadgeCheck, Heart, MapPin, MessageCircle, Phone, Star, TicketPercent } from "lucide-react";
 import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
-import { CategoryIcon } from "@/components/brand/category-icon";
 import { LiveDot } from "@/components/ui/badge";
 import { openState } from "@/lib/hours";
 import { money } from "@/lib/format";
@@ -26,68 +25,93 @@ export type PreviewStore = {
   deliveryTimeMax: number | null;
   tags: string[];
   verified?: boolean;
+  /** benefício do melhor cupom ativo (ex.: "10% OFF"), para o selo verde */
+  couponLabel?: string | null;
 };
 
-function deliveryText(s: PreviewStore) {
-  if (!s.deliveryAvailable) return s.pickupAvailable ? "Só retirada" : null;
-  const time =
-    s.deliveryTimeMin && s.deliveryTimeMax
-      ? `${s.deliveryTimeMin}–${s.deliveryTimeMax} min`
-      : s.deliveryTimeMin
-        ? `${s.deliveryTimeMin} min`
-        : null;
-  const fee = s.deliveryFee == null ? null : s.deliveryFee === 0 ? "Entrega grátis" : money(s.deliveryFee);
-  return [time, fee].filter(Boolean).join(" · ") || "Faz entrega";
+function timeText(s: PreviewStore) {
+  if (!s.deliveryAvailable) return null;
+  if (s.deliveryTimeMin && s.deliveryTimeMax) return `${s.deliveryTimeMin}-${s.deliveryTimeMax} min`;
+  if (s.deliveryTimeMin) return `${s.deliveryTimeMin} min`;
+  return null;
 }
 
-/** Card como aparece na listagem do app (início, busca, categorias) */
+/** "Grátis" (verde) / "R$ 5,00" / "Só retirada" — como na linha de loja do app */
+function FeeText({ store }: { store: PreviewStore }) {
+  if (!store.deliveryAvailable) {
+    return <span>{store.pickupAvailable ? "Só retirada" : "Sem entrega"}</span>;
+  }
+  if (store.deliveryFee === 0) return <span className="font-medium text-[#2e7d4f]">Grátis</span>;
+  if (store.deliveryFee == null) return <span>Faz entrega</span>;
+  return <span>{money(store.deliveryFee)}</span>;
+}
+
+function Dot() {
+  return <span className="text-fg-3">•</span>;
+}
+
+function RatingLine({ store }: { store: PreviewStore }) {
+  return (
+    <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-fg-2">
+      {store.ratingCount > 0 ? (
+        <span className="inline-flex items-center gap-1 font-semibold text-[#E5A500]">
+          <Star className="size-3.5 fill-current" />
+          {store.ratingAvg.toFixed(1).replace(".", ",")}
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1 font-semibold text-coral">Novidade</span>
+      )}
+      <Dot />
+      <span className="truncate">{store.categoryName}</span>
+      <Dot />
+      <span className="truncate">{store.neighborhood || "Centro"}</span>
+    </p>
+  );
+}
+
+function CouponPill({ label }: { label: string }) {
+  return (
+    <span className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-md bg-mint-soft px-2 py-1 text-[12.5px] font-medium text-[#2e7d4f]">
+      <TicketPercent className="size-3.5" />
+      Cupom de {label} disponível
+    </span>
+  );
+}
+
+/** Linha da loja como aparece na listagem do app (início, busca, categorias) — estilo iFood */
 export function StoreListingPreview({ store, className }: { store: PreviewStore; className?: string }) {
   const open = openState(store.openingHours);
-  const delivery = deliveryText(store);
+  const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
-    <article className={cn("overflow-hidden rounded-3xl border-[.5px] border-line-2 bg-card shadow-mat", className)}>
-      <StoreCover coverUrl={store.coverUrl} color={store.brandColor} className="h-28">
-        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
-          <LiveDot color={open.open ? "var(--color-mint)" : "var(--color-fg-3)"} />
-          {open.open ? "Aberto" : "Fechado"}
+    <article className={cn("rounded-2xl border border-line bg-white p-4", className)}>
+      <div className="flex items-start gap-3.5">
+        <span className="relative shrink-0">
+          <StoreLogo name={name} logoUrl={store.logoUrl} color={store.brandColor} size={64} className="ring-1 ring-line" />
+          {!open.open && <span className="absolute inset-0 rounded-full bg-white/50" aria-hidden />}
         </span>
-      </StoreCover>
-      <div className="relative px-4 pb-4">
-        <StoreLogo
-          name={name}
-          logoUrl={store.logoUrl}
-          color={store.brandColor}
-          size={54}
-          className="-mt-7 ring-4 ring-card"
-        />
-        <div className="mt-2 flex items-start justify-between gap-2">
-          <h3 className="min-w-0 truncate font-display text-[17px] font-semibold tracking-tight">{name}</h3>
-          {store.ratingCount > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold text-amber">
-              <Star className="size-3.5 fill-current" />
-              {store.ratingAvg.toFixed(1).replace(".", ",")}
-            </span>
-          )}
-        </div>
-        <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-fg-3">
-          <CategoryIcon name={store.categoryIcon} className="size-3.5" />
-          {store.categoryName} · {store.neighborhood || "Centro"} · {"$".repeat(store.priceLevel)}
-        </p>
-        {store.tagline && <p className="mt-1.5 line-clamp-2 text-[13px] text-fg-2">{store.tagline}</p>}
-        <div className="mt-3 flex flex-wrap gap-1.5 text-[11.5px]">
-          {delivery && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-fg-2">
-              {store.deliveryAvailable ? <Bike className="size-3" /> : <ShoppingBag className="size-3" />}
-              {delivery}
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-fg-2">
-            <Clock className="size-3" />
-            {open.label}
-          </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">
+              <span className="line-clamp-2">
+                {name}
+                {store.verified && <BadgeCheck className="mb-0.5 ml-1 inline size-4 fill-coral text-white" />}
+              </span>
+            </h3>
+            <Heart className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden />
+          </div>
+          <RatingLine store={store} />
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-fg-2">
+            {time ? <span>{time}</span> : <span className={open.open ? "" : "text-fg-3"}>{open.label}</span>}
+            <Dot />
+            <FeeText store={store} />
+          </p>
+          {store.couponLabel && <CouponPill label={store.couponLabel} />}
         </div>
       </div>
+      {store.tagline && (
+        <p className="mt-3 line-clamp-2 border-t border-line pt-3 text-[13px] leading-relaxed text-fg-2">{store.tagline}</p>
+      )}
     </article>
   );
 }
@@ -95,49 +119,61 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
 /** Topo da página da loja (/loja/[slug]) */
 export function StoreHeaderPreview({ store, className }: { store: PreviewStore; className?: string }) {
   const open = openState(store.openingHours);
+  const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
-    <article className={cn("overflow-hidden rounded-3xl border-[.5px] border-line-2 bg-bg shadow-mat", className)}>
-      <StoreCover coverUrl={store.coverUrl} color={store.brandColor} className="h-32">
-        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/20 to-transparent" />
-      </StoreCover>
-      <div className="relative -mt-10 px-4 pb-4">
-        <StoreLogo name={name} logoUrl={store.logoUrl} color={store.brandColor} size={68} className="ring-4 ring-bg" />
-        <h3 className="mt-2.5 font-display text-[22px] font-bold leading-tight tracking-[-0.035em]">{name}</h3>
-        {store.tagline && <p className="mt-1 text-[13.5px] text-fg-2">{store.tagline}</p>}
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-3">
-          <span className="inline-flex items-center gap-1.5">
-            <LiveDot color={open.open ? "var(--color-mint)" : "var(--color-fg-3)"} />
-            {open.label}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="size-3" />
-            {store.neighborhood || "Centro"}
-          </span>
-          {store.ratingCount > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <Star className="size-3 fill-amber text-amber" />
-              {store.ratingAvg.toFixed(1).replace(".", ",")} ({store.ratingCount})
+    <article className={cn("overflow-hidden rounded-2xl border border-line bg-white", className)}>
+      <StoreCover coverUrl={store.coverUrl} color={store.brandColor} className="h-32" />
+      <div className="relative px-4 pb-4">
+        <StoreLogo
+          name={name}
+          logoUrl={store.logoUrl}
+          color={store.brandColor}
+          size={72}
+          className="-mt-9 ring-4 ring-white"
+        />
+        <h3 className="mt-2 flex items-center gap-1.5 text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">
+          {name}
+          {store.verified && <BadgeCheck className="size-5 shrink-0 fill-coral text-white" />}
+        </h3>
+        <RatingLine store={store} />
+        {store.tagline && <p className="mt-2 text-[13.5px] leading-relaxed text-fg-2">{store.tagline}</p>}
+
+        <div className="mt-3 grid grid-cols-2 divide-x divide-line rounded-xl border border-line text-[12.5px]">
+          <div className="grid gap-0.5 px-3 py-2">
+            <span className="text-fg-3">{store.deliveryAvailable ? "Entrega" : "Retirada"}</span>
+            <span className="font-semibold text-ink">
+              {time ?? (store.deliveryAvailable ? "Consulte" : "Na loja")} <Dot /> <FeeText store={store} />
             </span>
-          )}
+          </div>
+          <div className="grid gap-0.5 px-3 py-2">
+            <span className="inline-flex items-center gap-1.5 text-fg-3">
+              <LiveDot color={open.open ? "var(--color-mint)" : "var(--color-fg-3)"} />
+              {open.open ? "Aberto" : "Fechado"}
+            </span>
+            <span className="truncate font-semibold text-ink">{open.label}</span>
+          </div>
         </div>
+
+        {store.couponLabel && <CouponPill label={store.couponLabel} />}
+
         {store.tags.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {store.tags.slice(0, 5).map((t) => (
-              <span key={t} className="rounded-full bg-sunken px-2.5 py-0.5 text-[11.5px] text-fg-2">
+              <span key={t} className="rounded-full border border-line-2 px-2.5 py-0.5 text-[12px] text-fg">
                 {t}
               </span>
             ))}
           </div>
         )}
-        <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
-          <span
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold"
-            style={{ background: "#25D366", color: "#0B0B0B" }}
-          >
+        <p className="mt-3 flex items-center gap-1 text-[12px] text-fg-3">
+          <MapPin className="size-3" /> {store.neighborhood || "Centro"}, Rinópolis
+        </p>
+        <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+          <span className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-coral text-[13.5px] font-semibold text-white">
             <MessageCircle className="size-4" /> Chamar no WhatsApp
           </span>
-          <span className="grid size-10 place-items-center rounded-full bg-sunken text-fg-2">
+          <span className="grid size-10 place-items-center rounded-[10px] border border-line-2 text-coral">
             <Phone className="size-4" />
           </span>
         </div>

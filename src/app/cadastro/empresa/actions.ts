@@ -120,7 +120,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             email: user.email,
             address: biz.address,
             neighborhood: biz.neighborhood,
-            brandColor: category.color || "#EE5641",
+            brandColor: category.color || "#EA1D2C",
             status: settings.requireApproval ? "PENDING" : "ACTIVE",
             ...(plan
               ? {

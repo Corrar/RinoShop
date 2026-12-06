@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Gift, Percent, Trash2, Truck, Wallet } from "lucide-react";
+import { Gift, Percent, TicketPercent, Trash2, Truck, Wallet } from "lucide-react";
 import { Field, Input, Switch, Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { centsToInput, date, money, parseMoney } from "@/lib/format";
-import { cn, readableOn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, PendingButton, useActionForm } from "./fields";
 import { ActionButton } from "./confirm-button";
 import { couponBenefit } from "./coupon-utils";
+import { StoreLogo } from "@/components/brand/store-visuals";
 
 export type CouponFormData = {
   id?: string;
@@ -75,18 +76,20 @@ export function CouponForm({
                 aria-checked={type === t.value}
                 onClick={() => setType(t.value)}
                 className={cn(
-                  "grid min-h-[92px] content-start gap-1.5 rounded-2xl p-3 text-left transition-colors",
-                  type === t.value ? "bg-fg text-ink shadow-key" : "bg-sunken text-fg-2 shadow-hi hover:text-fg",
+                  "grid min-h-[92px] content-start gap-1.5 rounded-xl border p-3 text-left transition-colors",
+                  type === t.value
+                    ? "border-coral bg-coral-soft text-coral ring-1 ring-coral"
+                    : "border-line-2 bg-white text-fg hover:border-fg-3",
                 )}
               >
                 <t.icon className="size-5" />
-                <span className="text-[13.5px] font-semibold leading-tight">{t.label}</span>
-                <span className={cn("text-[11.5px]", type === t.value ? "text-ink/60" : "text-fg-3")}>{t.hint}</span>
+                <span className={cn("text-[13.5px] font-semibold leading-tight", type !== t.value && "text-ink")}>{t.label}</span>
+                <span className={cn("text-[11.5px]", type === t.value ? "text-coral/80" : "text-fg-2")}>{t.hint}</span>
               </button>
             ))}
           </div>
           {err("discountType") && <p className="text-xs text-danger">{err("discountType")?.[0]}</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             {type === "PERCENT" && (
               <Field label="Porcentagem de desconto" htmlFor="discountValue" error={err("discountValue")}>
                 <div className="relative">
@@ -115,14 +118,14 @@ export function CouponForm({
         </FormSection>
 
         <FormSection title="Como o cliente vê" description="O código é o que o cliente copia e mostra no balcão ou manda no WhatsApp.">
-          <div className="grid gap-4 sm:grid-cols-[220px_1fr]">
+          <div className="grid items-start gap-4 sm:grid-cols-[220px_1fr]">
             <Field label="Código" htmlFor="code" error={err("code")} hint="Sem espaços. Ex.: BEMVINDO10">
               <Input
                 id="code"
                 name="code"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 20))}
-                className="font-mono tracking-wider"
+                className="font-semibold uppercase tracking-wide"
                 placeholder="BEMVINDO10"
                 required
               />
@@ -145,7 +148,7 @@ export function CouponForm({
         </FormSection>
 
         <FormSection title="Validade e limite">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid items-start gap-4 sm:grid-cols-3">
             <Field label="Começa em" htmlFor="startsAt" error={err("startsAt")}>
               <Input id="startsAt" name="startsAt" type="date" defaultValue={coupon.startsAt} required />
             </Field>
@@ -156,7 +159,7 @@ export function CouponForm({
               <Input id="maxUses" name="maxUses" inputMode="numeric" defaultValue={coupon.maxUses ?? ""} placeholder="Sem limite" />
             </Field>
           </div>
-          <div className="rounded-2xl bg-sunken p-4">
+          <div className="rounded-xl border border-line p-4">
             <Switch
               name="active"
               defaultChecked={coupon.active}
@@ -169,25 +172,30 @@ export function CouponForm({
 
       <aside className="grid gap-3 lg:sticky lg:top-6">
         <span className="eyebrow">Prévia no app</span>
-        <div
-          className="relative overflow-hidden rounded-3xl shadow-vivid"
-          style={{ background: brandColor, color: readableOn(brandColor) }}
-        >
-          <div className="absolute inset-y-0 right-[34%] w-px border-l-2 border-dashed border-current opacity-25" />
-          <span className="absolute -top-3 right-[calc(34%-12px)] size-6 rounded-full bg-bg" />
-          <span className="absolute -bottom-3 right-[calc(34%-12px)] size-6 rounded-full bg-bg" />
-          <div className="grid grid-cols-[1fr_34%]">
-            <div className="grid gap-1 p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-70">{storeName}</span>
-              <span className="font-display text-[26px] font-bold leading-none tracking-[-0.04em]">{benefit}</span>
-              <span className="line-clamp-2 text-[13px] font-medium opacity-80">{title || "Título do cupom"}</span>
+        <div className="relative overflow-hidden rounded-2xl border border-line bg-white shadow-mat">
+          <div className="grid grid-cols-[1fr_38%]">
+            <div className="grid content-start gap-1.5 p-4">
+              <span className="flex items-center gap-2">
+                <StoreLogo name={storeName} color={brandColor} size={24} />
+                <span className="truncate text-[12px] font-medium text-fg-2">{storeName}</span>
+              </span>
+              <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md bg-mint-soft px-2 py-1 text-[17px] font-extrabold leading-none tracking-[-0.02em] text-[#2e7d4f]">
+                <TicketPercent className="size-4" />
+                {benefit}
+              </span>
+              <span className="line-clamp-2 text-[13.5px] font-semibold text-ink">{title || "Título do cupom"}</span>
               {minOrder && parseMoney(minOrder) > 0 && (
-                <span className="text-[11.5px] opacity-70">Pedido mínimo {money(parseMoney(minOrder))}</span>
+                <span className="text-[12px] text-fg-2">Pedido mínimo {money(parseMoney(minOrder))}</span>
               )}
             </div>
-            <div className="grid place-items-center gap-1 p-3 text-center">
-              <span className="break-all font-mono text-[13px] font-bold tracking-wider">{code || "CODIGO"}</span>
-              <span className="rounded-full bg-black/80 px-3 py-1 text-[11px] font-semibold text-white">Copiar</span>
+            <div className="relative grid place-items-center gap-2 border-l-2 border-dashed border-line-2 p-3 text-center">
+              <span className="absolute -left-[9px] -top-2 size-4 rounded-full border border-line bg-sunken" aria-hidden />
+              <span className="absolute -bottom-2 -left-[9px] size-4 rounded-full border border-line bg-sunken" aria-hidden />
+              <span className="grid gap-0.5">
+                <span className="text-[10.5px] font-medium text-fg-3">Código</span>
+                <span className="break-all text-[13.5px] font-bold tracking-wide text-ink">{code || "CODIGO"}</span>
+              </span>
+              <span className="rounded-lg bg-coral px-3.5 py-1.5 text-[12px] font-semibold text-white">Copiar</span>
             </div>
           </div>
         </div>
@@ -197,7 +205,7 @@ export function CouponForm({
         </p>
       </aside>
 
-      <div className="glass sticky bottom-3 z-10 flex flex-col gap-3 rounded-3xl border-[.5px] border-line-2 p-3 shadow-pop sm:flex-row sm:items-center lg:col-span-2">
+      <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-pop sm:flex-row sm:items-center lg:col-span-2">
         <div className="min-w-0 flex-1">
           <FormMessage state={state} />
         </div>

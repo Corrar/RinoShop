@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Download, Filter, Pencil, Plus, Repeat } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
-import { Segmented } from "@/components/ui/segmented";
 import { Input, Select } from "@/components/ui/field";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,19 +12,7 @@ import { DonutChart } from "@/components/admin/charts";
 import { DeleteExpense, ExpenseForm, ManualRevenueForm } from "@/components/admin/finance-forms";
 import { getDre, listExpenses, listTransactions, type TxFilters } from "@/lib/queries/admin";
 import { PERIOD_KEYS, PERIOD_LABEL } from "@/lib/finance";
-import {
-  EXPENSE_CATEGORIES,
-  EXPENSE_CATEGORY_LABEL,
-  PAYMENT_METHODS,
-  TRANSACTION_STATUS,
-  TRANSACTION_STATUS_LABEL,
-  TRANSACTION_TYPES,
-  TRANSACTION_TYPE_LABEL,
-  VIVID,
-  type ExpenseCategory,
-  type TransactionStatus,
-  type TransactionType,
-} from "@/lib/constants";
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL, PAYMENT_METHODS, TRANSACTION_STATUS, TRANSACTION_STATUS_LABEL, TRANSACTION_TYPES, TRANSACTION_TYPE_LABEL, type ExpenseCategory, type TransactionStatus, type TransactionType } from "@/lib/constants";
 import { date, dateTime, money, percent } from "@/lib/format";
 import { db } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -37,6 +24,7 @@ import {
   refundTransaction,
   saveExpense,
 } from "./actions";
+import { ChipLinks, PALETTE, UnderlineTabs } from "@/components/painel/ui";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
@@ -49,12 +37,12 @@ const TABS = [
 const METHOD_LABEL: Record<string, string> = { PIX: "PIX", CARD: "Cartão", BOLETO: "Boleto", MANUAL: "Manual" };
 
 const EXPENSE_COLORS: Record<string, string> = {
-  INFRA: VIVID.sky,
-  MARKETING: VIVID.pink,
-  PESSOAL: VIVID.lavender,
-  TAXAS: VIVID.amber,
-  IMPOSTOS: VIVID.coral,
-  OUTROS: VIVID.bone,
+  INFRA: PALETTE.sky,
+  MARKETING: PALETTE.pink,
+  PESSOAL: PALETTE.lavender,
+  TAXAS: PALETTE.amber,
+  IMPOSTOS: PALETTE.coral,
+  OUTROS: PALETTE.bone,
 };
 
 export default async function FinancePage({ searchParams }: PageProps<"/admin/financeiro">) {
@@ -67,12 +55,10 @@ export default async function FinancePage({ searchParams }: PageProps<"/admin/fi
         eyebrow="Visão geral"
         title="Financeiro"
         description="Livro-caixa da plataforma: cada real que entra (destaques, assinaturas) e que sai (despesas)."
-        actions={
-          <Segmented
-            className="bg-card shadow-mat ring-[.5px] ring-line-2"
-            items={TABS.map((t) => ({ label: t.label, href: `/admin/financeiro?tab=${t.key}`, active: tab === t.key }))}
-          />
-        }
+      />
+      <UnderlineTabs
+        className="-mt-3"
+        items={TABS.map((t) => ({ label: t.label, href: `/admin/financeiro?tab=${t.key}`, active: tab === t.key }))}
       />
       {tab === "receitas" && <Revenues params={params} />}
       {tab === "despesas" && <Expenses params={params} />}
@@ -105,13 +91,13 @@ async function Revenues({ params }: { params: Params }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Recebido (pago)" value={money(totals.paid)} accent={VIVID.mint} hint={`${totals.byStatus.PAID?.count ?? 0} transações`} />
-        <Kpi label="Taxas" value={money(totals.fees)} accent={VIVID.lavender} hint={totals.paid ? `${percent(totals.fees / totals.paid)} do recebido` : undefined} />
-        <Kpi label="Líquido" value={money(totals.net)} accent={VIVID.amber} hint="pago − taxas" />
+        <Kpi label="Recebido (pago)" value={money(totals.paid)} accent={PALETTE.mint} hint={`${totals.byStatus.PAID?.count ?? 0} transações`} />
+        <Kpi label="Taxas" value={money(totals.fees)} accent={PALETTE.lavender} hint={totals.paid ? `${percent(totals.fees / totals.paid)} do recebido` : undefined} />
+        <Kpi label="Líquido" value={money(totals.net)} accent={PALETTE.amber} hint="pago − taxas" />
         <Kpi
           label="Pendente / estornado"
           value={money(totals.byStatus.PENDING?.amount ?? 0)}
-          accent={VIVID.coral}
+          accent={PALETTE.coral}
           hint={`${money(totals.byStatus.REFUNDED?.amount ?? 0)} estornados`}
         />
       </div>
@@ -162,7 +148,7 @@ async function Revenues({ params }: { params: Params }) {
               </Button>
             </div>
           </form>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t-[.5px] border-line pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <p className="text-[13px] text-fg-3">
               {totals.count} transaç{totals.count === 1 ? "ão" : "ões"} ·{" "}
               <Link href="/admin/financeiro?tab=receitas" className="hover:text-fg">
@@ -204,7 +190,7 @@ async function Revenues({ params }: { params: Params }) {
             <tbody>
               {rows.map((t) => (
                 <tr key={t.id}>
-                  <td className="whitespace-nowrap font-mono text-[12px] text-fg-2">{dateTime(t.paidAt ?? t.createdAt)}</td>
+                  <td className="whitespace-nowrap tabular-nums text-[12px] text-fg-2">{dateTime(t.paidAt ?? t.createdAt)}</td>
                   <td className="max-w-[280px]">
                     <div className="truncate font-medium">{t.store ? <Link href={`/admin/lojas/${t.store.id}`} className="hover:underline">{t.store.name}</Link> : "Plataforma"}</div>
                     <div className="truncate text-[12px] text-fg-3">{t.description || t.promotion?.title || "—"}</div>
@@ -245,7 +231,7 @@ async function Revenues({ params }: { params: Params }) {
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-[.5px] border-line-2 bg-sunken/60 [&_td]:py-3.5 [&_td]:font-semibold">
+              <tr className="border-t border-line-2 bg-sunken/60 [&_td]:py-3.5 [&_td]:font-semibold">
                 <td colSpan={5} className="px-4 text-[13px]">
                   Totais do filtro · <span className="font-normal text-fg-3">pago {money(totals.paid)} · líquido {money(totals.net)}</span>
                 </td>
@@ -261,13 +247,13 @@ async function Revenues({ params }: { params: Params }) {
         </div>
       </Card>
 
-      <details className="group rounded-3xl border-[.5px] border-line-2 bg-card shadow-mat">
+      <details className="group rounded-2xl border border-line bg-card">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 sm:p-6">
           <span>
-            <span className="font-display text-lg font-semibold tracking-tight">Lançar receita avulsa</span>
+            <span className="text-[17px] font-semibold text-ink">Lançar receita avulsa</span>
             <span className="block text-[13px] text-fg-3">Patrocínios, parcerias e outras entradas fora do app (tipo “Outros”).</span>
           </span>
-          <span className="grid grid-cols-1 size-9 place-items-center rounded-full bg-sunken text-fg-2 shadow-hi transition-transform group-open:rotate-45">
+          <span className="grid size-9 place-items-center rounded-full bg-coral-soft text-coral transition-transform group-open:rotate-45">
             <Plus className="size-4" />
           </span>
         </summary>
@@ -296,19 +282,15 @@ async function Expenses({ params }: { params: Params }) {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid grid-cols-1 min-w-0 content-start gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Segmented
-            size="sm"
-            className="bg-card ring-[.5px] ring-line-2"
+        <div className="grid grid-cols-1 gap-2.5">
+          <ChipLinks
             items={PERIOD_KEYS.map((k) => ({
               label: PERIOD_LABEL[k],
               href: `/admin/financeiro${qs({ tab: "despesas", periodo: k, categoria })}`,
               active: periodo === k,
             }))}
           />
-          <Segmented
-            size="sm"
-            className="bg-card ring-[.5px] ring-line-2"
+          <ChipLinks
             items={[
               { label: "Todas", href: `/admin/financeiro${qs({ tab: "despesas", periodo })}`, active: !categoria },
               ...EXPENSE_CATEGORIES.map((c) => ({
@@ -323,8 +305,8 @@ async function Expenses({ params }: { params: Params }) {
         <Card className="overflow-hidden">
           <CardHeader>
             <div>
-              <div className="eyebrow mb-1.5 !text-[10.5px] !text-fg-3">{PERIOD_LABEL[periodo as keyof typeof PERIOD_LABEL] ?? periodo}</div>
-              <CardTitle className="text-xl">{money(total)} em despesas</CardTitle>
+              <div className="mb-1 text-[12.5px] font-medium text-fg-2">{PERIOD_LABEL[periodo as keyof typeof PERIOD_LABEL] ?? periodo}</div>
+              <CardTitle className="text-xl text-ink">{money(total)} em despesas</CardTitle>
             </div>
             <Badge tone="sky">
               <Repeat className="size-3" /> {recurring.length} recorrentes
@@ -350,10 +332,10 @@ async function Expenses({ params }: { params: Params }) {
                     <td className="max-w-[300px]">
                       <div className="flex items-center gap-1.5 font-medium">
                         <span className="truncate">{e.description}</span>
-                        {e.recurring && <Repeat className="size-3 shrink-0 text-sky" aria-label="Recorrente" />}
+                        {e.recurring && <Repeat className="size-3 shrink-0 text-[#2F80ED]" aria-label="Recorrente" />}
                       </div>
                       <div className="truncate text-[12px] text-fg-3">
-                        <span className="font-mono">{date(e.date, { day: "2-digit", month: "short", year: "2-digit" })}</span>
+                        <span className="tabular-nums">{date(e.date, { day: "2-digit", month: "short", year: "2-digit" })}</span>
                         {e.notes && ` · ${e.notes}`}
                       </div>
                     </td>
@@ -404,19 +386,19 @@ async function Expenses({ params }: { params: Params }) {
               data={byCategory.map((c) => ({
                 label: EXPENSE_CATEGORY_LABEL[c.key as ExpenseCategory] ?? c.key,
                 value: c.amount,
-                color: EXPENSE_COLORS[c.key] ?? VIVID.bone,
+                color: EXPENSE_COLORS[c.key] ?? PALETTE.bone,
               }))}
             />
             <ul className="grid grid-cols-1 gap-2 text-[13px]">
               {byCategory.map((c) => (
                 <li key={c.key} className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-2 text-fg-2">
-                    <i className="size-2.5 rounded-[4px]" style={{ background: EXPENSE_COLORS[c.key] ?? VIVID.bone }} />
+                    <i className="size-2.5 rounded-[4px]" style={{ background: EXPENSE_COLORS[c.key] ?? PALETTE.bone }} />
                     {EXPENSE_CATEGORY_LABEL[c.key as ExpenseCategory] ?? c.key}
                   </span>
                   <span className="tabular-nums">
                     <b className="font-semibold">{money(c.amount)}</b>
-                    <span className="ml-2 font-mono text-[11px] text-fg-3">{percent(c.share)}</span>
+                    <span className="ml-2 tabular-nums text-[11px] text-fg-3">{percent(c.share)}</span>
                   </span>
                 </li>
               ))}
@@ -441,23 +423,23 @@ async function Dre() {
     <Card className="overflow-hidden">
       <CardHeader className="flex-wrap">
         <div>
-          <div className="eyebrow mb-1.5 !text-[10.5px] !text-fg-3">Demonstração do resultado · últimos 12 meses</div>
-          <CardTitle className="text-xl">DRE simplificada</CardTitle>
+          <div className="mb-1 text-[12.5px] font-medium text-fg-2">Demonstração do resultado · últimos 12 meses</div>
+          <CardTitle className="text-xl text-ink">DRE simplificada</CardTitle>
         </div>
         <div className="text-right">
-          <div className="eyebrow !text-[10px] !text-fg-3">Lucro acumulado</div>
-          <div className={cn("font-display text-2xl font-bold tracking-[-0.04em]", total.profit >= 0 ? "text-mint" : "text-coral")}>
+          <div className="text-[12.5px] font-medium text-fg-2">Lucro acumulado</div>
+          <div className={cn("text-2xl font-extrabold tracking-[-0.02em] tabular-nums", total.profit >= 0 ? "text-[#2e7d4f]" : "text-coral")}>
             {money(total.profit)}
           </div>
         </div>
       </CardHeader>
       <div className="overflow-x-auto pb-2 pt-4">
-        <table className="w-full min-w-[1200px] border-collapse text-[12.5px] tabular-nums [&_td]:whitespace-nowrap [&_td]:border-t-[.5px] [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-right [&_th]:px-3 [&_th]:pb-2.5 [&_th]:text-right [&_th]:font-mono [&_th]:text-[10.5px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-[.1em] [&_th]:text-fg-3">
+        <table className="w-full min-w-[1200px] border-collapse text-[12.5px] tabular-nums [&_td]:whitespace-nowrap [&_td]:border-t [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-right [&_th]:px-3 [&_th]:pb-2.5 [&_th]:text-right [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-fg-2">
           <thead>
             <tr>
               <th className="sticky left-0 z-10 bg-card !text-left">Conta</th>
               {cols.map((c) => (
-                <th key={c.key} className={c.key === "total" ? "sticky right-0 z-10 bg-card !text-fg-2" : ""}>
+                <th key={c.key} className={c.key === "total" ? "sticky right-0 z-10 bg-card !font-semibold !text-ink" : ""}>
                   {c.label}
                 </th>
               ))}
@@ -482,7 +464,7 @@ async function Dre() {
               strong
               highlight
               cols={cols.map((c) => (
-                <span key={c.key} className={c.profit >= 0 ? "text-mint" : "text-coral"}>
+                <span key={c.key} className={c.profit >= 0 ? "text-[#2e7d4f]" : "text-coral"}>
                   {money(c.profit)}
                 </span>
               ))}
@@ -511,10 +493,10 @@ function DreRow({
   highlight?: boolean;
 }) {
   return (
-    <tr className={cn(highlight && "bg-sunken/70", strong && "font-semibold", muted && "text-fg-2")}>
-      <td className={cn("sticky left-0 z-10 !text-left", highlight ? "bg-sunken" : "bg-card", indent && "!pl-6")}>{label}</td>
+    <tr className={cn(highlight && "bg-mint-soft/60", strong ? "font-semibold text-ink" : muted ? "text-fg-2" : "text-fg")}>
+      <td className={cn("sticky left-0 z-10 !text-left", highlight ? "bg-mint-soft" : "bg-card", indent && "!pl-6")}>{label}</td>
       {cols.map((c, i) => (
-        <td key={i} className={i === cols.length - 1 ? "sticky right-0 z-10 border-l-[.5px] border-l-line bg-raised font-semibold" : undefined}>
+        <td key={i} className={i === cols.length - 1 ? cn("sticky right-0 z-10 border-l border-l-line font-semibold", highlight ? "bg-mint-soft" : "bg-sunken") : undefined}>
           {c}
         </td>
       ))}

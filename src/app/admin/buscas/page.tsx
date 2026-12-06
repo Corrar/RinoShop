@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import { Lightbulb, SearchX, TrendingUp, Search, Hash } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
-import { Segmented } from "@/components/ui/segmented";
 import { Badge } from "@/components/ui/badge";
-import { StatCard } from "@/components/ui/stat-card";
 import { ChartLegend, SearchVolumeChart } from "@/components/admin/charts";
 import { Kpi, Meter, sp } from "@/components/admin/bits";
 import { getSearchInsights } from "@/lib/queries/admin";
-import { VIVID } from "@/lib/constants";
 import { number, percent, relative } from "@/lib/format";
+import { ChipLinks, IconChip, PALETTE } from "@/components/painel/ui";
 
 export const metadata: Metadata = { title: "Buscas" };
 
@@ -28,31 +26,26 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
         eyebrow="Insights"
         title="O que a cidade procura"
         description="Tudo que as pessoas digitam na busca do RinoShop. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
-        actions={
-          <Segmented
-            className="bg-card shadow-mat ring-[.5px] ring-line-2"
-            items={RANGES.map((r) => ({ label: `${r} dias`, href: `/admin/buscas?dias=${r}`, active: r === days }))}
-          />
-        }
+        actions={<ChipLinks items={RANGES.map((r) => ({ label: `${r} dias`, href: `/admin/buscas?dias=${r}`, active: r === days }))} />}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Buscas" icon={<Search />} accent={VIVID.sky} value={number(s.total)} hint={`${(s.total / days).toFixed(1).replace(".", ",")} por dia`} />
-        <Kpi label="Termos únicos" icon={<Hash />} accent={VIVID.lavender} value={number(s.unique)} />
-        <Kpi label="Sem resultado" icon={<SearchX />} accent={VIVID.coral} value={percent(s.zeroRate)} hint={`${number(s.zeroCount)} buscas`} />
-        <Kpi label="Oportunidades" icon={<Lightbulb />} accent={VIVID.amber} value={number(neverFound.length)} hint="termos que nunca acharam nada" />
+        <Kpi label="Buscas" icon={<Search />} accent={PALETTE.sky} value={number(s.total)} hint={`${(s.total / days).toFixed(1).replace(".", ",")} por dia`} />
+        <Kpi label="Termos únicos" icon={<Hash />} accent={PALETTE.lavender} value={number(s.unique)} />
+        <Kpi label="Sem resultado" icon={<SearchX />} accent={PALETTE.coral} value={percent(s.zeroRate)} hint={`${number(s.zeroCount)} buscas`} />
+        <Kpi label="Oportunidades" icon={<Lightbulb />} accent={PALETTE.amber} value={number(neverFound.length)} hint="termos que nunca acharam nada" />
       </div>
 
       <Card>
         <CardHeader className="flex-wrap">
           <div>
-            <div className="eyebrow mb-1.5 !text-[10.5px] !text-fg-3">Últimos {days} dias</div>
-            <CardTitle className="text-xl">Volume por dia</CardTitle>
+            <div className="mb-1 text-[12.5px] font-medium text-fg-2">Últimos {days} dias</div>
+            <CardTitle className="text-xl text-ink">Volume por dia</CardTitle>
           </div>
           <ChartLegend
             items={[
-              { label: "Com resultado", color: VIVID.sky },
-              { label: "Sem resultado", color: VIVID.coral },
+              { label: "Com resultado", color: PALETTE.sky },
+              { label: "Sem resultado", color: PALETTE.coral },
             ]}
           />
         </CardHeader>
@@ -62,19 +55,48 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
-        <StatCard
-          label="A cidade procura e ninguém oferece"
-          icon={<Lightbulb />}
-          color={VIVID.amber}
-          value={neverFound.length ? neverFound.slice(0, 3).map((z) => z.display).join(", ") : "Nenhum"}
-          caption="Termos buscados que nunca retornaram uma loja — fale com comerciantes desses ramos."
-          className="[&>div:nth-child(2)]:text-[30px] [&>div:nth-child(2)]:leading-[1.05] [&>div:nth-child(2)]:capitalize"
-          rows={s.zero.slice(0, 8).map((z) => ({
-            label: <span className="capitalize">{z.display}</span>,
-            value: `${z.zero}× sem resultado`,
-            hint: z.zero === z.count ? "nunca achou" : percent(z.zero / z.count),
-          }))}
-        />
+        <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-5 sm:p-6">
+          <i className="absolute inset-x-0 top-0 h-[3px] bg-amber" aria-hidden />
+          <div className="flex items-center gap-2.5">
+            <IconChip tone="amber" size="sm">
+              <Lightbulb />
+            </IconChip>
+            <span className="text-[13.5px] font-medium text-fg-2">A cidade procura e ninguém oferece</span>
+          </div>
+          {neverFound.length ? (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {neverFound.slice(0, 6).map((z) => (
+                <span key={z.term} className="rounded-full bg-[#FFF5D9] px-3 py-1.5 text-[15px] font-semibold capitalize text-[#7a5200]">
+                  {z.display}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-3 text-[26px] font-extrabold text-ink">Nenhum</div>
+          )}
+          <p className="mt-3 text-[13px] text-fg-2">Termos buscados que nunca retornaram uma loja — fale com comerciantes desses ramos.</p>
+          {s.zero.length > 0 && (
+            <ul className="mt-4 divide-y divide-line border-t border-line text-[13px]">
+              {s.zero.slice(0, 8).map((z) => (
+                <li key={z.term} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="truncate font-medium capitalize text-ink">{z.display}</span>
+                  <span className="flex shrink-0 items-center gap-2 text-fg-2">
+                    <span className="tabular-nums">{z.zero}× sem resultado</span>
+                    <span
+                      className={
+                        z.zero === z.count
+                          ? "rounded-full bg-[#FFF5D9] px-2 py-0.5 text-[11.5px] font-semibold text-[#7a5200]"
+                          : "rounded-full bg-sunken px-2 py-0.5 text-[11.5px] font-medium text-fg-2 tabular-nums"
+                      }
+                    >
+                      {z.zero === z.count ? "nunca achou" : percent(z.zero / z.count)}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         <Card className="overflow-hidden">
           <CardHeader>
@@ -124,7 +146,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="size-4 text-mint" /> Mais buscados
+            <TrendingUp className="size-4 text-[#2e7d4f]" /> Mais buscados
           </CardTitle>
         </CardHeader>
         <CardBody>
@@ -136,15 +158,15 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
                 <li key={t.term} className="grid grid-cols-1 gap-1.5">
                   <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
                     <span className="flex min-w-0 items-baseline gap-2.5">
-                      <span className="w-5 font-mono text-[11px] text-fg-3">{String(i + 1).padStart(2, "0")}</span>
-                      <span className="truncate font-medium capitalize">{t.display}</span>
+                      <span className={i < 3 ? "grid size-5 place-items-center rounded-full bg-coral text-[11px] font-bold text-white" : "grid size-5 place-items-center rounded-full bg-sunken text-[11px] font-semibold text-fg-2"}>{i + 1}</span>
+                      <span className="truncate font-medium capitalize text-ink">{t.display}</span>
                     </span>
-                    <span className="shrink-0 font-mono text-[12px] text-fg-2">
+                    <span className="shrink-0 tabular-nums text-[12px] text-fg-2">
                       {number(t.count)}
-                      <span className="ml-2 text-fg-3">~{t.avgResults.toFixed(1).replace(".", ",")} res.</span>
+                      <span className="ml-2 text-fg-2">~{t.avgResults.toFixed(1).replace(".", ",")} res.</span>
                     </span>
                   </div>
-                  <Meter value={t.count / maxTop} color={t.zero / t.count > 0.3 ? VIVID.coral : VIVID.sky} />
+                  <Meter value={t.count / maxTop} color={t.zero / t.count > 0.3 ? PALETTE.coral : PALETTE.sky} />
                 </li>
               ))}
             </ol>
