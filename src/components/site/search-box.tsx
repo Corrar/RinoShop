@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, CornerDownLeft, History, Loader2, Search, TrendingUp, X } from "lucide-react";
-import { CategoryIcon } from "@/components/brand/category-icon";
+import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingUp } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
+import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
@@ -55,8 +55,11 @@ export function SearchBox({
   defaultValue = "",
   placeholder = "Busque lojas, produtos, serviços…",
   autoFocus,
+  scope,
   className,
 }: {
+  /** busca restrita a uma categoria ("Buscar em Mercados") */
+  scope?: { slug: string; name: string };
   variant?: "header" | "hero";
   defaultValue?: string;
   placeholder?: string;
@@ -154,7 +157,7 @@ export function SearchBox({
       if (!term) return;
       rememberSearch(term);
       setValue(term);
-      router.push(`/buscar?q=${encodeURIComponent(term)}`);
+      router.push(`/buscar?q=${encodeURIComponent(term)}${scope ? `&categoria=${encodeURIComponent(scope.slug)}` : ""}`);
       return;
     }
     rememberSearch(q);
@@ -214,14 +217,12 @@ export function SearchBox({
           go(active >= 0 ? items[active] : undefined);
         }}
         className={cn(
-          "group/search relative flex items-center rounded-full border-[.5px] transition-[background-color,border-color,box-shadow] duration-300",
-          hero
-            ? "h-14 border-line-2 bg-card/90 pl-5 pr-1.5 shadow-pop backdrop-blur sm:h-16 sm:pl-6"
-            : "h-11 border-line bg-sunken/80 pl-4 pr-1.5 hover:border-line-2",
-          open && "border-line-2 bg-raised",
+          "group/search relative flex items-center rounded-[10px] bg-sunken transition-[background-color,box-shadow] duration-200",
+          hero ? "h-14 pl-5 pr-1.5 sm:h-16 sm:pl-6" : "h-12 pl-3.5 pr-1.5 md:h-11",
+          open && "ring-1 ring-line-2",
         )}
       >
-        <Search className={cn("shrink-0 text-fg-3", hero ? "size-5" : "size-4")} />
+        <Search className={cn("shrink-0 text-coral", hero ? "size-6" : "size-5")} strokeWidth={2.2} />
         <input
           ref={inputRef}
           value={value}
@@ -249,8 +250,8 @@ export function SearchBox({
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           className={cn(
-            "h-full min-w-0 flex-1 bg-transparent px-3 text-fg outline-none placeholder:text-fg-3 [&::-webkit-search-cancel-button]:hidden",
-            hero ? "text-[16px] sm:text-[17px]" : "text-[15px]",
+            "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-fg-3 [&::-webkit-search-cancel-button]:hidden",
+            hero ? "text-[16px] sm:text-[17px]" : "text-[16px] md:text-[15px]",
           )}
         />
         {loading && <Loader2 className="mr-2 size-4 shrink-0 animate-spin text-fg-3" />}
@@ -262,16 +263,16 @@ export function SearchBox({
               setActive(-1);
               inputRef.current?.focus();
             }}
-            className="mr-1 grid size-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+            className="mr-1 grid size-8 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg-2"
             aria-label="Limpar busca"
           >
-            <X className="size-4" />
+            <CircleX className="size-5 fill-fg-3/80 text-sunken" strokeWidth={2} />
           </button>
         )}
         {hero && (
           <button
             type="submit"
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-coral px-4 text-[14px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/.3),0_12px_24px_-12px_rgb(238_86_65/.8)] transition-transform duration-200 ease-spring hover:-translate-y-px active:scale-[.97] sm:h-[52px] sm:px-6"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-[8px] bg-coral px-4 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 sm:h-[52px] sm:px-6"
           >
             <span className="hidden sm:inline">Buscar</span>
             <Search className="size-4 sm:hidden" />
@@ -284,14 +285,14 @@ export function SearchBox({
           id={listId}
           role="listbox"
           className={cn(
-            "absolute inset-x-0 z-50 mt-2 max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain rounded-[22px] border-[.5px] border-line-2 bg-card p-2 shadow-pop animate-fade-up [animation-duration:.25s]",
+            "absolute inset-x-0 z-50 mt-2 max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain rounded-[12px] border border-line bg-card p-2 shadow-pop animate-fade-up [animation-duration:.2s]",
           )}
         >
           {!q && recent.length > 0 && (
             <div className="flex justify-end px-2 pt-1">
               <button
                 type="button"
-                className="text-[12px] text-fg-3 hover:text-fg"
+                className="text-[13px] font-medium text-coral hover:underline"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   localStorage.removeItem(RECENT_KEY);
@@ -308,7 +309,7 @@ export function SearchBox({
             lastGroup = g || lastGroup;
             return (
               <div key={`${it.kind}-${i}`}>
-                {header && <div className="eyebrow px-3 pb-1.5 pt-3 !text-[10.5px] !text-fg-3">{header}</div>}
+                {header && <div className="px-3 pb-1 pt-3 text-[13px] font-semibold text-ink">{header}</div>}
                 <button
                   id={optionId(i)}
                   type="button"
@@ -318,8 +319,8 @@ export function SearchBox({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => go(it)}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-[14px] transition-colors",
-                    i === active ? "bg-raised" : "hover:bg-hover",
+                    "flex w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left text-[14px] text-fg transition-colors",
+                    i === active ? "bg-sunken" : "hover:bg-sunken",
                   )}
                 >
                   <SuggestionRow item={it} />
@@ -330,7 +331,7 @@ export function SearchBox({
           {loading && items.length <= 1 && (
             <div className="grid gap-2 p-2">
               {[0, 1, 2].map((k) => (
-                <div key={k} className="h-10 animate-pulse rounded-2xl bg-sunken" />
+                <div key={k} className="h-10 animate-pulse rounded-[8px] bg-sunken" />
               ))}
             </div>
           )}
@@ -342,25 +343,21 @@ export function SearchBox({
 
 function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "recent" || item.kind === "popular") {
-    const Icon = item.kind === "recent" ? History : TrendingUp;
+    const Icon = item.kind === "recent" ? Clock : TrendingUp;
     return (
       <>
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-fg-3">
-          <Icon className="size-4" />
-        </span>
+        <Icon className="size-[18px] shrink-0 text-fg-3" strokeWidth={1.8} />
         <span className="flex-1 truncate">{item.label}</span>
-        <ArrowUpRight className="size-4 text-fg-3" />
+        <ArrowUpLeft className="size-4 text-fg-3" />
       </>
     );
   }
   if (item.kind === "search") {
     return (
       <>
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-coral/15 text-coral">
-          <Search className="size-4" />
-        </span>
+        <Search className="size-[18px] shrink-0 text-coral" strokeWidth={2.2} />
         <span className="flex-1 truncate">
-          Buscar por <b className="font-semibold">“{item.label}”</b>
+          Buscar por <b className="font-semibold text-ink">“{item.label}”</b>
         </span>
         <CornerDownLeft className="size-4 text-fg-3" />
       </>
@@ -369,14 +366,11 @@ function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "category") {
     return (
       <>
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-xl"
-          style={{ background: `color-mix(in srgb, ${item.color} 20%, transparent)`, color: item.color }}
-        >
-          <CategoryIcon name={item.icon} className="size-4" />
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-sunken text-[20px] leading-none">
+          {categoryEmoji({ slug: item.slug, icon: item.icon })}
         </span>
-        <span className="flex-1 truncate font-medium">{item.label}</span>
-        <span className="font-mono text-[11px] text-fg-3">{item.count} lojas</span>
+        <span className="flex-1 truncate text-ink">{item.label}</span>
+        <span className="text-[12px] text-fg-3">{item.count} lojas</span>
       </>
     );
   }
@@ -386,34 +380,33 @@ function SuggestionRow({ item }: { item: Item }) {
       <>
         <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={36} />
         <span className="grid min-w-0 flex-1 leading-tight">
-          <span className="truncate font-medium">{s.name}</span>
-          <span className="truncate text-[12px] text-fg-3">
-            {s.category} · <span className={s.open ? "text-mint" : undefined}>{s.open ? "Aberto" : "Fechado"}</span>
+          <span className="truncate text-ink">{s.name}</span>
+          <span className="truncate text-[12px] text-fg-2">
+            {s.category} · {s.open ? "Aberta" : "Fechada"}
           </span>
         </span>
-        {s.sponsored && (
-          <span className="rounded-full bg-amber/15 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[.1em] text-amber">
-            Patrocinado
-          </span>
-        )}
+        {s.sponsored && <span className="text-[11px] text-fg-3">Patrocinado</span>}
       </>
     );
   }
   const p = item.data;
-  const price = p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price;
+  const promo = p.promoPrice != null && p.promoPrice < p.price;
+  const price = promo ? (p.promoPrice as number) : p.price;
   return (
     <>
       <span
-        className="grid size-9 shrink-0 place-items-center rounded-xl font-display text-[13px] font-bold"
-        style={{ background: `color-mix(in srgb, ${p.store.brandColor} 22%, transparent)`, color: p.store.brandColor }}
+        aria-hidden
+        className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-sunken text-[13px] font-semibold text-fg-2"
       >
         {p.name.slice(0, 1)}
       </span>
       <span className="grid min-w-0 flex-1 leading-tight">
         <Highlight parts={p.parts} className="truncate" />
-        <span className="truncate text-[12px] text-fg-3">{p.store.name}</span>
+        <span className="truncate text-[12px] text-fg-2">{p.store.name}</span>
       </span>
-      <span className="shrink-0 text-[12.5px] font-semibold">{price === 0 ? "Grátis" : money(price)}</span>
+      <span className={cn("shrink-0 text-[13px] font-semibold", promo || price === 0 ? "text-mint" : "text-ink")}>
+        {price === 0 ? "Grátis" : money(price)}
+      </span>
     </>
   );
 }

@@ -405,7 +405,19 @@ export type DealData = {
   price: number;
   promoPrice: number;
   offPct: number;
-  store: { id: string; slug: string; name: string; brandColor: string; open: boolean; category: CategoryLite };
+  store: {
+    id: string;
+    slug: string;
+    name: string;
+    logoUrl: string | null;
+    brandColor: string;
+    open: boolean;
+    deliveryAvailable: boolean;
+    deliveryFee: number | null;
+    deliveryTimeMin: number | null;
+    deliveryTimeMax: number | null;
+    category: CategoryLite;
+  };
 };
 
 /** Produtos com preço promocional (lojas abertas e maior desconto primeiro, no máx. 2 por loja) */
@@ -427,8 +439,13 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
           id: true,
           slug: true,
           name: true,
+          logoUrl: true,
           brandColor: true,
           openingHours: true,
+          deliveryAvailable: true,
+          deliveryFee: true,
+          deliveryTimeMin: true,
+          deliveryTimeMax: true,
           category: { select: { slug: true, name: true, color: true, icon: true } },
         },
       },
@@ -450,8 +467,13 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
         id: r.store.id,
         slug: r.store.slug,
         name: r.store.name,
+        logoUrl: r.store.logoUrl,
         brandColor: r.store.brandColor,
         open: openState(r.store.openingHours, now).open,
+        deliveryAvailable: r.store.deliveryAvailable,
+        deliveryFee: r.store.deliveryFee,
+        deliveryTimeMin: r.store.deliveryTimeMin,
+        deliveryTimeMax: r.store.deliveryTimeMax,
         category: r.store.category,
       },
     }))

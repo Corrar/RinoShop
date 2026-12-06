@@ -2,14 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
 import { headers } from "next/headers";
-import { ArrowUpRight, ChevronRight, TrendingUp, Wand2, X } from "lucide-react";
+import { ChevronRight, TrendingUp, X } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { applyStoreFilters, getAllStoreCards, getCategories, getProductExtras, sortStores } from "@/lib/queries/public";
+import {
+  applyStoreFilters,
+  getAllStoreCards,
+  getCategories,
+  getFavoriteIds,
+  getProductExtras,
+  sortStores,
+} from "@/lib/queries/public";
 import { logSearch, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
-import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
-import { EmojiArt } from "@/components/brand/illustration";
-import { CategoryGrid, categoryTileStyle } from "@/components/site/category-grid";
+import { CategoryArt, CategoryGrid } from "@/components/site/category-grid";
 import { StoreRow } from "@/components/site/store-card";
 import { SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
@@ -64,6 +69,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
     headers(),
     getAllStoreCards(),
   ]);
+  const favoriteIds = user ? [...(await getFavoriteIds(user.id))] : [];
 
   // registra a busca (só a busca "pura", não cada clique em filtro; ignora prefetch)
   const pure = !p.categoria && activeFilterCount(p) === 0;
@@ -142,13 +148,15 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   const hrefFor = (patch: Partial<DiscoveryFilters>) => hrefWith(p, patch);
   const clearHref = hrefWith(p, { ...NO_FILTERS, categoria: null });
   const nothing = stores.length === 0;
+  const storeRow = (s: StoreHit) => <StoreRow hit={s} favorite={favoriteIds.includes(s.id)} />;
 
+  // abas "Lojas | Itens" (texto vermelho + sublinhado vermelho na ativa)
   const tabs = hasQuery ? (
-    <div className="-mb-px flex gap-5 border-b-[.5px] border-line pt-1" role="tablist" aria-label="Tipo de resultado">
+    <div className="-mx-4 flex border-b border-line sm:-mx-6 lg:mx-0 lg:w-[420px]" role="tablist" aria-label="Tipo de resultado">
       {(
         [
           ["lojas", "Lojas", storeTotal],
-          ["produtos", "Produtos", products.length],
+          ["produtos", "Itens", products.length],
         ] as const
       ).map(([key, label, n]) => {
         const on = tab === key;
@@ -159,21 +167,14 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             scroll={false}
             role="tab"
             aria-selected={on}
+            aria-label={`${label} (${n})`}
             className={cn(
-              "relative inline-flex h-11 items-center gap-1.5 text-[14.5px] font-semibold transition-colors",
-              on ? "text-fg" : "text-fg-3 hover:text-fg-2",
+              "relative inline-flex h-12 flex-1 items-center justify-center text-[16px] transition-colors",
+              on ? "font-medium text-coral" : "text-fg-2 hover:text-fg",
             )}
           >
             {label}
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-px font-mono text-[11px] font-medium",
-                on ? "bg-coral/15 text-coral" : "bg-sunken text-fg-3",
-              )}
-            >
-              {n}
-            </span>
-            {on && <i className="absolute inset-x-0 -bottom-px h-[2.5px] rounded-full bg-coral" />}
+            {on && <i className="absolute inset-x-0 -bottom-px h-[2px] bg-coral" />}
           </Link>
         );
       })}
@@ -181,61 +182,35 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   ) : null;
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 pb-10 sm:px-6 lg:px-8">
-      {/* título */}
-      <header className="pt-5 animate-fade-up sm:pt-8">
+    <div className="mx-auto max-w-[1200px] px-4 pb-10 sm:px-6">
+      {/* título (desktop) + avisos de correção */}
+      <header className={cn("md:pt-8", !p.q && "pt-3")}>
         {p.q ? (
           <>
-            <p className="text-[13px] text-fg-3">Resultados para</p>
-            <h1 className="mt-0.5 font-display text-[28px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[40px]">
-              <span className="text-fg-3">“</span>
-              {result.correctedFrom ? result.query : p.q}
-              <span className="text-fg-3">”</span>
+            <h1 className="hidden text-[24px] font-semibold text-ink md:block">
+              Resultados para “{result.correctedFrom ? result.query : p.q}”
             </h1>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-fg-3">
-              <span>
-                {storeTotal === 1 ? "1 loja" : `${storeTotal} lojas`}
-                {products.length > 0 && ` · ${products.length} ${products.length === 1 ? "produto" : "produtos"}`}
-              </span>
-              <span className="font-mono text-[11px]">· {String(result.tookMs).replace(".", ",")} ms</span>
-              {intentChips.length > 0 && (
-                <>
-                  <span>· entendi:</span>
-                  {intentChips.map((c) => (
-                    <span
-                      key={c}
-                      className="inline-flex items-center gap-1 rounded-full bg-lavender/15 px-2 py-0.5 text-[12px] font-medium text-lavender"
-                    >
-                      <Wand2 className="size-3" />
-                      {c}
-                    </span>
-                  ))}
-                </>
-              )}
+            <p className="hidden text-[13px] text-fg-2 md:mt-1 md:block">
+              {storeTotal === 1 ? "1 loja" : `${storeTotal} lojas`}
+              {products.length > 0 && ` · ${products.length} ${products.length === 1 ? "item" : "itens"}`}
+              {intentChips.length > 0 && ` · entendi: ${intentChips.join(", ")}`}
+              <span className="text-fg-3"> · {String(result.tookMs).replace(".", ",")} ms</span>
             </p>
           </>
         ) : (
-          <>
-            <p className="text-[13px] text-fg-3">Explorar Rinópolis</p>
-            <h1 className="mt-0.5 font-display text-[28px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[40px]">
-              Buscar
-            </h1>
-          </>
+          <h1 className="text-[20px] font-semibold text-ink md:text-[24px]">Buscar em Rinópolis</h1>
         )}
 
         {result.correctedFrom && (
-          <p className="mt-3 rounded-2xl border-[.5px] border-line-2 bg-card px-4 py-3 text-[14px] text-fg-2">
-            Mostrando resultados para <b className="text-fg">{result.query}</b>. Nenhum resultado para{" "}
+          <p className="mt-3 rounded-[8px] bg-sunken px-4 py-3 text-[14px] text-fg-2">
+            Mostrando resultados para <b className="font-semibold text-ink">{result.query}</b>. Nenhum resultado para{" "}
             <span className="text-fg-3 line-through">{result.correctedFrom}</span>.
           </p>
         )}
         {result.didYouMean && (
           <p className="mt-3 text-[15px] text-fg-2">
             Você quis dizer{" "}
-            <Link
-              href={hrefWith(p, { q: result.didYouMean })}
-              className="font-semibold text-coral underline decoration-coral/40 underline-offset-4 hover:decoration-coral"
-            >
+            <Link href={hrefWith(p, { q: result.didYouMean })} className="font-semibold text-coral hover:underline">
               {result.didYouMean}
             </Link>
             ?
@@ -247,19 +222,20 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       {!p.q && (
         <>
           {popular.length > 0 && (
-            <section className="mt-4">
-              <h2 className="eyebrow mb-2 !text-[10.5px] !text-fg-3">Em alta na cidade</h2>
-              <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+            <section className="mt-5">
+              <h2 className="mb-3 text-[18px] font-semibold text-ink">Em alta na cidade</h2>
+              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                 {popular.map((s) => (
                   <Link key={s.normalized} href={`/buscar?q=${encodeURIComponent(s.query)}`} className={chipClass(false)}>
-                    <TrendingUp className="size-3.5 text-coral" />
+                    <TrendingUp className="size-4 text-coral" strokeWidth={1.8} />
                     {s.query}
                   </Link>
                 ))}
               </div>
             </section>
           )}
-          <section className="mt-6" aria-label="Categorias">
+          <section id="categorias" className="mt-7 scroll-mt-24" aria-label="Categorias">
+            <h2 className="mb-3 text-[18px] font-semibold text-ink">Categorias</h2>
             <CategoryGrid categories={visibleCats} active={p.categoria} />
           </section>
         </>
@@ -267,19 +243,19 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
 
       {/* categorias que casaram com a busca */}
       {hasQuery && result.categories.length > 0 && !p.categoria && (
-        <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div className="no-scrollbar -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0 md:mt-4">
           {result.categories.map((c) => (
             <Link
               key={c.slug}
               href={`/categoria/${c.slug}`}
-              className="group inline-flex shrink-0 items-center gap-2.5 rounded-[18px] border-[.5px] border-line-2 bg-card py-1.5 pl-1.5 pr-3 transition-[transform,background-color] duration-200 hover:bg-raised active:scale-[.97]"
+              className="group inline-flex shrink-0 items-center gap-2.5 rounded-[10px] bg-sunken py-1.5 pl-1.5 pr-3 transition-colors hover:bg-raised"
             >
-              <span className="grid size-10 place-items-center rounded-[14px]" style={categoryTileStyle(c.color)}>
-                <EmojiArt emoji={categoryEmoji(c)} className="text-[22px]" />
+              <span className="grid size-10 place-items-center rounded-[8px] bg-card">
+                <CategoryArt category={c} className="text-[22px]" />
               </span>
               <span className="grid leading-tight">
-                <b className="text-[13.5px] font-semibold">{c.name}</b>
-                <span className="text-[11.5px] text-fg-3">
+                <b className="text-[14px] font-medium text-ink">{c.name}</b>
+                <span className="text-[12px] text-fg-2">
                   {c.count === 1 ? "Ver a loja da categoria" : `Ver as ${c.count} lojas`}
                 </span>
               </span>
@@ -290,31 +266,25 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       )}
 
       {!p.q && (
-        <SectionHeader
-          className="!mb-1 mt-8"
-          title="Todas as lojas e serviços"
-          caption={`${storeTotal} em Rinópolis · abertas primeiro`}
-        />
+        <SectionHeader className="!mb-0 mt-8" title="Todas as lojas" caption={`${storeTotal} em Rinópolis · abertas primeiro`} />
       )}
 
-      {/* filtros fixos (+ abas Lojas | Produtos) */}
+      {/* filtros fixos (+ abas Lojas | Itens) */}
       <FilterBar
-        className={p.q ? "mt-4" : undefined}
+        className={p.q ? "mt-0 md:mt-3" : undefined}
         top={tabs}
         filters={p}
         hrefFor={hrefFor}
         count={tab === "lojas" ? storeTotal : products.length}
-        noun={tab === "lojas" ? ["loja", "lojas"] : ["produto", "produtos"]}
+        noun={tab === "lojas" ? ["loja", "lojas"] : ["item", "itens"]}
         clearHref={activeFilterCount(p) > 0 || p.categoria ? clearHref : undefined}
         forceOn={{ aberto: result.intents.open, entrega: result.intents.delivery, cupom: result.intents.coupon }}
       >
         {activeCategory && (
-          <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-1.5")}>
-            <span className="grid size-6 place-items-center rounded-full text-[13px]" style={categoryTileStyle(activeCategory.color)}>
-              {categoryEmoji(activeCategory)}
-            </span>
+          <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-2.5")}>
+            <CategoryArt category={activeCategory} className="text-[16px]" />
             {activeCategory.name}
-            <X className="size-3.5" />
+            <X className="-mr-1 size-3.5" strokeWidth={2.4} />
           </Link>
         )}
       </FilterBar>
@@ -323,9 +293,9 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         <EmptyResults result={result} params={p} popular={popular} categories={visibleCats} />
       ) : tab === "produtos" ? (
         products.length > 0 ? (
-          <div className="-mx-3 mt-3 grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
             {products.map((prod) => (
-              <div key={prod.id} className="border-b-[.5px] border-line last:border-0 md:[&:nth-last-child(2):nth-child(odd)]:border-0">
+              <div key={prod.id} className="border-b border-line last:border-0 md:[&:nth-last-child(2):nth-child(odd)]:border-0">
                 <ProductRow product={prod} />
               </div>
             ))}
@@ -334,8 +304,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           <IllustratedEmpty
             emoji="🛍️"
             side={["🔎", "✨"]}
-            color="#FFB938"
-            title="Nenhum produto com esse nome"
+            title="Nenhum item com esse nome"
             description="Mas encontramos lojas que combinam com a sua busca."
             action={
               <Link href={hrefWith(p, { aba: "lojas" })} scroll={false} className={pillButton("light")}>
@@ -346,16 +315,16 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         )
       ) : hasQuery ? (
         <>
-          <StoreList stores={primary} from="SEARCH" columns={2} className="mt-3" renderRow={(s) => <StoreRow hit={s} />} />
+          <StoreList stores={primary} from="SEARCH" columns={2} renderRow={storeRow} />
           {related.length > 0 && (
-            <section className="mt-10">
-              <h2 className="mb-2 font-display text-[19px] font-bold tracking-[-0.035em]">Também pode te interessar</h2>
-              <StoreList stores={related} from="SEARCH" columns={2} renderRow={(s) => <StoreRow hit={s} />} />
+            <section className="mt-8">
+              <h2 className="mb-1 text-[18px] font-semibold text-ink">Também pode te interessar</h2>
+              <StoreList stores={related} from="SEARCH" columns={2} renderRow={storeRow} />
             </section>
           )}
         </>
       ) : (
-        <StoreList stores={stores} from="SEARCH" className="mt-3" />
+        <StoreList stores={stores} from="SEARCH" favoriteIds={favoriteIds} />
       )}
     </div>
   );
@@ -374,11 +343,10 @@ function EmptyResults({
 }) {
   const filtered = activeFilterCount(params) > 0 || Boolean(params.categoria);
   return (
-    <div className="mt-4 grid grid-cols-1 gap-8">
+    <div className="mt-2 grid grid-cols-1 gap-8">
       <IllustratedEmpty
         emoji="🔍"
         side={["🍕", "💊"]}
-        color="#EE5641"
         title={result.terms.length ? "Não achamos nada com esse nome" : "Nenhuma loja com esses filtros"}
         description={
           filtered
@@ -403,13 +371,12 @@ function EmptyResults({
 
       {popular.length > 0 && (
         <section>
-          <h2 className="mb-3 font-display text-[19px] font-bold tracking-[-0.035em]">O que a cidade está buscando</h2>
-          <div className="flex flex-wrap gap-1.5">
+          <h2 className="mb-3 text-[18px] font-semibold text-ink">O que a cidade está buscando</h2>
+          <div className="flex flex-wrap gap-2">
             {popular.map((s) => (
               <Link key={s.normalized} href={`/buscar?q=${encodeURIComponent(s.query)}`} className={chipClass(false)}>
-                <TrendingUp className="size-3.5 text-coral" />
+                <TrendingUp className="size-4 text-coral" strokeWidth={1.8} />
                 {s.query}
-                <ArrowUpRight className="size-3.5 text-fg-3" />
               </Link>
             ))}
           </div>
@@ -417,7 +384,7 @@ function EmptyResults({
       )}
 
       <section>
-        <h2 className="mb-3 font-display text-[19px] font-bold tracking-[-0.035em]">Ou navegue por categoria</h2>
+        <h2 className="mb-3 text-[18px] font-semibold text-ink">Ou navegue por categoria</h2>
         <CategoryGrid categories={categories} />
       </section>
     </div>

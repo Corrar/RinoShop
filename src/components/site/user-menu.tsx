@@ -13,7 +13,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
   return (
     <span
       className={cn(
-        "relative grid size-8 shrink-0 place-items-center rounded-full bg-lavender font-display text-[13px] font-bold text-ink shadow-[inset_0_1px_0_rgb(255_255_255/.5)]",
+        "relative grid size-8 shrink-0 place-items-center rounded-full bg-coral-soft text-[13px] font-semibold text-coral",
         className,
       )}
     >
@@ -25,17 +25,17 @@ export function Avatar({ name, className }: { name: string; className?: string }
 /** Links da conta (usados no menu do desktop e na gaveta do celular) */
 export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>; onNavigate?: () => void }) {
   const item =
-    "flex h-11 items-center gap-3 rounded-2xl px-3 text-[14px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg [&_svg]:size-4";
+    "flex h-12 items-center gap-3 rounded-[8px] px-3 text-[15px] text-fg transition-colors hover:bg-sunken hover:text-ink [&_svg]:size-5 [&_svg]:text-fg-2";
   return (
     <div className="grid gap-0.5">
       {user.role === "MERCHANT" && (
         <Link href="/painel" className={cn(item, "text-fg")} onClick={onNavigate}>
-          <LayoutDashboard className="text-amber" /> Minha loja
+          <LayoutDashboard /> Minha loja
         </Link>
       )}
       {user.role === "ADMIN" && (
         <Link href="/admin" className={cn(item, "text-fg")} onClick={onNavigate}>
-          <Shield className="text-lavender" /> Admin
+          <Shield /> Admin
         </Link>
       )}
       <Link href="/favoritos" className={item} onClick={onNavigate}>
@@ -45,7 +45,7 @@ export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>
         <TicketPercent /> Cupons
       </Link>
       <form action={logout}>
-        <button type="submit" className={cn(item, "w-full text-danger hover:text-danger")}>
+        <button type="submit" className={cn(item, "w-full text-coral hover:text-coral [&_svg]:!text-coral")}>
           <LogOut /> Sair
         </button>
       </form>
@@ -83,13 +83,13 @@ export function UserMenu({ user }: { user: SiteUser }) {
       <div className="flex items-center gap-1.5">
         <Link
           href={`/entrar${next}`}
-          className="inline-flex h-9 items-center rounded-full px-3.5 text-[13.5px] font-semibold text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+          className="inline-flex h-10 items-center rounded-[8px] px-3.5 text-[14px] font-medium text-coral transition-colors hover:bg-coral-soft"
         >
           Entrar
         </Link>
         <Link
           href="/cadastro"
-          className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-[13.5px] font-semibold text-ink shadow-key transition-transform duration-200 ease-spring hover:-translate-y-px"
+          className="inline-flex h-10 items-center rounded-[8px] bg-coral px-4 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95"
         >
           Cadastrar
         </Link>
@@ -107,29 +107,29 @@ export function UserMenu({ user }: { user: SiteUser }) {
           setOpen((v) => !v);
         }}
         className={cn(
-          "flex h-10 items-center gap-2 rounded-full border-[.5px] border-line-2 bg-sunken pl-1 pr-3 text-[13.5px] font-semibold transition-colors hover:bg-raised",
-          open && "bg-raised",
+          "flex h-10 items-center gap-2 rounded-full pl-1 pr-2.5 text-[14px] font-medium text-ink transition-colors hover:bg-sunken",
+          open && "bg-sunken",
         )}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         <Avatar name={user.name} />
         <span className="max-w-[120px] truncate">{first}</span>
-        <ChevronDown className={cn("size-3.5 text-fg-3 transition-transform", open && "rotate-180")} />
+        <ChevronDown className={cn("size-4 text-coral transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-64 rounded-[22px] border-[.5px] border-line-2 bg-card p-2 shadow-pop animate-fade-up [animation-duration:.25s]"
+          className="absolute right-0 z-50 mt-2 w-64 rounded-[12px] border border-line bg-card p-2 shadow-pop animate-fade-up [animation-duration:.2s]"
         >
           <div className="flex items-center gap-3 px-3 pb-3 pt-2">
             <Avatar name={user.name} className="size-10 text-[15px]" />
             <div className="grid min-w-0 leading-tight">
-              <b className="truncate text-[14px] font-semibold">{user.name}</b>
-              <span className="truncate text-[12px] text-fg-3">{user.email}</span>
+              <b className="truncate text-[14px] font-semibold text-ink">{user.name}</b>
+              <span className="truncate text-[12px] text-fg-2">{user.email}</span>
             </div>
           </div>
-          <div className="mb-1 border-t-[.5px] border-line" />
+          <div className="mb-1 border-t border-line" />
           <AccountLinks user={user} onNavigate={() => setOpen(false)} />
         </div>
       )}
