@@ -1,0 +1,82 @@
+"use client";
+
+import { clampQty, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
+import { createLocalStore, type LocalStore } from "./local-store";
+
+/* Persistência da sacola (uma por loja) e dos dados do cliente */
+
+export const CART_PREFIX = "rinoshop:cart:";
+export const ACTIVE_CART_KEY = "rinoshop:cart:active";
+export const CUSTOMER_KEY = "rinoshop:customer";
+
+export type StoredCart = {
+  v: 1;
+  storeId: string;
+  storeName: string;
+  storeSlug: string;
+  lines: StoredLine[];
+  coupon: string | null;
+  mode: FulfillmentMode | null;
+  updatedAt: number;
+};
+
+export type CustomerPrefs = {
+  name: string;
+  address: string;
+  reference: string;
+  payment: PaymentMethod | null;
+  changeFor: number | null;
+};
+
+const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+function parseCart(v: unknown): StoredCart | null {
+  if (!isObj(v) || typeof v.storeId !== "string") return null;
+  const lines: StoredLine[] = Array.isArray(v.lines)
+    ? v.lines
+        .filter(isObj)
+        .map((l) => ({ key: str(l.key, 400), productId: str(l.productId, 40), qty: clampQty(Number(l.qty)), note: cleanNote(str(l.note)) }))
+        .filter((l) => l.key && l.productId && l.qty > 0)
+    : [];
+  return {
+    v: 1,
+    storeId: v.storeId,
+    storeName: str(v.storeName, 120),
+    storeSlug: str(v.storeSlug, 80),
+    lines,
+    coupon: typeof v.coupon === "string" && v.coupon ? v.coupon.slice(0, 40) : null,
+    mode: v.mode === "DELIVERY" || v.mode === "PICKUP" ? v.mode : null,
+    updatedAt: typeof v.updatedAt === "number" ? v.updatedAt : 0,
+  };
+}
+
+const carts = new Map<string, LocalStore<StoredCart | null>>();
+
+export function cartStore(storeId: string): LocalStore<StoredCart | null> {
+  let s = carts.get(storeId);
+  if (!s) {
+    s = createLocalStore<StoredCart | null>(`${CART_PREFIX}${storeId}`, null, parseCart);
+    carts.set(storeId, s);
+  }
+  return s;
+}
+
+export const activeCartStore = createLocalStore<string | null>(ACTIVE_CART_KEY, null, (v) =>
+  typeof v === "string" && v.length < 60 ? v : null,
+);
+
+export const EMPTY_CUSTOMER: CustomerPrefs = { name: "", address: "", reference: "", payment: null, changeFor: null };
+
+export const customerStore = createLocalStore<CustomerPrefs>(CUSTOMER_KEY, EMPTY_CUSTOMER, (v) => {
+  if (!isObj(v)) return null;
+  const payment = v.payment === "PIX" || v.payment === "CARD" || v.payment === "CASH" ? v.payment : null;
+  const change = Number(v.changeFor);
+  return {
+    name: str(v.name, 80),
+    address: str(v.address, 200),
+    reference: str(v.reference, 140),
+    payment,
+    changeFor: Number.isFinite(change) && change > 0 ? Math.round(change) : null,
+  };
+});

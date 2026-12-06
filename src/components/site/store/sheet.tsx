@@ -1,0 +1,263 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+/* ==========================================================================
+   Sheet: "bottom sheet" no celular e modal centralizado no desktop.
+   Acessível (role=dialog, aria-modal, foco preso, Esc, devolve o foco),
+   animado (entrada via @starting-style, saída por transição), trava a
+   rolagem do body e pode ser arrastado para baixo para fechar no celular.
+   ========================================================================== */
+
+let locks = 0;
+let saved: { overflow: string; paddingRight: string } | null = null;
+function lockBody() {
+  if (locks++ > 0) return;
+  const b = document.body;
+  saved = { overflow: b.style.overflow, paddingRight: b.style.paddingRight };
+  const bar = window.innerWidth - document.documentElement.clientWidth;
+  b.style.overflow = "hidden";
+  if (bar > 0) b.style.paddingRight = `${bar}px`;
+}
+function unlockBody() {
+  if (--locks > 0 || !saved) return;
+  document.body.style.overflow = saved.overflow;
+  document.body.style.paddingRight = saved.paddingRight;
+  saved = null;
+}
+
+/** pilha de sheets abertos: Esc/Tab só valem para o do topo */
+const stack: string[] = [];
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+const SIZES = {
+  sm: "sm:max-w-[420px]",
+  md: "sm:max-w-[540px]",
+  lg: "sm:max-w-[860px]",
+} as const;
+
+export function Sheet({
+  open,
+  onClose,
+  label,
+  labelledBy,
+  size = "md",
+  className,
+  children,
+  showHandle = true,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** rótulo acessível (quando não há título visível) */
+  label?: string;
+  /** id do título visível */
+  labelledBy?: string;
+  size?: keyof typeof SIZES;
+  className?: string;
+  children: ReactNode;
+  showHandle?: boolean;
+}) {
+  const [present, setPresent] = useState(open);
+  // estado derivado: abrir monta imediatamente; fechar espera a transição
+  if (open && !present) setPresent(true);
+
+  const id = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  // trava de rolagem + pilha + foco
+  useEffect(() => {
+    if (!present) return;
+    lockBody();
+    stack.push(id);
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const target = panel?.querySelector<HTMLElement>("[data-autofocus]") ?? panel;
+    target?.focus({ preventScroll: true });
+
+    function onKey(e: KeyboardEvent) {
+      if (stack[stack.length - 1] !== id || !panelRef.current) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => el.offsetParent !== null || el === document.activeElement,
+      );
+      if (!items.length) {
+        e.preventDefault();
+        panelRef.current.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === panelRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!panelRef.current.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const i = stack.lastIndexOf(id);
+      if (i !== -1) stack.splice(i, 1);
+      unlockBody();
+      if (previous && document.contains(previous)) previous.focus({ preventScroll: true });
+    };
+  }, [present, id]);
+
+  // fallback: desmonta mesmo sem transitionend (ex.: movimento reduzido)
+  useEffect(() => {
+    if (open || !present) return;
+    const t = window.setTimeout(() => setPresent(false), 420);
+    return () => window.clearTimeout(t);
+  }, [open, present]);
+
+  /* arrastar para fechar (celular) */
+  const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
+  function onPointerDown(e: React.PointerEvent) {
+    if (e.pointerType === "mouse" || window.matchMedia("(min-width: 640px)").matches) return;
+    drag.current = { y: e.clientY, t: performance.now(), dy: 0 };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    const d = drag.current;
+    const panel = panelRef.current;
+    if (!d || !panel) return;
+    d.dy = Math.max(0, e.clientY - d.y);
+    panel.style.transition = "none";
+    panel.style.translate = `0 ${d.dy}px`;
+  }
+  function onPointerUp() {
+    const d = drag.current;
+    const panel = panelRef.current;
+    drag.current = null;
+    if (!d || !panel) return;
+    const velocity = d.dy / Math.max(1, performance.now() - d.t);
+    panel.style.transition = "";
+    panel.style.translate = "";
+    if (d.dy > 110 || (d.dy > 30 && velocity > 0.6)) onCloseRef.current();
+  }
+
+  if (!present || typeof document === "undefined") return null;
+  const closing = !open;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6" data-state={closing ? "closed" : "open"}>
+      <div
+        aria-hidden
+        onClick={onClose}
+        className={cn(
+          "absolute inset-0 bg-black/65 backdrop-blur-[3px] transition-opacity duration-300 ease-soft starting:opacity-0 motion-reduce:transition-none",
+          closing && "opacity-0",
+        )}
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy}
+        tabIndex={-1}
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && closing) setPresent(false);
+        }}
+        className={cn(
+          "relative flex max-h-[min(92dvh,100%)] w-full flex-col overflow-hidden rounded-t-[28px] border-t-[.5px] border-line-2 bg-card shadow-pop outline-none",
+          "transition-[translate,scale,opacity] duration-[380ms] ease-soft motion-reduce:transition-none",
+          "starting:translate-y-full sm:max-h-[min(88dvh,880px)] sm:rounded-[28px] sm:border-[.5px] sm:starting:translate-y-5 sm:starting:scale-[.97] sm:starting:opacity-0",
+          closing && "translate-y-full sm:translate-y-5 sm:scale-[.97] sm:opacity-0 sm:duration-200",
+          SIZES[size],
+          className,
+        )}
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        {showHandle && (
+          <div
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            className="absolute inset-x-0 top-0 z-20 flex h-7 touch-none justify-center pt-2 sm:hidden"
+          >
+            <i className="h-1 w-10 rounded-full bg-white/35 shadow-[0_0_0_.5px_rgb(0_0_0/.25)]" />
+          </div>
+        )}
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Botão "fechar" redondo (sobre imagem: tone="glass") */
+export function SheetClose({
+  onClick,
+  tone = "solid",
+  className,
+  label = "Fechar",
+}: {
+  onClick: () => void;
+  tone?: "solid" | "glass";
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-full transition-[transform,background-color] duration-200 ease-spring active:scale-90",
+        tone === "glass" ? "bg-black/45 text-white backdrop-blur-md hover:bg-black/60" : "bg-sunken text-fg-2 hover:bg-raised hover:text-fg",
+        className,
+      )}
+    >
+      <X className="size-[18px]" />
+    </button>
+  );
+}
+
+/** Cabeçalho padrão: título + fechar */
+export function SheetHeader({
+  title,
+  titleId,
+  eyebrow,
+  onClose,
+  className,
+}: {
+  title: ReactNode;
+  titleId: string;
+  eyebrow?: ReactNode;
+  onClose: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex shrink-0 items-start gap-3 border-b-[.5px] border-line px-5 pb-3.5 pt-6 sm:pt-5", className)}>
+      <div className="min-w-0 flex-1">
+        {eyebrow && <div className="eyebrow mb-1 !text-[10.5px] !text-fg-3">{eyebrow}</div>}
+        <h2 id={titleId} className="font-display text-[22px] font-bold leading-tight tracking-[-0.04em]">
+          {title}
+        </h2>
+      </div>
+      <SheetClose onClick={onClose} />
+    </div>
+  );
+}
