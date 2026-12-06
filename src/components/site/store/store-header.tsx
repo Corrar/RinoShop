@@ -3,6 +3,7 @@ import { BadgeCheck, Star } from "lucide-react";
 import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { ratingText } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
+import { EmojiArt } from "@/components/brand/illustration";
 import type { EventSource } from "@/lib/constants";
 import { CoverControls, InfoPills } from "./header-controls";
 import type { StoreContacts } from "./types";
@@ -11,6 +12,7 @@ import type { StoreContacts } from "./types";
 export function StoreHeader({
   store,
   emoji,
+  extraEmojis = [],
   favorite,
   source,
   contacts,
@@ -30,6 +32,8 @@ export function StoreHeader({
     category: { slug: string; name: string; color: string };
   };
   emoji: string;
+  /** ilustrações extras (do cardápio) para compor a capa em telas largas */
+  extraEmojis?: string[];
   favorite: boolean;
   source: EventSource;
   contacts: StoreContacts;
@@ -42,6 +46,20 @@ export function StoreHeader({
         emoji={emoji}
         className="-mx-4 h-[188px] sm:mx-0 sm:h-[230px] sm:rounded-[30px] lg:h-[250px]"
       >
+        {!store.coverUrl && extraEmojis[0] && (
+          <EmojiArt
+            emoji={extraEmojis[0]}
+            className="absolute bottom-[-4%] right-[19%] hidden rotate-[14deg] sm:block"
+            style={{ fontSize: "min(92px, 46cqh)" }}
+          />
+        )}
+        {!store.coverUrl && extraEmojis[1] && (
+          <EmojiArt
+            emoji={extraEmojis[1]}
+            className="absolute right-[29%] top-[16%] hidden -rotate-[16deg] opacity-90 blur-[.3px] lg:block"
+            style={{ fontSize: "min(60px, 30cqh)" }}
+          />
+        )}
         <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/35 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/40 to-transparent" />
         <CoverControls favorite={favorite} />

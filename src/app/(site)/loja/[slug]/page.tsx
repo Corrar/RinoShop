@@ -135,6 +135,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     endsAt: c.endsAt ? c.endsAt.toISOString() : null,
   }));
 
+  const coverEmoji = categoryEmoji(store.category);
+  const extraEmojis = [...new Set(products.map((p) => p.emoji))].filter((e) => e !== coverEmoji).slice(0, 2);
+
   const menuTitle = FOOD.has(store.category.slug) ? "Cardápio" : "Catálogo";
   const loginHref = `/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`;
 
@@ -163,7 +166,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       <div className="mx-auto max-w-[1240px] px-4 pb-8 pt-0 sm:px-6 sm:pt-5 lg:px-8">
         <StoreHeader
           store={store}
-          emoji={categoryEmoji(store.category)}
+          emoji={coverEmoji}
+          extraEmojis={extraEmojis}
           favorite={favorites.has(store.id)}
           source={source}
           contacts={contacts}
