@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Gift, Rocket } from "lucide-react";
-import { CategoryIcon } from "@/components/brand/category-icon";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Rocket } from "lucide-react";
+import { Emoji } from "@/components/brand/emoji";
 import { Field, Input } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
@@ -13,7 +13,7 @@ import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 
-type Category = { id: string; name: string; icon: string; color: string };
+type Category = { id: string; name: string; icon: string; color: string; emoji: string };
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
 export type LookStore = {
@@ -81,7 +81,7 @@ function Steps({ labels, current }: { labels: string[]; current: number }) {
               className={cn(
                 "truncate text-[12.5px] font-medium",
                 i === current ? "text-ink" : i < current ? "text-fg" : "text-fg-3",
-                i !== current && "hidden sm:inline",
+                "hidden sm:inline",
               )}
             >
               {l}
@@ -94,11 +94,26 @@ function Steps({ labels, current }: { labels: string[]; current: number }) {
   );
 }
 
+/** Título de cada passo, com ilustração 3D */
+function StepTitle({ emoji, title, text }: { emoji: string; title: string; text: string }) {
+  return (
+    <div className="flex items-center gap-3.5">
+      <span className="grid size-14 shrink-0 place-items-center rounded-full bg-coral-soft">
+        <Emoji char={emoji} className="text-[32px]" />
+      </span>
+      <div className="min-w-0">
+        <h2 className="text-[21px] font-extrabold leading-tight tracking-[-0.02em] text-ink sm:text-[23px]">{title}</h2>
+        <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{text}</p>
+      </div>
+    </div>
+  );
+}
+
 function PlanNote({ plan }: { plan: { headline: string; detail: string } }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-mint/30 bg-mint-soft p-4 text-[13px]">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-mint text-white">
-        <Gift className="size-4" />
+    <div className="flex items-start gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4 text-[13px]">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white">
+        <Emoji char="🎁" className="text-[26px]" />
       </span>
       <div>
         <p className="font-semibold text-[#2e7d4f]">{plan.headline}</p>
@@ -202,10 +217,7 @@ export function OnboardingWizard({
 
         {/* CONTA */}
         <section className={cn("grid gap-4", !isAccountStep && "hidden")} aria-hidden={!isAccountStep}>
-          <div>
-            <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Primeiro, sua conta</h2>
-            <p className="mt-1 text-[13.5px] text-fg-2">É com ela que você entra no painel da loja.</p>
-          </div>
+          <StepTitle emoji="👋" title="Primeiro, sua conta" text="É com ela que você entra no painel da loja." />
           {!loggedUser && (
             <>
               <Field label="Seu nome" htmlFor="ownerName" error={err("ownerName")}>
@@ -253,18 +265,17 @@ export function OnboardingWizard({
 
         {/* NEGÓCIO */}
         <section className={cn("grid gap-4", isAccountStep && "hidden")} aria-hidden={isAccountStep}>
-          <div>
-            <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Agora, seu negócio</h2>
-            <p className="mt-1 text-[13.5px] text-fg-2">
-              {loggedUser ? `Olá, ${loggedUser.name.split(" ")[0]}! ` : ""}Conte como os clientes conhecem a sua loja.
-            </p>
-          </div>
+          <StepTitle
+            emoji="🏪"
+            title="Agora, seu negócio"
+            text={`${loggedUser ? `Olá, ${loggedUser.name.split(" ")[0]}! ` : ""}Conte como os clientes conhecem a sua loja.`}
+          />
           <Field label="Nome da loja (nome fantasia)" htmlFor="storeName" error={err("storeName")}>
             <Input id="storeName" name="storeName" value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={60} placeholder="Ex.: Padaria Pão Quente" />
           </Field>
           <Field label="Categoria" error={err("categoryId")}>
             <input type="hidden" name="categoryId" value={categoryId} />
-            <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-line p-2 sm:grid-cols-3">
+            <div className="grid max-h-[332px] grid-cols-2 gap-2 overflow-y-auto rounded-2xl border border-line p-2 sm:grid-cols-3">
               {categories.map((c) => (
                 <button
                   key={c.id}
@@ -272,19 +283,21 @@ export function OnboardingWizard({
                   onClick={() => setCategoryId(c.id)}
                   aria-pressed={c.id === categoryId}
                   className={cn(
-                    "flex min-h-12 items-center gap-2 rounded-[10px] border px-2.5 py-2 text-left text-[13px] font-medium transition-colors",
+                    "flex min-h-14 items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left text-[13px] font-semibold transition-colors",
                     c.id === categoryId
                       ? "border-coral bg-coral-soft text-coral"
                       : "border-transparent bg-sunken text-ink hover:border-line-2",
                   )}
                 >
-                  <span
-                    className="grid size-8 shrink-0 place-items-center rounded-full bg-white"
-                    style={{ color: `color-mix(in srgb, ${c.color} 75%, #1a1a1a)` }}
-                  >
-                    <CategoryIcon name={c.icon} className="size-3.5" />
+                  <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-white">
+                    <Emoji char={c.emoji} className="text-[24px]" />
+                    {c.id === categoryId && (
+                      <span className="absolute -bottom-0.5 -right-0.5 grid size-4 place-items-center rounded-full bg-coral text-white ring-2 ring-white">
+                        <Check className="size-2.5" strokeWidth={3} />
+                      </span>
+                    )}
                   </span>
-                  <span className="leading-tight">{c.name}</span>
+                  <span className="min-w-0 leading-tight">{c.name}</span>
                 </button>
               ))}
             </div>
@@ -340,8 +353,8 @@ export function OnboardingWizard({
         </div>
       </form>
 
-      <aside className="hidden gap-3 lg:sticky lg:top-8 lg:grid">
-        <span className="eyebrow">Prévia no app</span>
+      <aside className="hidden gap-3 lg:sticky lg:top-24 lg:grid">
+        <span className="eyebrow">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
             name: storeName,
@@ -364,7 +377,7 @@ export function OnboardingWizard({
             tags: [],
           }}
         />
-        <p className="text-center text-xs text-fg-2">Você completa fotos, horários e produtos depois, no painel.</p>
+        <NextSteps />
       </aside>
     </div>
   );
@@ -391,18 +404,15 @@ export function OnboardingLook({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <form ref={ref} onSubmit={onSubmit} className="grid gap-6 rounded-2xl border border-line bg-white p-5 sm:p-8">
         <Steps labels={labels} current={labels.length - 1} />
-        <div className="flex items-start gap-3 rounded-xl border border-mint/30 bg-mint-soft p-4">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-mint text-white">
-            <Check className="size-4" />
+        <div className="flex items-center gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white">
+            <Emoji char="🎉" className="text-[26px]" />
           </span>
           <p className="text-[13.5px] leading-relaxed text-fg">
             <b className="text-[#2e7d4f]">{store.name} foi criada!</b> Agora deixe ela com a sua cara — leva 1 minuto.
           </p>
         </div>
-        <div>
-          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Deixe sua loja bonita</h2>
-          <p className="mt-1 text-[13.5px] text-fg-2">Dá para mudar tudo isso depois em “Como aparece”.</p>
-        </div>
+        <StepTitle emoji="🎨" title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Como aparece”." />
         <Field
           label="Frase de destaque"
           htmlFor="tagline"
@@ -427,8 +437,8 @@ export function OnboardingLook({
           </PendingButton>
         </div>
       </form>
-      <aside className="grid gap-3 lg:sticky lg:top-8">
-        <span className="eyebrow">Prévia no app</span>
+      <aside className="grid gap-3 lg:sticky lg:top-24">
+        <span className="eyebrow">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
             name: store.name,
@@ -452,6 +462,32 @@ export function OnboardingLook({
           }}
         />
       </aside>
+    </div>
+  );
+}
+
+const NEXT_STEPS = [
+  { emoji: "🎨", text: "Logo, cor e frase da loja" },
+  { emoji: "🛍️", text: "Produtos e preços" },
+  { emoji: "🎟️", text: "Seu primeiro cupom" },
+  { emoji: "📣", text: "Destaque na página inicial" },
+];
+
+/** O que vem depois do cadastro (mostrado ao lado da prévia) */
+function NextSteps() {
+  return (
+    <div className="rounded-2xl border border-line bg-white p-4">
+      <p className="text-[14px] font-bold text-ink">Depois, no seu painel</p>
+      <ul className="mt-3 grid gap-2.5">
+        {NEXT_STEPS.map((s) => (
+          <li key={s.text} className="flex items-center gap-3 text-[13.5px] text-fg">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken">
+              <Emoji char={s.emoji} className="text-[20px]" />
+            </span>
+            {s.text}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
