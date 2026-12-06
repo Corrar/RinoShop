@@ -1,11 +1,16 @@
-/* Seed de demonstração do RinoShop — `npm run db:seed`
-   Contas criadas (senha de todas: rinoshop123):
-   - admin@rinoshop.app      → ADMIN
-   - lojista@rinoshop.app    → MERCHANT (Burguer do Zé)
-   - cliente@rinoshop.app    → CUSTOMER
+/* Seed de demonstração do RinoShop
+   Local (`npm run db:seed`): APAGA tudo e recria. Contas (senha rinoshop123):
+   - admin@rinoshop.app → ADMIN · lojista@rinoshop.app → MERCHANT · cliente@rinoshop.app → CUSTOMER
+   Produção (`tsx prisma/seed.ts --if-empty`, roda no build da Vercel): só popula
+   um banco VAZIO, não cria o admin de demonstração e usa senhas aleatórias nas
+   contas demo. O admin real entra via ADMIN_EMAILS (ver src/lib/auth.ts).
 */
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+
+const IF_EMPTY = process.argv.includes("--if-empty");
+const PRODUCTION = Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
 
 const db = new PrismaClient();
 
@@ -143,6 +148,13 @@ const stores: SeedStore[] = [
 ];
 
 async function main() {
+  if (IF_EMPTY && (await db.user.count()) > 0) {
+    console.log("ℹ️  banco já tem dados — seed ignorado.");
+    return;
+  }
+  if (PRODUCTION && !IF_EMPTY) {
+    throw new Error("Em produção o seed só roda com --if-empty (nunca apaga dados existentes).");
+  }
   console.log("🧹 limpando…");
   await db.$transaction([
     db.storeEvent.deleteMany(), db.searchLog.deleteMany(), db.transaction.deleteMany(), db.promotion.deleteMany(),
@@ -151,10 +163,12 @@ async function main() {
     db.plan.deleteMany(), db.expense.deleteMany(), db.settings.deleteMany(), db.user.deleteMany(),
   ]);
 
-  const passwordHash = await bcrypt.hash("rinoshop123", 10);
+  const passwordHash = await bcrypt.hash(PRODUCTION ? randomBytes(24).toString("base64url") : "rinoshop123", 10);
 
   console.log("👤 usuários…");
-  const admin = await db.user.create({ data: { name: "Admin RinoShop", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
+  const admin = PRODUCTION
+    ? null
+    : await db.user.create({ data: { name: "Admin RinoShop", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
   const customer = await db.user.create({ data: { name: "Ana Souza", email: "cliente@rinoshop.app", passwordHash, role: "CUSTOMER", phone: "18999990000" } });
   const customers = [customer];
   for (const n of ["Bruno Lima", "Carla Dias", "Diego Rocha", "Eduarda Melo", "Felipe Costa", "Gabriela Nunes", "Henrique Alves"]) {
@@ -307,7 +321,7 @@ async function main() {
   logs.push({ query: "academia", normalized: "academia", resultsCount: 0, createdAt: daysAgo(2) });
   await db.searchLog.createMany({ data: logs });
 
-  console.log(`✅ pronto: ${created.length} lojas, ${categories.length} categorias, ${events.length} eventos. Admin: ${admin.email}`);
+  console.log(`✅ pronto: ${created.length} lojas, ${categories.length} categorias, ${events.length} eventos. Admin: ${admin?.email ?? "via ADMIN_EMAILS"}`);
 }
 
 main()

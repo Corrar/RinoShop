@@ -258,7 +258,7 @@ export function txWhere(f: TxFilters, now: Date = new Date()): Prisma.Transactio
   if (f.metodo) and.push({ method: f.metodo });
   if (f.loja?.trim()) {
     const q = f.loja.trim();
-    and.push({ OR: [{ store: { name: { contains: q } } }, { description: { contains: q } }] });
+    and.push({ OR: [{ store: { name: { contains: q, mode: "insensitive" } } }, { description: { contains: q, mode: "insensitive" } }] });
   }
   return { AND: and };
 }
@@ -353,7 +353,7 @@ export async function listStores(f: StoreFilters) {
   const and: Prisma.StoreWhereInput[] = [];
   if (f.q?.trim()) {
     const q = f.q.trim();
-    and.push({ OR: [{ name: { contains: q } }, { owner: { email: { contains: q } } }, { owner: { name: { contains: q } } }] });
+    and.push({ OR: [{ name: { contains: q, mode: "insensitive" } }, { owner: { email: { contains: q, mode: "insensitive" } } }, { owner: { name: { contains: q, mode: "insensitive" } } }] });
   }
   if (f.status) and.push({ status: f.status });
   if (f.categoria) and.push({ categoryId: f.categoria });
@@ -521,7 +521,7 @@ export async function listCategories() {
 
 export async function listUsers(f: { q?: string; papel?: string; status?: string }) {
   const and: Prisma.UserWhereInput[] = [];
-  if (f.q?.trim()) and.push({ OR: [{ name: { contains: f.q.trim() } }, { email: { contains: f.q.trim() } }] });
+  if (f.q?.trim()) and.push({ OR: [{ name: { contains: f.q.trim(), mode: "insensitive" } }, { email: { contains: f.q.trim(), mode: "insensitive" } }] });
   if (f.papel) and.push({ role: f.papel });
   if (f.status === "ativo") and.push({ active: true });
   if (f.status === "inativo") and.push({ active: false });

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, destroySession, hashPassword, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, hashPassword, isBootstrapAdmin, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
 import { destination, safeNext } from "./safe-next";
 
@@ -23,6 +23,9 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   const valid = user ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
   if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos." };
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte." };
+  if (user.role !== "ADMIN" && isBootstrapAdmin(user.email)) {
+    user.role = (await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } })).role;
+  }
 
   await createSession(user);
   redirect(destination(user.role, safeNext(formData.get("next"))));
@@ -55,7 +58,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] } };
   }
   const user = await db.user.create({
-    data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: "CUSTOMER" },
+    data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: isBootstrapAdmin(email) ? "ADMIN" : "CUSTOMER" },
   });
   await createSession(user);
   redirect(safeNext(formData.get("next")) ?? "/");

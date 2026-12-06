@@ -7,6 +7,18 @@ import { db } from "./db";
 import type { Role } from "./constants";
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
 
+/**
+ * E-mails que viram ADMIN automaticamente ao se cadastrar ou entrar
+ * (variável ADMIN_EMAILS, separados por vírgula). Evita senha de admin fixa em produção.
+ */
+export function isBootstrapAdmin(email: string) {
+  const list = (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
+
 export const hashPassword = (plain: string) => bcrypt.hash(plain, 10);
 export const verifyPassword = (plain: string, hash: string) => bcrypt.compare(plain, hash);
 

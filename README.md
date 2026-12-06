@@ -12,12 +12,12 @@ e um painel administrativo com o caixa da plataforma.
 
 ## Rodando localmente
 
-Requisitos: Node.js 20.9+.
+Requisitos: Node.js 20.9+ e PostgreSQL (local ou um banco do Neon).
 
 ```bash
-cp .env.example .env    # defina AUTH_SECRET (openssl rand -base64 32)
+cp .env.example .env    # DATABASE_URL, DIRECT_URL e AUTH_SECRET (openssl rand -base64 32)
 npm install
-npm run db:push         # cria o banco SQLite
+npm run db:push         # cria as tabelas
 npm run db:seed         # dados de demonstração
 npm run dev             # http://localhost:3000
 ```
@@ -47,11 +47,13 @@ Mercado Pago / Asaas / Stripe via `PAYMENT_PROVIDER`.
 | `npm run lint` | ESLint |
 | `npm run db:reset` | recria o banco e roda o seed |
 
-## Produção
-- Troque `provider` para `postgresql` em `prisma/schema.prisma` e aponte `DATABASE_URL` para o banco
-  (Neon, Supabase, Render…). Rode `npx prisma db push`.
-- Defina `AUTH_SECRET` forte.
-- Uploads ficam em `storage/uploads` (disco). Em ambiente serverless, troque `src/lib/storage.ts`
-  por um storage de objetos (Vercel Blob / S3).
+## Deploy na Vercel
+O projeto já está pronto para a Vercel (script `vercel-build`):
+1. Banco **PostgreSQL** (Neon): defina `DATABASE_URL` (URL com pooler) e `DIRECT_URL` (URL direta).
+2. `AUTH_SECRET` forte e `ADMIN_EMAILS` com o(s) e-mail(s) do dono — quem se cadastrar ou entrar
+   com esse e-mail vira administrador. Em produção **não existe** admin de demonstração.
+3. Conecte um **Vercel Blob** ao projeto (cria `BLOB_READ_WRITE_TOKEN`) para guardar as imagens.
+4. A cada deploy o build roda `prisma db push` (sincroniza o schema sem apagar dados) e, só se o
+   banco estiver vazio, o seed de demonstração (contas demo com senha aleatória).
 
 Arquitetura, convenções e design system: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
