@@ -43,7 +43,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
   return (
     <div className="grid gap-6">
       <PageHeader
-        eyebrow="Promoções"
+        eyebrow="Promoções" emoji="🎟️"
         title="Cupons"
         description="Cupons aparecem na sua página e na aba Cupons do app — ótimo para atrair quem procura promoção."
         actions={

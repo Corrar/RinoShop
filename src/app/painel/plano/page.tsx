@@ -49,7 +49,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
   return (
     <div className="grid gap-8">
       <PageHeader
-        eyebrow="Crescer"
+        eyebrow="Crescer" emoji="💎"
         title="Seu plano"
         description="Escolha o plano que combina com o tamanho da sua loja. Sem fidelidade: cancele quando quiser."
       />

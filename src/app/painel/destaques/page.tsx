@@ -64,7 +64,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
   return (
     <div className="grid gap-8">
       <PageHeader
-        eyebrow="Crescer"
+        eyebrow="Crescer" emoji="📣"
         title="Destaques pagos"
         description="Apareça primeiro para quem está procurando — na página inicial, na sua categoria ou no topo da busca. Pague só pelos dias que quiser."
         actions={

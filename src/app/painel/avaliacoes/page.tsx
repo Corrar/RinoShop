@@ -40,7 +40,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
   return (
     <div className="grid gap-6">
       <PageHeader
-        eyebrow="Reputação"
+        eyebrow="Reputação" emoji="⭐"
         title="Avaliações"
         description="O que os clientes dizem da sua loja. Responder mostra cuidado e ajuda quem ainda está em dúvida."
       />

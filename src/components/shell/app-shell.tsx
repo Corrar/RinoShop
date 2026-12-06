@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
@@ -27,12 +27,18 @@ export function AppShell({
   footer,
   logoSuffix,
   logoHref = "/",
+  top,
+  tabs,
   children,
 }: {
   groups: ShellNavGroup[];
   footer?: ReactNode;
   logoSuffix?: string;
   logoHref?: string;
+  /** bloco logo abaixo da marca (ex.: cartão da loja com o status) — sidebar e gaveta */
+  top?: ReactNode;
+  /** abas fixas no rodapé do celular (a última vira "Mais", que abre a gaveta) */
+  tabs?: ShellNavItem[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -83,7 +89,7 @@ export function AppShell({
         <Logo href={logoHref} suffix={logoSuffix} />
         <button
           onClick={() => setOpen((v) => !v)}
-          className="grid size-10 place-items-center rounded-full text-fg-2 hover:bg-hover"
+          className={cn("grid size-10 place-items-center rounded-full text-fg-2 hover:bg-hover", tabs && "hidden")}
           aria-label="Abrir menu"
         >
           {open ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -96,8 +102,12 @@ export function AppShell({
           <div className="absolute inset-0 bg-black/40" />
           <aside
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto border-r border-line bg-white px-3 pb-4 pt-20 animate-fade-up"
+            className={cn(
+              "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto border-r border-line bg-white px-3 pt-20 animate-fade-up",
+              tabs ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-4",
+            )}
           >
+            {top}
             {nav}
             {footer && <div className="mt-auto">{footer}</div>}
           </aside>
@@ -111,15 +121,69 @@ export function AppShell({
             <div className="px-2">
               <Logo href={logoHref} suffix={logoSuffix} />
             </div>
+            {top}
             {nav}
             {footer && <div className="mt-auto">{footer}</div>}
           </div>
         </aside>
 
         <main className="min-w-0 flex-1 overflow-x-hidden">
-          <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
+          <div
+            className={cn(
+              "mx-auto w-full max-w-[1180px] px-4 pt-6 sm:px-6 lg:px-10 lg:py-10",
+              tabs ? "pb-[calc(84px+env(safe-area-inset-bottom))]" : "pb-6",
+            )}
+          >
+            {children}
+          </div>
         </main>
       </div>
+
+      {tabs && (
+        <nav
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+          aria-label="Navegação do painel"
+        >
+          <div className="flex h-[60px] items-stretch">
+            {tabs.map((it) => {
+              const active = !open && isActive(it);
+              return (
+                <Link
+                  key={it.href}
+                  href={it.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:opacity-70 [&_svg]:size-[22px]",
+                    active ? "font-semibold text-coral" : "text-fg-2",
+                  )}
+                >
+                  <span className="relative">
+                    {it.icon}
+                    {it.badge != null && it.badge !== 0 && (
+                      <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-white bg-coral px-1 text-[9px] font-bold leading-none text-white">
+                        {it.badge}
+                      </span>
+                    )}
+                  </span>
+                  {it.label}
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-expanded={open}
+              className={cn(
+                "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:opacity-70 [&_svg]:size-[22px]",
+                open ? "font-semibold text-coral" : "text-fg-2",
+              )}
+            >
+              {open ? <X /> : <MoreHorizontal />}
+              Mais
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
