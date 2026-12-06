@@ -206,7 +206,7 @@ export function SearchBox({
               : "";
 
   return (
-    <div ref={rootRef} className={cn("relative w-full", className)}>
+    <div ref={rootRef} className={cn("relative w-full min-w-0", className)}>
       <form
         role="search"
         onSubmit={(e) => {

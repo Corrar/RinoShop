@@ -112,7 +112,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               data-index={i}
               href={`/loja/${s.store.slug}?from=AD`}
               onClick={() => track({ storeId: s.store.id, type: "AD_CLICK", source: "HOME", refId: s.id })}
-              className="group relative isolate flex h-[208px] w-[88%] shrink-0 snap-start overflow-hidden rounded-[28px] shadow-vivid sm:h-[248px] sm:w-[72%] lg:h-[280px] lg:w-[calc(50%-8px)]"
+              className="group relative isolate flex min-h-[200px] w-[88%] shrink-0 snap-start overflow-hidden rounded-[28px] shadow-vivid sm:h-[248px] sm:w-[72%] lg:h-[280px] lg:w-[calc(50%-8px)]"
               style={{ background: s.bgColor, color: fg }}
               aria-roledescription="slide"
               aria-label={`${i + 1} de ${slides.length}: ${s.title}`}
@@ -148,22 +148,23 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                   </div>
                 </>
               )}
-              <div className="flex max-w-[78%] flex-col p-5 sm:max-w-[64%] sm:p-7">
+              <div className="flex max-w-[76%] flex-col p-5 sm:max-w-[64%] sm:p-7">
                 <span
                   className={cn(
                     "inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[.12em]",
                     dark ? "bg-black/10" : "bg-white/20",
                   )}
                 >
-                  <Megaphone className="size-3" /> Patrocinado · {s.store.name}
+                  <Megaphone className="size-3" /> Patrocinado<span className="hidden sm:inline"> · {s.store.name}</span>
                 </span>
-                <h3 className="mt-3 line-clamp-3 font-display text-[26px] font-bold leading-[0.98] tracking-[-0.045em] sm:text-[34px] lg:text-[38px]">
+                <h3 className="mt-3 line-clamp-3 pb-0.5 font-display text-[24px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[34px] lg:text-[38px]">
                   {s.title}
                 </h3>
-                {s.subtitle && <p className="mt-2 line-clamp-2 text-[13.5px] font-medium opacity-75 sm:text-[15px]">{s.subtitle}</p>}
+                {s.subtitle && <p className="mt-1.5 line-clamp-2 text-[13px] font-medium opacity-75 sm:text-[15px]">{s.subtitle}</p>}
+                <span aria-hidden className="block h-4 shrink-0" />
                 <span
                   className={cn(
-                    "mt-auto inline-flex h-10 items-center gap-2 self-start rounded-full px-4 text-[13.5px] font-semibold shadow-key transition-transform duration-300 ease-spring group-hover:-translate-y-0.5",
+                    "mt-auto inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-full px-4 text-[13.5px] font-semibold shadow-key transition-transform duration-300 ease-spring group-hover:-translate-y-0.5",
                     dark ? "bg-ink text-white" : "bg-white text-ink",
                   )}
                 >

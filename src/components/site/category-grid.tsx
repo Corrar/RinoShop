@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /** Grade de categorias (trilho no celular, grade no desktop) */
 export function CategoryGrid({ categories }: { categories: CategoryWithCount[] }) {
   return (
-    <div className="no-scrollbar -mx-4 grid snap-x auto-cols-[92px] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid-flow-row lg:grid-cols-9 lg:grid-rows-none lg:overflow-visible lg:px-0">
+    <div className="no-scrollbar -mx-4 grid snap-x scroll-px-4 auto-cols-[92px] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid-flow-row lg:grid-cols-9 lg:grid-rows-none lg:overflow-visible lg:px-0">
       {categories.map((c) => (
         <Link
           key={c.slug}
@@ -36,18 +36,21 @@ export function CategoryChips({
   active,
   hrefFor,
   allLabel = "Todas",
+  wrap = true,
   className,
 }: {
   categories: { slug: string; name: string; icon: string; color: string }[];
   active?: string | null;
   hrefFor: (slug: string | null) => string;
   allLabel?: string;
+  /** no desktop, quebra em várias linhas (false = uma linha rolável) */
+  wrap?: boolean;
   className?: string;
 }) {
   const chip =
     "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors";
   return (
-    <div className={cn("no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0", className)}>
+    <div className={cn("no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", wrap && "lg:flex-wrap", className)}>
       <Link
         href={hrefFor(null)}
         scroll={false}

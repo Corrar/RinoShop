@@ -161,7 +161,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
         </div>
 
         {pinned.length > 0 && (
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {pinned.map((p) => (
               <FeaturedCard key={p.promotionId} promo={p} source="CATEGORY" wide />
             ))}
@@ -191,7 +191,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
             }
           />
         ) : (
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {rest.map((s) => (
               <StoreCard key={s.id} store={s} from="CATEGORY" />
             ))}

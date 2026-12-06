@@ -21,6 +21,7 @@ export default async function HomePage() {
     {
       href: "/cupons",
       label: "Cupons",
+      short: "Cupons",
       value: number(counts.coupons),
       caption: counts.coupons === 1 ? "ativo agora" : "ativos agora",
       icon: TicketPercent,
@@ -30,6 +31,7 @@ export default async function HomePage() {
     {
       href: "/buscar?aberto=1",
       label: "Abertos agora",
+      short: "Abertos",
       value: number(counts.open),
       caption: counts.open === 1 ? "loja atendendo" : "lojas atendendo",
       icon: Zap,
@@ -39,6 +41,7 @@ export default async function HomePage() {
     {
       href: "/buscar?entrega=1",
       label: "Com entrega",
+      short: "Entrega",
       value: number(counts.delivery),
       caption: "entregam na cidade",
       icon: Bike,
@@ -109,7 +112,8 @@ export default async function HomePage() {
                     <q.icon className="size-3 sm:size-3.5" />
                   </span>
                   <span className="truncate font-mono text-[9.5px] font-medium uppercase tracking-[.1em] opacity-75 sm:text-[11px] sm:tracking-[.12em]">
-                    {q.label}
+                    <span className="sm:hidden">{q.short}</span>
+                    <span className="hidden sm:inline">{q.label}</span>
                   </span>
                 </div>
                 <div className="mt-3 font-display text-[30px] font-bold leading-none tracking-[-0.045em] sm:mt-4 sm:text-[44px] lg:text-[52px]">

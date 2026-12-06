@@ -10,12 +10,14 @@ export function SiteHeader({ user }: { user: SiteUser }) {
   const navLink =
     "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg";
   return (
-    <header className="glass sticky top-0 z-40 border-b-[.5px] border-line">
+    <header className="sticky top-0 z-40 border-b-[.5px] border-line bg-bg/85 backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-3 px-4 sm:px-6 lg:gap-6 lg:px-8">
         <Link href="/" aria-label="RinoShop — início" className="shrink-0 sm:hidden">
           <LogoMark className="size-8" />
         </Link>
-        <Logo className="hidden shrink-0 sm:inline-flex" />
+        <span className="hidden shrink-0 sm:block">
+          <Logo />
+        </span>
         <Suspense fallback={<SearchBox className="max-w-[600px] flex-1" />}>
           <SearchBoxFromUrl className="max-w-[600px] flex-1" />
         </Suspense>

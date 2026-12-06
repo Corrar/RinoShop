@@ -13,7 +13,7 @@ import { trackEvent } from "@/lib/analytics";
 
 const DAY = 86_400_000;
 /** Lojas criadas há menos de N dias recebem o selo "Novo" */
-export const NEW_STORE_DAYS = 60;
+export const NEW_STORE_DAYS = 30;
 
 export type CategoryLite = { slug: string; name: string; color: string; icon: string };
 

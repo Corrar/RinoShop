@@ -103,7 +103,7 @@ export function StoreRow({ hit, from = "SEARCH" }: { hit: StoreHit; from?: Event
   const row = (
     <div
       className={cn(
-        "group relative rounded-[22px] border-[.5px] bg-card p-3.5 shadow-mat transition-[transform,border-color] duration-300 ease-spring hover:-translate-y-0.5 sm:p-4",
+        "group relative min-w-0 rounded-[22px] border-[.5px] bg-card p-3.5 shadow-mat transition-[transform,border-color] duration-300 ease-spring hover:-translate-y-0.5 sm:p-4",
         hit.sponsored ? "border-amber/40" : "border-line-2 hover:border-fg-3/50",
       )}
     >
@@ -155,9 +155,9 @@ export function StoreRow({ hit, from = "SEARCH" }: { hit: StoreHit; from?: Event
             <Link
               key={p.id}
               href={storeHref(hit.slug, hit.sponsored ? "AD" : from, `p-${p.id}`)}
-              className="flex min-w-[180px] max-w-[240px] shrink-0 items-center justify-between gap-3 rounded-2xl bg-sunken px-3 py-2 text-[13px] transition-colors hover:bg-raised"
+              className="flex min-w-[180px] max-w-[300px] shrink-0 items-center justify-between gap-3 rounded-2xl bg-sunken px-3 py-2 text-[13px] transition-colors hover:bg-raised"
             >
-              <Highlight parts={p.parts} className="line-clamp-1 font-medium" />
+              <Highlight parts={p.parts} className="min-w-0 truncate font-medium" />
               <Price price={p.price} promoPrice={p.promoPrice} className="shrink-0 text-[12.5px]" />
             </Link>
           ))}

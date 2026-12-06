@@ -176,6 +176,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           active={p.categoria}
           hrefFor={(slug) => hrefWith(p, { categoria: slug })}
           allLabel="Todas as categorias"
+          wrap={false}
         />
       </div>
 
@@ -196,7 +197,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
               </span>
               <span className="grid leading-tight">
                 <b className="text-[13.5px] font-semibold">{c.name}</b>
-                <span className="text-[11.5px] text-fg-3">Ver as {c.count} lojas da categoria</span>
+                <span className="text-[11.5px] text-fg-3">{c.count === 1 ? "Ver a loja da categoria" : `Ver as ${c.count} lojas da categoria`}</span>
               </span>
             </Link>
           ))}
@@ -206,9 +207,9 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       {result.stores.length === 0 ? (
         <EmptyResults result={result} params={p} popular={popular} categories={categories} />
       ) : hasQuery ? (
-        <div className="mt-6 grid gap-10 lg:grid-cols-[1fr_340px] lg:gap-8">
+        <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
           <div className="min-w-0">
-            <div className="grid gap-3">
+            <div className="grid grid-cols-1 gap-3">
               {primary.map((s) => (
                 <StoreRow key={s.id} hit={s} />
               ))}
@@ -216,7 +217,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             {related.length > 0 && (
               <div className="mt-10">
                 <h2 className="mb-3 font-display text-[20px] font-bold tracking-[-0.035em]">Também pode te interessar</h2>
-                <div className="grid gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   {related.map((s) => (
                     <StoreRow key={s.id} hit={s} />
                   ))}
@@ -258,7 +259,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           )}
         </div>
       ) : (
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {result.stores.map((s) => (
             <StoreCard key={s.id} store={s} from="SEARCH" />
           ))}
