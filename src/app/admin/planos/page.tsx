@@ -27,7 +27,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
   const on = settings.billingEnabled;
 
   return (
-    <div className="grid gap-8">
+    <div className="grid grid-cols-1 gap-8">
       <PageHeader
         eyebrow="Monetização"
         title="Planos e assinaturas"
@@ -70,7 +70,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
             >
               <span
                 className={cn(
-                  "size-9 rounded-full transition-transform duration-300 ease-spring",
+                  "block size-9 rounded-full transition-transform duration-300 ease-spring",
                   on ? "translate-x-8 bg-lavender" : "bg-fg-3",
                 )}
               />
@@ -95,15 +95,15 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Regras */}
         <Card>
           <CardHeader>
             <CardTitle>Regras de entrada</CardTitle>
           </CardHeader>
           <CardBody>
-            <ActionForm action={saveBillingSettings} className="grid gap-4">
-              <div className="grid grid-cols-2 gap-3">
+            <ActionForm action={saveBillingSettings} className="grid grid-cols-1 gap-4">
+              <div className="grid grid-cols-2 items-start gap-3">
                 <Field label="Dias de teste grátis" hint="aplicado a planos pagos">
                   <Input name="trialDays" type="number" min={0} max={365} defaultValue={settings.trialDays} />
                 </Field>
@@ -147,11 +147,11 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
               />
             )}
           </CardHeader>
-          <CardBody className="grid gap-4">
+          <CardBody className="grid grid-cols-1 gap-4">
             {simPlan ? (
               <>
                 <p className="text-[13.5px] text-fg-2">
-                  Se a cobrança fosse ativada hoje e as lojas que não pagam assinassem o <b className="text-fg">{simPlan.name}</b>:
+                  {on ? "Com a cobrança ligada, se" : "Se a cobrança fosse ativada hoje e"} as lojas que não pagam assinassem o <b className="text-fg">{simPlan.name}</b>:
                 </p>
                 <div className="font-display text-[30px] font-bold leading-tight tracking-[-0.045em] sm:text-[36px]">
                   {number(b.freeActive)} lojas × {money(simPlan.priceMonthly)}
@@ -183,8 +183,8 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
       {/* Planos */}
       <section>
         <SectionTitle action={<span className="text-[13px] text-fg-3">MRR total {money(b.totalMrr)}</span>}>Planos</SectionTitle>
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="grid content-start gap-3 md:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="grid grid-cols-1 content-start gap-3 md:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-3">
             {b.plans.map((p) => (
               <div
                 key={p.id}
@@ -209,8 +209,8 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
                 </div>
                 <h3 className="mt-3 font-display text-2xl font-bold tracking-[-0.04em]">{p.name}</h3>
                 <div className="mt-1 font-display text-[32px] font-bold leading-none tracking-[-0.05em]">
-                  {p.priceMonthly ? money(p.priceMonthly) : "Grátis"}
-                  {p.priceMonthly > 0 && <span className="ml-1 font-sans text-[13px] font-medium tracking-normal text-fg-3">/mês</span>}
+                  {p.priceMonthly ? money(p.priceMonthly) : "R$ 0"}
+                  <span className="ml-1 font-sans text-[13px] font-medium tracking-normal text-fg-3">/mês</span>
                 </div>
                 {p.description && <p className="mt-2 text-[13px] text-fg-3">{p.description}</p>}
                 <ul className="mt-4 grid gap-1.5 text-[13px]">

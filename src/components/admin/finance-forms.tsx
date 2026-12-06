@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Trash2 } from "lucide-react";
 import { ActionForm, ConfirmSubmit } from "./action-form";
 import type { FormAction } from "./action-state";
 import { Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
@@ -21,14 +22,14 @@ export type ExpenseValue = {
 export function ExpenseForm({ action, expense }: { action: FormAction; expense?: ExpenseValue | null }) {
   const editing = Boolean(expense);
   return (
-    <ActionForm action={action} className="grid gap-3.5" key={expense?.id ?? "new"}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-3.5" key={expense?.id ?? "new"}>
       {(state) => (
         <>
           {expense && <input type="hidden" name="id" value={expense.id} />}
           <Field label="Descrição" error={state?.errors?.description}>
             <Input name="description" required defaultValue={expense?.description} placeholder="Ex.: Hospedagem do servidor" />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <Field label="Categoria" error={state?.errors?.category}>
               <Select name="category" defaultValue={expense?.category ?? "INFRA"}>
                 {EXPENSE_CATEGORIES.map((c) => (
@@ -65,13 +66,13 @@ export function ExpenseForm({ action, expense }: { action: FormAction; expense?:
 
 export function ManualRevenueForm({ action }: { action: FormAction }) {
   return (
-    <ActionForm action={action} className="grid gap-3.5">
+    <ActionForm action={action} className="grid grid-cols-1 gap-3.5">
       {(state) => (
         <>
           <Field label="Descrição" error={state?.errors?.description}>
             <Input name="description" required placeholder="Ex.: Patrocínio da Festa do Peão" />
           </Field>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
             <Field label="Valor (R$)" error={state?.errors?.amount}>
               <Input name="amount" inputMode="decimal" required placeholder="0,00" />
             </Field>
@@ -101,10 +102,11 @@ export function ManualRevenueForm({ action }: { action: FormAction }) {
 /** Excluir despesa com confirmação */
 export function DeleteExpense({ action, id }: { action: FormAction; id: string }) {
   return (
-    <ActionForm action={action} hideMessage className="inline-flex">
+    <ActionForm action={action} hideMessage className="relative inline-flex">
       <input type="hidden" name="id" value={id} />
-      <ConfirmSubmit variant="ghost" confirm="Excluir?" confirmLabel="Excluir">
-        Excluir
+      <ConfirmSubmit variant="ghost" size="icon" className="size-8 text-fg-3" confirm="Excluir?" confirmLabel="Excluir">
+        <Trash2 className="size-3.5" />
+        <span className="sr-only">Excluir</span>
       </ConfirmSubmit>
     </ActionForm>
   );

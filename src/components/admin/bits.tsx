@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { percent } from "@/lib/format";
+import { money, moneyCompact, percent } from "@/lib/format";
 
 /**
  * Variação vs. período anterior (↑/↓ %). `invert` = subir é ruim (ex.: despesas).
@@ -36,8 +36,7 @@ export function Delta({
         )}
       >
         <Icon className="size-3.5" />
-        {pp > 0 ? "+" : ""}
-        {pp.toFixed(1).replace(".", ",")} p.p.
+        {Math.abs(pp) >= 100 ? (pp > 0 ? "+99+ p.p." : "−99+ p.p.") : `${pp > 0 ? "+" : ""}${pp.toFixed(1).replace(".", ",")} p.p.`}
       </span>
     );
   }
@@ -58,9 +57,21 @@ export function Delta({
       title="Variação vs. período anterior"
     >
       <Icon className="size-3.5" />
-      {flat ? "0%" : `${up ? "+" : "−"}${percent(Math.abs(change))}`}
+      {flat ? "0%" : fmtChange(change)}
     </span>
   );
+}
+
+/** +12% / −8% ; variações acima de 10× viram multiplicador ("31×") para não poluir */
+export function fmtChange(change: number) {
+  const up = change > 0;
+  if (Math.abs(change) >= 10) return `${up ? "" : "−"}${Math.round(Math.abs(change) + (up ? 1 : 0)).toLocaleString("pt-BR")}×`;
+  return `${up ? "+" : "−"}${percent(Math.abs(change))}`;
+}
+
+/** Valor em R$ para KPIs: compacto só a partir de R$ 10 mil (evita "R$ 13,4" ambíguo) */
+export function kpiMoney(cents: number) {
+  return Math.abs(cents) >= 1_000_000 ? moneyCompact(cents) : money(cents);
 }
 
 /** Card escuro de KPI com número grande em Bricolage */
@@ -91,13 +102,13 @@ export function Kpi({
       {accent && <i className="absolute inset-x-0 top-0 h-px opacity-70" style={{ background: accent }} />}
       <div className="flex items-center gap-2">
         {icon && (
-          <span className="grid size-6 place-items-center rounded-full bg-sunken text-fg-2 [&_svg]:size-3.5" style={accent ? { color: accent } : undefined}>
+          <span className="grid grid-cols-1 size-6 place-items-center rounded-full bg-sunken text-fg-2 [&_svg]:size-3.5" style={accent ? { color: accent } : undefined}>
             {icon}
           </span>
         )}
         <span className="eyebrow truncate !text-[10.5px] !text-fg-3">{label}</span>
       </div>
-      <div className="mt-3 truncate font-display text-[26px] font-bold leading-none tracking-[-0.045em] sm:text-[30px]">{value}</div>
+      <div className="mt-3 truncate font-display text-[22px] font-bold leading-none tracking-[-0.045em] sm:text-[26px] xl:text-[30px]">{value}</div>
       {(delta || hint) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-fg-3">
           {delta}

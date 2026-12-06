@@ -44,7 +44,7 @@ function CardTooltip({ title, rows }: { title?: string; rows: Row[] }) {
   return (
     <div className="min-w-44 rounded-2xl border-[.5px] border-line-2 bg-[#141413]/95 px-3.5 py-3 text-[12.5px] shadow-pop backdrop-blur">
       {title && <div className="eyebrow mb-2 !text-[10px] !text-fg-3">{title}</div>}
-      <div className="grid gap-1.5">
+      <div className="grid grid-cols-1 gap-1.5">
         {rows.map((r) => (
           <div key={r.name} className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-2 text-fg-2">
@@ -136,10 +136,10 @@ export function SearchVolumeChart({ data }: { data: DailyPoint[] }) {
   return (
     <div className="h-[220px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} margin={{ top: 8, right: 4, left: -24, bottom: 0 }} barCategoryGap="18%">
+        <BarChart data={rows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }} barCategoryGap="18%">
           <CartesianGrid stroke={C.grid} vertical={false} />
           <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" minTickGap={18} />
-          <YAxis {...axisProps} allowDecimals={false} width={40} />
+          <YAxis {...axisProps} allowDecimals={false} width={36} />
           <Tooltip
             cursor={{ fill: "rgba(245,245,245,0.04)" }}
             content={(p: TipProps) => {

@@ -69,6 +69,12 @@ export function ConfirmSubmit({
 }) {
   const [asking, setAsking] = useState(false);
   const { pending } = useFormStatus();
+  // ao terminar o envio, volta ao botão normal (ajuste de estado durante o render)
+  const [wasPending, setWasPending] = useState(false);
+  if (pending !== wasPending) {
+    setWasPending(pending);
+    if (!pending) setAsking(false);
+  }
   if (!confirm) {
     return (
       <Button type="submit" variant={variant} size={size} className={className} disabled={pending || disabled}>
@@ -129,7 +135,7 @@ export function ActionButton({
 }) {
   const [state, formAction] = useActionState(action, null);
   return (
-    <form action={formAction} className={cn("inline-flex flex-wrap items-center gap-2", className)}>
+    <form action={formAction} className={cn("relative inline-flex flex-wrap items-center gap-2", className)}>
       {Object.entries(fields).map(([k, v]) =>
         v == null ? null : <input key={k} type="hidden" name={k} value={String(v)} />,
       )}

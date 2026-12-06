@@ -33,7 +33,7 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
   };
 
   return (
-    <ActionForm action={action} className="grid gap-4" onSuccess={reset}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-4" onSuccess={reset}>
       {(state) => (
         <>
           {category && <input type="hidden" name="id" value={category.id} />}
@@ -41,16 +41,16 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
 
           {/* prévia do chip como aparece no app */}
           <div className="flex items-center gap-3 rounded-2xl bg-sunken p-3">
-            <span className="grid size-12 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/.35)]" style={{ background: color, color: readableOn(color) }}>
+            <span className="grid grid-cols-1 size-12 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/.35)]" style={{ background: color, color: readableOn(color) }}>
               <CategoryIcon name={icon} className="size-5" />
             </span>
-            <span className="grid leading-tight">
+            <span className="grid grid-cols-1 leading-tight">
               <b className="font-display text-[17px] font-semibold tracking-tight">{name || "Nome da categoria"}</b>
               <small className="text-[12px] text-fg-3">prévia no app</small>
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <Field label="Nome" error={state?.errors?.name}>
               <Input name="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Padarias" />
             </Field>
@@ -94,7 +94,7 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
               ))}
               <label className="relative ml-1 inline-flex items-center gap-2 text-[12.5px] text-fg-3">
                 <input type="color" value={color} onChange={(e) => setColor(e.target.value.toUpperCase())} className="size-7 cursor-pointer rounded-full border-0 bg-transparent p-0" />
-                <Input name="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-24 px-2.5 font-mono text-[12.5px]" />
+                <Input name="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 !w-24 px-2.5 font-mono text-[12.5px]" />
               </label>
             </div>
           </Field>

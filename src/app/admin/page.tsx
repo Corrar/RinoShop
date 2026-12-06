@@ -23,11 +23,11 @@ import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { CashflowChart, ChartLegend } from "@/components/admin/charts";
-import { Delta, Kpi, Meter, SectionTitle, sp } from "@/components/admin/bits";
+import { Delta, Kpi, Meter, SectionTitle, kpiMoney, sp } from "@/components/admin/bits";
 import { getOverview } from "@/lib/queries/admin";
 import { PERIOD_KEYS, PERIOD_LABEL, compare } from "@/lib/finance";
 import { AD_TYPE_LABEL, type AdType, VIVID } from "@/lib/constants";
-import { money, moneyCompact, number, percent, relative } from "@/lib/format";
+import { money, number, percent, relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Caixa" };
@@ -55,32 +55,32 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
   const profitPositive = s.profit >= 0;
 
   return (
-    <div className="grid gap-8">
+    <div className="grid grid-cols-1 gap-8">
       <PageHeader
         eyebrow="Caixa da plataforma"
         title="Visão geral"
         description={`Receitas, despesas e lucro do RinoShop — ${period.label.toLowerCase()}${period.compareLabel ? `, ${period.compareLabel}` : ""}.`}
-        actions={
-          <Segmented
-            className="bg-card shadow-mat ring-[.5px] ring-line-2"
-            items={PERIOD_KEYS.map((k) => ({
-              label: PERIOD_LABEL[k],
-              href: k === "mes" ? "/admin" : `/admin?periodo=${k}`,
-              active: period.key === k,
-            }))}
-          />
-        }
       />
+      <div className="-mt-3 min-w-0">
+        <Segmented
+          className="bg-card shadow-mat ring-[.5px] ring-line-2"
+          items={PERIOD_KEYS.map((k) => ({
+            label: PERIOD_LABEL[k],
+            href: k === "mes" ? "/admin" : `/admin?periodo=${k}`,
+            active: period.key === k,
+          }))}
+        />
+      </div>
 
       {/* Lucro + KPIs principais */}
-      <section className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-[1.15fr_1fr]">
         <div className="relative overflow-hidden rounded-[28px] border-[.5px] border-line-2 bg-card p-6 shadow-mat sm:p-7">
           <div
             className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full opacity-30 blur-3xl"
             style={{ background: profitPositive ? VIVID.mint : VIVID.coral }}
           />
           <div className="relative flex items-center gap-2">
-            <span className="grid size-7 place-items-center rounded-full bg-sunken text-mint [&_svg]:size-3.5">
+            <span className="grid grid-cols-1 size-7 place-items-center rounded-full bg-sunken text-mint [&_svg]:size-3.5">
               <TrendingUp />
             </span>
             <span className="eyebrow !text-[11px]">Lucro líquido</span>
@@ -119,7 +119,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             label="Receita bruta"
             icon={<CircleDollarSign />}
             accent={VIVID.mint}
-            value={moneyCompact(s.gross)}
+            value={kpiMoney(s.gross)}
             delta={<Delta change={kpis.gross.change} />}
             hint={`${number(s.paidCount)} pagamentos`}
           />
@@ -127,7 +127,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             label="Taxas de gateway"
             icon={<BadgePercent />}
             accent={VIVID.lavender}
-            value={moneyCompact(s.fees)}
+            value={kpiMoney(s.fees)}
             delta={<Delta change={kpis.fees.change} invert />}
             hint={s.gross ? `${(s.fees / s.gross * 100).toFixed(1).replace(".", ",")}% da receita` : undefined}
           />
@@ -135,7 +135,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             label="Despesas"
             icon={<Receipt />}
             accent={VIVID.coral}
-            value={moneyCompact(s.expenses)}
+            value={kpiMoney(s.expenses)}
             delta={<Delta change={kpis.expenses.change} invert />}
             hint={<Link href="/admin/financeiro?tab=despesas" className="hover:text-fg">ver lançamentos</Link>}
           />
@@ -158,11 +158,11 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           hint={o.paidSubs ? `${o.paidSubs} assinaturas pagas` : "cobrança ainda gratuita"}
         />
         <Kpi
-          label="Ticket médio / destaque"
+          label="Ticket médio"
           icon={<Megaphone />}
           value={s.avgAdTicket != null ? money(s.avgAdTicket) : "—"}
           delta={s.avgAdTicket != null ? <Delta change={kpis.avgAdTicket.change} /> : undefined}
-          hint={`${number(s.adCount)} vendidos`}
+          hint={`por destaque · ${number(s.adCount)} vendidos`}
         />
         <Kpi
           label="A receber"
@@ -193,12 +193,12 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         >
           De onde vem o dinheiro
         </SectionTitle>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatCard
             label="Destaques / anúncios"
             icon={<Megaphone />}
             color={VIVID.amber}
-            value={moneyCompact(ad.amount)}
+            value={kpiMoney(ad.amount)}
             caption={
               o.previous ? (
                 <span className="inline-flex items-center gap-1.5">
@@ -218,7 +218,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             label="Assinaturas"
             icon={<CreditCard />}
             color={VIVID.lavender}
-            value={moneyCompact(subs.amount)}
+            value={kpiMoney(subs.amount)}
             caption={o.mrr ? `MRR ${money(o.mrr)}` : "Planos grátis no lançamento"}
             rows={[
               { label: "Quantidade", value: number(subs.count) },
@@ -230,7 +230,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             label="Outros"
             icon={<Wallet />}
             color={VIVID.bone}
-            value={moneyCompact(other.amount)}
+            value={kpiMoney(other.amount)}
             caption="Receitas avulsas / manuais"
             rows={[
               { label: "Quantidade", value: number(other.count) },
@@ -266,7 +266,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
       </Card>
 
       {/* Destaques por tipo + top lojas */}
-      <section className="grid gap-3 lg:grid-cols-2">
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <div>
@@ -274,9 +274,9 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
               <CardTitle>Receita por tipo de destaque</CardTitle>
             </div>
           </CardHeader>
-          <CardBody className="grid gap-4">
+          <CardBody className="grid grid-cols-1 gap-4">
             {o.byAdType.map((b) => (
-              <div key={b.key} className="grid gap-1.5">
+              <div key={b.key} className="grid grid-cols-1 gap-1.5">
                 <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
                   <span className="flex min-w-0 items-center gap-2">
                     <i className="size-2.5 shrink-0 rounded-[4px]" style={{ background: AD_COLORS[b.key] ?? VIVID.bone }} />
@@ -306,7 +306,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             {o.topStores.length === 0 ? (
               <p className="py-6 text-center text-sm text-fg-3">Nenhuma compra no período.</p>
             ) : (
-              <ol className="grid gap-1">
+              <ol className="grid grid-cols-1 gap-1">
                 {o.topStores.map((t, i) => (
                   <li key={t.key}>
                     <Link
@@ -315,7 +315,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
                     >
                       <span className="w-4 text-center font-mono text-[11px] text-fg-3">{i + 1}</span>
                       <StoreLogo name={t.store?.name ?? "?"} logoUrl={t.store?.logoUrl} color={t.store?.brandColor} size={36} />
-                      <span className="grid min-w-0 flex-1 leading-tight">
+                      <span className="grid grid-cols-1 min-w-0 flex-1 leading-tight">
                         <b className="truncate text-[14px] font-semibold">{t.store?.name ?? "Loja removida"}</b>
                         <small className="truncate text-[12px] text-fg-3">
                           {t.store?.category.name} · {t.count} compra{t.count === 1 ? "" : "s"}
@@ -323,7 +323,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
                       </span>
                       <span className="text-right">
                         <b className="block text-[14px] tabular-nums">{money(t.amount)}</b>
-                        <small className="font-mono text-[11px] text-fg-3">{percent(t.share)} do top 5</small>
+                        <small className="font-mono text-[11px] text-fg-3">{percent(t.share)} do total</small>
                       </span>
                     </Link>
                   </li>
@@ -335,7 +335,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
       </section>
 
       {/* Pendências + saúde */}
-      <section className="grid gap-3 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Card className={cn(o.pendingStoreCount + o.pendingPromoCount > 0 && "ring-1 ring-coral/40")}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -345,7 +345,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
               {o.pendingStoreCount + o.pendingPromoCount || "tudo em dia"}
             </Badge>
           </CardHeader>
-          <CardBody className="grid gap-4">
+          <CardBody className="grid grid-cols-1 gap-4">
             <PendingGroup
               title="Lojas aguardando aprovação"
               count={o.pendingStoreCount}
@@ -375,13 +375,13 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           <CardHeader>
             <CardTitle>Saúde da plataforma</CardTitle>
           </CardHeader>
-          <CardBody className="grid gap-4">
+          <CardBody className="grid grid-cols-1 gap-4">
             <div className="grid grid-cols-3 gap-2">
               <Mini label="Ativas" value={o.health.stores.ACTIVE} tone="text-mint" />
               <Mini label="Pendentes" value={o.health.stores.PENDING} tone="text-amber" />
               <Mini label="Suspensas" value={o.health.stores.SUSPENDED} tone="text-coral" />
             </div>
-            <div className="grid gap-2 text-[13.5px]">
+            <div className="grid grid-cols-1 gap-2 text-[13.5px]">
               <Row label="Consumidores" value={number(o.health.users.CUSTOMER)} />
               <Row label="Empresários" value={number(o.health.users.MERCHANT)} />
               <Row label="Administradores" value={number(o.health.users.ADMIN)} />
@@ -399,9 +399,9 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
               <Store className="size-3" /> {o.health.live} no ar
             </Badge>
           </CardHeader>
-          <CardBody className="grid gap-4">
+          <CardBody className="grid grid-cols-1 gap-4">
             {o.health.slots.map((sl) => (
-              <div key={sl.id} className="grid gap-1.5">
+              <div key={sl.id} className="grid grid-cols-1 gap-1.5">
                 <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
                   <span className="truncate">{sl.name}</span>
                   <span className="shrink-0 font-mono text-[12px] text-fg-2">
@@ -463,7 +463,7 @@ function PendingGroup({
   items: { id: string; href: string; title: string; meta: string }[];
 }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid grid-cols-1 gap-1.5">
       <Link href={href} className="flex items-center justify-between gap-2 text-[13px] font-medium text-fg-2 hover:text-fg">
         {title}
         <span className="flex items-center gap-1 font-mono text-[12px]">
@@ -474,7 +474,7 @@ function PendingGroup({
         <p className="rounded-xl bg-sunken px-3 py-2 text-[12.5px] text-fg-3">Nada por aqui. ✓</p>
       ) : (
         items.map((it) => (
-          <Link key={it.id} href={it.href} className="grid rounded-xl bg-sunken px-3 py-2 leading-tight transition-colors hover:bg-raised">
+          <Link key={it.id} href={it.href} className="grid grid-cols-1 rounded-xl bg-sunken px-3 py-2 leading-tight transition-colors hover:bg-raised">
             <b className="truncate text-[13px] font-semibold">{it.title}</b>
             <small className="truncate text-[11.5px] text-fg-3">{it.meta}</small>
           </Link>

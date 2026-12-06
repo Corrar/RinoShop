@@ -23,7 +23,7 @@ import {
   type SubscriptionStatus,
   type TransactionStatus,
 } from "@/lib/constants";
-import { date, dateTime, money, number, toDateInput } from "@/lib/format";
+import { date, money, number, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 
 export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]">): Promise<Metadata> {
@@ -43,7 +43,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
   const now = new Date();
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <Link href="/admin/lojas" className="inline-flex w-fit items-center gap-1.5 text-[13px] text-fg-3 hover:text-fg">
         <ArrowLeft className="size-3.5" /> Lojas
       </Link>
@@ -101,7 +101,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
         </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard
           label="Visitas · 30 dias"
           icon={<Eye />}
@@ -134,14 +134,14 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
         />
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="grid min-w-0 content-start gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid grid-cols-1 min-w-0 content-start gap-4">
           <Card>
             <CardHeader>
               <CardTitle>Informações</CardTitle>
             </CardHeader>
             <CardBody>
-              <dl className="grid gap-x-6 gap-y-3 text-[13.5px] sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-[13.5px] sm:grid-cols-2">
                 <Info label="Razão social" value={s.legalName} />
                 <Info label="CNPJ/CPF" value={s.document} />
                 <Info label="Endereço" value={[s.address, s.neighborhood].filter(Boolean).join(" · ")} />
@@ -172,11 +172,10 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <p className="text-sm text-fg-3">Esta loja ainda não comprou destaques.</p>
               </CardBody>
             ) : (
-              <Table className="pt-3">
+              <Table className="pt-3 [&_table]:min-w-[440px]">
                 <thead>
                   <tr>
                     <th>Destaque</th>
-                    <th>Período</th>
                     <th>Status</th>
                     <th className="text-right">Cliques</th>
                     <th className="text-right">Valor</th>
@@ -187,12 +186,12 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                     const st = promoState(p, now);
                     return (
                       <tr key={p.id}>
-                        <td>
+                        <td className="min-w-[220px]">
                           <div className="font-medium">{p.title}</div>
-                          <div className="text-[12px] text-fg-3">{p.adProduct.name}</div>
-                        </td>
-                        <td className="whitespace-nowrap text-[12.5px] text-fg-2">
-                          {date(p.startsAt, { day: "2-digit", month: "short" })} → {date(p.endsAt, { day: "2-digit", month: "short" })}
+                          <div className="text-[12px] text-fg-3">
+                            {p.adProduct.name} · {date(p.startsAt, { day: "2-digit", month: "short" })} →{" "}
+                            {date(p.endsAt, { day: "2-digit", month: "short", year: "2-digit" })}
+                          </div>
                         </td>
                         <td>
                           <StatusBadge status={st} label={PROMO_STATE_LABEL[st]} />
@@ -219,7 +218,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <p className="text-sm text-fg-3">Nenhuma transação.</p>
               </CardBody>
             ) : (
-              <Table className="pt-3">
+              <Table className="pt-3 [&_table]:min-w-[440px]">
                 <thead>
                   <tr>
                     <th>Data</th>
@@ -231,8 +230,8 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <tbody>
                   {s.transactions.map((t) => (
                     <tr key={t.id}>
-                      <td className="whitespace-nowrap font-mono text-[12px] text-fg-2">{dateTime(t.paidAt ?? t.createdAt)}</td>
-                      <td className="text-fg-2">{t.description}</td>
+                      <td className="whitespace-nowrap font-mono text-[12px] text-fg-2">{date(t.paidAt ?? t.createdAt, { day: "2-digit", month: "2-digit", year: "2-digit" })}</td>
+                      <td className="min-w-[180px] text-fg-2">{t.description}</td>
                       <td>
                         <StatusBadge status={t.status} label={TRANSACTION_STATUS_LABEL[t.status as TransactionStatus] ?? t.status} />
                       </td>
@@ -245,13 +244,13 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           </Card>
         </div>
 
-        <div className="grid content-start gap-4">
+        <div className="grid grid-cols-1 content-start gap-4">
           <Card>
             <CardHeader>
               <CardTitle>Responsável</CardTitle>
               {!s.owner.active && <Badge tone="danger">Inativo</Badge>}
             </CardHeader>
-            <CardBody className="grid gap-1 text-[13.5px]">
+            <CardBody className="grid grid-cols-1 gap-1 text-[13.5px]">
               <b className="text-[15px] font-semibold">{s.owner.name}</b>
               <span className="text-fg-2">{s.owner.email}</span>
               {s.owner.phone && <span className="text-fg-3">{s.owner.phone}</span>}
@@ -282,7 +281,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                   {s.subscription ? `${money(s.subscription.plan.priceMonthly)}/mês` : "—"}
                 </span>
               </Sunken>
-              <ActionForm action={updateStoreSubscription} className="grid gap-3">
+              <ActionForm action={updateStoreSubscription} className="grid grid-cols-1 gap-3">
                 <input type="hidden" name="storeId" value={s.id} />
                 <Field label="Plano">
                   <Select name="planId" defaultValue={s.subscription?.planId ?? plans[0]?.id}>
@@ -293,7 +292,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                     ))}
                   </Select>
                 </Field>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 items-start gap-3">
                   <Field label="Status">
                     <Select name="status" defaultValue={s.subscription?.status ?? "FREE"}>
                       {SUBSCRIPTION_STATUS.map((st) => (
@@ -323,7 +322,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
             <CardHeader>
               <CardTitle className="text-danger">Zona de perigo</CardTitle>
             </CardHeader>
-            <CardBody className="grid gap-3 text-[13px] text-fg-3">
+            <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-3">
               <p>
                 Excluir apaga a loja, produtos, cupons, avaliações e destaques. As transações continuam no livro-caixa,
                 sem vínculo com a loja. Não dá para desfazer.
@@ -348,7 +347,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
 
 function Info({ label, value }: { label: string; value: string | null | undefined }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid grid-cols-1 gap-0.5">
       <dt className="text-[12px] text-fg-3">{label}</dt>
       <dd className="truncate">{value || <span className="text-fg-3">—</span>}</dd>
     </div>

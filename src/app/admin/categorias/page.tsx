@@ -22,7 +22,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
   const totalStores = cats.reduce((a, c) => a + c._count.stores, 0);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader
         eyebrow="Operação"
         title="Categorias"
@@ -30,7 +30,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
         actions={<Badge>{cats.length} categorias · {totalStores} lojas</Badge>}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Card className="overflow-hidden">
           <ul className="divide-y-[.5px] divide-line">
             {cats.map((c, i) => {
@@ -48,7 +48,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                         <span className="sr-only">Descer</span>
                       </ActionButton>
                     </div>
-                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/.35)]" style={{ background: c.color, color: readableOn(c.color) }}>
+                    <span className="grid grid-cols-1 size-11 shrink-0 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/.35)]" style={{ background: c.color, color: readableOn(c.color) }}>
                       <CategoryIcon name={c.icon} className="size-5" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
@@ -63,7 +63,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                       <small className="block text-[11px] text-fg-3">lojas</small>
                     </Link>
                     <div className="flex items-center gap-1">
-                      <Link href={`/admin/categorias?edit=${c.id}`} scroll={false} className="grid size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label="Editar">
+                      <Link href={`/admin/categorias?edit=${c.id}`} scroll={false} className="grid grid-cols-1 size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label="Editar">
                         <Pencil className="size-3.5" />
                       </Link>
                       <ActionButton action={setCategoryActive} fields={{ id: c.id, active: String(!c.active) }} variant="ghost" size="icon" className="[&_button]:size-8" inlineMessage={false}>
@@ -90,7 +90,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                           <span className="text-fg-2">
                             Para excluir, mova as {c._count.stores} loja(s) para:
                           </span>
-                          <Select name="moveTo" className="h-9 w-auto min-w-40 text-[13px]" defaultValue="" required>
+                          <Select name="moveTo" className="h-9 !w-auto min-w-40 text-[13px]" defaultValue="" required>
                             <option value="" disabled>
                               Escolha…
                             </option>

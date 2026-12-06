@@ -32,7 +32,7 @@ function FeaturesEditor({ initial }: { initial: string[] }) {
     setSeq((s) => s + 1);
   };
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       {items.map((it, i) => (
         <div key={it.id} className="flex items-center gap-2">
           <GripVertical className="size-4 shrink-0 text-fg-3" />
@@ -52,7 +52,7 @@ function FeaturesEditor({ initial }: { initial: string[] }) {
           <button
             type="button"
             onClick={() => setItems((xs) => (xs.length > 1 ? xs.filter((x) => x.id !== it.id) : [{ id: it.id, v: "" }]))}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+            className="grid grid-cols-1 size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
             aria-label="Remover benefício"
           >
             <X className="size-4" />
@@ -70,11 +70,11 @@ export function PlanForm({ action, plan }: { action: FormAction; plan?: PlanValu
   // após criar um plano o form é resetado; o editor de benefícios (controlado) também
   const [version, setVersion] = useState(0);
   return (
-    <ActionForm action={action} className="grid gap-3.5" key={plan?.id ?? "new"} onSuccess={() => setVersion((v) => v + 1)}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-3.5" key={plan?.id ?? "new"} onSuccess={() => setVersion((v) => v + 1)}>
       {(state) => (
         <>
           {plan && <input type="hidden" name="id" value={plan.id} />}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <Field label="Nome" error={state?.errors?.name}>
               <Input name="name" required defaultValue={plan?.name} placeholder="Ex.: Essencial" />
             </Field>
@@ -85,7 +85,7 @@ export function PlanForm({ action, plan }: { action: FormAction; plan?: PlanValu
           <Field label="Descrição" error={state?.errors?.description}>
             <Textarea name="description" rows={2} className="min-h-16" defaultValue={plan?.description} placeholder="Para quem é este plano?" />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <Field label="Preço mensal (R$)" error={state?.errors?.priceMonthly} hint="0 = gratuito">
               <Input name="priceMonthly" inputMode="decimal" required defaultValue={centsToInput(plan?.priceMonthly ?? 0)} />
             </Field>

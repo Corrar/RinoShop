@@ -53,7 +53,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       logoSuffix="admin"
       logoHref="/admin"
       footer={
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <Link
             href="/"
             className="flex h-9 items-center justify-between rounded-xl px-3 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"

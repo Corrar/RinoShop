@@ -23,7 +23,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
   const neverFound = s.zero.filter((z) => z.zero === z.count);
 
   return (
-    <div className="grid gap-7">
+    <div className="grid grid-cols-1 gap-7">
       <PageHeader
         eyebrow="Insights"
         title="O que a cidade procura"
@@ -61,7 +61,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
         </CardBody>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <StatCard
           label="A cidade procura e ninguém oferece"
           icon={<Lightbulb />}
@@ -69,10 +69,10 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
           value={neverFound.length ? neverFound.slice(0, 3).map((z) => z.display).join(", ") : "Nenhum"}
           caption="Termos buscados que nunca retornaram uma loja — fale com comerciantes desses ramos."
           className="[&>div:nth-child(2)]:text-[30px] [&>div:nth-child(2)]:leading-[1.05] [&>div:nth-child(2)]:capitalize"
-          rows={neverFound.slice(0, 6).map((z) => ({
+          rows={s.zero.slice(0, 8).map((z) => ({
             label: <span className="capitalize">{z.display}</span>,
-            value: `${z.count}×`,
-            hint: relative(z.lastAt),
+            value: `${z.zero}× sem resultado`,
+            hint: z.zero === z.count ? "nunca achou" : percent(z.zero / z.count),
           }))}
         />
 
@@ -131,9 +131,9 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
           {s.top.length === 0 ? (
             <p className="text-sm text-fg-3">Sem buscas no período.</p>
           ) : (
-            <ol className="grid gap-x-8 gap-y-3.5 md:grid-cols-2">
+            <ol className="grid grid-cols-1 gap-x-8 gap-y-3.5 md:grid-cols-2">
               {s.top.map((t, i) => (
-                <li key={t.term} className="grid gap-1.5">
+                <li key={t.term} className="grid grid-cols-1 gap-1.5">
                   <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
                     <span className="flex min-w-0 items-baseline gap-2.5">
                       <span className="w-5 font-mono text-[11px] text-fg-3">{String(i + 1).padStart(2, "0")}</span>

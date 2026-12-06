@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, Filter, Plus, Repeat } from "lucide-react";
+import { Download, Filter, Pencil, Plus, Repeat } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Segmented } from "@/components/ui/segmented";
 import { Input, Select } from "@/components/ui/field";
-import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ActionButton } from "@/components/admin/action-form";
 import { Kpi, Pager, StatusBadge, qs, sp } from "@/components/admin/bits";
@@ -62,7 +62,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/admin/fi
   const tab = TABS.find((t) => t.key === sp(params.tab))?.key ?? "receitas";
 
   return (
-    <div className="grid gap-7">
+    <div className="grid grid-cols-1 gap-7">
       <PageHeader
         eyebrow="Visão geral"
         title="Financeiro"
@@ -117,8 +117,8 @@ async function Revenues({ params }: { params: Params }) {
       </div>
 
       <Card>
-        <CardBody className="grid gap-4">
-          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+        <CardBody className="grid grid-cols-1 gap-4">
+          <form method="get" className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
             <input type="hidden" name="tab" value="receitas" />
             <Select name="periodo" defaultValue={hasCustomDates ? "" : f.periodo} aria-label="Período">
               {hasCustomDates && <option value="">Datas personalizadas</option>}
@@ -153,10 +153,10 @@ async function Revenues({ params }: { params: Params }) {
               ))}
             </Select>
             <div className="hidden lg:block" />
-            <Input name="loja" defaultValue={f.loja} placeholder="Buscar loja ou descrição…" className="sm:col-span-2" />
+            <Input name="loja" defaultValue={f.loja} placeholder="Buscar loja ou descrição…" className="col-span-2" />
             <Input type="date" name="de" defaultValue={f.de} aria-label="De" title="De" />
             <Input type="date" name="ate" defaultValue={f.ate} aria-label="Até" title="Até" />
-            <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+            <div className="flex gap-2 col-span-2 lg:col-span-1">
               <Button type="submit" className="flex-1 lg:flex-none">
                 <Filter className="size-4" /> Filtrar
               </Button>
@@ -267,7 +267,7 @@ async function Revenues({ params }: { params: Params }) {
             <span className="font-display text-lg font-semibold tracking-tight">Lançar receita avulsa</span>
             <span className="block text-[13px] text-fg-3">Patrocínios, parcerias e outras entradas fora do app (tipo “Outros”).</span>
           </span>
-          <span className="grid size-9 place-items-center rounded-full bg-sunken text-fg-2 shadow-hi transition-transform group-open:rotate-45">
+          <span className="grid grid-cols-1 size-9 place-items-center rounded-full bg-sunken text-fg-2 shadow-hi transition-transform group-open:rotate-45">
             <Plus className="size-4" />
           </span>
         </summary>
@@ -294,8 +294,8 @@ async function Expenses({ params }: { params: Params }) {
   const recurring = rows.filter((r) => r.recurring);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="grid min-w-0 content-start gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 min-w-0 content-start gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Segmented
             size="sm"
@@ -335,44 +335,45 @@ async function Expenses({ params }: { params: Params }) {
               <EmptyState title="Nenhuma despesa" description="Lance a primeira despesa no formulário ao lado." />
             </CardBody>
           ) : (
-            <Table className="pt-4">
+            <Table className="pt-4 [&_table]:min-w-[480px]">
               <thead>
                 <tr>
-                  <th>Data</th>
-                  <th>Descrição</th>
+                  <th>Despesa</th>
                   <th>Categoria</th>
                   <th className="text-right">Valor</th>
-                  <th className="text-right">Ações</th>
+                  <th className="w-px" />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((e) => (
                   <tr key={e.id} className={cn(editId === e.id && "bg-hover")}>
-                    <td className="whitespace-nowrap font-mono text-[12px] text-fg-2">{date(e.date, { day: "2-digit", month: "short", year: "2-digit" })}</td>
-                    <td className="max-w-[260px]">
-                      <div className="flex items-center gap-1.5 truncate font-medium">
-                        {e.description}
+                    <td className="max-w-[300px]">
+                      <div className="flex items-center gap-1.5 font-medium">
+                        <span className="truncate">{e.description}</span>
                         {e.recurring && <Repeat className="size-3 shrink-0 text-sky" aria-label="Recorrente" />}
                       </div>
-                      {e.notes && <div className="truncate text-[12px] text-fg-3">{e.notes}</div>}
+                      <div className="truncate text-[12px] text-fg-3">
+                        <span className="font-mono">{date(e.date, { day: "2-digit", month: "short", year: "2-digit" })}</span>
+                        {e.notes && ` · ${e.notes}`}
+                      </div>
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 text-fg-2">
                         <i className="size-2 rounded-full" style={{ background: EXPENSE_COLORS[e.category] }} />
                         {EXPENSE_CATEGORY_LABEL[e.category as ExpenseCategory] ?? e.category}
                       </span>
                     </td>
-                    <td className="text-right font-semibold tabular-nums">{money(e.amount)}</td>
-                    <td>
-                      <div className="flex justify-end gap-1">
-                        <ButtonLink
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">{money(e.amount)}</td>
+                    <td className="!pl-0">
+                      <div className="flex justify-end gap-0.5">
+                        <Link
                           href={`/admin/financeiro${qs({ tab: "despesas", periodo, categoria, edit: e.id })}`}
-                          variant="ghost"
-                          size="sm"
                           scroll={false}
+                          aria-label="Editar"
+                          className="grid size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
                         >
-                          Editar
-                        </ButtonLink>
+                          <Pencil className="size-3.5" />
+                        </Link>
                         <DeleteExpense action={deleteExpense} id={e.id} />
                       </div>
                     </td>
@@ -384,7 +385,7 @@ async function Expenses({ params }: { params: Params }) {
         </Card>
       </div>
 
-      <div className="grid content-start gap-4">
+      <div className="grid grid-cols-1 content-start gap-4">
         <Card>
           <CardHeader>
             <CardTitle>{editing ? "Editar despesa" : "Nova despesa"}</CardTitle>
@@ -397,7 +398,7 @@ async function Expenses({ params }: { params: Params }) {
           <CardHeader>
             <CardTitle>Por categoria</CardTitle>
           </CardHeader>
-          <CardBody className="grid gap-5">
+          <CardBody className="grid grid-cols-1 gap-5">
             <DonutChart
               centerLabel="Despesas"
               data={byCategory.map((c) => ({
@@ -406,7 +407,7 @@ async function Expenses({ params }: { params: Params }) {
                 color: EXPENSE_COLORS[c.key] ?? VIVID.bone,
               }))}
             />
-            <ul className="grid gap-2 text-[13px]">
+            <ul className="grid grid-cols-1 gap-2 text-[13px]">
               {byCategory.map((c) => (
                 <li key={c.key} className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-2 text-fg-2">
@@ -456,7 +457,7 @@ async function Dre() {
             <tr>
               <th className="sticky left-0 z-10 bg-card !text-left">Conta</th>
               {cols.map((c) => (
-                <th key={c.key} className={c.key === "total" ? "!text-fg-2" : ""}>
+                <th key={c.key} className={c.key === "total" ? "sticky right-0 z-10 bg-card !text-fg-2" : ""}>
                   {c.label}
                 </th>
               ))}
@@ -513,7 +514,7 @@ function DreRow({
     <tr className={cn(highlight && "bg-sunken/70", strong && "font-semibold", muted && "text-fg-2")}>
       <td className={cn("sticky left-0 z-10 !text-left", highlight ? "bg-sunken" : "bg-card", indent && "!pl-6")}>{label}</td>
       {cols.map((c, i) => (
-        <td key={i} className={i === cols.length - 1 ? "bg-hover font-semibold" : undefined}>
+        <td key={i} className={i === cols.length - 1 ? "sticky right-0 z-10 border-l-[.5px] border-l-line bg-raised font-semibold" : undefined}>
           {c}
         </td>
       ))}

@@ -15,17 +15,17 @@ export const metadata: Metadata = { title: "Configurações" };
 export default async function SettingsPage() {
   const s = await getAdminSettings();
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader eyebrow="Sistema" title="Configurações" description="Dados da plataforma exibidos para lojistas e consumidores." />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <CardHeader>
             <CardTitle>Plataforma</CardTitle>
             <span className="text-[12px] text-fg-3">atualizado {date(s.updatedAt)}</span>
           </CardHeader>
           <CardBody>
-            <ActionForm action={saveSettings} className="grid gap-4">
+            <ActionForm action={saveSettings} className="grid grid-cols-1 gap-4">
               <Field label={<span className="inline-flex items-center gap-1.5"><Store className="size-3.5" /> Nome da plataforma</span>}>
                 <Input name="platformName" defaultValue={s.platformName} required maxLength={40} />
               </Field>
@@ -35,7 +35,7 @@ export default async function SettingsPage() {
               >
                 <Input name="pixKey" defaultValue={s.pixKey} placeholder="financeiro@rinoshop.app" />
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                 <Field label={<span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" /> E-mail de suporte</span>}>
                   <Input name="supportEmail" type="email" defaultValue={s.supportEmail} placeholder="contato@rinoshop.app" />
                 </Field>
@@ -52,7 +52,7 @@ export default async function SettingsPage() {
           </CardBody>
         </Card>
 
-        <div className="grid content-start gap-4">
+        <div className="grid grid-cols-1 content-start gap-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -60,8 +60,8 @@ export default async function SettingsPage() {
               </CardTitle>
               <Badge tone={s.billingEnabled ? "mint" : "neutral"}>{s.billingEnabled ? "Ligada" : "Desligada"}</Badge>
             </CardHeader>
-            <CardBody className="grid gap-3 text-[13px] text-fg-3">
-              <Sunken className="grid gap-1.5 px-4 py-3">
+            <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-3">
+              <Sunken className="grid grid-cols-1 gap-1.5 px-4 py-3">
                 <Row label="Teste grátis" value={`${s.trialDays} dias`} />
                 <Row label="Aprovação de novas lojas" value={s.requireApproval ? "Exigida" : "Automática"} />
               </Sunken>

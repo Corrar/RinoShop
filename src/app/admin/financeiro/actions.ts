@@ -68,7 +68,7 @@ export async function createManualRevenue(_prev: ActionState, fd: FormData): Pro
   await requireAdmin();
   const p = revenueSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const when = new Date(`${p.data.date}T12:00:00`);
+  const when = new Date(`${p.data.date}T00:00:00`);
   await db.transaction.create({
     data: {
       type: "OTHER",
@@ -103,7 +103,7 @@ export async function saveExpense(_prev: ActionState, fd: FormData): Promise<Act
   const raw = formObject(fd);
   const p = expenseSchema.safeParse(raw);
   if (!p.success) return invalid(p.error);
-  const data = { ...p.data, date: new Date(`${p.data.date}T12:00:00`) };
+  const data = { ...p.data, date: new Date(`${p.data.date}T00:00:00`) };
   if (raw.id) {
     const exists = await db.expense.findUnique({ where: { id: raw.id } });
     if (!exists) return fail("Despesa não encontrada.");

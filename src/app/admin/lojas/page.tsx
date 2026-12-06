@@ -40,7 +40,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
   const total = Object.values(statusCounts).reduce((a, b) => a + b, 0);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader
         eyebrow="Operação"
         title="Lojas"
@@ -48,7 +48,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
       />
 
       <Segmented
-        className="bg-card shadow-mat ring-[.5px] ring-line-2"
+        className="justify-self-start bg-card shadow-mat ring-[.5px] ring-line-2"
         items={[
           { label: "Todas", count: total, href: `/admin/lojas${qs({ ...f, status: undefined })}`, active: !f.status },
           ...STORE_STATUS.map((s) => ({
@@ -62,11 +62,11 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
 
       <Card>
         <CardBody>
-          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+          <form method="get" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
             {f.status && <input type="hidden" name="status" value={f.status} />}
             <Input name="q" defaultValue={f.q} placeholder="Buscar por nome, dono ou e-mail…" className="sm:col-span-2 lg:col-span-1" />
             <Select name="categoria" defaultValue={f.categoria ?? ""} aria-label="Categoria">
-              <option value="">Todas as categorias</option>
+              <option value="">Categoria</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -74,12 +74,12 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
               ))}
             </Select>
             <Select name="verificada" defaultValue={f.verificada ?? ""} aria-label="Verificada">
-              <option value="">Verificadas ou não</option>
+              <option value="">Verificação</option>
               <option value="1">Só verificadas</option>
               <option value="0">Não verificadas</option>
             </Select>
             <Select name="plano" defaultValue={f.plano ?? ""} aria-label="Plano">
-              <option value="">Todos os planos</option>
+              <option value="">Plano</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -119,7 +119,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                   <td>
                     <Link href={`/admin/lojas/${s.id}`} className="flex min-w-[220px] items-center gap-3">
                       <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={36} />
-                      <span className="grid min-w-0 leading-tight">
+                      <span className="grid grid-cols-1 min-w-0 leading-tight">
                         <b className="flex items-center gap-1 truncate font-semibold">
                           {s.name}
                           {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-sky" aria-label="Verificada" />}
@@ -128,13 +128,13 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       </span>
                     </Link>
                   </td>
-                  <td className="text-fg-2">{s.category.name}</td>
+                  <td className="whitespace-nowrap text-fg-2">{s.category.name}</td>
                   <td>
                     <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
                   </td>
                   <td>
                     {s.subscription ? (
-                      <span className="grid leading-tight">
+                      <span className="grid grid-cols-1 leading-tight">
                         <span>{s.subscription.plan.name}</span>
                         <small className="text-[11.5px] text-fg-3">
                           {SUBSCRIPTION_STATUS_LABEL[s.subscription.status as SubscriptionStatus] ?? s.subscription.status}
@@ -154,7 +154,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                           Aprovar
                         </ActionButton>
                       )}
-                      <Link href={`/admin/lojas/${s.id}`} className="grid size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label="Detalhes">
+                      <Link href={`/admin/lojas/${s.id}`} className="grid grid-cols-1 size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label="Detalhes">
                         <ChevronRight className="size-4" />
                       </Link>
                     </div>

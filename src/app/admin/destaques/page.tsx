@@ -29,7 +29,7 @@ export default async function PromotionsPage() {
   const liveClicks = sum(b.live.map((p) => p.clicks));
 
   return (
-    <div className="grid gap-8">
+    <div className="grid grid-cols-1 gap-8">
       <PageHeader
         eyebrow="Operação"
         title="Destaques"
@@ -58,7 +58,7 @@ export default async function PromotionsPage() {
         {b.pending.length === 0 ? (
           <EmptyState icon={<CheckCircle2 />} title="Nenhum destaque aguardando" description="Quando uma loja comprar um destaque, ele aparece aqui para você revisar o conteúdo." />
         ) : (
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {b.pending.map((p) => {
               const paid = p.transactions.find((t) => t.status === "PAID");
               return (
@@ -73,7 +73,7 @@ export default async function PromotionsPage() {
                       storeName={p.store.name}
                     />
                   </div>
-                  <CardBody className="grid gap-4">
+                  <CardBody className="grid grid-cols-1 gap-4">
                     <div className="flex items-center gap-3">
                       <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={36} />
                       <div className="min-w-0 flex-1 leading-tight">
@@ -163,7 +163,7 @@ export default async function PromotionsPage() {
                       <td>
                         <div className="flex min-w-[200px] items-center gap-3">
                           <i className="size-8 shrink-0 rounded-xl" style={{ background: p.bgColor }} />
-                          <span className="grid min-w-0 leading-tight">
+                          <span className="grid grid-cols-1 min-w-0 leading-tight">
                             <b className="truncate font-semibold">{p.title}</b>
                             <Link href={`/admin/lojas/${p.store.id}`} className="truncate text-[12px] text-fg-3 hover:text-fg">
                               {p.store.name}
@@ -171,7 +171,7 @@ export default async function PromotionsPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
+                      <td className="whitespace-nowrap text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
                       <td className="text-right tabular-nums">{number(p.impressions)}</td>
                       <td className="text-right tabular-nums">{number(p.clicks)}</td>
                       <td className="text-right font-semibold tabular-nums">{percent(ctr(p.clicks, p.impressions))}</td>
@@ -216,13 +216,13 @@ export default async function PromotionsPage() {
                     <td>
                       <div className="flex min-w-[200px] items-center gap-3">
                         <i className="size-8 shrink-0 rounded-xl" style={{ background: p.bgColor }} />
-                        <span className="grid min-w-0 leading-tight">
+                        <span className="grid grid-cols-1 min-w-0 leading-tight">
                           <b className="truncate font-semibold">{p.title}</b>
                           <span className="truncate text-[12px] text-fg-3">{p.store.name}</span>
                         </span>
                       </div>
                     </td>
-                    <td className="text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
+                    <td className="whitespace-nowrap text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
                     <td className="whitespace-nowrap">em {daysLeft(p.startsAt, now)} dia(s) · {date(p.startsAt, { day: "2-digit", month: "short" })}</td>
                     <td className="whitespace-nowrap text-fg-2">{date(p.endsAt, { day: "2-digit", month: "short" })}</td>
                     <td className="text-right font-semibold tabular-nums">{money(p.amount)}</td>
@@ -242,7 +242,7 @@ export default async function PromotionsPage() {
       {/* Produtos de mídia */}
       <section>
         <SectionTitle>Espaços à venda · preços e vagas</SectionTitle>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {b.adProducts.map((a) => (
             <Card key={a.id}>
               <CardHeader>
@@ -252,8 +252,8 @@ export default async function PromotionsPage() {
                 </div>
                 <Badge tone={a.active ? "mint" : "neutral"}>{a.active ? "À venda" : "Pausado"}</Badge>
               </CardHeader>
-              <CardBody className="grid gap-4">
-                <div className="grid gap-1.5">
+              <CardBody className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-1.5">
                   <div className="flex items-baseline justify-between text-[12.5px] text-fg-3">
                     <span>Vagas ocupadas agora</span>
                     <span className="font-mono text-fg-2">
@@ -266,7 +266,7 @@ export default async function PromotionsPage() {
                     <span>{money(a.revenue)} faturados</span>
                   </div>
                 </div>
-                <ActionForm action={updateAdProduct} className="grid gap-3">
+                <ActionForm action={updateAdProduct} className="grid grid-cols-1 gap-3">
                   <input type="hidden" name="id" value={a.id} />
                   <Field label="Nome">
                     <Input name="name" defaultValue={a.name} required />
@@ -274,7 +274,7 @@ export default async function PromotionsPage() {
                   <Field label="Descrição (vista pelo lojista)">
                     <Textarea name="description" rows={2} className="min-h-16" defaultValue={a.description} />
                   </Field>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 items-start gap-3">
                     <Field label="Preço por dia (R$)">
                       <Input name="pricePerDay" inputMode="decimal" defaultValue={centsToInput(a.pricePerDay)} required />
                     </Field>
@@ -320,7 +320,7 @@ export default async function PromotionsPage() {
                 {b.history.slice(0, 40).map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <div className="grid min-w-[180px] leading-tight">
+                      <div className="grid grid-cols-1 min-w-[180px] leading-tight">
                         <b className="truncate font-medium">{p.title}</b>
                         <span className="truncate text-[12px] text-fg-3">
                           {p.store.name}
@@ -328,7 +328,7 @@ export default async function PromotionsPage() {
                         </span>
                       </div>
                     </td>
-                    <td className="text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
+                    <td className="whitespace-nowrap text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
                     <td className="whitespace-nowrap text-[12.5px] text-fg-2">
                       {date(p.startsAt, { day: "2-digit", month: "short" })} → {date(p.endsAt, { day: "2-digit", month: "short", year: "2-digit" })}
                     </td>
