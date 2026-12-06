@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 
 export function PageHeader({
   eyebrow,
+  emoji,
   title,
   description,
   actions,
   className,
 }: {
   eyebrow?: ReactNode;
+  /** ilustração 3D ao lado do título (num círculo suave, como nas páginas do app) */
+  emoji?: string;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -18,7 +22,14 @@ export function PageHeader({
     <header className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
       <div className="min-w-0 max-w-2xl">
         {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
-        <h1 className="text-[24px] font-bold tracking-[-0.02em] text-ink sm:text-[28px]">{title}</h1>
+        <h1 className="flex items-center gap-3 text-[24px] font-bold tracking-[-0.02em] text-ink sm:text-[28px]">
+          {emoji && (
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white shadow-[0_1px_0_rgb(0_0_0/.04)] ring-1 ring-line sm:size-12">
+              <Emoji char={emoji} className="text-[24px] sm:text-[26px]" />
+            </span>
+          )}
+          <span className="min-w-0">{title}</span>
+        </h1>
         {description && <p className="mt-2 text-[14px] leading-relaxed text-fg-3">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

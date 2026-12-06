@@ -2,21 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
-  BadgePercent,
-  CircleCheck,
+  BadgeCheck,
   Circle,
-  Eye,
+  ExternalLink,
   House,
   LayoutGrid,
   Link2,
   Megaphone,
-  MessageCircle,
-  MousePointerClick,
-  Package,
   PartyPopper,
+  PencilLine,
   Search,
-  Star,
-  Store,
   TicketPercent,
   TrendingDown,
   TrendingUp,
@@ -25,10 +20,15 @@ import type { ReactNode } from "react";
 import { requireMerchant } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
-import { date, number, percent } from "@/lib/format";
+import { date, money, number, percent } from "@/lib/format";
+import { db } from "@/lib/db";
+import { openState, type OpenState } from "@/lib/hours";
+import { activeCouponWhere } from "@/lib/queries/public";
+import { Emoji } from "@/components/brand/emoji";
+import { StoreLogo } from "@/components/brand/store-visuals";
 import { cn } from "@/lib/utils";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChipLinks, IconChip, Progress, ToneStatCard, UnderlineTabs, type Tone } from "@/components/painel/ui";
+import { ChipLinks, IconChip, Progress, TONES, UnderlineTabs, type Tone } from "@/components/painel/ui";
 import { ButtonLink } from "@/components/ui/button";
 import { Table, EmptyState } from "@/components/ui/misc";
 import { OverviewChart } from "@/components/painel/overview-chart";
@@ -71,9 +71,16 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const view = VIEWS.find((v) => v.key === sp.ver)?.key ?? "canal";
   const welcome = sp["bem-vindo"] === "1";
 
-  const [summary, checklist] = await Promise.all([
+  const now = new Date();
+  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd] = await Promise.all([
     getChannelSummary(store.id, period.days),
     getStoreChecklist(store),
+    db.product.count({ where: { storeId: store.id } }),
+    db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
+    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
+    db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
+    db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
+    db.adProduct.findFirst({ where: { active: true }, orderBy: { pricePerDay: "asc" }, select: { pricePerDay: true } }),
   ]);
   const [series, refs] = await Promise.all([
     view === "dia" ? getDailySeries(store.id, period.days) : Promise.resolve(null),
@@ -83,7 +90,33 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const { totals, previous, channels } = summary;
   const contacts = contactsOf(totals);
   const contactRate = totals.views ? contacts / totals.views : 0;
-  const topChannel = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views)[0];
+  const rankedChannels = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views);
+  const topChannel = rankedChannels[0];
+  const maxShare = totals.views ? channels[topChannel.key].views / totals.views : 0;
+  const hours = openState(store.openingHours, now);
+  const live = store.status === "ACTIVE";
+  const minAdPrice = cheapestAd?.pricePerDay ?? null;
+
+  const shortcuts: { href: string; emoji: string; label: string; caption: string; alert?: boolean }[] = [
+    { href: "/painel/produtos", emoji: "🛍️", label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : "Cadastrar" },
+    { href: "/painel/cupons", emoji: "🎟️", label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
+    {
+      href: "/painel/destaques",
+      emoji: "📣",
+      label: "Destaques",
+      caption: pendingPromos ? `${pendingPromos} a pagar` : activePromos ? `${activePromos} no ar` : "Anunciar",
+      alert: pendingPromos > 0,
+    },
+    {
+      href: "/painel/avaliacoes",
+      emoji: "⭐",
+      label: "Avaliações",
+      caption: unanswered ? `${unanswered} sem resposta` : store.ratingCount ? `${number(store.ratingCount)} no total` : "Nenhuma ainda",
+      alert: unanswered > 0,
+    },
+    { href: "/painel/loja", emoji: "🏪", label: "Minha loja", caption: "Editar perfil" },
+    { href: "/painel/plano", emoji: "💎", label: "Plano", caption: store.subscription?.plan.name ?? "Grátis" },
+  ];
 
   const href = (patch: Record<string, string>) => {
     const params = new URLSearchParams();
@@ -98,112 +131,142 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const firstName = user.name.split(" ")[0];
 
   return (
-    <div className="grid gap-7">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       {welcome && <WelcomeCard name={firstName} slug={store.slug} pending={store.status === "PENDING"} />}
       <StoreStatusBanner status={store.status} billingEnabled={settings.billingEnabled} subscription={store.subscription} />
 
-      <header className="grid gap-5">
-        <div className="max-w-3xl">
-          <div className="eyebrow mb-2">{store.name} · Visão geral</div>
-          <h1 className="text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[30px]">
-            De onde vêm as visitas e os contatos
+      {/* saudação + cartão da loja */}
+      <header className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div>
+          <h1 className="flex items-center gap-2 text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[28px]">
+            Olá, {firstName}
+            <Emoji char="👋" className="text-[24px] sm:text-[30px]" />
           </h1>
-          <p className="mt-2.5 text-[14.5px] leading-relaxed text-fg-2">
-            {totals.views > 0 ? (
-              <>
-                {periodText}, <b className="font-semibold text-ink">{number(totals.views)} visitas</b> chegaram à sua página e{" "}
-                <b className="font-semibold text-ink">{number(contacts)} viraram contato</b> pelo WhatsApp ou telefone
-                {totals.coupons > 0 && (
-                  <>
-                    {" "}— além de <b className="font-semibold text-ink">{number(totals.coupons)} cupons copiados</b>
-                  </>
-                )}
-                . O canal que mais trouxe gente foi <b className="font-semibold text-ink">{topChannel.label}</b>.
-              </>
-            ) : (
-              <>
-                {periodText} ainda não registramos visitas. Complete sua loja e compartilhe o link — os números
-                aparecem aqui assim que os clientes chegarem.
-              </>
-            )}
-          </p>
+          <p className="mt-1 text-[14px] text-fg-2">Acompanhe sua loja e atraia mais clientes em Rinópolis.</p>
         </div>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <UnderlineTabs
-            className="lg:flex-1"
-            items={VIEWS.map((v) => ({ label: v.label, href: href({ ver: v.key }), active: v.key === view }))}
-          />
+        <StoreHero store={store} live={live} hours={hours} />
+      </header>
+
+      {/* atalhos com ilustração 3D */}
+      <nav aria-label="Atalhos" className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-6">
+        {shortcuts.map((t) => (
+          <Link
+            key={t.href}
+            href={t.href}
+            className="group relative flex flex-col items-start gap-2 rounded-2xl border border-line bg-white p-3 transition-[border-color,box-shadow,transform] duration-200 ease-spring hover:border-line-2 hover:shadow-mat active:scale-[.97] sm:p-4"
+          >
+            <span className="grid size-11 place-items-center rounded-full bg-sunken transition-transform duration-300 ease-spring group-hover:scale-110 sm:size-12">
+              <Emoji char={t.emoji} className="text-[26px] sm:text-[28px]" />
+            </span>
+            <span className="grid min-w-0 max-w-full leading-tight">
+              <b className="truncate text-[13.5px] font-semibold text-ink sm:text-[14px]">{t.label}</b>
+              <span className={cn("truncate text-[11.5px] sm:text-[12.5px]", t.alert ? "font-semibold text-coral" : "text-fg-3")}>
+                {t.caption}
+              </span>
+            </span>
+            {t.alert && <i className="absolute right-3 top-3 size-2 rounded-full bg-coral" aria-hidden />}
+          </Link>
+        ))}
+      </nav>
+
+      {checklist.done < checklist.total && <Checklist {...checklist} />}
+
+      {/* desempenho */}
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="desempenho">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h2 id="desempenho" className="flex items-center gap-2 text-[18px] font-semibold text-ink sm:text-[20px]">
+              <Emoji char="📊" className="text-[22px]" />
+              Desempenho da loja
+            </h2>
+            <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-fg-2">
+              {totals.views > 0 ? (
+                <>
+                  {periodText}, <b className="font-semibold text-ink">{number(totals.views)} visitas</b> e{" "}
+                  <b className="font-semibold text-ink">{number(contacts)} contatos</b>. Quem mais trouxe gente:{" "}
+                  <b className="font-semibold text-ink">{topChannel.label}</b>.
+                </>
+              ) : (
+                <>{periodText} ainda não registramos visitas. Complete sua loja e compartilhe o link.</>
+              )}
+            </p>
+          </div>
           <ChipLinks
-            className="lg:pb-1.5 lg:pl-4"
+            className="-mx-4 px-4 sm:mx-0 sm:shrink-0 sm:px-0"
             items={PERIODS.map((p) => ({ label: p.label, href: href({ periodo: p.key }), active: p.key === period.key }))}
           />
         </div>
-      </header>
 
-      {/* KPIs */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="Indicadores">
-        <Kpi
-          tone="coral"
-          icon={<Eye />}
-          label="Visualizações"
-          value={number(totals.views)}
-          delta={previous ? delta(totals.views, previous.views) : null}
-        />
-        <Kpi
-          tone="mint"
-          icon={<MessageCircle />}
-          label="Cliques WhatsApp"
-          value={number(totals.whatsapp)}
-          delta={previous ? delta(totals.whatsapp, previous.whatsapp) : null}
-        />
-        <Kpi
-          tone="sky"
-          icon={<MousePointerClick />}
-          label="Taxa de contato"
-          value={percent(contactRate)}
-          caption={`${number(contacts)} de ${number(totals.views)} visitas`}
-        />
-        <Kpi
-          tone="pink"
-          icon={<BadgePercent />}
-          label="Cupons copiados"
-          value={number(totals.coupons)}
-          delta={previous ? delta(totals.coupons, previous.coupons) : null}
-        />
-        <Kpi
-          tone="amber"
-          icon={<Star />}
-          label="Avaliação média"
-          value={store.ratingCount ? store.ratingAvg.toFixed(1).replace(".", ",") : "—"}
-          caption={store.ratingCount ? `${store.ratingCount} avaliações` : "Sem avaliações ainda"}
-          className="col-span-2 sm:col-span-1"
-        />
-      </section>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="Indicadores">
+          <Kpi emoji="👀" label="Visualizações" value={number(totals.views)} delta={previous ? delta(totals.views, previous.views) : null} />
+          <Kpi emoji="💬" label="WhatsApp" value={number(totals.whatsapp)} delta={previous ? delta(totals.whatsapp, previous.whatsapp) : null} />
+          <Kpi emoji="🎯" label="Taxa de contato" value={percent(contactRate)} caption={`${number(contacts)} de ${number(totals.views)} visitas`} />
+          <Kpi emoji="🎟️" label="Cupons copiados" value={number(totals.coupons)} delta={previous ? delta(totals.coupons, previous.coupons) : null} />
+          <Kpi
+            emoji="⭐"
+            label="Avaliação média"
+            value={store.ratingCount ? store.ratingAvg.toFixed(1).replace(".", ",") : "—"}
+            caption={store.ratingCount ? `${number(store.ratingCount)} avaliações` : "Sem avaliações ainda"}
+            className="col-span-2 sm:col-span-1"
+          />
+        </div>
+
+        <UnderlineTabs items={VIEWS.map((v) => ({ label: v.label, href: href({ ver: v.key }), active: v.key === view }))} />
 
       {view === "canal" && (
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Visitas por canal">
-          {CHANNELS.map((c) => {
-            const s = channels[c.key];
-            const share = totals.views ? s.views / totals.views : 0;
-            const pct = (n: number) => (s.views ? percent(n / s.views) : "0%");
-            return (
-              <ToneStatCard
-                key={c.key}
-                label={c.label}
-                icon={c.icon}
-                tone={c.tone}
-                value={number(s.views)}
-                caption={`visitas · ${percent(share)} do total`}
-                share={share}
-                rows={[
-                  { label: "Contatos via WhatsApp", value: number(s.whatsapp), hint: pct(s.whatsapp) },
-                  { label: "Ligações", value: number(s.phone), hint: pct(s.phone) },
-                  { label: "Cupons copiados", value: number(s.coupons), hint: pct(s.coupons) },
-                ]}
-              />
-            );
-          })}
-        </section>
+        <Card className="overflow-hidden">
+          <div className="hidden grid-cols-[minmax(0,1fr)_96px_96px_96px] gap-4 border-b border-line bg-sunken/60 px-5 py-2.5 text-[11.5px] font-semibold uppercase tracking-[.04em] text-fg-3 sm:grid">
+            <span>Canal</span>
+            <span className="text-right">Visitas</span>
+            <span className="text-right">Contatos</span>
+            <span className="text-right">Cupons</span>
+          </div>
+          <ol className="divide-y divide-line">
+            {rankedChannels.map((c, i) => {
+              const s = channels[c.key];
+              const share = totals.views ? s.views / totals.views : 0;
+              const sc = contactsOf(s);
+              return (
+                <li
+                  key={c.key}
+                  className="grid grid-cols-[minmax(0,1fr)_76px] items-center gap-x-3 px-4 py-3.5 sm:gap-x-4 sm:grid-cols-[minmax(0,1fr)_96px_96px_96px] sm:px-5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <IconChip tone={c.tone}>{c.icon}</IconChip>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[14px] font-semibold text-ink">{c.label}</span>
+                        {i === 0 && s.views > 0 && (
+                          <span className="shrink-0 rounded-full bg-mint-soft px-1.5 py-px text-[10.5px] font-semibold text-[#2e7d4f]">
+                            Top
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <Progress value={maxShare ? share / maxShare : 0} color={TONES[c.tone].color} className="sm:max-w-[320px]" />
+                        <span className="w-9 shrink-0 text-[11.5px] text-fg-3 tabular-nums">{percent(share)}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <b className="text-[17px] font-bold text-ink tabular-nums">{number(s.views)}</b>
+                    <span className="block text-[11.5px] text-fg-3 sm:hidden">
+                      {number(sc)} {sc === 1 ? "contato" : "contatos"}
+                    </span>
+                  </div>
+                  <div className="hidden text-right sm:block">
+                    <b className="text-[15px] font-semibold text-ink tabular-nums">{number(sc)}</b>
+                    <span className="block text-[11.5px] text-fg-3 tabular-nums">{s.views ? percent(sc / s.views) : "0%"}</span>
+                  </div>
+                  <div className="hidden text-right sm:block">
+                    <b className="text-[15px] font-semibold text-ink tabular-nums">{number(s.coupons)}</b>
+                    <span className="block text-[11.5px] text-fg-3">copiados</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
       )}
 
       {view === "dia" && series && (
@@ -336,10 +399,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <Checklist {...checklist} />
-        <QuickActions slug={store.slug} />
-      </div>
+      </section>
+
+      {activePromos === 0 && <PromoBanner fromPrice={minAdPrice} />}
     </div>
   );
 }
@@ -351,16 +413,14 @@ function delta(current: number, prev: number) {
 }
 
 function Kpi({
-  tone,
-  icon,
+  emoji,
   label,
   value,
   caption,
   delta,
   className,
 }: {
-  tone: Tone;
-  icon: ReactNode;
+  emoji: string;
   label: string;
   value: ReactNode;
   caption?: ReactNode;
@@ -368,15 +428,13 @@ function Kpi({
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-2xl border border-line bg-white p-4", className)}>
+    <div className={cn("rounded-2xl border border-line bg-white p-3.5 sm:p-4", className)}>
       <div className="flex items-center gap-2">
-        <IconChip tone={tone} size="sm">
-          {icon}
-        </IconChip>
+        <Emoji char={emoji} className="shrink-0 text-[20px]" />
         <span className="truncate text-[12.5px] font-medium text-fg-2">{label}</span>
       </div>
-      <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-[26px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums">{value}</span>
+      <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-[24px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums sm:text-[26px]">{value}</span>
         {delta && (
           <span
             className={cn(
@@ -390,102 +448,166 @@ function Kpi({
           </span>
         )}
       </div>
-      <div className="mt-2 truncate text-xs text-fg-3">{caption ?? (delta ? "vs. período anterior" : " ")}</div>
+      <div className="mt-1.5 truncate text-xs text-fg-3">{caption ?? (delta ? "vs. período anterior" : "\u00a0")}</div>
     </div>
   );
 }
 
-function Checklist({
-  items,
-  done,
-  total,
-}: Awaited<ReturnType<typeof getStoreChecklist>>) {
-  const pct = Math.round((done / total) * 100);
+/** Cartão da loja: capa, logo, status de funcionamento e atalhos para a página pública */
+function StoreHero({
+  store,
+  live,
+  hours,
+}: {
+  store: Awaited<ReturnType<typeof requireMerchant>>["store"];
+  live: boolean;
+  hours: OpenState;
+}) {
+  const status = !live
+    ? { text: store.status === "PENDING" ? "Em análise" : "Suspensa", dot: "bg-amber", pill: "bg-[#FFF5D9] text-[#946200]" }
+    : hours.open
+      ? { text: `Aberta agora · ${hours.label.replace("Aberto ", "")}`, dot: "bg-mint", pill: "bg-mint-soft text-[#2e7d4f]" }
+      : { text: `Fechada · ${hours.label}`, dot: "bg-fg-3", pill: "bg-sunken text-fg-2" };
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>{done === total ? "Sua loja está completa!" : "Complete sua loja"}</CardTitle>
-          <p className="mt-1 text-[13px] text-fg-3">
-            {done === total
-              ? "Lojas completas aparecem melhor na busca e passam mais confiança."
-              : `${done} de ${total} passos feitos. Lojas completas recebem mais contatos.`}
-          </p>
+    <section className="overflow-hidden rounded-2xl border border-line bg-white">
+      <div
+        className="relative h-20 bg-cover bg-center sm:h-24"
+        style={
+          store.coverUrl
+            ? { backgroundImage: `url(${store.coverUrl})` }
+            : { background: `linear-gradient(120deg, ${store.brandColor} 0%, color-mix(in srgb, ${store.brandColor} 65%, #000) 100%)` }
+        }
+      >
+        <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-transparent to-black/25" />
+      </div>
+      <div className="flex flex-col gap-4 px-4 pb-4 sm:flex-row sm:items-end sm:gap-5 sm:px-5 sm:pb-5">
+        <div className="flex min-w-0 flex-1 items-end gap-3 sm:gap-4">
+          <StoreLogo
+            name={store.name}
+            logoUrl={store.logoUrl}
+            color={store.brandColor}
+            size={76}
+            className="-mt-9 shrink-0 shadow-[0_4px_14px_rgb(0_0_0/.14)] ring-4 ring-white sm:-mt-11"
+          />
+          <div className="min-w-0 flex-1 pt-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h2 className="truncate text-[18px] font-bold leading-tight text-ink sm:text-[20px]">{store.name}</h2>
+              {store.verified && <BadgeCheck className="size-[18px] shrink-0 fill-coral text-white" strokeWidth={2.2} aria-label="Loja verificada" />}
+            </div>
+            <p className="mt-0.5 truncate text-[13px] text-fg-2">
+              {store.category.name} · {store.neighborhood}
+              {store.ratingCount > 0 && (
+                <>
+                  {" · "}
+                  <span className="font-semibold text-[#E7A600]">★ {store.ratingAvg.toFixed(1).replace(".", ",")}</span>
+                </>
+              )}
+            </p>
+            <span className={cn("mt-2 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold", status.pill)}>
+              <i className={cn("size-2 rounded-full", status.dot, live && hours.open && "animate-pulse")} aria-hidden />
+              {status.text}
+            </span>
+          </div>
         </div>
-        <span className="text-2xl font-bold tracking-tight text-ink tabular-nums">{pct}%</span>
-      </CardHeader>
-      <CardBody className="grid gap-4">
-        <Progress
-          value={Math.max(4, pct) / 100}
-          color={done === total ? "var(--color-mint)" : "var(--color-coral)"}
-          className="h-2"
-        />
-        <ul className="grid gap-1 sm:grid-cols-2">
-          {items.map((it) => (
-            <li key={it.key}>
-              <Link
-                href={it.href}
-                className={cn(
-                  "group flex min-h-14 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-sunken",
-                )}
-              >
-                {it.done ? (
-                  <CircleCheck className="size-5 shrink-0 fill-mint text-white" />
-                ) : (
-                  <Circle className="size-5 shrink-0 text-line-2" />
-                )}
-                <span className="grid min-w-0 gap-0.5 leading-tight">
-                  <span className={cn("text-[13.5px] font-medium", it.done ? "text-fg-3 line-through" : "text-ink")}>
-                    {it.label}
-                  </span>
-                  {!it.done && <span className="text-xs text-fg-2">{it.hint}</span>}
-                </span>
-                {!it.done && <ArrowRight className="ml-auto size-4 shrink-0 text-coral" />}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </CardBody>
-    </Card>
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+            <ButtonLink href="/painel/loja" variant="ghost" size="sm" className="border border-line-2">
+              <PencilLine />
+              Editar loja
+            </ButtonLink>
+            <ButtonLink href={`/loja/${store.slug}`} target="_blank" size="sm">
+              <ExternalLink />
+              Ver como cliente
+            </ButtonLink>
+        </div>
+      </div>
+    </section>
   );
 }
 
-function QuickActions({ slug }: { slug: string }) {
-  const actions: { href: string; label: string; icon: ReactNode; tone: Tone }[] = [
-    { href: "/painel/loja", label: "Editar como minha loja aparece", icon: <Store />, tone: "lavender" },
-    { href: "/painel/produtos/novo", label: "Cadastrar produto", icon: <Package />, tone: "sky" },
-    { href: "/painel/cupons/novo", label: "Criar cupom", icon: <TicketPercent />, tone: "mint" },
-    { href: "/painel/destaques/novo", label: "Destacar na página inicial", icon: <Megaphone />, tone: "coral" },
-  ];
+function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChecklist>>) {
+  const pending = items.filter((it) => !it.done);
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Atalhos</CardTitle>
-          <p className="mt-1 text-[13px] text-fg-3">O que os lojistas mais fazem por aqui.</p>
+    <section className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+      <div className="flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft">
+          <Emoji char="🚀" className="text-[24px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[16px] font-semibold leading-tight text-ink">Complete sua loja</h2>
+          <p className="mt-0.5 text-[13px] text-fg-2">
+            {done} de {total} passos · lojas completas recebem mais contatos
+          </p>
         </div>
-      </CardHeader>
-      <CardBody className="grid gap-2">
-        {actions.map((a) => (
-          <Link
-            key={a.href}
-            href={a.href}
-            className="group flex min-h-14 items-center gap-3 rounded-xl border border-line px-3 py-2.5 transition-colors hover:border-line-2 hover:bg-sunken"
-          >
-            <IconChip tone={a.tone}>{a.icon}</IconChip>
-            <span className="text-[14px] font-medium text-ink">{a.label}</span>
-            <ArrowRight className="ml-auto size-4 text-fg-3 transition-transform group-hover:translate-x-0.5 group-hover:text-coral" />
-          </Link>
+        <span className="hidden text-[22px] font-bold tracking-tight text-ink tabular-nums sm:block">
+          {Math.round((done / total) * 100)}%
+        </span>
+      </div>
+      <div className="mt-3.5 flex gap-1" aria-hidden>
+        {items.map((it) => (
+          <i key={it.key} className={cn("h-1.5 flex-1 rounded-full", it.done ? "bg-mint" : "bg-sunken")} />
         ))}
+      </div>
+      <ul className="-mx-4 mt-3 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+        {pending.map((it) => (
+          <li key={it.key} className="w-[230px] shrink-0 snap-start sm:w-auto">
+            <Link
+              href={it.href}
+              className="group flex h-full items-center gap-3 rounded-xl border border-line px-3 py-3 transition-colors hover:border-coral/40 hover:bg-coral-soft/40"
+            >
+              <Circle className="size-5 shrink-0 text-line-2 group-hover:text-coral" />
+              <span className="grid min-w-0 gap-0.5 leading-tight">
+                <span className="text-[13.5px] font-semibold text-ink">{it.label}</span>
+                <span className="text-xs text-fg-2">{it.hint}</span>
+              </span>
+              <ArrowRight className="ml-auto size-4 shrink-0 text-coral transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Convite para anunciar (só aparece quando a loja não tem destaque no ar) */
+function PromoBanner({ fromPrice }: { fromPrice: number | null }) {
+  return (
+    <section
+      className="relative isolate overflow-hidden rounded-2xl px-5 py-5 text-white sm:px-8 sm:py-7"
+      style={{ background: "linear-gradient(135deg, #EA1D2C 0%, #B3121F 100%)" }}
+    >
+      <span
+        aria-hidden
+        className="absolute inset-0 -z-10 opacity-50"
+        style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / .14) 1.4px, transparent 1.6px)", backgroundSize: "18px 18px" }}
+      />
+      <span
+        aria-hidden
+        className="absolute -right-12 top-1/2 -z-10 aspect-square h-[82%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10)] sm:right-[4%] sm:h-[130%]"
+      />
+      <span aria-hidden className="absolute right-[5%] top-1/2 -z-10 -translate-y-1/2 sm:right-[10%]">
+        <span className="relative block">
+          <Emoji char="📣" className="rotate-[-12deg] text-[50px] drop-shadow-[0_12px_14px_rgb(0_0_0/.28)] sm:text-[96px]" />
+          <Emoji char="✨" className="absolute -left-4 -top-3 text-[22px] sm:-left-10 sm:text-[40px]" />
+          <Emoji char="📈" className="absolute -bottom-3 -right-1 rotate-[8deg] text-[22px] sm:-right-6 sm:text-[40px]" />
+        </span>
+      </span>
+      <div className="max-w-[64%] sm:max-w-[58%]">
+        <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-white/85 sm:text-[12px]">Destaques RinoShop</p>
+        <p className="mt-1 text-[19px] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[30px]">
+          Apareça no topo pra toda Rinópolis
+        </p>
+        <p className="mt-2 text-[13px] text-white/90 sm:text-[15px]">
+          {fromPrice ? `A partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
+        </p>
         <Link
-          href={`/loja/${slug}`}
-          target="_blank"
-          className="mt-1 text-center text-[13px] font-semibold text-coral hover:underline"
+          href="/painel/destaques/novo"
+          className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-5 text-[14px] font-semibold text-coral transition-transform active:scale-95"
         >
-          Ver minha página como cliente →
+          Destacar minha loja
+          <ArrowRight className="size-4" />
         </Link>
-      </CardBody>
-    </Card>
+      </div>
+    </section>
   );
 }
 

@@ -45,7 +45,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   return (
     <div className="grid gap-6">
       <PageHeader
-        eyebrow="Catálogo"
+        eyebrow="Catálogo" emoji="🛍️"
         title="Produtos e serviços"
         description="O que você vende, com preço e foto. Organize por seções — como num cardápio."
         actions={

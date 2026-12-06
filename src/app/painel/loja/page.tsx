@@ -33,7 +33,7 @@ export default async function LojaPage() {
   return (
     <div className="grid gap-8">
       <PageHeader
-        eyebrow="Sua vitrine"
+        eyebrow="Sua vitrine" emoji="🏪"
         title="Como sua loja aparece"
         description="Tudo o que o cliente vê no RinoShop: nome, fotos, contatos, entrega e horários. A prévia ao lado mostra o resultado na hora."
       />
