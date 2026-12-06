@@ -178,7 +178,7 @@ export default async function HomePage(props: PageProps<"/">) {
           <SectionHeader title="Cupons pra você" href="/cupons" />
           <Rail>
             {data.coupons.map((c) => (
-              <CouponCard key={c.id} coupon={c} source="HOME" className="w-[264px] shrink-0 snap-start sm:w-[280px]" />
+              <CouponCard key={c.id} coupon={c} source="HOME" className="w-[326px] shrink-0 snap-start sm:w-[340px]" />
             ))}
           </Rail>
         </section>
