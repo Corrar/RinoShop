@@ -104,7 +104,7 @@ export function AppShell({
         </div>
       )}
 
-      <div className="flex min-h-[calc(100dvh-20px)] overflow-hidden lg:rounded-[22px] lg:border-[.5px] lg:border-line lg:bg-bg lg:shadow-pop">
+      <div className="flex min-h-[calc(100dvh-20px)] overflow-clip lg:rounded-[22px] lg:border-[.5px] lg:border-line lg:bg-bg lg:shadow-pop">
         {/* sidebar desktop */}
         <aside className="hidden w-[232px] shrink-0 border-r-[.5px] border-line bg-[#0E0E0D] lg:block">
           <div className="no-scrollbar sticky top-2.5 flex max-h-[calc(100dvh-20px)] flex-col gap-6 overflow-y-auto px-3 py-5">
