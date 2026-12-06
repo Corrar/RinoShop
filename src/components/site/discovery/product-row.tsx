@@ -59,8 +59,8 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
         name={p.name}
         imageUrl={p.imageUrl}
         emoji={productEmoji(p, p.store.category)}
-        className="size-[96px] sm:size-[104px]"
-        rounded="rounded-[8px]"
+        className="size-[108px] sm:size-[116px]"
+        rounded="rounded-[10px]"
         dim={!p.store.open}
       />
     </Link>

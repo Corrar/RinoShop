@@ -278,7 +278,7 @@ export function StoreListRow({
   );
 }
 
-/** Linha de resultado da busca: StoreListRow + produtos encontrados realçados */
+/** Linha de resultado da busca: StoreListRow + itens encontrados em cards com foto/arte (como no iFood) */
 export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; from?: EventSource; favorite?: boolean }) {
   const showReason = hit.reason && !hit.matchedProducts.length;
   return (
@@ -290,31 +290,36 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
       nameParts={hit.nameParts}
       favorite={favorite}
     >
-      {(showReason || hit.matchedTags.length > 0) && (
-        <div className="-mt-1.5 flex flex-wrap items-center gap-1.5 pb-2 pl-20">
-          {showReason && <span className="text-[12px] text-fg-3">{hit.reason}</span>}
-          {hit.matchedTags.map((t) => (
-            <span key={t} className="rounded-[4px] bg-sunken px-1.5 py-0.5 text-[12px] text-fg-2">
-              {t}
-            </span>
-          ))}
-        </div>
-      )}
+      {showReason && <p className="-mt-1.5 pb-3 pl-20 text-[12.5px] text-fg-3">{hit.reason}</p>}
       {hit.matchedProducts.length > 0 && (
-        <div className="no-scrollbar -mr-4 flex gap-2 overflow-x-auto pb-3 pl-20 pr-4 sm:mr-0 sm:pr-0">
-          {hit.matchedProducts.map((p) => (
-            <Link
-              key={p.id}
-              href={storeHref(hit.slug, hit.sponsored ? "AD" : from, `p-${p.id}`)}
-              className="flex w-[224px] shrink-0 items-center gap-2.5 rounded-[8px] border border-line-2 p-1.5 pr-3 text-[13px] transition-colors hover:bg-sunken"
-            >
-              <ItemArt name={p.name} emoji={productEmoji(p, hit.category)} className="size-11" rounded="rounded-[6px]" />
-              <span className="grid min-w-0 flex-1 leading-tight">
-                <Highlight parts={p.parts} className="truncate text-fg" />
-                <Price price={p.price} promoPrice={p.promoPrice} className="text-[12.5px]" />
-              </span>
-            </Link>
-          ))}
+        <div className="no-scrollbar -mr-4 flex gap-3 overflow-x-auto pb-4 pl-20 pr-4 pt-0.5 sm:mr-0 sm:pr-0">
+          {hit.matchedProducts.map((p) => {
+            const off = p.promoPrice != null && p.promoPrice < p.price ? Math.round((1 - p.promoPrice / p.price) * 100) : 0;
+            return (
+              <Link
+                key={p.id}
+                href={storeHref(hit.slug, hit.sponsored ? "AD" : from, `p-${p.id}`)}
+                className="group grid w-[108px] shrink-0 content-start gap-1 transition-opacity active:opacity-70 sm:w-[116px]"
+              >
+                <ItemArt
+                  name={p.name}
+                  emoji={productEmoji(p, hit.category)}
+                  className="aspect-square w-full"
+                  rounded="rounded-[10px]"
+                  scale={0.58}
+                  dim={!hit.open}
+                >
+                  {off > 0 && (
+                    <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-mint px-1 py-px text-[11px] font-semibold leading-[1.35] text-white">
+                      -{off}%
+                    </span>
+                  )}
+                </ItemArt>
+                <Highlight parts={p.parts} className="mt-1 line-clamp-2 text-[13px] leading-[1.3] text-fg" />
+                <Price price={p.price} promoPrice={p.promoPrice} className="text-[13px]" />
+              </Link>
+            );
+          })}
         </div>
       )}
     </StoreListRow>
