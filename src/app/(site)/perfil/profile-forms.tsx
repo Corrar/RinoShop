@@ -1,0 +1,93 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { Field, Input } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/misc";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { changePassword, updateAccount, type ProfileState } from "./actions";
+
+/** (18) 99999-0000 */
+function formatPhone(digits: string | null) {
+  const d = (digits ?? "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return d;
+}
+
+export function AccountForm({ name, email, phone }: { name: string; email: string; phone: string | null }) {
+  const [state, action] = useActionState<ProfileState, FormData>(updateAccount, null);
+  return (
+    <form action={action} className="grid gap-4" noValidate>
+      <FormMessage state={state} />
+      <Field label="Nome" htmlFor="name" error={state?.errors?.name}>
+        <Input id="name" name="name" autoComplete="name" defaultValue={name} required aria-invalid={Boolean(state?.errors?.name) || undefined} />
+      </Field>
+      <Field label="E-mail" htmlFor="email" hint="O e-mail é usado para entrar e não pode ser alterado aqui.">
+        <Input id="email" value={email} readOnly disabled />
+      </Field>
+      <Field label="WhatsApp" htmlFor="phone" hint="As lojas usam para falar com você sobre o pedido." error={state?.errors?.phone}>
+        <Input
+          id="phone"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="(18) 99999-0000"
+          defaultValue={formatPhone(phone)}
+          aria-invalid={Boolean(state?.errors?.phone) || undefined}
+        />
+      </Field>
+      <SubmitButton variant="coral" className="w-full sm:w-auto sm:justify-self-start sm:px-6" pendingText="Salvando…">
+        Salvar alterações
+      </SubmitButton>
+    </form>
+  );
+}
+
+function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: string; autoComplete: string; invalid?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        name={name}
+        type={show ? "text" : "password"}
+        autoComplete={autoComplete}
+        required
+        aria-invalid={invalid || undefined}
+        className="pr-12"
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+        aria-label={show ? "Ocultar senha" : "Mostrar senha"}
+      >
+        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </div>
+  );
+}
+
+export function PasswordForm() {
+  const [state, action] = useActionState<ProfileState, FormData>(changePassword, null);
+  return (
+    // a chave remonta o formulário (limpa os campos) depois de uma troca bem-sucedida
+    <form key={state?.ok ? "done" : "edit"} action={action} className="grid gap-4" noValidate>
+      <FormMessage state={state} />
+      <Field label="Senha atual" htmlFor="current" error={state?.errors?.current}>
+        <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(state?.errors?.current)} />
+      </Field>
+      <Field label="Nova senha" htmlFor="next" hint="Mínimo de 6 caracteres" error={state?.errors?.next}>
+        <PasswordInput id="next" name="next" autoComplete="new-password" invalid={Boolean(state?.errors?.next)} />
+      </Field>
+      <Field label="Confirme a nova senha" htmlFor="confirm" error={state?.errors?.confirm}>
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(state?.errors?.confirm)} />
+      </Field>
+      <SubmitButton variant="coral" className="w-full sm:w-auto sm:justify-self-start sm:px-6" pendingText="Alterando…">
+        Alterar senha
+      </SubmitButton>
+    </form>
+  );
+}

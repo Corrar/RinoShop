@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Heart, LayoutDashboard, LogOut, Shield, TicketPercent } from "lucide-react";
+import { ChevronDown, Heart, LayoutDashboard, LogOut, Shield, TicketPercent, UserRound } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +28,9 @@ export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>
     "flex h-12 items-center gap-3 rounded-[8px] px-3 text-[15px] text-fg transition-colors hover:bg-sunken hover:text-ink [&_svg]:size-5 [&_svg]:text-fg-2";
   return (
     <div className="grid gap-0.5">
+      <Link href="/perfil" className={item} onClick={onNavigate}>
+        <UserRound /> Meu perfil
+      </Link>
       {user.role === "MERCHANT" && (
         <Link href="/painel" className={cn(item, "text-fg")} onClick={onNavigate}>
           <LayoutDashboard /> Minha loja

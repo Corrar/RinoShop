@@ -2,17 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Heart, Search, TicketPercent, User, X } from "lucide-react";
+import { Heart, Search, TicketPercent, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HomeTabIcon } from "./icons";
-import { AccountLinks, Avatar, type SiteUser } from "./user-menu";
+import { Avatar, type SiteUser } from "./user-menu";
 
 /** Barra de abas fixa no rodapé (somente celular), no estilo do iFood */
 export function MobileTabBar({ user }: { user: SiteUser }) {
   const pathname = usePathname();
-  const [sheetAt, setSheetAt] = useState<string | null>(null);
-  const sheet = sheetAt === pathname;
 
   // a página da loja tem a barra "Ver sacola" no lugar (como no iFood)
   if (pathname.startsWith("/loja/")) return null;
@@ -23,7 +20,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
       active ? "font-medium text-ink" : "text-fg-2",
     );
   const icon = (active: boolean) => cn("size-6", active ? "text-ink" : "text-fg-2");
-  const profileActive = pathname.startsWith("/entrar") || pathname.startsWith("/cadastro") || sheet;
+  const profileActive = pathname.startsWith("/perfil") || pathname.startsWith("/entrar") || pathname.startsWith("/cadastro");
 
   return (
     <>
@@ -64,10 +61,10 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
             );
           })()}
           {user ? (
-            <button type="button" onClick={() => setSheetAt(pathname)} className={tabClass(profileActive)}>
-              <Avatar name={user.name} className="size-6 text-[11px]" />
+            <Link href="/perfil" className={tabClass(profileActive)} aria-current={profileActive ? "page" : undefined}>
+              <Avatar name={user.name} className={cn("size-6 text-[11px]", profileActive && "ring-2 ring-ink")} />
               Perfil
-            </button>
+            </Link>
           ) : (
             <Link href="/entrar" className={tabClass(profileActive)}>
               <User className={cn(icon(profileActive), profileActive && "fill-current")} strokeWidth={profileActive ? 2 : 1.6} />
@@ -76,35 +73,6 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
           )}
         </div>
       </nav>
-
-      {sheet && user && (
-        <div className="fixed inset-0 z-50 md:hidden" onClick={() => setSheetAt(null)}>
-          <div className="absolute inset-0 bg-black/45" />
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute inset-x-0 bottom-0 rounded-t-[16px] bg-card px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3 shadow-pop animate-fade-up [animation-duration:.3s]"
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-2" />
-            <div className="flex items-center gap-3 px-3 pb-3">
-              <Avatar name={user.name} className="size-11 text-[16px]" />
-              <div className="grid min-w-0 flex-1 leading-tight">
-                <b className="truncate text-[16px] font-semibold text-ink">{user.name}</b>
-                <span className="truncate text-[13px] text-fg-2">{user.email}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSheetAt(null)}
-                className="grid size-9 place-items-center rounded-full text-coral hover:bg-coral-soft"
-                aria-label="Fechar"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-            <div className="mb-1 border-t border-line" />
-            <AccountLinks user={user} onNavigate={() => setSheetAt(null)} />
-          </div>
-        </div>
-      )}
     </>
   );
 }
