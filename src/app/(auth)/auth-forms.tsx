@@ -42,6 +42,7 @@ export function LoginForm({ next }: { next?: string }) {
         <Input
           id="email"
           name="email"
+          defaultValue={state?.values?.email}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -71,6 +72,7 @@ export function SignupForm({ next }: { next?: string }) {
         <Input
           id="name"
           name="name"
+          defaultValue={state?.values?.name}
           autoComplete="name"
           placeholder="Como podemos te chamar?"
           required
@@ -82,6 +84,7 @@ export function SignupForm({ next }: { next?: string }) {
         <Input
           id="email"
           name="email"
+          defaultValue={state?.values?.email}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -95,6 +98,7 @@ export function SignupForm({ next }: { next?: string }) {
         <Input
           id="phone"
           name="phone"
+          defaultValue={state?.values?.phone}
           type="tel"
           inputMode="tel"
           autoComplete="tel"

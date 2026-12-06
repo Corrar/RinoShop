@@ -7,7 +7,15 @@ import { createSession, destroySession, hashPassword, isBootstrapAdmin, verifyPa
 import { onlyDigits } from "@/lib/utils";
 import { destination, safeNext } from "./safe-next";
 
-export type AuthState = { ok: boolean; message?: string; errors?: Record<string, string[]> } | null;
+/** values: o que a pessoa digitou (menos a senha), pra o formulário não voltar vazio depois de um erro */
+export type AuthState = {
+  ok: boolean;
+  message?: string;
+  errors?: Record<string, string[]>;
+  values?: Record<string, string>;
+} | null;
+
+const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(0, 200) : "");
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Informe um e-mail válido"),
@@ -15,14 +23,15 @@ const loginSchema = z.object({
 });
 
 export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const values = { email: text(formData.get("email")) };
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) {
-    return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors };
+    return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors, values };
   }
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
   const valid = user ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
-  if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos." };
-  if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte." };
+  if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
+  if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
   if (user.role !== "ADMIN" && isBootstrapAdmin(user.email)) {
     user.role = (await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } })).role;
   }
@@ -43,6 +52,7 @@ const signupSchema = z.object({
 });
 
 export async function signup(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const values = { name: text(formData.get("name")), email: text(formData.get("email")), phone: text(formData.get("phone")) };
   const parsed = signupSchema.safeParse({
     name: formData.get("name"),
     email: formData.get("email"),
@@ -50,12 +60,12 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     password: formData.get("password"),
   });
   if (!parsed.success) {
-    return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors };
+    return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors, values };
   }
   const { name, email, phone, password } = parsed.data;
   const exists = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (exists) {
-    return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] } };
+    return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] }, values };
   }
   const user = await db.user.create({
     data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: isBootstrapAdmin(email) ? "ADMIN" : "CUSTOMER" },
