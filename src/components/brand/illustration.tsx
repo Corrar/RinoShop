@@ -27,7 +27,7 @@ export function ProductThumb({
         src={imageUrl}
         alt={name}
         loading="lazy"
-        className={cn("aspect-square shrink-0 object-cover ring-[.5px] ring-line-2", rounded, className)}
+        className={cn("aspect-square shrink-0 object-cover ring-1 ring-black/5", rounded, className)}
       />
     );
   }
@@ -36,17 +36,17 @@ export function ProductThumb({
       role="img"
       aria-label={name}
       className={cn(
-        "relative grid aspect-square shrink-0 place-items-center overflow-hidden ring-[.5px] ring-white/10 [container-type:inline-size]",
+        "relative grid aspect-square shrink-0 place-items-center overflow-hidden ring-1 ring-black/5 [container-type:inline-size]",
         rounded,
         className,
       )}
       style={{
-        background: `radial-gradient(90% 90% at 30% 20%, color-mix(in srgb, ${color} 55%, #fff) 0%, color-mix(in srgb, ${color} 70%, #141413) 75%)`,
+        background: `radial-gradient(90% 90% at 30% 20%, color-mix(in srgb, ${color} 18%, #fff) 0%, color-mix(in srgb, ${color} 32%, #f5f5f5) 80%)`,
       }}
     >
       <span
         aria-hidden
-        className="select-none leading-none drop-shadow-[0_6px_10px_rgb(0_0_0/.35)]"
+        className="select-none leading-none drop-shadow-[0_4px_6px_rgb(0_0_0/.18)]"
         style={{ fontSize: "52cqi" }}
       >
         {emoji}

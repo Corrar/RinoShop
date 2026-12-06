@@ -29,8 +29,8 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-col rounded-[26px] p-5 transition-transform duration-300 ease-spring hover:-translate-y-0.5",
-        vivid ? "shadow-vivid" : "border-[.5px] border-line-2 bg-card shadow-mat",
+        "relative flex min-w-0 flex-col rounded-2xl p-5 transition-transform duration-300 ease-spring hover:-translate-y-0.5",
+        vivid ? "shadow-vivid" : "border border-line bg-card shadow-mat",
         className,
       )}
       style={vivid ? { background: color, color: fg } : undefined}
@@ -48,7 +48,7 @@ export function StatCard({
         )}
         <span className={cn("eyebrow !text-[11px]", vivid && "!text-current opacity-75")}>{label}</span>
       </div>
-      <div className="mt-4 font-display text-[40px] font-bold leading-none tracking-[-0.045em]">{value}</div>
+      <div className="mt-4 text-[36px] font-bold leading-none tracking-[-0.03em]">{value}</div>
       {caption && <div className={cn("mt-1 text-[13px]", vivid ? "opacity-70" : "text-fg-3")}>{caption}</div>}
       {rows && rows.length > 0 && (
         <dl

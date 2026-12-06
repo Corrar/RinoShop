@@ -2,8 +2,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const control =
-  "w-full min-w-0 rounded-[14px] border-[.5px] border-line bg-sunken px-3.5 text-[15px] text-fg " +
-  "placeholder:text-fg-3 outline-none transition-colors focus:border-line-2 focus:bg-raised " +
+  "w-full min-w-0 rounded-[10px] border border-line-2 bg-white px-3.5 text-[15px] text-ink " +
+  "placeholder:text-fg-3 outline-none transition-colors focus:border-coral/60 focus:ring-2 focus:ring-coral/10 " +
   "aria-[invalid=true]:border-danger disabled:opacity-50";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
@@ -66,13 +66,13 @@ export function Switch({
   return (
     <label className={cn("flex cursor-pointer items-start justify-between gap-4", className)}>
       <span className="grid gap-0.5">
-        <span className="text-sm font-medium">{label}</span>
+        <span className="text-sm font-medium text-ink">{label}</span>
         {description && <span className="text-xs text-fg-3">{description}</span>}
       </span>
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" {...props} />
-        <span className="h-6 w-10 rounded-full bg-sunken shadow-hi ring-[.5px] ring-line-2 transition-colors peer-checked:bg-mint" />
-        <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-fg-2 transition-transform duration-300 ease-spring peer-checked:translate-x-4 peer-checked:bg-white" />
+        <span className="h-6 w-10 rounded-full bg-raised transition-colors peer-checked:bg-coral" />
+        <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-spring peer-checked:translate-x-4" />
       </span>
     </label>
   );

@@ -5,14 +5,14 @@ export type BadgeTone = "neutral" | "coral" | "mint" | "amber" | "lavender" | "p
 
 const tones: Record<BadgeTone, string> = {
   neutral: "bg-sunken text-fg-2",
-  coral: "bg-coral/15 text-coral",
-  mint: "bg-mint/15 text-mint",
-  amber: "bg-amber/15 text-amber",
+  coral: "bg-coral-soft text-coral",
+  mint: "bg-mint-soft text-[#2e7d4f]",
+  amber: "bg-amber/15 text-[#a06b00]",
   lavender: "bg-lavender/15 text-lavender",
   pink: "bg-pink/15 text-pink",
   sky: "bg-sky/15 text-sky",
   danger: "bg-danger/15 text-danger",
-  solid: "bg-fg text-ink",
+  solid: "bg-ink text-white",
 };
 
 export function Badge({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: BadgeTone }) {

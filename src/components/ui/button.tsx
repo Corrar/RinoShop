@@ -6,17 +6,17 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "coral" | "dange
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap select-none " +
-  "transition-[transform,background-color,color,opacity,box-shadow] duration-200 ease-spring " +
-  "hover:-translate-y-px active:scale-[.97] disabled:pointer-events-none disabled:opacity-45";
+  "inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold whitespace-nowrap select-none " +
+  "transition-[transform,background-color,color,opacity,box-shadow,filter] duration-150 " +
+  "active:scale-[.98] disabled:pointer-events-none disabled:opacity-45";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-fg text-ink shadow-key hover:bg-white",
-  secondary: "bg-sunken text-fg shadow-hi hover:bg-raised",
+  primary: "bg-coral text-white hover:brightness-95",
+  secondary: "bg-sunken text-fg hover:bg-raised",
   ghost: "text-fg-2 hover:text-fg hover:bg-hover",
-  coral: "bg-coral text-white shadow-[inset_0_1px_0_rgb(255_255_255/.3),0_12px_24px_-12px_rgb(238_86_65/.8)] hover:brightness-110",
-  danger: "bg-danger/15 text-danger hover:bg-danger/25",
-  outline: "border-[.5px] border-line-2 text-fg hover:bg-hover",
+  coral: "bg-coral text-white hover:brightness-95",
+  danger: "bg-danger/10 text-danger hover:bg-danger/15",
+  outline: "border border-line-2 bg-white text-fg hover:bg-hover",
 };
 
 const sizes: Record<ButtonSize, string> = {

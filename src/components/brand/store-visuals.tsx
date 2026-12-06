@@ -16,14 +16,14 @@ export function StoreLogo({
   size?: number;
   className?: string;
 }) {
-  const style = { width: size, height: size, borderRadius: Math.round(size * 0.32) };
+  const style = { width: size, height: size, borderRadius: "9999px" };
   if (logoUrl) {
     return (
       <img
         src={logoUrl}
         alt={name}
         style={style}
-        className={cn("shrink-0 object-cover shadow-hi ring-[.5px] ring-line-2", className)}
+        className={cn("shrink-0 bg-white object-cover ring-1 ring-line-2", className)}
       />
     );
   }
@@ -31,7 +31,7 @@ export function StoreLogo({
     <span
       style={{ ...style, background: color, color: readableOn(color), fontSize: size * 0.36 }}
       className={cn(
-        "grid shrink-0 place-items-center font-display font-bold tracking-[-0.04em] shadow-[inset_0_1px_0_rgb(255_255_255/.35)]",
+        "grid shrink-0 place-items-center font-bold tracking-[-0.03em] ring-1 ring-black/5",
         className,
       )}
       aria-label={name}
@@ -63,7 +63,7 @@ export function StoreCover({
         coverUrl
           ? undefined
           : {
-              background: `radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, ${color} 85%, white) 0%, ${color} 38%, color-mix(in srgb, ${color} 45%, #0B0B0B) 100%)`,
+              background: `radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, ${color} 55%, white) 0%, ${color} 60%, color-mix(in srgb, ${color} 80%, #1a1a1a) 100%)`,
             }
       }
     >

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("rounded-3xl border-[.5px] border-line-2 bg-card shadow-mat", className)}
+      className={cn("rounded-2xl border border-line bg-card shadow-mat", className)}
       {...props}
     />
   );
@@ -16,7 +16,7 @@ export function CardHeader({ className, ...props }: ComponentProps<"div">) {
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<"h3">) {
-  return <h3 className={cn("font-display text-lg font-semibold tracking-tight", className)} {...props} />;
+  return <h3 className={cn("text-[17px] font-semibold text-ink", className)} {...props} />;
 }
 
 export function CardBody({ className, ...props }: ComponentProps<"div">) {
@@ -25,5 +25,5 @@ export function CardBody({ className, ...props }: ComponentProps<"div">) {
 
 /** Área rebaixada dentro de um card */
 export function Sunken({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("rounded-2xl bg-sunken", className)} {...props} />;
+  return <div className={cn("rounded-xl bg-sunken", className)} {...props} />;
 }
