@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RinoShop
 
-## Getting Started
+**Tudo de Rinópolis num só lugar.** Hub comercial estilo iFood que centraliza lojas,
+restaurantes, farmácias, serviços e cupons da cidade — com painel para empresários
+e um painel administrativo com o caixa da plataforma.
 
-First, run the development server:
+| Área | Endereço | Para quem |
+|---|---|---|
+| App público | `/` | Moradores: buscar lojas, produtos, cupons, favoritar, avaliar |
+| Painel do empresário | `/painel` | Lojistas: aparência da loja, produtos, cupons, métricas, comprar destaques, plano |
+| Painel admin | `/admin` | Dono da plataforma: receita, despesas, lucro, aprovações, planos, categorias |
+
+## Rodando localmente
+
+Requisitos: Node.js 20.9+ e PostgreSQL (local ou um banco do Neon).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env    # DATABASE_URL, DIRECT_URL e AUTH_SECRET (openssl rand -base64 32)
+npm install
+npm run db:push         # cria as tabelas
+npm run db:seed         # dados de demonstração
+npm run dev             # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Contas de demonstração (senha `rinoshop123`)
+- `admin@rinoshop.app` — administrador
+- `lojista@rinoshop.app` — dono do "Burguer do Zé"
+- `cliente@rinoshop.app` — consumidor
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Como a plataforma gera caixa
+1. **Destaques pagos** (ativo desde o lançamento): banner na página inicial, loja em destaque,
+   topo da categoria e topo da busca — preço por dia definido pelo admin, com aprovação do anúncio.
+2. **Assinaturas mensais** (desligadas no lançamento): o admin liga a cobrança em
+   `/admin/planos` quando a plataforma ganhar tração. Lojas ganham período de teste e, sem plano
+   ativo, deixam de aparecer no app.
+3. O admin lança **despesas** e acompanha **lucro líquido, margem, MRR e DRE** em `/admin`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Pagamentos usam um provedor **simulado (PIX)** em `src/lib/payments.ts`, pronto para trocar por
+Mercado Pago / Asaas / Stripe via `PAYMENT_PROVIDER`.
 
-## Learn More
+## Scripts
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | servidor de desenvolvimento |
+| `npm run build && npm start` | produção |
+| `npm run typecheck` | checagem de tipos |
+| `npm run lint` | ESLint |
+| `npm run db:reset` | recria o banco e roda o seed |
 
-To learn more about Next.js, take a look at the following resources:
+## Deploy na Vercel
+O projeto já está pronto para a Vercel (script `vercel-build`):
+1. Banco **PostgreSQL** (Neon): defina `DATABASE_URL` (URL com pooler) e `DIRECT_URL` (URL direta).
+2. `AUTH_SECRET` forte (opcional: sem ele a chave de sessão é derivada da senha do banco; trocar a senha desloga todos) e `ADMIN_EMAILS` com o(s) e-mail(s) do dono — quem se cadastrar ou entrar
+   com esse e-mail vira administrador. Em produção **não existe** admin de demonstração.
+3. Conecte um **Vercel Blob** ao projeto (cria `BLOB_READ_WRITE_TOKEN`) para guardar as imagens.
+4. A cada deploy o build roda `prisma db push` (sincroniza o schema sem apagar dados) e, só se o
+   banco estiver vazio, o seed de demonstração (contas demo com senha aleatória).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Arquitetura, convenções e design system: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

@@ -4,42 +4,44 @@
    RinoShop — design tokens (referência visual: fivebot.app, tema escuro)
    ========================================================================== */
 @theme {
-  --color-bg: #0b0b0b;
-  --color-card: #141413;
-  --color-sunken: #1c1c1a;
-  --color-raised: #222220;
-  --color-hover: rgb(245 245 245 / 0.06);
-  --color-line: rgb(245 245 245 / 0.08);
-  --color-line-2: rgb(245 245 245 / 0.14);
-  --color-fg: #f5f5f5;
-  --color-fg-2: #bcbab4;
-  --color-fg-3: #7c7872;
-  --color-ink: #0b0b0b;
+  /* superfícies (claro, estilo iFood) */
+  --color-bg: #ffffff;
+  --color-card: #ffffff;
+  --color-sunken: #f5f5f5;
+  --color-raised: #eeeeee;
+  --color-hover: rgb(0 0 0 / 0.04);
+  --color-line: rgb(0 0 0 / 0.07);
+  --color-line-2: rgb(0 0 0 / 0.12);
+  /* texto */
+  --color-fg: #3e3e3e;
+  --color-fg-2: #717171;
+  --color-fg-3: #a6a6a6;
+  --color-ink: #1a1a1a; /* texto escuro sobre superfícies vivas/claras */
 
-  --color-coral: #ee5641;
-  --color-amber: #ffb938;
-  --color-lavender: #c9b8ff;
-  --color-mint: #12b886;
-  --color-pink: #de48ad;
-  --color-sky: #6cc4ff;
-  --color-bone: #e8e6e1;
-  --color-danger: #e07a6f;
+  /* marca e acentos */
+  --color-coral: #ea1d2c; /* vermelho iFood = cor primária */
+  --color-coral-soft: #fdecee;
+  --color-mint: #50a773; /* verde "Grátis" / cupom */
+  --color-mint-soft: #e9f6ee;
+  --color-amber: #fcbb00; /* estrela / destaque */
+  --color-lavender: #8c3fe6;
+  --color-pink: #e0457b;
+  --color-sky: #2f80ed;
+  --color-bone: #f2f2f2;
+  --color-danger: #d8232a;
 
   --font-sans: var(--font-inter), "Inter", system-ui, sans-serif;
-  --font-display: var(--font-bricolage), "Bricolage Grotesque", var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-inter), "Inter", system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, Menlo, monospace;
 
   --ease-soft: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  --shadow-hi: inset 0 1px 0 rgb(255 255 255 / 0.07);
-  --shadow-mat: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 0.5px rgb(255 255 255 / 0.04),
-    0 16px 32px -20px rgb(0 0 0 / 0.95);
-  --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -1px 0 rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.4),
-    0 12px 24px -12px rgb(0 0 0 / 0.9);
-  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 40px 120px rgb(0 0 0 / 0.7),
-    0 0 0 0.5px rgb(245 245 245 / 0.12);
-  --shadow-vivid: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 18px 40px -18px rgb(0 0 0 / 0.9);
+  --shadow-hi: 0 0 0 0 transparent;
+  --shadow-mat: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
+  --shadow-key: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-pop: 0 12px 40px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --shadow-vivid: 0 8px 24px -12px rgb(0 0 0 / 0.25);
 
   --radius-4xl: 2rem;
 
@@ -58,14 +60,14 @@
   }
   @keyframes pulse-dot {
     50% {
-      box-shadow: 0 0 0 7px rgb(238 86 65 / 0);
+      box-shadow: 0 0 0 7px rgb(234 29 44 / 0);
     }
   }
 }
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
   html {
     scroll-behavior: smooth;
@@ -76,19 +78,19 @@
     color: var(--color-fg);
     font-family: var(--font-sans);
     font-size: 15px;
-    line-height: 1.55;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.035em;
-    line-height: 1.02;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
     text-wrap: balance;
   }
   ::selection {
-    background: rgb(238 86 65 / 0.35);
+    background: rgb(234 29 44 / 0.18);
   }
   input,
   textarea,
@@ -98,10 +100,10 @@
   /* inputs de cor/data no tema escuro */
   input[type="date"]::-webkit-calendar-picker-indicator,
   input[type="time"]::-webkit-calendar-picker-indicator {
-    filter: invert(0.8);
+    opacity: 0.6;
   }
   :focus-visible {
-    outline: 2px solid rgb(245 245 245 / 0.5);
+    outline: 2px solid rgb(234 29 44 / 0.45);
     outline-offset: 2px;
   }
 }
@@ -109,11 +111,11 @@
 @layer components {
   /* rótulo em mono maiúsculo (eyebrow) */
   .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    font-weight: 500;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--color-fg-2);
   }
   .hairline {

@@ -7,7 +7,7 @@ caixa da plataforma.
 ## Stack
 - **Next.js 16 (App Router, Turbopack)** + React 19 + TypeScript. Leia `node_modules/next/dist/docs/` antes de usar APIs do Next (mudou bastante: `proxy.ts` no lugar de `middleware`, `params`/`searchParams`/`cookies()` são **async**, `PageProps<"/rota/[x]">`, `LayoutProps`, `RouteContext` são tipos globais).
 - **Tailwind CSS v4** — tokens em `src/app/globals.css` (`@theme`).
-- **Prisma 6 + SQLite** (dev). Produção: trocar `provider` para `postgresql`.
+- **Prisma 6 + PostgreSQL** (local ou Neon). Uploads: Vercel Blob (com `BLOB_READ_WRITE_TOKEN`) ou disco local.
 - Auth própria: JWT (jose) em cookie httpOnly `rs_session` + bcrypt.
 - Ícones: `lucide-react`. Gráficos: `recharts` (somente em client components).
 
@@ -20,6 +20,7 @@ caixa da plataforma.
 
 ## Regras de dados
 - **Dinheiro sempre em centavos (Int)**. Formate com `money()` de `@/lib/format`, converta entrada com `parseMoney()`.
+- Buscas de texto com `contains` usam `mode: "insensitive"` (Postgres diferencia maiúsculas).
 - Campos de status/tipo são `String` — valores válidos e rótulos PT-BR em `@/lib/constants`.
 - `Store.openingHours` = JSON `{ "0": [["08:00","12:00"]] }` (0 = domingo). Use `openState()` de `@/lib/hours`.
 - `Store.tags`, `Category.keywords`, `Product.tags` = listas separadas por vírgula (`splitTags()`).
@@ -53,5 +54,5 @@ Marca: `Logo`, `LogoMark`, `CategoryIcon`, `StoreLogo`, `StoreCover`. Painéis: 
 - Raios grandes (`rounded-3xl`/`rounded-[26px]`), botões pílula, sombras `shadow-mat`/`shadow-key`/`shadow-pop`, transições `ease-spring`.
 - Mobile first: tudo deve funcionar em 360px.
 
-## Contas de demonstração (senha `rinoshop123`)
+## Contas de demonstração (senha `rinoshop123`, só no seed local)
 - admin@rinoshop.app · lojista@rinoshop.app · cliente@rinoshop.app

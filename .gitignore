@@ -47,3 +47,6 @@ next-env.d.ts
 !/public/uploads/.gitkeep
 /storage/uploads/*
 !/storage/uploads/.gitkeep
+
+# worktrees temporários das sessões paralelas
+/.claude/worktrees/

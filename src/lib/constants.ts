@@ -1,4 +1,4 @@
-// Valores permitidos dos campos "String" do schema (SQLite não tem enum).
+// Valores permitidos dos campos "String" do schema (mantidos como String no banco).
 
 export const ROLES = ["CUSTOMER", "MERCHANT", "ADMIN"] as const;
 export type Role = (typeof ROLES)[number];

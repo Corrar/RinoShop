@@ -1,0 +1,265 @@
+"use client";
+
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  addLine,
+  computeTotals,
+  findCoupon,
+  resolveLines,
+  setLineNote,
+  setLineQty,
+  type CartLine,
+  type CartTotals,
+  type FulfillmentMode,
+  type StoredLine,
+} from "@/lib/cart";
+import type { MenuProduct, StoreBasics, StoreCoupon } from "@/components/site/store/types";
+import {
+  activeCartStore,
+  cartStore,
+  customerStore,
+  type CustomerPrefs,
+  type StoredCart,
+} from "./cart-storage";
+import { useLocalStore } from "./local-store";
+
+/* ==========================================================================
+   Estado da página da loja: sacola (localStorage por loja), dados do cliente,
+   e quais sheets estão abertos (produto, sacola, informações).
+   ========================================================================== */
+
+type Conflict = { productId: string; qty: number; note: string; otherStoreId: string; otherName: string };
+export type Toast = { id: number; text: string; tone: "ok" | "info" };
+
+type Ctx = {
+  store: StoreBasics;
+  /** sacola ativa (a loja tem WhatsApp) */
+  enabled: boolean;
+  products: MenuProduct[];
+  productsById: Map<string, MenuProduct>;
+  coupons: StoreCoupon[];
+  cart: StoredCart | null;
+  lines: CartLine[];
+  qtyByProduct: Map<string, number>;
+  modes: FulfillmentMode[];
+  mode: FulfillmentMode | null;
+  coupon: StoreCoupon | null;
+  totals: CartTotals;
+  customer: CustomerPrefs;
+  setCustomer: (patch: Partial<CustomerPrefs>) => void;
+  add: (productId: string, qty: number, note?: string) => boolean;
+  setQty: (key: string, qty: number) => void;
+  setNote: (key: string, note: string) => void;
+  clear: () => void;
+  setMode: (mode: FulfillmentMode) => void;
+  applyCoupon: (code: string) => { ok: boolean; message: string };
+  removeCoupon: () => void;
+  conflict: Conflict | null;
+  resolveConflict: (replace: boolean) => void;
+  productId: string | null;
+  openProduct: (id: string) => void;
+  closeProduct: () => void;
+  cartOpen: boolean;
+  openCart: () => void;
+  closeCart: () => void;
+  infoOpen: boolean;
+  openInfo: () => void;
+  closeInfo: () => void;
+  toasts: Toast[];
+  toast: (text: string, tone?: Toast["tone"]) => void;
+  /** muda a cada item adicionado (anima a barra da sacola) */
+  bump: number;
+};
+
+const StoreContext = createContext<Ctx | null>(null);
+
+export function useStorePage() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error("useStorePage fora do StorePageProvider");
+  return ctx;
+}
+
+export function StorePageProvider({
+  store,
+  products,
+  coupons,
+  children,
+}: {
+  store: StoreBasics;
+  products: MenuProduct[];
+  coupons: StoreCoupon[];
+  children: ReactNode;
+}) {
+  const enabled = Boolean(store.whatsapp);
+  const cs = cartStore(store.id);
+  const cart = useLocalStore(cs);
+  const customer = useLocalStore(customerStore);
+
+  const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const lines = useMemo(() => resolveLines(cart?.lines ?? [], productsById), [cart, productsById]);
+  const qtyByProduct = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of lines) m.set(l.productId, (m.get(l.productId) ?? 0) + l.qty);
+    return m;
+  }, [lines]);
+
+  const modes = useMemo(() => {
+    const m: FulfillmentMode[] = [];
+    if (store.deliveryAvailable) m.push("DELIVERY");
+    if (store.pickupAvailable) m.push("PICKUP");
+    return m;
+  }, [store.deliveryAvailable, store.pickupAvailable]);
+  const mode = cart?.mode && modes.includes(cart.mode) ? cart.mode : (modes[0] ?? null);
+  const coupon = findCoupon(coupons, cart?.coupon);
+  const totals = useMemo(
+    () => computeTotals({ lines, mode, deliveryFee: store.deliveryFee, coupon }),
+    [lines, mode, store.deliveryFee, coupon],
+  );
+
+  const write = useCallback(
+    (fn: (c: StoredCart) => StoredCart) => {
+      cs.set((prev) => {
+        const base: StoredCart = prev ?? {
+          v: 1,
+          storeId: store.id,
+          storeName: store.name,
+          storeSlug: store.slug,
+          lines: [],
+          coupon: null,
+          mode: null,
+          updatedAt: 0,
+        };
+        const next = fn(base);
+        return { ...next, storeName: store.name, storeSlug: store.slug, updatedAt: Date.now() };
+      });
+      const now = cs.get();
+      if (now?.lines.length) {
+        if (activeCartStore.get() !== store.id) activeCartStore.set(store.id);
+      } else if (activeCartStore.get() === store.id) {
+        activeCartStore.remove();
+      }
+    },
+    [cs, store.id, store.name, store.slug],
+  );
+
+  /* ------------------------------- toasts ------------------------------- */
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
+  }, []);
+
+  /* -------------------------------- sacola ------------------------------- */
+  const [bump, setBump] = useState(0);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+
+  const doAdd = useCallback(
+    (productId: string, qty: number, note = "") => {
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note) }));
+      setBump((b) => b + 1);
+      const p = productsById.get(productId);
+      toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola");
+    },
+    [write, productsById, toast],
+  );
+
+  const add = useCallback(
+    (productId: string, qty: number, note = "") => {
+      if (!enabled) return false;
+      const active = activeCartStore.get();
+      if (active && active !== store.id) {
+        const other = cartStore(active).get();
+        if (other?.lines.length) {
+          setConflict({ productId, qty, note, otherStoreId: active, otherName: other.storeName || "outra loja" });
+          return false;
+        }
+      }
+      doAdd(productId, qty, note);
+      return true;
+    },
+    [enabled, store.id, doAdd],
+  );
+
+  const resolveConflict = useCallback(
+    (replace: boolean) => {
+      const c = conflict;
+      setConflict(null);
+      if (!c || !replace) return;
+      cartStore(c.otherStoreId).remove();
+      activeCartStore.remove();
+      doAdd(c.productId, c.qty, c.note);
+    },
+    [conflict, doAdd],
+  );
+
+  const setQty = useCallback(
+    (key: string, qty: number) => write((c) => ({ ...c, lines: setLineQty(c.lines, key, qty) })),
+    [write],
+  );
+  const setNote = useCallback(
+    (key: string, note: string) => write((c) => ({ ...c, lines: setLineNote(c.lines, key, note) })),
+    [write],
+  );
+  const clear = useCallback(() => write((c) => ({ ...c, lines: [] as StoredLine[], coupon: null })), [write]);
+  const setMode = useCallback((m: FulfillmentMode) => write((c) => ({ ...c, mode: m })), [write]);
+
+  const applyCoupon = useCallback(
+    (code: string) => {
+      const found = findCoupon(coupons, code);
+      if (!found) return { ok: false, message: "Cupom não encontrado nesta loja." };
+      write((c) => ({ ...c, coupon: found.code }));
+      return { ok: true, message: `Cupom ${found.code} aplicado` };
+    },
+    [coupons, write],
+  );
+  const removeCoupon = useCallback(() => write((c) => ({ ...c, coupon: null })), [write]);
+
+  const setCustomer = useCallback((patch: Partial<CustomerPrefs>) => customerStore.set((p) => ({ ...p, ...patch })), []);
+
+  /* -------------------------------- sheets ------------------------------- */
+  const [productId, setProductId] = useState<string | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+
+  const value: Ctx = {
+    store,
+    enabled,
+    products,
+    productsById,
+    coupons,
+    cart,
+    lines,
+    qtyByProduct,
+    modes,
+    mode,
+    coupon,
+    totals,
+    customer,
+    setCustomer,
+    add,
+    setQty,
+    setNote,
+    clear,
+    setMode,
+    applyCoupon,
+    removeCoupon,
+    conflict,
+    resolveConflict,
+    productId,
+    openProduct: setProductId,
+    closeProduct: () => setProductId(null),
+    cartOpen,
+    openCart: () => setCartOpen(true),
+    closeCart: () => setCartOpen(false),
+    infoOpen,
+    openInfo: () => setInfoOpen(true),
+    closeInfo: () => setInfoOpen(false),
+    toasts,
+    toast,
+    bump,
+  };
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}

@@ -1,0 +1,122 @@
+import { normalize } from "./utils";
+
+/**
+ * Ilustrações (emoji coloridos) para quando a loja ainda não enviou fotos.
+ * Usado em miniaturas de produto, categorias e capas — dá o visual "apetitoso"
+ * de app de delivery sem depender de banco de imagens.
+ */
+
+// ordem importa: termos mais específicos primeiro
+const PRODUCT_RULES: [RegExp, string][] = [
+  [/x.?tudo|burger|hamburg|smash/, "🍔"],
+  [/pizza/, "🍕"],
+  [/esfiha|esfirra/, "🫓"],
+  [/batata|mandioca|porcao/, "🍟"],
+  [/milkshake|shake/, "🥤"],
+  [/refri|refrigerante|suco|caldo de cana/, "🧃"],
+  [/cerveja|chopp/, "🍺"],
+  [/acai|cupuacu|copo da felicidade/, "🍇"],
+  [/sorvete|gelato/, "🍦"],
+  [/bolo/, "🎂"],
+  [/pudim/, "🍮"],
+  [/brigadeiro|chocolate|docinho/, "🍫"],
+  [/pao de queijo/, "🧀"],
+  [/\bpao\b|baguete/, "🥖"],
+  [/cafe|cappuccino/, "☕"],
+  [/coxinha|salgado/, "🍗"],
+  [/pastel/, "🥟"],
+  [/lasanha|nhoque|massa|macarrao|espaguete/, "🍝"],
+  [/marmita|marmitex|self.?service|prato feito|almoco/, "🍱"],
+  [/espetinho|churrasco/, "🍢"],
+  [/picanha|carne|acougue|alcatra|costela/, "🥩"],
+  [/arroz|feijao/, "🍚"],
+  [/banana|fruta|hortifruti/, "🍌"],
+  [/cesta/, "🧺"],
+  [/gelo/, "🧊"],
+  [/carvao/, "🔥"],
+  [/fralda|bebe|body|enxoval/, "🍼"],
+  [/protetor|creme|hidratante|perfum/, "🧴"],
+  [/soro|curativo/, "🩹"],
+  [/pressao|afericao|glicemia/, "🩺"],
+  [/dipirona|losartana|vitamina|remedio|medicamento|generico|\bmg\b|comprimido/, "💊"],
+  [/vestido/, "👗"],
+  [/calca|jeans/, "👖"],
+  [/camiseta|camisa|blusa/, "👕"],
+  [/conjunto|alfaiataria/, "👚"],
+  [/bermuda|short/, "🩳"],
+  [/moletom|jaqueta|casaco/, "🧥"],
+  [/tenis/, "👟"],
+  [/chinelo|sandalia|slide/, "🩴"],
+  [/bota/, "🥾"],
+  [/manicure|pedicure|unha/, "💅"],
+  [/barba/, "🧔"],
+  [/sobrancelha|maquiagem/, "✨"],
+  [/corte|escova|cabelo|progressiva/, "💇"],
+  [/clareamento|limpeza|dente|aparelho|implante/, "🦷"],
+  [/oculos|armacao|lente/, "👓"],
+  [/racao gado|sal mineral|\bgado\b/, "🐄"],
+  [/racao|petisco/, "🦴"],
+  [/banho|tosa/, "🛁"],
+  [/areia/, "🐈"],
+  [/cimento|tijolo|piso/, "🧱"],
+  [/tinta/, "🎨"],
+  [/chuveiro/, "🚿"],
+  [/colchao|cama/, "🛏️"],
+  [/sofa/, "🛋️"],
+  [/carregador|cabo/, "🔌"],
+  [/pelicula|tela|celular|capinha/, "📱"],
+  [/oleo/, "🛢️"],
+  [/alinhamento|balanceamento|pneu/, "🛞"],
+  [/lavagem|higienizacao|polimento/, "🧽"],
+  [/cartao de visita|impress/, "📇"],
+  [/banner|adesivo/, "🪧"],
+  [/visita tecnica|reparo|instalacao/, "🔧"],
+  [/festa|aniversario/, "🎉"],
+  [/caderno|papelaria|escolar/, "📓"],
+  [/consulta|avaliacao/, "📋"],
+  [/combo/, "🍔"],
+];
+
+const CATEGORY_EMOJI: Record<string, string> = {
+  restaurantes: "🍽️",
+  lanches: "🍔",
+  pizzarias: "🍕",
+  "acai-e-doces": "🍨",
+  padarias: "🥐",
+  mercados: "🛒",
+  farmacias: "💊",
+  moda: "👗",
+  calcados: "👟",
+  beleza: "💇‍♀️",
+  saude: "🩺",
+  pet: "🐶",
+  "casa-e-construcao": "🔨",
+  eletronicos: "📱",
+  automotivo: "🚗",
+  servicos: "🛠️",
+  agro: "🚜",
+  presentes: "🎁",
+};
+
+// categorias criadas pelo admin: deriva do ícone escolhido
+const ICON_EMOJI: Record<string, string> = {
+  Apple: "🍎", Baby: "🍼", Beef: "🥩", Beer: "🍺", Book: "📚", Briefcase: "💼", Cake: "🎂", Car: "🚗",
+  Coffee: "☕", Croissant: "🥐", Dog: "🐶", Dumbbell: "🏋️", Flower2: "💐", Footprints: "👟", Fuel: "⛽",
+  Gem: "💎", Gift: "🎁", GraduationCap: "🎓", Hammer: "🔨", HeartPulse: "❤️‍🩹", Home: "🏠",
+  IceCreamCone: "🍦", Laptop: "💻", PawPrint: "🐾", Pill: "💊", Pizza: "🍕", Sandwich: "🥪",
+  Scissors: "✂️", Shirt: "👕", ShoppingBag: "🛍️", ShoppingBasket: "🧺", Smartphone: "📱", Sofa: "🛋️",
+  Sparkles: "✨", Stethoscope: "🩺", Store: "🏪", Tractor: "🚜", Truck: "🚚", Utensils: "🍽️", Wrench: "🔧",
+};
+
+export function categoryEmoji(category: { slug: string; icon?: string | null }): string {
+  return CATEGORY_EMOJI[category.slug] ?? (category.icon ? ICON_EMOJI[category.icon] : undefined) ?? "🏪";
+}
+
+export function productEmoji(
+  product: { name: string; section?: string | null; tags?: string | null },
+  category?: { slug: string; icon?: string | null } | null,
+): string {
+  const text = normalize(`${product.name} ${product.section ?? ""} ${product.tags ?? ""}`);
+  for (const [re, emoji] of PRODUCT_RULES) if (re.test(text)) return emoji;
+  return category ? categoryEmoji(category) : "🛍️";
+}

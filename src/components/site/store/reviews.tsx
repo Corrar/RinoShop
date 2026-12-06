@@ -1,0 +1,187 @@
+import { ChevronDown, Star, Store as StoreIcon } from "lucide-react";
+import { relative } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ratingText } from "@/components/site/bits";
+import { ReviewForm } from "@/components/site/review-form";
+
+type Review = {
+  id: string;
+  userId: string;
+  rating: number;
+  comment: string;
+  reply: string | null;
+  createdAt: Date;
+  user: { name: string };
+};
+
+/* avatares em tons pastel (fundo claro, letra escura) */
+const AVATAR = ["#FDEBEC", "#E9F5EE", "#F1EAFD", "#FFF5D6", "#E8F1FD", "#F5F5F5"];
+const VISIBLE = 6;
+
+function hash(s: string) {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+
+function Stars({ value, className, size = "size-4" }: { value: number; className?: string; size?: string }) {
+  return (
+    <span className={cn("inline-flex gap-0.5", className)} aria-label={`${value} de 5 estrelas`} role="img">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star key={n} className={cn(size, n <= Math.round(value) ? "fill-amber text-amber" : "fill-line-2 text-line-2")} />
+      ))}
+    </span>
+  );
+}
+
+/** Avaliações: resumo (nota + distribuição), formulário e lista */
+export function StoreReviews({
+  storeId,
+  ratingAvg,
+  ratingCount,
+  dist,
+  reviews,
+  userId,
+  isOwner,
+  loginHref,
+}: {
+  storeId: string;
+  ratingAvg: number;
+  ratingCount: number;
+  dist: Record<1 | 2 | 3 | 4 | 5, number>;
+  reviews: Review[];
+  userId: string | null;
+  isOwner: boolean;
+  loginHref: string;
+}) {
+  const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
+  const myReview = userId ? reviews.find((r) => r.userId === userId) : undefined;
+  const first = reviews.slice(0, VISIBLE);
+  const rest = reviews.slice(VISIBLE);
+  const positive = Math.round(((dist[5] + dist[4]) / total) * 100);
+
+  return (
+    <section id="avaliacoes" aria-labelledby="avaliacoes-titulo" className="mt-10 scroll-mt-[calc(var(--rs-header,0px)+16px)]">
+      <h2 id="avaliacoes-titulo" className="mb-3 text-[20px] font-semibold text-ink">
+        Avaliações
+      </h2>
+
+      <div className="grid gap-4 rounded-[8px] border border-line-2 bg-card p-4 sm:grid-cols-[200px_1fr]">
+        <div className="flex flex-col items-center justify-center text-center sm:border-r sm:border-line sm:pr-4">
+          <div className="text-[13px] text-fg-2">Nota da loja</div>
+          <div className="mt-1 flex items-end gap-1.5">
+            <span className="text-[44px] font-bold leading-none text-ink">
+              {ratingCount ? ratingText(ratingAvg) : "—"}
+            </span>
+            <span className="pb-1 text-[14px] text-fg-2">/ 5</span>
+          </div>
+          <span className="mt-2 inline-flex gap-0.5" role="img" aria-label={`${ratingText(ratingAvg)} de 5`}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Star key={n} className={cn("size-[18px]", n <= Math.round(ratingAvg) ? "fill-amber text-amber" : "fill-line-2 text-line-2")} />
+            ))}
+          </span>
+          <div className="mt-1 text-[13px] text-fg-2">
+            {ratingCount} {ratingCount === 1 ? "avaliação" : "avaliações"}
+          </div>
+        </div>
+
+        <div className="grid content-center gap-2">
+          {([5, 4, 3, 2, 1] as const).map((n) => {
+            const pct = Math.round((dist[n] / total) * 100);
+            return (
+              <div key={n} className="flex items-center gap-3 text-[13px]">
+                <span className="inline-flex w-7 items-center gap-0.5 text-fg-2">
+                  {n}
+                  <Star className="size-3 fill-amber text-amber" />
+                </span>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-sunken">
+                  <div
+                    className="h-full rounded-full bg-amber transition-[width] duration-700 ease-soft"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span className="w-9 text-right tabular-nums text-fg-2">{pct}%</span>
+              </div>
+            );
+          })}
+          {ratingCount > 0 && (
+            <p className="mt-1.5 text-[13px] text-fg-2">
+              <b className="font-semibold text-mint">{positive}%</b> dos clientes deram 4 ou 5 estrelas
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <ReviewForm
+          key={myReview ? `${myReview.rating}-${myReview.comment}` : "new"}
+          storeId={storeId}
+          existing={myReview ? { rating: myReview.rating, comment: myReview.comment } : null}
+          loggedIn={Boolean(userId)}
+          isOwner={isOwner}
+          loginHref={loginHref}
+        />
+      </div>
+
+      {reviews.length > 0 && (
+        <>
+          <ul className="mt-4 grid gap-x-8 md:grid-cols-2">
+            {first.map((r) => (
+              <ReviewItem key={r.id} r={r} mine={r.userId === userId} />
+            ))}
+          </ul>
+          {rest.length > 0 && (
+            <details className="group mt-2.5">
+              <summary className="mx-auto flex h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-[8px] px-5 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft group-open:hidden [&::-webkit-details-marker]:hidden">
+                Ver mais {rest.length} {rest.length === 1 ? "avaliação" : "avaliações"} <ChevronDown className="size-4" />
+              </summary>
+              <ul className="grid gap-x-8 md:grid-cols-2">
+                {rest.map((r) => (
+                  <ReviewItem key={r.id} r={r} mine={r.userId === userId} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
+  const first = r.user.name.split(" ")[0] || "Cliente";
+  return (
+    <li className="flex flex-col border-b border-line py-4">
+      <div className="flex items-center gap-3">
+        <span
+          className="grid size-10 shrink-0 place-items-center rounded-full text-[15px] font-semibold text-fg"
+          style={{ background: AVATAR[hash(r.user.name) % AVATAR.length] }}
+          aria-hidden
+        >
+          {first.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="grid min-w-0 flex-1 leading-tight">
+          <b className="truncate text-[14px] font-medium text-ink">
+            {first}
+            {mine && <span className="ml-1.5 text-[12px] font-normal text-fg-2">(você)</span>}
+          </b>
+          <span className="text-[12.5px] text-fg-2">{relative(r.createdAt)}</span>
+        </div>
+        <Stars value={r.rating} size="size-3.5" />
+      </div>
+      {r.comment ? (
+        <p className="mt-2.5 text-[14px] leading-relaxed text-fg">{r.comment}</p>
+      ) : (
+        <p className="mt-2.5 text-[13px] text-fg-3">Avaliou sem comentar.</p>
+      )}
+      {r.reply && (
+        <div className="mt-3 rounded-[8px] bg-sunken p-3 text-[13.5px]">
+          <div className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
+            <StoreIcon className="size-3.5 text-coral" /> Resposta da loja
+          </div>
+          <p className="text-fg-2">{r.reply}</p>
+        </div>
+      )}
+    </li>
+  );
+}

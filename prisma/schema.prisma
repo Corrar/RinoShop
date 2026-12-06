@@ -1,16 +1,16 @@
 // RinoShop — hub comercial de Rinópolis
-// SQLite em desenvolvimento. Para produção troque provider para "postgresql"
-// e DATABASE_URL para o banco gerenciado (Neon/Supabase/Render).
-// Obs.: SQLite não suporta enums no Prisma — os valores permitidos de cada
-// campo "String" de status/tipo estão documentados em src/lib/constants.ts.
+// PostgreSQL (Neon em produção). DATABASE_URL = conexão com pooler (app),
+// DIRECT_URL = conexão direta (usada pelo `prisma db push` no build).
+// Campos de status/tipo são "String"; valores permitidos em src/lib/constants.ts.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {

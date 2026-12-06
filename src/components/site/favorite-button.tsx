@@ -1,0 +1,94 @@
+"use client";
+
+import { useOptimistic, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Heart } from "lucide-react";
+import { toggleFavorite } from "@/app/(site)/loja/[slug]/actions";
+import { cn } from "@/lib/utils";
+
+export function FavoriteButton({
+  storeId,
+  initial,
+  source,
+  variant = "glass",
+  className,
+}: {
+  storeId: string;
+  initial: boolean;
+  source?: string;
+  /** glass = sobre a capa (círculo branco); plain = coração solto das linhas; pill = botão com texto */
+  variant?: "glass" | "pill" | "plain";
+  className?: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [pending, start] = useTransition();
+  const [fav, setFav] = useOptimistic(initial);
+
+  function onClick() {
+    start(async () => {
+      setFav(!fav);
+      const res = await toggleFavorite(storeId, source);
+      if (res.needLogin) {
+        router.push(`/entrar?next=${encodeURIComponent(pathname)}`);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  const label = fav ? "Remover dos favoritos" : "Salvar nos favoritos";
+  if (variant === "pill") {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={pending}
+        aria-pressed={fav}
+        className={cn(
+          "inline-flex h-11 items-center gap-2 rounded-[8px] border px-4 text-[14px] font-semibold transition-[transform,background-color,color] duration-200 active:scale-95",
+          fav ? "border-transparent bg-coral-soft text-coral" : "border-line-2 text-fg hover:bg-hover",
+          className,
+        )}
+      >
+        <Heart className={cn("size-4 transition-transform duration-300 ease-spring", fav && "scale-110 fill-current")} />
+        {fav ? "Favorito" : "Favoritar"}
+      </button>
+    );
+  }
+  if (variant === "plain") {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={pending}
+        aria-pressed={fav}
+        aria-label={label}
+        title={label}
+        className={cn(
+          "grid size-10 place-items-center rounded-full transition-transform duration-200 ease-spring active:scale-90",
+          fav ? "text-coral" : "text-fg-3 hover:text-fg-2",
+          className,
+        )}
+      >
+        <Heart className={cn("size-[22px]", fav && "fill-current")} strokeWidth={1.6} />
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={pending}
+      aria-pressed={fav}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "grid size-10 place-items-center rounded-full bg-white text-ink shadow-[0_1px_4px_rgb(0_0_0/.16)] transition-transform duration-200 ease-spring hover:scale-105 active:scale-90",
+        className,
+      )}
+    >
+      <Heart className={cn("size-5 transition-transform duration-300 ease-spring", fav && "scale-110 fill-coral text-coral")} strokeWidth={1.8} />
+    </button>
+  );
+}

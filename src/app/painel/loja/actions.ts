@@ -1,0 +1,102 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireMerchant } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { parseMoney } from "@/lib/format";
+import { onlyDigits } from "@/lib/utils";
+import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
+import { hoursSchema, imageUrl, optionalPhone, optionalText } from "@/components/painel/schemas";
+
+const schema = z
+  .object({
+    name: z.string().trim().min(2, "Informe o nome da loja.").max(60, "Use no máximo 60 caracteres."),
+    tagline: z.string().trim().max(80, "Use no máximo 80 caracteres."),
+    description: z.string().trim().max(800, "Use no máximo 800 caracteres."),
+    categoryId: z.string().min(1, "Escolha uma categoria."),
+    logoUrl: imageUrl,
+    coverUrl: imageUrl,
+    brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida."),
+    whatsapp: optionalPhone,
+    phone: optionalPhone,
+    instagram: optionalText(40).transform((v) =>
+      v ? v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, "") || null : null,
+    ),
+    website: optionalText(200)
+      .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
+      .refine((v) => !v || z.url().safeParse(v).success, "Endereço de site inválido."),
+    email: optionalText(120).refine((v) => !v || z.email().safeParse(v).success, "E-mail inválido."),
+    address: z.string().trim().max(120, "Endereço muito longo."),
+    neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
+    deliveryFee: z.string().optional(),
+    deliveryTimeMin: z.string().optional(),
+    deliveryTimeMax: z.string().optional(),
+    priceLevel: z.coerce.number().int().min(1).max(4),
+    tags: z.string().max(600),
+    openingHours: hoursSchema,
+  })
+  .superRefine((v, ctx) => {
+    const min = Number(v.deliveryTimeMin || 0);
+    const max = Number(v.deliveryTimeMax || 0);
+    if (min && max && max < min)
+      ctx.addIssue({ code: "custom", path: ["deliveryTimeMax"], message: "O tempo máximo deve ser maior que o mínimo." });
+  });
+
+const toInt = (v?: string) => {
+  const n = Number.parseInt(onlyDigits(v), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 600) : null;
+};
+
+export async function updateStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { store } = await requireMerchant();
+  const parsed = schema.safeParse(formToObject(fd));
+  if (!parsed.success) return invalid(parsed.error);
+  const v = parsed.data;
+
+  const category = await db.category.findFirst({ where: { id: v.categoryId, active: true } });
+  if (!category) return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] } };
+
+  const deliveryAvailable = checked(fd, "deliveryAvailable");
+  const pickupAvailable = checked(fd, "pickupAvailable");
+  const tags = v.tags
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 15)
+    .join(",");
+
+  await db.store.update({
+    // o id vem da sessão (requireMerchant), nunca do formulário
+    where: { id: store.id },
+    data: {
+      name: v.name,
+      tagline: v.tagline,
+      description: v.description,
+      categoryId: category.id,
+      logoUrl: v.logoUrl,
+      coverUrl: v.coverUrl,
+      brandColor: v.brandColor.toUpperCase(),
+      whatsapp: v.whatsapp,
+      phone: v.phone,
+      instagram: v.instagram,
+      website: v.website,
+      email: v.email,
+      address: v.address,
+      neighborhood: v.neighborhood,
+      deliveryAvailable,
+      pickupAvailable,
+      deliveryFee: deliveryAvailable && v.deliveryFee?.trim() ? parseMoney(v.deliveryFee) : null,
+      deliveryTimeMin: deliveryAvailable ? toInt(v.deliveryTimeMin) : null,
+      deliveryTimeMax: deliveryAvailable ? toInt(v.deliveryTimeMax) : null,
+      priceLevel: v.priceLevel,
+      tags,
+      openingHours: JSON.stringify(v.openingHours),
+    },
+  });
+
+  revalidatePath("/painel", "layout");
+  revalidatePath(`/loja/${store.slug}`);
+  revalidatePath("/");
+  return { ok: true, message: "Pronto! Sua loja foi atualizada e já aparece assim no app." };
+}

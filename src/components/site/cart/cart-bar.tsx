@@ -1,0 +1,55 @@
+"use client";
+
+import { ShoppingBag } from "lucide-react";
+import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { useStorePage } from "./cart-context";
+
+/**
+ * Barra "Ver sacola" estilo iFood: faixa vermelha no rodapé (a tab bar some na
+ * página da loja). No desktop largo some — lá existe o painel lateral.
+ */
+export function CartBar() {
+  const { enabled, totals, openCart, bump, store, cartOpen } = useStorePage();
+  if (!enabled || totals.count === 0) return null;
+  const items = `${totals.count} ${totals.count === 1 ? "item" : "itens"}`;
+  return (
+    <div
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg px-3 pt-2.5 md:border-0 md:bg-transparent md:px-4 md:pb-5 xl:hidden",
+        "pb-[calc(env(safe-area-inset-bottom)+10px)]",
+        "transition-[translate,opacity] duration-300 ease-soft starting:translate-y-8 starting:opacity-0",
+        cartOpen && "translate-y-8 opacity-0",
+      )}
+    >
+      <button
+        type="button"
+        onClick={openCart}
+        aria-label={`Ver sacola: ${items}, total ${money(totals.total)}`}
+        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-[8px] bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:bg-[#d01a27] active:scale-[.99] md:shadow-pop"
+      >
+        <span className="relative grid size-7 shrink-0 place-items-center">
+          <ShoppingBag className="size-[22px]" strokeWidth={1.8} />
+          <i
+            key={bump}
+            className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold not-italic tabular-nums text-coral animate-[rs-pop_.5s_var(--ease-spring)]"
+          >
+            {totals.count}
+          </i>
+        </span>
+        <span className="min-w-0 flex-1 text-center text-[15px] font-semibold">
+          Ver sacola
+          {!store.open && <span className="font-normal text-white/80"> · loja fechada</span>}
+        </span>
+        <b className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular-nums">{money(totals.total)}</b>
+      </button>
+    </div>
+  );
+}
+
+/** Espaço no fim da página para a barra não cobrir conteúdo */
+export function CartBarSpacer() {
+  const { enabled, totals } = useStorePage();
+  if (!enabled || totals.count === 0) return null;
+  return <div aria-hidden className="h-20 xl:hidden" />;
+}

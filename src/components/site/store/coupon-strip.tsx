@@ -1,0 +1,126 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Clock, Copy, Tag } from "lucide-react";
+import { date, money } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { useStorePage } from "@/components/site/cart/cart-context";
+import { copyText } from "@/components/site/copy-code-button";
+import { couponPillText } from "@/components/site/bits";
+import { track } from "@/components/site/track";
+import type { StoreCoupon } from "./types";
+
+function expiresLabel(endsAt: Date | null) {
+  if (!endsAt) return "Sem data para acabar";
+  const days = Math.ceil((endsAt.getTime() - Date.now()) / 86_400_000);
+  if (days <= 0) return "Acaba hoje";
+  if (days === 1) return "Acaba amanhã";
+  if (days <= 7) return `Acaba em ${days} dias`;
+  return `Até ${date(endsAt, { day: "2-digit", month: "short" })}`;
+}
+
+/** Cupons da loja em cartões verdes compactos (estilo iFood): copiar código e aplicar na sacola */
+export function CouponStrip() {
+  const { coupons } = useStorePage();
+  if (!coupons.length) return null;
+  return (
+    <section aria-labelledby="cupons-loja" className="mt-5">
+      <h2 id="cupons-loja" className="mb-2.5 text-[18px] font-semibold text-ink">
+        Cupons da loja
+      </h2>
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        {coupons.map((c) => (
+          <CouponTicket key={c.id} c={c} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CouponTicket({ c }: { c: StoreCoupon }) {
+  const { store, enabled, coupon, applyCoupon, toast, totals } = useStorePage();
+  const [copied, setCopied] = useState(false);
+  const applied = coupon?.id === c.id;
+  const ends = c.endsAt ? new Date(c.endsAt) : null;
+  const label = expiresLabel(ends);
+  const soon = /hoje|amanhã|em [1-2] dias/.test(label);
+
+  return (
+    <div
+      className={cn(
+        "flex w-[296px] shrink-0 snap-start flex-col rounded-[8px] border bg-card p-3 sm:w-[320px]",
+        applied ? "border-mint" : "border-line-2",
+      )}
+    >
+      <div className="flex items-start gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
+          <Tag className="size-[18px]" strokeWidth={2} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-semibold text-mint">
+            {couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1).replace(" disponível", "")}
+          </p>
+          <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
+            <span>{c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo"}</span>
+            <span aria-hidden>•</span>
+            <span className={cn("inline-flex items-center gap-1", soon && "font-medium text-coral")}>
+              <Clock className="size-3" />
+              {label}
+            </span>
+          </p>
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={async () => {
+            await copyText(c.code);
+            track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+          }}
+          aria-label={`Copiar código ${c.code}`}
+          className={cn(
+            "inline-flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-[6px] border border-dashed px-2.5 text-[13px] transition-colors",
+            copied ? "border-mint bg-mint-soft text-mint" : "border-fg-3/60 text-ink hover:bg-sunken",
+          )}
+        >
+          <span className="truncate font-semibold tracking-[.03em]">{c.code}</span>
+          {copied ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0 text-coral" />}
+        </button>
+        {enabled && (
+          <button
+            type="button"
+            disabled={applied}
+            aria-label={applied ? `Cupom ${c.code} aplicado` : `Aplicar ${c.code} na sacola`}
+            onClick={() => {
+              const res = applyCoupon(c.code);
+              track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
+              toast(
+                res.ok
+                  ? totals.count
+                    ? `${c.code} aplicado na sacola`
+                    : `${c.code} guardado — vale quando você adicionar itens`
+                  : res.message,
+                res.ok ? "ok" : "info",
+              );
+            }}
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] px-3 text-[13px] font-semibold transition-colors",
+              applied ? "bg-mint-soft text-mint" : "bg-coral text-white hover:bg-[#d01a27]",
+            )}
+          >
+            {applied ? (
+              <>
+                <Check className="size-4" /> Aplicado
+              </>
+            ) : (
+              "Aplicar"
+            )}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

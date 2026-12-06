@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { StoreLogo } from "@/components/brand/store-visuals";
+import type { EventSource } from "@/lib/constants";
+import type { CategoryLite } from "@/lib/queries/public";
+import type { HighlightPart } from "@/lib/search";
+import { productEmoji } from "@/lib/visuals";
+import { cn } from "@/lib/utils";
+import { Dot, Highlight, OffPill, Price } from "../bits";
+import { ItemArt } from "../item-art";
+import { storeHref } from "../store-card";
+
+export type ProductRowData = {
+  id: string;
+  name: string;
+  parts: HighlightPart[];
+  section: string;
+  description: string;
+  tags: string;
+  imageUrl: string | null;
+  price: number;
+  promoPrice: number | null;
+  store: {
+    slug: string;
+    name: string;
+    logoUrl: string | null;
+    brandColor: string;
+    open: boolean;
+    openLabel: string;
+    category: CategoryLite;
+  };
+};
+
+/** Item de produto estilo iFood: texto à esquerda, arte em quadrado cinza-claro à direita */
+export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRowData; from?: EventSource }) {
+  const promo = p.promoPrice != null && p.promoPrice < p.price;
+  const off = promo ? Math.round((1 - (p.promoPrice as number) / p.price) * 100) : 0;
+  return (
+    <Link
+      href={storeHref(p.store.slug, from, `p-${p.id}`)}
+      className="group flex items-start gap-4 py-4 transition-opacity active:opacity-70"
+    >
+      <span className="grid min-w-0 flex-1 gap-1">
+        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-2">
+          <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={18} />
+          <span className="truncate">{p.store.name}</span>
+          <Dot className="px-0" />
+          <span className={cn("shrink-0", p.store.open ? "text-fg-2" : "text-fg-3")}>
+            {p.store.open ? "Aberta" : "Fechada"}
+          </span>
+        </span>
+        <Highlight parts={p.parts} className="line-clamp-2 text-[15px] leading-snug text-ink" />
+        {p.description && <span className="line-clamp-2 text-[13px] leading-snug text-fg-2">{p.description}</span>}
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Price price={p.price} promoPrice={p.promoPrice} className="text-[15px]" />
+          <OffPill pct={off} />
+        </span>
+      </span>
+      <ItemArt
+        name={p.name}
+        imageUrl={p.imageUrl}
+        emoji={productEmoji(p, p.store.category)}
+        className="size-[96px] sm:size-[104px]"
+        rounded="rounded-[8px]"
+        dim={!p.store.open}
+      />
+    </Link>
+  );
+}

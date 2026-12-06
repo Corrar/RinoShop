@@ -1,0 +1,86 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, CreditCard, Mail, Phone, QrCode, Store } from "lucide-react";
+import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/misc";
+import { Field, Input } from "@/components/ui/field";
+import { Badge } from "@/components/ui/badge";
+import { ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
+import { getAdminSettings } from "@/lib/queries/admin";
+import { date } from "@/lib/format";
+import { saveSettings } from "./actions";
+
+export const metadata: Metadata = { title: "Configurações" };
+
+export default async function SettingsPage() {
+  const s = await getAdminSettings();
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <PageHeader eyebrow="Sistema" title="Configurações" description="Dados da plataforma exibidos para lojistas e consumidores." />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Plataforma</CardTitle>
+            <span className="text-[12px] text-fg-2">atualizado {date(s.updatedAt)}</span>
+          </CardHeader>
+          <CardBody>
+            <ActionForm action={saveSettings} className="grid grid-cols-1 gap-4">
+              <Field label={<span className="inline-flex items-center gap-1.5"><Store className="size-3.5" /> Nome da plataforma</span>}>
+                <Input name="platformName" defaultValue={s.platformName} required maxLength={40} />
+              </Field>
+              <Field
+                label={<span className="inline-flex items-center gap-1.5"><QrCode className="size-3.5" /> Chave PIX</span>}
+                hint="Para onde os lojistas pagam destaques e assinaturas manuais (e-mail, CNPJ, telefone ou chave aleatória)."
+              >
+                <Input name="pixKey" defaultValue={s.pixKey} placeholder="financeiro@rinoshop.app" />
+              </Field>
+              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                <Field label={<span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" /> E-mail de suporte</span>}>
+                  <Input name="supportEmail" type="email" defaultValue={s.supportEmail} placeholder="contato@rinoshop.app" />
+                </Field>
+                <Field label={<span className="inline-flex items-center gap-1.5"><Phone className="size-3.5" /> WhatsApp de suporte</span>} hint="Com DDD, só números">
+                  <Input name="supportPhone" inputMode="tel" defaultValue={s.supportPhone} placeholder="18999999999" />
+                </Field>
+              </div>
+              <div>
+                <ConfirmSubmit variant="primary" size="md">
+                  Salvar configurações
+                </ConfirmSubmit>
+              </div>
+            </ActionForm>
+          </CardBody>
+        </Card>
+
+        <div className="grid grid-cols-1 content-start gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CreditCard className="size-4 text-coral" /> Cobrança
+              </CardTitle>
+              <Badge tone={s.billingEnabled ? "mint" : "neutral"}>{s.billingEnabled ? "Ligada" : "Desligada"}</Badge>
+            </CardHeader>
+            <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-2">
+              <Sunken className="grid grid-cols-1 gap-1.5 px-4 py-3">
+                <Row label="Teste grátis" value={`${s.trialDays} dias`} />
+                <Row label="Aprovação de novas lojas" value={s.requireApproval ? "Exigida" : "Automática"} />
+              </Sunken>
+              <Link href="/admin/planos" className="inline-flex items-center gap-1 font-semibold text-coral hover:underline">
+                Planos e cobrança <ArrowRight className="size-3.5" />
+              </Link>
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span>{label}</span>
+      <b className="font-semibold text-ink">{value}</b>
+    </div>
+  );
+}

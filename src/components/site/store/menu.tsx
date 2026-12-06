@@ -1,0 +1,450 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Search, SearchX, X } from "lucide-react";
+import { discountPercent, unitPrice } from "@/lib/cart";
+import { money } from "@/lib/format";
+import { cn, normalize, slugify } from "@/lib/utils";
+import { ItemArt } from "@/components/site/item-art";
+import { useStorePage } from "@/components/site/cart/cart-context";
+import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
+import { OffBadge, PriceTag } from "./product-bits";
+import type { MenuProduct, MenuSection } from "./types";
+
+/* ==========================================================================
+   Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, trilho
+   de destaques e linhas com miniatura à direita. Âncoras #p-<id> (vindas
+   da busca) rolam até o item e piscam um destaque.
+   ========================================================================== */
+
+const RAIL_ID = "sec-destaques";
+
+function groupMenu(products: MenuProduct[]) {
+  const map = new Map<string, MenuProduct[]>();
+  for (const p of products) {
+    const key = p.section?.trim() || "Outros";
+    map.set(key, [...(map.get(key) ?? []), p]);
+  }
+  const sections: MenuSection[] = [...map.entries()].map(([label, items]) => ({
+    id: `sec-${slugify(label)}`,
+    label,
+    // disponíveis primeiro, mantendo a ordem da loja
+    items: [...items.filter((i) => i.available), ...items.filter((i) => !i.available)],
+  }));
+  const hasDestaquesSection = sections.some((s) => normalize(s.label) === "destaques");
+  const featured = products.filter((p) => p.featured && p.available);
+  const rail = !hasDestaquesSection && featured.length > 0 && products.length > featured.length ? featured : [];
+  return { sections, rail };
+}
+
+function matches(p: MenuProduct, tokens: string[]) {
+  const hay = normalize(`${p.name} ${p.description} ${p.section}`);
+  return tokens.every((t) => hay.includes(t));
+}
+
+const rootVar = (name: string, fallback: number) => {
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  return Number.isFinite(v) ? v : fallback;
+};
+
+export function StoreMenu({ title }: { title: string }) {
+  const { products, store, enabled, openProduct, qtyByProduct } = useStorePage();
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lockUntil = useRef(0);
+
+  const { sections, rail } = useMemo(() => groupMenu(products), [products]);
+  const tokens = useMemo(() => normalize(query).split(" ").filter(Boolean), [query]);
+  const searching = tokens.length > 0;
+  const shown = useMemo(
+    () =>
+      searching
+        ? sections.map((s) => ({ ...s, items: s.items.filter((p) => matches(p, tokens)) })).filter((s) => s.items.length)
+        : sections,
+    [sections, tokens, searching],
+  );
+  const showRail = !searching && rail.length > 0;
+  const tabs: SectionTab[] = useMemo(
+    () => [
+      ...(showRail ? [{ id: RAIL_ID, label: "Destaques", count: rail.length }] : []),
+      ...shown.map((s) => ({ id: s.id, label: s.label, count: s.items.length })),
+    ],
+    [showRail, rail.length, shown],
+  );
+  const tabKey = tabs.map((t) => t.id).join("|");
+  const resultCount = shown.reduce((n, s) => n + s.items.length, 0);
+  const searchActive = searchOpen || query.length > 0;
+
+  /* altura do cabeçalho do site (fixo) e da barra de abas → variáveis CSS */
+  useEffect(() => {
+    const root = document.documentElement;
+    const header = document.querySelector<HTMLElement>("body header");
+    const bar = barRef.current;
+    function measure() {
+      let h = 0;
+      if (header) {
+        const pos = getComputedStyle(header).position;
+        if (pos === "sticky" || pos === "fixed") h = Math.max(0, header.getBoundingClientRect().bottom);
+      }
+      root.style.setProperty("--rs-header", `${Math.round(h)}px`);
+      root.style.setProperty("--rs-sticky", `${Math.round(h + (bar?.offsetHeight ?? 52) + 14)}px`);
+    }
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (header) ro.observe(header);
+    if (bar) ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
+  /* scroll-spy */
+  useEffect(() => {
+    const ids = tabKey ? tabKey.split("|") : [];
+    let raf = 0;
+    function compute() {
+      raf = 0;
+      if (Date.now() < lockUntil.current) return;
+      const offset = rootVar("--rs-sticky", 130);
+      let current: string | null = ids[0] ?? null;
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top - offset <= 8) current = id;
+      }
+      setActive((prev) => (prev === current ? prev : current));
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(compute);
+    };
+    const onEnd = () => {
+      lockUntil.current = 0;
+      onScroll();
+    };
+    raf = requestAnimationFrame(compute);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scrollend", onEnd);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scrollend", onEnd);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [tabKey]);
+
+  /* #p-<id>: rola até o produto e pisca um destaque */
+  useEffect(() => {
+    let timer = 0;
+    function go() {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      if (!id.startsWith("p-")) return;
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.dataset.flash = "false";
+      void el.offsetWidth; // reinicia a animação
+      el.dataset.flash = "true";
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        el.dataset.flash = "false";
+      }, 2600);
+    }
+    const start = window.setTimeout(go, 150);
+    window.addEventListener("hashchange", go);
+    return () => {
+      window.clearTimeout(start);
+      window.clearTimeout(timer);
+      window.removeEventListener("hashchange", go);
+    };
+  }, []);
+
+  function goTo(id: string) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    lockUntil.current = Date.now() + 1200;
+    setActive(id);
+    const top = el.getBoundingClientRect().top + window.scrollY - rootVar("--rs-sticky", 130) + 4;
+    window.scrollTo({ top, behavior: "smooth" });
+  }
+
+  function onQuery(v: string) {
+    setQuery(v);
+    // mantém os resultados à vista quando se busca com a página rolada
+    const root = rootRef.current;
+    if (!root) return;
+    const top = root.getBoundingClientRect().top + window.scrollY - rootVar("--rs-header", 64) - 8;
+    if (window.scrollY > top) window.scrollTo({ top, behavior: "auto" });
+  }
+
+  function closeSearch() {
+    setQuery("");
+    setSearchOpen(false);
+  }
+
+  return (
+    <section ref={rootRef} aria-labelledby="cardapio-titulo" className="mt-6">
+      <div className="mb-1 flex items-baseline justify-between gap-3">
+        <h2 id="cardapio-titulo" className="text-[20px] font-semibold text-ink">
+          {title}
+        </h2>
+        <span className="text-[13px] text-fg-2">
+          {products.length} {products.length === 1 ? "item" : "itens"}
+        </span>
+      </div>
+
+      {/* barra fixa: busca + abas (vermelho com sublinhado) */}
+      <div
+        ref={barRef}
+        style={{ top: "var(--rs-header, 0px)" }}
+        className="sticky z-20 -mx-4 border-b border-line bg-bg px-4 sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
+      >
+        <div className="flex items-center gap-3">
+          {!searchActive && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(true);
+                requestAnimationFrame(() => inputRef.current?.focus());
+              }}
+              aria-label="Buscar no cardápio"
+              className="grid size-9 shrink-0 place-items-center rounded-full text-coral transition-colors hover:bg-coral-soft sm:hidden"
+            >
+              <Search className="size-5" />
+            </button>
+          )}
+          <label
+            className={cn(
+              "relative items-center py-1.5",
+              searchActive ? "flex min-w-0 flex-1 sm:w-[260px] sm:flex-none" : "hidden sm:flex sm:w-[240px] sm:shrink-0",
+            )}
+          >
+            <Search className="pointer-events-none absolute left-3 size-4 text-coral" />
+            <input
+              ref={inputRef}
+              type="search"
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && closeSearch()}
+              placeholder={`Buscar em ${store.name}`}
+              aria-label="Buscar no cardápio"
+              enterKeyHint="search"
+              className="h-10 w-full min-w-0 rounded-[8px] bg-sunken pl-9 pr-8 text-[14px] text-ink outline-none transition-shadow placeholder:text-fg-3 focus:ring-2 focus:ring-coral/25 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => onQuery("")}
+                aria-label="Limpar busca"
+                className="absolute right-1.5 grid size-7 place-items-center rounded-full text-fg-3 hover:text-fg"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </label>
+          {searchActive && (
+            <button
+              type="button"
+              onClick={closeSearch}
+              className="h-9 shrink-0 px-1 text-[14px] font-medium text-coral sm:hidden"
+            >
+              Cancelar
+            </button>
+          )}
+          {tabs.length > 0 && (
+            <SectionTabs
+              sections={tabs}
+              active={active}
+              onSelect={goTo}
+              className={cn("flex-1", searchActive && "max-sm:hidden")}
+            />
+          )}
+        </div>
+      </div>
+
+      {searching && (
+        <p className="mt-4 text-[13.5px] text-fg-2" aria-live="polite">
+          {resultCount ? (
+            <>
+              <b className="font-semibold text-ink">{resultCount}</b> {resultCount === 1 ? "item encontrado" : "itens encontrados"} para “{query.trim()}”
+            </>
+          ) : null}
+        </p>
+      )}
+
+      {/* destaques */}
+      {showRail && (
+        <div id={RAIL_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
+          <h3 className="mb-3 text-[18px] font-semibold text-ink">Destaques</h3>
+          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+            {rail.map((p) => (
+              <FeaturedCard
+                key={p.id}
+                p={p}
+                qty={qtyByProduct.get(p.id) ?? 0}
+                canAdd={enabled}
+                onOpen={() => openProduct(p.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* seções */}
+      <div>
+        {shown.map((sec) => (
+          <div key={sec.id} id={sec.id} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
+            <h3 className="text-[18px] font-semibold text-ink md:mb-3">{sec.label}</h3>
+            <ul className="md:grid md:grid-cols-2 md:gap-3">
+              {sec.items.map((p) => (
+                <ProductRow
+                  key={p.id}
+                  p={p}
+                  qty={qtyByProduct.get(p.id) ?? 0}
+                  canAdd={enabled}
+                  onOpen={() => openProduct(p.id)}
+                />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      {searching && resultCount === 0 && (
+        <div className="mt-6 grid justify-items-center gap-2 px-6 py-12 text-center">
+          <span className="grid size-16 place-items-center rounded-full bg-sunken text-fg-3">
+            <SearchX className="size-7" />
+          </span>
+          <p className="mt-2 text-[18px] font-semibold text-ink">Nada com “{query.trim()}” aqui</p>
+          <p className="max-w-xs text-[14px] text-fg-2">Confira a grafia ou veja o cardápio completo.</p>
+          <button
+            type="button"
+            onClick={closeSearch}
+            className="mt-3 h-11 rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+          >
+            Ver cardápio completo
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** "+" branco sobre a foto (só aparece quando dá pra pedir pela sacola) */
+function AddBadge({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-8 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-transform duration-200 group-hover:scale-110 group-active:scale-90",
+        className,
+      )}
+    >
+      <Plus className="size-[18px]" strokeWidth={2.6} />
+    </span>
+  );
+}
+
+function QtyBadge({ qty, className }: { qty: number; className?: string }) {
+  return (
+    <span
+      key={qty}
+      className={cn(
+        "grid h-6 min-w-6 place-items-center rounded-full bg-coral px-1.5 text-[12px] font-semibold tabular-nums text-white shadow-[0_0_0_2px_var(--color-bg)] animate-[rs-pop_.45s_var(--ease-spring)]",
+        className,
+      )}
+      aria-label={`${qty} na sacola`}
+    >
+      {qty}
+    </span>
+  );
+}
+
+function ProductRow({
+  p,
+  qty,
+  canAdd,
+  onOpen,
+}: {
+  p: MenuProduct;
+  qty: number;
+  canAdd: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <li id={`p-${p.id}`} style={{ scrollMarginTop: "var(--rs-sticky, 140px)" }} className="rounded-[8px]">
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={!p.available}
+        aria-label={p.available ? undefined : `${p.name} — indisponível`}
+        className={cn(
+          "group flex w-full items-stretch gap-4 border-b border-line py-4 text-left transition-colors duration-200",
+          "md:h-full md:rounded-[8px] md:border md:border-line-2 md:bg-card md:p-4",
+          p.available ? "md:hover:border-fg-3/50 md:hover:shadow-mat active:bg-hover md:active:bg-card" : "cursor-not-allowed",
+        )}
+      >
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h4 className={cn("text-[15.5px] font-medium leading-snug", p.available ? "text-ink" : "text-fg-3")}>{p.name}</h4>
+          {p.description && (
+            <p className={cn("mt-1 line-clamp-2 text-[13.5px] leading-snug", p.available ? "text-fg-2" : "text-fg-3")}>
+              {p.description}
+            </p>
+          )}
+          <div className="mt-auto pt-2.5">
+            {p.available ? (
+              <PriceTag price={p.price} promoPrice={p.promoPrice} />
+            ) : (
+              <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Indisponível</span>
+            )}
+          </div>
+        </div>
+        <span className="relative shrink-0 self-start">
+          <ItemArt
+            name={p.name}
+            imageUrl={p.imageUrl}
+            emoji={p.emoji}
+            dim={!p.available}
+            className="size-[96px] sm:size-[108px]"
+          />
+          {qty > 0 && <QtyBadge qty={qty} className="absolute -left-1.5 -top-1.5" />}
+          {p.available && canAdd && <AddBadge className="absolute bottom-1.5 right-1.5" />}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function FeaturedCard({
+  p,
+  qty,
+  canAdd,
+  onOpen,
+}: {
+  p: MenuProduct;
+  qty: number;
+  canAdd: boolean;
+  onOpen: () => void;
+}) {
+  const off = discountPercent(p);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex w-[148px] shrink-0 snap-start flex-col self-start text-left sm:w-[168px]"
+    >
+      <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="aspect-square w-full">
+        {qty > 0 && <QtyBadge qty={qty} className="absolute right-2 top-2" />}
+        {canAdd && <AddBadge className="absolute bottom-2 right-2" />}
+      </ItemArt>
+      <span className="mt-2 flex items-center gap-1.5">
+        <b className={cn("text-[15px] font-semibold tabular-nums", off ? "text-mint" : "text-ink")}>
+          {money(unitPrice(p))}
+        </b>
+        {off > 0 && <OffBadge percent={off} />}
+      </span>
+      <span className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-ink">{p.name}</span>
+    </button>
+  );
+}
