@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
 import { headers } from "next/headers";
-import { ChevronRight, TrendingUp, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import {
   applyStoreFilters,
@@ -14,7 +14,8 @@ import {
 } from "@/lib/queries/public";
 import { logSearch, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
 import { cn } from "@/lib/utils";
-import { CategoryArt, CategoryGrid } from "@/components/site/category-grid";
+import { CategoryArt, CategoryTiles } from "@/components/site/category-grid";
+import { Emoji } from "@/components/brand/emoji";
 import { StoreRow } from "@/components/site/store-card";
 import { SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
@@ -150,6 +151,16 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   const nothing = stores.length === 0;
   const storeRow = (s: StoreHit) => <StoreRow hit={s} favorite={favoriteIds.includes(s.id)} />;
 
+  // poucos resultados: completa a página com outras lojas bem avaliadas (abertas primeiro)
+  const shown = new Set(stores.map((s) => s.id));
+  const suggestions =
+    hasQuery && tab === "lojas" && !nothing && stores.length < 4
+      ? cards
+          .filter((c) => !shown.has(c.id))
+          .sort((a, b) => Number(b.open) - Number(a.open) || b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount)
+          .slice(0, 6)
+      : [];
+
   // abas "Lojas | Itens" (texto vermelho + sublinhado vermelho na ativa)
   const tabs = hasQuery ? (
     <div className="-mx-4 flex border-b border-line sm:-mx-6 lg:mx-0 lg:w-[420px]" role="tablist" aria-label="Tipo de resultado">
@@ -194,11 +205,10 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
               {storeTotal === 1 ? "1 loja" : `${storeTotal} lojas`}
               {products.length > 0 && ` · ${products.length} ${products.length === 1 ? "item" : "itens"}`}
               {intentChips.length > 0 && ` · entendi: ${intentChips.join(", ")}`}
-              <span className="text-fg-3"> · {String(result.tookMs).replace(".", ",")} ms</span>
             </p>
           </>
         ) : (
-          <h1 className="text-[20px] font-semibold text-ink md:text-[24px]">Buscar em Rinópolis</h1>
+          <h1 className="sr-only text-[24px] font-semibold text-ink md:not-sr-only">Buscar em Rinópolis</h1>
         )}
 
         {result.correctedFrom && (
@@ -222,21 +232,14 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       {!p.q && (
         <>
           {popular.length > 0 && (
-            <section className="mt-5">
-              <h2 className="mb-3 text-[18px] font-semibold text-ink">Em alta na cidade</h2>
-              <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-                {popular.map((s) => (
-                  <Link key={s.normalized} href={`/buscar?q=${encodeURIComponent(s.query)}`} className={chipClass(false)}>
-                    <TrendingUp className="size-4 text-coral" strokeWidth={1.8} />
-                    {s.query}
-                  </Link>
-                ))}
-              </div>
+            <section className="mt-1 md:mt-5">
+              <h2 className="mb-3 text-[18px] font-semibold text-ink">Buscas em alta</h2>
+              <TrendingChips popular={popular} className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" />
             </section>
           )}
           <section id="categorias" className="mt-7 scroll-mt-24" aria-label="Categorias">
             <h2 className="mb-3 text-[18px] font-semibold text-ink">Categorias</h2>
-            <CategoryGrid categories={visibleCats} active={p.categoria} />
+            <CategoryTiles categories={visibleCats} />
           </section>
         </>
       )}
@@ -322,6 +325,13 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
               <StoreList stores={related} from="SEARCH" columns={2} renderRow={storeRow} />
             </section>
           )}
+          {suggestions.length > 0 && (
+            <section className="mt-10">
+              <h2 className="text-[18px] font-semibold text-ink">Outras lojas pra você</h2>
+              <p className="mb-1 text-[13px] text-fg-2">As mais bem avaliadas de Rinópolis</p>
+              <StoreList stores={suggestions} from="SEARCH" columns={2} favoriteIds={favoriteIds} />
+            </section>
+          )}
         </>
       ) : (
         <StoreList stores={stores} from="SEARCH" favoriteIds={favoriteIds} />
@@ -372,21 +382,36 @@ function EmptyResults({
       {popular.length > 0 && (
         <section>
           <h2 className="mb-3 text-[18px] font-semibold text-ink">O que a cidade está buscando</h2>
-          <div className="flex flex-wrap gap-2">
-            {popular.map((s) => (
-              <Link key={s.normalized} href={`/buscar?q=${encodeURIComponent(s.query)}`} className={chipClass(false)}>
-                <TrendingUp className="size-4 text-coral" strokeWidth={1.8} />
-                {s.query}
-              </Link>
-            ))}
-          </div>
+          <TrendingChips popular={popular} className="flex-wrap" />
         </section>
       )}
 
       <section>
         <h2 className="mb-3 text-[18px] font-semibold text-ink">Ou navegue por categoria</h2>
-        <CategoryGrid categories={categories} />
+        <CategoryTiles categories={categories} />
       </section>
+    </div>
+  );
+}
+
+/** Buscas em alta: chips cinza-claro; as 3 primeiras ganham o foguinho 3D */
+function TrendingChips({ popular, className }: { popular: { query: string; normalized: string }[]; className?: string }) {
+  return (
+    <div className={cn("flex gap-2", className)}>
+      {popular.map((s, i) => (
+        <Link
+          key={s.normalized}
+          href={`/buscar?q=${encodeURIComponent(s.query)}`}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-sunken px-3.5 text-[14px] text-fg transition-[background-color,transform] duration-200 hover:bg-raised active:scale-[.96] motion-reduce:active:scale-100"
+        >
+          {i < 3 ? (
+            <Emoji char="🔥" className="text-[16px]" />
+          ) : (
+            <Emoji char="🔍" className="text-[15px] opacity-80" />
+          )}
+          {s.query}
+        </Link>
+      ))}
     </div>
   );
 }
