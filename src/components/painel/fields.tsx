@@ -1,0 +1,333 @@
+"use client";
+
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { Check, Loader2, Plus, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import type { ActionState } from "./action-state";
+
+/**
+ * useActionState + envio manual (evita o reset automático de formulário do React 19,
+ * que apagaria o que o lojista digitou quando a validação falha).
+ */
+export function useActionForm(
+  action: (prev: ActionState, fd: FormData) => Promise<ActionState>,
+  initial: ActionState = null,
+) {
+  const [state, dispatch, pending] = useActionState(action, initial);
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+    const fd = new FormData(e.currentTarget, submitter);
+    startTransition(() => dispatch(fd));
+  };
+  return { state, pending, onSubmit, err: (k: string) => state?.errors?.[k] };
+}
+
+export function PendingButton({
+  pending,
+  pendingText,
+  children,
+  ...props
+}: ComponentProps<typeof Button> & { pending: boolean; pendingText?: string }) {
+  return (
+    <Button type="submit" {...props} disabled={pending || props.disabled}>
+      {pending && <Loader2 className="size-4 animate-spin" />}
+      {pending && pendingText ? pendingText : children}
+    </Button>
+  );
+}
+
+/** Cores sugeridas para a marca */
+export const BRAND_SWATCHES = [
+  "#EE5641",
+  "#FF7A45",
+  "#FFB938",
+  "#F6E05E",
+  "#12B886",
+  "#38B2AC",
+  "#6CC4FF",
+  "#5A67D8",
+  "#C9B8FF",
+  "#9F7AEA",
+  "#DE48AD",
+  "#FF8FB1",
+  "#8B5E3C",
+  "#E8E6E1",
+  "#2D2D2B",
+];
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** Escolha de cor: bolinhas + seletor livre + campo hex */
+export function ColorField({
+  name,
+  value,
+  onChange,
+  swatches = BRAND_SWATCHES,
+}: {
+  name: string;
+  value: string;
+  onChange: (hex: string) => void;
+  swatches?: string[];
+}) {
+  const [text, setText] = useState(value);
+  const [synced, setSynced] = useState(value);
+  if (synced !== value) {
+    setSynced(value);
+    setText(value);
+  }
+  return (
+    <div className="grid gap-3">
+      <input type="hidden" name={name} value={value} />
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Cores sugeridas">
+        {swatches.map((c) => {
+          const active = c.toLowerCase() === value.toLowerCase();
+          return (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={c}
+              onClick={() => onChange(c)}
+              className={cn(
+                "grid size-9 place-items-center rounded-full ring-offset-2 ring-offset-card transition-transform duration-200 ease-spring hover:scale-110",
+                active ? "ring-2 ring-fg" : "ring-[.5px] ring-line-2",
+              )}
+              style={{ background: c }}
+            >
+              {active && <Check className="size-4" style={{ color: c === "#2D2D2B" ? "#fff" : "#0B0B0B" }} />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-2">
+        <label
+          className="relative grid size-11 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-[14px] ring-[.5px] ring-line-2"
+          style={{ background: value }}
+          title="Escolher outra cor"
+        >
+          <input
+            type="color"
+            value={HEX.test(value) ? value : "#EE5641"}
+            onChange={(e) => onChange(e.target.value.toUpperCase())}
+            className="absolute inset-0 cursor-pointer opacity-0"
+            aria-label="Escolher cor personalizada"
+          />
+          <Plus className="size-4 mix-blend-difference" />
+        </label>
+        <Input
+          value={text}
+          onChange={(e) => {
+            let v = e.target.value.trim();
+            if (v && !v.startsWith("#")) v = `#${v}`;
+            setText(v);
+            if (HEX.test(v)) onChange(v.toUpperCase());
+          }}
+          maxLength={7}
+          className="w-32 font-mono uppercase"
+          aria-label="Código da cor (hex)"
+          placeholder="#EE5641"
+        />
+        <span className="text-xs text-fg-3">ou digite o código da cor</span>
+      </div>
+    </div>
+  );
+}
+
+/** Campo de etiquetas (chips). Enter ou vírgula adiciona. */
+export function TagInput({
+  name,
+  value,
+  onChange,
+  placeholder = "Digite e aperte Enter",
+  suggestions = [],
+  max = 15,
+}: {
+  name: string;
+  value: string[];
+  onChange: (tags: string[]) => void;
+  placeholder?: string;
+  suggestions?: string[];
+  max?: number;
+}) {
+  const [draft, setDraft] = useState("");
+  const add = (raw: string) => {
+    const parts = raw
+      .split(",")
+      .map((t) => t.trim().toLowerCase().slice(0, 30))
+      .filter(Boolean);
+    if (!parts.length) return;
+    const next = [...value];
+    for (const p of parts) if (!next.includes(p) && next.length < max) next.push(p);
+    onChange(next);
+    setDraft("");
+  };
+  const remaining = suggestions.filter((s) => !value.includes(s)).slice(0, 8);
+  return (
+    <div className="grid gap-2">
+      <input type="hidden" name={name} value={value.join(",")} />
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] border-[.5px] border-line bg-sunken p-1.5 focus-within:border-line-2 focus-within:bg-raised">
+        {value.map((t) => (
+          <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full bg-raised pl-3 pr-1 text-[13px] shadow-hi">
+            {t}
+            <button
+              type="button"
+              onClick={() => onChange(value.filter((x) => x !== t))}
+              className="grid size-6 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+              aria-label={`Remover ${t}`}
+            >
+              <X className="size-3.5" />
+            </button>
+          </span>
+        ))}
+        <input
+          value={draft}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v.includes(",")) add(v);
+            else setDraft(v);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add(draft);
+            } else if (e.key === "Backspace" && !draft && value.length) {
+              onChange(value.slice(0, -1));
+            }
+          }}
+          onBlur={() => draft && add(draft)}
+          placeholder={value.length >= max ? `Máximo de ${max}` : placeholder}
+          disabled={value.length >= max}
+          className="h-8 min-w-[140px] flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-fg-3"
+        />
+      </div>
+      {remaining.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-fg-3">Sugestões:</span>
+          {remaining.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => add(s)}
+              className="inline-flex h-7 items-center gap-1 rounded-full border-[.5px] border-dashed border-line-2 px-2.5 text-xs text-fg-2 hover:border-fg-3 hover:text-fg"
+            >
+              <Plus className="size-3" />
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Campo de dinheiro com prefixo R$ (o servidor converte com parseMoney) */
+export function MoneyInput({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
+  return (
+    <div className={cn("relative", className)}>
+      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] text-fg-3">R$</span>
+      <Input inputMode="decimal" autoComplete="off" placeholder="0,00" className="pl-10" {...props} />
+    </div>
+  );
+}
+
+/**
+ * Observa o valor de um <input type="hidden" name=...> dentro de um container.
+ * Usado para acompanhar o ImageInput (que guarda a URL num hidden input) e
+ * atualizar a pré-visualização ao vivo.
+ */
+export function useHiddenInputValue(ref: RefObject<HTMLElement | null>, name: string, initial: string) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const read = () => {
+      const el = root.querySelector<HTMLInputElement>(`input[type="hidden"][name="${name}"]`);
+      if (el) setValue((prev) => (prev === el.value ? prev : el.value));
+    };
+    const obs = new MutationObserver(read);
+    obs.observe(root, { subtree: true, attributes: true, attributeFilter: ["value"], childList: true });
+    // reserva: alguns navegadores não refletem `value` como atributo
+    const t = window.setInterval(read, 600);
+    return () => {
+      obs.disconnect();
+      window.clearInterval(t);
+    };
+  }, [ref, name]);
+  return value;
+}
+
+/** Seção de formulário com âncora, título e descrição */
+export function FormSection({
+  id,
+  title,
+  description,
+  children,
+  className,
+}: {
+  id?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      id={id}
+      className={cn("scroll-mt-20 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-6", className)}
+    >
+      <div className="mb-5">
+        <h2 className="font-display text-lg font-semibold tracking-tight">{title}</h2>
+        {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-3">{description}</p>}
+      </div>
+      <div className="grid gap-4">{children}</div>
+    </section>
+  );
+}
+
+/** Grupo de opções em pílula (radio) */
+export function PillRadio<T extends string | number>({
+  name,
+  value,
+  onChange,
+  options,
+}: {
+  name: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: ReactNode; hint?: string }[];
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup">
+      <input type="hidden" name={name} value={String(value)} />
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          title={o.hint}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "inline-flex h-10 items-center rounded-full px-4 text-[13.5px] font-medium transition-colors",
+            o.value === value ? "bg-fg text-ink shadow-key" : "bg-sunken text-fg-2 shadow-hi hover:text-fg",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

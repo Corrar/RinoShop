@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import { ExternalLink, LogOut } from "lucide-react";
+import { requireMerchant } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
+import { date } from "@/lib/format";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/misc";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
+import { changePassword, logout, updateProfile } from "./actions";
+
+export const metadata: Metadata = { title: "Minha conta" };
+
+export default async function ContaPage() {
+  const { user, store } = await requireMerchant();
+  const settings = await getSettings();
+  return (
+    <div className="grid gap-6">
+      <PageHeader eyebrow="Conta" title="Minha conta" description={`Cliente RinoShop desde ${date(user.createdAt)}.`} />
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <Card>
+          <CardHeader>
+            <CardTitle>Seus dados</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <ProfileForm user={user} action={updateProfile} />
+          </CardBody>
+        </Card>
+        <div className="grid gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Senha</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <PasswordForm action={changePassword} />
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Sua loja</CardTitle>
+                <p className="mt-1 text-[13px] text-fg-3">
+                  Endereço público: <span className="font-mono text-fg-2">/loja/{store.slug}</span>
+                </p>
+              </div>
+            </CardHeader>
+            <CardBody className="flex flex-wrap gap-2">
+              <ButtonLink href={`/loja/${store.slug}`} target="_blank" variant="secondary">
+                Ver minha loja <ExternalLink className="size-3.5" />
+              </ButtonLink>
+              {settings.supportEmail && (
+                <ButtonLink href={`mailto:${settings.supportEmail}`} variant="ghost">
+                  Falar com o suporte
+                </ButtonLink>
+              )}
+            </CardBody>
+          </Card>
+          <form action={logout}>
+            <SubmitButton variant="danger" size="lg" className="w-full" pendingText="Saindo…">
+              <LogOut className="size-4" /> Sair da conta
+            </SubmitButton>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

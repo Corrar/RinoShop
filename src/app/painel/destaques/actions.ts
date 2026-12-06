@@ -1,0 +1,168 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireMerchant } from "@/lib/auth";
+import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
+import { db } from "@/lib/db";
+import { getPaymentProvider } from "@/lib/payments";
+import { getAdRemainingSlots, promotionWindow, todayKey } from "@/lib/queries/merchant";
+import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
+import { imageUrl } from "@/components/painel/schemas";
+
+const DAY = 86_400_000;
+const MAX_DAYS = 60;
+const MAX_AHEAD_DAYS = 90;
+
+const periodSchema = z.object({
+  adProductId: z.string().min(1, "Escolha onde quer aparecer."),
+  startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Escolha a data de início."),
+  days: z.coerce.number().int().min(1, "Mínimo de 1 dia.").max(MAX_DAYS, `Máximo de ${MAX_DAYS} dias por compra.`),
+});
+
+function validateStart(startDay: string) {
+  const today = todayKey();
+  if (startDay < today) return "A data de início não pode estar no passado.";
+  const limit = new Date(Date.now() + MAX_AHEAD_DAYS * DAY).toISOString().slice(0, 10);
+  if (startDay > limit) return `Dá para agendar com até ${MAX_AHEAD_DAYS} dias de antecedência.`;
+  return null;
+}
+
+export type AvailabilityResult = {
+  ok: boolean;
+  message?: string;
+  remaining?: number;
+  maxActive?: number;
+  total?: number;
+  endDay?: string;
+};
+
+/** Consulta vagas e preço para o período escolhido (usada ao vivo pelo assistente). */
+export async function checkAvailability(input: {
+  adProductId: string;
+  startDay: string;
+  days: number;
+}): Promise<AvailabilityResult> {
+  await requireMerchant();
+  const parsed = periodSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message };
+  const { adProductId, startDay, days } = parsed.data;
+  const startError = validateStart(startDay);
+  if (startError) return { ok: false, message: startError };
+  const ad = await db.adProduct.findFirst({ where: { id: adProductId, active: true } });
+  if (!ad) return { ok: false, message: "Este tipo de destaque não está disponível." };
+  const { start, end } = promotionWindow(startDay, days);
+  const remaining = await getAdRemainingSlots(ad.id, ad.maxActive, start, end);
+  const endDay = new Date(end.getTime() - DAY - 3 * 3_600_000).toISOString().slice(0, 10);
+  return {
+    ok: remaining > 0,
+    message: remaining > 0 ? undefined : "Todas as vagas estão ocupadas em parte desse período. Tente outra data.",
+    remaining,
+    maxActive: ad.maxActive,
+    total: ad.pricePerDay * days,
+    endDay,
+  };
+}
+
+const checkoutSchema = periodSchema.extend({
+  title: z.string().trim().min(3, "Escreva um título para o destaque.").max(40, "Use no máximo 40 caracteres."),
+  subtitle: z.string().trim().max(70, "Use no máximo 70 caracteres."),
+  bgColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida."),
+  imageUrl,
+  ctaLabel: z.string().trim().min(2).max(20, "Use no máximo 20 caracteres."),
+  couponId: z.string().optional(),
+});
+
+/** Cria o destaque (aguardando pagamento) + a cobrança PIX e leva para o pagamento. */
+export async function createPromotionCheckout(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { store } = await requireMerchant();
+  if (store.status === "SUSPENDED")
+    return { ok: false, message: "Lojas suspensas não podem comprar destaques. Fale com o suporte." };
+
+  const parsed = checkoutSchema.safeParse(formToObject(fd));
+  if (!parsed.success) return invalid(parsed.error);
+  const v = parsed.data;
+  const startError = validateStart(v.startDay);
+  if (startError) return { ok: false, message: startError, errors: { startDay: [startError] } };
+
+  const ad = await db.adProduct.findFirst({ where: { id: v.adProductId, active: true } });
+  if (!ad) return { ok: false, message: "Este tipo de destaque não está disponível." };
+
+  // cupom opcional precisa ser da própria loja
+  let couponId: string | null = null;
+  if (v.couponId) {
+    const coupon = await db.coupon.findFirst({ where: { id: v.couponId, storeId: store.id } });
+    if (!coupon) return { ok: false, message: "Cupom inválido." };
+    couponId = coupon.id;
+  }
+
+  const { start, end } = promotionWindow(v.startDay, v.days);
+  const remaining = await getAdRemainingSlots(ad.id, ad.maxActive, start, end);
+  if (remaining <= 0)
+    return { ok: false, message: "As vagas desse período acabaram de ser preenchidas. Escolha outra data." };
+
+  // preço sempre recalculado no servidor
+  const amount = ad.pricePerDay * v.days;
+  const label = AD_TYPE_LABEL[ad.type as AdType] ?? ad.name;
+
+  const transaction = await db.$transaction(async (tx) => {
+    const promotion = await tx.promotion.create({
+      data: {
+        storeId: store.id,
+        adProductId: ad.id,
+        couponId,
+        title: v.title,
+        subtitle: v.subtitle,
+        imageUrl: v.imageUrl,
+        bgColor: v.bgColor.toUpperCase(),
+        ctaLabel: v.ctaLabel,
+        startsAt: start,
+        endsAt: end,
+        days: v.days,
+        amount,
+        status: "PENDING_PAYMENT",
+      },
+    });
+    const transaction = await tx.transaction.create({
+      data: {
+        type: "AD",
+        storeId: store.id,
+        promotionId: promotion.id,
+        amount,
+        status: "PENDING",
+        method: "PIX",
+        description: `${label} — ${v.days} ${v.days === 1 ? "dia" : "dias"}`,
+      },
+    });
+    return transaction;
+  });
+
+  const charge = await getPaymentProvider().createCharge({
+    amount,
+    description: `RinoShop · ${label} · ${store.name}`,
+    reference: transaction.id,
+  });
+  await db.transaction.update({ where: { id: transaction.id }, data: { externalId: charge.externalId } });
+
+  revalidatePath("/painel/destaques");
+  redirect(`/painel/pagamento/${transaction.id}`);
+}
+
+/** Cancela um destaque que ainda não foi pago. */
+export async function cancelPromotion(id: string) {
+  const { store } = await requireMerchant();
+  const promo = await db.promotion.findFirst({ where: { id, storeId: store.id } });
+  if (!promo || promo.status !== "PENDING_PAYMENT")
+    return { ok: false, message: "Só dá para cancelar destaques que ainda não foram pagos." };
+  await db.$transaction([
+    db.promotion.update({ where: { id: promo.id }, data: { status: "CANCELLED" } }),
+    db.transaction.updateMany({
+      where: { promotionId: promo.id, storeId: store.id, status: "PENDING" },
+      data: { status: "CANCELLED" },
+    }),
+  ]);
+  revalidatePath("/painel/destaques");
+  revalidatePath("/painel", "layout");
+  return { ok: true };
+}

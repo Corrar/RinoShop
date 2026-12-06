@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { requireMerchant } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { getPaymentProvider, isMockPayments } from "@/lib/payments";
+import { ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/misc";
+import { Banner } from "@/components/painel/status-banner";
+import { PixPayment } from "@/components/painel/pix-payment";
+import { cancelPayment, confirmPayment, renewCharge } from "../actions";
+
+export const metadata: Metadata = { title: "Pagamento" };
+
+export default async function PagamentoPage({ params }: PageProps<"/painel/pagamento/[id]">) {
+  const { id } = await params;
+  const { store } = await requireMerchant();
+  const tx = await db.transaction.findFirst({ where: { id, storeId: store.id } });
+  if (!tx) notFound();
+  const back = tx.type === "SUBSCRIPTION" ? "/painel/plano" : "/painel/destaques";
+  if (tx.status === "PAID") redirect(`${back}?pago=1`);
+
+  const charge = tx.status === "PENDING" && tx.externalId ? await getPaymentProvider().getCharge(tx.externalId) : null;
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        eyebrow={tx.type === "SUBSCRIPTION" ? "Plano" : "Destaques"}
+        title="Finalize o pagamento"
+        description="Pague com PIX pelo app do seu banco. Assim que confirmarmos, avisamos aqui."
+        actions={
+          <ButtonLink href={back} variant="ghost">
+            <ArrowLeft className="size-4" /> Voltar
+          </ButtonLink>
+        }
+      />
+      {!charge ? (
+        <Banner tone="danger" title="Esta cobrança não está mais disponível">
+          Ela foi cancelada ou expirou. Volte e faça um novo pedido quando quiser.
+        </Banner>
+      ) : (
+        <PixPayment
+          amount={tx.amount}
+          description={tx.description}
+          pixCopyPaste={charge.pixCopyPaste}
+          qrCodeSvg={charge.qrCodeSvg}
+          expiresAt={charge.expiresAt.toISOString()}
+          // eslint-disable-next-line react-hooks/purity
+          serverNow={Date.now()}
+          isMock={isMockPayments()}
+          confirmAction={confirmPayment.bind(null, tx.id)}
+          renewAction={renewCharge.bind(null, tx.id)}
+          cancelAction={cancelPayment.bind(null, tx.id)}
+        />
+      )}
+    </div>
+  );
+}
