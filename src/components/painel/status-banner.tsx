@@ -22,14 +22,14 @@ export function Banner({
   className?: string;
 }) {
   const tones: Record<Tone, string> = {
-    amber: "bg-amber/10 border-amber/30 [&_.banner-icon]:bg-amber [&_.banner-icon]:text-ink",
-    danger: "bg-danger/10 border-danger/30 [&_.banner-icon]:bg-danger [&_.banner-icon]:text-ink",
-    sky: "bg-sky/10 border-sky/30 [&_.banner-icon]:bg-sky [&_.banner-icon]:text-ink",
+    amber: "bg-[#FFF8E6] border-amber/40 [&_.banner-icon]:bg-amber [&_.banner-icon]:text-ink",
+    danger: "bg-coral-soft border-coral/25 [&_.banner-icon]:bg-coral [&_.banner-icon]:text-white",
+    sky: "bg-[#EAF2FE] border-sky/30 [&_.banner-icon]:bg-sky [&_.banner-icon]:text-white",
   };
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-3xl border-[.5px] p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5",
+        "flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:gap-4",
         tones[tone],
         className,
       )}
@@ -39,8 +39,8 @@ export function Banner({
           <span className="banner-icon grid size-9 shrink-0 place-items-center rounded-full [&_svg]:size-4">{icon}</span>
         )}
         <div className="min-w-0">
-          <p className="font-semibold leading-snug">{title}</p>
-          {children && <div className="mt-0.5 text-[13.5px] leading-relaxed text-fg-2">{children}</div>}
+          <p className="font-semibold leading-snug text-ink">{title}</p>
+          {children && <div className="mt-0.5 text-[13.5px] leading-relaxed text-fg">{children}</div>}
         </div>
       </div>
       {action && <div className="shrink-0 sm:ml-auto">{action}</div>}
@@ -124,7 +124,7 @@ function PlanLink({ children }: { children: ReactNode }) {
   return (
     <Link
       href="/painel/plano"
-      className="inline-flex h-10 items-center rounded-full bg-fg px-5 text-sm font-semibold text-ink shadow-key"
+      className="inline-flex h-10 items-center rounded-[10px] bg-coral px-5 text-sm font-semibold text-white hover:brightness-95"
     >
       {children}
     </Link>

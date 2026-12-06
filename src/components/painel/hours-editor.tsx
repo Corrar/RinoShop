@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const timeClass =
-  "h-10 w-full min-w-0 rounded-xl border-[.5px] border-line bg-sunken px-2 text-[14px] tabular-nums text-fg outline-none focus:border-line-2 focus:bg-raised [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
+  "h-10 w-full min-w-0 rounded-[10px] border border-line-2 bg-white px-2 text-[14px] tabular-nums text-ink outline-none focus:border-coral/60 focus:ring-2 focus:ring-coral/10 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
 
 export function HoursEditor({
   name,
@@ -52,8 +52,8 @@ export function HoursEditor({
           <div
             key={d}
             className={cn(
-              "grid gap-3 rounded-2xl px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
-              open ? "bg-sunken" : "bg-sunken/50",
+              "grid gap-3 rounded-xl border px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
+              open ? "border-line bg-white" : "border-transparent bg-sunken",
             )}
           >
             <label className="flex h-10 cursor-pointer items-center gap-3">
@@ -64,10 +64,10 @@ export function HoursEditor({
                   checked={open}
                   onChange={(e) => setDay(d, e.target.checked ? [["08:00", "18:00"]] : [])}
                 />
-                <span className="h-6 w-10 rounded-full bg-raised shadow-hi ring-[.5px] ring-line-2 transition-colors peer-checked:bg-mint" />
-                <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-fg-2 transition-transform duration-300 ease-spring peer-checked:translate-x-4 peer-checked:bg-white" />
+                <span className="h-6 w-10 rounded-full bg-black/15 transition-colors peer-checked:bg-coral" />
+                <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-spring peer-checked:translate-x-4" />
               </span>
-              <span className="text-[14px] font-medium">{WEEKDAYS[d]}</span>
+              <span className="text-[14px] font-medium text-ink">{WEEKDAYS[d]}</span>
             </label>
 
             <div className="grid gap-2">
@@ -112,7 +112,7 @@ export function HoursEditor({
                     const end = `${String(Math.min(23, (h || 12) + 5)).padStart(2, "0")}:00`;
                     setDay(d, [...slots, [start, end]]);
                   }}
-                  className="inline-flex h-8 w-fit items-center gap-1.5 rounded-full px-2 text-xs font-medium text-fg-2 hover:bg-hover hover:text-fg"
+                  className="inline-flex h-8 w-fit items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-coral hover:bg-coral-soft"
                 >
                   <Plus className="size-3.5" /> Adicionar intervalo (ex.: almoço)
                 </button>

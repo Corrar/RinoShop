@@ -17,33 +17,34 @@ import {
   type TooltipValueType,
 } from "recharts";
 import { money, moneyCompact, number } from "@/lib/format";
+import { CHART } from "@/components/painel/ui";
 
 type TipProps = TooltipContentProps<TooltipValueType, string | number>;
 
 const C = {
-  mint: "#12B886",
-  coral: "#EE5641",
-  amber: "#FFB938",
-  lavender: "#C9B8FF",
-  sky: "#6CC4FF",
-  grid: "rgba(245,245,245,0.07)",
-  axis: "#7C7872",
+  mint: CHART.green,
+  coral: CHART.red,
+  amber: CHART.amber,
+  lavender: CHART.purple,
+  sky: CHART.blue,
+  grid: CHART.grid,
+  axis: CHART.axis,
 };
 
 const axisProps = {
   stroke: C.axis,
-  tick: { fill: C.axis, fontSize: 11, fontFamily: "var(--font-jetbrains), monospace" },
+  tick: { fill: C.axis, fontSize: 11 },
   tickLine: false,
   axisLine: false,
 } as const;
 
 type Row = { name: string; value: number; color: string; format?: "money" | "number" };
 
-/** Tooltip no estilo dos cards (superfície escura, hairline, raio grande) */
+/** Tooltip no estilo dos cards (superfície branca, borda clara) */
 function CardTooltip({ title, rows }: { title?: string; rows: Row[] }) {
   return (
-    <div className="min-w-44 rounded-2xl border-[.5px] border-line-2 bg-[#141413]/95 px-3.5 py-3 text-[12.5px] shadow-pop backdrop-blur">
-      {title && <div className="eyebrow mb-2 !text-[10px] !text-fg-3">{title}</div>}
+    <div className="min-w-44 rounded-xl border border-line bg-white px-3.5 py-3 text-[12.5px] shadow-pop">
+      {title && <div className="mb-2 text-[12px] font-semibold text-ink">{title}</div>}
       <div className="grid grid-cols-1 gap-1.5">
         {rows.map((r) => (
           <div key={r.name} className="flex items-center justify-between gap-4">
@@ -51,7 +52,7 @@ function CardTooltip({ title, rows }: { title?: string; rows: Row[] }) {
               <i className="size-2 rounded-full" style={{ background: r.color }} />
               {r.name}
             </span>
-            <b className="font-semibold tabular-nums">{r.format === "number" ? number(r.value) : money(r.value)}</b>
+            <b className="font-semibold text-ink tabular-nums">{r.format === "number" ? number(r.value) : money(r.value)}</b>
           </div>
         ))}
       </div>
@@ -70,18 +71,18 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
           <defs>
             <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={C.mint} stopOpacity={1} />
-              <stop offset="100%" stopColor={C.mint} stopOpacity={0.55} />
+              <stop offset="100%" stopColor={C.mint} stopOpacity={0.8} />
             </linearGradient>
             <linearGradient id="exp" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={C.coral} stopOpacity={0.95} />
-              <stop offset="100%" stopColor={C.coral} stopOpacity={0.5} />
+              <stop offset="0%" stopColor={C.coral} stopOpacity={0.9} />
+              <stop offset="100%" stopColor={C.coral} stopOpacity={0.7} />
             </linearGradient>
           </defs>
           <CartesianGrid stroke={C.grid} vertical={false} />
           <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" />
-          <YAxis {...axisProps} width={64} tickFormatter={(v: number) => moneyCompact(v)} />
+          <YAxis {...axisProps} width={74} tickFormatter={(v: number) => moneyCompact(v)} />
           <Tooltip
-            cursor={{ fill: "rgba(245,245,245,0.04)" }}
+            cursor={{ fill: "rgba(0,0,0,0.03)" }}
             content={(p: TipProps) => {
               if (!p.active || !p.payload?.length) return null;
               const d = p.payload[0].payload as CashflowPoint;
@@ -107,7 +108,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
             stroke={C.amber}
             strokeWidth={2.2}
             dot={{ r: 2.5, fill: C.amber, strokeWidth: 0 }}
-            activeDot={{ r: 5, fill: C.amber, stroke: "#0B0B0B", strokeWidth: 2 }}
+            activeDot={{ r: 5, fill: C.amber, stroke: "#FFFFFF", strokeWidth: 2 }}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -117,7 +118,7 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
 
 export function ChartLegend({ items }: { items: { label: string; color: string; line?: boolean }[] }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-fg-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-fg-2">
       {items.map((i) => (
         <span key={i.label} className="inline-flex items-center gap-1.5">
           <i className={i.line ? "h-0.5 w-3.5 rounded-full" : "size-2.5 rounded-[4px]"} style={{ background: i.color }} />
@@ -141,7 +142,7 @@ export function SearchVolumeChart({ data }: { data: DailyPoint[] }) {
           <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" minTickGap={18} />
           <YAxis {...axisProps} allowDecimals={false} width={36} />
           <Tooltip
-            cursor={{ fill: "rgba(245,245,245,0.04)" }}
+            cursor={{ fill: "rgba(0,0,0,0.03)" }}
             content={(p: TipProps) => {
               if (!p.active || !p.payload?.length) return null;
               const d = p.payload[0].payload as DailyPoint & { found: number };
@@ -175,7 +176,7 @@ export function DonutChart({ data, centerLabel }: { data: DonutSlice[]; centerLa
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
-            data={slices.length ? slices : [{ label: "—", value: 1, color: "#222220" }]}
+            data={slices.length ? slices : [{ label: "—", value: 1, color: "#EEEEEE" }]}
             dataKey="value"
             nameKey="label"
             innerRadius="68%"
@@ -185,7 +186,7 @@ export function DonutChart({ data, centerLabel }: { data: DonutSlice[]; centerLa
             stroke="none"
             isAnimationActive
           >
-            {(slices.length ? slices : [{ label: "—", value: 1, color: "#222220" }]).map((s) => (
+            {(slices.length ? slices : [{ label: "—", value: 1, color: "#EEEEEE" }]).map((s) => (
               <Cell key={s.label} fill={s.color} />
             ))}
           </Pie>
@@ -202,8 +203,8 @@ export function DonutChart({ data, centerLabel }: { data: DonutSlice[]; centerLa
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
         <div>
-          <div className="eyebrow !text-[10px] !text-fg-3">{centerLabel ?? "Total"}</div>
-          <div className="font-display text-xl font-bold tracking-[-0.04em]">{moneyCompact(total)}</div>
+          <div className="text-[11px] font-medium text-fg-2">{centerLabel ?? "Total"}</div>
+          <div className="text-xl font-bold tracking-[-0.02em] text-ink">{moneyCompact(total)}</div>
         </div>
       </div>
     </div>

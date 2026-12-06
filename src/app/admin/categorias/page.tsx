@@ -32,7 +32,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Card className="overflow-hidden">
-          <ul className="divide-y-[.5px] divide-line">
+          <ul className="divide-y divide-line">
             {cats.map((c, i) => {
               const kws = splitTags(c.keywords);
               return (
@@ -48,19 +48,19 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                         <span className="sr-only">Descer</span>
                       </ActionButton>
                     </div>
-                    <span className="grid grid-cols-1 size-11 shrink-0 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/.35)]" style={{ background: c.color, color: readableOn(c.color) }}>
+                    <span className="grid size-11 shrink-0 place-items-center rounded-full" style={{ background: c.color, color: readableOn(c.color) }}>
                       <CategoryIcon name={c.icon} className="size-5" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
                       <div className="flex flex-wrap items-center gap-2">
-                        <b className="font-display text-[16px] font-semibold tracking-tight">{c.name}</b>
+                        <b className="text-[16px] font-semibold text-ink">{c.name}</b>
                         {!c.active && <Badge>Oculta</Badge>}
                       </div>
-                      <small className="font-mono text-[11px] text-fg-3">/{c.slug} · #{i + 1}</small>
+                      <small className="text-[12px] text-fg-2">/{c.slug} · posição {i + 1}</small>
                     </div>
                     <Link href={`/admin/lojas?categoria=${c.id}`} className="hidden text-right leading-tight sm:block">
-                      <b className="font-display text-lg">{c._count.stores}</b>
-                      <small className="block text-[11px] text-fg-3">lojas</small>
+                      <b className="text-lg font-bold text-ink tabular-nums">{c._count.stores}</b>
+                      <small className="block text-[11.5px] text-fg-2">lojas</small>
                     </Link>
                     <div className="flex items-center gap-1">
                       <Link href={`/admin/categorias?edit=${c.id}`} scroll={false} className="grid grid-cols-1 size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg" aria-label="Editar">
@@ -75,7 +75,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                   {kws.length > 0 && (
                     <div className="flex flex-wrap gap-1 pl-9 sm:pl-[92px]">
                       {kws.slice(0, 10).map((k) => (
-                        <span key={k} className="rounded-full bg-sunken px-2 py-0.5 text-[11.5px] text-fg-3">
+                        <span key={k} className="rounded-full border border-line px-2 py-0.5 text-[11.5px] text-fg-2">
                           {k}
                         </span>
                       ))}
@@ -85,7 +85,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
                   {editing?.id === c.id && (
                     <div className="pl-9 sm:pl-[92px]">
                       {c._count.stores > 0 ? (
-                        <ActionForm action={deleteCategory} className="flex flex-wrap items-center gap-2 rounded-2xl bg-sunken p-3 text-[12.5px]">
+                        <ActionForm action={deleteCategory} className="flex flex-wrap items-center gap-2 rounded-xl border border-coral/30 bg-coral-soft/50 p-3 text-[12.5px]">
                           <input type="hidden" name="id" value={c.id} />
                           <span className="text-fg-2">
                             Para excluir, mova as {c._count.stores} loja(s) para:

@@ -54,7 +54,7 @@ export function PasswordForm({ action }: { action: Action }) {
       <Field label="Senha atual" htmlFor="current" error={err("current")}>
         <Input id="current" name="current" type="password" autoComplete="current-password" required />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="Nova senha" htmlFor="password" error={err("password")} hint="Mínimo de 8 caracteres.">
           <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} />
         </Field>

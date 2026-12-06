@@ -57,7 +57,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       <Link
         href={`/loja/${store.slug}`}
         target="_blank"
-        className="flex h-10 items-center justify-between gap-2 rounded-xl border-[.5px] border-line-2 px-3 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+        className="flex h-10 items-center justify-between gap-2 rounded-xl border border-line-2 px-3 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
       >
         Ver no app
         <ExternalLink className="size-3.5" />

@@ -5,7 +5,7 @@ import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { date, money, number } from "@/lib/format";
-import { cn, readableOn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +39,6 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
     .sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const live = coupons.filter((c) => c.active && (!c.endsAt || c.endsAt >= now)).length;
   const reached = limits.maxCoupons != null && live >= limits.maxCoupons;
-  const fg = readableOn(store.brandColor);
 
   return (
     <div className="grid gap-6">
@@ -78,22 +77,27 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
             const st = COUPON_STATUS[c.status];
             const dim = c.status === "EXPIRADO" || c.status === "PAUSADO" || c.status === "ESGOTADO";
             return (
-              <li key={c.id} className="overflow-hidden rounded-3xl border-[.5px] border-line-2 bg-card shadow-mat">
-                <Link href={`/painel/cupons/${c.id}`} className="flex items-stretch">
+              <li key={c.id} className="overflow-hidden rounded-2xl border border-line bg-white transition-shadow hover:shadow-mat">
+                <Link href={`/painel/cupons/${c.id}`} className="relative flex items-stretch">
                   <div
-                    className={cn("grid w-28 shrink-0 place-items-center p-3 text-center", dim && "grayscale")}
-                    style={{ background: store.brandColor, color: fg }}
+                    className={cn(
+                      "grid w-28 shrink-0 place-items-center border-r-2 border-dashed p-3 text-center",
+                      dim ? "border-line-2 bg-sunken text-fg-2" : "border-mint/40 bg-mint-soft text-[#2e7d4f]",
+                    )}
                   >
-                    <span className="font-display text-[19px] font-bold leading-none tracking-[-0.03em]">
-                      {couponBenefit(c)}
+                    <span className="grid justify-items-center gap-1">
+                      <TicketPercent className="size-4 opacity-80" />
+                      <span className="text-[18px] font-extrabold leading-none tracking-[-0.02em]">{couponBenefit(c)}</span>
                     </span>
                   </div>
+                  <span className="absolute -top-2 left-[104px] size-4 rounded-full border border-line bg-sunken" aria-hidden />
+                  <span className="absolute -bottom-2 left-[104px] size-4 rounded-full border border-line bg-sunken" aria-hidden />
                   <div className="min-w-0 flex-1 p-4">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[14px] font-bold tracking-wider">{c.code}</span>
+                      <span className="truncate text-[14px] font-bold tracking-wide text-ink">{c.code}</span>
                       <Badge tone={st.tone}>{st.label}</Badge>
                     </div>
-                    <p className="mt-0.5 truncate text-[13.5px] text-fg-2">{c.title}</p>
+                    <p className="mt-0.5 truncate text-[13.5px] text-fg">{c.title}</p>
                     <p className="mt-1.5 text-xs text-fg-3">
                       {c.status === "AGENDADO"
                         ? `Começa em ${date(c.startsAt)}`
@@ -105,10 +109,10 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
                     </p>
                   </div>
                 </Link>
-                <div className="flex items-center justify-between gap-2 border-t-[.5px] border-line px-4 py-2">
+                <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2">
                   <span className="inline-flex items-center gap-1.5 text-[12.5px] text-fg-2">
-                    <Copy className="size-3.5 text-pink" />
-                    <b>{number(c.copies)}</b> {c.copies === 1 ? "cópia" : "cópias"} no app
+                    <Copy className="size-3.5 text-coral" />
+                    <b className="font-semibold text-ink">{number(c.copies)}</b> {c.copies === 1 ? "cópia" : "cópias"} no app
                   </span>
                   <div className="flex items-center">
                     {c.status !== "EXPIRADO" && (

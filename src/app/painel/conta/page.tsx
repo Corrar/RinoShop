@@ -41,12 +41,12 @@ export default async function ContaPage() {
               <div>
                 <CardTitle>Sua loja</CardTitle>
                 <p className="mt-1 text-[13px] text-fg-3">
-                  Endereço público: <span className="font-mono text-fg-2">/loja/{store.slug}</span>
+                  Endereço público: <span className="font-medium text-ink">/loja/{store.slug}</span>
                 </p>
               </div>
             </CardHeader>
             <CardBody className="flex flex-wrap gap-2">
-              <ButtonLink href={`/loja/${store.slug}`} target="_blank" variant="secondary">
+              <ButtonLink href={`/loja/${store.slug}`} target="_blank" variant="outline">
                 Ver minha loja <ExternalLink className="size-3.5" />
               </ButtonLink>
               {settings.supportEmail && (

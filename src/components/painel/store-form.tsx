@@ -50,6 +50,7 @@ export type StoreFormData = {
   ratingAvg: number;
   ratingCount: number;
   verified: boolean;
+  couponLabel?: string | null;
 };
 
 type Category = { id: string; name: string; icon: string; keywords: string };
@@ -121,6 +122,7 @@ export function StoreForm({
     deliveryTimeMax: Number(tMax) || null,
     tags,
     verified: store.verified,
+    couponLabel: store.couponLabel ?? null,
   };
 
   return (
@@ -131,7 +133,7 @@ export function StoreForm({
           <span className="eyebrow inline-flex items-center gap-1.5">
             <Eye className="size-3.5" /> Prévia ao vivo
           </span>
-          <div className="inline-flex rounded-full bg-sunken p-0.5 shadow-hi">
+          <div className="inline-flex rounded-full border border-line-2 bg-white p-0.5">
             {(
               [
                 ["lista", "Na lista"],
@@ -144,7 +146,7 @@ export function StoreForm({
                 onClick={() => setPreviewTab(k)}
                 className={cn(
                   "h-7 rounded-full px-3 text-xs font-medium transition-colors",
-                  previewTab === k ? "bg-raised text-fg shadow-hi" : "text-fg-3 hover:text-fg",
+                  previewTab === k ? "bg-coral text-white" : "text-fg-2 hover:text-ink",
                 )}
               >
                 {label}
@@ -152,7 +154,7 @@ export function StoreForm({
             ))}
           </div>
         </div>
-        <div className="mx-auto w-full max-w-[360px]">
+        <div className="mx-auto w-full max-w-[360px] rounded-2xl bg-white p-1.5 lg:p-0">
           {previewTab === "lista" ? <StoreListingPreview store={preview} /> : <StoreHeaderPreview store={preview} />}
         </div>
         <p className="text-center text-xs text-fg-3">
@@ -161,7 +163,7 @@ export function StoreForm({
         <Link
           href={`/loja/${store.slug}`}
           target="_blank"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-full border-[.5px] border-line-2 text-[13px] font-medium text-fg-2 hover:bg-hover hover:text-fg"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border border-line-2 bg-white text-[13px] font-semibold text-coral hover:bg-coral-soft"
         >
           Ver minha loja <ExternalLink className="size-3.5" />
         </Link>
@@ -179,7 +181,7 @@ export function StoreForm({
             <a
               key={href}
               href={href}
-              className="inline-flex h-9 shrink-0 items-center rounded-full border-[.5px] border-line px-3.5 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+              className="inline-flex h-9 shrink-0 items-center rounded-full border border-line-2 bg-white px-3.5 text-[13px] font-medium text-fg transition-colors hover:border-coral hover:text-coral"
             >
               {label}
             </a>
@@ -213,7 +215,7 @@ export function StoreForm({
               rows={4}
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="Categoria" htmlFor="categoryId" error={err("categoryId")}>
               <Select id="categoryId" name="categoryId" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {categories.map((c) => (
@@ -256,7 +258,7 @@ export function StoreForm({
         </FormSection>
 
         <FormSection id="contato" title="Contato" description="Os botões de contato da sua página usam estes dados.">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="WhatsApp" htmlFor="whatsapp" error={err("whatsapp")} hint="Com DDD. É o botão mais usado pelos clientes.">
               <Input
                 id="whatsapp"
@@ -282,7 +284,7 @@ export function StoreForm({
         </FormSection>
 
         <FormSection id="entrega" title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
-          <div className="grid gap-4 sm:grid-cols-[1fr_220px]">
+          <div className="grid items-start gap-4 sm:grid-cols-[1fr_220px]">
             <Field label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número. A cidade é sempre Rinópolis - SP.">
               <Input id="address" name="address" defaultValue={store.address} placeholder="Rua Sete de Setembro, 101" />
             </Field>
@@ -301,7 +303,7 @@ export function StoreForm({
               </datalist>
             </Field>
           </div>
-          <div className="grid gap-4 rounded-2xl bg-sunken p-4">
+          <div className="grid gap-4 rounded-xl border border-line p-4">
             <Switch
               name="pickupAvailable"
               checked={pickup}
@@ -317,7 +319,7 @@ export function StoreForm({
               description="Você leva o pedido até o cliente."
             />
             {delivery && (
-              <div className="grid gap-4 border-t-[.5px] border-line pt-4 sm:grid-cols-3">
+              <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
                 <Field label="Taxa de entrega" htmlFor="deliveryFee" hint="Deixe 0,00 para entrega grátis." error={err("deliveryFee")}>
                   <MoneyInput id="deliveryFee" name="deliveryFee" value={fee} onChange={(e) => setFee(e.target.value)} />
                 </Field>
@@ -355,7 +357,7 @@ export function StoreForm({
           {err("openingHours") && <p className="text-xs text-danger">{err("openingHours")?.[0]}</p>}
         </FormSection>
 
-        <div className="glass sticky bottom-3 z-10 flex flex-col gap-3 rounded-3xl border-[.5px] border-line-2 p-3 shadow-pop sm:flex-row sm:items-center">
+        <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-pop sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             {state?.message ? (
               <FormMessage state={state} />

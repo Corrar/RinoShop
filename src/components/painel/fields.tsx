@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { Check, Loader2, Plus, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, readableOn } from "@/lib/utils";
 import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "./action-state";
@@ -57,6 +57,7 @@ export function PendingButton({
 
 /** Cores sugeridas para a marca */
 export const BRAND_SWATCHES = [
+  "#EA1D2C",
   "#EE5641",
   "#FF7A45",
   "#FFB938",
@@ -109,30 +110,30 @@ export function ColorField({
               aria-label={c}
               onClick={() => onChange(c)}
               className={cn(
-                "grid size-9 place-items-center rounded-full ring-offset-2 ring-offset-card transition-transform duration-200 ease-spring hover:scale-110",
-                active ? "ring-2 ring-fg" : "ring-[.5px] ring-line-2",
+                "grid size-9 place-items-center rounded-full ring-offset-2 ring-offset-white transition-transform duration-200 ease-spring hover:scale-110",
+                active ? "ring-2 ring-coral" : "ring-1 ring-black/10",
               )}
               style={{ background: c }}
             >
-              {active && <Check className="size-4" style={{ color: c === "#2D2D2B" ? "#fff" : "#0B0B0B" }} />}
+              {active && <Check className="size-4" style={{ color: readableOn(c) === "#0B0B0B" ? "#1A1A1A" : "#fff" }} />}
             </button>
           );
         })}
       </div>
       <div className="flex items-center gap-2">
         <label
-          className="relative grid size-11 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-[14px] ring-[.5px] ring-line-2"
+          className="relative grid size-11 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full ring-1 ring-black/10"
           style={{ background: value }}
           title="Escolher outra cor"
         >
           <input
             type="color"
-            value={HEX.test(value) ? value : "#EE5641"}
+            value={HEX.test(value) ? value : "#EA1D2C"}
             onChange={(e) => onChange(e.target.value.toUpperCase())}
             className="absolute inset-0 cursor-pointer opacity-0"
             aria-label="Escolher cor personalizada"
           />
-          <Plus className="size-4 mix-blend-difference" />
+          <Plus className="size-4" style={{ color: HEX.test(value) && readableOn(value) === "#0B0B0B" ? "#1A1A1A" : "#fff" }} />
         </label>
         <Input
           value={text}
@@ -143,9 +144,9 @@ export function ColorField({
             if (HEX.test(v)) onChange(v.toUpperCase());
           }}
           maxLength={7}
-          className="w-32 font-mono uppercase"
+          className="w-32 uppercase tabular-nums"
           aria-label="Código da cor (hex)"
-          placeholder="#EE5641"
+          placeholder="#EA1D2C"
         />
         <span className="text-xs text-fg-3">ou digite o código da cor</span>
       </div>
@@ -185,9 +186,9 @@ export function TagInput({
   return (
     <div className="grid gap-2">
       <input type="hidden" name={name} value={value.join(",")} />
-      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] border-[.5px] border-line bg-sunken p-1.5 focus-within:border-line-2 focus-within:bg-raised">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[10px] border border-line-2 bg-white p-1.5 focus-within:border-coral/60 focus-within:ring-2 focus-within:ring-coral/10">
         {value.map((t) => (
-          <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full bg-raised pl-3 pr-1 text-[13px] shadow-hi">
+          <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full bg-sunken pl-3 pr-1 text-[13px] font-medium text-ink">
             {t}
             <button
               type="button"
@@ -217,7 +218,7 @@ export function TagInput({
           onBlur={() => draft && add(draft)}
           placeholder={value.length >= max ? `Máximo de ${max}` : placeholder}
           disabled={value.length >= max}
-          className="h-8 min-w-[140px] flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-fg-3"
+          className="h-8 min-w-[140px] flex-1 bg-transparent px-2 text-[15px] text-ink outline-none placeholder:text-fg-3"
         />
       </div>
       {remaining.length > 0 && (
@@ -228,7 +229,7 @@ export function TagInput({
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="inline-flex h-7 items-center gap-1 rounded-full border-[.5px] border-dashed border-line-2 px-2.5 text-xs text-fg-2 hover:border-fg-3 hover:text-fg"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-line-2 bg-white px-2.5 text-xs font-medium text-fg hover:border-coral hover:text-coral"
             >
               <Plus className="size-3" />
               {s}
@@ -293,11 +294,11 @@ export function FormSection({
   return (
     <section
       id={id}
-      className={cn("scroll-mt-20 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-6", className)}
+      className={cn("scroll-mt-20 rounded-2xl border border-line bg-white p-5 sm:p-6", className)}
     >
       <div className="mb-5">
-        <h2 className="font-display text-lg font-semibold tracking-tight">{title}</h2>
-        {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-3">{description}</p>}
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+        {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{description}</p>}
       </div>
       <div className="grid gap-4">{children}</div>
     </section>
@@ -328,8 +329,10 @@ export function PillRadio<T extends string | number>({
           title={o.hint}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-10 items-center rounded-full px-4 text-[13.5px] font-medium transition-colors",
-            o.value === value ? "bg-fg text-ink shadow-key" : "bg-sunken text-fg-2 shadow-hi hover:text-fg",
+            "inline-flex h-10 items-center rounded-full border px-4 text-[13.5px] font-medium transition-colors",
+            o.value === value
+              ? "border-coral bg-coral-soft text-coral"
+              : "border-line-2 bg-white text-fg hover:border-fg-3",
           )}
         >
           {o.label}

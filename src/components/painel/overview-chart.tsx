@@ -1,11 +1,12 @@
 "use client";
 
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CHART } from "./ui";
 
 type Point = { day: string; label: string; views: number; contacts: number; coupons: number };
 
-const VIEWS = "#FFB938";
-const CONTACTS = "#12B886";
+const VIEWS = CHART.red;
+const CONTACTS = CHART.green;
 
 function TooltipBox({
   active,
@@ -21,26 +22,28 @@ function TooltipBox({
   const views = get("views");
   const contacts = get("contacts");
   return (
-    <div className="rounded-2xl border-[.5px] border-line-2 bg-raised px-3.5 py-2.5 text-[12.5px] shadow-pop">
-      <div className="mb-1.5 font-mono text-[10.5px] uppercase tracking-[.1em] text-fg-3">{label}</div>
+    <div className="min-w-44 rounded-xl border border-line bg-white px-3.5 py-3 text-[12.5px] shadow-pop">
+      <div className="mb-2 text-[12px] font-semibold text-ink">{label}</div>
       <div className="flex items-center gap-2">
         <i className="size-2 rounded-full" style={{ background: VIEWS }} />
         <span className="text-fg-2">Visitas</span>
-        <b className="ml-auto pl-4 text-fg">{views}</b>
+        <b className="ml-auto pl-4 font-semibold text-ink tabular-nums">{views}</b>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="mt-1 flex items-center gap-2">
         <i className="size-2 rounded-[3px]" style={{ background: CONTACTS }} />
         <span className="text-fg-2">Contatos</span>
-        <b className="ml-auto pl-4 text-fg">{contacts}</b>
+        <b className="ml-auto pl-4 font-semibold text-ink tabular-nums">{contacts}</b>
       </div>
       {views > 0 && (
-        <div className="mt-1 text-[11px] text-fg-3">
+        <div className="mt-2 border-t border-line pt-2 text-[11.5px] font-medium text-[#2e7d4f]">
           {Math.round((contacts / views) * 100)}% das visitas viraram contato
         </div>
       )}
     </div>
   );
 }
+
+const tick = { fill: CHART.axis, fontSize: 11 };
 
 /** Visitas (área) e contatos (barras) por dia — mesmo eixo, mesma unidade (quantidade). */
 export function OverviewChart({ data }: { data: Point[] }) {
@@ -59,28 +62,22 @@ export function OverviewChart({ data }: { data: Point[] }) {
           <ComposedChart data={data} margin={{ top: 8, right: 4, left: -18, bottom: 0 }} barCategoryGap="28%">
             <defs>
               <linearGradient id="viewsFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={VIEWS} stopOpacity={0.32} />
-                <stop offset="100%" stopColor={VIEWS} stopOpacity={0.02} />
+                <stop offset="0%" stopColor={VIEWS} stopOpacity={0.16} />
+                <stop offset="100%" stopColor={VIEWS} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke="rgb(245 245 245 / .07)" />
+            <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis
               dataKey="label"
               tickLine={false}
-              axisLine={false}
-              tick={{ fill: "#7c7872", fontSize: 11 }}
+              axisLine={{ stroke: CHART.grid }}
+              tick={tick}
               minTickGap={18}
               interval="preserveStartEnd"
             />
-            <YAxis
-              allowDecimals={false}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: "#7c7872", fontSize: 11 }}
-              width={44}
-            />
+            <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={tick} width={44} />
             <Tooltip
-              cursor={{ stroke: "rgb(245 245 245 / .25)", strokeWidth: 1, fill: "rgb(245 245 245 / .04)" }}
+              cursor={{ stroke: "rgb(0 0 0 / .12)", strokeWidth: 1, fill: "rgb(0 0 0 / .03)" }}
               content={<TooltipBox />}
             />
             <Bar dataKey="contacts" fill={CONTACTS} radius={[4, 4, 0, 0]} maxBarSize={14} />
@@ -90,7 +87,7 @@ export function OverviewChart({ data }: { data: Point[] }) {
               stroke={VIEWS}
               strokeWidth={2}
               fill="url(#viewsFill)"
-              activeDot={{ r: 4, stroke: "#141413", strokeWidth: 2 }}
+              activeDot={{ r: 4, stroke: "#fff", strokeWidth: 2, fill: VIEWS }}
             />
           </ComposedChart>
         </ResponsiveContainer>

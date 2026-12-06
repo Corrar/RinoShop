@@ -22,7 +22,7 @@ export default async function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Plataforma</CardTitle>
-            <span className="text-[12px] text-fg-3">atualizado {date(s.updatedAt)}</span>
+            <span className="text-[12px] text-fg-2">atualizado {date(s.updatedAt)}</span>
           </CardHeader>
           <CardBody>
             <ActionForm action={saveSettings} className="grid grid-cols-1 gap-4">
@@ -56,16 +56,16 @@ export default async function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <CreditCard className="size-4 text-lavender" /> Cobrança
+                <CreditCard className="size-4 text-coral" /> Cobrança
               </CardTitle>
               <Badge tone={s.billingEnabled ? "mint" : "neutral"}>{s.billingEnabled ? "Ligada" : "Desligada"}</Badge>
             </CardHeader>
-            <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-3">
+            <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-2">
               <Sunken className="grid grid-cols-1 gap-1.5 px-4 py-3">
                 <Row label="Teste grátis" value={`${s.trialDays} dias`} />
                 <Row label="Aprovação de novas lojas" value={s.requireApproval ? "Exigida" : "Automática"} />
               </Sunken>
-              <Link href="/admin/planos" className="inline-flex items-center gap-1 text-fg-2 hover:text-fg">
+              <Link href="/admin/planos" className="inline-flex items-center gap-1 font-semibold text-coral hover:underline">
                 Planos e cobrança <ArrowRight className="size-3.5" />
               </Link>
             </CardBody>
@@ -80,7 +80,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span>{label}</span>
-      <b className="font-semibold text-fg-2">{value}</b>
+      <b className="font-semibold text-ink">{value}</b>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
-import { Segmented } from "@/components/ui/segmented";
+import { UnderlineTabs } from "@/components/painel/ui";
 import { ReplyForm } from "@/components/painel/reply-form";
 import { replyReview } from "./actions";
 
@@ -16,7 +16,7 @@ function Stars({ value, className }: { value: number; className?: string }) {
   return (
     <span className={cn("inline-flex gap-0.5", className)} aria-label={`${value} de 5 estrelas`}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <Star key={i} className={cn("size-3.5", i <= Math.round(value) ? "fill-amber text-amber" : "text-fg-3")} />
+        <Star key={i} className={cn("size-3.5", i <= Math.round(value) ? "fill-amber text-amber" : "fill-sunken text-line-2")} />
       ))}
     </span>
   );
@@ -56,11 +56,11 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
           <Card>
             <CardBody className="grid gap-6 sm:grid-cols-[200px_1fr] sm:items-center">
               <div className="grid justify-items-center gap-1 text-center sm:justify-items-start sm:text-left">
-                <span className="font-display text-[56px] font-bold leading-none tracking-[-0.05em]">
+                <span className="text-[52px] font-extrabold leading-none tracking-[-0.02em] text-ink">
                   {avg.toFixed(1).replace(".", ",")}
                 </span>
                 <Stars value={avg} />
-                <span className="text-[13px] text-fg-3">
+                <span className="text-[13px] text-fg-2">
                   {total} {total === 1 ? "avaliação" : "avaliações"}
                 </span>
               </div>
@@ -73,15 +73,14 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
                     <div className="h-2 overflow-hidden rounded-full bg-sunken">
                       <div className="h-full rounded-full bg-amber" style={{ width: `${total ? (count / total) * 100 : 0}%` }} />
                     </div>
-                    <span className="text-right font-mono text-xs text-fg-3">{count}</span>
+                    <span className="text-right text-xs font-medium text-fg-2 tabular-nums">{count}</span>
                   </div>
                 ))}
               </div>
             </CardBody>
           </Card>
 
-          <Segmented
-            className="bg-sunken shadow-hi"
+          <UnderlineTabs
             items={[
               { label: "Todas", href: "/painel/avaliacoes", active: filter === "todas", count: total },
               {
@@ -98,21 +97,21 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
           ) : (
             <ul className="grid gap-3">
               {shown.map((r) => (
-                <li key={r.id} className="grid gap-3 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat">
+                <li key={r.id} className="grid gap-3 rounded-2xl border border-line bg-white p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <span className="grid size-9 place-items-center rounded-full bg-sunken font-display text-sm font-bold">
+                      <span className="grid size-10 place-items-center rounded-full bg-coral-soft text-sm font-bold text-coral">
                         {r.user.name.slice(0, 1).toUpperCase()}
                       </span>
                       <div className="leading-tight">
-                        <p className="text-[14px] font-semibold">{r.user.name.split(" ")[0]}</p>
+                        <p className="text-[14px] font-semibold text-ink">{r.user.name.split(" ")[0]}</p>
                         <p className="text-xs text-fg-3">{relative(r.createdAt)}</p>
                       </div>
                     </div>
                     <Stars value={r.rating} />
                   </div>
                   {r.comment ? (
-                    <p className="text-[14px] leading-relaxed text-fg-2">{r.comment}</p>
+                    <p className="text-[14px] leading-relaxed text-fg">{r.comment}</p>
                   ) : (
                     <p className="text-[13px] italic text-fg-3">Avaliou sem deixar comentário.</p>
                   )}

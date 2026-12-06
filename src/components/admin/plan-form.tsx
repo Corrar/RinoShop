@@ -59,7 +59,7 @@ function FeaturesEditor({ initial }: { initial: string[] }) {
           </button>
         </div>
       ))}
-      <button type="button" onClick={add} className="inline-flex w-fit items-center gap-1.5 px-1 text-[13px] font-medium text-fg-2 hover:text-fg">
+      <button type="button" onClick={add} className="inline-flex w-fit items-center gap-1.5 px-1 text-[13px] font-semibold text-coral hover:underline">
         <Plus className="size-3.5" /> Adicionar benefício
       </button>
     </div>

@@ -83,22 +83,26 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           </p>
           {[...sections.entries()].map(([section, items]) => (
             <section key={section} className="grid gap-3">
-              <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
+              <h2 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-ink">
                 {section}
-                <span className="font-mono text-xs font-normal text-fg-3">{items.length}</span>
+                <span className="rounded-full bg-white px-2 py-px text-xs font-semibold text-fg-2 ring-1 ring-line tabular-nums">
+                  {items.length}
+                </span>
               </h2>
               <ul className="grid gap-2 md:grid-cols-2">
                 {items.map((p) => (
                   <li
                     key={p.id}
                     className={cn(
-                      "flex items-center gap-3 rounded-3xl border-[.5px] border-line-2 bg-card p-3 shadow-mat",
-                      !p.available && "opacity-60",
+                      "flex items-center gap-3 rounded-2xl border border-line bg-white p-3 transition-shadow hover:shadow-mat",
                     )}
                   >
                     <Link
                       href={`/painel/produtos/${p.id}`}
-                      className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-sunken text-fg-3"
+                      className={cn(
+                        "grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-sunken text-fg-3",
+                        !p.available && "opacity-50 grayscale",
+                      )}
                     >
                       {p.imageUrl ? (
                         <img src={p.imageUrl} alt="" className="size-full object-cover" />
@@ -107,18 +111,18 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                       )}
                     </Link>
                     <Link href={`/painel/produtos/${p.id}`} className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 truncate text-[14.5px] font-semibold">
+                      <p className={cn("flex items-center gap-1.5 truncate text-[14.5px] font-semibold", p.available ? "text-ink" : "text-fg-2")}>
                         {p.featured && <Star className="size-3.5 shrink-0 fill-amber text-amber" />}
                         <span className="truncate">{p.name}</span>
                       </p>
                       <p className="mt-0.5 flex flex-wrap items-baseline gap-1.5 text-[13px]">
                         {p.promoPrice != null ? (
                           <>
-                            <b className="text-mint">{money(p.promoPrice)}</b>
+                            <b className="font-semibold text-[#2e7d4f]">{money(p.promoPrice)}</b>
                             <s className="text-xs text-fg-3">{money(p.price)}</s>
                           </>
                         ) : (
-                          <b>{money(p.price)}</b>
+                          <b className="font-semibold text-fg">{money(p.price)}</b>
                         )}
                         {!p.available && <Badge tone="danger">Esgotado</Badge>}
                         {p.available && <span className="text-xs text-fg-3 sm:hidden">· à venda</span>}
@@ -127,7 +131,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                     <div className="flex shrink-0 items-center">
                       <ActionButton
                         action={toggleProductAvailable.bind(null, p.id)}
-                        variant="secondary"
+                        variant="outline"
                         size="sm"
                         className="px-3"
                         title={p.available ? "Marcar como esgotado" : "Marcar como disponível"}

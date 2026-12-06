@@ -19,16 +19,16 @@ export type CategoryValue = {
   active: boolean;
 };
 
-const SWATCHES = ["#EE5641", "#FFB938", "#12B886", "#C9B8FF", "#DE48AD", "#6CC4FF", "#FF7A45", "#4FD1C5", "#F6AD55", "#A0AEC0"];
+const SWATCHES = ["#EA1D2C", "#FF5A1F", "#FCBB00", "#50A773", "#00A3A3", "#2F80ED", "#8C3FE6", "#E0457B", "#8D6E63", "#717171"];
 
 export function CategoryForm({ action, category }: { action: FormAction; category?: CategoryValue | null }) {
   const [icon, setIcon] = useState(category?.icon ?? "Store");
-  const [color, setColor] = useState(category?.color ?? "#EE5641");
+  const [color, setColor] = useState(category?.color ?? "#EA1D2C");
   const [name, setName] = useState(category?.name ?? "");
   const reset = () => {
     if (category) return;
     setIcon("Store");
-    setColor("#EE5641");
+    setColor("#EA1D2C");
     setName("");
   };
 
@@ -40,13 +40,18 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
           <input type="hidden" name="icon" value={icon} />
 
           {/* prévia do chip como aparece no app */}
-          <div className="flex items-center gap-3 rounded-2xl bg-sunken p-3">
-            <span className="grid grid-cols-1 size-12 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/.35)]" style={{ background: color, color: readableOn(color) }}>
-              <CategoryIcon name={icon} className="size-5" />
+          <div className="flex items-center gap-4 rounded-2xl border border-line p-3">
+            <span className="grid w-[76px] shrink-0 justify-items-center gap-1.5">
+              <span className="grid size-[68px] place-items-center rounded-2xl bg-sunken">
+                <span className="grid size-10 place-items-center rounded-full" style={{ background: color, color: readableOn(color) }}>
+                  <CategoryIcon name={icon} className="size-5" />
+                </span>
+              </span>
+              <span className="w-full truncate text-center text-[12px] font-medium text-ink">{name || "Categoria"}</span>
             </span>
             <span className="grid grid-cols-1 leading-tight">
-              <b className="font-display text-[17px] font-semibold tracking-tight">{name || "Nome da categoria"}</b>
-              <small className="text-[12px] text-fg-3">prévia no app</small>
+              <b className="text-[16px] font-semibold text-ink">{name || "Nome da categoria"}</b>
+              <small className="text-[12.5px] text-fg-2">Prévia do atalho na página inicial</small>
             </span>
           </div>
 
@@ -60,7 +65,7 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
           </div>
 
           <Field label="Ícone" error={state?.errors?.icon}>
-            <div className="grid max-h-44 grid-cols-8 gap-1.5 overflow-y-auto rounded-2xl bg-sunken p-2 sm:grid-cols-10" role="radiogroup" aria-label="Ícone">
+            <div className="grid max-h-44 grid-cols-8 gap-1.5 overflow-y-auto rounded-xl border border-line bg-card p-2 sm:grid-cols-10" role="radiogroup" aria-label="Ícone">
               {CATEGORY_ICON_NAMES.map((n) => (
                 <button
                   key={n}
@@ -70,8 +75,8 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
                   title={n}
                   onClick={() => setIcon(n)}
                   className={cn(
-                    "grid aspect-square place-items-center rounded-xl text-fg-2 transition-colors hover:bg-hover hover:text-fg",
-                    icon === n && "bg-fg text-ink hover:bg-fg hover:text-ink",
+                    "grid aspect-square place-items-center rounded-xl transition-colors",
+                    icon === n ? "bg-coral-soft text-coral ring-1 ring-coral" : "text-fg-2 hover:bg-sunken hover:text-ink",
                   )}
                 >
                   <CategoryIcon name={n} className="size-4" />
@@ -88,13 +93,13 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
                   type="button"
                   onClick={() => setColor(c)}
                   aria-label={`Cor ${c}`}
-                  className={cn("size-7 rounded-full ring-offset-2 ring-offset-card transition-transform hover:scale-110", color.toLowerCase() === c.toLowerCase() && "ring-2 ring-fg")}
+                  className={cn("size-7 rounded-full ring-offset-2 ring-offset-card transition-transform hover:scale-110", color.toLowerCase() === c.toLowerCase() && "ring-2 ring-coral")}
                   style={{ background: c }}
                 />
               ))}
               <label className="relative ml-1 inline-flex items-center gap-2 text-[12.5px] text-fg-3">
-                <input type="color" value={color} onChange={(e) => setColor(e.target.value.toUpperCase())} className="size-7 cursor-pointer rounded-full border-0 bg-transparent p-0" />
-                <Input name="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 !w-24 px-2.5 font-mono text-[12.5px]" />
+                <input type="color" value={color} onChange={(e) => setColor(e.target.value.toUpperCase())} className="size-7 cursor-pointer overflow-hidden rounded-full border border-line-2 bg-transparent p-0" />
+                <Input name="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 !w-28 px-2.5 uppercase tabular-nums text-[12.5px]" />
               </label>
             </div>
           </Field>

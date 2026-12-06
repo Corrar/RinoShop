@@ -78,7 +78,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
       )}
 
       <section className="grid gap-3">
-        <h2 className="font-display text-lg font-semibold tracking-tight">Onde você pode aparecer</h2>
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Onde você pode aparecer</h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {adProducts.map((a, i) => {
             const Icon = ICONS[a.type] ?? Sparkles;
@@ -86,21 +86,27 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
               <Link
                 key={a.id}
                 href={`/painel/destaques/novo?tipo=${a.type}`}
-                className="group grid content-start gap-3 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat transition-transform duration-300 ease-spring hover:-translate-y-0.5"
+                className="group grid content-start gap-3 rounded-2xl border border-line bg-white p-5 transition-all duration-200 hover:border-coral/40 hover:shadow-mat"
               >
-                <span className="grid size-10 place-items-center rounded-2xl bg-sunken text-fg-2 group-hover:bg-coral group-hover:text-white">
+                <span className="grid size-10 place-items-center rounded-full bg-coral-soft text-coral transition-colors group-hover:bg-coral group-hover:text-white">
                   <Icon className="size-5" />
                 </span>
                 <div>
-                  <p className="font-display text-[16px] font-semibold tracking-tight">{a.name}</p>
-                  <p className="mt-1 line-clamp-3 text-[12.5px] leading-relaxed text-fg-3">{a.description}</p>
+                  <p className="text-[15.5px] font-semibold text-ink">{a.name}</p>
+                  <p className="mt-1 line-clamp-3 text-[12.5px] leading-relaxed text-fg-2">{a.description}</p>
                 </div>
-                <div className="mt-auto grid gap-1 border-t-[.5px] border-line pt-3">
-                  <span>
-                    <b className="font-display text-xl tracking-tight">{money(a.pricePerDay)}</b>
-                    <span className="text-xs text-fg-3">/dia</span>
+                <div className="mt-auto flex flex-wrap items-end justify-between gap-2 border-t border-line pt-3">
+                  <span className="whitespace-nowrap">
+                    <b className="text-xl font-bold tracking-tight text-ink">{money(a.pricePerDay)}</b>
+                    <span className="text-xs text-fg-2">/dia</span>
                   </span>
-                  <span className={slots[i] > 0 ? "text-xs font-medium text-mint" : "text-xs font-medium text-amber"}>
+                  <span
+                    className={
+                      slots[i] > 0
+                        ? "rounded-full bg-mint-soft px-2 py-0.5 text-[11.5px] font-semibold text-[#2e7d4f]"
+                        : "rounded-full bg-[#FFF5D9] px-2 py-0.5 text-[11.5px] font-semibold text-[#946200]"
+                    }
+                  >
                     {slots[i] > 0 ? `${slots[i]}/${a.maxActive} vagas hoje` : "Lotado hoje"}
                   </span>
                 </div>
@@ -112,9 +118,9 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold tracking-tight">Seus destaques</h2>
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Seus destaques</h2>
           {promotions.length > 0 && (
-            <p className="text-[12.5px] text-fg-3">
+            <p className="text-[12.5px] text-fg-2">
               {live.length} no ar · {number(totals.impressions)} visualizações · {number(totals.clicks)} cliques no total
             </p>
           )}
@@ -140,17 +146,18 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
               return (
                 <li
                   key={p.id}
-                  className="grid gap-4 rounded-3xl border-[.5px] border-line-2 bg-card p-4 shadow-mat sm:grid-cols-[160px_1fr_auto] sm:items-center"
+                  className="grid gap-4 rounded-2xl border border-line bg-white p-4 sm:grid-cols-[160px_1fr_auto] sm:items-center"
                 >
                   <div
-                    className="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-2xl px-3 text-center sm:aspect-[16/10]"
-                    style={{ background: p.bgColor, color: readableOn(p.bgColor) }}
+                    className="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-xl px-3 text-center sm:aspect-[16/10]"
+                    style={{ background: p.bgColor, color: readableOn(p.bgColor) === "#0B0B0B" ? "#1A1A1A" : "#FFFFFF" }}
                   >
+                    <span className="absolute -right-6 -top-8 size-20 rounded-full bg-white/15" aria-hidden />
                     {p.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.imageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-70" />
                     )}
-                    <span className="relative line-clamp-3 font-display text-[15px] font-bold leading-tight tracking-tight">
+                    <span className="relative line-clamp-3 text-[15px] font-extrabold leading-tight tracking-tight">
                       {p.title}
                     </span>
                   </div>
@@ -159,10 +166,10 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                       <Badge tone={scheduled ? "lavender" : STATUS_TONE[status] ?? "neutral"}>
                         {scheduled ? "Agendado" : PROMOTION_STATUS_LABEL[status] ?? p.status}
                       </Badge>
-                      <span className="text-[12.5px] text-fg-3">{p.adProduct.name}</span>
+                      <span className="text-[12.5px] text-fg-2">{p.adProduct.name}</span>
                     </div>
-                    <p className="mt-1.5 truncate font-semibold">{p.title}</p>
-                    <p className="text-[12.5px] text-fg-3">
+                    <p className="mt-1.5 truncate font-semibold text-ink">{p.title}</p>
+                    <p className="text-[12.5px] text-fg-2">
                       {date(p.startsAt, SHORT)} – {date(new Date(p.endsAt.getTime() - 1), SHORT)} · {p.days} dias · {money(p.amount)}
                     </p>
                     {status === "REJECTED" && p.rejectReason && (
@@ -186,7 +193,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                         )}
                       </>
                     ) : (
-                      <dl className="grid grid-cols-3 gap-4 text-center sm:text-right">
+                      <dl className="grid w-full grid-cols-3 divide-x divide-line rounded-xl border border-line text-center sm:w-auto">
                         <Metric label="Vistas" value={number(p.impressions)} />
                         <Metric label="Cliques" value={number(p.clicks)} />
                         <Metric label="CTR" value={percent(ctr)} />
@@ -205,9 +212,9 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt className="font-mono text-[10px] uppercase tracking-[.1em] text-fg-3">{label}</dt>
-      <dd className="font-display text-lg font-semibold tracking-tight">{value}</dd>
+    <div className="px-4 py-2">
+      <dt className="text-[11.5px] font-medium text-fg-2">{label}</dt>
+      <dd className="text-lg font-bold tracking-tight text-ink tabular-nums">{value}</dd>
     </div>
   );
 }

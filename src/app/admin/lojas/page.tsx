@@ -5,7 +5,6 @@ import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { ActionButton } from "@/components/admin/action-form";
 import { StatusBadge, qs, sp } from "@/components/admin/bits";
@@ -20,6 +19,7 @@ import {
 } from "@/lib/constants";
 import { date, money, number } from "@/lib/format";
 import { approveStore } from "./actions";
+import { UnderlineTabs } from "@/components/painel/ui";
 
 export const metadata: Metadata = { title: "Lojas" };
 
@@ -47,8 +47,8 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
         description="Aprove novos cadastros, suspenda quem descumprir as regras e acompanhe quanto cada loja movimenta."
       />
 
-      <Segmented
-        className="justify-self-start bg-card shadow-mat ring-[.5px] ring-line-2"
+      <UnderlineTabs
+        className="-mt-2"
         items={[
           { label: "Todas", count: total, href: `/admin/lojas${qs({ ...f, status: undefined })}`, active: !f.status },
           ...STORE_STATUS.map((s) => ({
@@ -122,7 +122,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       <span className="grid grid-cols-1 min-w-0 leading-tight">
                         <b className="flex items-center gap-1 truncate font-semibold">
                           {s.name}
-                          {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-sky" aria-label="Verificada" />}
+                          {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
                         </b>
                         <small className="truncate text-[12px] text-fg-3">{s.owner.email}</small>
                       </span>

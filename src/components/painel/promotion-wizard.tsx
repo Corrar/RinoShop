@@ -51,7 +51,7 @@ const ICONS: Record<string, typeof House> = {
   SEARCH_TOP: Search,
 };
 
-const AD_SWATCHES = ["#FFB938", "#C9B8FF", "#12B886", "#EE5641", "#DE48AD", "#6CC4FF", "#E8E6E1", "#FF7A45", "#5A67D8", "#2D2D2B"];
+const AD_SWATCHES = ["#EA1D2C", "#FF5A1F", "#FCBB00", "#50A773", "#2F80ED", "#8C3FE6", "#E0457B", "#1A1A1A", "#F5F5F5"];
 const CTAS = ["Ver loja", "Pegar cupom", "Pedir agora", "Ver ofertas", "Chamar no WhatsApp", "Agendar"];
 const DAY_OPTIONS = [3, 7, 15, 30];
 const STEPS = ["Onde aparecer", "Seu anúncio", "Período", "Pagamento"];
@@ -84,7 +84,7 @@ export function PromotionWizard({
 
   const [title, setTitle] = useState(store.name.slice(0, 40));
   const [subtitle, setSubtitle] = useState(store.tagline.slice(0, 70));
-  const [bgColor, setBgColor] = useState(store.brandColor);
+  const [bgColor, setBgColor] = useState("#EA1D2C");
   const [cta, setCta] = useState("Ver loja");
   const [couponId, setCouponId] = useState("");
   const [startDay, setStartDay] = useState(today);
@@ -167,17 +167,26 @@ export function PromotionWizard({
       <input type="hidden" name="couponId" value={couponId} />
 
       {/* progresso */}
-      <ol className="grid grid-cols-4 gap-1.5">
+      <ol className="grid grid-cols-4 gap-1.5 rounded-2xl border border-line bg-white p-3 sm:p-4">
         {STEPS.map((label, i) => (
           <li key={label}>
-            <button
-              type="button"
-              onClick={() => go(i)}
-              className={cn("grid w-full gap-1.5 text-left", i > step && "opacity-50")}
-            >
-              <span className={cn("h-1.5 rounded-full", i <= step ? "bg-coral" : "bg-sunken")} />
-              <span className="hidden text-[12px] font-medium text-fg-2 sm:block">
-                {i + 1}. {label}
+            <button type="button" onClick={() => go(i)} className="grid w-full gap-2 text-left">
+              <span className={cn("h-1 rounded-full", i <= step ? "bg-coral" : "bg-sunken")} />
+              <span
+                className={cn(
+                  "hidden items-center gap-1.5 text-[12.5px] font-medium sm:flex",
+                  i === step ? "text-coral" : i < step ? "text-ink" : "text-fg-3",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                    i < step ? "bg-coral text-white" : i === step ? "bg-coral-soft text-coral" : "bg-sunken text-fg-3",
+                  )}
+                >
+                  {i < step ? <Check className="size-3" /> : i + 1}
+                </span>
+                {label}
               </span>
             </button>
           </li>
@@ -191,7 +200,7 @@ export function PromotionWizard({
         <div className="grid gap-5">
           {/* PASSO 1 */}
           <section className={cn("grid gap-3", step !== 0 && "hidden")}>
-            <h2 className="font-display text-xl font-semibold tracking-tight">Onde você quer aparecer?</h2>
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Onde você quer aparecer?</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {ads.map((a) => {
                 const Icon = ICONS[a.type] ?? Sparkles;
@@ -205,30 +214,35 @@ export function PromotionWizard({
                       setStepError(null);
                     }}
                     className={cn(
-                      "grid content-start gap-3 rounded-3xl border-[.5px] p-5 text-left transition-all duration-200 ease-spring",
-                      active ? "border-fg bg-raised shadow-pop" : "border-line-2 bg-card shadow-mat hover:-translate-y-0.5",
+                      "grid content-start gap-3 rounded-2xl border bg-white p-5 text-left transition-all duration-200 ease-spring",
+                      active ? "border-coral ring-1 ring-coral" : "border-line hover:border-line-2 hover:shadow-mat",
                     )}
                   >
                     <div className="flex items-center justify-between">
-                      <span className={cn("grid size-10 place-items-center rounded-2xl", active ? "bg-coral text-white" : "bg-sunken text-fg-2")}>
+                      <span className={cn("grid size-10 place-items-center rounded-full", active ? "bg-coral text-white" : "bg-coral-soft text-coral")}>
                         <Icon className="size-5" />
                       </span>
                       {active && (
-                        <span className="grid size-6 place-items-center rounded-full bg-fg text-ink">
+                        <span className="grid size-6 place-items-center rounded-full bg-coral text-white">
                           <Check className="size-3.5" />
                         </span>
                       )}
                     </div>
                     <div>
-                      <p className="font-display text-[17px] font-semibold tracking-tight">{a.name}</p>
-                      <p className="mt-1 text-[13px] leading-relaxed text-fg-3">{a.description}</p>
+                      <p className="text-[16px] font-semibold text-ink">{a.name}</p>
+                      <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{a.description}</p>
                     </div>
-                    <div className="flex items-end justify-between gap-2 border-t-[.5px] border-line pt-3">
-                      <span>
-                        <b className="font-display text-[22px] tracking-tight">{money(a.pricePerDay)}</b>
+                    <div className="flex items-end justify-between gap-2 border-t border-line pt-3">
+                      <span className="whitespace-nowrap">
+                        <b className="text-[22px] font-bold tracking-tight text-ink">{money(a.pricePerDay)}</b>
                         <span className="text-[12px] text-fg-3"> /dia</span>
                       </span>
-                      <span className={cn("text-[12px] font-medium", a.remainingNow > 0 ? "text-mint" : "text-amber")}>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
+                          a.remainingNow > 0 ? "bg-mint-soft text-[#2e7d4f]" : "bg-[#FFF5D9] text-[#946200]",
+                        )}
+                      >
                         {a.remainingNow > 0
                           ? `${a.remainingNow} de ${a.maxActive} vagas livres hoje`
                           : "Lotado hoje — agende"}
@@ -241,15 +255,15 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 2 */}
-          <section className={cn("grid gap-4 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-6", step !== 1 && "hidden")}>
-            <h2 className="font-display text-xl font-semibold tracking-tight">Monte seu anúncio</h2>
+          <section className={cn("grid gap-4 rounded-2xl border border-line bg-white p-5 sm:p-6", step !== 1 && "hidden")}>
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Monte seu anúncio</h2>
             <Field label="Título" htmlFor="ad-title" error={err("title")} hint={`Curto e direto. Ex.: “Smash duplo por R$ 24,90”. ${title.length}/40`}>
               <Input id="ad-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} />
             </Field>
             <Field label="Subtítulo (opcional)" htmlFor="ad-subtitle" error={err("subtitle")} hint={`${subtitle.length}/70`}>
               <Input id="ad-subtitle" name="subtitle" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={70} placeholder="Só esta semana, entrega grátis no Centro" />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <Field label="Texto do botão" htmlFor="ad-cta">
                 <Select id="ad-cta" value={cta} onChange={(e) => setCta(e.target.value)}>
                   {CTAS.map((c) => (
@@ -287,9 +301,9 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 3 */}
-          <section className={cn("grid gap-5 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-6", step !== 2 && "hidden")}>
-            <h2 className="font-display text-xl font-semibold tracking-tight">Quando e por quanto tempo?</h2>
-            <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+          <section className={cn("grid gap-5 rounded-2xl border border-line bg-white p-5 sm:p-6", step !== 2 && "hidden")}>
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Quando e por quanto tempo?</h2>
+            <div className="grid items-start gap-4 sm:grid-cols-[200px_1fr]">
               <Field label="Começa em" htmlFor="ad-start" error={err("startDay")}>
                 <Input
                   id="ad-start"
@@ -308,8 +322,8 @@ export function PromotionWizard({
                       type="button"
                       onClick={() => setDays(d)}
                       className={cn(
-                        "h-11 rounded-full px-4 text-[13.5px] font-medium transition-colors",
-                        days === d ? "bg-fg text-ink shadow-key" : "bg-sunken text-fg-2 shadow-hi hover:text-fg",
+                        "h-11 rounded-full border px-4 text-[13.5px] font-medium transition-colors",
+                        days === d ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-white text-fg hover:border-fg-3",
                       )}
                     >
                       {d} dias
@@ -328,14 +342,14 @@ export function PromotionWizard({
               </Field>
             </div>
 
-            <div className="grid gap-3 rounded-2xl bg-sunken p-4">
+            <div className="grid gap-3 rounded-xl border border-line bg-sunken/60 p-4">
               <div className="flex items-center justify-between gap-3 text-[13.5px]">
-                <span className="text-fg-2">
+                <span className="text-fg">
                   {money(ad?.pricePerDay ?? 0)} × {days} {days === 1 ? "dia" : "dias"}
                 </span>
-                <b className="font-display text-[26px] tracking-tight">{money(total)}</b>
+                <b className="text-[26px] font-bold tracking-tight text-ink">{money(total)}</b>
               </div>
-              <div className="flex items-center gap-2 border-t-[.5px] border-line pt-3 text-[13px]">
+              <div className="flex items-center gap-2 border-t border-line pt-3 text-[13px]">
                 {checking ? (
                   <>
                     <Loader2 className="size-4 animate-spin text-fg-3" />
@@ -345,10 +359,10 @@ export function PromotionWizard({
                   <>
                     <Check className="size-4 text-mint" />
                     <span>
-                      <b className="text-mint">
+                      <b className="text-[#2e7d4f]">
                         {availability.remaining} {availability.remaining === 1 ? "vaga livre" : "vagas livres"}
                       </b>{" "}
-                      <span className="text-fg-3">
+                      <span className="text-fg-2">
                         de {date(`${startDay}T12:00:00`, { day: "2-digit", month: "short" })} até{" "}
                         {date(`${availability.endDay}T12:00:00`, { day: "2-digit", month: "short" })}
                       </span>
@@ -356,8 +370,8 @@ export function PromotionWizard({
                   </>
                 ) : (
                   <>
-                    <CircleAlert className="size-4 text-amber" />
-                    <span className="text-amber">{availability?.message}</span>
+                    <CircleAlert className="size-4 text-[#946200]" />
+                    <span className="text-[#946200]">{availability?.message}</span>
                   </>
                 )}
               </div>
@@ -365,8 +379,8 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 4 */}
-          <section className={cn("grid gap-4 rounded-3xl border-[.5px] border-line-2 bg-card p-5 shadow-mat sm:p-6", step !== 3 && "hidden")}>
-            <h2 className="font-display text-xl font-semibold tracking-tight">Confira e pague com PIX</h2>
+          <section className={cn("grid gap-4 rounded-2xl border border-line bg-white p-5 sm:p-6", step !== 3 && "hidden")}>
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Confira e pague com PIX</h2>
             <dl className="grid gap-2 text-[13.5px]">
               {[
                 ["Onde", ad?.name ?? "—"],
@@ -374,18 +388,18 @@ export function PromotionWizard({
                 ["Período", availability?.endDay ? `${date(`${startDay}T12:00:00`)} a ${date(`${availability.endDay}T12:00:00`)} (${days} dias)` : `${days} dias`],
                 ["Cupom", coupon ? coupon.code : "Nenhum"],
               ].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 border-b-[.5px] border-line pb-2">
-                  <dt className="text-fg-3">{k}</dt>
-                  <dd className="text-right font-medium">{v}</dd>
+                <div key={k} className="flex justify-between gap-4 border-b border-line pb-2">
+                  <dt className="text-fg-2">{k}</dt>
+                  <dd className="text-right font-medium text-ink">{v}</dd>
                 </div>
               ))}
               <div className="flex items-baseline justify-between gap-4 pt-1">
-                <dt className="text-fg-2">Total</dt>
-                <dd className="font-display text-[28px] font-bold tracking-tight">{money(total)}</dd>
+                <dt className="font-medium text-ink">Total</dt>
+                <dd className="text-[28px] font-bold tracking-tight text-ink">{money(total)}</dd>
               </div>
             </dl>
-            <p className="flex items-start gap-2 rounded-2xl bg-sunken p-3 text-[12.5px] leading-relaxed text-fg-3">
-              <CalendarDays className="mt-0.5 size-4 shrink-0" />
+            <p className="flex items-start gap-2 rounded-xl bg-[#EAF2FE] p-3 text-[12.5px] leading-relaxed text-fg">
+              <CalendarDays className="mt-0.5 size-4 shrink-0 text-sky" />
               Depois do pagamento, nossa equipe confere o anúncio (normalmente em poucas horas) e ele entra no ar na data
               escolhida. Se for recusado, devolvemos o valor.
             </p>
