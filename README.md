@@ -50,7 +50,7 @@ Mercado Pago / Asaas / Stripe via `PAYMENT_PROVIDER`.
 ## Deploy na Vercel
 O projeto já está pronto para a Vercel (script `vercel-build`):
 1. Banco **PostgreSQL** (Neon): defina `DATABASE_URL` (URL com pooler) e `DIRECT_URL` (URL direta).
-2. `AUTH_SECRET` forte e `ADMIN_EMAILS` com o(s) e-mail(s) do dono — quem se cadastrar ou entrar
+2. `AUTH_SECRET` forte (opcional: sem ele a chave de sessão é derivada da senha do banco; trocar a senha desloga todos) e `ADMIN_EMAILS` com o(s) e-mail(s) do dono — quem se cadastrar ou entrar
    com esse e-mail vira administrador. Em produção **não existe** admin de demonstração.
 3. Conecte um **Vercel Blob** ao projeto (cria `BLOB_READ_WRITE_TOKEN`) para guardar as imagens.
 4. A cada deploy o build roda `prisma db push` (sincroniza o schema sem apagar dados) e, só se o
