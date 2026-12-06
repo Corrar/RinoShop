@@ -1,0 +1,129 @@
+// Valores permitidos dos campos "String" do schema (SQLite não tem enum).
+
+export const ROLES = ["CUSTOMER", "MERCHANT", "ADMIN"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const STORE_STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
+export type StoreStatus = (typeof STORE_STATUS)[number];
+export const STORE_STATUS_LABEL: Record<StoreStatus, string> = {
+  PENDING: "Em análise",
+  ACTIVE: "Ativa",
+  SUSPENDED: "Suspensa",
+};
+
+export const DISCOUNT_TYPES = ["PERCENT", "FIXED", "FREE_DELIVERY", "GIFT"] as const;
+export type DiscountType = (typeof DISCOUNT_TYPES)[number];
+export const DISCOUNT_TYPE_LABEL: Record<DiscountType, string> = {
+  PERCENT: "Porcentagem",
+  FIXED: "Valor fixo",
+  FREE_DELIVERY: "Entrega grátis",
+  GIFT: "Brinde",
+};
+
+export const AD_TYPES = ["HOME_HERO", "HOME_FEATURED", "CATEGORY_TOP", "SEARCH_TOP"] as const;
+export type AdType = (typeof AD_TYPES)[number];
+export const AD_TYPE_LABEL: Record<AdType, string> = {
+  HOME_HERO: "Banner na página inicial",
+  HOME_FEATURED: "Loja em destaque na inicial",
+  CATEGORY_TOP: "Topo da categoria",
+  SEARCH_TOP: "Topo da busca",
+};
+
+export const PROMOTION_STATUS = [
+  "PENDING_PAYMENT",
+  "PENDING_REVIEW",
+  "ACTIVE",
+  "REJECTED",
+  "EXPIRED",
+  "CANCELLED",
+] as const;
+export type PromotionStatus = (typeof PROMOTION_STATUS)[number];
+export const PROMOTION_STATUS_LABEL: Record<PromotionStatus, string> = {
+  PENDING_PAYMENT: "Aguardando pagamento",
+  PENDING_REVIEW: "Em análise",
+  ACTIVE: "No ar",
+  REJECTED: "Recusado",
+  EXPIRED: "Encerrado",
+  CANCELLED: "Cancelado",
+};
+
+export const SUBSCRIPTION_STATUS = ["FREE", "TRIAL", "ACTIVE", "PAST_DUE", "CANCELLED"] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS)[number];
+export const SUBSCRIPTION_STATUS_LABEL: Record<SubscriptionStatus, string> = {
+  FREE: "Gratuito",
+  TRIAL: "Período de teste",
+  ACTIVE: "Ativa",
+  PAST_DUE: "Pagamento pendente",
+  CANCELLED: "Cancelada",
+};
+
+export const TRANSACTION_TYPES = ["AD", "SUBSCRIPTION", "OTHER"] as const;
+export type TransactionType = (typeof TRANSACTION_TYPES)[number];
+export const TRANSACTION_TYPE_LABEL: Record<TransactionType, string> = {
+  AD: "Destaques",
+  SUBSCRIPTION: "Assinaturas",
+  OTHER: "Outros",
+};
+
+export const TRANSACTION_STATUS = ["PENDING", "PAID", "REFUNDED", "FAILED", "CANCELLED"] as const;
+export type TransactionStatus = (typeof TRANSACTION_STATUS)[number];
+export const TRANSACTION_STATUS_LABEL: Record<TransactionStatus, string> = {
+  PENDING: "Pendente",
+  PAID: "Pago",
+  REFUNDED: "Estornado",
+  FAILED: "Falhou",
+  CANCELLED: "Cancelado",
+};
+
+export const PAYMENT_METHODS = ["PIX", "CARD", "BOLETO", "MANUAL"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const EXPENSE_CATEGORIES = ["INFRA", "MARKETING", "PESSOAL", "TAXAS", "IMPOSTOS", "OUTROS"] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
+  INFRA: "Infraestrutura",
+  MARKETING: "Marketing",
+  PESSOAL: "Pessoal",
+  TAXAS: "Taxas",
+  IMPOSTOS: "Impostos",
+  OUTROS: "Outros",
+};
+
+export const EVENT_TYPES = [
+  "VIEW",
+  "WHATSAPP_CLICK",
+  "PHONE_CLICK",
+  "MAP_CLICK",
+  "INSTAGRAM_CLICK",
+  "COUPON_COPY",
+  "AD_IMPRESSION",
+  "AD_CLICK",
+  "FAVORITE",
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export const EVENT_SOURCES = ["HOME", "SEARCH", "CATEGORY", "AD", "COUPONS", "DIRECT", "FAVORITES"] as const;
+export type EventSource = (typeof EVENT_SOURCES)[number];
+export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {
+  HOME: "Página inicial",
+  SEARCH: "Busca",
+  CATEGORY: "Categorias",
+  AD: "Destaques pagos",
+  COUPONS: "Cupons",
+  DIRECT: "Direto / link",
+  FAVORITES: "Favoritos",
+};
+
+export const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+export const WEEKDAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
+
+// Paleta "vivid" dos cards (mesma família do fivebot)
+export const VIVID = {
+  amber: "#FFB938",
+  lavender: "#C9B8FF",
+  mint: "#12B886",
+  coral: "#EE5641",
+  pink: "#DE48AD",
+  sky: "#6CC4FF",
+  bone: "#E8E6E1",
+} as const;

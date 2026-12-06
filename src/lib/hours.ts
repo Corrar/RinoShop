@@ -1,0 +1,59 @@
+import { safeJson } from "./utils";
+
+/** { "0": [["08:00","12:00"],["14:00","18:00"]], "1": [...] }  0 = domingo */
+export type OpeningHours = Record<string, [string, string][]>;
+
+export const TIMEZONE = "America/Sao_Paulo";
+
+export function parseHours(raw: string | null | undefined): OpeningHours {
+  return safeJson<OpeningHours>(raw, {});
+}
+
+function nowInRinopolis(at = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIMEZONE,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(at);
+  const wd = parts.find((p) => p.type === "weekday")?.value ?? "Sun";
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(wd);
+  return { day, minutes: h * 60 + m };
+}
+
+const toMin = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
+export type OpenState = { open: boolean; label: string };
+
+export function openState(raw: string | null | undefined, at = new Date()): OpenState {
+  const hours = parseHours(raw);
+  if (Object.keys(hours).length === 0) return { open: false, label: "Horário não informado" };
+  const { day, minutes } = nowInRinopolis(at);
+  const today = hours[String(day)] ?? [];
+  for (const [a, b] of today) {
+    const start = toMin(a);
+    let end = toMin(b);
+    if (end <= start) end += 24 * 60; // vira a madrugada
+    if (minutes >= start && minutes < end) return { open: true, label: `Aberto até ${b}` };
+  }
+  // ainda abre hoje?
+  const later = today.find(([a]) => toMin(a) > minutes);
+  if (later) return { open: false, label: `Abre hoje às ${later[0]}` };
+  for (let i = 1; i <= 7; i++) {
+    const d = (day + i) % 7;
+    const slots = hours[String(d)];
+    if (slots?.length) {
+      const name = i === 1 ? "amanhã" : ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d];
+      return { open: false, label: `Abre ${name} às ${slots[0][0]}` };
+    }
+  }
+  return { open: false, label: "Fechado" };
+}
+
+export const isOpenNow = (raw: string | null | undefined) => openState(raw).open;
