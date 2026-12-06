@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { money, moneyCompact, percent } from "@/lib/format";
+import { Emoji } from "@/components/brand/emoji";
 
 /**
  * Variação vs. período anterior (↑/↓ %). `invert` = subir é ruim (ex.: despesas).
@@ -91,6 +92,7 @@ export function Kpi({
   delta,
   hint,
   icon,
+  emoji,
   className,
   accent,
 }: {
@@ -99,6 +101,8 @@ export function Kpi({
   delta?: ReactNode;
   hint?: ReactNode;
   icon?: ReactNode;
+  /** ilustração 3D no lugar do ícone */
+  emoji?: string;
   className?: string;
   accent?: string;
 }) {
@@ -111,7 +115,8 @@ export function Kpi({
     >
       {accent && <i className="absolute inset-x-0 top-0 h-[3px]" style={{ background: accent }} aria-hidden />}
       <div className="flex items-center gap-2">
-        {icon && (
+        {emoji && <Emoji char={emoji} className="shrink-0 text-[20px]" />}
+        {!emoji && icon && (
           <span
             className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 [&_svg]:size-3.5"
             style={accent ? { color: accent, background: `color-mix(in srgb, ${accent} 12%, white)` } : undefined}
@@ -133,6 +138,9 @@ export function Kpi({
     </div>
   );
 }
+
+/** campos de filtro escondidos no celular até abrir o botão "Filtros" (FilterToggle; o form precisa de `group/f`) */
+export const filterItem = "max-lg:hidden max-lg:group-data-[open=true]/f:block";
 
 /** Barra horizontal de progresso/participação */
 export function Meter({ value, color = "var(--color-mint)", className }: { value: number; color?: string; className?: string }) {

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Lightbulb, SearchX, TrendingUp, Search, Hash } from "lucide-react";
+import { Lightbulb, SearchX, TrendingUp } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
@@ -24,16 +24,16 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
     <div className="grid grid-cols-1 gap-7">
       <PageHeader
         eyebrow="Insights"
-        title="O que a cidade procura"
+        emoji="🔍" title="O que a cidade procura"
         description="Tudo que as pessoas digitam na busca do RinoShop. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
         actions={<ChipLinks items={RANGES.map((r) => ({ label: `${r} dias`, href: `/admin/buscas?dias=${r}`, active: r === days }))} />}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Buscas" icon={<Search />} accent={PALETTE.sky} value={number(s.total)} hint={`${(s.total / days).toFixed(1).replace(".", ",")} por dia`} />
-        <Kpi label="Termos únicos" icon={<Hash />} accent={PALETTE.lavender} value={number(s.unique)} />
-        <Kpi label="Sem resultado" icon={<SearchX />} accent={PALETTE.coral} value={percent(s.zeroRate)} hint={`${number(s.zeroCount)} buscas`} />
-        <Kpi label="Oportunidades" icon={<Lightbulb />} accent={PALETTE.amber} value={number(neverFound.length)} hint="termos que nunca acharam nada" />
+        <Kpi label="Buscas" emoji="🔍" value={number(s.total)} hint={`${(s.total / days).toFixed(1).replace(".", ",")} por dia`} />
+        <Kpi label="Termos únicos" emoji="🗂️" value={number(s.unique)} />
+        <Kpi label="Sem resultado" emoji="📉" value={percent(s.zeroRate)} hint={`${number(s.zeroCount)} buscas`} />
+        <Kpi label="Oportunidades" emoji="🎯" value={number(neverFound.length)} hint="termos que nunca acharam nada" />
       </div>
 
       <Card>

@@ -20,6 +20,9 @@ import {
 import { date, money, number } from "@/lib/format";
 import { approveStore } from "./actions";
 import { UnderlineTabs } from "@/components/painel/ui";
+import { FilterToggle } from "@/components/admin/filter-toggle";
+import { filterItem } from "@/components/admin/bits";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Lojas" };
 
@@ -43,7 +46,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
         eyebrow="Operação"
-        title="Lojas"
+        emoji="🏪" title="Lojas"
         description="Aprove novos cadastros, suspenda quem descumprir as regras e acompanhe quanto cada loja movimenta."
       />
 
@@ -62,10 +65,10 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
 
       <Card>
         <CardBody>
-          <form method="get" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
+          <form method="get" className="group/f grid grid-cols-2 gap-3 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
             {f.status && <input type="hidden" name="status" value={f.status} />}
-            <Input name="q" defaultValue={f.q} placeholder="Buscar por nome, dono ou e-mail…" className="sm:col-span-2 lg:col-span-1" />
-            <Select name="categoria" defaultValue={f.categoria ?? ""} aria-label="Categoria">
+            <Input name="q" defaultValue={f.q} placeholder="Buscar por nome, dono ou e-mail…" className="col-span-2 lg:col-span-1" />
+            <Select name="categoria" defaultValue={f.categoria ?? ""} aria-label="Categoria" className={cn("col-span-2 lg:col-span-1", filterItem)}>
               <option value="">Categoria</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -73,12 +76,12 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                 </option>
               ))}
             </Select>
-            <Select name="verificada" defaultValue={f.verificada ?? ""} aria-label="Verificada">
+            <Select name="verificada" defaultValue={f.verificada ?? ""} aria-label="Verificada" className={filterItem}>
               <option value="">Verificação</option>
               <option value="1">Só verificadas</option>
               <option value="0">Não verificadas</option>
             </Select>
-            <Select name="plano" defaultValue={f.plano ?? ""} aria-label="Plano">
+            <Select name="plano" defaultValue={f.plano ?? ""} aria-label="Plano" className={filterItem}>
               <option value="">Plano</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -87,6 +90,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
               ))}
               <option value="none">Sem assinatura</option>
             </Select>
+            <FilterToggle count={[f.categoria, f.verificada, f.plano].filter(Boolean).length} />
             <Button type="submit">
               <Filter className="size-4" /> Filtrar
             </Button>
@@ -100,7 +104,39 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
             <EmptyState icon={<Store />} title="Nenhuma loja encontrada" description="Tente outros filtros." />
           </CardBody>
         ) : (
-          <Table className="pt-4">
+          <>
+          {/* celular: lista em cartões */}
+          <ul className="divide-y divide-line sm:hidden">
+            {stores.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 px-4 py-3.5">
+                <Link href={`/admin/lojas/${s.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                  <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={44} />
+                  <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                    <b className="flex items-center gap-1 text-[14px] font-semibold text-ink">
+                      <span className="truncate">{s.name}</span>
+                      {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
+                    </b>
+                    <small className="truncate text-[12px] text-fg-2">
+                      {s.category.name} · {s.subscription?.plan.name ?? "Sem plano"}
+                    </small>
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-3">
+                      <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
+                      <span className="tabular-nums">{number(s.views30)} visitas</span>
+                      {s.revenue > 0 && <span className="font-semibold text-ink tabular-nums">{money(s.revenue)}</span>}
+                    </span>
+                  </span>
+                </Link>
+                {s.status === "PENDING" ? (
+                  <ActionButton action={approveStore} fields={{ id: s.id }} variant="primary">
+                    Aprovar
+                  </ActionButton>
+                ) : (
+                  <ChevronRight className="size-4 shrink-0 text-fg-3" />
+                )}
+              </li>
+            ))}
+          </ul>
+          <Table className="hidden pt-4 sm:block">
             <thead>
               <tr>
                 <th>Loja</th>
@@ -163,6 +199,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
               ))}
             </tbody>
           </Table>
+          </>
         )}
       </Card>
     </div>

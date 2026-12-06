@@ -25,7 +25,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/admin
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
         eyebrow="Operação"
-        title="Categorias"
+        emoji="🗂️" title="Categorias"
         description="Organize o cardápio da cidade: ícone, cor, ordem no app e os sinônimos que a busca inteligente usa para achar cada categoria."
         actions={<Badge>{cats.length} categorias · {totalStores} lojas</Badge>}
       />

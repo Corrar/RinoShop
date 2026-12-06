@@ -1,33 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
-  BadgePercent,
-  CalendarClock,
-  CircleDollarSign,
-  Megaphone,
-  Receipt,
-  Repeat,
   Store,
-  TrendingUp,
-  Undo2,
-  Wallet,
-  Sparkles,
-  CreditCard,
 } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
-import { PageHeader, EmptyState } from "@/components/ui/misc";
+import { EmptyState } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { CashflowChart, ChartLegend } from "@/components/admin/charts";
 import { Delta, Kpi, Meter, SectionTitle, kpiMoney, sp } from "@/components/admin/bits";
 import { getOverview } from "@/lib/queries/admin";
+import { requireAdmin } from "@/lib/auth";
+import { Emoji } from "@/components/brand/emoji";
 import { PERIOD_KEYS, PERIOD_LABEL, compare } from "@/lib/finance";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
-import { money, number, percent, relative } from "@/lib/format";
+import { money, number, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ChipLinks, IconChip, PALETTE, ToneStatCard } from "@/components/painel/ui";
+import { ChipLinks, PALETTE } from "@/components/painel/ui";
 
 export const metadata: Metadata = { title: "Caixa" };
 
@@ -40,7 +30,7 @@ const AD_COLORS: Record<string, string> = {
 
 export default async function AdminCashPage({ searchParams }: PageProps<"/admin">) {
   const params = await searchParams;
-  const o = await getOverview(sp(params.periodo));
+  const [o, user] = await Promise.all([getOverview(sp(params.periodo)), requireAdmin()]);
   const { summary: s, kpis, period } = o;
   const compareHint = period.compareLabel ?? "desde o início";
 
@@ -51,89 +41,149 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
 
   const maxAdType = Math.max(1, ...o.byAdType.map((b) => b.amount));
   const maxSeries = o.series.some((p) => p.revenue > 0 || p.expenses > 0);
-  const profitPositive = s.profit >= 0;
+
+  const firstName = user.name.split(" ")[0];
+  const actions = [
+    o.pendingStoreCount > 0 && {
+      href: o.pendingStoreCount === 1 && o.pendingStores[0] ? `/admin/lojas/${o.pendingStores[0].id}` : "/admin/lojas?status=PENDING",
+      emoji: "🏪",
+      title: `${o.pendingStoreCount} ${o.pendingStoreCount === 1 ? "loja aguardando aprovação" : "lojas aguardando aprovação"}`,
+      caption: o.pendingStores.map((p) => p.name).join(", "),
+    },
+    o.pendingPromoCount > 0 && {
+      href: "/admin/destaques",
+      emoji: "📣",
+      title: `${o.pendingPromoCount} ${o.pendingPromoCount === 1 ? "destaque para analisar" : "destaques para analisar"}`,
+      caption: o.pendingPromos.map((p) => `${p.store.name} · ${money(p.amount)}`).join(", "),
+    },
+    o.receivable.count > 0 && {
+      href: "/admin/financeiro?status=PENDING&periodo=tudo",
+      emoji: "💳",
+      title: `${money(o.receivable.amount)} a receber`,
+      caption: `${o.receivable.count} pagamento${o.receivable.count === 1 ? "" : "s"} pendente${o.receivable.count === 1 ? "" : "s"}`,
+    },
+  ].filter(Boolean) as { href: string; emoji: string; title: string; caption: string }[];
+
+  const origins = [
+    { key: "AD", emoji: "📣", label: "Destaques e anúncios", hint: "Banners, vitrines e topo de busca", color: PALETTE.coral, b: ad, delta: o.previous ? compare(ad.amount, o.previous.adGross).change : undefined },
+    { key: "SUBSCRIPTION", emoji: "💎", label: "Assinaturas", hint: o.mrr ? `MRR ${money(o.mrr)}` : "Planos grátis no lançamento", color: PALETTE.lavender, b: subs, delta: undefined },
+    { key: "OTHER", emoji: "🧾", label: "Outros", hint: "Receitas avulsas e manuais", color: PALETTE.sky, b: other, delta: undefined },
+  ];
 
   return (
-    <div className="grid grid-cols-1 gap-8">
-      <PageHeader
-        eyebrow="Caixa da plataforma"
-        title="Visão geral"
-        description={`Receitas, despesas e lucro do RinoShop — ${period.label.toLowerCase()}${period.compareLabel ? `, ${period.compareLabel}` : ""}.`}
-      />
-      <div className="-mt-3 min-w-0">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[28px]">
+            Olá, {firstName}
+            <Emoji char="👋" className="text-[24px] sm:text-[30px]" />
+          </h1>
+          <p className="mt-1 text-[14px] text-fg-2">
+            Caixa do RinoShop · {period.label.toLowerCase()}
+            {period.compareLabel ? `, ${period.compareLabel}` : ""}
+          </p>
+        </div>
         <ChipLinks
+          className="-mx-4 px-4 sm:mx-0 sm:shrink-0 sm:px-0"
           items={PERIOD_KEYS.map((k) => ({
             label: PERIOD_LABEL[k],
             href: k === "mes" ? "/admin" : `/admin?periodo=${k}`,
             active: period.key === k,
           }))}
         />
-      </div>
+      </header>
+
+      {/* pendências primeiro, como a fila de tarefas do portal */}
+      {actions.length > 0 ? (
+        <section aria-labelledby="pra-fazer">
+          <h2 id="pra-fazer" className="mb-2.5 flex items-center gap-2 text-[16px] font-semibold text-ink">
+            Pra fazer agora
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1.5 text-[11px] font-bold text-white">{actions.length}</span>
+          </h2>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {actions.map((a) => (
+              <Link
+                key={a.href}
+                href={a.href}
+                className="group flex items-center gap-3 rounded-2xl border border-coral/25 bg-white p-3.5 transition-[border-color,box-shadow] hover:border-coral/50 hover:shadow-mat"
+              >
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft">
+                  <Emoji char={a.emoji} className="text-[24px]" />
+                </span>
+                <span className="grid min-w-0 flex-1 leading-tight">
+                  <b className="text-[14px] font-semibold text-ink">{a.title}</b>
+                  {a.caption && <small className="mt-0.5 truncate text-[12.5px] text-fg-2">{a.caption}</small>}
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-coral transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <p className="flex items-center gap-2.5 rounded-2xl bg-mint-soft px-4 py-3 text-[13.5px] font-medium text-[#2e7d4f]">
+          <Emoji char="✅" className="text-[20px]" />
+          Tudo em dia: nenhuma loja, destaque ou pagamento esperando você.
+        </p>
+      )}
 
       {/* Lucro + KPIs principais */}
       <section className="grid grid-cols-1 gap-3 lg:grid-cols-[1.15fr_1fr]">
-        <div className="relative overflow-hidden rounded-2xl border border-line bg-white p-6 sm:p-7">
-          <i
-            className="absolute inset-x-0 top-0 h-1"
-            style={{ background: profitPositive ? PALETTE.mint : PALETTE.coral }}
+        <div
+          className="relative isolate overflow-hidden rounded-2xl p-5 text-white sm:p-7"
+          style={{ background: "linear-gradient(135deg, #EA1D2C 0%, #B3121F 100%)" }}
+        >
+          <span
             aria-hidden
+            className="absolute inset-0 -z-10 opacity-50"
+            style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / .14) 1.4px, transparent 1.6px)", backgroundSize: "18px 18px" }}
           />
-          <div className="relative flex items-center gap-2.5">
-            <IconChip tone={profitPositive ? "mint" : "coral"}>
-              <TrendingUp />
-            </IconChip>
-            <span className="text-[14px] font-semibold text-ink">Lucro líquido</span>
-            <span className="ml-auto">
-              <Delta change={kpis.profit.change} />
-            </span>
-          </div>
-          <div
-            className={cn(
-              "relative mt-5 text-[40px] font-extrabold leading-none tracking-[-0.025em] tabular-nums sm:text-[52px]",
-              profitPositive ? "text-[#2e7d4f]" : "text-coral",
-            )}
-          >
+          <span
+            aria-hidden
+            className="absolute -right-10 -top-10 -z-10 size-[150px] rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10)] sm:-right-8 sm:-top-8 sm:size-[190px]"
+          />
+          <Emoji char="💰" className="absolute right-3 top-3 -z-10 rotate-[-8deg] text-[64px] drop-shadow-[0_10px_12px_rgb(0_0_0/.25)] sm:right-6 sm:top-5 sm:text-[84px]" />
+
+          <div className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[.06em] text-white/85">Lucro líquido</div>
+          <div className="mt-2 max-w-[70%] text-[38px] font-extrabold leading-none tracking-[-0.025em] tabular-nums sm:text-[52px]">
             {money(s.profit)}
           </div>
-          <p className="relative mt-2 text-[13px] text-fg-2">
-            {s.margin != null ? (
-              <>
-                Margem de <b className="font-semibold text-ink">{percent(s.margin)}</b> sobre a receita bruta ·{" "}
-              </>
-            ) : null}
-            {compareHint}
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-white/90 sm:pr-44">
+            <Delta change={kpis.profit.change} onColor className="bg-white/20 text-white" />
+            {s.margin != null && (
+              <span>
+                Margem de <b className="font-semibold text-white">{percent(s.margin)}</b>
+              </span>
+            )}
+            <span className="text-white/75">{compareHint}</span>
           </p>
-          <div className="relative mt-6 grid gap-2.5 rounded-xl border border-line bg-sunken/60 p-4 text-[13px]">
-            <Line label="Receita bruta" value={money(s.gross)} />
-            <Line label="(−) Taxas de gateway" value={`− ${money(s.fees)}`} muted />
-            <Line label="(−) Despesas" value={`− ${money(s.expenses)}`} muted />
-            <div className="border-t border-line pt-2">
-              <Line label="(=) Lucro líquido" value={money(s.profit)} strong tone={profitPositive ? "text-[#2e7d4f]" : "text-coral"} />
+          <div className="mt-5 grid gap-2 rounded-xl bg-white/12 p-4 text-[13px] ring-1 ring-white/15 backdrop-blur-[2px]">
+            <HeroLine label="Receita bruta" value={money(s.gross)} />
+            <HeroLine label="(−) Taxas de gateway" value={`− ${money(s.fees)}`} muted />
+            <HeroLine label="(−) Despesas" value={`− ${money(s.expenses)}`} muted />
+            <div className="border-t border-white/20 pt-2">
+              <HeroLine label="(=) Lucro líquido" value={money(s.profit)} strong />
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
           <Kpi
             label="Receita bruta"
-            icon={<CircleDollarSign />}
-            accent={PALETTE.mint}
+            emoji="📈"
             value={kpiMoney(s.gross)}
             delta={<Delta change={kpis.gross.change} />}
             hint={`${number(s.paidCount)} pagamentos`}
           />
           <Kpi
             label="Taxas de gateway"
-            icon={<BadgePercent />}
-            accent={PALETTE.lavender}
+            emoji="💳"
             value={kpiMoney(s.fees)}
             delta={<Delta change={kpis.fees.change} invert />}
             hint={s.gross ? `${(s.fees / s.gross * 100).toFixed(1).replace(".", ",")}% da receita` : undefined}
           />
           <Kpi
             label="Despesas"
-            icon={<Receipt />}
-            accent={PALETTE.coral}
+            emoji="🧾"
             value={kpiMoney(s.expenses)}
             delta={<Delta change={kpis.expenses.change} invert />}
             hint={
@@ -144,8 +194,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           />
           <Kpi
             label="Margem"
-            icon={<Sparkles />}
-            accent={PALETTE.amber}
+            emoji="🎯"
             value={s.margin != null ? percent(s.margin) : "—"}
             delta={<Delta change={undefined} pp={kpis.marginDeltaPp} />}
             hint="lucro ÷ receita"
@@ -153,23 +202,23 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <Kpi
           label="MRR"
-          icon={<Repeat />}
+          emoji="🔁"
           value={money(o.mrr)}
           hint={o.paidSubs ? `${o.paidSubs} assinaturas pagas` : "cobrança ainda gratuita"}
         />
         <Kpi
           label="Ticket médio"
-          icon={<Megaphone />}
+          emoji="🏷️"
           value={s.avgAdTicket != null ? money(s.avgAdTicket) : "—"}
           delta={s.avgAdTicket != null ? <Delta change={kpis.avgAdTicket.change} /> : undefined}
           hint={`por destaque · ${number(s.adCount)} vendidos`}
         />
         <Kpi
           label="A receber"
-          icon={<CalendarClock />}
+          emoji="📅"
           value={money(o.receivable.amount)}
           hint={
             <Link href="/admin/financeiro?status=PENDING&periodo=tudo" className="font-medium text-coral hover:underline">
@@ -179,7 +228,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         />
         <Kpi
           label="Estornos"
-          icon={<Undo2 />}
+          emoji="📉"
           value={money(s.refunded)}
           hint={`${s.refundedCount} no período (já fora da receita)`}
         />
@@ -196,55 +245,33 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         >
           De onde vem o dinheiro
         </SectionTitle>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <ToneStatCard
-            label="Destaques / anúncios"
-            icon={<Megaphone />}
-            tone="coral"
-            value={kpiMoney(ad.amount)}
-            share={ad.share}
-            caption={
-              o.previous ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Delta change={compare(ad.amount, o.previous.adGross).change} /> vs. período anterior
+        <Card className="overflow-hidden">
+          <ol className="divide-y divide-line">
+            {origins.map((r) => (
+              <li key={r.key} className="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken">
+                  <Emoji char={r.emoji} className="text-[24px]" />
                 </span>
-              ) : (
-                "Banners, vitrines e topo de busca"
-              )
-            }
-            rows={[
-              { label: "Quantidade", value: number(ad.count) },
-              { label: "% do total", value: percent(ad.share) },
-              { label: "Valor", value: money(ad.amount) },
-            ]}
-          />
-          <ToneStatCard
-            label="Assinaturas"
-            icon={<CreditCard />}
-            tone="lavender"
-            value={kpiMoney(subs.amount)}
-            share={subs.share}
-            caption={o.mrr ? `MRR ${money(o.mrr)}` : "Planos grátis no lançamento"}
-            rows={[
-              { label: "Quantidade", value: number(subs.count) },
-              { label: "% do total", value: percent(subs.share) },
-              { label: "Valor", value: money(subs.amount) },
-            ]}
-          />
-          <ToneStatCard
-            label="Outros"
-            icon={<Wallet />}
-            tone="sky"
-            value={kpiMoney(other.amount)}
-            share={other.share}
-            caption="Receitas avulsas / manuais"
-            rows={[
-              { label: "Quantidade", value: number(other.count) },
-              { label: "% do total", value: percent(other.share) },
-              { label: "Valor", value: money(other.amount) },
-            ]}
-          />
-        </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="truncate text-[14.5px] font-semibold text-ink">{r.label}</span>
+                    <b className="shrink-0 text-[16px] font-bold text-ink tabular-nums sm:text-[18px]">{money(r.b.amount)}</b>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <Meter value={r.b.share} color={r.color} className="flex-1" />
+                    <span className="w-10 shrink-0 text-right text-[12px] font-semibold text-fg-2 tabular-nums">{percent(r.b.share)}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-fg-3">
+                    <span>
+                      {number(r.b.count)} {r.b.count === 1 ? "pagamento" : "pagamentos"} · {r.hint}
+                    </span>
+                    {r.delta !== undefined && <Delta change={r.delta} />}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Card>
       </section>
 
       {/* Gráfico 12 meses */}
@@ -347,43 +374,8 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         </Card>
       </section>
 
-      {/* Pendências + saúde */}
-      <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <Card className={cn(o.pendingStoreCount + o.pendingPromoCount > 0 && "border-coral/40")}>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertCircle className="size-4 text-coral" /> Ações pendentes
-            </CardTitle>
-            <Badge tone={o.pendingStoreCount + o.pendingPromoCount ? "coral" : "mint"}>
-              {o.pendingStoreCount + o.pendingPromoCount || "tudo em dia"}
-            </Badge>
-          </CardHeader>
-          <CardBody className="grid grid-cols-1 gap-4">
-            <PendingGroup
-              title="Lojas aguardando aprovação"
-              count={o.pendingStoreCount}
-              href="/admin/lojas?status=PENDING"
-              items={o.pendingStores.map((p) => ({
-                id: p.id,
-                href: `/admin/lojas/${p.id}`,
-                title: p.name,
-                meta: `${p.category.name} · ${relative(p.createdAt)}`,
-              }))}
-            />
-            <PendingGroup
-              title="Destaques aguardando análise"
-              count={o.pendingPromoCount}
-              href="/admin/destaques"
-              items={o.pendingPromos.map((p) => ({
-                id: p.id,
-                href: "/admin/destaques",
-                title: p.title,
-                meta: `${p.store.name} · ${money(p.amount)}`,
-              }))}
-            />
-          </CardBody>
-        </Card>
-
+      {/* saúde + vagas */}
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Saúde da plataforma</CardTitle>
@@ -437,11 +429,11 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
   );
 }
 
-function Line({ label, value, muted, strong, tone }: { label: string; value: string; muted?: boolean; strong?: boolean; tone?: string }) {
+function HeroLine({ label, value, muted, strong }: { label: string; value: string; muted?: boolean; strong?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className={cn(muted ? "text-fg-2" : "text-fg", strong && "font-semibold text-ink")}>{label}</span>
-      <span className={cn("tabular-nums", strong ? "text-[15px] font-bold" : "font-medium", tone ?? (muted ? "text-fg-2" : "text-ink"))}>
+      <span className={cn(muted ? "text-white/75" : "text-white/95", strong && "font-semibold text-white")}>{label}</span>
+      <span className={cn("tabular-nums", strong ? "text-[15px] font-bold text-white" : "font-medium", muted ? "text-white/75" : "text-white")}>
         {value}
       </span>
     </div>
@@ -462,43 +454,6 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-center justify-between gap-3">
       <span className="text-fg-2">{label}</span>
       <b className="font-semibold text-ink tabular-nums">{value}</b>
-    </div>
-  );
-}
-
-function PendingGroup({
-  title,
-  count,
-  href,
-  items,
-}: {
-  title: string;
-  count: number;
-  href: string;
-  items: { id: string; href: string; title: string; meta: string }[];
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-1.5">
-      <Link href={href} className="flex items-center justify-between gap-2 text-[13px] font-medium text-fg hover:text-coral">
-        {title}
-        <span className="flex items-center gap-1 tabular-nums text-[12px]">
-          {count} <ArrowRight className="size-3.5" />
-        </span>
-      </Link>
-      {items.length === 0 ? (
-        <p className="rounded-xl bg-mint-soft px-3 py-2 text-[12.5px] font-medium text-[#2e7d4f]">Nada por aqui. ✓</p>
-      ) : (
-        items.map((it) => (
-          <Link
-            key={it.id}
-            href={it.href}
-            className="grid grid-cols-1 gap-0.5 rounded-xl border border-line px-3 py-2 leading-tight transition-colors hover:border-coral/40 hover:bg-coral-soft/40"
-          >
-            <b className="truncate text-[13px] font-semibold text-ink">{it.title}</b>
-            <small className="truncate text-[11.5px] text-fg-2">{it.meta}</small>
-          </Link>
-        ))
-      )}
     </div>
   );
 }
