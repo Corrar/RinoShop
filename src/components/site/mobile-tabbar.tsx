@@ -27,32 +27,46 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
 
   const tabClass = (active: boolean) =>
     cn(
-      "relative flex flex-1 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors",
-      active ? "text-fg" : "text-fg-3",
+      "group relative flex flex-1 flex-col items-center justify-center gap-[3px] text-[10.5px] font-medium transition-colors",
+      active ? "text-fg" : "text-fg-3 hover:text-fg-2",
+    );
+  /** pílula atrás do ícone (indicador ativo) */
+  const pill = (active: boolean) =>
+    cn(
+      "grid h-8 w-14 place-items-center rounded-full transition-[background-color,transform] duration-300 ease-spring group-active:scale-90 motion-reduce:transition-none",
+      active ? "bg-coral/15 text-coral" : "bg-transparent",
     );
 
   return (
     <>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 bg-[#111110]/95 backdrop-blur-xl border-t-[.5px] border-line pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t-[.5px] border-line bg-[#111110]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
         aria-label="Navegação principal"
       >
-        <div className="flex h-16 items-stretch px-1">
+        <div className="flex h-[62px] items-stretch px-1">
           {tabs.map((t) => (
             <Link key={t.href} href={t.href} className={tabClass(t.active)} aria-current={t.active ? "page" : undefined}>
-              {t.active && <i className="absolute top-0 h-[2px] w-8 rounded-full bg-coral" />}
-              <t.icon className={cn("size-[22px]", t.active && "text-coral")} strokeWidth={t.active ? 2.3 : 1.8} />
-              {t.label}
+              <span className={pill(t.active)}>
+                <t.icon
+                  className={cn("size-[21px]", t.active && "fill-coral/20")}
+                  strokeWidth={t.active ? 2.3 : 1.8}
+                />
+              </span>
+              <span className={cn(t.active && "font-semibold")}>{t.label}</span>
             </Link>
           ))}
           {user ? (
             <button type="button" onClick={() => setSheetAt(pathname)} className={tabClass(sheet)}>
-              <Avatar name={user.name} className="size-[24px] text-[11px]" />
+              <span className={pill(sheet)}>
+                <Avatar name={user.name} className="size-[24px] text-[11px]" />
+              </span>
               Conta
             </button>
           ) : (
             <Link href="/entrar" className={tabClass(pathname.startsWith("/entrar"))}>
-              <User className="size-[22px]" strokeWidth={1.8} />
+              <span className={pill(pathname.startsWith("/entrar"))}>
+                <User className="size-[21px]" strokeWidth={1.8} />
+              </span>
               Conta
             </Link>
           )}

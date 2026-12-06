@@ -1,22 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bike, Check, ChevronLeft, Store, TicketPercent, Zap } from "lucide-react";
+import { Check, ChevronLeft } from "lucide-react";
 import { db } from "@/lib/db";
-import { applyStoreFilters, getAllStoreCards, getCategories, getCategoryTop, storeQuality } from "@/lib/queries/public";
-import { cn, normalize, readableOn, splitTags } from "@/lib/utils";
-import { CategoryIcon } from "@/components/brand/category-icon";
+import {
+  applyStoreFilters,
+  getAllStoreCards,
+  getCategories,
+  getCategoryTop,
+  popularTags,
+  storeQuality,
+} from "@/lib/queries/public";
+import { categoryEmoji } from "@/lib/visuals";
+import { cn, normalize, readableOn } from "@/lib/utils";
+import { EmojiArt } from "@/components/brand/illustration";
+import { CategoryGrid } from "@/components/site/category-grid";
 import { FeaturedCard } from "@/components/site/featured-card";
-import { StoreCard } from "@/components/site/store-card";
-import { Segmented } from "@/components/ui/segmented";
-import { EmptyState } from "@/components/ui/misc";
-
-const SORTS = [
-  { value: "relevancia", label: "Destaques" },
-  { value: "avaliacao", label: "Avaliação" },
-  { value: "nome", label: "A–Z" },
-] as const;
-type Sort = (typeof SORTS)[number]["value"];
+import { SectionHeader } from "@/components/site/bits";
+import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
+import { StoreList } from "@/components/site/discovery/store-list";
+import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
+import {
+  NO_FILTERS,
+  activeFilterCount,
+  one,
+  readFilters,
+  toStoreFilters,
+  writeFilters,
+  type DiscoveryFilters,
+} from "@/components/site/discovery/filters";
 
 async function getCategory(slug: string) {
   return db.category.findFirst({ where: { slug, active: true } });
@@ -37,20 +49,13 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   const cat = await getCategory(slug);
   if (!cat) notFound();
 
-  const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? "";
-  const f = {
-    aberto: one("aberto") === "1",
-    entrega: one("entrega") === "1",
-    cupom: one("cupom") === "1",
-    ordem: (SORTS.find((s) => s.value === one("ordem"))?.value ?? "relevancia") as Sort,
-  };
-  const href = (patch: Partial<typeof f>) => {
+  const f = readFilters(sp);
+  const tag = one(sp, "tag").slice(0, 60) || null;
+  const href = (patch: Partial<DiscoveryFilters> & { tag?: string | null }) => {
     const n = { ...f, ...patch };
-    const qs = new URLSearchParams();
-    if (n.aberto) qs.set("aberto", "1");
-    if (n.entrega) qs.set("entrega", "1");
-    if (n.cupom) qs.set("cupom", "1");
-    if (n.ordem !== "relevancia") qs.set("ordem", n.ordem);
+    const qs = writeFilters(new URLSearchParams(), n);
+    const t = "tag" in patch ? patch.tag : tag;
+    if (t) qs.set("tag", t);
     const s = qs.toString();
     return `/categoria/${slug}${s ? `?${s}` : ""}`;
   };
@@ -60,167 +65,136 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
     getCategoryTop(cat.id),
     getCategories(),
   ]);
-  const ranked = f.ordem === "relevancia" ? [...all].sort((a, b) => storeQuality(b) - storeQuality(a)) : all;
-  const stores = applyStoreFilters(ranked, { open: f.aberto, delivery: f.entrega, coupon: f.cupom, sort: f.ordem });
-  const topIds = new Set(top.map((t) => t.store.id));
+  const ranked = [...all].sort((a, b) => storeQuality(b) - storeQuality(a));
+  const stores = applyStoreFilters(ranked, toStoreFilters(f, { tag }));
+  // CATEGORY_TOP fica fixado no topo (quando passa nos filtros)
   const pinned = top.filter((t) => stores.some((s) => s.id === t.store.id));
-  const rest = stores.filter((s) => !topIds.has(s.id) || !pinned.length);
+  const pinnedIds = new Set(pinned.map((t) => t.store.id));
+  const rest = stores.filter((s) => !pinnedIds.has(s.id));
   const openCount = all.filter((s) => s.open).length;
   const fg = readableOn(cat.color);
+  const dark = fg === "#0B0B0B";
   const others = categories.filter((c) => c.slug !== slug && c.count > 0);
-
-  const toggles = [
-    { key: "aberto" as const, label: "Aberto agora", icon: Zap },
-    { key: "entrega" as const, label: "Com entrega", icon: Bike },
-    { key: "cupom" as const, label: "Cupom ativo", icon: TicketPercent },
-  ];
+  const tags = popularTags(ranked, 12);
+  const filtered = activeFilterCount(f) > 0 || Boolean(tag);
+  const emoji = categoryEmoji(cat);
 
   return (
-    <>
-      {/* cabeçalho colorido */}
-      <section className="relative overflow-hidden border-b-[.5px] border-line">
+    <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
+      {/* faixa ilustrada da categoria */}
+      <section
+        className="relative isolate mt-4 overflow-hidden rounded-[28px] shadow-vivid sm:mt-6 sm:rounded-[34px]"
+        style={{
+          background: `radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, ${cat.color} 78%, #fff) 0%, ${cat.color} 45%, color-mix(in srgb, ${cat.color} 60%, #0B0B0B) 100%)`,
+          color: fg,
+        }}
+      >
         <div
-          className="absolute inset-0"
+          aria-hidden
+          className="absolute inset-0 -z-10 opacity-35"
           style={{
-            background: `radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, ${cat.color} 55%, transparent), transparent 60%), radial-gradient(60% 100% at 100% 0%, color-mix(in srgb, ${cat.color} 22%, transparent), transparent 70%)`,
+            backgroundImage: `radial-gradient(${dark ? "rgb(0 0 0 / .22)" : "rgb(255 255 255 / .4)"} 1.2px, transparent 1.6px)`,
+            backgroundSize: "18px 18px",
+            maskImage: "linear-gradient(100deg, transparent 30%, #000 90%)",
           }}
         />
-        <div className="dots" />
-        <div className="relative mx-auto max-w-[1240px] px-4 pb-8 pt-6 sm:px-6 sm:pb-12 sm:pt-10 lg:px-8">
-          <Link href="/" className="inline-flex items-center gap-1 text-[13px] text-fg-2 hover:text-fg">
+        <div aria-hidden className="absolute -right-16 top-1/2 -z-10 size-[260px] -translate-y-1/2 rounded-full bg-white/25 sm:-right-8 sm:size-[360px]" />
+        <EmojiArt
+          emoji={emoji}
+          className="absolute -right-2 top-1/2 -z-10 -translate-y-1/2 rotate-[-10deg] text-[112px] sm:right-10 sm:text-[176px] lg:right-16 lg:text-[200px]"
+        />
+        <div className="relative max-w-[66%] px-5 pb-6 pt-4 sm:max-w-[60%] sm:px-9 sm:pb-10 sm:pt-7">
+          <Link
+            href="/"
+            className={cn(
+              "inline-flex h-8 items-center gap-0.5 rounded-full pl-1.5 pr-3 text-[13px] font-semibold transition-colors",
+              dark ? "bg-black/10 hover:bg-black/15" : "bg-white/20 hover:bg-white/30",
+            )}
+          >
             <ChevronLeft className="size-4" /> Início
           </Link>
-          <div className="mt-5 flex items-center gap-4 sm:gap-6 animate-fade-up">
-            <span
-              className="grid size-16 shrink-0 place-items-center rounded-[22px] shadow-vivid sm:size-24 sm:rounded-[30px]"
-              style={{ background: cat.color, color: fg }}
-            >
-              <CategoryIcon name={cat.icon} className="size-8 sm:size-11" />
-            </span>
-            <div className="min-w-0">
-              <div className="eyebrow mb-1.5">Categoria</div>
-              <h1 className="font-display text-[34px] font-bold leading-[0.95] tracking-[-0.05em] sm:text-[56px]">{cat.name}</h1>
-              <p className="mt-2 text-[14px] text-fg-2">
-                {all.length} {all.length === 1 ? "lugar" : "lugares"} em Rinópolis
-                {openCount > 0 && (
-                  <>
-                    {" · "}
-                    <span className="text-mint">{openCount} aberto{openCount > 1 ? "s" : ""} agora</span>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          {cat.keywords && (
-            <div className="mt-5 flex flex-wrap gap-1.5">
-              {splitTags(cat.keywords)
-                .filter((k, i, arr) => arr.findIndex((x) => normalize(x) === normalize(k)) === i)
-                .slice(0, 8)
-                .map((k) => (
-                  <Link
-                    key={k}
-                    href={`/buscar?q=${encodeURIComponent(k)}`}
-                    className="rounded-full bg-black/25 px-3 py-1 text-[12.5px] text-fg-2 backdrop-blur transition-colors hover:bg-black/40 hover:text-fg"
-                  >
-                    {k}
-                  </Link>
-                ))}
-            </div>
-          )}
+          <div className="mt-4 font-mono text-[10.5px] font-medium uppercase tracking-[.14em] opacity-70 sm:mt-6">Categoria</div>
+          <h1 className="mt-1 font-display text-[32px] font-bold leading-[0.95] tracking-[-0.05em] sm:text-[56px]">{cat.name}</h1>
+          <p className="mt-2 text-[13.5px] font-medium opacity-80 sm:text-[15px]">
+            {all.length} {all.length === 1 ? "lugar" : "lugares"} em Rinópolis
+            {openCount > 0 && ` · ${openCount} aberto${openCount > 1 ? "s" : ""} agora`}
+          </p>
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
-        {/* filtros */}
-        <div className="sticky top-16 z-30 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b-[.5px] border-line bg-bg/85 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-          <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            {toggles.map((t) => {
-              const on = f[t.key];
-              return (
-                <Link
-                  key={t.key}
-                  href={href({ [t.key]: !on })}
-                  scroll={false}
-                  aria-pressed={on}
-                  className={cn(
-                    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors",
-                    on ? "border-transparent bg-fg text-ink" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg",
-                  )}
-                >
-                  {on ? <Check className="size-3.5" /> : <t.icon className="size-3.5" />}
-                  {t.label}
-                </Link>
-              );
-            })}
-          </div>
-          <Segmented
-            size="sm"
-            className="bg-sunken"
-            items={SORTS.map((s) => ({ label: s.label, href: href({ ordem: s.value }), active: f.ordem === s.value }))}
-          />
+      {/* sub-filtros: tags mais comuns das lojas da categoria */}
+      {tags.length > 1 && (
+        <div className="no-scrollbar -mx-4 mt-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          <Link href={href({ tag: null })} scroll={false} className={chipClass(!tag)}>
+            Tudo
+          </Link>
+          {tags.map((t) => {
+            const on = Boolean(tag && normalize(tag) === normalize(t.tag));
+            return (
+              <Link
+                key={t.tag}
+                href={href({ tag: on ? null : t.tag })}
+                scroll={false}
+                aria-pressed={on}
+                className={cn(chipClass(on), "capitalize")}
+              >
+                {on && <Check className="size-3.5" strokeWidth={2.6} />}
+                {t.tag}
+              </Link>
+            );
+          })}
         </div>
+      )}
 
-        {pinned.length > 0 && (
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {pinned.map((p) => (
-              <FeaturedCard key={p.promotionId} promo={p} source="CATEGORY" wide />
-            ))}
-          </div>
-        )}
+      <FilterBar
+        className="mt-3"
+        filters={f}
+        hrefFor={(patch) => href(patch)}
+        count={stores.length}
+        clearHref={filtered ? href({ ...NO_FILTERS, tag: null }) : undefined}
+      />
 
-        {stores.length === 0 ? (
-          <EmptyState
-            className="mt-8"
-            icon={<Store />}
-            title={all.length ? "Nenhuma loja com esses filtros" : "Ainda não há lojas nesta categoria"}
-            description={
-              all.length
-                ? "Tente remover algum filtro para ver mais opções."
-                : "Conhece algum comércio dessa área? Convide para entrar no RinoShop."
-            }
-            action={
-              all.length ? (
-                <Link href={`/categoria/${slug}`} className="font-semibold text-coral">
-                  Limpar filtros
-                </Link>
-              ) : (
-                <Link href="/cadastro/empresa" className="font-semibold text-coral">
-                  Cadastrar um negócio
-                </Link>
-              )
-            }
-          />
-        ) : (
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {rest.map((s) => (
-              <StoreCard key={s.id} store={s} from="CATEGORY" />
-            ))}
-          </div>
-        )}
+      {pinned.length > 0 && (
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {pinned.map((p) => (
+            <FeaturedCard key={p.promotionId} promo={p} source="CATEGORY" wide />
+          ))}
+        </div>
+      )}
 
-        {others.length > 0 && (
-          <section className="mt-16">
-            <h2 className="mb-3 font-display text-[22px] font-bold tracking-[-0.04em]">Outras categorias</h2>
-            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-              {others.map((c) => (
-                <Link
-                  key={c.slug}
-                  href={`/categoria/${c.slug}`}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-full border-[.5px] border-line-2 bg-card py-1.5 pl-1.5 pr-4 text-[13px] font-medium text-fg-2 transition-colors hover:bg-raised hover:text-fg"
-                >
-                  <span
-                    className="grid size-7 place-items-center rounded-full"
-                    style={{ background: `color-mix(in srgb, ${c.color} 22%, transparent)`, color: c.color }}
-                  >
-                    <CategoryIcon name={c.icon} className="size-3.5" />
-                  </span>
-                  {c.name}
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-    </>
+      {stores.length === 0 ? (
+        <IllustratedEmpty
+          emoji={emoji}
+          side={["🔎", "🌙"]}
+          color={cat.color}
+          title={all.length ? "Nenhuma loja com esses filtros" : "Ainda não há lojas nesta categoria"}
+          description={
+            all.length
+              ? "Tente remover algum filtro para ver mais opções."
+              : "Conhece algum comércio dessa área? Convide para entrar no RinoShop."
+          }
+          action={
+            all.length ? (
+              <Link href={`/categoria/${slug}`} scroll={false} className={pillButton("light")}>
+                Limpar filtros
+              </Link>
+            ) : (
+              <Link href="/cadastro/empresa" className={pillButton("coral")}>
+                Cadastrar um negócio
+              </Link>
+            )
+          }
+        />
+      ) : (
+        rest.length > 0 && <StoreList stores={rest} from="CATEGORY" className="mt-3" />
+      )}
+
+      {others.length > 0 && (
+        <section className="mt-14">
+          <SectionHeader title="Outras categorias" />
+          <CategoryGrid categories={others} />
+        </section>
+      )}
+    </div>
   );
 }

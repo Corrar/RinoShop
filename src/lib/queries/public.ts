@@ -6,6 +6,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { openState } from "@/lib/hours";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { trackEvent } from "@/lib/analytics";
+import { normalize, splitTags } from "@/lib/utils";
 
 /* ==========================================================================
    Consultas do app público (consumidor). Tudo aqui respeita visibleStoreWhere().
@@ -40,6 +41,12 @@ export type StoreCardData = {
   createdAt: Date;
   category: CategoryLite;
   couponCount: number;
+  /** retirada no balcão */
+  pickupAvailable: boolean;
+  /** tags da loja (para sub-filtros de categoria) */
+  tags: string[];
+  /** melhor cupom ativo (para o selo da linha/card) */
+  topCoupon: { discountType: string; discountValue: number } | null;
 };
 
 /** Cupom válido agora (o limite de usos é checado em memória com couponHasUses) */
@@ -70,13 +77,36 @@ export function storeCardSelect(now = new Date()) {
     openingHours: true,
     createdAt: true,
     category: { select: { slug: true, name: true, color: true, icon: true } },
+    pickupAvailable: true,
     _count: { select: { coupons: { where: activeCouponWhere(now) } } },
+  } satisfies Prisma.StoreSelect;
+}
+
+/**
+ * Seleção completa do card: inclui tags e o melhor cupom. Fica separada de
+ * storeCardSelect porque o índice da busca seleciona `tags`/`coupons` com outro formato.
+ */
+export function storeCardSelectFull(now = new Date()) {
+  return {
+    ...storeCardSelect(now),
+    tags: true,
+    coupons: {
+      where: activeCouponWhere(now),
+      select: { discountType: true, discountValue: true, maxUses: true, uses: true },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    },
   } satisfies Prisma.StoreSelect;
 }
 
 export type StoreCardRow = Prisma.StoreGetPayload<{ select: ReturnType<typeof storeCardSelect> }>;
 
-export function toStoreCard(row: StoreCardRow, now = new Date()): StoreCardData {
+type CardExtras = {
+  tags?: string;
+  coupons?: { discountType: string; discountValue: number; maxUses: number | null; uses: number }[];
+};
+
+export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): StoreCardData {
   const state = openState(row.openingHours, now);
   return {
     id: row.id,
@@ -101,7 +131,24 @@ export function toStoreCard(row: StoreCardRow, now = new Date()): StoreCardData 
     createdAt: row.createdAt,
     category: row.category,
     couponCount: row._count.coupons,
+    pickupAvailable: row.pickupAvailable,
+    tags: splitTags(row.tags),
+    topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
   };
+}
+
+/** Cupom mais atraente para exibir no selo (porcentagem > valor > frete > brinde) */
+function bestCoupon(list: { discountType: string; discountValue: number }[]) {
+  const rank = (c: { discountType: string; discountValue: number }) =>
+    c.discountType === "PERCENT"
+      ? 3000 + c.discountValue
+      : c.discountType === "FIXED"
+        ? 2000 + c.discountValue / 100
+        : c.discountType === "FREE_DELIVERY"
+          ? 1000
+          : 0;
+  const best = [...list].sort((a, b) => rank(b) - rank(a))[0];
+  return best ? { discountType: best.discountType, discountValue: best.discountValue } : null;
 }
 
 /** Normaliza o parâmetro ?from= para uma origem de métrica válida */
@@ -130,7 +177,16 @@ export type HeroSlide = {
   bgColor: string;
   ctaLabel: string;
   couponCode: string | null;
-  store: { id: string; slug: string; name: string; logoUrl: string | null; brandColor: string; categoryName: string };
+  store: {
+    id: string;
+    slug: string;
+    name: string;
+    logoUrl: string | null;
+    brandColor: string;
+    categoryName: string;
+    categorySlug: string;
+    categoryIcon: string;
+  };
 };
 
 export async function getHeroSlides(): Promise<HeroSlide[]> {
@@ -141,7 +197,16 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
     take: 8,
     include: {
       coupon: { select: { code: true } },
-      store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, category: { select: { name: true } } } },
+      store: {
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          logoUrl: true,
+          brandColor: true,
+          category: { select: { name: true, slug: true, icon: true } },
+        },
+      },
     },
   });
   return rows.map((p) => ({
@@ -159,6 +224,8 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
       logoUrl: p.store.logoUrl,
       brandColor: p.store.brandColor,
       categoryName: p.store.category.name,
+      categorySlug: p.store.category.slug,
+      categoryIcon: p.store.category.icon,
     },
   }));
 }
@@ -172,7 +239,7 @@ async function promotedStores(type: AdType, extra?: Prisma.PromotionWhereInput, 
     where: extra ? { AND: [where, extra] } : where,
     orderBy: [{ startsAt: "desc" }],
     take,
-    include: { store: { select: storeCardSelect(now) } },
+    include: { store: { select: storeCardSelectFull(now) } },
   });
   const seen = new Set<string>();
   const out: PromotedStore[] = [];
@@ -209,25 +276,83 @@ export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Pr
   const visible = await visibleStoreWhere();
   const rows = await db.store.findMany({
     where: where ? { AND: [visible, where] } : visible,
-    select: storeCardSelect(now),
+    select: storeCardSelectFull(now),
     orderBy: [{ ratingAvg: "desc" }, { ratingCount: "desc" }],
     take: 500,
   });
   return rows.map((r) => toStoreCard(r, now));
 });
 
-export type StoreFilters = { open?: boolean; delivery?: boolean; coupon?: boolean; sort?: "relevancia" | "avaliacao" | "nome" };
+export type StoreSort = "relevancia" | "avaliacao" | "nome" | "rapida" | "taxa";
+
+export type StoreFilters = {
+  open?: boolean;
+  delivery?: boolean;
+  coupon?: boolean;
+  /** entrega com taxa zero */
+  freeDelivery?: boolean;
+  /** retirada no local */
+  pickup?: boolean;
+  verified?: boolean;
+  /** tag da loja (comparação sem acento) */
+  tag?: string | null;
+  sort?: StoreSort;
+  /** lojas abertas primeiro (padrão das listas estilo iFood) */
+  openFirst?: boolean;
+};
+
+const deliveryMinutes = (s: StoreCardData) =>
+  s.deliveryAvailable ? (s.deliveryTimeMin ?? s.deliveryTimeMax ?? 999) : Infinity;
+const deliveryFeeOf = (s: StoreCardData) => (s.deliveryAvailable ? (s.deliveryFee ?? 999_99) : Infinity);
+
+export function storeHasTag(s: StoreCardData, tag: string) {
+  const t = normalize(tag);
+  return s.tags.some((x) => normalize(x) === t);
+}
+
+/** Ordena uma lista de lojas conforme o critério (sem filtrar) */
+export function sortStores<T extends StoreCardData>(list: T[], sort: StoreSort | undefined): T[] {
+  if (sort === "avaliacao") return [...list].sort((a, b) => b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount);
+  if (sort === "nome") return [...list].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  if (sort === "rapida")
+    return [...list].sort((a, b) => deliveryMinutes(a) - deliveryMinutes(b) || storeQuality(b) - storeQuality(a));
+  if (sort === "taxa")
+    return [...list].sort((a, b) => deliveryFeeOf(a) - deliveryFeeOf(b) || storeQuality(b) - storeQuality(a));
+  return list;
+}
 
 export function applyStoreFilters<T extends StoreCardData>(stores: T[], f: StoreFilters): T[] {
   let list = stores.filter(
-    (s) => (!f.open || s.open) && (!f.delivery || s.deliveryAvailable) && (!f.coupon || s.couponCount > 0),
+    (s) =>
+      (!f.open || s.open) &&
+      (!f.delivery || s.deliveryAvailable) &&
+      (!f.coupon || s.couponCount > 0) &&
+      (!f.freeDelivery || (s.deliveryAvailable && s.deliveryFee === 0)) &&
+      (!f.pickup || s.pickupAvailable) &&
+      (!f.verified || s.verified) &&
+      (!f.tag || storeHasTag(s, f.tag)),
   );
-  if (f.sort === "avaliacao") {
-    list = [...list].sort((a, b) => b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount);
-  } else if (f.sort === "nome") {
-    list = [...list].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  list = sortStores(list, f.sort);
+  if (f.openFirst) {
+    // ordenação estável: mantém a ordem escolhida dentro de abertas/fechadas
+    list = [...list.filter((s) => s.open), ...list.filter((s) => !s.open)];
   }
   return list;
+}
+
+/** Tags mais comuns entre as lojas (sub-filtros da categoria) */
+export function popularTags(stores: StoreCardData[], take = 10): { tag: string; count: number }[] {
+  const counts = new Map<string, { tag: string; count: number }>();
+  for (const s of stores) {
+    for (const t of new Set(s.tags.map((x) => x.trim()).filter(Boolean))) {
+      const k = normalize(t);
+      const cur = counts.get(k);
+      if (cur) cur.count++;
+      else counts.set(k, { tag: t, count: 1 });
+    }
+  }
+  // empate: mantém a ordem de aparição (as lojas chegam ordenadas por qualidade)
+  return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, take);
 }
 
 /** Ranking "bom para mostrar": verificada, aberta e bem avaliada sobem */
@@ -238,12 +363,13 @@ export function storeQuality(s: StoreCardData) {
 }
 
 export async function getHomeData() {
-  const [slides, featured, categories, stores, coupons] = await Promise.all([
+  const [slides, featured, categories, stores, coupons, deals] = await Promise.all([
     getHeroSlides(),
     getFeaturedStores(),
     getCategories(),
     getAllStoreCards(),
     getActiveCoupons(12),
+    getDailyDeals(14),
   ]);
   const byQuality = [...stores].sort((a, b) => storeQuality(b) - storeQuality(a));
   const openNow = byQuality.filter((s) => s.open);
@@ -255,6 +381,9 @@ export async function getHomeData() {
   return {
     slides,
     featured,
+    deals,
+    /** todas as lojas visíveis, já ordenadas por qualidade (lista principal) */
+    stores: byQuality,
     categories: categories.filter((c) => c.count > 0),
     coupons,
     counts: { stores: stores.length, open: openNow.length, delivery: delivery.length, coupons: coupons.length },
@@ -263,6 +392,90 @@ export async function getHomeData() {
     newest: newest.slice(0, 12),
     delivery: delivery.slice(0, 12),
   };
+}
+
+/* ------------------------------ ofertas do dia ----------------------------- */
+
+export type DealData = {
+  id: string;
+  name: string;
+  section: string;
+  tags: string;
+  imageUrl: string | null;
+  price: number;
+  promoPrice: number;
+  offPct: number;
+  store: { id: string; slug: string; name: string; brandColor: string; open: boolean; category: CategoryLite };
+};
+
+/** Produtos com preço promocional (lojas abertas e maior desconto primeiro, no máx. 2 por loja) */
+export async function getDailyDeals(take = 12): Promise<DealData[]> {
+  const now = new Date();
+  const visible = await visibleStoreWhere();
+  const rows = await db.product.findMany({
+    where: { available: true, promoPrice: { not: null }, store: visible },
+    select: {
+      id: true,
+      name: true,
+      section: true,
+      tags: true,
+      imageUrl: true,
+      price: true,
+      promoPrice: true,
+      store: {
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          brandColor: true,
+          openingHours: true,
+          category: { select: { slug: true, name: true, color: true, icon: true } },
+        },
+      },
+    },
+    take: 200,
+  });
+  const deals = rows
+    .filter((r) => r.promoPrice != null && r.promoPrice < r.price && r.price > 0)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      section: r.section,
+      tags: r.tags,
+      imageUrl: r.imageUrl,
+      price: r.price,
+      promoPrice: r.promoPrice as number,
+      offPct: Math.round((1 - (r.promoPrice as number) / r.price) * 100),
+      store: {
+        id: r.store.id,
+        slug: r.store.slug,
+        name: r.store.name,
+        brandColor: r.store.brandColor,
+        open: openState(r.store.openingHours, now).open,
+        category: r.store.category,
+      },
+    }))
+    .sort((a, b) => Number(b.store.open) - Number(a.store.open) || b.offPct - a.offPct);
+  const perStore = new Map<string, number>();
+  const out: DealData[] = [];
+  for (const d of deals) {
+    const n = perStore.get(d.store.id) ?? 0;
+    if (n >= 2) continue;
+    perStore.set(d.store.id, n + 1);
+    out.push(d);
+    if (out.length >= take) break;
+  }
+  return out;
+}
+
+/** Foto/descrição/tags de produtos (os resultados da busca não trazem esses campos) */
+export async function getProductExtras(ids: string[]) {
+  if (!ids.length) return new Map<string, { imageUrl: string | null; description: string; tags: string }>();
+  const rows = await db.product.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, imageUrl: true, description: true, tags: true },
+  });
+  return new Map(rows.map((r) => [r.id, { imageUrl: r.imageUrl, description: r.description, tags: r.tags }]));
 }
 
 /* --------------------------------- cupons ---------------------------------- */
@@ -365,7 +578,7 @@ export async function getFavoriteStores(userId: string): Promise<StoreCardData[]
   const rows = await db.favorite.findMany({
     where: { userId, store: visible },
     orderBy: { createdAt: "desc" },
-    select: { store: { select: storeCardSelect(now) } },
+    select: { store: { select: storeCardSelectFull(now) } },
   });
   return rows.map((r) => toStoreCard(r.store, now));
 }

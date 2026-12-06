@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, Bike, Megaphone, Star } from "lucide-react";
+import { ChevronRight, Bike, Megaphone, Star } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { HighlightPart } from "@/lib/search";
@@ -104,37 +104,67 @@ export function Highlight({ parts, className }: { parts: HighlightPart[]; classN
   );
 }
 
-/** Cabeçalho de seção: eyebrow + título + link "ver tudo" */
+/** Cabeçalho de seção: eyebrow + título (+ legenda) + link "ver mais" */
 export function SectionHeader({
   eyebrow,
   title,
+  caption,
   href,
-  linkLabel = "Ver tudo",
+  linkLabel = "Ver mais",
   className,
 }: {
   eyebrow?: ReactNode;
   title: ReactNode;
+  caption?: ReactNode;
   href?: string;
   linkLabel?: string;
   className?: string;
 }) {
   return (
-    <div className={cn("mb-4 flex items-end justify-between gap-4", className)}>
+    <div className={cn("mb-3.5 flex items-end justify-between gap-4 sm:mb-4", className)}>
       <div className="min-w-0">
-        {eyebrow && <div className="eyebrow mb-1.5 !text-fg-3">{eyebrow}</div>}
-        <h2 className="font-display text-[24px] font-bold tracking-[-0.04em] sm:text-[28px]">{title}</h2>
+        {eyebrow && <div className="eyebrow mb-1 !text-[10.5px] !text-fg-3">{eyebrow}</div>}
+        <h2 className="font-display text-[21px] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[25px]">{title}</h2>
+        {caption && <p className="mt-1 text-[13px] text-fg-3">{caption}</p>}
       </div>
       {href && (
         <Link
           href={href}
-          className="group inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+          className="group -mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-coral transition-colors hover:bg-coral/10"
         >
           {linkLabel}
-          <ArrowUpRight className="size-3.5 transition-transform duration-300 ease-spring group-hover:-translate-y-px group-hover:translate-x-px" />
+          <ChevronRight className="size-4 transition-transform duration-300 ease-spring group-hover:translate-x-0.5" />
         </Link>
       )}
     </div>
   );
+}
+
+/** "15% OFF", "R$ 20 OFF", "Frete grátis", "Brinde" */
+export function discountHeadline(type: string, value: number) {
+  if (type === "PERCENT") return `${value}% OFF`;
+  if (type === "FIXED") return `${money(value).replace(",00", "")} OFF`;
+  if (type === "FREE_DELIVERY") return "Frete grátis";
+  return "Brinde";
+}
+
+/** Tempo + taxa curtos para as linhas estilo iFood */
+export function deliveryParts(s: {
+  deliveryAvailable: boolean;
+  deliveryFee: number | null;
+  deliveryTimeMin: number | null;
+  deliveryTimeMax: number | null;
+}): { time: string | null; fee: string | null; free: boolean } {
+  if (!s.deliveryAvailable) return { time: null, fee: null, free: false };
+  const time =
+    s.deliveryTimeMin && s.deliveryTimeMax
+      ? `${s.deliveryTimeMin}–${s.deliveryTimeMax} min`
+      : s.deliveryTimeMin
+        ? `${s.deliveryTimeMin} min`
+        : null;
+  const free = s.deliveryFee === 0;
+  const fee = s.deliveryFee == null ? null : free ? "Entrega grátis" : money(s.deliveryFee);
+  return { time, fee, free };
 }
 
 /** Trilho horizontal com scroll-snap que "sangra" até a borda no celular */

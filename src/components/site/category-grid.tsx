@@ -1,36 +1,78 @@
 import Link from "next/link";
-import { CategoryIcon } from "@/components/brand/category-icon";
+import type { CSSProperties } from "react";
+import { EmojiArt } from "@/components/brand/illustration";
 import type { CategoryWithCount } from "@/lib/queries/public";
+import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 
-/** Grade de categorias (trilho no celular, grade no desktop) */
-export function CategoryGrid({ categories }: { categories: CategoryWithCount[] }) {
+/** Fundo ilustrado da categoria (gradiente suave da cor + brilho) */
+export const categoryTileStyle = (color: string): CSSProperties => ({
+  background: `radial-gradient(100% 100% at 28% 18%, color-mix(in srgb, ${color} 62%, #fff) 0%, color-mix(in srgb, ${color} 82%, #141413) 78%)`,
+  boxShadow: `inset 0 1px 0 rgb(255 255 255 / .35), inset 0 0 0 .5px rgb(255 255 255 / .12), 0 10px 22px -14px color-mix(in srgb, ${color} 70%, #000)`,
+});
+
+/**
+ * Trilho de categorias estilo iFood: blocos ilustrados (emoji sobre a cor da
+ * categoria) com o nome abaixo. Uma linha rolável no celular, grade no desktop.
+ */
+export function CategoryGrid({
+  categories,
+  active,
+  className,
+}: {
+  categories: Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">[];
+  active?: string | null;
+  className?: string;
+}) {
   return (
-    <div className="no-scrollbar -mx-4 grid snap-x scroll-px-4 auto-cols-[92px] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid-flow-row lg:grid-cols-9 lg:grid-rows-none lg:overflow-visible lg:px-0">
-      {categories.map((c) => (
+    <div
+      className={cn(
+        "no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-1 overflow-x-auto px-3 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-5",
+        "lg:mx-0 lg:grid lg:grid-cols-9 lg:gap-x-2 lg:gap-y-4 lg:overflow-visible lg:px-0",
+        className,
+      )}
+    >
+      {categories.map((c, i) => (
         <Link
           key={c.slug}
           href={`/categoria/${c.slug}`}
-          className="group flex snap-start flex-col items-center gap-2 rounded-[22px] border-[.5px] border-line bg-card px-2 pb-3 pt-3.5 text-center transition-[transform,border-color,background-color] duration-300 ease-spring hover:-translate-y-1 hover:border-line-2 hover:bg-raised"
+          aria-current={active === c.slug ? "page" : undefined}
+          className="group flex w-[78px] shrink-0 snap-start flex-col items-center gap-1.5 rounded-[20px] p-1 text-center transition-transform duration-300 ease-spring active:scale-[.95] motion-reduce:active:scale-100 lg:w-auto"
         >
           <span
-            className="grid size-12 place-items-center rounded-[16px] transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110"
-            style={{
-              background: `color-mix(in srgb, ${c.color} 18%, transparent)`,
-              color: c.color,
-              boxShadow: `inset 0 0 0 .5px color-mix(in srgb, ${c.color} 35%, transparent)`,
-            }}
+            className={cn(
+              "relative grid size-[64px] place-items-center overflow-hidden rounded-[22px] transition-transform duration-300 ease-spring group-hover:-translate-y-0.5 motion-reduce:transition-none lg:aspect-[4/3] lg:size-auto lg:w-full lg:rounded-[24px]",
+              active === c.slug && "ring-2 ring-fg ring-offset-2 ring-offset-bg",
+            )}
+            style={categoryTileStyle(c.color)}
           >
-            <CategoryIcon name={c.icon} className="size-[22px]" />
+            <span
+              aria-hidden
+              className="absolute inset-0 opacity-30"
+              style={{
+                backgroundImage: "radial-gradient(rgb(255 255 255 / .6) 1px, transparent 1.4px)",
+                backgroundSize: "12px 12px",
+                maskImage: "linear-gradient(135deg, #000, transparent 60%)",
+              }}
+            />
+            <EmojiArt
+              emoji={categoryEmoji(c)}
+              className={cn(
+                "relative text-[34px] transition-transform duration-500 ease-spring group-hover:scale-110 motion-reduce:transition-none lg:text-[46px]",
+                i % 2 ? "group-hover:rotate-6" : "group-hover:-rotate-6",
+              )}
+            />
           </span>
-          <span className="line-clamp-2 text-[12px] font-medium leading-tight text-fg-2 group-hover:text-fg">{c.name}</span>
+          <span className="line-clamp-2 min-h-[2.3em] text-[12px] font-medium leading-[1.15] text-fg-2 transition-colors group-hover:text-fg lg:text-[12.5px]">
+            {c.name}
+          </span>
         </Link>
       ))}
     </div>
   );
 }
 
-/** Pílulas de categoria (filtros) */
+/** Pílulas de categoria (filtros) com a ilustração da categoria */
 export function CategoryChips({
   categories,
   active,
@@ -48,13 +90,13 @@ export function CategoryChips({
   className?: string;
 }) {
   const chip =
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors";
+    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100";
   return (
     <div className={cn("no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", wrap && "lg:flex-wrap", className)}>
       <Link
         href={hrefFor(null)}
         scroll={false}
-        className={cn(chip, !active ? "border-transparent bg-fg text-ink" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}
+        className={cn(chip, !active ? "border-transparent bg-fg text-ink" : "border-line-2 bg-card text-fg-2 hover:bg-raised hover:text-fg")}
       >
         {allLabel}
       </Link>
@@ -65,10 +107,21 @@ export function CategoryChips({
             key={c.slug}
             href={hrefFor(on ? null : c.slug)}
             scroll={false}
-            className={cn(chip, on ? "border-transparent text-ink" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}
+            aria-pressed={on}
+            className={cn(
+              chip,
+              "pl-1.5",
+              on ? "border-transparent text-ink" : "border-line-2 bg-card text-fg-2 hover:bg-raised hover:text-fg",
+            )}
             style={on ? { background: c.color } : undefined}
           >
-            <CategoryIcon name={c.icon} className="size-3.5" />
+            <span
+              aria-hidden
+              className="grid size-[26px] place-items-center rounded-full text-[15px] leading-none"
+              style={on ? { background: "rgb(255 255 255 / .45)" } : categoryTileStyle(c.color)}
+            >
+              {categoryEmoji(c)}
+            </span>
             {c.name}
           </Link>
         );
