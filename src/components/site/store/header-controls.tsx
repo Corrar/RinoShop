@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bike, ChevronLeft, ChevronRight, Share2, Store as StoreIcon } from "lucide-react";
+import { Bike, ChevronLeft, ChevronRight, Clock, Share2, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -10,10 +10,10 @@ import { copyText } from "@/components/site/copy-code-button";
 import { FavoriteButton } from "@/components/site/favorite-button";
 import { deliveryTime } from "@/components/site/cart/cart-ui";
 
-const glass =
-  "grid size-10 place-items-center rounded-full bg-black/45 text-white backdrop-blur-md transition-[transform,background-color] duration-200 ease-spring hover:bg-black/60 active:scale-90 sm:size-11";
+const round =
+  "grid size-10 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-[transform,background-color] duration-200 hover:bg-sunken active:scale-90";
 
-/** Botões flutuantes sobre a capa: voltar, compartilhar e favoritar */
+/** Botões brancos sobre a capa: voltar, compartilhar e favoritar */
 export function CoverControls({ favorite }: { favorite: boolean }) {
   const router = useRouter();
   const { store, toast } = useStorePage();
@@ -44,77 +44,83 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
             router.back();
           }
         }}
-        className={glass}
+        className={round}
       >
-        <ChevronLeft className="size-5" />
+        <ChevronLeft className="size-6" strokeWidth={2} />
       </Link>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={glass}>
+        <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={round}>
           <Share2 className="size-[18px]" />
         </button>
-        <FavoriteButton storeId={store.id} initial={favorite} source={store.source} className="!size-10 sm:!size-11" />
+        <FavoriteButton storeId={store.id} initial={favorite} source={store.source} className="!size-10" />
       </div>
     </div>
   );
 }
 
-/** Pílulas de status (aberto/entrega/retirada) — tocar abre as informações da loja */
+/**
+ * Linhas de informação estilo iFood (entrega · tempo · taxa / horário / retirada).
+ * Tocar abre o sheet "Informações da loja".
+ */
 export function InfoPills({ className }: { className?: string }) {
   const { store, openInfo } = useStorePage();
-  const pill =
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,transform] duration-200 ease-spring active:scale-[.97]";
+  const time = deliveryTime(store)?.replace("–", "-");
+  const fee = store.deliveryFee == null ? "taxa a combinar" : store.deliveryFee === 0 ? null : money(store.deliveryFee);
   const closedLabel = store.openLabel.charAt(0).toLowerCase() + store.openLabel.slice(1);
-  const time = deliveryTime(store);
-  const fee = store.deliveryFee == null ? null : store.deliveryFee === 0 ? "grátis" : money(store.deliveryFee);
+  const row =
+    "flex w-full items-center gap-3 px-3.5 py-3 text-left text-[14px] transition-colors hover:bg-sunken first:rounded-t-[8px] last:rounded-b-[8px]";
 
   return (
-    <div className={cn("no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0", className)}>
-      <button
-        type="button"
-        onClick={openInfo}
-        className={cn(
-          pill,
-          store.open ? "border-mint/25 bg-mint/10 text-mint hover:bg-mint/15" : "border-line-2 bg-sunken text-fg-2 hover:bg-raised",
-        )}
-      >
-        <i
-          className={cn("size-2 rounded-full", store.open ? "bg-mint animate-pulse-dot" : "bg-fg-3")}
-          style={store.open ? { boxShadow: "0 0 0 3px rgb(18 184 134 / .25)" } : undefined}
-        />
-        {store.open
-          ? store.openLabel
-          : store.openLabel === "Horário não informado"
-            ? store.openLabel
-            : `Fechado · ${closedLabel.replace(/^abre hoje/, "abre")}`}
-      </button>
-      {store.deliveryAvailable && (
-        <button type="button" onClick={openInfo} className={cn(pill, "border-line-2 bg-sunken text-fg hover:bg-raised")}>
-          <Bike className="size-4 text-fg-3" />
-          {store.deliveryFee === 0 ? (
+    <div className={cn("divide-y divide-line rounded-[8px] border border-line-2", className)}>
+      <button type="button" onClick={openInfo} className={row}>
+        <Bike className="size-5 shrink-0 text-fg-2" strokeWidth={1.7} />
+        <span className="min-w-0 flex-1 truncate text-fg">
+          {store.deliveryAvailable ? (
             <>
-              <span className="font-semibold text-mint">Entrega grátis</span>
-              {time && <span className="text-fg-2">· {time}</span>}
+              Entrega
+              {time && <span className="text-fg-2"> • {time}</span>}
+              {store.deliveryFee === 0 ? (
+                <span className="font-medium text-mint"> • Grátis</span>
+              ) : (
+                fee && <span className="text-fg-2"> • {fee}</span>
+              )}
             </>
+          ) : store.pickupAvailable ? (
+            "Só retirada na loja"
+          ) : (
+            "Atendimento no local"
+          )}
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-coral" />
+      </button>
+      <button type="button" onClick={openInfo} className={row}>
+        <Clock className="size-5 shrink-0 text-fg-2" strokeWidth={1.7} />
+        <span className="min-w-0 flex-1 truncate">
+          {store.open ? (
+            <>
+              <span className="font-medium text-mint">Aberta</span>
+              <span className="text-fg-2"> • {store.openLabel}</span>
+            </>
+          ) : store.openLabel === "Horário não informado" ? (
+            <span className="text-fg-2">{store.openLabel}</span>
           ) : (
             <>
-              Entrega {time && <span className="text-fg-2">{time}</span>}
-              {fee && <span className="text-fg-2">· {fee}</span>}
+              <span className="font-medium text-coral">Fechada</span>
+              <span className="text-fg-2"> • {closedLabel.replace(/^abre hoje/, "abre")}</span>
             </>
           )}
-        </button>
-      )}
-      {store.pickupAvailable && (
-        <button type="button" onClick={openInfo} className={cn(pill, "border-line-2 bg-sunken text-fg hover:bg-raised")}>
-          <StoreIcon className="size-4 text-fg-3" /> Retirada
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={openInfo}
-        className={cn(pill, "border-transparent pl-3 pr-2.5 text-fg-2 hover:bg-hover hover:text-fg")}
-      >
-        Mais informações <ChevronRight className="size-4" />
+        </span>
+        <span className="shrink-0 text-[13px] font-medium text-coral">Ver horários</span>
       </button>
+      {store.pickupAvailable && store.deliveryAvailable && (
+        <button type="button" onClick={openInfo} className={row}>
+          <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={1.7} />
+          <span className="min-w-0 flex-1 truncate text-fg">
+            Retirada <span className="text-fg-2">• sem taxa, no balcão</span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-coral" />
+        </button>
+      )}
     </div>
   );
 }

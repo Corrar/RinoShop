@@ -28,3 +28,25 @@ export function InstagramIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** Casinha da barra de abas (contorno; preenchida quando ativa, com a porta vazada) */
+export function HomeTabIcon({ active, className }: { active?: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
+      <path
+        d="M3.5 10.2 12 3.6l8.5 6.6V19a1.6 1.6 0 0 1-1.6 1.6H5.1A1.6 1.6 0 0 1 3.5 19v-8.8Z"
+        fill={active ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth={active ? 1.9 : 1.6}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.6 20.6v-5.4a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v5.4"
+        fill={active ? "#fff" : "none"}
+        stroke={active ? "#fff" : "currentColor"}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

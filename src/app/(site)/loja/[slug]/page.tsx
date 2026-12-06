@@ -10,7 +10,7 @@ import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStor
 import { getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
-import { Rail } from "@/components/site/bits";
+import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
 import { CartPanel } from "@/components/site/cart/cart-panel";
@@ -142,12 +142,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const loginHref = `/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`;
 
   const contactCard = (
-    <div className="sticky top-[calc(var(--rs-header,64px)+16px)] rounded-[26px] border-[.5px] border-line-2 bg-card p-5 shadow-mat">
-      <span className="grid size-11 place-items-center rounded-2xl bg-sunken text-fg-2">
+    <div className="sticky top-[calc(var(--rs-header,72px)+16px)] rounded-[8px] border border-line-2 bg-card p-5">
+      <span className="grid size-11 place-items-center rounded-full bg-coral-soft text-coral">
         <MessageCircle className="size-5" />
       </span>
-      <h2 className="mt-3 font-display text-[19px] font-bold tracking-[-0.035em]">Pedidos direto com a loja</h2>
-      <p className="mt-1 text-[13.5px] text-fg-3">Esta loja ainda não recebe pedidos pela sacola. Fale com ela por aqui:</p>
+      <h2 className="mt-3 text-[17px] font-semibold text-ink">Pedidos direto com a loja</h2>
+      <p className="mt-1 text-[14px] text-fg-2">Esta loja ainda não recebe pedidos pela sacola. Fale com ela por aqui:</p>
       <StoreActions
         storeId={store.id}
         source={source}
@@ -163,7 +163,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
 
   return (
     <StoreShell store={basics} products={products} coupons={coupons} info={info} tags={splitTags(store.tags)}>
-      <div className="mx-auto max-w-[1240px] px-4 pb-8 pt-0 sm:px-6 sm:pt-5 lg:px-8">
+      <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
         <StoreHeader
           store={store}
           emoji={coverEmoji}
@@ -176,7 +176,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
         <div className={cn("xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10")}>
           <div className="min-w-0">
             {!waPhone && (
-              <p className="mt-6 rounded-[20px] border-[.5px] border-line-2 bg-sunken p-4 text-[13.5px] text-fg-2 xl:hidden">
+              <p className="mt-5 rounded-[8px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
                 Esta loja ainda não recebe pedidos pela sacola do RinoShop — use os botões de contato acima.
               </p>
             )}
@@ -184,12 +184,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             <CouponStrip />
 
             {products.length === 0 ? (
-              <section className="mt-10">
-                <h2 className="mb-4 font-display text-[26px] font-bold tracking-[-0.045em]">{menuTitle}</h2>
-                <div className="grid justify-items-center gap-2 rounded-[26px] border-[.5px] border-dashed border-line-2 px-6 py-12 text-center">
-                  <Package className="size-6 text-fg-3" />
-                  <p className="font-medium">{menuTitle} em breve</p>
-                  <p className="max-w-sm text-[13.5px] text-fg-3">Chame a loja no WhatsApp para saber o que tem disponível hoje.</p>
+              <section className="mt-8">
+                <h2 className="mb-3 text-[20px] font-semibold text-ink">{menuTitle}</h2>
+                <div className="grid justify-items-center gap-2 rounded-[8px] bg-sunken px-6 py-12 text-center">
+                  <Package className="size-7 text-fg-3" strokeWidth={1.6} />
+                  <p className="text-[16px] font-semibold text-ink">{menuTitle} em breve</p>
+                  <p className="max-w-sm text-[14px] text-fg-2">Chame a loja no WhatsApp para saber o que tem disponível hoje.</p>
                 </div>
               </section>
             ) : (
@@ -208,18 +208,20 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             />
           </div>
 
-          <aside className="hidden pt-8 xl:block" aria-label="Sua sacola">
+          <aside className="hidden pt-6 xl:block" aria-label="Sua sacola">
             <CartPanel fallback={contactCard} />
           </aside>
         </div>
 
         {similar.length > 0 && (
-          <section className="mt-16">
-            <div className="eyebrow mb-1.5 !text-fg-3">Mais {store.category.name.toLowerCase()} na cidade</div>
-            <h2 className="mb-4 font-display text-[26px] font-bold tracking-[-0.045em] sm:text-[30px]">Parecidos com {store.name}</h2>
-            <Rail>
+          <section className="mt-12">
+            <SectionHeader
+              title={`Mais ${store.category.name.toLowerCase()} na cidade`}
+              href={`/categoria/${store.category.slug}`}
+            />
+            <Rail className="gap-2.5">
               {similar.map((s) => (
-                <StoreCard key={s.id} store={s} from="CATEGORY" className="w-[264px] shrink-0 snap-start sm:w-[280px]" />
+                <StoreCard key={s.id} store={s} from="CATEGORY" className="w-[45%] shrink-0 snap-start sm:w-[180px]" />
               ))}
             </Rail>
           </section>

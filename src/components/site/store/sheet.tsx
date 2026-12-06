@@ -165,7 +165,7 @@ export function Sheet({
         aria-hidden
         onClick={onClose}
         className={cn(
-          "absolute inset-0 bg-black/65 backdrop-blur-[3px] transition-opacity duration-300 ease-soft starting:opacity-0 motion-reduce:transition-none",
+          "absolute inset-0 bg-black/50 transition-opacity duration-300 ease-soft starting:opacity-0 motion-reduce:transition-none",
           closing && "opacity-0",
         )}
       />
@@ -180,9 +180,9 @@ export function Sheet({
           if (e.target === e.currentTarget && closing) setPresent(false);
         }}
         className={cn(
-          "relative flex max-h-[min(92dvh,100%)] w-full flex-col overflow-hidden rounded-t-[28px] border-t-[.5px] border-line-2 bg-card shadow-pop outline-none",
+          "relative flex max-h-[min(92dvh,100%)] w-full flex-col overflow-hidden rounded-t-[16px] bg-card shadow-pop outline-none",
           "transition-[translate,scale,opacity] duration-[380ms] ease-soft motion-reduce:transition-none",
-          "starting:translate-y-full sm:max-h-[min(88dvh,880px)] sm:rounded-[28px] sm:border-[.5px] sm:starting:translate-y-5 sm:starting:scale-[.97] sm:starting:opacity-0",
+          "starting:translate-y-full sm:max-h-[min(88dvh,880px)] sm:rounded-[12px] sm:starting:translate-y-5 sm:starting:scale-[.97] sm:starting:opacity-0",
           closing && "translate-y-full sm:translate-y-5 sm:scale-[.97] sm:opacity-0 sm:duration-200",
           SIZES[size],
           className,
@@ -197,7 +197,7 @@ export function Sheet({
             onPointerCancel={onPointerUp}
             className="absolute inset-x-0 top-0 z-20 flex h-7 touch-none justify-center pt-2 sm:hidden"
           >
-            <i className="h-1 w-10 rounded-full bg-white/35 shadow-[0_0_0_.5px_rgb(0_0_0/.25)]" />
+            <i className="h-1 w-10 rounded-full bg-black/15" />
           </div>
         )}
         {children}
@@ -226,11 +226,11 @@ export function SheetClose({
       aria-label={label}
       className={cn(
         "grid size-9 shrink-0 place-items-center rounded-full transition-[transform,background-color] duration-200 ease-spring active:scale-90",
-        tone === "glass" ? "bg-black/45 text-white backdrop-blur-md hover:bg-black/60" : "bg-sunken text-fg-2 hover:bg-raised hover:text-fg",
+        tone === "glass" ? "bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken" : "text-coral hover:bg-coral-soft",
         className,
       )}
     >
-      <X className="size-[18px]" />
+      <X className="size-[22px]" strokeWidth={2} />
     </button>
   );
 }
@@ -250,10 +250,10 @@ export function SheetHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex shrink-0 items-start gap-3 border-b-[.5px] border-line px-5 pb-3.5 pt-6 sm:pt-5", className)}>
+    <div className={cn("flex shrink-0 items-start gap-3 border-b border-line px-5 pb-3.5 pt-6 sm:pt-5", className)}>
       <div className="min-w-0 flex-1">
-        {eyebrow && <div className="eyebrow mb-1 !text-[10.5px] !text-fg-3">{eyebrow}</div>}
-        <h2 id={titleId} className="font-display text-[22px] font-bold leading-tight tracking-[-0.04em]">
+        {eyebrow && <div className="mb-0.5 text-[13px] text-fg-2">{eyebrow}</div>}
+        <h2 id={titleId} className="text-[18px] font-semibold leading-tight text-ink">
           {title}
         </h2>
       </div>

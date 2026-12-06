@@ -5,7 +5,7 @@ import { Gift, Pencil } from "lucide-react";
 import { NOTE_MAX, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ProductThumb } from "@/components/brand/illustration";
+import { ItemArt } from "@/components/site/item-art";
 import { QtyStepper } from "@/components/site/store/product-bits";
 import type { MenuProduct, StoreBasics } from "@/components/site/store/types";
 
@@ -39,12 +39,12 @@ export function TotalsList({
     <dl className={cn("grid gap-1.5 text-[13.5px]", compact && "text-[13px]", className)}>
       <div className={row}>
         <dt className="text-fg-2">Subtotal</dt>
-        <dd className="tabular-nums">{money(totals.subtotal)}</dd>
+        <dd className="tabular-nums text-ink">{money(totals.subtotal)}</dd>
       </div>
       {c?.valid && totals.discount > 0 && (
         <div className={row}>
           <dt className="text-fg-2">
-            Desconto <span className="font-mono text-[11.5px] text-mint">{c.code}</span>
+            Desconto <span className="text-[12px] font-medium text-mint">{c.code}</span>
           </dt>
           <dd className="tabular-nums text-mint">−{money(totals.discount)}</dd>
         </div>
@@ -52,7 +52,7 @@ export function TotalsList({
       {mode === "DELIVERY" && (
         <div className={row}>
           <dt className="text-fg-2">Taxa de entrega</dt>
-          <dd className="tabular-nums">
+          <dd className="tabular-nums text-ink">
             {totals.deliveryFee == null ? (
               <span className="text-fg-3">a combinar</span>
             ) : totals.deliveryCharged === 0 ? (
@@ -69,17 +69,17 @@ export function TotalsList({
       {c?.valid && c.gift && (
         <div className={row}>
           <dt className="inline-flex items-center gap-1.5 text-fg-2">
-            <Gift className="size-3.5 text-pink" /> Brinde
+            <Gift className="size-3.5 text-mint" /> Brinde
           </dt>
-          <dd className="truncate text-right font-medium text-pink">{c.gift}</dd>
+          <dd className="truncate text-right font-medium text-mint">{c.gift}</dd>
         </div>
       )}
-      <div className={cn(row, "mt-1.5 border-t-[.5px] border-line pt-2.5")}>
-        <dt className="font-semibold">Total</dt>
-        <dd className={cn("font-display font-bold tabular-nums tracking-[-0.03em]", compact ? "text-[18px]" : "text-[21px]")}>
+      <div className={cn(row, "mt-1.5 border-t border-line pt-2.5")}>
+        <dt className="font-semibold text-ink">Total</dt>
+        <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[19px]")}>
           {money(totals.total)}
           {mode === "DELIVERY" && totals.deliveryFee == null && (
-            <span className="ml-1 font-sans text-[11px] font-medium text-fg-3">+ entrega</span>
+            <span className="ml-1 text-[11.5px] font-medium text-fg-2">+ entrega</span>
           )}
         </dd>
       </div>
@@ -91,14 +91,14 @@ export function TotalsList({
 export function CartLineRow({
   line,
   product,
-  color,
   onQty,
   onNote,
   compact = false,
 }: {
   line: CartLine;
   product?: MenuProduct;
-  color: string;
+  /** mantido por compatibilidade (a miniatura agora é neutra) */
+  color?: string;
   onQty: (qty: number) => void;
   onNote?: (note: string) => void;
   compact?: boolean;
@@ -108,24 +108,17 @@ export function CartLineRow({
   return (
     <li className={cn("flex gap-3", compact ? "py-2.5" : "py-3.5")}>
       {!compact && product && (
-        <ProductThumb
-          name={line.name}
-          imageUrl={product.imageUrl}
-          emoji={product.emoji}
-          color={color}
-          className="size-14"
-          rounded="rounded-[14px]"
-        />
+        <ItemArt name={line.name} imageUrl={product.imageUrl} emoji={product.emoji} className="size-14" />
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <p className={cn("font-semibold leading-snug", compact ? "text-[13.5px]" : "text-[14.5px]")}>{line.name}</p>
-          <span className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[13px]" : "text-[14px]")}>
+          <p className={cn("font-medium leading-snug text-ink", compact ? "text-[14px]" : "text-[15px]")}>{line.name}</p>
+          <span className={cn("shrink-0 font-semibold tabular-nums text-ink", compact ? "text-[13.5px]" : "text-[14px]")}>
             {money(line.lineTotal)}
           </span>
         </div>
         {line.unitPrice < line.listPrice && !compact && (
-          <p className="text-[12px] text-fg-3 tabular-nums">
+          <p className="text-[12.5px] text-fg-2 tabular-nums">
             {line.qty} × <span className="text-mint">{money(line.unitPrice)}</span>
           </p>
         )}
@@ -145,14 +138,14 @@ export function CartLineRow({
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Ex.: sem cebola"
               aria-label={`Observação de ${line.name}`}
-              className="h-9 min-w-0 flex-1 rounded-full border-[.5px] border-line-2 bg-sunken px-3.5 text-[13px] outline-none focus:bg-raised"
+              className="h-9 min-w-0 flex-1 rounded-[8px] border border-line-2 bg-card px-3 text-[13.5px] outline-none focus:border-fg-3"
             />
-            <button type="submit" className="h-9 shrink-0 rounded-full bg-fg px-3.5 text-[12.5px] font-semibold text-ink">
+            <button type="submit" className="h-9 shrink-0 rounded-[8px] bg-coral px-3.5 text-[13px] font-semibold text-white">
               Salvar
             </button>
           </form>
         ) : line.note ? (
-          <p className="mt-0.5 line-clamp-2 text-[12.5px] italic leading-snug text-fg-3">“{line.note}”</p>
+          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-fg-2">“{line.note}”</p>
         ) : null}
         <div className={cn("flex items-center justify-between gap-2", compact ? "mt-1.5" : "mt-2")}>
           <QtyStepper value={line.qty} onChange={onQty} size="sm" removable label={`Quantidade de ${line.name}`} />
@@ -163,7 +156,7 @@ export function CartLineRow({
                 setDraft(line.note);
                 setEditing(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium text-coral transition-colors hover:bg-coral-soft"
             >
               <Pencil className="size-3.5" />
               {line.note ? "Editar obs." : "Observação"}

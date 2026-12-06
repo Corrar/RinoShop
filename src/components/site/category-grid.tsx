@@ -1,34 +1,47 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
-import { EmojiArt } from "@/components/brand/illustration";
+import { LayoutGrid } from "lucide-react";
 import type { CategoryWithCount } from "@/lib/queries/public";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 
-/** Fundo ilustrado da categoria (gradiente suave da cor + brilho) */
-export const categoryTileStyle = (color: string): CSSProperties => ({
-  background: `radial-gradient(100% 100% at 28% 18%, color-mix(in srgb, ${color} 62%, #fff) 0%, color-mix(in srgb, ${color} 82%, #141413) 78%)`,
-  boxShadow: `inset 0 1px 0 rgb(255 255 255 / .35), inset 0 0 0 .5px rgb(255 255 255 / .12), 0 10px 22px -14px color-mix(in srgb, ${color} 70%, #000)`,
-});
+type Cat = Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">;
+
+/** Ilustração da categoria (emoji "3D" com sombra suave) */
+export function CategoryArt({ category, className }: { category: Cat; className?: string }) {
+  return (
+    <span aria-hidden className={cn("select-none leading-none drop-shadow-[0_4px_5px_rgb(0_0_0/.16)]", className)}>
+      {categoryEmoji(category)}
+    </span>
+  );
+}
+
+const tile =
+  "grid aspect-square w-full max-w-[64px] place-items-center rounded-[12px] bg-sunken transition-[background-color,transform] duration-200 group-hover:bg-raised group-active:scale-95 sm:max-w-[72px]";
+const label = "line-clamp-2 text-center text-[11.5px] leading-[1.2] text-fg sm:text-[12px]";
 
 /**
- * Trilho de categorias estilo iFood: blocos ilustrados (emoji sobre a cor da
- * categoria) com o nome abaixo. Uma linha rolável no celular, grade no desktop.
+ * Grade de categorias estilo iFood: ilustração sobre quadrado cinza-claro
+ * arredondado com o nome abaixo. No celular mostra `limit` itens + "Ver mais".
  */
 export function CategoryGrid({
   categories,
   active,
+  limit,
+  moreHref = "/buscar#categorias",
   className,
 }: {
-  categories: Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">[];
+  categories: Cat[];
   active?: string | null;
+  /** celular: quantos tiles antes do "Ver mais" (undefined = todos) */
+  limit?: number;
+  moreHref?: string;
   className?: string;
 }) {
+  const cut = limit != null && categories.length > limit ? limit - 1 : null;
   return (
     <div
       className={cn(
-        "no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-1 overflow-x-auto px-3 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-5",
-        "lg:mx-0 lg:grid lg:grid-cols-9 lg:gap-x-2 lg:gap-y-4 lg:overflow-visible lg:px-0",
+        "grid grid-cols-5 gap-x-1.5 gap-y-3.5 sm:grid-cols-[repeat(auto-fill,minmax(84px,1fr))] sm:gap-x-2",
         className,
       )}
     >
@@ -37,42 +50,27 @@ export function CategoryGrid({
           key={c.slug}
           href={`/categoria/${c.slug}`}
           aria-current={active === c.slug ? "page" : undefined}
-          className="group flex w-[78px] shrink-0 snap-start flex-col items-center gap-1.5 rounded-[20px] p-1 text-center transition-transform duration-300 ease-spring active:scale-[.95] motion-reduce:active:scale-100 lg:w-auto"
+          className={cn("group flex flex-col items-center gap-1.5", cut != null && i >= cut && "max-sm:hidden")}
         >
-          <span
-            className={cn(
-              "relative grid size-[64px] place-items-center overflow-hidden rounded-[22px] transition-transform duration-300 ease-spring group-hover:-translate-y-0.5 motion-reduce:transition-none lg:aspect-[4/3] lg:size-auto lg:w-full lg:rounded-[24px]",
-              active === c.slug && "ring-2 ring-fg ring-offset-2 ring-offset-bg",
-            )}
-            style={categoryTileStyle(c.color)}
-          >
-            <span
-              aria-hidden
-              className="absolute inset-0 opacity-30"
-              style={{
-                backgroundImage: "radial-gradient(rgb(255 255 255 / .6) 1px, transparent 1.4px)",
-                backgroundSize: "12px 12px",
-                maskImage: "linear-gradient(135deg, #000, transparent 60%)",
-              }}
-            />
-            <EmojiArt
-              emoji={categoryEmoji(c)}
-              className={cn(
-                "relative text-[34px] transition-transform duration-500 ease-spring group-hover:scale-110 motion-reduce:transition-none lg:text-[46px]",
-                i % 2 ? "group-hover:rotate-6" : "group-hover:-rotate-6",
-              )}
-            />
+          <span className={cn(tile, active === c.slug && "bg-coral-soft ring-1 ring-coral/40")}>
+            <CategoryArt category={c} className="text-[30px] sm:text-[34px]" />
           </span>
-          <span className="line-clamp-2 min-h-[2.3em] text-[12px] font-medium leading-[1.15] text-fg-2 transition-colors group-hover:text-fg lg:text-[12.5px]">
-            {c.name}
-          </span>
+          <span className={label}>{c.name}</span>
         </Link>
       ))}
+      {cut != null && (
+        <Link href={moreHref} className="group flex flex-col items-center gap-1.5 sm:hidden">
+          <span className={tile}>
+            <LayoutGrid className="size-6 text-fg-2" strokeWidth={1.8} />
+          </span>
+          <span className={label}>Ver mais</span>
+        </Link>
+      )}
     </div>
   );
 }
 
-/** Pílulas de categoria (filtros) com a ilustração da categoria */
+/** Pílulas de categoria com ilustração (ativa: vermelho claro + texto vermelho) */
 export function CategoryChips({
   categories,
   active,
@@ -81,25 +79,27 @@ export function CategoryChips({
   wrap = true,
   className,
 }: {
-  categories: { slug: string; name: string; icon: string; color: string }[];
+  categories: Cat[];
   active?: string | null;
   hrefFor: (slug: string | null) => string;
-  allLabel?: string;
+  allLabel?: string | null;
   /** no desktop, quebra em várias linhas (false = uma linha rolável) */
   wrap?: boolean;
   className?: string;
 }) {
   const chip =
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100";
+    "inline-flex h-11 shrink-0 items-center gap-2 rounded-[10px] px-3.5 text-[14px] whitespace-nowrap transition-[background-color,color,transform] duration-200 active:scale-[.97] motion-reduce:active:scale-100";
   return (
-    <div className={cn("no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", wrap && "lg:flex-wrap", className)}>
-      <Link
-        href={hrefFor(null)}
-        scroll={false}
-        className={cn(chip, !active ? "border-transparent bg-fg text-ink" : "border-line-2 bg-card text-fg-2 hover:bg-raised hover:text-fg")}
-      >
-        {allLabel}
-      </Link>
+    <div className={cn("no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", wrap && "lg:flex-wrap", className)}>
+      {allLabel && (
+        <Link
+          href={hrefFor(null)}
+          scroll={false}
+          className={cn(chip, !active ? "bg-coral-soft font-medium text-coral" : "bg-sunken text-fg hover:bg-raised")}
+        >
+          {allLabel}
+        </Link>
+      )}
       {categories.map((c) => {
         const on = active === c.slug;
         return (
@@ -108,20 +108,9 @@ export function CategoryChips({
             href={hrefFor(on ? null : c.slug)}
             scroll={false}
             aria-pressed={on}
-            className={cn(
-              chip,
-              "pl-1.5",
-              on ? "border-transparent text-ink" : "border-line-2 bg-card text-fg-2 hover:bg-raised hover:text-fg",
-            )}
-            style={on ? { background: c.color } : undefined}
+            className={cn(chip, "pl-2.5", on ? "bg-coral-soft font-medium text-coral" : "bg-sunken text-fg hover:bg-raised")}
           >
-            <span
-              aria-hidden
-              className="grid size-[26px] place-items-center rounded-full text-[15px] leading-none"
-              style={on ? { background: "rgb(255 255 255 / .45)" } : categoryTileStyle(c.color)}
-            >
-              {categoryEmoji(c)}
-            </span>
+            <CategoryArt category={c} className="text-[22px]" />
             {c.name}
           </Link>
         );

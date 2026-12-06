@@ -91,11 +91,11 @@ function ActionLink({
       target={action.external ? "_blank" : undefined}
       rel={action.external ? "noopener noreferrer" : undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-[transform,background-color,filter] duration-200 ease-spring hover:-translate-y-px active:scale-[.97]",
-        compact ? "h-10 px-3.5 text-[13.5px]" : "h-11 px-4 text-[14px] sm:px-5",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-[transform,background-color,border-color] duration-200 active:scale-[.97]",
+        compact ? "h-10 px-3.5 text-[14px]" : "h-11 px-4 text-[14px] sm:px-5",
         action.primary
-          ? "bg-[#25D366] text-[#06210F] shadow-[inset_0_1px_0_rgb(255_255_255/.4),0_12px_24px_-12px_rgb(37_211_102/.7)] hover:brightness-105"
-          : "border-[.5px] border-line-2 bg-sunken text-fg shadow-hi hover:bg-raised",
+          ? "bg-[#25D366] font-semibold text-white hover:bg-[#1fbe5b]"
+          : "border border-line-2 bg-card text-fg hover:border-fg-3/60 hover:bg-sunken",
       )}
     >
       {children}

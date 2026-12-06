@@ -24,20 +24,19 @@ export async function copyText(text: string) {
   }
 }
 
-/** Código do cupom com botão "copiar" (registra COUPON_COPY) */
+/** Código do cupom com "Copiar" (registra COUPON_COPY) — caixa tracejada estilo iFood */
 export function CopyCodeButton({
   code,
   storeId,
   couponId,
   source,
-  tone = "dark",
   className,
 }: {
   code: string;
   storeId: string;
   couponId: string;
   source: EventSource;
-  /** "dark" = sobre cartão vívido claro; "light" = sobre fundo escuro */
+  /** mantido por compatibilidade */
   tone?: "dark" | "light";
   className?: string;
 }) {
@@ -54,20 +53,15 @@ export function CopyCodeButton({
         setTimeout(() => setCopied(false), 2000);
       }}
       className={cn(
-        "group/copy inline-flex h-10 items-center justify-between gap-3 rounded-full border-[1.5px] border-dashed pl-4 pr-1 font-mono text-[13px] font-medium tracking-[.08em] transition-colors",
-        tone === "dark" ? "border-black/25 bg-white/35 text-ink hover:bg-white/55" : "border-line-2 bg-sunken text-fg hover:bg-raised",
+        "inline-flex h-10 items-center justify-between gap-3 rounded-[8px] border border-dashed pl-3.5 pr-3 text-[14px] transition-colors",
+        copied ? "border-mint bg-mint-soft" : "border-fg-3/60 bg-card hover:bg-sunken",
         className,
       )}
       aria-label={`Copiar código ${code}`}
     >
-      <span className="truncate">{code}</span>
-      <span
-        className={cn(
-          "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 font-sans text-[12px] font-semibold tracking-normal transition-colors",
-          copied ? "bg-mint text-white" : tone === "dark" ? "bg-ink text-white" : "bg-fg text-ink",
-        )}
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      <span className="truncate font-semibold tracking-[.04em] text-ink">{code}</span>
+      <span className={cn("inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold", copied ? "text-mint" : "text-coral")}>
+        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
         {copied ? "Copiado!" : "Copiar"}
       </span>
     </button>

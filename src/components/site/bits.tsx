@@ -1,90 +1,40 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronRight, Bike, Megaphone, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { HighlightPart } from "@/lib/search";
 
-/* Pequenos blocos visuais do app público (todos server-friendly) */
+/* Pequenos blocos visuais do app público (estilo iFood; todos server-friendly) */
 
 export const ratingText = (v: number) => v.toFixed(1).replace(".", ",");
 
+/** Cor do número da nota (âmbar escuro legível sobre branco, como no iFood) */
+export const RATING_TEXT = "text-[#D69A00]";
+
+/** ★ 4,8 (estrela âmbar + número âmbar escuro) */
 export function Rating({ value, count, className }: { value: number; count?: number; className?: string }) {
-  if (!count) return <span className={cn("text-fg-3", className)}>Sem avaliações</span>;
+  if (!count) return <span className={cn("font-medium text-lavender", className)}>Novidade</span>;
   return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
-      <Star className="size-3.5 fill-amber text-amber" />
-      <b className="font-semibold text-fg">{ratingText(value)}</b>
-      {count != null && <span className="text-fg-3">({count})</span>}
+    <span className={cn("inline-flex shrink-0 items-center gap-[3px]", className)}>
+      <Star className="size-[13px] fill-amber text-amber" strokeWidth={0} />
+      <span className={cn("font-medium", RATING_TEXT)}>{ratingText(value)}</span>
     </span>
   );
 }
 
-export function OpenPill({ open, label, className }: { open: boolean; label?: string; className?: string }) {
+/** Separador "•" das linhas de metadados */
+export function Dot({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold",
-        open ? "bg-mint/15 text-mint" : "bg-sunken text-fg-3",
-        className,
-      )}
-    >
-      <i
-        className={cn("size-1.5 rounded-full", open ? "bg-mint animate-pulse-dot" : "bg-fg-3")}
-        style={open ? { boxShadow: "0 0 0 3px rgb(18 184 134 / .25)" } : undefined}
-      />
-      {label ?? (open ? "Aberto" : "Fechado")}
+    <span aria-hidden className={cn("px-[5px] text-[10px] text-fg-3", className)}>
+      •
     </span>
   );
 }
 
-export function deliveryLabel(s: {
-  deliveryAvailable: boolean;
-  deliveryFee: number | null;
-  deliveryTimeMin: number | null;
-  deliveryTimeMax: number | null;
-}) {
-  if (!s.deliveryAvailable) return null;
-  const time =
-    s.deliveryTimeMin && s.deliveryTimeMax
-      ? `${s.deliveryTimeMin}–${s.deliveryTimeMax} min`
-      : s.deliveryTimeMin
-        ? `${s.deliveryTimeMin} min`
-        : null;
-  const fee = s.deliveryFee == null ? null : s.deliveryFee === 0 ? "Entrega grátis" : money(s.deliveryFee);
-  return [time, fee].filter(Boolean).join(" · ") || "Faz entrega";
-}
-
-export function DeliveryInfo({
-  store,
-  className,
-}: {
-  store: Parameters<typeof deliveryLabel>[0];
-  className?: string;
-}) {
-  const label = deliveryLabel(store);
-  if (!label) return <span className={cn("text-fg-3", className)}>Retirada no local</span>;
-  return (
-    <span className={cn("inline-flex items-center gap-1.5", className)}>
-      <Bike className="size-3.5 text-fg-3" />
-      <span className={store.deliveryFee === 0 ? "text-mint" : undefined}>{label}</span>
-    </span>
-  );
-}
-
-export function SponsoredTag({ className, onDark = true }: { className?: string; onDark?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[.1em]",
-        onDark ? "bg-black/55 text-white/90 backdrop-blur" : "bg-black/12 text-current",
-        className,
-      )}
-    >
-      <Megaphone className="size-3" />
-      Patrocinado
-    </span>
-  );
+/** Selo discreto "Patrocinado" (texto cinza pequeno, como no iFood) */
+export function SponsoredTag({ className }: { className?: string }) {
+  return <span className={cn("text-[11px] font-medium text-fg-3", className)}>Patrocinado</span>;
 }
 
 /** Texto com trechos realçados (vindos da busca) */
@@ -93,7 +43,7 @@ export function Highlight({ parts, className }: { parts: HighlightPart[]; classN
     <span className={className}>
       {parts.map((p, i) =>
         p.hit ? (
-          <mark key={i} className="rounded-[4px] bg-amber/20 px-0.5 text-amber">
+          <mark key={i} className="bg-transparent font-semibold text-ink">
             {p.text}
           </mark>
         ) : (
@@ -104,16 +54,14 @@ export function Highlight({ parts, className }: { parts: HighlightPart[]; classN
   );
 }
 
-/** Cabeçalho de seção: eyebrow + título (+ legenda) + link "ver mais" */
+/** Cabeçalho de seção estilo iFood: título 18–20px semibold + "Ver mais" vermelho */
 export function SectionHeader({
-  eyebrow,
   title,
   caption,
   href,
   linkLabel = "Ver mais",
   className,
 }: {
-  eyebrow?: ReactNode;
   title: ReactNode;
   caption?: ReactNode;
   href?: string;
@@ -121,19 +69,14 @@ export function SectionHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-3.5 flex items-end justify-between gap-4 sm:mb-4", className)}>
+    <div className={cn("mb-3 flex items-end justify-between gap-4", className)}>
       <div className="min-w-0">
-        {eyebrow && <div className="eyebrow mb-1 !text-[10.5px] !text-fg-3">{eyebrow}</div>}
-        <h2 className="font-display text-[21px] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[25px]">{title}</h2>
-        {caption && <p className="mt-1 text-[13px] text-fg-3">{caption}</p>}
+        <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[20px]">{title}</h2>
+        {caption && <p className="mt-0.5 text-[13px] text-fg-2">{caption}</p>}
       </div>
       {href && (
-        <Link
-          href={href}
-          className="group -mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-coral transition-colors hover:bg-coral/10"
-        >
+        <Link href={href} className="shrink-0 pb-px text-[14px] font-medium text-coral hover:underline">
           {linkLabel}
-          <ChevronRight className="size-4 transition-transform duration-300 ease-spring group-hover:translate-x-0.5" />
         </Link>
       )}
     </div>
@@ -148,7 +91,23 @@ export function discountHeadline(type: string, value: number) {
   return "Brinde";
 }
 
-/** Tempo + taxa curtos para as linhas estilo iFood */
+/** Valor curto do cupom para selos: "R$ 8", "15%", "Frete", "Brinde" */
+export function couponShort(type: string, value: number) {
+  if (type === "PERCENT") return `${value}%`;
+  if (type === "FIXED") return money(value).replace(",00", "");
+  if (type === "FREE_DELIVERY") return "Frete";
+  return "Brinde";
+}
+
+/** "Cupom de R$ 8 disponível" (texto da pílula verde das linhas) */
+export function couponPillText(t: { discountType: string; discountValue: number } | null, count: number) {
+  if (!t) return count > 1 ? `${count} cupons disponíveis` : "Cupom disponível";
+  if (t.discountType === "FREE_DELIVERY") return "Cupom de entrega grátis";
+  if (t.discountType === "GIFT") return "Cupom com brinde";
+  return `Cupom de ${couponShort(t.discountType, t.discountValue)} disponível`;
+}
+
+/** Tempo + taxa curtos ("40-50 min", "R$ 4,00" | "Grátis") */
 export function deliveryParts(s: {
   deliveryAvailable: boolean;
   deliveryFee: number | null;
@@ -158,12 +117,12 @@ export function deliveryParts(s: {
   if (!s.deliveryAvailable) return { time: null, fee: null, free: false };
   const time =
     s.deliveryTimeMin && s.deliveryTimeMax
-      ? `${s.deliveryTimeMin}–${s.deliveryTimeMax} min`
+      ? `${s.deliveryTimeMin}-${s.deliveryTimeMax} min`
       : s.deliveryTimeMin
         ? `${s.deliveryTimeMin} min`
         : null;
   const free = s.deliveryFee === 0;
-  const fee = s.deliveryFee == null ? null : free ? "Entrega grátis" : money(s.deliveryFee);
+  const fee = s.deliveryFee == null ? null : free ? "Grátis" : money(s.deliveryFee);
   return { time, fee, free };
 }
 
@@ -172,7 +131,7 @@ export function Rail({ children, className }: { children: ReactNode; className?:
   return (
     <div
       className={cn(
-        "no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-8 lg:scroll-px-8 lg:px-8",
+        "no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0",
         className,
       )}
     >
@@ -181,14 +140,29 @@ export function Rail({ children, className }: { children: ReactNode; className?:
   );
 }
 
-/** Preço com promoção */
+/** Preço com promoção (promo em verde negrito + cheio riscado) */
 export function Price({ price, promoPrice, className }: { price: number; promoPrice?: number | null; className?: string }) {
   const promo = promoPrice != null && promoPrice < price;
   if (price === 0 && !promo) return <span className={cn("font-semibold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5", className)}>
-      <b className={cn("font-semibold", promo ? "text-mint" : "text-fg")}>{money(promo ? promoPrice : price)}</b>
+      <b className={cn("font-semibold", promo ? "text-mint" : "text-ink")}>{money(promo ? promoPrice : price)}</b>
       {promo && <s className="text-[12px] text-fg-3">{money(price)}</s>}
+    </span>
+  );
+}
+
+/** Selo verde "-22%" (fundo verde, texto branco) */
+export function OffPill({ pct, className }: { pct: number; className?: string }) {
+  if (pct <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-[4px] bg-mint px-1 py-px text-[11px] font-semibold leading-[1.35] text-white",
+        className,
+      )}
+    >
+      -{pct}%
     </span>
   );
 }

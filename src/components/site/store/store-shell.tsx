@@ -15,9 +15,9 @@ import type { MenuProduct, StoreBasics, StoreCoupon, StoreInfoData } from "./typ
 const CSS = `
 @keyframes rs-pop { 0% { transform: scale(.4) } 60% { transform: scale(1.2) } 100% { transform: scale(1) } }
 @keyframes rs-flash {
-  0% { box-shadow: 0 0 0 0 rgb(255 185 56 / 0); background-color: rgb(255 185 56 / 0) }
-  12%, 65% { box-shadow: 0 0 0 2px rgb(255 185 56 / .9), 0 0 0 8px rgb(255 185 56 / .12); background-color: rgb(255 185 56 / .1) }
-  100% { box-shadow: 0 0 0 0 rgb(255 185 56 / 0); background-color: rgb(255 185 56 / 0) }
+  0% { box-shadow: 0 0 0 0 rgb(234 29 44 / 0); background-color: rgb(234 29 44 / 0) }
+  12%, 65% { box-shadow: 0 0 0 2px rgb(234 29 44 / .55), 0 0 0 6px rgb(234 29 44 / .08); background-color: rgb(234 29 44 / .04) }
+  100% { box-shadow: 0 0 0 0 rgb(234 29 44 / 0); background-color: rgb(234 29 44 / 0) }
 }
 @keyframes rs-toast { from { opacity: 0; transform: translateY(10px) scale(.96) } to { opacity: 1; transform: none } }
 [data-flash="true"] { animation: rs-flash 2.4s cubic-bezier(.32,.72,0,1) both; }
@@ -63,14 +63,14 @@ function ConflictDialog() {
   return (
     <Sheet open={Boolean(conflict)} onClose={() => resolveConflict(false)} labelledBy={titleId} size="sm" showHandle={false}>
       <div className="px-6 pb-6 pt-7 text-center">
-        <span className="mx-auto mb-4 grid size-14 place-items-center rounded-[20px] bg-coral/15 text-coral">
+        <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-coral-soft text-coral">
           <ShoppingBag className="size-6" />
         </span>
-        <h2 id={titleId} className="font-display text-[22px] font-bold tracking-[-0.04em]">
+        <h2 id={titleId} className="text-[20px] font-semibold text-ink">
           Começar uma nova sacola?
         </h2>
         <p className="mx-auto mt-2 max-w-[320px] text-[14px] leading-relaxed text-fg-2">
-          Sua sacola tem itens de <b className="font-semibold text-fg">{conflict?.otherName}</b>. Para pedir na{" "}
+          Sua sacola tem itens de <b className="font-semibold text-ink">{conflict?.otherName}</b>. Para pedir na{" "}
           {store.name}, a sacola anterior será limpa.
         </p>
         <div className="mt-6 grid gap-2">
@@ -78,14 +78,14 @@ function ConflictDialog() {
             type="button"
             data-autofocus
             onClick={() => resolveConflict(true)}
-            className="h-12 rounded-full bg-coral text-[15px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/.3)] transition-[filter] hover:brightness-110"
+            className="h-12 rounded-[8px] bg-coral text-[15px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
           >
             Limpar e adicionar
           </button>
           <button
             type="button"
             onClick={() => resolveConflict(false)}
-            className="h-12 rounded-full border-[.5px] border-line-2 text-[15px] font-semibold hover:bg-hover"
+            className="h-12 rounded-[8px] text-[15px] font-semibold text-coral hover:bg-coral-soft"
           >
             Manter sacola atual
           </button>
@@ -101,20 +101,20 @@ function Toasts() {
     <div
       aria-live="polite"
       role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom)+82px)] z-[65] flex flex-col items-center gap-2 px-4 md:bottom-24 xl:bottom-8"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+88px)] z-[65] flex flex-col items-center gap-2 px-4 xl:bottom-8"
     >
       {toasts.map((t) => (
         <div
           key={t.id}
           className={cn(
-            "inline-flex max-w-full items-center gap-2 rounded-full border-[.5px] border-line-2 bg-raised/95 py-2 pl-2 pr-4 text-[13.5px] font-medium shadow-pop backdrop-blur-xl",
+            "inline-flex max-w-full items-center gap-2 rounded-[8px] bg-ink py-2.5 pl-2.5 pr-4 text-[14px] font-medium text-white shadow-pop",
             "animate-[rs-toast_.35s_var(--ease-spring)_both]",
           )}
         >
           <span
             className={cn(
               "grid size-6 shrink-0 place-items-center rounded-full",
-              t.tone === "ok" ? "bg-mint text-[#04261b]" : "bg-sky/20 text-sky",
+              t.tone === "ok" ? "bg-mint text-white" : "bg-white/15 text-white",
             )}
           >
             {t.tone === "ok" ? <Check className="size-3.5" strokeWidth={3} /> : <Info className="size-3.5" />}

@@ -1,24 +1,28 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BadgeCheck, Bike, Check, Store, TicketPercent, X, Zap } from "lucide-react";
+import { PersonStanding, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SORT_OPTIONS, TOGGLE_KEYS, activeFilterCount, type DiscoveryFilters, type ToggleKey } from "./filters";
+import { SORT_OPTIONS, activeFilterCount, type DiscoveryFilters, type ToggleKey } from "./filters";
 import { SortMenu } from "./sort-menu";
 
-const TOGGLES: Record<ToggleKey, { label: string; icon: typeof Zap }> = {
-  gratis: { label: "Entrega grátis", icon: Bike },
-  aberto: { label: "Aberto agora", icon: Zap },
-  cupom: { label: "Com cupom", icon: TicketPercent },
-  retirada: { label: "Retirada", icon: Store },
-  verificadas: { label: "Verificadas", icon: BadgeCheck },
-  entrega: { label: "Faz entrega", icon: Bike },
+/** ordem dos chips (como no iFood: "Pra retirar" e "Entrega Grátis" primeiro) */
+const ORDER: ToggleKey[] = ["retirada", "gratis", "aberto", "cupom", "verificadas", "entrega"];
+
+const TOGGLES: Record<ToggleKey, { label: string; icon?: typeof PersonStanding }> = {
+  retirada: { label: "Pra retirar", icon: PersonStanding },
+  gratis: { label: "Entrega Grátis" },
+  aberto: { label: "Aberto agora" },
+  cupom: { label: "Com cupom" },
+  verificadas: { label: "Verificadas" },
+  entrega: { label: "Faz entrega" },
 };
 
+/** Chip contornado estilo iFood (ativo: vermelho claro + texto vermelho) */
 export const chipClass = (on: boolean) =>
   cn(
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[.5px] px-3.5 text-[13px] font-medium whitespace-nowrap",
+    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px] whitespace-nowrap",
     "transition-[background-color,color,border-color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100",
-    on ? "border-transparent bg-fg text-ink" : "border-line-2 bg-card text-fg-2 hover:bg-raised hover:text-fg",
+    on ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg-2 hover:border-fg-3/60 hover:text-fg",
   );
 
 /**
@@ -33,7 +37,7 @@ export function FilterBar({
   clearHref,
   top,
   className,
-  /** chips/abas extras antes dos filtros (ex.: Lojas | Produtos) */
+  /** chips/abas extras antes dos filtros (ex.: categoria ativa) */
   children,
   /** força exibir um filtro mesmo desligado (ex.: "Faz entrega" vinda da intenção da busca) */
   forceOn,
@@ -49,17 +53,18 @@ export function FilterBar({
   forceOn?: Partial<Record<ToggleKey, boolean>>;
 }) {
   const active = activeFilterCount(filters);
-  const keys = TOGGLE_KEYS.filter((k) => k !== "entrega" || filters.entrega || forceOn?.entrega);
+  const keys = ORDER.filter((k) => k !== "entrega" || filters.entrega || forceOn?.entrega);
   return (
     <div
       className={cn(
-        "sticky top-[var(--site-header-h,112px)] z-30 md:top-[var(--site-header-h,64px)] -mx-4 border-b-[.5px] border-line bg-bg/90 px-4 backdrop-blur-xl backdrop-saturate-150 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8",
+        "sticky top-[var(--site-header-h,0px)] z-30 -mx-4 bg-bg px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0",
         "transition-[top] duration-300 ease-soft",
         className,
       )}
     >
       {top}
-      <div className="flex items-center gap-2 py-2.5">
+      <div className="flex items-center gap-2 py-3">
+        {/* fora do trilho rolável: o popover do desktop não pode ser cortado */}
         <SortMenu
           options={SORT_OPTIONS.filter((s) => !s.hidden || s.value === filters.ordem).map((s) => ({
             value: s.value,
@@ -69,33 +74,30 @@ export function FilterBar({
             active: filters.ordem === s.value,
           }))}
         />
-        <div className="no-scrollbar -mr-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto pr-4 sm:mr-0 sm:pr-0">
+        <div className="no-scrollbar -mr-4 flex min-w-0 flex-1 gap-2 overflow-x-auto pr-4 sm:mr-0 sm:pr-0">
           {children}
           {keys.map((k) => {
             const on = filters[k] || Boolean(forceOn?.[k]);
             const T = TOGGLES[k];
             return (
               <Link key={k} href={hrefFor({ [k]: !on })} scroll={false} aria-pressed={on} className={chipClass(on)}>
-                {on ? <Check className="size-3.5" strokeWidth={2.6} /> : <T.icon className="size-3.5" />}
+                {T.icon && <T.icon className="-ml-0.5 size-4" strokeWidth={1.8} />}
                 {T.label}
+                {on && <X className="-mr-1 size-3.5" strokeWidth={2.4} />}
               </Link>
             );
           })}
         </div>
         {(count != null || (active > 0 && clearHref)) && (
-          <div className="hidden shrink-0 items-center gap-2 pl-1 text-[13px] sm:flex">
+          <div className="hidden shrink-0 items-center gap-3 pl-2 text-[13px] md:flex">
             {count != null && (
-              <span className="text-fg-3">
-                <b className="font-semibold text-fg">{count}</b> {count === 1 ? noun[0] : noun[1]}
+              <span className="text-fg-2">
+                {count} {count === 1 ? noun[0] : noun[1]}
               </span>
             )}
             {active > 0 && clearHref && (
-              <Link
-                href={clearHref}
-                scroll={false}
-                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 font-medium text-coral transition-colors hover:bg-coral/10"
-              >
-                <X className="size-3.5" /> Limpar
+              <Link href={clearHref} scroll={false} className="font-medium text-coral hover:underline">
+                Limpar filtros
               </Link>
             )}
           </div>
@@ -103,18 +105,18 @@ export function FilterBar({
       </div>
       {/* celular: contagem + limpar numa linha discreta quando há filtro */}
       {active > 0 && (
-        <div className="-mt-1 flex items-center justify-between pb-2.5 text-[12.5px] sm:hidden">
-          <span className="text-fg-3">
+        <div className="-mt-1 flex items-center justify-between pb-2.5 text-[13px] md:hidden">
+          <span className="text-fg-2">
             {count != null && (
               <>
-                <b className="font-semibold text-fg">{count}</b> {count === 1 ? noun[0] : noun[1]} ·{" "}
+                {count} {count === 1 ? noun[0] : noun[1]} ·{" "}
               </>
             )}
-            {active} {active === 1 ? "filtro ativo" : "filtros ativos"}
+            {active} {active === 1 ? "filtro" : "filtros"}
           </span>
           {clearHref && (
-            <Link href={clearHref} scroll={false} className="inline-flex items-center gap-1 font-semibold text-coral">
-              <X className="size-3.5" /> Limpar
+            <Link href={clearHref} scroll={false} className="font-medium text-coral">
+              Limpar filtros
             </Link>
           )}
         </div>
