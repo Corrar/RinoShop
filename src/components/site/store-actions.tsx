@@ -26,6 +26,7 @@ export function StoreActions({
   maps,
   instagram,
   website,
+  layout = "wrap",
   className,
 }: {
   storeId: string;
@@ -35,6 +36,8 @@ export function StoreActions({
   maps?: string | null;
   instagram?: string | null;
   website?: string | null;
+  /** wrap = quebra linhas; scroll = uma linha rolável (celular); grid = 2 colunas */
+  layout?: "wrap" | "scroll" | "grid";
   className?: string;
 }) {
   const actions: Action[] = [];
@@ -46,11 +49,20 @@ export function StoreActions({
   if (!actions.length) return null;
 
   return (
-    <div className={cn("flex flex-wrap gap-2", className)}>
+    <div
+      className={cn(
+        "gap-2",
+        layout === "wrap" && "flex flex-wrap",
+        layout === "scroll" && "no-scrollbar flex flex-nowrap overflow-x-auto",
+        layout === "grid" && "grid grid-cols-2",
+        className,
+      )}
+    >
       {actions.map((a) => (
         <ActionLink
           key={a.key}
           action={a}
+          compact={layout === "scroll"}
           onClick={() => a.type && track({ storeId, type: a.type, source })}
         >
           <a.icon className="size-[18px]" />
@@ -61,7 +73,17 @@ export function StoreActions({
   );
 }
 
-function ActionLink({ action, onClick, children }: { action: Action; onClick: () => void; children: ReactNode }) {
+function ActionLink({
+  action,
+  onClick,
+  compact,
+  children,
+}: {
+  action: Action;
+  onClick: () => void;
+  compact?: boolean;
+  children: ReactNode;
+}) {
   return (
     <a
       href={action.href}
@@ -69,7 +91,8 @@ function ActionLink({ action, onClick, children }: { action: Action; onClick: ()
       target={action.external ? "_blank" : undefined}
       rel={action.external ? "noopener noreferrer" : undefined}
       className={cn(
-        "inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap transition-[transform,background-color,filter] duration-200 ease-spring hover:-translate-y-px active:scale-[.97] sm:px-5",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-[transform,background-color,filter] duration-200 ease-spring hover:-translate-y-px active:scale-[.97]",
+        compact ? "h-10 px-3.5 text-[13.5px]" : "h-11 px-4 text-[14px] sm:px-5",
         action.primary
           ? "bg-[#25D366] text-[#06210F] shadow-[inset_0_1px_0_rgb(255_255_255/.4),0_12px_24px_-12px_rgb(37_211_102/.7)] hover:brightness-105"
           : "border-[.5px] border-line-2 bg-sunken text-fg shadow-hi hover:bg-raised",

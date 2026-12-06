@@ -1,0 +1,327 @@
+import { money } from "./format";
+import { normalize } from "./utils";
+
+/* ==========================================================================
+   Sacola (carrinho) — lógica pura: preços, cupons, totais e a mensagem do
+   pedido enviada pelo WhatsApp. Sem React/DOM: testável com `npx tsx`.
+   Valores SEMPRE em centavos.
+   ========================================================================== */
+
+export type FulfillmentMode = "DELIVERY" | "PICKUP";
+export type PaymentMethod = "PIX" | "CARD" | "CASH";
+
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  PIX: "Pix",
+  CARD: "Cartão na entrega",
+  CASH: "Dinheiro",
+};
+
+/** Produto mínimo necessário para precificar uma linha */
+export type CartProduct = {
+  id: string;
+  name: string;
+  price: number;
+  promoPrice: number | null;
+  available: boolean;
+};
+
+/** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
+export type StoredLine = { key: string; productId: string; qty: number; note: string };
+
+/** Linha resolvida contra o catálogo atual */
+export type CartLine = StoredLine & { name: string; unitPrice: number; listPrice: number; lineTotal: number };
+
+export type CartCoupon = {
+  id: string;
+  code: string;
+  title: string;
+  discountType: string; // PERCENT | FIXED | FREE_DELIVERY | GIFT
+  discountValue: number; // % (PERCENT) ou centavos (FIXED)
+  minOrder: number | null;
+};
+
+export const MAX_QTY = 99;
+export const NOTE_MAX = 140;
+
+/** Preço efetivo (promoção válida só quando menor que o preço cheio) */
+export function unitPrice(p: Pick<CartProduct, "price" | "promoPrice">): number {
+  return p.promoPrice != null && p.promoPrice >= 0 && p.promoPrice < p.price ? p.promoPrice : p.price;
+}
+
+export function discountPercent(p: Pick<CartProduct, "price" | "promoPrice">): number {
+  const u = unitPrice(p);
+  return u < p.price && p.price > 0 ? Math.round((1 - u / p.price) * 100) : 0;
+}
+
+export function cleanNote(note: string | null | undefined): string {
+  return (note ?? "").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
+}
+
+/** Mesmo produto + mesma observação = mesma linha (somam as quantidades) */
+export function lineKey(productId: string, note: string): string {
+  const n = normalize(cleanNote(note));
+  return n ? `${productId}::${n}` : productId;
+}
+
+export const clampQty = (q: number) => Math.max(0, Math.min(MAX_QTY, Math.floor(Number.isFinite(q) ? q : 0)));
+
+/** Adiciona (ou soma) uma linha. Retorna NOVA lista. */
+export function addLine(lines: StoredLine[], productId: string, qty: number, note = ""): StoredLine[] {
+  const n = cleanNote(note);
+  const key = lineKey(productId, n);
+  const q = clampQty(qty);
+  if (q <= 0) return lines;
+  const i = lines.findIndex((l) => l.key === key);
+  if (i === -1) return [...lines, { key, productId, qty: q, note: n }];
+  return lines.map((l, k) => (k === i ? { ...l, qty: clampQty(l.qty + q) } : l));
+}
+
+export function setLineQty(lines: StoredLine[], key: string, qty: number): StoredLine[] {
+  const q = clampQty(qty);
+  return q <= 0 ? lines.filter((l) => l.key !== key) : lines.map((l) => (l.key === key ? { ...l, qty: q } : l));
+}
+
+/** Troca a observação de uma linha (mesclando se já existir outra igual) */
+export function setLineNote(lines: StoredLine[], key: string, note: string): StoredLine[] {
+  const line = lines.find((l) => l.key === key);
+  if (!line) return lines;
+  const rest = lines.filter((l) => l.key !== key);
+  const n = cleanNote(note);
+  const newKey = lineKey(line.productId, n);
+  const at = lines.findIndex((l) => l.key === key);
+  const dup = rest.findIndex((l) => l.key === newKey);
+  if (dup !== -1) return rest.map((l, k) => (k === dup ? { ...l, qty: clampQty(l.qty + line.qty) } : l));
+  const next = [...rest];
+  next.splice(at, 0, { ...line, key: newKey, note: n });
+  return next;
+}
+
+/** Resolve linhas guardadas contra o catálogo: descarta produtos removidos/indisponíveis e aplica preço atual */
+export function resolveLines(stored: StoredLine[], products: Map<string, CartProduct>): CartLine[] {
+  const out: CartLine[] = [];
+  for (const l of stored) {
+    const p = products.get(l.productId);
+    const qty = clampQty(l.qty);
+    if (!p || !p.available || qty <= 0) continue;
+    const u = unitPrice(p);
+    out.push({ ...l, qty, name: p.name, unitPrice: u, listPrice: p.price, lineTotal: u * qty });
+  }
+  return out;
+}
+
+export const itemCount = (lines: { qty: number }[]) => lines.reduce((s, l) => s + l.qty, 0);
+export const subtotalOf = (lines: { lineTotal: number }[]) => lines.reduce((s, l) => s + l.lineTotal, 0);
+
+/* --------------------------------- cupons --------------------------------- */
+
+export const normalizeCode = (code: string | null | undefined) => (code ?? "").replace(/\s+/g, "").toUpperCase();
+
+export function findCoupon<T extends Pick<CartCoupon, "code">>(coupons: T[], code: string | null | undefined): T | null {
+  const c = normalizeCode(code);
+  if (!c) return null;
+  return coupons.find((x) => normalizeCode(x.code) === c) ?? null;
+}
+
+export function couponHeadline(c: Pick<CartCoupon, "discountType" | "discountValue">): string {
+  if (c.discountType === "PERCENT") return `${c.discountValue}% OFF`;
+  if (c.discountType === "FIXED") return `${brl(c.discountValue).replace(",00", "")} OFF`;
+  if (c.discountType === "FREE_DELIVERY") return "Entrega grátis";
+  return "Brinde";
+}
+
+export type CouponResult = {
+  code: string;
+  valid: boolean;
+  /** desconto sobre os itens */
+  discount: number;
+  /** desconto sobre a taxa de entrega */
+  deliveryDiscount: number;
+  /** brinde (GIFT): texto do brinde */
+  gift: string | null;
+  /** motivo de não valer (ainda) */
+  reason: string | null;
+  /** quanto falta para o pedido mínimo */
+  missing: number;
+};
+
+/**
+ * Avalia um cupom contra o pedido atual.
+ * - PERCENT: % sobre o subtotal dos itens (arredondado ao centavo)
+ * - FIXED: valor fixo, limitado ao subtotal
+ * - FREE_DELIVERY: zera a taxa de entrega (só na modalidade entrega)
+ * - GIFT: não muda valores; registra o brinde
+ * - minOrder: subtotal dos itens precisa atingir o mínimo
+ */
+export function evaluateCoupon(
+  coupon: CartCoupon,
+  ctx: { subtotal: number; mode: FulfillmentMode | null; deliveryFee: number | null },
+): CouponResult {
+  const base: CouponResult = {
+    code: normalizeCode(coupon.code),
+    valid: false,
+    discount: 0,
+    deliveryDiscount: 0,
+    gift: null,
+    reason: null,
+    missing: 0,
+  };
+  if (ctx.subtotal <= 0) return { ...base, reason: "Adicione itens à sacola para usar o cupom." };
+  if (coupon.minOrder && ctx.subtotal < coupon.minOrder) {
+    const missing = coupon.minOrder - ctx.subtotal;
+    return {
+      ...base,
+      missing,
+      reason: `Faltam ${brl(missing)} para usar este cupom (pedido mínimo ${brl(coupon.minOrder)}).`,
+    };
+  }
+  switch (coupon.discountType) {
+    case "PERCENT": {
+      const pct = Math.max(0, Math.min(100, coupon.discountValue));
+      return { ...base, valid: true, discount: Math.min(ctx.subtotal, Math.round((ctx.subtotal * pct) / 100)) };
+    }
+    case "FIXED":
+      return { ...base, valid: true, discount: Math.min(ctx.subtotal, Math.max(0, coupon.discountValue)) };
+    case "FREE_DELIVERY":
+      if (ctx.mode !== "DELIVERY") return { ...base, reason: "Este cupom vale só para pedidos com entrega." };
+      return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee ?? 0) };
+    case "GIFT":
+      return { ...base, valid: true, gift: coupon.title || "Brinde" };
+    default:
+      return { ...base, reason: "Cupom inválido." };
+  }
+}
+
+/* --------------------------------- totais --------------------------------- */
+
+export type CartTotals = {
+  count: number;
+  subtotal: number;
+  discount: number;
+  /** taxa cheia da loja (null = a combinar) — 0 quando retirada */
+  deliveryFee: number | null;
+  deliveryDiscount: number;
+  /** taxa efetivamente cobrada (null = a combinar) */
+  deliveryCharged: number | null;
+  total: number;
+  coupon: CouponResult | null;
+};
+
+export function computeTotals(input: {
+  lines: CartLine[];
+  mode: FulfillmentMode | null;
+  /** taxa de entrega da loja (centavos); null = a combinar */
+  deliveryFee: number | null;
+  coupon: CartCoupon | null;
+}): CartTotals {
+  const count = itemCount(input.lines);
+  const subtotal = subtotalOf(input.lines);
+  const deliveryFee = input.mode === "DELIVERY" ? input.deliveryFee : 0;
+  const coupon = input.coupon ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee }) : null;
+  const discount = coupon?.valid ? coupon.discount : 0;
+  const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
+  const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
+  const total = Math.max(0, subtotal - discount) + (deliveryCharged ?? 0);
+  return { count, subtotal, discount, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon };
+}
+
+/* ------------------------------ mensagem (WhatsApp) ------------------------------ */
+
+/** R$ com espaço comum (o Intl usa NBSP, que atrapalha buscas/cópias no WhatsApp) */
+export const brl = (cents: number) => money(cents).replace(/ /g, " ");
+
+export type OrderCustomer = {
+  name: string;
+  address?: string;
+  reference?: string;
+};
+
+export type OrderMessageInput = {
+  storeName: string;
+  lines: CartLine[];
+  totals: CartTotals;
+  mode: FulfillmentMode | null;
+  customer: OrderCustomer;
+  payment: PaymentMethod | null;
+  /** troco para (centavos) quando pagamento em dinheiro; 0/null = sem troco */
+  changeFor?: number | null;
+  /** loja fechada no momento do envio */
+  storeClosed?: boolean;
+};
+
+export function buildOrderMessage(o: OrderMessageInput): string {
+  const t = o.totals;
+  const out: string[] = [];
+  out.push(`*Novo pedido — ${o.storeName}*`);
+  out.push("_Feito pelo RinoShop_");
+  out.push("");
+  out.push("*Itens*");
+  for (const l of o.lines) {
+    out.push(`${l.qty}x ${l.name} — ${brl(l.lineTotal)}`);
+    if (l.note) out.push(`   _Obs.: ${l.note}_`);
+  }
+  out.push("");
+  out.push(`Subtotal: ${brl(t.subtotal)}`);
+  if (t.coupon?.valid && t.discount > 0) out.push(`Desconto (cupom ${t.coupon.code}): -${brl(t.discount)}`);
+  if (o.mode === "DELIVERY") {
+    if (t.deliveryFee == null) out.push("Taxa de entrega: a combinar");
+    else if (t.deliveryCharged === 0)
+      out.push(
+        t.deliveryDiscount > 0 ? `Taxa de entrega: grátis (cupom ${t.coupon?.code})` : "Taxa de entrega: grátis",
+      );
+    else out.push(`Taxa de entrega: ${brl(t.deliveryCharged ?? 0)}`);
+  }
+  if (t.coupon?.valid && t.coupon.gift) out.push(`Brinde (cupom ${t.coupon.code}): ${t.coupon.gift}`);
+  if (t.coupon?.valid && t.discount === 0 && t.deliveryDiscount === 0 && !t.coupon.gift)
+    out.push(`Cupom: ${t.coupon.code}`);
+  out.push(`*Total: ${brl(t.total)}*${o.mode === "DELIVERY" && t.deliveryFee == null ? " + entrega" : ""}`);
+  out.push("");
+
+  if (o.mode === "DELIVERY") {
+    out.push("*Entrega*");
+    out.push(o.customer.address?.trim() || "(endereço não informado)");
+    if (o.customer.reference?.trim()) out.push(`Ref.: ${o.customer.reference.trim()}`);
+  } else if (o.mode === "PICKUP") {
+    out.push("*Retirada no local*");
+  } else {
+    out.push("*Recebimento:* combinar com a loja");
+  }
+  out.push("");
+
+  if (o.payment) {
+    let pay = PAYMENT_LABEL[o.payment];
+    if (o.payment === "CARD" && o.mode === "PICKUP") pay = "Cartão na retirada";
+    if (o.payment === "CASH") pay += o.changeFor && o.changeFor > 0 ? ` (troco para ${brl(o.changeFor)})` : " (sem troco)";
+    out.push(`*Pagamento:* ${pay}`);
+  }
+  out.push(`*Nome:* ${o.customer.name.trim()}`);
+  if (o.storeClosed) {
+    out.push("");
+    out.push("_Enviado com a loja fechada — pode responder quando abrir._");
+  }
+  return out.join("\n");
+}
+
+/* --------------------------- validação do checkout --------------------------- */
+
+export type CheckoutErrors = Partial<Record<"name" | "address" | "mode" | "payment" | "changeFor" | "items", string>>;
+
+export function validateCheckout(o: {
+  lines: CartLine[];
+  modes: FulfillmentMode[];
+  mode: FulfillmentMode | null;
+  name: string;
+  address: string;
+  payment: PaymentMethod | null;
+  changeFor: number | null;
+  total: number;
+}): CheckoutErrors {
+  const e: CheckoutErrors = {};
+  if (!o.lines.length) e.items = "Sua sacola está vazia.";
+  if (o.modes.length && (!o.mode || !o.modes.includes(o.mode))) e.mode = "Escolha entrega ou retirada.";
+  if (o.name.trim().length < 2) e.name = "Informe seu nome.";
+  if (o.mode === "DELIVERY" && o.address.trim().length < 5) e.address = "Informe o endereço de entrega.";
+  if (!o.payment) e.payment = "Escolha a forma de pagamento.";
+  if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)
+    e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;
+  return e;
+}

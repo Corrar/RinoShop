@@ -1,0 +1,61 @@
+import type { CartCoupon } from "@/lib/cart";
+import type { EventSource } from "@/lib/constants";
+
+/* Tipos serializáveis passados do servidor para os componentes da página da loja */
+
+export type MenuProduct = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  promoPrice: number | null;
+  imageUrl: string | null;
+  section: string;
+  available: boolean;
+  featured: boolean;
+  /** ilustração quando não há foto (productEmoji) */
+  emoji: string;
+};
+
+export type MenuSection = { id: string; label: string; items: MenuProduct[] };
+
+export type StoreCoupon = CartCoupon & { description: string; endsAt: string | null };
+
+export type StoreBasics = {
+  id: string;
+  slug: string;
+  name: string;
+  brandColor: string;
+  source: EventSource;
+  /** telefone do WhatsApp (dígitos) — null = loja sem WhatsApp (sacola desligada) */
+  whatsapp: string | null;
+  address: string | null;
+  neighborhood: string;
+  open: boolean;
+  openLabel: string;
+  deliveryAvailable: boolean;
+  pickupAvailable: boolean;
+  deliveryFee: number | null;
+  deliveryTimeMin: number | null;
+  deliveryTimeMax: number | null;
+};
+
+export type StoreContacts = {
+  whatsapp: string | null;
+  phone: string | null;
+  phoneLabel: string | null;
+  maps: string | null;
+  instagram: string | null;
+  website: string | null;
+};
+
+export type StoreInfoData = {
+  address: string | null;
+  description: string;
+  /** 0..6 (0 = domingo) */
+  todayIdx: number;
+  hours: Record<string, [string, string][]>;
+  since: string;
+  priceLevel: number;
+  contacts: StoreContacts;
+};

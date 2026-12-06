@@ -6,7 +6,7 @@ import type { EventSource } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { track } from "./track";
 
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     return true;
