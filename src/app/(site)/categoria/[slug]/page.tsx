@@ -101,7 +101,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
         <div aria-hidden className="absolute -right-16 top-1/2 -z-10 size-[260px] -translate-y-1/2 rounded-full bg-white/25 sm:-right-8 sm:size-[360px]" />
         <EmojiArt
           emoji={emoji}
-          className="absolute -right-2 top-1/2 -z-10 -translate-y-1/2 rotate-[-10deg] text-[112px] sm:right-10 sm:text-[176px] lg:right-16 lg:text-[200px]"
+          className="absolute -right-5 top-1/2 -z-10 -translate-y-1/2 rotate-[-10deg] text-[96px] sm:right-10 sm:text-[176px] lg:right-16 lg:text-[200px]"
         />
         <div className="relative max-w-[66%] px-5 pb-6 pt-4 sm:max-w-[60%] sm:px-9 sm:pb-10 sm:pt-7">
           <Link
@@ -114,7 +114,9 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
             <ChevronLeft className="size-4" /> Início
           </Link>
           <div className="mt-4 font-mono text-[10.5px] font-medium uppercase tracking-[.14em] opacity-70 sm:mt-6">Categoria</div>
-          <h1 className="mt-1 font-display text-[32px] font-bold leading-[0.95] tracking-[-0.05em] sm:text-[56px]">{cat.name}</h1>
+          <h1 className="mt-1 font-display text-[30px] font-bold leading-[0.95] tracking-[-0.05em] [overflow-wrap:anywhere] sm:text-[56px]">
+            {cat.name}
+          </h1>
           <p className="mt-2 text-[13.5px] font-medium opacity-80 sm:text-[15px]">
             {all.length} {all.length === 1 ? "lugar" : "lugares"} em Rinópolis
             {openCount > 0 && ` · ${openCount} aberto${openCount > 1 ? "s" : ""} agora`}

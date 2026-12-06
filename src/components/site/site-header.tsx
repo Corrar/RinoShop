@@ -12,7 +12,7 @@ function LocationChip({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-2 rounded-full border-[.5px] border-line-2 bg-card/70 py-1 pl-1 pr-3.5",
+        "inline-flex min-w-0 items-center gap-2 rounded-full border-[.5px] border-line-2 bg-card/70 py-1 pl-1 pr-3.5 md:max-lg:pr-1",
         className,
       )}
       title="Mostrando lojas de Rinópolis, SP"
@@ -20,7 +20,7 @@ function LocationChip({ className }: { className?: string }) {
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-coral/15 text-coral">
         <MapPin className="size-3.5" strokeWidth={2.4} />
       </span>
-      <span className="grid min-w-0 leading-none">
+      <span className="grid min-w-0 leading-none md:max-lg:hidden">
         <span className="font-mono text-[9px] font-medium uppercase tracking-[.12em] text-fg-3">Você está em</span>
         <b className="mt-[3px] truncate text-[13px] font-semibold tracking-[-0.01em]">Rinópolis, SP</b>
       </span>
@@ -56,11 +56,11 @@ export function SiteHeader({ user }: { user: SiteUser }) {
             <TicketPercent className="size-[18px]" />
           </Link>
           <nav className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex">
-            <Link href="/cupons" className={navLink}>
-              <TicketPercent className="size-4" /> Cupons
+            <Link href="/cupons" className={navLink} aria-label="Cupons">
+              <TicketPercent className="size-4" /> <span className="hidden lg:inline">Cupons</span>
             </Link>
-            <Link href="/favoritos" className={navLink}>
-              <Heart className="size-4" /> Favoritos
+            <Link href="/favoritos" className={navLink} aria-label="Favoritos">
+              <Heart className="size-4" /> <span className="hidden lg:inline">Favoritos</span>
             </Link>
           </nav>
           <div className="hidden shrink-0 md:block">

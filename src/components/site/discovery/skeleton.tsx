@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 const CSS = `
 @keyframes rs-shimmer { 0% { background-position: 120% 0 } 100% { background-position: -120% 0 } }
 .rs-skel {
-  background-color: var(--color-card);
-  background-image: linear-gradient(100deg, transparent 30%, rgb(245 245 245 / .055) 50%, transparent 70%);
+  background-color: var(--color-sunken);
+  background-image: linear-gradient(100deg, transparent 30%, rgb(245 245 245 / .07) 50%, transparent 70%);
   background-size: 220% 100%;
   animation: rs-shimmer 1.35s ease-in-out infinite;
 }

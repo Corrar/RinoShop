@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getFavoriteStores } from "@/lib/queries/public";
-import { StoreCard } from "@/components/site/store-card";
 import { StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
 
@@ -42,25 +41,7 @@ export default async function FavoritesPage() {
           }
         />
       ) : (
-        <>
-          {open.length > 0 && (
-            <section className="mt-6">
-              <h2 className="mb-3 font-display text-[19px] font-bold tracking-[-0.035em]">
-                <span className="mr-2 inline-block size-2 rounded-full bg-mint align-middle" />
-                Abertas agora
-              </h2>
-              <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-                {open.slice(0, 8).map((s) => (
-                  <StoreCard key={s.id} store={s} from="FAVORITES" className="w-[260px] shrink-0 snap-start lg:w-auto" />
-                ))}
-              </div>
-            </section>
-          )}
-          <section className="mt-8">
-            <h2 className="mb-2 font-display text-[19px] font-bold tracking-[-0.035em]">Todas as salvas</h2>
-            <StoreList stores={stores} from="FAVORITES" />
-          </section>
-        </>
+        <StoreList stores={stores} from="FAVORITES" className="mt-5" />
       )}
     </div>
   );

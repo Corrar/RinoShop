@@ -374,7 +374,7 @@ function EmptyResults({
 }) {
   const filtered = activeFilterCount(params) > 0 || Boolean(params.categoria);
   return (
-    <div className="mt-4 grid gap-8">
+    <div className="mt-4 grid grid-cols-1 gap-8">
       <IllustratedEmpty
         emoji="🔍"
         side={["🍕", "💊"]}
