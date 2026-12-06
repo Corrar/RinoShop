@@ -54,7 +54,7 @@ const PRODUCT_RULES: [RegExp, string][] = [
   [/corte|escova|cabelo|progressiva/, "💇"],
   [/clareamento|limpeza|dente|aparelho|implante/, "🦷"],
   [/oculos|armacao|lente/, "👓"],
-  [/racao gado|sal mineral|gado/, "🐄"],
+  [/racao gado|sal mineral|\bgado\b/, "🐄"],
   [/racao|petisco/, "🦴"],
   [/banho|tosa/, "🛁"],
   [/areia/, "🐈"],
