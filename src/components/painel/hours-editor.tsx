@@ -53,7 +53,7 @@ export function HoursEditor({
             key={d}
             className={cn(
               "grid gap-3 rounded-xl border px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
-              open ? "border-line bg-white" : "border-transparent bg-sunken",
+              open ? "border-line bg-white" : "grid-cols-[minmax(0,1fr)_auto] border-transparent bg-sunken",
             )}
           >
             <label className="flex h-10 cursor-pointer items-center gap-3">
@@ -102,43 +102,47 @@ export function HoursEditor({
                   </button>
                 </div>
               ))}
-              {open && slots.length < 3 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const last = slots[slots.length - 1]?.[1] ?? "12:00";
-                    const [h] = last.split(":").map(Number);
-                    const start = `${String(Math.min(23, (h || 12) + 1)).padStart(2, "0")}:00`;
-                    const end = `${String(Math.min(23, (h || 12) + 5)).padStart(2, "0")}:00`;
-                    setDay(d, [...slots, [start, end]]);
-                  }}
-                  className="inline-flex h-8 w-fit items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-coral hover:bg-coral-soft"
-                >
-                  <Plus className="size-3.5" /> Adicionar intervalo (ex.: almoço)
-                </button>
-              )}
-            </div>
-
-            {open && (
-              <div className="-ml-2 flex flex-wrap gap-1 sm:col-start-2">
-                <button
-                  type="button"
-                  onClick={() => copyToAll(d)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-fg-2 hover:bg-hover hover:text-fg"
-                >
-                  <Copy className="size-3.5" /> Copiar para todos os dias
-                </button>
-                {d >= 1 && d <= 5 && (
+              {open && (
+                <div className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-0.5">
+                  {slots.length < 3 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const last = slots[slots.length - 1]?.[1] ?? "12:00";
+                        const [h] = last.split(":").map(Number);
+                        const start = `${String(Math.min(23, (h || 12) + 1)).padStart(2, "0")}:00`;
+                        const end = `${String(Math.min(23, (h || 12) + 5)).padStart(2, "0")}:00`;
+                        setDay(d, [...slots, [start, end]]);
+                      }}
+                      className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-coral hover:bg-coral-soft"
+                    >
+                      <Plus className="size-3.5" /> Intervalo
+                    </button>
+                  )}
+                  <span className="inline-flex h-8 items-center gap-1 pl-2 text-xs text-fg-3">
+                    <Copy className="size-3.5" /> Copiar:
+                  </span>
                   <button
                     type="button"
-                    onClick={() => copyToWeekdays(d)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-fg-3 hover:bg-hover hover:text-fg"
+                    onClick={() => copyToAll(d)}
+                    aria-label={`Copiar horário de ${WEEKDAYS[d]} para todos os dias`}
+                    className="inline-flex h-8 items-center rounded-full px-1.5 text-xs font-semibold text-fg-2 hover:bg-hover hover:text-fg"
                   >
-                    Copiar para seg–sex
+                    todos
                   </button>
-                )}
-              </div>
-            )}
+                  {d >= 1 && d <= 5 && (
+                    <button
+                      type="button"
+                      onClick={() => copyToWeekdays(d)}
+                      aria-label={`Copiar horário de ${WEEKDAYS[d]} para segunda a sexta`}
+                      className="inline-flex h-8 items-center rounded-full px-1.5 text-xs font-semibold text-fg-2 hover:bg-hover hover:text-fg"
+                    >
+                      seg–sex
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         );
       })}
