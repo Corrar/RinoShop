@@ -7,6 +7,8 @@ import { Input, Select } from "@/components/ui/field";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ActionButton } from "@/components/admin/action-form";
+import { FilterToggle } from "@/components/admin/filter-toggle";
+import { filterItem } from "@/components/admin/bits";
 import { Kpi, Pager, StatusBadge, qs, sp } from "@/components/admin/bits";
 import { DonutChart } from "@/components/admin/charts";
 import { DeleteExpense, ExpenseForm, ManualRevenueForm } from "@/components/admin/finance-forms";
@@ -53,7 +55,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/admin/fi
     <div className="grid grid-cols-1 gap-7">
       <PageHeader
         eyebrow="Visão geral"
-        title="Financeiro"
+        emoji="💰" title="Financeiro"
         description="Livro-caixa da plataforma: cada real que entra (destaques, assinaturas) e que sai (despesas)."
       />
       <UnderlineTabs
@@ -90,21 +92,21 @@ async function Revenues({ params }: { params: Params }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Recebido (pago)" value={money(totals.paid)} accent={PALETTE.mint} hint={`${totals.byStatus.PAID?.count ?? 0} transações`} />
-        <Kpi label="Taxas" value={money(totals.fees)} accent={PALETTE.lavender} hint={totals.paid ? `${percent(totals.fees / totals.paid)} do recebido` : undefined} />
-        <Kpi label="Líquido" value={money(totals.net)} accent={PALETTE.amber} hint="pago − taxas" />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Kpi label="Recebido (pago)" emoji="✅" value={money(totals.paid)} hint={`${totals.byStatus.PAID?.count ?? 0} transações`} />
+        <Kpi label="Taxas" emoji="💳" value={money(totals.fees)} hint={totals.paid ? `${percent(totals.fees / totals.paid)} do recebido` : undefined} />
+        <Kpi label="Líquido" emoji="💰" value={money(totals.net)} hint="pago − taxas" />
         <Kpi
           label="Pendente / estornado"
+          emoji="⏳"
           value={money(totals.byStatus.PENDING?.amount ?? 0)}
-          accent={PALETTE.coral}
           hint={`${money(totals.byStatus.REFUNDED?.amount ?? 0)} estornados`}
         />
       </div>
 
       <Card>
         <CardBody className="grid grid-cols-1 gap-4">
-          <form method="get" className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+          <form method="get" className="group/f grid grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
             <input type="hidden" name="tab" value="receitas" />
             <Select name="periodo" defaultValue={hasCustomDates ? "" : f.periodo} aria-label="Período">
               {hasCustomDates && <option value="">Datas personalizadas</option>}
@@ -114,7 +116,8 @@ async function Revenues({ params }: { params: Params }) {
                 </option>
               ))}
             </Select>
-            <Select name="tipo" defaultValue={f.tipo ?? ""} aria-label="Tipo">
+            <FilterToggle count={[f.tipo, f.status, f.metodo, f.de, f.ate].filter(Boolean).length} />
+            <Select name="tipo" defaultValue={f.tipo ?? ""} aria-label="Tipo" className={filterItem}>
               <option value="">Todos os tipos</option>
               {TRANSACTION_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -122,7 +125,7 @@ async function Revenues({ params }: { params: Params }) {
                 </option>
               ))}
             </Select>
-            <Select name="status" defaultValue={f.status ?? ""} aria-label="Status">
+            <Select name="status" defaultValue={f.status ?? ""} aria-label="Status" className={filterItem}>
               <option value="">Todos os status</option>
               {TRANSACTION_STATUS.map((t) => (
                 <option key={t} value={t}>
@@ -130,7 +133,7 @@ async function Revenues({ params }: { params: Params }) {
                 </option>
               ))}
             </Select>
-            <Select name="metodo" defaultValue={f.metodo ?? ""} aria-label="Método">
+            <Select name="metodo" defaultValue={f.metodo ?? ""} aria-label="Método" className={filterItem}>
               <option value="">Todos os métodos</option>
               {PAYMENT_METHODS.map((m) => (
                 <option key={m} value={m}>
@@ -140,8 +143,8 @@ async function Revenues({ params }: { params: Params }) {
             </Select>
             <div className="hidden lg:block" />
             <Input name="loja" defaultValue={f.loja} placeholder="Buscar loja ou descrição…" className="col-span-2" />
-            <Input type="date" name="de" defaultValue={f.de} aria-label="De" title="De" />
-            <Input type="date" name="ate" defaultValue={f.ate} aria-label="Até" title="Até" />
+            <Input type="date" name="de" defaultValue={f.de} aria-label="De" title="De" className={filterItem} />
+            <Input type="date" name="ate" defaultValue={f.ate} aria-label="Até" title="Até" className={filterItem} />
             <div className="flex gap-2 col-span-2 lg:col-span-1">
               <Button type="submit" className="flex-1 lg:flex-none">
                 <Filter className="size-4" /> Filtrar
@@ -174,7 +177,49 @@ async function Revenues({ params }: { params: Params }) {
             <EmptyState title="Nenhuma transação" description="Ajuste os filtros ou o período para ver mais lançamentos." />
           </CardBody>
         ) : (
-          <Table className="pt-4">
+          <>
+          {/* celular: extrato em cartões */}
+          <ul className="divide-y divide-line sm:hidden">
+            {rows.map((t) => (
+              <li key={t.id} className="grid gap-2 px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="truncate text-[14px] font-semibold text-ink">
+                      {t.store ? <Link href={`/admin/lojas/${t.store.id}`}>{t.store.name}</Link> : "Plataforma"}
+                    </div>
+                    <div className="mt-0.5 truncate text-[12px] text-fg-2">{t.description || t.promotion?.title || "—"}</div>
+                    <div className="mt-1 text-[11.5px] text-fg-3 tabular-nums">
+                      {dateTime(t.paidAt ?? t.createdAt)} · {METHOD_LABEL[t.method] ?? t.method}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <b className={cn("block text-[15px] font-bold text-ink tabular-nums", t.status === "REFUNDED" && "text-fg-3 line-through")}>
+                      {money(t.amount)}
+                    </b>
+                    <StatusBadge status={t.status} label={TRANSACTION_STATUS_LABEL[t.status as TransactionStatus] ?? t.status} className="mt-1" />
+                  </div>
+                </div>
+                {(t.status === "PENDING" || t.status === "FAILED") && (
+                  <div className="flex gap-1.5">
+                    <ActionButton action={markTransactionPaid} fields={{ id: t.id }} variant="secondary">
+                      Marcar pago
+                    </ActionButton>
+                    <ActionButton action={cancelTransaction} fields={{ id: t.id }} variant="ghost" confirm="Cancelar cobrança?">
+                      Cancelar
+                    </ActionButton>
+                  </div>
+                )}
+              </li>
+            ))}
+            <li className="flex items-center justify-between gap-3 bg-sunken/60 px-4 py-3 text-[13px]">
+              <span className="font-semibold text-ink">Totais do filtro</span>
+              <span className="text-right tabular-nums">
+                <b className="block font-semibold text-ink">{money(totals.amount)}</b>
+                <small className="text-[11.5px] text-fg-3">líquido {money(totals.net)}</small>
+              </span>
+            </li>
+          </ul>
+          <Table className="hidden pt-4 sm:block">
             <thead>
               <tr>
                 <th>Data</th>
@@ -241,6 +286,7 @@ async function Revenues({ params }: { params: Params }) {
               </tr>
             </tfoot>
           </Table>
+          </>
         )}
         <div className="px-5 pb-4">
           <Pager page={page} pages={pages} hrefFor={(p) => `/admin/financeiro${qs({ tab: "receitas", ...filterQs, page: p })}`} />

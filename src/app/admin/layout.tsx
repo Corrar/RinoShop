@@ -15,6 +15,9 @@ import {
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminBadges } from "@/lib/queries/admin";
+import { db } from "@/lib/db";
+import { number } from "@/lib/format";
+import { Emoji } from "@/components/brand/emoji";
 
 export const metadata: Metadata = {
   title: { default: "Admin", template: "%s · Admin RinoShop" },
@@ -23,7 +26,36 @@ export const metadata: Metadata = {
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireAdmin();
-  const badges = await getAdminBadges();
+  const [badges, liveStores] = await Promise.all([getAdminBadges(), db.store.count({ where: { status: "ACTIVE" } })]);
+  const pending = badges.pendingStores + badges.pendingPromos;
+
+  // cartão da plataforma no topo do menu
+  const top = (
+    <Link
+      href="/admin/lojas"
+      className="group mx-1 flex items-center gap-2.5 rounded-2xl border border-line bg-white p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-coral-soft">
+        <Emoji char="🏙️" className="text-[22px]" />
+      </span>
+      <span className="grid min-w-0 flex-1 leading-tight">
+        <b className="truncate text-[13.5px] font-semibold text-ink">Rinópolis · SP</b>
+        <small className="truncate text-[11.5px] text-fg-3">{number(liveStores)} lojas no ar</small>
+      </span>
+      {pending > 0 && (
+        <span className="shrink-0 rounded-full bg-coral px-2 py-0.5 text-[11px] font-bold text-white" title="Pendências">
+          {pending}
+        </span>
+      )}
+    </Link>
+  );
+
+  const tabs = [
+    { href: "/admin", label: "Caixa", icon: <Gauge />, exact: true },
+    { href: "/admin/lojas", label: "Lojas", icon: <Store />, badge: badges.pendingStores || undefined },
+    { href: "/admin/destaques", label: "Destaques", icon: <Megaphone />, badge: badges.pendingPromos || undefined },
+    { href: "/admin/financeiro", label: "Financeiro", icon: <Wallet /> },
+  ];
 
   const groups: ShellNavGroup[] = [
     {
@@ -50,6 +82,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <AppShell
       groups={groups}
+      top={top}
+      tabs={tabs}
       logoSuffix="admin"
       logoHref="/admin"
       footer={

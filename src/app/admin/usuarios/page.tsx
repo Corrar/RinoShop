@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Search, Users } from "lucide-react";
+import { ChevronDown, Search, Users } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -12,7 +12,7 @@ import { requireAdmin } from "@/lib/auth";
 import { listUsers } from "@/lib/queries/admin";
 import { ROLES, type Role } from "@/lib/constants";
 import { date } from "@/lib/format";
-import { initials } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { setUserActive, setUserRole } from "./actions";
 
 export const metadata: Metadata = { title: "Usuários" };
@@ -29,7 +29,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader eyebrow="Operação" title="Usuários" description="Quem usa o RinoShop: consumidores, empresários e administradores." />
+      <PageHeader eyebrow="Operação" emoji="👥" title="Usuários" description="Quem usa o RinoShop: consumidores, empresários e administradores." />
 
       <div className="flex flex-wrap items-end justify-between gap-x-3 border-b border-line">
         <UnderlineTabs
@@ -39,9 +39,9 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
             ...ROLES.map((r) => ({ label: ROLE_LABEL[r], count: roles[r] ?? 0, href: `/admin/usuarios${qs({ ...f, papel: r })}`, active: f.papel === r })),
           ]}
         />
-        <form method="get" className="flex w-full gap-2 pb-3 pt-1 sm:w-auto">
+        <form method="get" className="flex w-full min-w-0 gap-2 pb-3 pt-1 sm:w-auto">
           {f.papel && <input type="hidden" name="papel" value={f.papel} />}
-          <Input name="q" defaultValue={f.q} placeholder="Nome ou e-mail…" className="h-10 sm:!w-64" />
+          <Input name="q" defaultValue={f.q} placeholder="Nome ou e-mail…" className="h-10 flex-1 sm:!w-64 sm:flex-none" />
           <Select name="status" defaultValue={f.status ?? ""} className="h-10 !w-32 shrink-0" aria-label="Situação">
             <option value="">Todos</option>
             <option value="ativo">Ativos</option>
@@ -59,7 +59,67 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
             <EmptyState icon={<Users />} title="Ninguém encontrado" />
           </CardBody>
         ) : (
-          <Table className="pt-4">
+          <>
+          {/* celular: cartões; a gestão (papel e situação) abre em "Gerenciar" */}
+          <ul className="divide-y divide-line sm:hidden">
+            {users.map((u) => {
+              const self = u.id === me.id;
+              return (
+                <li key={u.id} className={cn("px-4 py-3.5", !u.active && "opacity-60")}>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-bold">{initials(u.name)}</span>
+                    <div className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                      <b className="truncate text-[14px] font-semibold text-ink">
+                        {u.name} {self && <span className="font-normal text-fg-3">(você)</span>}
+                      </b>
+                      <small className="truncate text-[12px] text-fg-2">{u.email}</small>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-3">
+                        <Badge tone={ROLE_TONE[u.role as Role]}>{ROLE_LABEL[u.role as Role] ?? u.role}</Badge>
+                        {!u.active && <Badge tone="danger">Inativo</Badge>}
+                        <span>
+                          {u._count.stores > 0 && `${u._count.stores} loja(s) · `}
+                          {u._count.reviews} aval. · {u._count.favorites} fav.
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  {!self && (
+                    <details className="group mt-2.5 rounded-xl border border-line">
+                      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-[13px] font-medium text-fg-2">
+                        Gerenciar
+                        <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="grid gap-3 border-t border-line px-3 py-3">
+                        <ActionForm action={setUserRole} className="flex flex-wrap items-center gap-1.5" messageClassName="mt-0 w-full [&_p]:px-2.5 [&_p]:py-1 [&_p]:text-[11.5px]">
+                          <input type="hidden" name="id" value={u.id} />
+                          <Select name="role" defaultValue={u.role} className="h-9 !w-[150px] rounded-full px-3 text-[13px]" aria-label="Papel">
+                            {ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {ROLE_LABEL[r]}
+                              </option>
+                            ))}
+                          </Select>
+                          <ConfirmSubmit variant="ghost" size="sm" className="h-9 px-3 text-xs">
+                            Salvar papel
+                          </ConfirmSubmit>
+                        </ActionForm>
+                        {u.active ? (
+                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
+                            Desativar conta
+                          </ActionButton>
+                        ) : (
+                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "true" }} variant="secondary">
+                            Reativar conta
+                          </ActionButton>
+                        )}
+                      </div>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <Table className="hidden pt-4 sm:block">
             <thead>
               <tr>
                 <th>Usuário</th>
@@ -133,6 +193,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
               })}
             </tbody>
           </Table>
+          </>
         )}
       </Card>
       {users.length >= 200 && <p className="text-center text-[12.5px] text-fg-3">Mostrando os 200 mais recentes — refine a busca.</p>}

@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   const s = await getAdminSettings();
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader eyebrow="Sistema" title="Configurações" description="Dados da plataforma exibidos para lojistas e consumidores." />
+      <PageHeader eyebrow="Sistema" emoji="⚙️" title="Configurações" description="Dados da plataforma exibidos para lojistas e consumidores." />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>

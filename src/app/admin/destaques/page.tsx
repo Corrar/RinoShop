@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock, CheckCircle2, Clock3, Megaphone, Radio, Wallet } from "lucide-react";
+import { CheckCircle2, Clock3, Megaphone } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +33,7 @@ export default async function PromotionsPage() {
     <div className="grid grid-cols-1 gap-8">
       <PageHeader
         eyebrow="Operação"
-        title="Destaques"
+        emoji="📣" title="Destaques"
         description="Aprove os anúncios pagos pelas lojas, acompanhe o desempenho e defina preços e vagas de cada espaço."
         actions={
           b.staleCount > 0 ? (
@@ -44,11 +44,11 @@ export default async function PromotionsPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Em análise" icon={<Clock3 />} accent={PALETTE.amber} value={b.pending.length} hint="aguardando você" />
-        <Kpi label="No ar agora" icon={<Radio />} accent={PALETTE.mint} value={b.live.length} hint={`CTR médio ${percent(ctr(liveClicks, liveImpressions))}`} />
-        <Kpi label="Agendados" icon={<CalendarClock />} accent={PALETTE.sky} value={b.scheduled.length} hint="começam em breve" />
-        <Kpi label="Receita de destaques" icon={<Wallet />} accent={PALETTE.lavender} value={money(totalRevenue)} hint="desde o início" />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Kpi label="Em análise" emoji="⏳" value={b.pending.length} hint="aguardando você" />
+        <Kpi label="No ar agora" emoji="🔥" value={b.live.length} hint={`CTR médio ${percent(ctr(liveClicks, liveImpressions))}`} />
+        <Kpi label="Agendados" emoji="📅" value={b.scheduled.length} hint="começam em breve" />
+        <Kpi label="Receita de destaques" emoji="💰" value={money(totalRevenue)} hint="desde o início" />
       </div>
 
       {/* Fila de aprovação */}
@@ -146,7 +146,36 @@ export default async function PromotionsPage() {
               <p className="text-sm text-fg-3">Nenhum destaque no ar.</p>
             </CardBody>
           ) : (
-            <Table className="pt-4">
+            <>
+            {/* celular: cartões */}
+            <ul className="divide-y divide-line sm:hidden">
+              {b.live.map((p) => {
+                const left = daysLeft(p.endsAt, now);
+                return (
+                  <li key={p.id} className="flex items-center gap-3 px-4 py-3.5">
+                    <i className="size-10 shrink-0 rounded-xl ring-1 ring-black/5" style={{ background: p.bgColor }} />
+                    <div className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                      <b className="truncate text-[14px] font-semibold text-ink">{p.title}</b>
+                      <small className="truncate text-[12px] text-fg-2">
+                        {p.store.name} · {AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}
+                      </small>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-3 tabular-nums">
+                        <Badge tone={left <= 2 ? "coral" : left <= 7 ? "amber" : "neutral"}>
+                          {left === 0 ? "acaba hoje" : `${left} dia${left === 1 ? "" : "s"}`}
+                        </Badge>
+                        <span>
+                          {number(p.clicks)} cliques · CTR <b className="font-semibold text-ink">{percent(ctr(p.clicks, p.impressions))}</b>
+                        </span>
+                      </span>
+                    </div>
+                    <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm="Tirar do ar agora?" confirmLabel="Encerrar">
+                      Encerrar
+                    </ActionButton>
+                  </li>
+                );
+              })}
+            </ul>
+            <Table className="hidden pt-4 sm:block">
               <thead>
                 <tr>
                   <th>Destaque</th>
@@ -193,6 +222,7 @@ export default async function PromotionsPage() {
                 })}
               </tbody>
             </Table>
+            </>
           )}
         </Card>
       </section>
