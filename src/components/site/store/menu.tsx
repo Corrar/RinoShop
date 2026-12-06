@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, SearchX, Sparkles, X } from "lucide-react";
-import { discountPercent } from "@/lib/cart";
+import { Plus, Search, SearchX, X } from "lucide-react";
+import { discountPercent, unitPrice } from "@/lib/cart";
+import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
-import { ProductThumb } from "@/components/brand/illustration";
+import { ItemArt } from "@/components/site/item-art";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
-import { OffBadge, PriceTag, ProductArt } from "./product-bits";
+import { OffBadge, PriceTag } from "./product-bits";
 import type { MenuProduct, MenuSection } from "./types";
 
 /* ==========================================================================
@@ -183,23 +184,23 @@ export function StoreMenu({ title }: { title: string }) {
   }
 
   return (
-    <section ref={rootRef} aria-labelledby="cardapio-titulo" className="mt-10">
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <h2 id="cardapio-titulo" className="font-display text-[26px] font-bold tracking-[-0.045em] sm:text-[30px]">
+    <section ref={rootRef} aria-labelledby="cardapio-titulo" className="mt-6">
+      <div className="mb-1 flex items-baseline justify-between gap-3">
+        <h2 id="cardapio-titulo" className="text-[20px] font-semibold text-ink">
           {title}
         </h2>
-        <span className="eyebrow pb-1 !text-[10.5px] !text-fg-3">
+        <span className="text-[13px] text-fg-2">
           {products.length} {products.length === 1 ? "item" : "itens"}
         </span>
       </div>
 
-      {/* barra fixa: busca + abas */}
+      {/* barra fixa: busca + abas (vermelho com sublinhado) */}
       <div
         ref={barRef}
-        style={{ top: "var(--rs-header, 64px)" }}
-        className="sticky z-20 -mx-4 border-b-[.5px] border-line bg-bg/88 px-4 py-2 backdrop-blur-xl backdrop-saturate-150 sm:mx-0 sm:rounded-full sm:border-[.5px] sm:border-line-2 sm:bg-card/88 sm:p-1.5 sm:shadow-mat"
+        style={{ top: "var(--rs-header, 0px)" }}
+        className="sticky z-20 -mx-4 border-b border-line bg-bg px-4 sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-3">
           {!searchActive && (
             <button
               type="button"
@@ -208,18 +209,18 @@ export function StoreMenu({ title }: { title: string }) {
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
               aria-label="Buscar no cardápio"
-              className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:text-fg sm:hidden"
+              className="grid size-9 shrink-0 place-items-center rounded-full text-coral transition-colors hover:bg-coral-soft sm:hidden"
             >
-              <Search className="size-[18px]" />
+              <Search className="size-5" />
             </button>
           )}
           <label
             className={cn(
-              "relative items-center",
-              searchActive ? "flex min-w-0 flex-1 sm:w-[260px] sm:flex-none" : "hidden sm:flex sm:w-[230px] sm:shrink-0",
+              "relative items-center py-1.5",
+              searchActive ? "flex min-w-0 flex-1 sm:w-[260px] sm:flex-none" : "hidden sm:flex sm:w-[240px] sm:shrink-0",
             )}
           >
-            <Search className="pointer-events-none absolute left-3 size-4 text-fg-3" />
+            <Search className="pointer-events-none absolute left-3 size-4 text-coral" />
             <input
               ref={inputRef}
               type="search"
@@ -229,16 +230,16 @@ export function StoreMenu({ title }: { title: string }) {
               placeholder={`Buscar em ${store.name}`}
               aria-label="Buscar no cardápio"
               enterKeyHint="search"
-              className="h-9 w-full min-w-0 rounded-full border-[.5px] border-line bg-sunken pl-9 pr-8 text-[13.5px] outline-none transition-colors placeholder:text-fg-3 focus:border-line-2 focus:bg-raised [&::-webkit-search-cancel-button]:hidden"
+              className="h-10 w-full min-w-0 rounded-[8px] bg-sunken pl-9 pr-8 text-[14px] text-ink outline-none transition-shadow placeholder:text-fg-3 focus:ring-2 focus:ring-coral/25 [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => onQuery("")}
                 aria-label="Limpar busca"
-                className="absolute right-1.5 grid size-6 place-items-center rounded-full bg-raised text-fg-2 hover:text-fg"
+                className="absolute right-1.5 grid size-7 place-items-center rounded-full text-fg-3 hover:text-fg"
               >
-                <X className="size-3.5" />
+                <X className="size-4" />
               </button>
             )}
           </label>
@@ -246,7 +247,7 @@ export function StoreMenu({ title }: { title: string }) {
             <button
               type="button"
               onClick={closeSearch}
-              className="h-9 shrink-0 rounded-full px-2.5 text-[13px] font-medium text-fg-2 hover:text-fg sm:hidden"
+              className="h-9 shrink-0 px-1 text-[14px] font-medium text-coral sm:hidden"
             >
               Cancelar
             </button>
@@ -263,10 +264,10 @@ export function StoreMenu({ title }: { title: string }) {
       </div>
 
       {searching && (
-        <p className="mt-4 text-[13px] text-fg-3" aria-live="polite">
+        <p className="mt-4 text-[13.5px] text-fg-2" aria-live="polite">
           {resultCount ? (
             <>
-              <b className="font-semibold text-fg">{resultCount}</b> {resultCount === 1 ? "item encontrado" : "itens encontrados"} para “{query.trim()}”
+              <b className="font-semibold text-ink">{resultCount}</b> {resultCount === 1 ? "item encontrado" : "itens encontrados"} para “{query.trim()}”
             </>
           ) : null}
         </p>
@@ -274,16 +275,13 @@ export function StoreMenu({ title }: { title: string }) {
 
       {/* destaques */}
       {showRail && (
-        <div id={RAIL_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="mt-6">
-          <h3 className="mb-3 flex items-center gap-2 font-display text-[20px] font-bold tracking-[-0.035em]">
-            <Sparkles className="size-[18px] text-amber" /> Destaques
-          </h3>
+        <div id={RAIL_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
+          <h3 className="mb-3 text-[18px] font-semibold text-ink">Destaques</h3>
           <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
             {rail.map((p) => (
               <FeaturedCard
                 key={p.id}
                 p={p}
-                color={store.brandColor}
                 qty={qtyByProduct.get(p.id) ?? 0}
                 canAdd={enabled}
                 onOpen={() => openProduct(p.id)}
@@ -294,21 +292,15 @@ export function StoreMenu({ title }: { title: string }) {
       )}
 
       {/* seções */}
-      <div className="mt-2">
+      <div>
         {shown.map((sec) => (
-          <div key={sec.id} id={sec.id} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-7">
-            <div className="mb-1 flex items-baseline justify-between gap-3 md:mb-3">
-              <h3 className="font-display text-[20px] font-bold tracking-[-0.035em]">{sec.label}</h3>
-              <span className="font-mono text-[11px] text-fg-3">
-                {sec.items.length} {sec.items.length === 1 ? "item" : "itens"}
-              </span>
-            </div>
-            <ul className="divide-y-[.5px] divide-line md:grid md:grid-cols-2 md:gap-3 md:divide-y-0">
+          <div key={sec.id} id={sec.id} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
+            <h3 className="text-[18px] font-semibold text-ink md:mb-3">{sec.label}</h3>
+            <ul className="md:grid md:grid-cols-2 md:gap-3">
               {sec.items.map((p) => (
                 <ProductRow
                   key={p.id}
                   p={p}
-                  color={store.brandColor}
                   qty={qtyByProduct.get(p.id) ?? 0}
                   canAdd={enabled}
                   onOpen={() => openProduct(p.id)}
@@ -320,14 +312,16 @@ export function StoreMenu({ title }: { title: string }) {
       </div>
 
       {searching && resultCount === 0 && (
-        <div className="mt-6 grid justify-items-center gap-2 rounded-[26px] border-[.5px] border-dashed border-line-2 px-6 py-12 text-center">
-          <SearchX className="size-7 text-fg-3" />
-          <p className="font-display text-[18px] font-bold tracking-[-0.03em]">Nada com “{query.trim()}” aqui</p>
-          <p className="max-w-xs text-[13.5px] text-fg-3">Confira a grafia ou veja o cardápio completo.</p>
+        <div className="mt-6 grid justify-items-center gap-2 px-6 py-12 text-center">
+          <span className="grid size-16 place-items-center rounded-full bg-sunken text-fg-3">
+            <SearchX className="size-7" />
+          </span>
+          <p className="mt-2 text-[18px] font-semibold text-ink">Nada com “{query.trim()}” aqui</p>
+          <p className="max-w-xs text-[14px] text-fg-2">Confira a grafia ou veja o cardápio completo.</p>
           <button
             type="button"
             onClick={closeSearch}
-            className="mt-2 h-10 rounded-full bg-fg px-5 text-[13.5px] font-semibold text-ink shadow-key"
+            className="mt-3 h-11 rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
           >
             Ver cardápio completo
           </button>
@@ -337,16 +331,17 @@ export function StoreMenu({ title }: { title: string }) {
   );
 }
 
+/** "+" branco sobre a foto (só aparece quando dá pra pedir pela sacola) */
 function AddBadge({ className }: { className?: string }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "grid size-8 place-items-center rounded-full bg-fg text-ink shadow-[0_6px_14px_-4px_rgb(0_0_0/.7)] transition-transform duration-300 ease-spring group-hover:scale-110 group-active:scale-90",
+        "grid size-8 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-transform duration-200 group-hover:scale-110 group-active:scale-90",
         className,
       )}
     >
-      <Plus className="size-[18px]" strokeWidth={2.4} />
+      <Plus className="size-[18px]" strokeWidth={2.6} />
     </span>
   );
 }
@@ -356,7 +351,7 @@ function QtyBadge({ qty, className }: { qty: number; className?: string }) {
     <span
       key={qty}
       className={cn(
-        "grid h-6 min-w-6 place-items-center rounded-full bg-coral px-1.5 font-mono text-[11.5px] font-bold text-white shadow-[0_0_0_2.5px_var(--color-bg)] animate-[rs-pop_.45s_var(--ease-spring)]",
+        "grid h-6 min-w-6 place-items-center rounded-full bg-coral px-1.5 text-[12px] font-semibold tabular-nums text-white shadow-[0_0_0_2px_var(--color-bg)] animate-[rs-pop_.45s_var(--ease-spring)]",
         className,
       )}
       aria-label={`${qty} na sacola`}
@@ -368,63 +363,54 @@ function QtyBadge({ qty, className }: { qty: number; className?: string }) {
 
 function ProductRow({
   p,
-  color,
   qty,
   canAdd,
   onOpen,
 }: {
   p: MenuProduct;
-  color: string;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
 }) {
   return (
-    <li
-      id={`p-${p.id}`}
-      style={{ scrollMarginTop: "var(--rs-sticky, 140px)" }}
-      className="-mx-2 rounded-[22px] md:mx-0"
-    >
+    <li id={`p-${p.id}`} style={{ scrollMarginTop: "var(--rs-sticky, 140px)" }} className="rounded-[8px]">
       <button
         type="button"
         onClick={onOpen}
         disabled={!p.available}
         aria-label={p.available ? undefined : `${p.name} — indisponível`}
         className={cn(
-          "group flex w-full items-stretch gap-4 rounded-[22px] px-2 py-4 text-left transition-[background-color,border-color,transform] duration-200",
-          "md:h-full md:border-[.5px] md:border-line md:bg-card md:p-4",
-          p.available
-            ? "hover:bg-hover md:hover:-translate-y-px md:hover:border-line-2 md:hover:bg-card active:scale-[.99]"
-            : "cursor-not-allowed",
+          "group flex w-full items-stretch gap-4 border-b border-line py-4 text-left transition-colors duration-200",
+          "md:h-full md:rounded-[8px] md:border md:border-line-2 md:bg-card md:p-4",
+          p.available ? "md:hover:border-fg-3/50 md:hover:shadow-mat active:bg-hover md:active:bg-card" : "cursor-not-allowed",
         )}
       >
         <div className="flex min-w-0 flex-1 flex-col">
-          <h4 className={cn("text-[15px] font-semibold leading-snug", !p.available && "text-fg-3")}>{p.name}</h4>
+          <h4 className={cn("text-[15.5px] font-medium leading-snug", p.available ? "text-ink" : "text-fg-3")}>{p.name}</h4>
           {p.description && (
-            <p className={cn("mt-1 line-clamp-2 text-[13px] leading-snug", p.available ? "text-fg-3" : "text-fg-3/70")}>
+            <p className={cn("mt-1 line-clamp-2 text-[13.5px] leading-snug", p.available ? "text-fg-2" : "text-fg-3")}>
               {p.description}
             </p>
           )}
-          <div className="mt-auto pt-3">
+          <div className="mt-auto pt-2.5">
             {p.available ? (
               <PriceTag price={p.price} promoPrice={p.promoPrice} />
             ) : (
-              <span className="inline-flex rounded-full bg-sunken px-2.5 py-1 text-[11.5px] font-semibold text-fg-3">Indisponível</span>
+              <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Indisponível</span>
             )}
           </div>
         </div>
-        <div className="relative shrink-0 self-start">
-          <ProductThumb
+        <span className="relative shrink-0 self-start">
+          <ItemArt
             name={p.name}
             imageUrl={p.imageUrl}
             emoji={p.emoji}
-            color={color}
-            rounded="rounded-[18px]"
-            className={cn("size-[104px] sm:size-[112px]", !p.available && "opacity-45 grayscale")}
+            dim={!p.available}
+            className="size-[96px] sm:size-[108px]"
           />
           {qty > 0 && <QtyBadge qty={qty} className="absolute -left-1.5 -top-1.5" />}
           {p.available && canAdd && <AddBadge className="absolute bottom-1.5 right-1.5" />}
-        </div>
+        </span>
       </button>
     </li>
   );
@@ -432,13 +418,11 @@ function ProductRow({
 
 function FeaturedCard({
   p,
-  color,
   qty,
   canAdd,
   onOpen,
 }: {
   p: MenuProduct;
-  color: string;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
@@ -448,23 +432,19 @@ function FeaturedCard({
     <button
       type="button"
       onClick={onOpen}
-      className="group w-[min(66vw,248px)] shrink-0 snap-start text-left sm:w-[236px]"
+      className="group flex w-[148px] shrink-0 snap-start flex-col self-start text-left sm:w-[168px]"
     >
-      <ProductArt
-        name={p.name}
-        imageUrl={p.imageUrl}
-        emoji={p.emoji}
-        color={color}
-        emojiScale={0.6}
-        className="aspect-[5/4] rounded-[24px] ring-[.5px] ring-white/10 transition-transform duration-500 ease-spring group-hover:-translate-y-1"
-      >
-        {off > 0 && <OffBadge percent={off} className="absolute left-3 top-3 !text-[11.5px] !py-0.5 !px-2" />}
-        {qty > 0 && <QtyBadge qty={qty} className="absolute right-3 top-3" />}
-        {canAdd && <AddBadge className="absolute bottom-3 right-3 size-9" />}
-      </ProductArt>
-      <p className="mt-2.5 line-clamp-1 text-[14.5px] font-semibold leading-snug">{p.name}</p>
-      {p.description && <p className="line-clamp-1 text-[12.5px] text-fg-3">{p.description}</p>}
-      <PriceTag price={p.price} promoPrice={p.promoPrice} size="sm" badge={false} className="mt-1" />
+      <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="aspect-square w-full">
+        {qty > 0 && <QtyBadge qty={qty} className="absolute right-2 top-2" />}
+        {canAdd && <AddBadge className="absolute bottom-2 right-2" />}
+      </ItemArt>
+      <span className="mt-2 flex items-center gap-1.5">
+        <b className={cn("text-[15px] font-semibold tabular-nums", off ? "text-mint" : "text-ink")}>
+          {money(unitPrice(p))}
+        </b>
+        {off > 0 && <OffBadge percent={off} />}
+      </span>
+      <span className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-ink">{p.name}</span>
     </button>
   );
 }

@@ -46,7 +46,7 @@ export function FavoriteButton({
         disabled={pending}
         aria-pressed={fav}
         className={cn(
-          "inline-flex h-11 items-center gap-2 rounded-full border-[.5px] px-4 text-[14px] font-semibold transition-[transform,background-color,color] duration-200 ease-spring hover:-translate-y-px active:scale-95",
+          "inline-flex h-11 items-center gap-2 rounded-[8px] border px-4 text-[14px] font-semibold transition-[transform,background-color,color] duration-200 active:scale-95",
           fav ? "border-transparent bg-coral-soft text-coral" : "border-line-2 text-fg hover:bg-hover",
           className,
         )}

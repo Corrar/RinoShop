@@ -1,11 +1,14 @@
 "use client";
 
-import { ChevronRight, ShoppingBag } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "./cart-context";
 
-/** Barra flutuante "Ver sacola" (acima da tab bar no celular; some no desktop largo, onde há o painel) */
+/**
+ * Barra "Ver sacola" estilo iFood: faixa vermelha no rodapé (a tab bar some na
+ * página da loja). No desktop largo some — lá existe o painel lateral.
+ */
 export function CartBar() {
   const { enabled, totals, openCart, bump, store, cartOpen } = useStorePage();
   if (!enabled || totals.count === 0) return null;
@@ -13,7 +16,8 @@ export function CartBar() {
   return (
     <div
       className={cn(
-        "pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom)+10px)] z-30 flex justify-center px-3 md:bottom-5 xl:hidden",
+        "fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg px-3 pt-2.5 md:border-0 md:bg-transparent md:px-4 md:pb-5 xl:hidden",
+        "pb-[calc(env(safe-area-inset-bottom)+10px)]",
         "transition-[translate,opacity] duration-300 ease-soft starting:translate-y-8 starting:opacity-0",
         cartOpen && "translate-y-8 opacity-0",
       )}
@@ -22,30 +26,22 @@ export function CartBar() {
         type="button"
         onClick={openCart}
         aria-label={`Ver sacola: ${items}, total ${money(totals.total)}`}
-        className={cn(
-          "group pointer-events-auto flex h-[58px] w-full max-w-[540px] items-center gap-3 rounded-full bg-coral pl-2 pr-4 text-white",
-          "shadow-[inset_0_1px_0_rgb(255_255_255/.3),0_18px_40px_-14px_rgb(238_86_65/.75),0_8px_24px_-10px_rgb(0_0_0/.8)]",
-          "transition-[transform,filter] duration-200 ease-spring hover:brightness-110 active:scale-[.98]",
-        )}
+        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-[8px] bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:bg-[#d01a27] active:scale-[.99] md:shadow-pop"
       >
-        <span className="relative grid size-[42px] shrink-0 place-items-center rounded-full bg-black/15">
-          <ShoppingBag className="size-5" />
+        <span className="relative grid size-7 shrink-0 place-items-center">
+          <ShoppingBag className="size-[22px]" strokeWidth={1.8} />
           <i
             key={bump}
-            className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-white px-1 font-mono text-[11px] font-bold not-italic text-coral shadow animate-[rs-pop_.5s_var(--ease-spring)]"
+            className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold not-italic tabular-nums text-coral animate-[rs-pop_.5s_var(--ease-spring)]"
           >
             {totals.count}
           </i>
         </span>
-        <span className="grid min-w-0 flex-1 text-left leading-tight">
-          <b className="text-[15px] font-semibold">Ver sacola</b>
-          <span className="truncate text-[12px] text-white/80">
-            {items}
-            {!store.open && " · loja fechada"}
-          </span>
+        <span className="min-w-0 flex-1 text-center text-[15px] font-semibold">
+          Ver sacola
+          {!store.open && <span className="font-normal text-white/80"> · loja fechada</span>}
         </span>
-        <b className="text-[16px] font-semibold tabular-nums">{money(totals.total)}</b>
-        <ChevronRight className="size-5 opacity-80 transition-transform duration-200 group-hover:translate-x-0.5" />
+        <b className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular-nums">{money(totals.total)}</b>
       </button>
     </div>
   );

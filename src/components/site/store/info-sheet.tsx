@@ -53,17 +53,17 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
         {/* endereço */}
         {info.address && (
           <Section title="Endereço">
-            <div className="flex items-start gap-3 rounded-[20px] bg-sunken p-4">
+            <div className="flex items-start gap-3 rounded-[8px] border border-line-2 p-4">
               <MapPin className="mt-0.5 size-[18px] shrink-0 text-coral" />
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] leading-snug">{info.address}</p>
+                <p className="text-[14px] leading-snug text-ink">{info.address}</p>
                 {c.maps && (
                   <a
                     href={c.maps}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => track({ storeId: store.id, type: "MAP_CLICK", source: store.source })}
-                    className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-sky hover:underline"
+                    className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-coral hover:underline"
                   >
                     <Navigation className="size-3.5" /> Abrir no mapa
                   </a>
@@ -75,7 +75,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
 
         {/* horários */}
         <Section title="Horário de funcionamento">
-          <dl className="grid gap-0.5 rounded-[20px] bg-sunken p-2 text-[13.5px]">
+          <dl className="grid gap-0.5 text-[14px]">
             {Object.keys(info.hours).length === 0 && <p className="px-3 py-2 text-fg-3">Horário não informado pela loja.</p>}
             {Object.keys(info.hours).length > 0 &&
               order.map((d) => {
@@ -86,24 +86,24 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                     key={d}
                     aria-current={today ? "date" : undefined}
                     className={cn(
-                      "flex items-center justify-between gap-3 rounded-[14px] px-3 py-2",
-                      today && "bg-card font-semibold shadow-hi",
+                      "flex items-center justify-between gap-3 rounded-[8px] px-3 py-2",
+                      today && "bg-sunken font-semibold",
                     )}
                   >
-                    <dt className={cn("flex items-center gap-2", today ? "text-fg" : "text-fg-2")}>
+                    <dt className={cn("flex items-center gap-2", today ? "text-ink" : "text-fg-2")}>
                       {WEEKDAYS[d]}
                       {today && (
                         <span
                           className={cn(
-                            "rounded-full px-1.5 py-px text-[10.5px] font-bold uppercase tracking-wide",
-                            store.open ? "bg-mint/15 text-mint" : "bg-coral/15 text-coral",
+                            "rounded-[4px] px-1.5 py-px text-[11.5px] font-medium",
+                            store.open ? "bg-mint-soft text-mint" : "bg-coral-soft text-coral",
                           )}
                         >
                           hoje
                         </span>
                       )}
                     </dt>
-                    <dd className={cn("font-mono text-[12.5px] tabular-nums", slots.length ? "text-fg" : "text-fg-3")}>
+                    <dd className={cn("text-[13.5px] tabular-nums", slots.length ? "text-ink" : "text-fg-3")}>
                       {slots.length ? slots.map(([a, b]) => `${a}–${b}`).join(" · ") : "Fechado"}
                     </dd>
                   </div>
@@ -125,7 +125,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             layout="grid"
           />
           {c.phoneLabel && (
-            <p className="mt-2.5 flex items-center gap-1.5 font-mono text-[12.5px] text-fg-3">
+            <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-fg-2">
               <Phone className="size-3.5" /> {c.phoneLabel}
             </p>
           )}
@@ -141,7 +141,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                   <a
                     key={t}
                     href={`/buscar?q=${encodeURIComponent(t)}`}
-                    className="rounded-full border-[.5px] border-line-2 px-3 py-1 text-[12.5px] text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+                    className="rounded-full border border-line-2 px-3 py-1 text-[13px] text-fg-2 transition-colors hover:border-coral hover:text-coral"
                   >
                     #{t}
                   </a>
@@ -150,9 +150,9 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             )}
           </Section>
         )}
-        <p className="mt-6 text-[12px] text-fg-3">
+        <p className="mt-6 text-[12.5px] text-fg-2">
           No RinoShop desde {info.since} · Faixa de preço{" "}
-          <span className="font-mono tracking-wider text-fg-2">
+          <span className="tracking-wider text-ink">
             {"$".repeat(info.priceLevel)}
             <span className="text-fg-3/60">{"$".repeat(Math.max(0, 4 - info.priceLevel))}</span>
           </span>
@@ -165,7 +165,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-6">
-      <h3 className="mb-2.5 font-display text-[16px] font-bold tracking-[-0.03em]">{title}</h3>
+      <h3 className="mb-2.5 text-[16px] font-semibold text-ink">{title}</h3>
       {children}
     </section>
   );
@@ -183,18 +183,18 @@ function InfoTile({
   tone?: "default" | "mint" | "muted";
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-[20px] bg-sunken p-3.5">
+    <div className="flex items-start gap-3 rounded-[8px] border border-line-2 p-3.5">
       <span
         className={cn(
           "grid size-9 shrink-0 place-items-center rounded-full",
-          tone === "mint" ? "bg-mint/15 text-mint" : tone === "muted" ? "bg-card text-fg-3" : "bg-card text-fg-2",
+          tone === "mint" ? "bg-mint-soft text-mint" : tone === "muted" ? "bg-sunken text-fg-3" : "bg-sunken text-fg-2",
         )}
       >
         {icon}
       </span>
       <div className="min-w-0 leading-tight">
-        <p className="text-[13.5px] font-semibold">{title}</p>
-        <p className={cn("mt-0.5 text-[12.5px]", tone === "mint" ? "text-mint" : "text-fg-3")}>{text}</p>
+        <p className="text-[14px] font-medium text-ink">{title}</p>
+        <p className={cn("mt-0.5 text-[13px]", tone === "mint" ? "text-mint" : "text-fg-2")}>{text}</p>
       </div>
     </div>
   );

@@ -25,7 +25,7 @@ export type PromoBannerData = {
   ad?: { storeId: string; promotionId: string; source: EventSource };
 };
 
-export function heroToBanner(s: HeroSlide): PromoBannerData {
+export function heroToBanner(s: HeroSlide, adSource: EventSource = "HOME"): PromoBannerData {
   return {
     id: s.id,
     href: `/loja/${s.store.slug}?from=AD`,
@@ -35,7 +35,7 @@ export function heroToBanner(s: HeroSlide): PromoBannerData {
     emoji: categoryEmoji({ slug: s.store.categorySlug, icon: s.store.categoryIcon }),
     cta: s.ctaLabel || "Ver loja",
     store: { name: s.store.name, logoUrl: s.store.logoUrl, brandColor: s.store.brandColor },
-    ad: { storeId: s.store.id, promotionId: s.id, source: "HOME" },
+    ad: { storeId: s.store.id, promotionId: s.id, source: adSource },
   };
 }
 
@@ -134,7 +134,7 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
         />
       )}
       {sponsored && (
-        <span className="absolute right-3 top-2.5 text-[10px] font-medium text-white/80 sm:right-4 sm:top-3">Patrocinado</span>
+        <span className="absolute bottom-[19px] right-[50px] rounded-[4px] bg-black/45 px-1.5 py-px text-[10px] font-medium text-white sm:bottom-[23px] sm:right-[54px]">Patrocinado</span>
       )}
 
       <span className="flex min-w-0 max-w-[62%] flex-col justify-center px-4 py-3.5 sm:max-w-[58%] sm:px-6">

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Gift, Clock, TicketPercent } from "lucide-react";
-import { VIVID } from "@/lib/constants";
+import { Check, Clock, Copy, Tag } from "lucide-react";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { copyText } from "@/components/site/copy-code-button";
+import { couponPillText } from "@/components/site/bits";
 import { track } from "@/components/site/track";
 import type { StoreCoupon } from "./types";
 
@@ -19,121 +19,107 @@ function expiresLabel(endsAt: Date | null) {
   return `Até ${date(endsAt, { day: "2-digit", month: "short" })}`;
 }
 
-const PALETTE = [VIVID.amber, VIVID.lavender, "#9BE3C5", VIVID.sky, "#FFB3C7", VIVID.bone];
-
-function stub(c: StoreCoupon): { big: React.ReactNode; small: string } {
-  if (c.discountType === "PERCENT") return { big: `${c.discountValue}%`, small: "OFF" };
-  if (c.discountType === "FIXED") return { big: money(c.discountValue).replace(",00", "").replace(/ /g, ""), small: "OFF" };
-  if (c.discountType === "FREE_DELIVERY") return { big: "Frete", small: "grátis" };
-  return { big: <Gift className="size-7" strokeWidth={2.2} />, small: "Brinde" };
-}
-
-/** Faixa horizontal de cupons em formato de ticket: "Copiar" e "Aplicar na sacola" */
+/** Cupons da loja em cartões verdes compactos (estilo iFood): copiar código e aplicar na sacola */
 export function CouponStrip() {
   const { coupons } = useStorePage();
   if (!coupons.length) return null;
   return (
-    <section aria-labelledby="cupons-loja" className="mt-8">
-      <h2 id="cupons-loja" className="mb-3 flex items-center gap-2 font-display text-[20px] font-bold tracking-[-0.035em]">
-        <TicketPercent className="size-[18px] text-coral" /> Cupons desta loja
+    <section aria-labelledby="cupons-loja" className="mt-5">
+      <h2 id="cupons-loja" className="mb-2.5 text-[18px] font-semibold text-ink">
+        Cupons da loja
       </h2>
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
-        {coupons.map((c, i) => (
-          <CouponTicket key={c.id} c={c} color={PALETTE[i % PALETTE.length]} />
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        {coupons.map((c) => (
+          <CouponTicket key={c.id} c={c} />
         ))}
       </div>
     </section>
   );
 }
 
-function CouponTicket({ c, color }: { c: StoreCoupon; color: string }) {
+function CouponTicket({ c }: { c: StoreCoupon }) {
   const { store, enabled, coupon, applyCoupon, toast, totals } = useStorePage();
   const [copied, setCopied] = useState(false);
   const applied = coupon?.id === c.id;
-  const s = stub(c);
   const ends = c.endsAt ? new Date(c.endsAt) : null;
   const label = expiresLabel(ends);
   const soon = /hoje|amanhã|em [1-2] dias/.test(label);
 
   return (
-    <div className="relative flex w-[322px] shrink-0 snap-start overflow-hidden rounded-[22px] sm:w-[372px]">
-      {/* canhoto vívido */}
-      <div
-        className="flex w-[92px] shrink-0 flex-col items-center justify-center px-2 text-center text-ink shadow-[inset_0_1px_0_rgb(255_255_255/.45)]"
-        style={{ background: color }}
-      >
-        <span className="font-display text-[26px] font-bold leading-none tracking-[-0.05em]">{s.big}</span>
-        <span className="mt-1 font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] opacity-70">{s.small}</span>
+    <div
+      className={cn(
+        "flex w-[296px] shrink-0 snap-start flex-col rounded-[8px] border bg-card p-3 sm:w-[320px]",
+        applied ? "border-mint" : "border-line-2",
+      )}
+    >
+      <div className="flex items-start gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
+          <Tag className="size-[18px]" strokeWidth={2} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-semibold text-mint">
+            {couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1).replace(" disponível", "")}
+          </p>
+          <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
+            <span>{c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo"}</span>
+            <span aria-hidden>•</span>
+            <span className={cn("inline-flex items-center gap-1", soon && "font-medium text-coral")}>
+              <Clock className="size-3" />
+              {label}
+            </span>
+          </p>
+        </div>
       </div>
-      {/* recortes do ticket */}
-      <i aria-hidden className="absolute left-[83px] top-[-9px] z-10 size-[18px] rounded-full bg-bg" />
-      <i aria-hidden className="absolute bottom-[-9px] left-[83px] z-10 size-[18px] rounded-full bg-bg" />
-      <i aria-hidden className="absolute bottom-3 left-[91.5px] top-3 z-10 border-l-[1.5px] border-dashed border-bg/90" />
-
-      {/* corpo */}
-      <div className="flex min-w-0 flex-1 flex-col rounded-r-[22px] border-y-[.5px] border-r-[.5px] border-line-2 bg-card py-3 pl-4 pr-3">
-        <p className="line-clamp-1 text-[13.5px] font-semibold leading-snug">{c.title}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-fg-3">
-          <span>{c.minOrder ? `Mín. ${money(c.minOrder)}` : "Sem mínimo"}</span>
-          <span aria-hidden>·</span>
-          <span className={cn("inline-flex items-center gap-1", soon && "font-semibold text-coral")}>
-            <Clock className="size-3" />
-            {label}
-          </span>
-        </p>
-        <div className="mt-auto flex items-center gap-1.5 pt-2.5">
+      <div className="mt-2.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={async () => {
+            await copyText(c.code);
+            track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+          }}
+          aria-label={`Copiar código ${c.code}`}
+          className={cn(
+            "inline-flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-[6px] border border-dashed px-2.5 text-[13px] transition-colors",
+            copied ? "border-mint bg-mint-soft text-mint" : "border-fg-3/60 text-ink hover:bg-sunken",
+          )}
+        >
+          <span className="truncate font-semibold tracking-[.03em]">{c.code}</span>
+          {copied ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0 text-coral" />}
+        </button>
+        {enabled && (
           <button
             type="button"
-            onClick={async () => {
-              await copyText(c.code);
+            disabled={applied}
+            aria-label={applied ? `Cupom ${c.code} aplicado` : `Aplicar ${c.code} na sacola`}
+            onClick={() => {
+              const res = applyCoupon(c.code);
               track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1800);
+              toast(
+                res.ok
+                  ? totals.count
+                    ? `${c.code} aplicado na sacola`
+                    : `${c.code} guardado — vale quando você adicionar itens`
+                  : res.message,
+                res.ok ? "ok" : "info",
+              );
             }}
-            aria-label={`Copiar código ${c.code}`}
             className={cn(
-              "inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-dashed px-2.5 font-mono text-[12px] font-semibold tracking-[.06em] transition-colors",
-              copied ? "border-mint/50 bg-mint/10 text-mint" : "border-line-2 text-fg hover:bg-hover",
+              "inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] px-3 text-[13px] font-semibold transition-colors",
+              applied ? "bg-mint-soft text-mint" : "bg-coral text-white hover:bg-[#d01a27]",
             )}
           >
-            {copied ? <Check className="size-3.5 shrink-0" /> : <Copy className="size-3.5 shrink-0 text-fg-3" />}
-            <span className="truncate">{copied ? "Copiado" : c.code}</span>
+            {applied ? (
+              <>
+                <Check className="size-4" /> Aplicado
+              </>
+            ) : (
+              "Aplicar"
+            )}
           </button>
-          {enabled && (
-            <button
-              type="button"
-              disabled={applied}
-              aria-label={applied ? `Cupom ${c.code} aplicado` : `Aplicar ${c.code} na sacola`}
-              onClick={() => {
-                const res = applyCoupon(c.code);
-                track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
-                toast(
-                  res.ok
-                    ? totals.count
-                      ? `${c.code} aplicado na sacola`
-                      : `${c.code} guardado — vale quando você adicionar itens`
-                    : res.message,
-                  res.ok ? "ok" : "info",
-                );
-              }}
-              className={cn(
-                "inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-semibold transition-[background-color,transform] duration-200 ease-spring active:scale-95",
-                applied ? "bg-mint/15 text-mint" : "bg-fg text-ink hover:bg-white",
-              )}
-            >
-              {applied ? (
-                <>
-                  <Check className="size-3.5" /> Aplicado
-                </>
-              ) : (
-                <>
-                  <span className="sm:hidden">Aplicar</span>
-                  <span className="hidden sm:inline">Aplicar na sacola</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

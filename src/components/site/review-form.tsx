@@ -31,14 +31,14 @@ export function ReviewForm({
 
   if (!loggedIn) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-[22px] border-[.5px] border-dashed border-line-2 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col items-start gap-3 rounded-[8px] border border-line-2 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-display text-[17px] font-bold tracking-[-0.03em]">Já comprou aqui?</p>
-          <p className="text-[13.5px] text-fg-3">Entre na sua conta para deixar sua avaliação.</p>
+          <p className="text-[16px] font-semibold text-ink">Já comprou aqui?</p>
+          <p className="text-[14px] text-fg-2">Entre na sua conta para deixar sua avaliação.</p>
         </div>
         <Link
           href={loginHref}
-          className="inline-flex h-10 items-center rounded-full bg-fg px-5 text-[14px] font-semibold text-ink shadow-key transition-transform duration-200 ease-spring hover:-translate-y-px"
+          className="inline-flex h-11 items-center rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
         >
           Entrar para avaliar
         </Link>
@@ -47,21 +47,21 @@ export function ReviewForm({
   }
   if (isOwner) {
     return (
-      <p className="rounded-[22px] bg-sunken p-4 text-[13.5px] text-fg-3">
+      <p className="rounded-[8px] bg-sunken p-4 text-[14px] text-fg-2">
         Esta é a sua loja — as avaliações são feitas pelos clientes. Responda pelo painel do lojista.
       </p>
     );
   }
 
   return (
-    <form action={action} className="grid gap-3 rounded-[22px] border-[.5px] border-line-2 bg-card p-4 sm:p-5">
+    <form action={action} className="grid gap-3 rounded-[8px] border border-line-2 bg-card p-4">
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="rating" value={rating || ""} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-display text-[17px] font-bold tracking-[-0.03em]">
+        <p className="text-[16px] font-semibold text-ink">
           {existing ? "Atualize sua avaliação" : "Avalie esta loja"}
         </p>
-        <span className="text-[13px] font-medium text-amber">{LABELS[shown]}</span>
+        <span className="text-[13px] font-medium text-[#D69A00]">{LABELS[shown]}</span>
       </div>
       <div className="flex gap-1" role="radiogroup" aria-label="Nota" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (
@@ -73,9 +73,9 @@ export function ReviewForm({
             aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
             onMouseEnter={() => setHover(n)}
             onClick={() => setRating(n)}
-            className="grid size-10 place-items-center rounded-xl transition-transform duration-200 ease-spring hover:scale-110 active:scale-90"
+            className="grid size-10 place-items-center rounded-[8px] transition-transform duration-200 ease-spring hover:scale-110 active:scale-90"
           >
-            <Star className={cn("size-7 transition-colors", n <= shown ? "fill-amber text-amber" : "text-fg-3")} />
+            <Star className={cn("size-7 transition-colors", n <= shown ? "fill-amber text-amber" : "fill-line-2 text-line-2")} />
           </button>
         ))}
       </div>

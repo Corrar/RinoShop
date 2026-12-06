@@ -46,11 +46,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           name={p.name}
           imageUrl={p.imageUrl}
           emoji={p.emoji}
-          color={store.brandColor}
           className="h-[clamp(200px,36dvh,320px)] w-full sm:h-full sm:min-h-[440px]"
           emojiScale={0.56}
         />
-        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card/80 to-transparent sm:hidden" />
         <SheetClose onClick={closeProduct} tone="glass" className="absolute right-3 top-3 z-30 sm:hidden" />
       </div>
 
@@ -59,30 +57,32 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3 sm:px-7 sm:pt-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="eyebrow !text-[10.5px] !text-fg-3">{p.section || "Cardápio"}</div>
-              <h2 id={titleId} className="mt-1.5 font-display text-[26px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[30px]">
+              <div className="text-[13px] text-fg-2">{p.section || "Cardápio"}</div>
+              <h2 id={titleId} className="mt-0.5 text-[20px] font-semibold leading-snug text-ink sm:text-[22px]">
                 {p.name}
               </h2>
             </div>
             <SheetClose onClick={closeProduct} className="hidden sm:grid" />
           </div>
-          {p.description && <p className="mt-2.5 text-[14.5px] leading-relaxed text-fg-2">{p.description}</p>}
-          <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-4" />
+          {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
+          <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-3" />
           {inCart > 0 && (
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sunken px-2.5 py-1 text-[12px] font-medium text-fg-2">
-              <ShoppingBag className="size-3.5 text-coral" /> Você já tem {inCart} na sacola
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12.5px] font-medium text-coral">
+              <ShoppingBag className="size-3.5" /> Você já tem {inCart} na sacola
             </p>
           )}
 
           {enabled && p.available && (
-            <div className="mt-6 border-t-[.5px] border-line pt-5">
+            <div className="-mx-5 mt-6 sm:-mx-7">
+              <div className="bg-sunken px-5 py-3 sm:px-7">
               <div className="flex items-baseline justify-between gap-3">
-                <label htmlFor={noteId} className="text-[14px] font-semibold">
+                <label htmlFor={noteId} className="text-[15px] font-semibold text-ink">
                   Alguma observação?
                 </label>
-                <span className="font-mono text-[11px] text-fg-3 tabular-nums">
+                <span className="text-[12px] text-fg-2 tabular-nums">
                   {note.length}/{NOTE_MAX}
                 </span>
+              </div>
               </div>
               <textarea
                 id={noteId}
@@ -91,13 +91,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 maxLength={NOTE_MAX}
                 rows={2}
                 placeholder="Ex.: sem cebola, maionese à parte…"
-                className="mt-2 w-full resize-none rounded-[16px] border-[.5px] border-line bg-sunken px-3.5 py-3 text-[14.5px] leading-relaxed text-fg outline-none transition-colors placeholder:text-fg-3 focus:border-line-2 focus:bg-raised"
+                className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[8px] border border-line-2 bg-card px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 sm:mx-7 sm:w-[calc(100%-3.5rem)]"
               />
             </div>
           )}
 
           {enabled && !store.open && p.available && (
-            <p className="mt-4 flex items-start gap-2 rounded-2xl bg-sunken p-3 text-[12.5px] leading-snug text-fg-2">
+            <p className="mt-4 flex items-start gap-2 rounded-[8px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
               Loja fechada agora — você pode montar a sacola e enviar; o pedido será respondido quando abrir.
             </p>
@@ -105,12 +105,12 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         </div>
 
         {/* rodapé */}
-        <div className="shrink-0 border-t-[.5px] border-line bg-card/95 px-4 py-3 backdrop-blur sm:px-6 sm:py-4">
+        <div className="shrink-0 border-t border-line bg-card px-4 py-3 sm:px-6 sm:py-4">
           {!p.available ? (
             <button
               type="button"
               disabled
-              className="h-12 w-full rounded-full bg-sunken text-[15px] font-semibold text-fg-3"
+              className="h-12 w-full rounded-[8px] bg-sunken text-[15px] font-semibold text-fg-3"
             >
               Indisponível no momento
             </button>
@@ -122,8 +122,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 data-autofocus
                 onClick={submit}
                 className={cn(
-                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral pl-5 pr-4 text-[15px] font-semibold text-white",
-                  "shadow-[inset_0_1px_0_rgb(255_255_255/.3),0_14px_28px_-14px_rgb(238_86_65/.9)] transition-[transform,filter] duration-200 ease-spring hover:brightness-110 active:scale-[.98]",
+                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-[8px] bg-coral px-4 text-[15px] font-semibold text-white",
+                  "transition-[transform,background-color] duration-200 hover:bg-[#d01a27] active:scale-[.98]",
                 )}
               >
                 <span>Adicionar</span>
@@ -132,14 +132,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[13px] leading-snug text-fg-3">Esta loja ainda não recebe pedidos pelo app.</p>
+              <p className="text-[13px] leading-snug text-fg-2">Esta loja ainda não recebe pedidos pelo app.</p>
               <button
                 type="button"
                 onClick={() => {
                   closeProduct();
                   openInfo();
                 }}
-                className="h-11 shrink-0 rounded-full bg-fg px-5 text-[14px] font-semibold text-ink shadow-key"
+                className="h-11 shrink-0 rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white hover:bg-[#d01a27]"
               >
                 Ver contatos
               </button>

@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 export type SectionTab = { id: string; label: string; count: number };
 
 /**
- * Abas horizontais das seções do cardápio (controladas).
+ * Abas horizontais das seções do cardápio (controladas), estilo iFood:
+ * texto cinza, ativa em vermelho com sublinhado vermelho.
  * A aba ativa (scroll-spy feito pelo pai) é mantida visível no trilho.
  */
 export function SectionTabs({
@@ -34,7 +35,7 @@ export function SectionTabs({
     <nav
       ref={navRef}
       aria-label="Seções do cardápio"
-      className={cn("no-scrollbar relative flex min-w-0 gap-1 overflow-x-auto scroll-smooth", className)}
+      className={cn("no-scrollbar relative flex min-w-0 gap-5 overflow-x-auto scroll-smooth", className)}
     >
       {sections.map((s) => {
         const on = active === s.id;
@@ -49,12 +50,18 @@ export function SectionTabs({
               onSelect(s.id);
             }}
             className={cn(
-              "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-medium whitespace-nowrap transition-[background-color,color] duration-200",
-              on ? "bg-fg text-ink" : "text-fg-2 hover:bg-hover hover:text-fg",
+              "relative inline-flex h-11 shrink-0 items-center text-[14.5px] whitespace-nowrap transition-colors duration-200",
+              on ? "font-medium text-coral" : "text-fg-2 hover:text-fg",
             )}
           >
             {s.label}
-            <span className={cn("font-mono text-[10.5px] tabular-nums", on ? "text-ink/55" : "text-fg-3")}>{s.count}</span>
+            <i
+              aria-hidden
+              className={cn(
+                "absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-coral transition-opacity duration-200",
+                on ? "opacity-100" : "opacity-0",
+              )}
+            />
           </a>
         );
       })}

@@ -78,7 +78,7 @@ export default async function HomePage(props: PageProps<"/">) {
       {/* BANNERS PAGOS (HOME_HERO) */}
       {data.slides.length > 0 && (
         <section className="pt-1 md:pt-6" aria-label="Destaques">
-          <HeroCarousel banners={data.slides.map(heroToBanner)} label="Destaques patrocinados" />
+          <HeroCarousel banners={data.slides.map((s) => heroToBanner(s))} label="Destaques patrocinados" />
         </section>
       )}
 
