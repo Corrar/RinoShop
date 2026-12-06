@@ -1,0 +1,356 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, ArrowUpRight, BadgeCheck, Eye, MessageCircle, Wallet, Package, Ticket, Star, Heart } from "lucide-react";
+import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
+import { Table } from "@/components/ui/misc";
+import { Badge } from "@/components/ui/badge";
+import { Field, Input, Select } from "@/components/ui/field";
+import { StatCard } from "@/components/ui/stat-card";
+import { StoreLogo } from "@/components/brand/store-visuals";
+import { CategoryIcon } from "@/components/brand/category-icon";
+import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
+import { StatusBadge } from "@/components/admin/bits";
+import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/admin";
+import { db } from "@/lib/db";
+import {
+  STORE_STATUS_LABEL,
+  SUBSCRIPTION_STATUS,
+  SUBSCRIPTION_STATUS_LABEL,
+  TRANSACTION_STATUS_LABEL,
+  VIVID,
+  type StoreStatus,
+  type SubscriptionStatus,
+  type TransactionStatus,
+} from "@/lib/constants";
+import { date, dateTime, money, number, toDateInput } from "@/lib/format";
+import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
+
+export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const s = await db.store.findUnique({ where: { id }, select: { name: true } });
+  return { title: s?.name ?? "Loja" };
+}
+
+export default async function StoreDetailPage({ params }: PageProps<"/admin/lojas/[id]">) {
+  const { id } = await params;
+  const [detail, plans] = await Promise.all([
+    getStoreDetail(id),
+    db.plan.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceMonthly: true, active: true } }),
+  ]);
+  if (!detail) notFound();
+  const { store: s, metrics, revenue } = detail;
+  const now = new Date();
+
+  return (
+    <div className="grid gap-6">
+      <Link href="/admin/lojas" className="inline-flex w-fit items-center gap-1.5 text-[13px] text-fg-3 hover:text-fg">
+        <ArrowLeft className="size-3.5" /> Lojas
+      </Link>
+
+      <header className="flex flex-wrap items-start justify-between gap-5">
+        <div className="flex min-w-0 items-center gap-4">
+          <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={64} />
+          <div className="min-w-0">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2">
+              <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
+              {s.verified && (
+                <Badge tone="sky">
+                  <BadgeCheck className="size-3" /> Verificada
+                </Badge>
+              )}
+              <Badge>
+                <CategoryIcon name={s.category.icon} className="size-3" /> {s.category.name}
+              </Badge>
+            </div>
+            <h1 className="truncate font-display text-[28px] font-bold tracking-[-0.04em] sm:text-[34px]">{s.name}</h1>
+            <p className="truncate text-[14px] text-fg-3">{s.tagline || "Sem slogan"}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {s.status === "PENDING" && (
+            <ActionButton action={approveStore} fields={{ id: s.id }} variant="primary" size="md">
+              Aprovar loja
+            </ActionButton>
+          )}
+          {s.status === "ACTIVE" && (
+            <ActionButton
+              action={setStoreStatus}
+              fields={{ id: s.id, status: "SUSPENDED" }}
+              variant="outline"
+              size="md"
+              confirm="A loja some do app. Suspender?"
+              confirmLabel="Suspender"
+            >
+              Suspender
+            </ActionButton>
+          )}
+          {s.status === "SUSPENDED" && (
+            <ActionButton action={setStoreStatus} fields={{ id: s.id, status: "ACTIVE" }} variant="primary" size="md">
+              Reativar
+            </ActionButton>
+          )}
+          <ActionButton action={setStoreVerified} fields={{ id: s.id, verified: String(!s.verified) }} variant="secondary" size="md">
+            <BadgeCheck className="size-4" /> {s.verified ? "Remover selo" : "Verificar"}
+          </ActionButton>
+          {s.status !== "PENDING" && (
+            <a href={`/loja/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-fg-2 hover:bg-hover hover:text-fg">
+              Ver no app <ArrowUpRight className="size-4" />
+            </a>
+          )}
+        </div>
+      </header>
+
+      <section className="grid gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Visitas · 30 dias"
+          icon={<Eye />}
+          color={VIVID.amber}
+          value={number(metrics.views)}
+          rows={[
+            { label: "Cupons copiados", value: number(metrics.coupons) },
+            { label: "Favoritos", value: number(metrics.favorites) },
+          ]}
+        />
+        <StatCard
+          label="Contatos · 30 dias"
+          icon={<MessageCircle />}
+          color={VIVID.lavender}
+          value={number(metrics.contacts)}
+          rows={[
+            { label: "WhatsApp", value: number(metrics.whatsapp) },
+            { label: "Conversão", value: metrics.views ? `${((metrics.contacts / metrics.views) * 100).toFixed(1).replace(".", ",")}%` : "—" },
+          ]}
+        />
+        <StatCard
+          label="Receita gerada"
+          icon={<Wallet />}
+          color={VIVID.mint}
+          value={money(revenue.paid)}
+          rows={[
+            { label: "Compras pagas", value: number(revenue.paidCount) },
+            { label: "Estornado", value: money(revenue.refunded) },
+          ]}
+        />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid min-w-0 content-start gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Informações</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <dl className="grid gap-x-6 gap-y-3 text-[13.5px] sm:grid-cols-2">
+                <Info label="Razão social" value={s.legalName} />
+                <Info label="CNPJ/CPF" value={s.document} />
+                <Info label="Endereço" value={[s.address, s.neighborhood].filter(Boolean).join(" · ")} />
+                <Info label="Cidade" value={`${s.city} - ${s.state}`} />
+                <Info label="WhatsApp" value={s.whatsapp} />
+                <Info label="Telefone" value={s.phone} />
+                <Info label="Instagram" value={s.instagram ? `@${s.instagram}` : null} />
+                <Info label="E-mail" value={s.email} />
+                <Info label="Entrega" value={s.deliveryAvailable ? `Sim · taxa ${money(s.deliveryFee)}` : "Não"} />
+                <Info label="Cadastro" value={date(s.createdAt)} />
+              </dl>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <Badge><Package className="size-3" /> {s._count.products} produtos</Badge>
+                <Badge><Ticket className="size-3" /> {s._count.coupons} cupons</Badge>
+                <Badge><Star className="size-3" /> {s.ratingAvg.toFixed(1)} · {s._count.reviews} avaliações</Badge>
+                <Badge><Heart className="size-3" /> {s._count.favorites} favoritos</Badge>
+              </div>
+            </CardBody>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <CardHeader>
+              <CardTitle>Destaques comprados</CardTitle>
+              <Badge>{s.promotions.length}</Badge>
+            </CardHeader>
+            {s.promotions.length === 0 ? (
+              <CardBody>
+                <p className="text-sm text-fg-3">Esta loja ainda não comprou destaques.</p>
+              </CardBody>
+            ) : (
+              <Table className="pt-3">
+                <thead>
+                  <tr>
+                    <th>Destaque</th>
+                    <th>Período</th>
+                    <th>Status</th>
+                    <th className="text-right">Cliques</th>
+                    <th className="text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.promotions.map((p) => {
+                    const st = promoState(p, now);
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <div className="font-medium">{p.title}</div>
+                          <div className="text-[12px] text-fg-3">{p.adProduct.name}</div>
+                        </td>
+                        <td className="whitespace-nowrap text-[12.5px] text-fg-2">
+                          {date(p.startsAt, { day: "2-digit", month: "short" })} → {date(p.endsAt, { day: "2-digit", month: "short" })}
+                        </td>
+                        <td>
+                          <StatusBadge status={st} label={PROMO_STATE_LABEL[st]} />
+                        </td>
+                        <td className="text-right tabular-nums">{number(p.clicks)}</td>
+                        <td className="text-right font-semibold tabular-nums">{money(p.amount)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <CardHeader>
+              <CardTitle>Últimas transações</CardTitle>
+              <Link href={`/admin/financeiro?tab=receitas&periodo=tudo&loja=${encodeURIComponent(s.name)}`} className="text-[13px] text-fg-3 hover:text-fg">
+                ver todas
+              </Link>
+            </CardHeader>
+            {s.transactions.length === 0 ? (
+              <CardBody>
+                <p className="text-sm text-fg-3">Nenhuma transação.</p>
+              </CardBody>
+            ) : (
+              <Table className="pt-3">
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Descrição</th>
+                    <th>Status</th>
+                    <th className="text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.transactions.map((t) => (
+                    <tr key={t.id}>
+                      <td className="whitespace-nowrap font-mono text-[12px] text-fg-2">{dateTime(t.paidAt ?? t.createdAt)}</td>
+                      <td className="text-fg-2">{t.description}</td>
+                      <td>
+                        <StatusBadge status={t.status} label={TRANSACTION_STATUS_LABEL[t.status as TransactionStatus] ?? t.status} />
+                      </td>
+                      <td className="text-right font-semibold tabular-nums">{money(t.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+        </div>
+
+        <div className="grid content-start gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Responsável</CardTitle>
+              {!s.owner.active && <Badge tone="danger">Inativo</Badge>}
+            </CardHeader>
+            <CardBody className="grid gap-1 text-[13.5px]">
+              <b className="text-[15px] font-semibold">{s.owner.name}</b>
+              <span className="text-fg-2">{s.owner.email}</span>
+              {s.owner.phone && <span className="text-fg-3">{s.owner.phone}</span>}
+              <span className="text-[12px] text-fg-3">Conta criada em {date(s.owner.createdAt)}</span>
+              <Link href={`/admin/usuarios?q=${encodeURIComponent(s.owner.email)}`} className="mt-2 text-[13px] text-fg-3 hover:text-fg">
+                Gerenciar usuário →
+              </Link>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Plano e assinatura</CardTitle>
+              {s.subscription && (
+                <StatusBadge
+                  status={s.subscription.status}
+                  label={SUBSCRIPTION_STATUS_LABEL[s.subscription.status as SubscriptionStatus] ?? s.subscription.status}
+                />
+              )}
+            </CardHeader>
+            <CardBody>
+              <Sunken className="mb-4 flex items-center justify-between px-4 py-3">
+                <span>
+                  <span className="block text-[12px] text-fg-3">Plano atual</span>
+                  <b className="font-display text-lg">{s.subscription?.plan.name ?? "Sem assinatura"}</b>
+                </span>
+                <span className="text-right font-mono text-[12.5px] text-fg-2">
+                  {s.subscription ? `${money(s.subscription.plan.priceMonthly)}/mês` : "—"}
+                </span>
+              </Sunken>
+              <ActionForm action={updateStoreSubscription} className="grid gap-3">
+                <input type="hidden" name="storeId" value={s.id} />
+                <Field label="Plano">
+                  <Select name="planId" defaultValue={s.subscription?.planId ?? plans[0]?.id}>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {money(p.priceMonthly)}/mês{p.active ? "" : " (inativo)"}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Status">
+                    <Select name="status" defaultValue={s.subscription?.status ?? "FREE"}>
+                      {SUBSCRIPTION_STATUS.map((st) => (
+                        <option key={st} value={st}>
+                          {SUBSCRIPTION_STATUS_LABEL[st]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Vence em">
+                    <Input type="date" name="currentPeriodEnd" defaultValue={toDateInput(s.subscription?.currentPeriodEnd)} />
+                  </Field>
+                </div>
+                <p className="text-[12px] text-fg-3">
+                  Ajuste manual — use para cortesias ou pagamentos feitos fora do app. Não gera cobrança.
+                </p>
+                <div>
+                  <ConfirmSubmit variant="primary" size="md">
+                    Salvar assinatura
+                  </ConfirmSubmit>
+                </div>
+              </ActionForm>
+            </CardBody>
+          </Card>
+
+          <Card className="border-danger/30">
+            <CardHeader>
+              <CardTitle className="text-danger">Zona de perigo</CardTitle>
+            </CardHeader>
+            <CardBody className="grid gap-3 text-[13px] text-fg-3">
+              <p>
+                Excluir apaga a loja, produtos, cupons, avaliações e destaques. As transações continuam no livro-caixa,
+                sem vínculo com a loja. Não dá para desfazer.
+              </p>
+              <ActionButton
+                action={deleteStore}
+                fields={{ id: s.id }}
+                variant="danger"
+                size="md"
+                confirm={`Excluir ${s.name}?`}
+                confirmLabel="Excluir de vez"
+              >
+                Excluir loja
+              </ActionButton>
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string | null | undefined }) {
+  return (
+    <div className="grid gap-0.5">
+      <dt className="text-[12px] text-fg-3">{label}</dt>
+      <dd className="truncate">{value || <span className="text-fg-3">—</span>}</dd>
+    </div>
+  );
+}

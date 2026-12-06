@@ -1,0 +1,126 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/constants";
+import { parseMoney } from "@/lib/format";
+import type { ActionState } from "@/components/admin/action-state";
+import { checkbox, fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
+
+function revalidateFinance() {
+  revalidatePath("/admin");
+  revalidatePath("/admin/financeiro");
+}
+
+// ---------------------------------------------------------------------------
+// Receitas (transações)
+// ---------------------------------------------------------------------------
+
+export async function markTransactionPaid(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = idSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const tx = await db.transaction.findUnique({ where: { id: p.data.id } });
+  if (!tx) return fail("Transação não encontrada.");
+  if (!["PENDING", "FAILED"].includes(tx.status)) return fail("Só transações pendentes ou com falha podem ser marcadas como pagas.");
+  await db.transaction.update({ where: { id: tx.id }, data: { status: "PAID", paidAt: new Date() } });
+  revalidateFinance();
+  return ok("Pagamento confirmado.");
+}
+
+export async function refundTransaction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = idSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const tx = await db.transaction.findUnique({ where: { id: p.data.id } });
+  if (!tx) return fail("Transação não encontrada.");
+  if (tx.status !== "PAID") return fail("Só é possível estornar transações pagas.");
+  await db.transaction.update({ where: { id: tx.id }, data: { status: "REFUNDED" } });
+  revalidateFinance();
+  return ok("Estorno registrado — o valor saiu da receita.");
+}
+
+export async function cancelTransaction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = idSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const tx = await db.transaction.findUnique({ where: { id: p.data.id } });
+  if (!tx) return fail("Transação não encontrada.");
+  if (!["PENDING", "FAILED"].includes(tx.status)) return fail("Só transações pendentes podem ser canceladas.");
+  await db.transaction.update({ where: { id: tx.id }, data: { status: "CANCELLED" } });
+  revalidateFinance();
+  return ok("Cobrança cancelada.");
+}
+
+const revenueSchema = z.object({
+  description: z.string().trim().min(3, "Descreva a receita").max(140),
+  amount: z.preprocess((v) => parseMoney(String(v ?? "")), z.number().int().positive("Informe um valor maior que zero")),
+  method: z.enum(PAYMENT_METHODS),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+  pending: checkbox,
+});
+
+/** Lança uma receita avulsa (tipo OTHER), ex.: patrocínio de evento */
+export async function createManualRevenue(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = revenueSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const when = new Date(`${p.data.date}T12:00:00`);
+  await db.transaction.create({
+    data: {
+      type: "OTHER",
+      amount: p.data.amount,
+      fee: 0,
+      method: p.data.method,
+      description: p.data.description,
+      status: p.data.pending ? "PENDING" : "PAID",
+      paidAt: p.data.pending ? null : when,
+      createdAt: when,
+    },
+  });
+  revalidateFinance();
+  return ok("Receita lançada.");
+}
+
+// ---------------------------------------------------------------------------
+// Despesas
+// ---------------------------------------------------------------------------
+
+const expenseSchema = z.object({
+  description: z.string().trim().min(2, "Descreva a despesa").max(140),
+  category: z.enum(EXPENSE_CATEGORIES, "Escolha uma categoria"),
+  amount: z.preprocess((v) => parseMoney(String(v ?? "")), z.number().int().positive("Informe um valor maior que zero")),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+  recurring: checkbox,
+  notes: z.string().trim().max(500).default(""),
+});
+
+export async function saveExpense(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const raw = formObject(fd);
+  const p = expenseSchema.safeParse(raw);
+  if (!p.success) return invalid(p.error);
+  const data = { ...p.data, date: new Date(`${p.data.date}T12:00:00`) };
+  if (raw.id) {
+    const exists = await db.expense.findUnique({ where: { id: raw.id } });
+    if (!exists) return fail("Despesa não encontrada.");
+    await db.expense.update({ where: { id: raw.id }, data });
+    revalidateFinance();
+    redirect("/admin/financeiro?tab=despesas");
+  }
+  await db.expense.create({ data });
+  revalidateFinance();
+  return ok("Despesa lançada.");
+}
+
+export async function deleteExpense(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = idSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  await db.expense.deleteMany({ where: { id: p.data.id } });
+  revalidateFinance();
+  return ok("Despesa excluída.");
+}
