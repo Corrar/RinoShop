@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Eye } from "lucide-react";
-import { Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
+import { Emoji } from "@/components/brand/emoji";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { centsToInput, parseMoney } from "@/lib/format";
@@ -22,6 +23,7 @@ import {
 } from "./fields";
 import { HoursEditor } from "./hours-editor";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
+import { StoreQuality, type QualityItem } from "./store-quality";
 
 export type StoreFormData = {
   slug: string;
@@ -93,6 +95,8 @@ export function StoreForm({
   const [tags, setTags] = useState(splitTags(store.tags));
   const [hours, setHours] = useState<OpeningHours>(parseHours(store.openingHours));
   const [previewTab, setPreviewTab] = useState<"lista" | "pagina">("lista");
+  const [whatsapp, setWhatsapp] = useState(formatPhone(store.whatsapp));
+  const [instagram, setInstagram] = useState(store.instagram ? `@${store.instagram}` : "");
 
   const logoUrl = useHiddenInputValue(formRef, "logoUrl", store.logoUrl ?? "");
   const coverUrl = useHiddenInputValue(formRef, "coverUrl", store.coverUrl ?? "");
@@ -125,11 +129,55 @@ export function StoreForm({
     couponLabel: store.couponLabel ?? null,
   };
 
+  const quality: QualityItem[] = [
+    { key: "logo", emoji: "🏪", label: "Logo da loja", href: "#visual", done: Boolean(logoUrl) },
+    { key: "capa", emoji: "🎨", label: "Foto de capa ou fachada", href: "#visual", done: Boolean(coverUrl) },
+    { key: "frase", emoji: "✨", label: "Frase de destaque", href: "#sobre", done: tagline.trim().length >= 10 },
+    { key: "desc", emoji: "📋", label: "Descrição com o que você vende", href: "#sobre", done: description.trim().length >= 40 },
+    { key: "tags", emoji: "🔍", label: "3 ou mais palavras-chave", href: "#sobre", done: tags.length >= 3 },
+    { key: "zap", emoji: "💬", label: "WhatsApp pra receber pedidos", href: "#contato", done: whatsapp.replace(/\D/g, "").length >= 10 },
+    { key: "insta", emoji: "📱", label: "Instagram da loja", href: "#contato", done: instagram.replace("@", "").trim().length >= 2 },
+    { key: "receber", emoji: "🛵", label: "Retirada ou entrega", href: "#entrega", done: pickup || delivery },
+    { key: "horas", emoji: "📅", label: "Horário de funcionamento", href: "#horarios", done: Object.keys(hours).length > 0 },
+  ];
+
+  // alterações não salvas: compara com o último estado salvo; campos não
+  // controlados (telefone, site…) marcam "mexeu" pelo evento de input
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, color, neighborhood, delivery, pickup, fee, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram]);
+  const [baseline, setBaseline] = useState(snapshot);
+  const [touched, setTouched] = useState(false);
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    if (state?.ok) {
+      setBaseline(snapshot);
+      setTouched(false);
+    }
+  }
+  const dirty = touched || snapshot !== baseline;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      {/* Pré-visualização (no celular fica em cima) */}
+    <form
+      ref={formRef}
+      onSubmit={onSubmit}
+      onInput={(e) => {
+        const t = e.target as HTMLElement;
+        if (t instanceof HTMLInputElement && !t.type.match(/hidden|checkbox|radio|time/)) setTouched(true);
+        if (t instanceof HTMLTextAreaElement) setTouched(true);
+      }}
+      className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
+    >
+      {/* Qualidade + pré-visualização (no celular ficam em cima) */}
       <aside className="grid gap-3 lg:sticky lg:top-6 lg:order-2">
-        <div className="flex items-center justify-between gap-2">
+        <StoreQuality items={quality} />
+        <div className="mt-1 flex items-center justify-between gap-2">
           <span className="eyebrow inline-flex items-center gap-1.5">
             <Eye className="size-3.5" /> Prévia ao vivo
           </span>
@@ -170,25 +218,29 @@ export function StoreForm({
       </aside>
 
       <div className="grid gap-5 lg:order-1">
-        <nav className="no-scrollbar flex gap-1 overflow-x-auto" aria-label="Seções">
+        <nav
+          className="no-scrollbar sticky top-14 z-20 -mx-4 flex gap-1.5 overflow-x-auto bg-sunken/95 px-4 py-2 backdrop-blur lg:top-0 lg:mx-0 lg:px-0"
+          aria-label="Seções"
+        >
           {[
-            ["#sobre", "Sobre"],
-            ["#visual", "Visual"],
-            ["#contato", "Contato"],
-            ["#entrega", "Endereço e entrega"],
-            ["#horarios", "Horários"],
-          ].map(([href, label]) => (
+            ["#sobre", "📋", "Sobre"],
+            ["#visual", "🎨", "Visual"],
+            ["#contato", "💬", "Contato"],
+            ["#entrega", "🛵", "Endereço e entrega"],
+            ["#horarios", "📅", "Horários"],
+          ].map(([href, emoji, label]) => (
             <a
               key={href}
               href={href}
-              className="inline-flex h-9 shrink-0 items-center rounded-full border border-line-2 bg-white px-3.5 text-[13px] font-medium text-fg transition-colors hover:border-coral hover:text-coral"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-white pl-2 pr-3.5 text-[13px] font-semibold text-fg transition-colors hover:border-coral hover:text-coral"
             >
+              <Emoji char={emoji} className="text-[20px]" />
               {label}
             </a>
           ))}
         </nav>
 
-        <FormSection id="sobre" title="Sobre a loja" description="O básico que aparece na busca e na sua página.">
+        <FormSection id="sobre" emoji="📋" title="Sobre a loja" description="O básico que aparece na busca e na sua página.">
           <Field label="Nome da loja" htmlFor="name" error={err("name")}>
             <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
           </Field>
@@ -243,7 +295,7 @@ export function StoreForm({
           </Field>
         </FormSection>
 
-        <FormSection id="visual" title="Visual" description="Logo, foto de capa e a cor da sua marca.">
+        <FormSection id="visual" emoji="🎨" title="Visual" description="Logo, foto de capa e a cor da sua marca.">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
             <Field label="Logo" hint="Quadrado, de preferência." error={err("logoUrl")}>
               <ImageInput name="logoUrl" defaultValue={store.logoUrl} aspect="square" label="Enviar logo" />
@@ -257,14 +309,15 @@ export function StoreForm({
           </Field>
         </FormSection>
 
-        <FormSection id="contato" title="Contato" description="Os botões de contato da sua página usam estes dados.">
+        <FormSection id="contato" emoji="💬" title="Contato" description="Os botões de contato da sua página usam estes dados.">
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="WhatsApp" htmlFor="whatsapp" error={err("whatsapp")} hint="Com DDD. É o botão mais usado pelos clientes.">
               <Input
                 id="whatsapp"
                 name="whatsapp"
                 inputMode="tel"
-                defaultValue={formatPhone(store.whatsapp)}
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
                 placeholder="(18) 99876-5432"
               />
             </Field>
@@ -272,7 +325,7 @@ export function StoreForm({
               <Input id="phone" name="phone" inputMode="tel" defaultValue={formatPhone(store.phone)} placeholder="(18) 3586-1234" />
             </Field>
             <Field label="Instagram" htmlFor="instagram" error={err("instagram")} hint="Só o @, sem o link.">
-              <Input id="instagram" name="instagram" defaultValue={store.instagram ? `@${store.instagram}` : ""} placeholder="@sualoja" />
+              <Input id="instagram" name="instagram" value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@sualoja" />
             </Field>
             <Field label="Site" htmlFor="website" error={err("website")}>
               <Input id="website" name="website" inputMode="url" defaultValue={store.website ?? ""} placeholder="www.sualoja.com.br" />
@@ -283,7 +336,7 @@ export function StoreForm({
           </div>
         </FormSection>
 
-        <FormSection id="entrega" title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
+        <FormSection id="entrega" emoji="🛵" title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_220px]">
             <Field label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número. A cidade é sempre Rinópolis - SP.">
               <Input id="address" name="address" defaultValue={store.address} placeholder="Rua Sete de Setembro, 101" />
@@ -303,23 +356,33 @@ export function StoreForm({
               </datalist>
             </Field>
           </div>
-          <div className="grid gap-4 rounded-xl border border-line p-4">
-            <Switch
-              name="pickupAvailable"
-              checked={pickup}
-              onChange={(e) => setPickup(e.target.checked)}
-              label="Retirada na loja"
-              description="O cliente pode buscar o pedido no balcão."
-            />
-            <Switch
-              name="deliveryAvailable"
-              checked={delivery}
-              onChange={(e) => setDelivery(e.target.checked)}
-              label="Faz entrega"
-              description="Você leva o pedido até o cliente."
-            />
+          <div className="grid gap-3">
+            <p className="text-[13px] font-medium text-fg">Como o cliente recebe</p>
+            <div className="grid grid-cols-2 gap-3">
+              <OptionCard
+                name="pickupAvailable"
+                checked={pickup}
+                onChange={setPickup}
+                emoji="🛍️"
+                title="Retirada"
+                text="O cliente busca no balcão."
+              />
+              <OptionCard
+                name="deliveryAvailable"
+                checked={delivery}
+                onChange={setDelivery}
+                emoji="🛵"
+                title="Entrega"
+                text="Você leva até o cliente."
+              />
+            </div>
+            {!pickup && !delivery && (
+              <p className="rounded-xl bg-amber/15 px-3.5 py-2.5 text-[13px] text-fg">
+                Marque pelo menos uma opção pra o cliente saber como receber o pedido.
+              </p>
+            )}
             {delivery && (
-              <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
+              <div className="grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-3">
                 <Field label="Taxa de entrega" htmlFor="deliveryFee" hint="Deixe 0,00 para entrega grátis." error={err("deliveryFee")}>
                   <MoneyInput id="deliveryFee" name="deliveryFee" value={fee} onChange={(e) => setFee(e.target.value)} />
                 </Field>
@@ -350,6 +413,7 @@ export function StoreForm({
 
         <FormSection
           id="horarios"
+          emoji="📅"
           title="Horário de funcionamento"
           description="Mostramos “Aberto agora” ou “Abre às…” automaticamente para o cliente."
         >
@@ -357,19 +421,75 @@ export function StoreForm({
           {err("openingHours") && <p className="text-xs text-danger">{err("openingHours")?.[0]}</p>}
         </FormSection>
 
-        <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-pop sm:flex-row sm:items-center">
+        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-2xl border border-line bg-white p-2.5 pl-3.5 shadow-pop lg:bottom-4">
           <div className="min-w-0 flex-1">
-            {state?.message ? (
+            {state?.message && (!state.ok || !dirty) ? (
               <FormMessage state={state} />
+            ) : dirty ? (
+              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                <span className="size-2 shrink-0 rounded-full bg-amber" aria-hidden />
+                Alterações não salvas
+              </p>
             ) : (
-              <p className="px-2 text-[13px] text-fg-3">Revise a prévia e salve quando estiver tudo certo.</p>
+              <p className="flex items-center gap-2 text-[13px] text-fg-2">
+                <Emoji char="✅" className="text-[16px]" />
+                Tudo salvo
+              </p>
             )}
           </div>
-          <PendingButton pending={pending} size="lg" pendingText="Salvando…" className="w-full sm:w-auto">
-            Salvar alterações
+          <PendingButton pending={pending} size="lg" pendingText="Salvando…" disabled={!dirty && !pending} className="shrink-0">
+            <span>
+              Salvar<span className="max-sm:hidden"> alterações</span>
+            </span>
           </PendingButton>
         </div>
       </div>
     </form>
+  );
+}
+
+/** Opção liga/desliga em formato de card com ilustração (Retirada / Entrega) */
+function OptionCard({
+  name,
+  checked,
+  onChange,
+  emoji,
+  title,
+  text,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  emoji: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <label
+      className={cn(
+        "relative flex cursor-pointer flex-col gap-2 rounded-2xl border-2 p-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-coral/30",
+        checked ? "border-coral bg-coral-soft" : "border-line-2 bg-white hover:border-fg-3/40",
+      )}
+    >
+      <input type="checkbox" name={name} checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span className="grid size-11 place-items-center rounded-full bg-white">
+        <Emoji char={emoji} className="text-[26px]" />
+      </span>
+      <span className="grid gap-0.5">
+        <b className={cn("text-[15px] font-semibold", checked ? "text-coral" : "text-ink")}>{title}</b>
+        <span className="text-[12.5px] leading-snug text-fg-2">{text}</span>
+      </span>
+      <span
+        className={cn(
+          "absolute right-3 top-3 grid size-6 place-items-center rounded-full border-2 transition-colors",
+          checked ? "border-coral bg-coral text-white" : "border-line-2 bg-white text-transparent",
+        )}
+        aria-hidden
+      >
+        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    </label>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Check, Loader2, Plus, X } from "lucide-react";
 import { cn, readableOn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "./action-state";
@@ -282,23 +283,33 @@ export function FormSection({
   id,
   title,
   description,
+  emoji,
   children,
   className,
 }: {
   id?: string;
   title: ReactNode;
   description?: ReactNode;
+  /** ilustração 3D ao lado do título */
+  emoji?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <section
       id={id}
-      className={cn("scroll-mt-20 rounded-2xl border border-line bg-white p-5 sm:p-6", className)}
+      className={cn("scroll-mt-32 rounded-2xl border border-line bg-white p-5 sm:p-6", className)}
     >
-      <div className="mb-5">
-        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
-        {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{description}</p>}
+      <div className={cn("mb-5", emoji && "flex items-center gap-3.5")}>
+        {emoji && (
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sunken">
+            <Emoji char={emoji} className="text-[28px]" />
+          </span>
+        )}
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+          {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{description}</p>}
+        </div>
       </div>
       <div className="grid gap-4">{children}</div>
     </section>

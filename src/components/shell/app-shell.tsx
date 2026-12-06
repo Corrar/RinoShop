@@ -127,7 +127,7 @@ export function AppShell({
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-x-hidden">
+        <main className="min-w-0 flex-1 overflow-x-clip">
           <div
             className={cn(
               "mx-auto w-full max-w-[1180px] px-4 pt-6 sm:px-6 lg:px-10 lg:py-10",
