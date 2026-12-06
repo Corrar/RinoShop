@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { cn, initials, readableOn } from "@/lib/utils";
+import { EmojiArt } from "./illustration";
 
 /** Logo da loja: imagem ou iniciais sobre a cor da marca */
 export function StoreLogo({
@@ -44,17 +45,20 @@ export function StoreLogo({
 export function StoreCover({
   coverUrl,
   color = "#EE5641",
+  emoji,
   className,
   children,
 }: {
   coverUrl?: string | null;
   color?: string;
+  /** ilustração exibida quando não há foto de capa (ex.: categoryEmoji) */
+  emoji?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
   return (
     <div
-      className={cn("relative overflow-hidden bg-sunken", className)}
+      className={cn("relative overflow-hidden bg-sunken [container-type:size]", className)}
       style={
         coverUrl
           ? undefined
@@ -73,6 +77,13 @@ export function StoreCover({
             backgroundSize: "18px 18px",
             maskImage: "linear-gradient(120deg, #000, transparent 70%)",
           }}
+        />
+      )}
+      {!coverUrl && emoji && (
+        <EmojiArt
+          emoji={emoji}
+          className="absolute -bottom-[12%] right-[4%] rotate-[-12deg] opacity-95"
+          style={{ fontSize: "min(140px, 80cqh)" }}
         />
       )}
       {children}
