@@ -1,0 +1,29 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { onlyDigits } from "@/lib/utils";
+import type { ActionState } from "@/components/admin/action-state";
+import { formObject, invalid, ok } from "../_lib/action-utils";
+
+const schema = z.object({
+  platformName: z.string().trim().min(2, "Nome muito curto").max(40),
+  pixKey: z.string().trim().max(120).default(""),
+  supportEmail: z.union([z.literal(""), z.email("E-mail inválido")]).default(""),
+  supportPhone: z
+    .string()
+    .trim()
+    .transform((v) => onlyDigits(v))
+    .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone com DDD (10 a 13 dígitos)"),
+});
+
+export async function saveSettings(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = schema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  await db.settings.upsert({ where: { id: "global" }, update: p.data, create: { id: "global", ...p.data } });
+  revalidatePath("/", "layout");
+  return ok("Configurações salvas.");
+}

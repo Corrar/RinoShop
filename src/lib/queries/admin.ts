@@ -1,0 +1,597 @@
+/**
+ * Consultas do painel admin. Aqui só buscamos/agrupamos dados do banco; toda a
+ * matemática de caixa fica nas funções puras de `@/lib/finance`.
+ *
+ * Obs.: este módulo não importa "server-only" de propósito, para que
+ * `scripts/finance-check.ts` consiga rodá-lo com `npx tsx` e conferir os
+ * totais do dashboard contra somas brutas do Prisma.
+ */
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { AD_TYPES, EXPENSE_CATEGORIES, ROLES, STORE_STATUS, TRANSACTION_TYPES } from "@/lib/constants";
+import {
+  type DateWindow,
+
+  billingProjection,
+  breakdown,
+  compare,
+  dre,
+  inWindow,
+  lastMonths,
+  monthlySeries,
+  mrr,
+  occupancy,
+  resolvePeriod,
+  revenueBySource,
+  summarize,
+  sum,
+  txDate,
+} from "@/lib/finance";
+import { normalize, safeJson } from "@/lib/utils";
+
+const DAY = 86_400_000;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** where de Transaction pela data de competência (paidAt ?? createdAt) */
+export function txWindowWhere(w: { start: Date | null; end: Date }): Prisma.TransactionWhereInput {
+  const range: Prisma.DateTimeFilter = { lt: w.end, ...(w.start ? { gte: w.start } : {}) };
+  return { OR: [{ paidAt: range }, { paidAt: null, createdAt: range }] };
+}
+
+export type PromoState = "PENDING_PAYMENT" | "PENDING_REVIEW" | "LIVE" | "SCHEDULED" | "EXPIRED" | "REJECTED" | "CANCELLED";
+
+/**
+ * Status efetivo de um destaque: ACTIVE com endsAt no passado conta como
+ * encerrado (mesmo antes de `expireDuePromotions()` gravar EXPIRED), e ACTIVE
+ * com início no futuro conta como agendado.
+ */
+export function promoState(p: { status: string; startsAt: Date; endsAt: Date }, now: Date = new Date()): PromoState {
+  if (p.status === "ACTIVE") {
+    if (p.endsAt.getTime() < now.getTime()) return "EXPIRED";
+    if (p.startsAt.getTime() > now.getTime()) return "SCHEDULED";
+    return "LIVE";
+  }
+  return p.status as PromoState;
+}
+
+export const PROMO_STATE_LABEL: Record<PromoState, string> = {
+  PENDING_PAYMENT: "Aguardando pagamento",
+  PENDING_REVIEW: "Em análise",
+  LIVE: "No ar",
+  SCHEDULED: "Agendado",
+  EXPIRED: "Encerrado",
+  REJECTED: "Recusado",
+  CANCELLED: "Cancelado",
+};
+
+/** Grava EXPIRED em todo destaque ACTIVE cujo fim já passou. Retorna quantos mudaram. */
+export async function expireDuePromotions(now: Date = new Date()) {
+  const r = await db.promotion.updateMany({ where: { status: "ACTIVE", endsAt: { lt: now } }, data: { status: "EXPIRED" } });
+  return r.count;
+}
+
+/** where de destaques no ar agora */
+export const liveWhere = (now: Date = new Date()): Prisma.PromotionWhereInput => ({
+  status: "ACTIVE",
+  startsAt: { lte: now },
+  endsAt: { gte: now },
+});
+
+export async function getAdminSettings() {
+  return db.settings.upsert({ where: { id: "global" }, update: {}, create: { id: "global" } });
+}
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+
+export async function getAdminBadges() {
+  const [pendingStores, pendingPromos] = await Promise.all([
+    db.store.count({ where: { status: "PENDING" } }),
+    db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
+  ]);
+  return { pendingStores, pendingPromos };
+}
+
+// ---------------------------------------------------------------------------
+// Caixa / visão geral
+// ---------------------------------------------------------------------------
+
+export async function getOverview(periodKey?: string | null, now: Date = new Date()) {
+  const period = resolvePeriod(periodKey, now);
+  const months = lastMonths(12, now);
+  // menor data necessária: início do período anterior ou da série de 12 meses
+  const starts = [months[0].start, period.current.start, period.previous?.start].filter(Boolean) as Date[];
+  const minStart = period.current.start == null ? null : new Date(Math.min(...starts.map((d) => d.getTime())));
+  const fetchWindow: DateWindow = { start: minStart, end: period.current.end };
+
+  const [txs, expenses, subs, pending, storeStatus, usersByRole, newUsers, newStores, liveByProduct, adProducts, pendingStores, pendingPromos] =
+    await Promise.all([
+      db.transaction.findMany({
+        where: txWindowWhere(fetchWindow),
+        select: {
+          type: true,
+          status: true,
+          amount: true,
+          fee: true,
+          paidAt: true,
+          createdAt: true,
+          storeId: true,
+          promotion: { select: { adProduct: { select: { type: true } } } },
+        },
+      }),
+      db.expense.findMany({
+        where: { date: { lt: fetchWindow.end, ...(minStart ? { gte: minStart } : {}) } },
+        select: { amount: true, category: true, date: true },
+      }),
+      db.subscription.findMany({ select: { status: true, plan: { select: { priceMonthly: true } } } }),
+      db.transaction.aggregate({ where: { status: "PENDING" }, _sum: { amount: true }, _count: true }),
+      db.store.groupBy({ by: ["status"], _count: true }),
+      db.user.groupBy({ by: ["role"], _count: true }),
+      db.user.count({ where: { createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) } } }),
+      db.store.count({ where: { createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) } } }),
+      db.promotion.groupBy({ by: ["adProductId"], where: liveWhere(now), _count: true }),
+      db.adProduct.findMany({ orderBy: { pricePerDay: "desc" } }),
+      db.store.findMany({
+        where: { status: "PENDING" },
+        orderBy: { createdAt: "asc" },
+        take: 4,
+        select: { id: true, name: true, createdAt: true, category: { select: { name: true } } },
+      }),
+      db.promotion.findMany({
+        where: { status: "PENDING_REVIEW" },
+        orderBy: { createdAt: "asc" },
+        take: 4,
+        select: { id: true, title: true, amount: true, createdAt: true, store: { select: { name: true } } },
+      }),
+    ]);
+
+  const cur = summarize(txs, expenses, period.current);
+  const prev = period.previous ? summarize(txs, expenses, period.previous) : null;
+
+  // receita por origem e por tipo de destaque (período atual)
+  const paidCur = txs.filter((t) => t.status === "PAID" && inWindow(txDate(t), period.current));
+  const bySource = revenueBySource(txs, period.current, TRANSACTION_TYPES);
+  const byAdType = breakdown(
+    paidCur.filter((t) => t.type === "AD"),
+    (t) => t.promotion?.adProduct.type ?? "OUTRO",
+    (t) => t.amount,
+    AD_TYPES,
+  );
+
+  // top 5 lojas que mais investiram no período
+  const byStore = breakdown(
+    paidCur.filter((t) => t.storeId),
+    (t) => t.storeId!,
+    (t) => t.amount,
+  ).slice(0, 5);
+  const storeRows = await db.store.findMany({
+    where: { id: { in: byStore.map((s) => s.key) } },
+    select: { id: true, name: true, slug: true, logoUrl: true, brandColor: true, category: { select: { name: true } } },
+  });
+  const topStores = byStore.map((b) => ({ ...b, store: storeRows.find((s) => s.id === b.key) ?? null }));
+
+  const liveMap = new Map(liveByProduct.map((l) => [l.adProductId, l._count]));
+  const slots = adProducts.map((p) => {
+    const used = liveMap.get(p.id) ?? 0;
+    return { id: p.id, type: p.type, name: p.name, used, max: p.maxActive, occupancy: occupancy(used, p.maxActive), active: p.active };
+  });
+
+  const statusCount = Object.fromEntries(STORE_STATUS.map((s) => [s, 0])) as Record<string, number>;
+  for (const s of storeStatus) statusCount[s.status] = s._count;
+  const roleCount = Object.fromEntries(ROLES.map((r) => [r, 0])) as Record<string, number>;
+  for (const r of usersByRole) roleCount[r.role] = r._count;
+
+  const paidSubs = subs.filter((s) => s.status === "ACTIVE" && s.plan.priceMonthly > 0).length;
+
+  return {
+    period,
+    summary: cur,
+    previous: prev,
+    kpis: {
+      gross: compare(cur.gross, prev?.gross),
+      fees: compare(cur.fees, prev?.fees),
+      expenses: compare(cur.expenses, prev?.expenses),
+      profit: compare(cur.profit, prev?.profit),
+      avgAdTicket: compare(cur.avgAdTicket ?? 0, prev ? (prev.avgAdTicket ?? 0) : null),
+      /** variação da margem em pontos percentuais */
+      marginDeltaPp: cur.margin != null && prev?.margin != null ? (cur.margin - prev.margin) * 100 : null,
+    },
+    mrr: mrr(subs),
+    paidSubs,
+    receivable: { amount: pending._sum.amount ?? 0, count: pending._count },
+    bySource,
+    byAdType,
+    topStores,
+    series: monthlySeries(txs, expenses, 12, now),
+    health: {
+      stores: statusCount,
+      users: roleCount,
+      newUsers,
+      newStores,
+      live: sum(slots.map((s) => s.used)),
+      slots,
+    },
+    pendingStores,
+    pendingPromos,
+    pendingStoreCount: statusCount.PENDING ?? 0,
+    pendingPromoCount: await db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
+  };
+}
+
+export type Overview = Awaited<ReturnType<typeof getOverview>>;
+
+// ---------------------------------------------------------------------------
+// Financeiro — receitas
+// ---------------------------------------------------------------------------
+
+export type TxFilters = {
+  periodo?: string;
+  de?: string;
+  ate?: string;
+  tipo?: string;
+  status?: string;
+  metodo?: string;
+  loja?: string;
+};
+
+/** Converte filtros de URL na janela de datas (datas "de/até" vencem o atalho de período). */
+export function filterWindow(f: TxFilters, now: Date = new Date()): DateWindow {
+  if (f.de || f.ate) {
+    const start = f.de ? new Date(`${f.de}T00:00:00`) : null;
+    const end = f.ate ? new Date(new Date(`${f.ate}T00:00:00`).getTime() + DAY) : new Date(now.getTime() + 1);
+    return {
+      start: start && !Number.isNaN(start.getTime()) ? start : null,
+      end: Number.isNaN(end.getTime()) ? new Date(now.getTime() + 1) : end,
+    };
+  }
+  return resolvePeriod(f.periodo ?? "90d", now).current;
+}
+
+export function txWhere(f: TxFilters, now: Date = new Date()): Prisma.TransactionWhereInput {
+  const and: Prisma.TransactionWhereInput[] = [txWindowWhere(filterWindow(f, now))];
+  if (f.tipo) and.push({ type: f.tipo });
+  if (f.status) and.push({ status: f.status });
+  if (f.metodo) and.push({ method: f.metodo });
+  if (f.loja?.trim()) {
+    const q = f.loja.trim();
+    and.push({ OR: [{ store: { name: { contains: q } } }, { description: { contains: q } }] });
+  }
+  return { AND: and };
+}
+
+export const TX_PAGE_SIZE = 40;
+
+export async function listTransactions(f: TxFilters, page = 1) {
+  const where = txWhere(f);
+  const [rows, count, byStatus] = await Promise.all([
+    db.transaction.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }],
+      skip: (page - 1) * TX_PAGE_SIZE,
+      take: TX_PAGE_SIZE,
+      include: { store: { select: { id: true, name: true, slug: true } }, promotion: { select: { id: true, title: true } } },
+    }),
+    db.transaction.count({ where }),
+    db.transaction.groupBy({ by: ["status"], where, _sum: { amount: true, fee: true }, _count: true }),
+  ]);
+  const paid = byStatus.find((s) => s.status === "PAID");
+  const totals = {
+    count,
+    amount: sum(byStatus.map((s) => s._sum.amount ?? 0)),
+    paid: paid?._sum.amount ?? 0,
+    fees: paid?._sum.fee ?? 0,
+    net: (paid?._sum.amount ?? 0) - (paid?._sum.fee ?? 0),
+    byStatus: Object.fromEntries(byStatus.map((s) => [s.status, { amount: s._sum.amount ?? 0, count: s._count }])) as Record<
+      string,
+      { amount: number; count: number }
+    >,
+  };
+  return { rows, totals, pages: Math.max(1, Math.ceil(count / TX_PAGE_SIZE)) };
+}
+
+/** Todas as transações do filtro (para o CSV) */
+export function exportTransactions(f: TxFilters) {
+  return db.transaction.findMany({
+    where: txWhere(f),
+    orderBy: { createdAt: "desc" },
+    include: { store: { select: { name: true } } },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Financeiro — despesas e DRE
+// ---------------------------------------------------------------------------
+
+export async function listExpenses(f: { periodo?: string; categoria?: string }) {
+  const w = resolvePeriod(f.periodo ?? "12m").current;
+  const where: Prisma.ExpenseWhereInput = {
+    date: { lt: w.end, ...(w.start ? { gte: w.start } : {}) },
+    ...(f.categoria ? { category: f.categoria } : {}),
+  };
+  const [rows, byCat] = await Promise.all([
+    db.expense.findMany({ where, orderBy: { date: "desc" } }),
+    db.expense.groupBy({
+      by: ["category"],
+      where: { date: where.date },
+      _sum: { amount: true },
+      _count: true,
+    }),
+  ]);
+  const byCategory = breakdown(
+    byCat.flatMap((c) => [{ category: c.category, amount: c._sum.amount ?? 0 }]),
+    (c) => c.category,
+    (c) => c.amount,
+    EXPENSE_CATEGORIES,
+  );
+  return { rows, total: sum(rows.map((r) => r.amount)), byCategory };
+}
+
+export async function getDre(now: Date = new Date()) {
+  const start = lastMonths(12, now)[0].start;
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const [txs, expenses] = await Promise.all([
+    db.transaction.findMany({
+      where: txWindowWhere({ start, end }),
+      select: { type: true, status: true, amount: true, fee: true, paidAt: true, createdAt: true },
+    }),
+    db.expense.findMany({ where: { date: { gte: start, lt: end } }, select: { amount: true, category: true, date: true } }),
+  ]);
+  return dre(txs, expenses, EXPENSE_CATEGORIES, 12, now);
+}
+
+// ---------------------------------------------------------------------------
+// Lojas
+// ---------------------------------------------------------------------------
+
+export type StoreFilters = { q?: string; status?: string; categoria?: string; verificada?: string; plano?: string };
+
+export async function listStores(f: StoreFilters) {
+  const and: Prisma.StoreWhereInput[] = [];
+  if (f.q?.trim()) {
+    const q = f.q.trim();
+    and.push({ OR: [{ name: { contains: q } }, { owner: { email: { contains: q } } }, { owner: { name: { contains: q } } }] });
+  }
+  if (f.status) and.push({ status: f.status });
+  if (f.categoria) and.push({ categoryId: f.categoria });
+  if (f.verificada === "1") and.push({ verified: true });
+  if (f.verificada === "0") and.push({ verified: false });
+  if (f.plano === "none") and.push({ subscription: { is: null } });
+  else if (f.plano) and.push({ subscription: { planId: f.plano } });
+
+  const since = new Date(Date.now() - 30 * DAY);
+  const [stores, statusCounts] = await Promise.all([
+    db.store.findMany({
+      where: { AND: and },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      include: {
+        category: { select: { name: true, icon: true, color: true } },
+        owner: { select: { name: true, email: true } },
+        subscription: { include: { plan: { select: { name: true, priceMonthly: true } } } },
+      },
+    }),
+    db.store.groupBy({ by: ["status"], _count: true }),
+  ]);
+  const ids = stores.map((s) => s.id);
+  const [revenue, views] = await Promise.all([
+    db.transaction.groupBy({ by: ["storeId"], where: { storeId: { in: ids }, status: "PAID" }, _sum: { amount: true } }),
+    db.storeEvent.groupBy({ by: ["storeId"], where: { storeId: { in: ids }, type: "VIEW", createdAt: { gte: since } }, _count: true }),
+  ]);
+  const revMap = new Map(revenue.map((r) => [r.storeId, r._sum.amount ?? 0]));
+  const viewMap = new Map(views.map((v) => [v.storeId, v._count]));
+  return {
+    stores: stores.map((s) => ({ ...s, revenue: revMap.get(s.id) ?? 0, views30: viewMap.get(s.id) ?? 0 })),
+    statusCounts: Object.fromEntries(statusCounts.map((s) => [s.status, s._count])) as Record<string, number>,
+  };
+}
+
+export async function getStoreDetail(id: string, now: Date = new Date()) {
+  const store = await db.store.findUnique({
+    where: { id },
+    include: {
+      category: true,
+      owner: { select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true } },
+      subscription: { include: { plan: true } },
+      promotions: { orderBy: { createdAt: "desc" }, include: { adProduct: { select: { name: true, type: true } } } },
+      transactions: { orderBy: { createdAt: "desc" }, take: 12 },
+      _count: { select: { products: true, coupons: true, reviews: true, favorites: true } },
+    },
+  });
+  if (!store) return null;
+  const since = new Date(now.getTime() - 30 * DAY);
+  const [events, revenue] = await Promise.all([
+    db.storeEvent.groupBy({ by: ["type"], where: { storeId: id, createdAt: { gte: since } }, _count: true }),
+    db.transaction.groupBy({ by: ["status"], where: { storeId: id }, _sum: { amount: true }, _count: true }),
+  ]);
+  const ev = Object.fromEntries(events.map((e) => [e.type, e._count])) as Record<string, number>;
+  const contacts = (ev.WHATSAPP_CLICK ?? 0) + (ev.PHONE_CLICK ?? 0) + (ev.MAP_CLICK ?? 0) + (ev.INSTAGRAM_CLICK ?? 0);
+  const rev = Object.fromEntries(revenue.map((r) => [r.status, { amount: r._sum.amount ?? 0, count: r._count }])) as Record<
+    string,
+    { amount: number; count: number }
+  >;
+  return {
+    store,
+    metrics: {
+      views: ev.VIEW ?? 0,
+      contacts,
+      whatsapp: ev.WHATSAPP_CLICK ?? 0,
+      coupons: ev.COUPON_COPY ?? 0,
+      favorites: ev.FAVORITE ?? 0,
+    },
+    revenue: { paid: rev.PAID?.amount ?? 0, paidCount: rev.PAID?.count ?? 0, refunded: rev.REFUNDED?.amount ?? 0, pending: rev.PENDING?.amount ?? 0 },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Destaques
+// ---------------------------------------------------------------------------
+
+export async function getPromotionsBoard(now: Date = new Date()) {
+  const [promos, adProducts, live] = await Promise.all([
+    db.promotion.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        store: { select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true } },
+        adProduct: { select: { name: true, type: true, maxActive: true } },
+        transactions: { select: { id: true, status: true, amount: true } },
+      },
+    }),
+    db.adProduct.findMany({ orderBy: { pricePerDay: "desc" }, include: { _count: { select: { promotions: true } } } }),
+    db.promotion.groupBy({ by: ["adProductId"], where: liveWhere(now), _count: true }),
+  ]);
+  const withState = promos.map((p) => ({ ...p, state: promoState(p, now) }));
+  const liveMap = new Map(live.map((l) => [l.adProductId, l._count]));
+  const revenueByProduct = await db.transaction.findMany({
+    where: { type: "AD", status: "PAID" },
+    select: { amount: true, promotion: { select: { adProductId: true } } },
+  });
+  const revMap = new Map<string, number>();
+  for (const t of revenueByProduct) {
+    const k = t.promotion?.adProductId;
+    if (k) revMap.set(k, (revMap.get(k) ?? 0) + t.amount);
+  }
+  return {
+    pending: withState.filter((p) => p.state === "PENDING_REVIEW").reverse(),
+    live: withState.filter((p) => p.state === "LIVE").sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime()),
+    scheduled: withState.filter((p) => p.state === "SCHEDULED").sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()),
+    history: withState.filter((p) => ["EXPIRED", "REJECTED", "CANCELLED", "PENDING_PAYMENT"].includes(p.state)),
+    /** ACTIVE vencidos ainda não gravados como EXPIRED */
+    staleCount: promos.filter((p) => p.status === "ACTIVE" && p.endsAt.getTime() < now.getTime()).length,
+    adProducts: adProducts.map((a) => ({ ...a, live: liveMap.get(a.id) ?? 0, revenue: revMap.get(a.id) ?? 0 })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Planos
+// ---------------------------------------------------------------------------
+
+export async function getPlansBoard(now: Date = new Date()) {
+  const [settings, plans, subs, activeStores, noSub] = await Promise.all([
+    getAdminSettings(),
+    db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { priceMonthly: "asc" }] }),
+    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true } } } }),
+    db.store.count({ where: { status: "ACTIVE" } }),
+    db.store.count({ where: { status: "ACTIVE", subscription: { is: null } } }),
+  ]);
+  const planStats = plans.map((p) => {
+    const mine = subs.filter((s) => s.planId === p.id);
+    const byStatus: Record<string, number> = {};
+    for (const s of mine) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
+    return {
+      ...p,
+      features: safeJson<string[]>(p.features, []),
+      subscribers: mine.length,
+      byStatus,
+      mrr: mrr(mine.map((s) => ({ status: s.status, plan: { priceMonthly: p.priceMonthly } }))),
+    };
+  });
+  // lojas ATIVAS que sumiriam do app se a cobrança fosse ligada agora (ver lib/billing.ts)
+  const wouldHide = subs.filter(
+    (s) =>
+      s.store.status === "ACTIVE" &&
+      (["PAST_DUE", "CANCELLED"].includes(s.status) ||
+        (s.status === "TRIAL" && (!s.currentPeriodEnd || s.currentPeriodEnd.getTime() < now.getTime()))),
+  ).length;
+  const freeActive = subs.filter((s) => s.store.status === "ACTIVE" && (s.status === "FREE" || s.status === "TRIAL")).length + noSub;
+  return {
+    settings,
+    plans: planStats,
+    totalMrr: sum(planStats.map((p) => p.mrr)),
+    activeStores,
+    wouldHide,
+    freeActive,
+  };
+}
+
+export { billingProjection };
+
+// ---------------------------------------------------------------------------
+// Categorias, usuários, buscas
+// ---------------------------------------------------------------------------
+
+export async function listCategories() {
+  return db.category.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: { _count: { select: { stores: true } } },
+  });
+}
+
+export async function listUsers(f: { q?: string; papel?: string; status?: string }) {
+  const and: Prisma.UserWhereInput[] = [];
+  if (f.q?.trim()) and.push({ OR: [{ name: { contains: f.q.trim() } }, { email: { contains: f.q.trim() } }] });
+  if (f.papel) and.push({ role: f.papel });
+  if (f.status === "ativo") and.push({ active: true });
+  if (f.status === "inativo") and.push({ active: false });
+  const [users, roles] = await Promise.all([
+    db.user.findMany({
+      where: { AND: and },
+      orderBy: [{ createdAt: "desc" }],
+      take: 200,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        active: true,
+        createdAt: true,
+        _count: { select: { stores: true, reviews: true, favorites: true } },
+      },
+    }),
+    db.user.groupBy({ by: ["role"], _count: true }),
+  ]);
+  return { users, roles: Object.fromEntries(roles.map((r) => [r.role, r._count])) as Record<string, number> };
+}
+
+export async function getSearchInsights(days = 30, now: Date = new Date()) {
+  const since = new Date(now.getTime() - days * DAY);
+  const logs = await db.searchLog.findMany({
+    where: { createdAt: { gte: since } },
+    select: { query: true, normalized: true, resultsCount: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  type Term = { term: string; display: string; count: number; zero: number; avgResults: number; lastAt: Date };
+  const map = new Map<string, Term & { totalResults: number }>();
+  for (const l of logs) {
+    const key = l.normalized || normalize(l.query);
+    const t = map.get(key) ?? { term: key, display: l.query, count: 0, zero: 0, avgResults: 0, totalResults: 0, lastAt: l.createdAt };
+    t.count += 1;
+    t.totalResults += l.resultsCount;
+    if (l.resultsCount === 0) t.zero += 1;
+    if (l.createdAt > t.lastAt) t.lastAt = l.createdAt;
+    map.set(key, t);
+  }
+  const terms = [...map.values()].map((t) => ({ ...t, avgResults: t.count ? t.totalResults / t.count : 0 }));
+
+  // série diária
+  const perDay = new Map<string, { total: number; zero: number }>();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * DAY);
+    perDay.set(d.toISOString().slice(0, 10), { total: 0, zero: 0 });
+  }
+  for (const l of logs) {
+    const k = l.createdAt.toISOString().slice(0, 10);
+    const cur = perDay.get(k);
+    if (cur) {
+      cur.total += 1;
+      if (l.resultsCount === 0) cur.zero += 1;
+    }
+  }
+  const zeroCount = logs.filter((l) => l.resultsCount === 0).length;
+  return {
+    total: logs.length,
+    unique: terms.length,
+    zeroCount,
+    zeroRate: logs.length ? zeroCount / logs.length : 0,
+    top: [...terms].sort((a, b) => b.count - a.count).slice(0, 15),
+    // termos que nunca retornaram nada = oportunidade pura; depois, os que zeraram com frequência
+    zero: terms
+      .filter((t) => t.zero > 0)
+      .sort((a, b) => Number(b.zero === b.count) - Number(a.zero === a.count) || b.zero - a.zero)
+      .slice(0, 15),
+    daily: [...perDay.entries()].map(([day, v]) => ({ day, label: `${day.slice(8, 10)}/${day.slice(5, 7)}`, ...v })),
+  };
+}
