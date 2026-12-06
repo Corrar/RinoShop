@@ -34,6 +34,7 @@ import {
   writeFilters,
   type DiscoveryFilters,
 } from "@/components/site/discovery/filters";
+import { Emoji } from "@/components/brand/emoji";
 
 async function getCategory(slug: string) {
   return db.category.findFirst({ where: { slug, active: true } });
@@ -148,7 +149,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           <span>Categorias</span>
         </nav>
         <h1 className="mt-1 flex items-center gap-2 text-[28px] font-semibold text-ink">
-          <span aria-hidden>{emoji}</span>
+          <Emoji char={emoji} />
           {cat.name}
         </h1>
         <p className="mt-0.5 text-[14px] text-fg-2">

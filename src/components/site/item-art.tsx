@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 
 /**
  * Arte do produto no estilo iFood: foto quando existe; senão a ilustração
@@ -46,7 +47,7 @@ export function ItemArt({
             className="select-none leading-none drop-shadow-[0_6px_8px_rgb(0_0_0/.14)]"
             style={{ fontSize: `${Math.round(scale * 100)}cqmin` }}
           >
-            {emoji}
+            <Emoji char={emoji} />
           </span>
         </span>
       )}

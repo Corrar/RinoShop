@@ -32,27 +32,21 @@ function AddressChip({ className }: { className?: string }) {
 
 /** Cabeçalho branco do app público (saudação + endereço no celular; barra única no desktop) */
 export function SiteHeader({ user }: { user: SiteUser }) {
-  const first = user?.name.split(" ")[0];
   return (
     <HeaderShell
       mobileTop={
-        <div className="flex h-[52px] items-center gap-3 px-4 pt-1">
-          <div className="grid min-w-0 flex-1 leading-tight">
-            <span className="truncate text-[12.5px] text-fg-2">
-              {greeting()}
-              {first ? `, ${first}` : ""}
-            </span>
-            <span className="mt-0.5 inline-flex min-w-0 items-center gap-1 text-[15px] font-medium text-ink">
-              <span className="truncate">Rinópolis, SP</span>
-              <ChevronDown className="size-4 shrink-0 text-coral" strokeWidth={2.4} />
-            </span>
-          </div>
+        <div className="relative flex h-[52px] items-center justify-center px-14 pt-1">
+          <span className="inline-flex min-w-0 items-center gap-1 text-[15px] font-medium text-ink" title="Mostrando lojas de Rinópolis, SP">
+            <span className="truncate">Rinópolis, SP</span>
+            <ChevronDown className="size-4 shrink-0 text-coral" strokeWidth={2.4} />
+          </span>
           <Link
             href="/cupons"
             aria-label="Cupons e novidades"
-            className="relative grid size-10 shrink-0 place-items-center rounded-full text-fg transition-colors active:bg-sunken"
+            className="absolute right-4 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-sunken text-ink transition-colors active:bg-raised"
           >
-            <Bell className="size-[22px]" strokeWidth={1.7} />
+            <Bell className="size-[20px]" strokeWidth={1.8} />
+            <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-coral ring-2 ring-white" />
           </Link>
         </div>
       }

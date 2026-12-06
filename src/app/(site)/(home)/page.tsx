@@ -4,7 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { applyStoreFilters, getFavoriteStores, getHomeData, storeQuality } from "@/lib/queries/public";
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { heroToBanner } from "@/components/site/promo-banner";
-import { CategoryGrid } from "@/components/site/category-grid";
+import { CategoryTiles } from "@/components/site/category-grid";
+import { greeting } from "@/components/site/site-header";
 import { CouponCard } from "@/components/site/coupon-card";
 import { StoreCard } from "@/components/site/store-card";
 import { Rail, SectionHeader } from "@/components/site/bits";
@@ -22,6 +23,7 @@ import {
   type DiscoveryFilters,
 } from "@/components/site/discovery/filters";
 import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 
 export default async function HomePage(props: PageProps<"/">) {
   const sp = await props.searchParams;
@@ -59,15 +61,9 @@ export default async function HomePage(props: PageProps<"/">) {
       ),
       tone: "border border-mint/60 text-fg",
     },
-    data.counts.coupons > 0 && {
-      href: "/cupons",
-      emoji: "🎟️",
-      text: <>{data.counts.coupons} cupons ativos na cidade</>,
-      tone: "bg-[#F1EAFD] text-lavender",
-    },
     data.counts.open > 0 && {
       href: hrefFor({ aberto: true }),
-      emoji: "⚡",
+      emoji: "🔥",
       text: <>{data.counts.open} lojas abertas agora</>,
       tone: "bg-[#FFF5D6] text-[#8A6200]",
     },
@@ -75,9 +71,42 @@ export default async function HomePage(props: PageProps<"/">) {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+      {/* SAUDAÇÃO + CUPONS */}
+      <div className="flex items-center justify-between gap-3 pt-2 md:pt-7">
+        <div className="min-w-0">
+          <h1 className="truncate text-[18px] font-semibold leading-tight text-ink md:text-[24px]">
+            {greeting()}
+            {user ? `, ${user.name.split(" ")[0]}` : "!"}
+          </h1>
+          <Link
+            href={user ? "/favoritos" : "/entrar"}
+            className="mt-0.5 inline-flex items-center gap-0.5 text-[13.5px] font-medium text-lavender"
+          >
+            {user ? "Ver minhas lojas favoritas" : "Entre e salve suas lojas"}
+            <ChevronRight className="size-4" strokeWidth={2.2} />
+          </Link>
+        </div>
+        {data.counts.coupons > 0 && (
+          <Link
+            href="/cupons"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#F1EAFD] px-3 text-[13px] font-medium text-lavender transition-opacity active:opacity-70"
+          >
+            <span className="text-[17px] leading-none">
+              <Emoji char="💎" />
+            </span>
+            {data.counts.coupons} cupons pra usar
+          </Link>
+        )}
+      </div>
+
+      {/* CATEGORIAS */}
+      <section className="mt-4 md:mt-6" aria-label="Categorias">
+        <CategoryTiles categories={data.categories} />
+      </section>
+
       {/* BANNERS PAGOS (HOME_HERO) */}
       {data.slides.length > 0 && (
-        <section className="pt-1 md:pt-6" aria-label="Destaques">
+        <section className="mt-6 md:mt-8" aria-label="Destaques">
           <HeroCarousel banners={data.slides.map((s) => heroToBanner(s))} label="Destaques patrocinados" />
         </section>
       )}
@@ -94,8 +123,8 @@ export default async function HomePage(props: PageProps<"/">) {
                 s.tone,
               )}
             >
-              <span aria-hidden className="text-[16px] leading-none">
-                {s.emoji}
+              <span aria-hidden className="text-[18px] leading-none">
+                <Emoji char={s.emoji} />
               </span>
               <span>{s.text}</span>
               <ChevronRight className="size-4 opacity-70" />
@@ -103,11 +132,6 @@ export default async function HomePage(props: PageProps<"/">) {
           ))}
         </div>
       )}
-
-      {/* CATEGORIAS */}
-      <section className="mt-5 md:mt-8" aria-label="Categorias">
-        <CategoryGrid categories={data.categories} limit={10} />
-      </section>
 
       {/* OFERTAS DO DIA */}
       {data.deals.length > 0 && (

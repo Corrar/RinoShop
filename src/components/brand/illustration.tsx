@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 
 /**
  * Miniatura de produto estilo app de delivery: foto quando existe; senão,
@@ -49,7 +50,7 @@ export function ProductThumb({
         className="select-none leading-none drop-shadow-[0_4px_6px_rgb(0_0_0/.18)]"
         style={{ fontSize: "52cqi" }}
       >
-        {emoji}
+        <Emoji char={emoji} />
       </span>
     </span>
   );
@@ -63,7 +64,7 @@ export function EmojiArt({ emoji, className, style }: { emoji: string; className
       className={cn("pointer-events-none select-none leading-none drop-shadow-[0_14px_22px_rgb(0_0_0/.35)]", className)}
       style={style}
     >
-      {emoji}
+      <Emoji char={emoji} />
     </span>
   );
 }

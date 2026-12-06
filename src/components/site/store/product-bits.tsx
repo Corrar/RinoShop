@@ -3,6 +3,7 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 
 /* Peças visuais do cardápio (sem estado; servem a server e client components) */
 
@@ -36,7 +37,7 @@ export function ProductArt({
             className="select-none leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.16)]"
             style={{ fontSize: `min(${emojiScale * 100}cqh, 70cqi, 168px)` }}
           >
-            {emoji}
+            <Emoji char={emoji} />
           </span>
         </span>
       )}

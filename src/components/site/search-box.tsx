@@ -10,6 +10,7 @@ import type { Suggestions } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
 import { track } from "./track";
+import { Emoji } from "@/components/brand/emoji";
 
 const RECENT_KEY = "rs_recent_searches";
 const EMPTY: Suggestions = { query: "", queries: [], categories: [], stores: [], products: [] };
@@ -367,7 +368,7 @@ function SuggestionRow({ item }: { item: Item }) {
     return (
       <>
         <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-sunken text-[20px] leading-none">
-          {categoryEmoji({ slug: item.slug, icon: item.icon })}
+          <Emoji char={categoryEmoji({ slug: item.slug, icon: item.icon })} />
         </span>
         <span className="flex-1 truncate text-ink">{item.label}</span>
         <span className="text-[12px] text-fg-3">{item.count} lojas</span>

@@ -3,6 +3,8 @@ import { LayoutGrid } from "lucide-react";
 import type { CategoryWithCount } from "@/lib/queries/public";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
+import { CategoryPager } from "./category-pager";
+import { Emoji } from "@/components/brand/emoji";
 
 type Cat = Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">;
 
@@ -10,7 +12,7 @@ type Cat = Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">;
 export function CategoryArt({ category, className }: { category: Cat; className?: string }) {
   return (
     <span aria-hidden className={cn("select-none leading-none drop-shadow-[0_4px_5px_rgb(0_0_0/.16)]", className)}>
-      {categoryEmoji(category)}
+      <Emoji char={categoryEmoji(category)} />
     </span>
   );
 }
@@ -67,6 +69,47 @@ export function CategoryGrid({
         </Link>
       )}
     </div>
+  );
+}
+
+/** Nome curto para o atalho: "Padarias e Cafés" → "Padarias" (só quando não cabe) */
+export function shortCategoryName(name: string) {
+  if (name.length <= 12) return name;
+  const first = name.split(/\s+(?:e|&)\s+/i)[0];
+  return first.length >= 3 ? first : name;
+}
+
+/**
+ * Atalhos da home no estilo iFood: quadrado cinza-claro com a ilustração 3D
+ * grande e o nome dentro, 4 por linha em 2 linhas, paginado com bolinhas no
+ * celular; grade no desktop.
+ */
+export function CategoryTiles({ categories, className }: { categories: Cat[]; className?: string }) {
+  const pages: Cat[][] = [];
+  for (let i = 0; i < categories.length; i += 8) pages.push(categories.slice(i, i + 8));
+  return (
+    <CategoryPager pages={pages.length} className={className}>
+      {pages.map((page, pi) => (
+        <div key={pi} className="grid w-full shrink-0 snap-start grid-cols-4 gap-2 sm:contents">
+          {page.map((c) => (
+            <Link
+              key={c.slug}
+              href={`/categoria/${c.slug}`}
+              title={c.name}
+              className="group flex aspect-square flex-col items-center justify-center gap-1 rounded-[12px] bg-sunken px-1 pb-1.5 pt-2 transition-[background-color,transform] duration-200 hover:bg-raised active:scale-95 motion-reduce:active:scale-100 sm:aspect-[1/0.9]"
+            >
+              <CategoryArt
+                category={c}
+                className="text-[36px] transition-transform duration-300 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[44px]"
+              />
+              <span className="line-clamp-1 w-full text-center text-[11px] font-medium leading-tight text-ink sm:text-[12.5px]">
+                {shortCategoryName(c.name)}
+              </span>
+            </Link>
+          ))}
+        </div>
+      ))}
+    </CategoryPager>
   );
 }
 

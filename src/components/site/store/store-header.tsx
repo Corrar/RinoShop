@@ -9,6 +9,7 @@ import { StoreActions } from "@/components/site/store-actions";
 import type { EventSource } from "@/lib/constants";
 import { CoverControls, InfoPills } from "./header-controls";
 import type { StoreContacts } from "./types";
+import { Emoji } from "@/components/brand/emoji";
 
 /** Cabeçalho estilo iFood: capa, logo redondo sobreposto, nome, "★ 4,8 • Lanches • bairro" e linhas de informação */
 export function StoreHeader({
@@ -65,7 +66,7 @@ export function StoreHeader({
               aria-hidden
               className="absolute right-[22%] top-[44%] rotate-[-8deg] select-none text-[76px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.25)] sm:right-[calc(14%+62px)] sm:top-[40%] sm:text-[104px]"
             >
-              {emoji}
+              <Emoji char={emoji} />
             </span>
             {extraEmojis[0] && (
               <span

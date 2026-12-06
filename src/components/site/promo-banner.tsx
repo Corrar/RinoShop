@@ -4,6 +4,7 @@ import type { EventSource } from "@/lib/constants";
 import type { HeroSlide } from "@/lib/queries/public";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
 
 /* ==========================================================================
    Banners promocionais estilo iFood: fundo vivo, tipografia branca enorme
@@ -122,7 +123,7 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
         aria-hidden
         className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[78px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none sm:right-[10%] sm:text-[96px] lg:text-[104px]"
       >
-        {b.emoji}
+        <Emoji char={b.emoji} />
       </span>
       {b.store && (
         <StoreLogo
