@@ -205,7 +205,7 @@ export function CouponForm({
         </p>
       </aside>
 
-      <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-pop sm:flex-row sm:items-center lg:col-span-2">
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-pop sm:flex-row sm:items-center lg:bottom-4 lg:col-span-2">
         <div className="min-w-0 flex-1">
           <FormMessage state={state} />
         </div>
