@@ -8,7 +8,7 @@ import { date } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
-import { getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
+import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
 import { Rail, SectionHeader } from "@/components/site/bits";
@@ -52,12 +52,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   if (!store) notFound();
 
   const source = parseSource(Array.isArray(sp.from) ? sp.from[0] : sp.from);
-  const [user, h, similar, menu, dist] = await Promise.all([
+  const [user, h, similar, menu, dist, orderCounts] = await Promise.all([
     getCurrentUser(),
     headers(),
     getSimilarStores(store.id, store.category.slug),
     getStoreMenu(store.id),
     getRatingDistribution(store.id),
+    getProductOrderCounts(store.id),
   ]);
   const [favorites, ownOld] = await Promise.all([
     getFavoriteIds(user?.id),
@@ -122,6 +123,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     contacts,
   };
 
+  // "Mais pedidos": os 5 itens disponíveis mais pedidos (pelo menos 2 pedidos cada)
+  const topIds = menu
+    .filter((p) => p.available && (orderCounts.get(p.id) ?? 0) >= 2)
+    .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
+    .slice(0, 5)
+    .map((p) => p.id);
   const products: MenuProduct[] = menu.map((p) => ({
     id: p.id,
     name: p.name,
@@ -132,6 +139,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     section: p.section,
     available: p.available,
     featured: p.featured,
+    topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
     emoji: productEmoji(p, store.category),
   }));
 

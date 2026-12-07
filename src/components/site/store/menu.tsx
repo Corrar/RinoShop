@@ -9,6 +9,7 @@ import { cn, normalize, slugify } from "@/lib/utils";
 import { ItemArt } from "@/components/site/item-art";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
+import { Emoji } from "@/components/brand/emoji";
 import { OffBadge, PriceTag } from "./product-bits";
 import type { MenuProduct, MenuSection } from "./types";
 
@@ -32,10 +33,15 @@ function groupMenu(products: MenuProduct[]) {
     // disponíveis primeiro, mantendo a ordem da loja
     items: [...items.filter((i) => i.available), ...items.filter((i) => !i.available)],
   }));
+  // com pedidos suficientes, o trilho vira "Mais pedidos"; senão, os destaques da loja
+  const top = products
+    .filter((p) => p.topRank != null && p.available)
+    .sort((a, b) => (a.topRank as number) - (b.topRank as number));
+  if (top.length >= 2) return { sections, rail: top, railLabel: "Mais pedidos" };
   const hasDestaquesSection = sections.some((s) => normalize(s.label) === "destaques");
   const featured = products.filter((p) => p.featured && p.available);
   const rail = !hasDestaquesSection && featured.length > 0 && products.length > featured.length ? featured : [];
-  return { sections, rail };
+  return { sections, rail, railLabel: "Destaques" };
 }
 
 function matches(p: MenuProduct, tokens: string[]) {
@@ -58,7 +64,7 @@ export function StoreMenu({ title }: { title: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const lockUntil = useRef(0);
 
-  const { sections, rail } = useMemo(() => groupMenu(products), [products]);
+  const { sections, rail, railLabel } = useMemo(() => groupMenu(products), [products]);
   const tokens = useMemo(() => normalize(query).split(" ").filter(Boolean), [query]);
   const searching = tokens.length > 0;
   const shown = useMemo(
@@ -71,10 +77,10 @@ export function StoreMenu({ title }: { title: string }) {
   const showRail = !searching && rail.length > 0;
   const tabs: SectionTab[] = useMemo(
     () => [
-      ...(showRail ? [{ id: RAIL_ID, label: "Destaques", count: rail.length }] : []),
+      ...(showRail ? [{ id: RAIL_ID, label: railLabel, count: rail.length }] : []),
       ...shown.map((s) => ({ id: s.id, label: s.label, count: s.items.length })),
     ],
-    [showRail, rail.length, shown],
+    [showRail, railLabel, rail.length, shown],
   );
   const tabKey = tabs.map((t) => t.id).join("|");
   const resultCount = shown.reduce((n, s) => n + s.items.length, 0);
@@ -294,8 +300,8 @@ export function StoreMenu({ title }: { title: string }) {
       {/* destaques */}
       {showRail && (
         <div id={RAIL_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
-          <h3 className="mb-3 text-[18px] font-semibold text-ink">Destaques</h3>
-          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+          <h3 className="mb-3 text-[18px] font-semibold text-ink">{railLabel}</h3>
+          <div className="stagger no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
             {rail.map((p) => (
               <FeaturedCard
                 key={p.id}
@@ -346,6 +352,21 @@ export function StoreMenu({ title }: { title: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Selo "🔥 Mais pedido" / "2º mais pedido" nas linhas do cardápio */
+function TopBadge({ rank, className }: { rank: number; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 self-start rounded-[6px] bg-[#FFF1E6] px-1.5 py-[3px] text-[12px] font-semibold leading-none text-[#C2410C]",
+        className,
+      )}
+    >
+      <Emoji char="🔥" className="text-[12px]" />
+      {rank === 1 ? "Mais pedido" : `${rank}º mais pedido`}
+    </span>
   );
 }
 
@@ -404,6 +425,7 @@ function ProductRow({
         )}
       >
         <div className="flex min-w-0 flex-1 flex-col">
+          {p.topRank != null && p.available && <TopBadge rank={p.topRank} className="mb-1.5" />}
           <h4 className={cn("text-[15.5px] font-medium leading-snug", p.available ? "text-ink" : "text-fg-3")}>{p.name}</h4>
           {p.description && (
             <p className={cn("mt-1 line-clamp-2 text-[13.5px] leading-snug", p.available ? "text-fg-2" : "text-fg-3")}>
@@ -450,9 +472,14 @@ function FeaturedCard({
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-[148px] shrink-0 snap-start flex-col self-start text-left sm:w-[168px]"
+      className="press group flex w-[148px] shrink-0 snap-start flex-col self-start text-left sm:w-[168px]"
     >
-      <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="aspect-square w-full">
+      <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="zoom-media aspect-square w-full" rounded="rounded-[12px]">
+        {p.topRank != null && (
+          <span className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-white">
+            {p.topRank}º
+          </span>
+        )}
         {qty > 0 && <QtyBadge qty={qty} className="absolute right-2 top-2" />}
         {canAdd && <AddBadge className="absolute bottom-2 right-2" />}
       </ItemArt>

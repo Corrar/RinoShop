@@ -28,6 +28,17 @@ export const getStoreMenu = cache(async (storeId: string) => {
   });
 });
 
+/** Quantas vezes cada produto foi enviado em pedidos pelo WhatsApp nos últimos 30 dias */
+export const getProductOrderCounts = cache(async (storeId: string) => {
+  const since = new Date(Date.now() - 30 * 86_400_000);
+  const rows = await db.storeEvent.groupBy({
+    by: ["refId"],
+    where: { storeId, type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null } },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((r) => [r.refId as string, r._count._all]));
+});
+
 export type StoreMenuRow = Awaited<ReturnType<typeof getStoreMenu>>[number];
 
 /** Distribuição das notas (todas as avaliações, não só as carregadas na página) */

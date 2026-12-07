@@ -100,7 +100,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             Pra fazer agora
             <span className="grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1.5 text-[11px] font-bold text-white">{actions.length}</span>
           </h2>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {actions.map((a) => (
               <Link
                 key={a.href}
@@ -202,7 +202,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <section className="stagger grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <Kpi
           label="MRR"
           emoji="🔁"
