@@ -27,7 +27,7 @@ import {
   sum,
   txDate,
 } from "@/lib/finance";
-import { normalize, safeJson } from "@/lib/utils";
+import { safeJson } from "@/lib/utils";
 
 const DAY = 86_400_000;
 
@@ -548,50 +548,71 @@ export async function listUsers(f: { q?: string; papel?: string; status?: string
 
 export async function getSearchInsights(days = 30, now: Date = new Date()) {
   const since = new Date(now.getTime() - days * DAY);
-  const logs = await db.searchLog.findMany({
-    where: { createdAt: { gte: since } },
-    select: { query: true, normalized: true, resultsCount: true, createdAt: true },
-    orderBy: { createdAt: "desc" },
+  // tudo agregado no banco: a tabela de buscas cresce sem limite, não dá para trazer linha a linha
+  type Row = { term: string; display: string; count: bigint; zero: bigint; avgResults: number | null; lastAt: Date };
+  const termSql = (orderBy: "top" | "zero") => db.$queryRawUnsafe<Row[]>(
+    `SELECT "normalized" AS term,
+            (array_agg("query" ORDER BY "createdAt" DESC))[1] AS display,
+            COUNT(*) AS count,
+            COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero,
+            AVG("resultsCount")::float AS "avgResults",
+            MAX("createdAt") AS "lastAt"
+       FROM "SearchLog"
+      WHERE "createdAt" >= $1 AND "normalized" <> ''
+      GROUP BY "normalized"
+      ${orderBy === "zero" ? `HAVING COUNT(*) FILTER (WHERE "resultsCount" = 0) > 0` : ""}
+      ORDER BY ${
+        orderBy === "zero"
+          ? `(COUNT(*) FILTER (WHERE "resultsCount" = 0) = COUNT(*)) DESC, COUNT(*) FILTER (WHERE "resultsCount" = 0) DESC`
+          : `COUNT(*) DESC`
+      }
+      LIMIT 15`,
+    since,
+  );
+  const [top, zero, totals, daily] = await Promise.all([
+    termSql("top"),
+    termSql("zero"),
+    db.$queryRaw<{ total: bigint; zero: bigint; uniq: bigint }[]>`
+      SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero, COUNT(DISTINCT "normalized") AS uniq
+        FROM "SearchLog" WHERE "createdAt" >= ${since}`,
+    db.$queryRaw<{ day: string; total: bigint; zero: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
+             COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero
+        FROM "SearchLog" WHERE "createdAt" >= ${since}
+       GROUP BY 1`,
+  ]);
+  const toTerm = (r: Row) => ({
+    term: r.term,
+    display: r.display,
+    count: Number(r.count),
+    zero: Number(r.zero),
+    avgResults: r.avgResults ?? 0,
+    lastAt: r.lastAt,
   });
-  type Term = { term: string; display: string; count: number; zero: number; avgResults: number; lastAt: Date };
-  const map = new Map<string, Term & { totalResults: number }>();
-  for (const l of logs) {
-    const key = l.normalized || normalize(l.query);
-    const t = map.get(key) ?? { term: key, display: l.query, count: 0, zero: 0, avgResults: 0, totalResults: 0, lastAt: l.createdAt };
-    t.count += 1;
-    t.totalResults += l.resultsCount;
-    if (l.resultsCount === 0) t.zero += 1;
-    if (l.createdAt > t.lastAt) t.lastAt = l.createdAt;
-    map.set(key, t);
-  }
-  const terms = [...map.values()].map((t) => ({ ...t, avgResults: t.count ? t.totalResults / t.count : 0 }));
 
-  // série diária
   const perDay = new Map<string, { total: number; zero: number }>();
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getTime() - i * DAY);
     perDay.set(d.toISOString().slice(0, 10), { total: 0, zero: 0 });
   }
-  for (const l of logs) {
-    const k = l.createdAt.toISOString().slice(0, 10);
-    const cur = perDay.get(k);
+  for (const d of daily) {
+    const cur = perDay.get(d.day);
     if (cur) {
-      cur.total += 1;
-      if (l.resultsCount === 0) cur.zero += 1;
+      cur.total = Number(d.total);
+      cur.zero = Number(d.zero);
     }
   }
-  const zeroCount = logs.filter((l) => l.resultsCount === 0).length;
+  const t = totals[0];
+  const total = Number(t?.total ?? 0);
+  const zeroCount = Number(t?.zero ?? 0);
   return {
-    total: logs.length,
-    unique: terms.length,
+    total,
+    unique: Number(t?.uniq ?? 0),
     zeroCount,
-    zeroRate: logs.length ? zeroCount / logs.length : 0,
-    top: [...terms].sort((a, b) => b.count - a.count).slice(0, 15),
+    zeroRate: total ? zeroCount / total : 0,
+    top: top.map(toTerm),
     // termos que nunca retornaram nada = oportunidade pura; depois, os que zeraram com frequência
-    zero: terms
-      .filter((t) => t.zero > 0)
-      .sort((a, b) => Number(b.zero === b.count) - Number(a.zero === a.count) || b.zero - a.zero)
-      .slice(0, 15),
+    zero: zero.map(toTerm),
     daily: [...perDay.entries()].map(([day, v]) => ({ day, label: `${day.slice(8, 10)}/${day.slice(5, 7)}`, ...v })),
   };
 }

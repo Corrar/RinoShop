@@ -51,7 +51,15 @@ export type StoreCardData = {
 
 /** Cupom válido agora (o limite de usos é checado em memória com couponHasUses) */
 export function activeCouponWhere(now = new Date()): Prisma.CouponWhereInput {
-  return { active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] };
+  return {
+    active: true,
+    startsAt: { lte: now },
+    AND: [
+      { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+      // esgotado: todas as unidades já foram pegas
+      { OR: [{ maxUses: null }, { uses: { lt: db.coupon.fields.maxUses } }] },
+    ],
+  };
 }
 
 export const couponHasUses = (c: { maxUses: number | null; uses: number }) => c.maxUses == null || c.uses < c.maxUses;

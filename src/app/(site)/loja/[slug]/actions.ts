@@ -7,6 +7,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
+import { rateLimit, waitText } from "@/lib/rate-limit";
+import { recalcStoreRating } from "@/lib/ratings";
 
 async function findVisibleStore(storeId: string) {
   const visible = await visibleStoreWhere();
@@ -22,13 +24,19 @@ export async function toggleFavorite(storeId: string, source?: string): Promise<
   const store = await findVisibleStore(storeId);
   if (!store) return { ok: false, message: "Loja não encontrada." };
 
+  const burst = await rateLimit(`fav:${user.id}`, 60, 10 * 60);
+  if (!burst.ok) return { ok: false, message: `Muitos cliques seguidos. Tente de novo ${waitText(burst.retryAfterSec)}.` };
+
   const key = { userId_storeId: { userId: user.id, storeId } };
   const existing = await db.favorite.findUnique({ where: key });
   if (existing) {
-    await db.favorite.delete({ where: key });
+    await db.favorite.deleteMany({ where: { userId: user.id, storeId } });
   } else {
-    await db.favorite.create({ data: { userId: user.id, storeId } });
-    await trackEvent(storeId, "FAVORITE", parseSource(source));
+    // createMany + skipDuplicates: dois toques ao mesmo tempo não viram erro
+    await db.favorite.createMany({ data: [{ userId: user.id, storeId }], skipDuplicates: true });
+    // tirar e pôr de novo não infla a métrica: conta 1x por pessoa por dia
+    if ((await rateLimit(`fav:event:${user.id}:${storeId}`, 1, 24 * 60 * 60)).ok)
+      await trackEvent(storeId, "FAVORITE", parseSource(source));
   }
   revalidatePath("/favoritos");
   revalidatePath(`/loja/${store.slug}`);
@@ -60,17 +68,18 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   if (!store) return { ok: false, message: "Loja não encontrada." };
   if (store.ownerId === user.id) return { ok: false, message: "Você não pode avaliar a sua própria loja." };
 
+  const limit = await rateLimit(`review:${user.id}`, 10, 60 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitas avaliações seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
+
   await db.$transaction(async (tx) => {
-    await tx.review.upsert({
-      where: { storeId_userId: { storeId, userId: user.id } },
-      create: { storeId, userId: user.id, rating, comment },
-      update: { rating, comment, createdAt: new Date() },
-    });
-    const agg = await tx.review.aggregate({ where: { storeId }, _avg: { rating: true }, _count: { _all: true } });
-    await tx.store.update({
-      where: { id: storeId },
-      data: { ratingAvg: Math.round((agg._avg.rating ?? 0) * 10) / 10, ratingCount: agg._count._all },
-    });
+    const prev = await tx.review.findUnique({ where: { storeId_userId: { storeId, userId: user.id } } });
+    if (!prev) {
+      await tx.review.createMany({ data: [{ storeId, userId: user.id, rating, comment }], skipDuplicates: true });
+    } else if (prev.rating !== rating || prev.comment !== comment) {
+      // mudou a avaliação: a resposta da loja era sobre o texto antigo, então sai
+      await tx.review.update({ where: { id: prev.id }, data: { rating, comment, editedAt: new Date(), reply: null } });
+    }
+    await recalcStoreRating(tx, storeId);
   });
 
   revalidatePath(`/loja/${store.slug}`);

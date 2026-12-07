@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { safeAction } from "@/lib/safe-action";
+import { toast } from "@/components/ui/toast";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/button";
@@ -137,6 +138,11 @@ export function ActionButton({
 }) {
   const safe = useMemo(() => safeAction(action), [action]);
   const [state, formAction] = useActionState(safe, null);
+  // sucesso também aparece (a linha costuma sumir da lista depois da ação, então avisa por toast)
+  useEffect(() => {
+    if (state?.ok && state.message) toast.success(state.message);
+    else if (state && !state.ok && state.message && !inlineMessage) toast.error(state.message);
+  }, [state, inlineMessage]);
   return (
     <form action={formAction} className={cn("relative inline-flex flex-wrap items-center gap-2", className)}>
       {Object.entries(fields).map(([k, v]) =>

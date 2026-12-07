@@ -83,8 +83,8 @@ export function CouponForm({
   const [active, setActive] = useState(coupon.active);
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null);
 
-  const numeric = type === "FIXED" ? parseMoney(value) : Number.parseInt(value || "0", 10) || 0;
-  const minCents = minOrder ? parseMoney(minOrder) : 0;
+  const numeric = type === "FIXED" ? parseMoney(value) || 0 : Number.parseInt(value || "0", 10) || 0;
+  const minCents = minOrder ? parseMoney(minOrder) || 0 : 0;
   const tone = couponTone(type);
   const endsDate = endsAt ? dayEnd(endsAt) : null;
 
@@ -360,7 +360,7 @@ export function CouponForm({
             })}
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field label="Quantidade (opcional)" htmlFor="maxUses" error={err("maxUses")} hint="Quantos cupons no total. Em branco = sem limite.">
+            <Field label="Quantidade (opcional)" htmlFor="maxUses" error={err("maxUses")} hint="Quantas pessoas podem pegar o cupom. Esgotou, ele sai do app. Em branco = sem limite.">
               <Input id="maxUses" name="maxUses" inputMode="numeric" defaultValue={coupon.maxUses ?? ""} placeholder="Sem limite" />
             </Field>
             <OptionCard

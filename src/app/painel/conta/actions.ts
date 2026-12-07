@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createSession, destroySession, hashPassword, requireMerchant, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, PASSWORD_MAX, PASSWORD_MIN, requireMerchant, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { rateLimit, waitText } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { optionalPhone } from "@/components/painel/schemas";
@@ -30,7 +31,10 @@ export async function updateProfile(_prev: ActionState, fd: FormData): Promise<A
 const passwordSchema = z
   .object({
     current: z.string().min(1, "Informe sua senha atual."),
-    password: z.string().min(8, "A nova senha precisa ter pelo menos 8 caracteres.").max(100),
+    password: z
+      .string()
+      .min(PASSWORD_MIN, `A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`)
+      .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres.`),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "As senhas não conferem." });
@@ -39,11 +43,13 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
   const { user } = await requireMerchant();
   const parsed = passwordSchema.safeParse(formToObject(fd));
   if (!parsed.success) return invalid(parsed.error);
+  const limit = await rateLimit(`password:${user.id}`, 6, 15 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
   const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
   if (!row || !(await verifyPassword(parsed.data.current, row.passwordHash)))
     return { ok: false, message: "Senha atual incorreta.", errors: { current: ["Senha atual incorreta."] } };
-  await db.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(parsed.data.password) } });
-  return { ok: true, message: "Senha alterada com sucesso." };
+  await setPasswordAndRotateSession(user.id, parsed.data.password);
+  return { ok: true, message: "Senha alterada. Outros aparelhos conectados foram desconectados." };
 }
 
 export async function logout() {

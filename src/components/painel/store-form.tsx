@@ -122,7 +122,7 @@ export function StoreForm({
     priceLevel,
     deliveryAvailable: delivery,
     pickupAvailable: pickup,
-    deliveryFee: fee.trim() ? parseMoney(fee) : null,
+    deliveryFee: fee.trim() ? parseMoney(fee) || 0 : null,
     deliveryTimeMin: Number(tMin) || null,
     deliveryTimeMax: Number(tMax) || null,
     tags,

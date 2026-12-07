@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { parseMoney } from "@/lib/format";
+import { requiredMoney } from "@/components/painel/schemas";
 import { slugify } from "@/lib/utils";
 import type { ActionState } from "@/components/admin/action-state";
 import { checkbox, fail, formObject, idSchema, invalid, ok, optionalInt } from "../_lib/action-utils";
@@ -54,7 +54,7 @@ const planSchema = z.object({
   name: z.string().trim().min(2, "Nome muito curto").max(40),
   slug: z.string().trim().max(40).optional(),
   description: z.string().trim().max(200).default(""),
-  priceMonthly: z.preprocess((v) => parseMoney(String(v ?? "")), z.number().int().min(0, "Preço inválido")),
+  priceMonthly: requiredMoney({ label: "o preço" }),
   maxProducts: optionalInt,
   maxCoupons: optionalInt,
   highlighted: checkbox,

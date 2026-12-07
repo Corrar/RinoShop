@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, destroySession, hashPassword, isBootstrapAdmin, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, hashPassword, maybeBootstrapAdmin, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
 import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
 import { destination, safeNext } from "./safe-next";
@@ -19,7 +19,7 @@ export type AuthState = {
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(0, 200) : "");
 
 const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Informe um e-mail válido"),
+  email: z.string().trim().toLowerCase().max(254, "E-mail longo demais").email("Informe um e-mail válido"),
   password: z.string().min(1, "Informe sua senha").max(200, "Senha longa demais"),
 });
 
@@ -44,9 +44,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
   await resetRateLimit(emailKey);
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
-  if (user.role !== "ADMIN" && isBootstrapAdmin(user.email)) {
-    user.role = (await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } })).role;
-  }
+  user.role = await maybeBootstrapAdmin(user);
 
   await createSession(user);
   redirect(destination(user.role, safeNext(formData.get("next"))));
@@ -54,13 +52,16 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 
 const signupSchema = z.object({
   name: z.string().trim().min(2, "Informe seu nome").max(80),
-  email: z.string().trim().toLowerCase().email("Informe um e-mail válido"),
+  email: z.string().trim().toLowerCase().max(254, "E-mail longo demais").email("Informe um e-mail válido"),
   phone: z
     .string()
     .trim()
     .transform((v) => onlyDigits(v))
     .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone inválido (use DDD + número)"),
-  password: z.string().min(6, "A senha precisa ter pelo menos 6 caracteres").max(100),
+  password: z
+    .string()
+    .min(PASSWORD_MIN, `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
+    .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`),
 });
 
 export async function signup(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -84,7 +85,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   let user;
   try {
     user = await db.user.create({
-      data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: isBootstrapAdmin(email) ? "ADMIN" : "CUSTOMER" },
+      data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: "CUSTOMER" },
     });
   } catch (e) {
     // dois envios ao mesmo tempo: o segundo bate no índice único do e-mail

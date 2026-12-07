@@ -14,7 +14,9 @@
    ========================================================================== */
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
+import { createHash } from "node:crypto";
 import { visibleStoreWhere } from "./billing";
+import { rateLimit } from "./rate-limit";
 import { normalize, splitTags } from "./utils";
 import {
   activeCouponWhere,
@@ -389,13 +391,15 @@ async function buildIndex(): Promise<SearchIndex> {
       select: { id: true, storeId: true },
       orderBy: { startsAt: "asc" },
     }),
-    db.searchLog.groupBy({
-      by: ["normalized"],
-      where: { createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) }, resultsCount: { gt: 0 } },
-      _count: { _all: true },
-      orderBy: { _count: { normalized: "desc" } },
-      take: 16,
-    }),
+    // conta VISITANTES distintos por termo (uma pessoa repetindo a busca não sobe o termo)
+    db.$queryRaw<{ normalized: string; people: bigint }[]>`
+      SELECT "normalized", COUNT(DISTINCT COALESCE("visitor", "userId", "id")) AS people
+      FROM "SearchLog"
+      WHERE "createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)} AND "resultsCount" > 0 AND length("normalized") BETWEEN 2 AND 40
+      GROUP BY "normalized"
+      HAVING COUNT(DISTINCT COALESCE("visitor", "userId", "id")) >= ${MIN_POPULAR_PEOPLE}
+      ORDER BY people DESC
+      LIMIT 16`,
   ]);
 
   const words = new Map<string, number>();
@@ -474,11 +478,14 @@ async function buildIndex(): Promise<SearchIndex> {
     words,
     display,
     sponsored,
-    popular: popular.map((p) => ({
-      normalized: p.normalized,
-      query: prettify(p.normalized, display),
-      count: p._count._all,
-    })),
+    // só termos que ainda acham alguma coisa no catálogo de hoje
+    popular: popular
+      .filter((p) => p.normalized.split(" ").some((w) => vocabSet.has(w)))
+      .map((p) => ({
+        normalized: p.normalized,
+        query: prettify(p.normalized, display),
+        count: Number(p.people),
+      })),
   };
 }
 
@@ -942,16 +949,39 @@ export async function popularSearches(limit = 8): Promise<PopularSearch[]> {
   return idx.popular.slice(0, limit);
 }
 
-/** Registra a busca em SearchLog. Nunca lança erro. */
-export async function logSearch(query: string, resultsCount: number, userId?: string | null) {
+/** Pessoas diferentes que precisam ter buscado o termo para ele virar "popular" */
+const MIN_POPULAR_PEOPLE = Number(process.env.MIN_POPULAR_PEOPLE ?? 2);
+
+/** Hash do IP com o segredo do app: identifica o visitante sem guardar o IP (LGPD). */
+function visitorHash(ip: string) {
+  return createHash("sha256")
+    .update(`${process.env.AUTH_SECRET ?? process.env.DATABASE_URL ?? "rinoshop"}|${ip}`)
+    .digest("hex")
+    .slice(0, 24);
+}
+
+/** Registra a busca em SearchLog (com limite por visitante). Nunca lança erro. */
+export async function logSearch(query: string, resultsCount: number, userId?: string | null, ip?: string) {
   const q = query.trim().slice(0, 120);
   if (!q) return;
   try {
+    const normalized = normalize(q);
+    if (!normalized) return;
+    const visitor = ip ? visitorHash(ip) : null;
+    if (visitor) {
+      // no máx. 40 buscas registradas por visitante a cada 10 min, e o mesmo termo 1x por hora
+      const [burst, same] = await Promise.all([
+        rateLimit(`search:${visitor}`, 40, 10 * 60),
+        rateLimit(`search:${visitor}:${normalized.slice(0, 60)}`, 1, 60 * 60),
+      ]);
+      if (!burst.ok || !same.ok) return;
+    }
     const data: Prisma.SearchLogUncheckedCreateInput = {
       query: q,
-      normalized: normalize(q),
+      normalized,
       resultsCount,
       userId: userId ?? null,
+      visitor,
     };
     await db.searchLog.create({ data });
   } catch (e) {

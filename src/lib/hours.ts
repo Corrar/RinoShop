@@ -36,6 +36,12 @@ export function openState(raw: string | null | undefined, at = new Date()): Open
   if (Object.keys(hours).length === 0) return { open: false, label: "Horário não informado" };
   const { day, minutes } = nowInRinopolis(at);
   const today = hours[String(day)] ?? [];
+  // turno de ontem que atravessou a meia-noite (ex.: sex 18:00–02:00, agora é sáb 01:00)
+  for (const [a, b] of hours[String((day + 6) % 7)] ?? []) {
+    const start = toMin(a);
+    const end = toMin(b);
+    if (end <= start && minutes < end) return { open: true, label: `Aberto até ${b}` };
+  }
   for (const [a, b] of today) {
     const start = toMin(a);
     let end = toMin(b);

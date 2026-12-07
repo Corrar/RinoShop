@@ -83,7 +83,7 @@ export function PasswordForm() {
       <Field label="Senha atual" htmlFor="current" error={state?.errors?.current}>
         <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(state?.errors?.current)} />
       </Field>
-      <Field label="Nova senha" htmlFor="next" hint="Mínimo de 6 caracteres" error={state?.errors?.next}>
+      <Field label="Nova senha" htmlFor="next" hint="Mínimo de 8 caracteres" error={state?.errors?.next}>
         <PasswordInput id="next" name="next" autoComplete="new-password" invalid={Boolean(state?.errors?.next)} />
       </Field>
       <Field label="Confirme a nova senha" htmlFor="confirm" error={state?.errors?.confirm}>

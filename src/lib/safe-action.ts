@@ -39,7 +39,10 @@ export async function runAction<T>(fn: () => Promise<T>): Promise<T | null> {
   try {
     const r = await fn();
     const res = r as Result;
-    if (res && typeof res === "object" && res.ok === false && res.message) toast.error(res.message);
+    if (res && typeof res === "object" && res.message) {
+      if (res.ok === false) toast.error(res.message);
+      else if (res.ok === true) toast.success(res.message);
+    }
     return r;
   } catch (e) {
     unstable_rethrow(e);

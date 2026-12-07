@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast as toastAll } from "@/components/ui/toast";
 import {
   addLine,
   computeTotals,
@@ -150,6 +151,31 @@ export function StorePageProvider({
     setToasts((t) => [...t.slice(-2), { id, text, tone }]);
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
   }, []);
+
+  /* ---------- itens/cupom que saíram do cardápio: limpa e avisa ---------- */
+  useEffect(() => {
+    if (!cart) return;
+    const stale = cart.lines.filter((l) => {
+      const p = productsById.get(l.productId);
+      return !p || !p.available;
+    });
+    const couponGone = Boolean(cart.coupon) && !findCoupon(coupons, cart.coupon);
+    if (!stale.length && !couponGone) return;
+    write((c) => ({
+      ...c,
+      lines: c.lines.filter((l) => productsById.get(l.productId)?.available),
+      coupon: couponGone ? null : c.coupon,
+    }));
+    const msgs: string[] = [];
+    if (stale.length)
+      msgs.push(
+        stale.length === 1
+          ? "1 item saiu da sacola porque não está mais disponível."
+          : `${stale.length} itens saíram da sacola porque não estão mais disponíveis.`,
+      );
+    if (couponGone) msgs.push(`O cupom ${cart.coupon} não vale mais e foi removido.`);
+    toastAll(msgs.join(" "));
+  }, [cart, coupons, productsById, write]);
 
   /* -------------------------------- sacola ------------------------------- */
   const [bump, setBump] = useState(0);

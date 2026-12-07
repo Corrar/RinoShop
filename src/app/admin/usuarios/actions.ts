@@ -18,7 +18,11 @@ export async function setUserRole(_prev: ActionState, fd: FormData): Promise<Act
   const user = await db.user.findUnique({ where: { id: p.data.id }, select: { id: true, role: true } });
   if (!user) return fail("Usuário não encontrado.");
   if (user.role === p.data.role) return ok("Nada mudou.");
-  await db.user.update({ where: { id: user.id }, data: { role: p.data.role } });
+  // rebaixar um admin derruba as sessões abertas dele
+  await db.user.update({
+    where: { id: user.id },
+    data: { role: p.data.role, ...(user.role === "ADMIN" ? { sessionVersion: { increment: 1 } } : {}) },
+  });
   revalidatePath("/admin/usuarios");
   return ok("Papel atualizado.");
 }
@@ -33,7 +37,10 @@ export async function setUserActive(_prev: ActionState, fd: FormData): Promise<A
   const user = await db.user.findUnique({ where: { id: p.data.id }, select: { id: true } });
   if (!user) return fail("Usuário não encontrado.");
   // usuário inativo perde a sessão: getCurrentUser() ignora contas inativas
-  await db.user.update({ where: { id: user.id }, data: { active: p.data.active === "true" } });
+  await db.user.update({
+    where: { id: user.id },
+    data: { active: p.data.active === "true", ...(p.data.active === "false" ? { sessionVersion: { increment: 1 } } : {}) },
+  });
   revalidatePath("/admin/usuarios");
   return ok(p.data.active === "true" ? "Conta reativada." : "Conta desativada.");
 }

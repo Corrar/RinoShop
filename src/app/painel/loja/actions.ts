@@ -4,10 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { parseMoney } from "@/lib/format";
-import { onlyDigits } from "@/lib/utils";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
-import { hoursSchema, imageUrl, optionalPhone, optionalText } from "@/components/painel/schemas";
+import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
 
 const schema = z
   .object({
@@ -20,33 +18,30 @@ const schema = z
     brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida."),
     whatsapp: optionalPhone,
     phone: optionalPhone,
-    instagram: optionalText(40).transform((v) =>
-      v ? v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, "") || null : null,
-    ),
+    instagram: optionalText(80)
+      .transform((v) =>
+        v ? v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "") || null : null,
+      )
+      .refine((v) => !v || /^[A-Za-z0-9._]{1,30}$/.test(v), "Use só o @ do Instagram (letras, números, ponto e _)."),
     website: optionalText(200)
       .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
       .refine((v) => !v || z.url().safeParse(v).success, "Endereço de site inválido."),
     email: optionalText(120).refine((v) => !v || z.email().safeParse(v).success, "E-mail inválido."),
     address: z.string().trim().max(120, "Endereço muito longo."),
     neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
-    deliveryFee: z.string().optional(),
-    deliveryTimeMin: z.string().optional(),
-    deliveryTimeMax: z.string().optional(),
+    deliveryFee: moneyField({ label: "a taxa de entrega" }),
+    deliveryTimeMin: intField({ min: 1, max: 600, label: "o tempo em minutos" }),
+    deliveryTimeMax: intField({ min: 1, max: 600, label: "o tempo em minutos" }),
     priceLevel: z.coerce.number().int().min(1).max(4),
     tags: z.string().max(600),
     openingHours: hoursSchema,
   })
   .superRefine((v, ctx) => {
-    const min = Number(v.deliveryTimeMin || 0);
-    const max = Number(v.deliveryTimeMax || 0);
+    const min = v.deliveryTimeMin ?? 0;
+    const max = v.deliveryTimeMax ?? 0;
     if (min && max && max < min)
       ctx.addIssue({ code: "custom", path: ["deliveryTimeMax"], message: "O tempo máximo deve ser maior que o mínimo." });
   });
-
-const toInt = (v?: string) => {
-  const n = Number.parseInt(onlyDigits(v), 10);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 600) : null;
-};
 
 export async function updateStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
@@ -86,9 +81,9 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       neighborhood: v.neighborhood,
       deliveryAvailable,
       pickupAvailable,
-      deliveryFee: deliveryAvailable && v.deliveryFee?.trim() ? parseMoney(v.deliveryFee) : null,
-      deliveryTimeMin: deliveryAvailable ? toInt(v.deliveryTimeMin) : null,
-      deliveryTimeMax: deliveryAvailable ? toInt(v.deliveryTimeMax) : null,
+      deliveryFee: deliveryAvailable ? v.deliveryFee : null,
+      deliveryTimeMin: deliveryAvailable ? v.deliveryTimeMin : null,
+      deliveryTimeMax: deliveryAvailable ? v.deliveryTimeMax : null,
       priceLevel: v.priceLevel,
       tags,
       openingHours: JSON.stringify(v.openingHours),

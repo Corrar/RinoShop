@@ -5,7 +5,7 @@ import type { Role } from "./constants";
 export const SESSION_COOKIE = "rs_session";
 export const SESSION_DAYS = 30;
 
-export type SessionPayload = { uid: string; role: Role; name: string };
+export type SessionPayload = { uid: string; role: Role; name: string; sv?: number };
 
 let derived: Promise<Uint8Array> | null = null;
 
@@ -57,7 +57,12 @@ export async function verifySession(token: string | undefined | null): Promise<S
   try {
     const { payload } = await jwtVerify(token, await key());
     if (typeof payload.uid !== "string" || typeof payload.role !== "string") return null;
-    return { uid: payload.uid, role: payload.role as Role, name: String(payload.name ?? "") };
+    return {
+      uid: payload.uid,
+      role: payload.role as Role,
+      name: String(payload.name ?? ""),
+      sv: typeof payload.sv === "number" ? payload.sv : 0,
+    };
   } catch {
     return null;
   }

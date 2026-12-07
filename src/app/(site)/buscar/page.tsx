@@ -12,6 +12,7 @@ import {
   getProductExtras,
   sortStores,
 } from "@/lib/queries/public";
+import { clientIp } from "@/lib/rate-limit";
 import { logSearch, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { CategoryArt, CategoryTiles } from "@/components/site/category-grid";
@@ -56,7 +57,11 @@ function hrefWith(p: Params, patch: Partial<Params>) {
 
 export async function generateMetadata(props: PageProps<"/buscar">): Promise<Metadata> {
   const { q } = readParams(await props.searchParams);
-  return { title: q ? `“${q}” em Rinópolis` : "Buscar lojas e serviços" };
+  // páginas de resultado não entram no Google (evita spam de termos inventados indexados)
+  return {
+    title: q ? `“${q.slice(0, 60)}” em Rinópolis` : "Buscar lojas e serviços",
+    ...(q ? { robots: { index: false, follow: true } } : {}),
+  };
 }
 
 export default async function SearchPage(props: PageProps<"/buscar">) {
@@ -75,7 +80,8 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   // registra a busca (só a busca "pura", não cada clique em filtro; ignora prefetch)
   const pure = !p.categoria && activeFilterCount(p) === 0;
   if (p.q.trim() && pure && !h.get("next-router-prefetch")) {
-    after(() => logSearch(p.q, result.total, user?.id));
+    const ip = await clientIp();
+    after(() => logSearch(p.q, result.total, user?.id, ip));
   }
 
   // completa os resultados com os campos do card (tags, melhor cupom) e aplica os filtros extras
@@ -85,7 +91,9 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
     return c ? { ...s, tags: c.tags, topCoupon: c.topCoupon, pickupAvailable: c.pickupAvailable } : s;
   };
   const extra = { freeDelivery: p.gratis, pickup: p.retirada, verified: p.verificadas };
-  let stores = applyStoreFilters(result.stores.map(enrich), extra);
+  // o índice de busca tem cache de 1 min: some na hora com loja que acabou de sair do ar
+  const live = cards.length ? result.stores.filter((s) => byId.has(s.id)) : result.stores;
+  let stores = applyStoreFilters(live.map(enrich), extra);
   if (p.ordem === "rapida" || p.ordem === "taxa") {
     // patrocinados continuam fixados no topo
     stores = [...stores.filter((s) => s.sponsored), ...sortStores(stores.filter((s) => !s.sponsored), p.ordem)];

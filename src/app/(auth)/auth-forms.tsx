@@ -111,7 +111,7 @@ export function SignupForm({ next }: { next?: string }) {
           className="h-12"
         />
       </Field>
-      <Field label="Senha" htmlFor="password" hint="Mínimo de 6 caracteres" error={state?.errors?.password}>
+      <Field label="Senha" htmlFor="password" hint="Mínimo de 8 caracteres" error={state?.errors?.password}>
         <PasswordInput id="password" name="password" autoComplete="new-password" invalid={Boolean(state?.errors?.password)} />
       </Field>
       <SubmitButton size="lg" variant="coral" className="mt-2 w-full" pendingText="Criando conta…">

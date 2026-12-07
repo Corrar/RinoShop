@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, getCurrentUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { createSession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits } from "@/lib/utils";
 
 export type ProfileState = { ok: boolean; message?: string; errors?: Record<string, string[]> } | null;
@@ -39,7 +40,10 @@ export async function updateAccount(_prev: ProfileState, formData: FormData): Pr
 const passwordSchema = z
   .object({
     current: z.string().min(1, "Informe sua senha atual"),
-    next: z.string().min(6, "A nova senha precisa ter pelo menos 6 caracteres").max(100),
+    next: z
+      .string()
+      .min(PASSWORD_MIN, `A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
+      .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`),
     confirm: z.string(),
   })
   .refine((d) => d.next === d.confirm, { path: ["confirm"], message: "As senhas não conferem" });
@@ -56,10 +60,12 @@ export async function changePassword(_prev: ProfileState, formData: FormData): P
   if (!parsed.success) {
     return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors };
   }
+  const limit = await rateLimit(`password:${user.id}`, 6, 15 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
   const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
   if (!row || !(await verifyPassword(parsed.data.current, row.passwordHash))) {
     return { ok: false, message: "Senha atual incorreta.", errors: { current: ["Senha atual incorreta"] } };
   }
-  await db.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(parsed.data.next) } });
-  return { ok: true, message: "Senha alterada." };
+  await setPasswordAndRotateSession(user.id, parsed.data.next);
+  return { ok: true, message: "Senha alterada. Outros aparelhos conectados foram desconectados." };
 }

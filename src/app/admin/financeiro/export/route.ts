@@ -5,7 +5,9 @@ import { TRANSACTION_STATUS_LABEL, TRANSACTION_TYPE_LABEL, type TransactionStatu
 
 /** Escapa um campo CSV (separador ;, padrão do Excel em pt-BR) */
 function field(v: string | number | null | undefined) {
-  const s = v == null ? "" : String(v);
+  let s = v == null ? "" : String(v);
+  // texto que começa com = + - @ (ou tab/CR) vira fórmula no Excel: neutraliza com apóstrofo
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

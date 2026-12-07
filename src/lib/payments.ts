@@ -1,7 +1,9 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import QRCode from "qrcode";
 import { db } from "./db";
 import { getSettings } from "./settings";
+import { dayStart, localDayKey } from "./dates";
 
 /**
  * Pagamentos do RinoShop (destaques pagos e assinaturas).
@@ -9,8 +11,13 @@ import { getSettings } from "./settings";
  * O resto do app só conversa com a interface `PaymentProvider` abaixo. O provedor
  * é escolhido pela variável de ambiente `PAYMENT_PROVIDER`:
  *
- *   PAYMENT_PROVIDER=mock         (padrão) — gera um PIX de demonstração e o botão
- *                                 "Já paguei" confirma na hora. Use em dev/lançamento.
+ *   PAYMENT_PROVIDER=manual       (padrão em produção) — PIX real com a chave do admin
+ *                                 (Configurações), QR Code legível por qualquer banco.
+ *                                 "Já paguei" só avisa; o admin confere o extrato e
+ *                                 confirma em Financeiro → "PIX aguardando conferência".
+ *   PAYMENT_PROVIDER=mock         (padrão em desenvolvimento) — "Já paguei" confirma na
+ *                                 hora. Bloqueado em produção, a não ser com
+ *                                 ALLOW_MOCK_PAYMENTS=1. Nome desconhecido cai no manual.
  *   PAYMENT_PROVIDER=mercadopago  — POST /v1/payments com payment_method_id "pix"
  *                                 (MERCADOPAGO_ACCESS_TOKEN). O copia-e-cola vem em
  *                                 point_of_interaction.transaction_data.qr_code e o QR
@@ -112,168 +119,285 @@ export function buildPixPayload({
   return body + crc16(body);
 }
 
-/**
- * SVG com aparência de QR Code gerado de forma determinística a partir do payload.
- * NÃO é um QR legível — serve só para o modo demonstração. Gateways reais devolvem
- * o QR verdadeiro (base64/svg) e ele deve ser exibido no lugar deste.
- */
-export function demoQrSvg(payload: string, size = 29) {
-  const bits: boolean[] = [];
-  let seed = createHash("sha256").update(payload).digest();
-  while (bits.length < size * size) {
-    for (const b of seed) for (let i = 0; i < 8; i++) bits.push(((b >> i) & 1) === 1);
-    seed = createHash("sha256").update(seed).digest();
-  }
-  const finder = (x: number, y: number) => {
-    for (const [fx, fy] of [
-      [0, 0],
-      [size - 7, 0],
-      [0, size - 7],
-    ]) {
-      const dx = x - fx;
-      const dy = y - fy;
-      if (dx >= -1 && dx <= 7 && dy >= -1 && dy <= 7) {
-        if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return 0; // margem branca
-        const edge = dx === 0 || dy === 0 || dx === 6 || dy === 6;
-        const core = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-        return edge || core ? 1 : 0;
-      }
-    }
-    return -1;
-  };
-  let rects = "";
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const f = finder(x, y);
-      const on = f === -1 ? bits[y * size + x] : f === 1;
-      if (on) rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`;
-    }
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${size + 4} ${size + 4}" shape-rendering="crispEdges" role="img" aria-label="QR Code PIX (demonstração)"><rect x="-2" y="-2" width="${size + 4}" height="${size + 4}" fill="#fff"/><g fill="#0B0B0B">${rects}</g></svg>`;
+/** QR Code de verdade (SVG) para o PIX copia-e-cola — qualquer app de banco lê. */
+export async function pixQrSvg(payload: string) {
+  return QRCode.toString(payload, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0B0B0B", light: "#FFFFFF" } });
 }
 
 // ---------------------------------------------------------------------------
-// Provedor MOCK — sem estado: tudo é derivável do externalId
-// externalId = mock_<reference>_<amount>_<createdAtMs>_<nonce>
+// Provedores SEM gateway: tudo é derivável do externalId
+// externalId = <manual|mock>_<reference>_<amount>_<createdAtMs>_<nonce>
 // ---------------------------------------------------------------------------
-function createMockProvider(): PaymentProvider {
-  const parse = (externalId: string) => {
-    const m = /^mock_([A-Za-z0-9]+)_(\d+)_(\d+)_([a-f0-9]+)$/.exec(externalId);
-    if (!m) return null;
-    return { reference: m[1], amount: Number(m[2]), createdAt: Number(m[3]), nonce: m[4] };
-  };
+const EXTERNAL_ID = /^(manual|mock)_([A-Za-z0-9]+)_(\d+)_(\d+)_([a-f0-9]+)$/;
 
+function parseExternalId(externalId: string) {
+  const m = EXTERNAL_ID.exec(externalId);
+  if (!m) return null;
+  return { kind: m[1], reference: m[2], amount: Number(m[3]), createdAt: Number(m[4]), nonce: m[5] };
+}
+
+/** "RS" + id da transação: aparece no extrato do banco e permite conferir quem pagou. */
+export const pixReference = (transactionId: string) => `RS${transactionId.replace(/[^A-Za-z0-9]/g, "")}`.slice(0, 25);
+
+export class PixKeyMissingError extends Error {
+  constructor() {
+    super("A chave PIX da plataforma ainda não foi configurada.");
+  }
+}
+
+function createStaticPixProvider(kind: "manual" | "mock"): PaymentProvider {
   async function build(externalId: string): Promise<Charge | null> {
-    const p = parse(externalId);
-    if (!p) return null;
+    const p = parseExternalId(externalId);
+    if (!p || p.kind !== kind) return null;
     const settings = await getSettings();
+    const key = settings.pixKey.trim() || (kind === "mock" ? "financeiro@rinoshop.app" : "");
+    if (!key) throw new PixKeyMissingError();
     const pixCopyPaste = buildPixPayload({
-      key: settings.pixKey || "financeiro@rinoshop.app",
+      key,
       amount: p.amount,
-      txid: `RS${p.reference}`.slice(0, 25),
+      txid: pixReference(p.reference),
       merchantName: settings.platformName || "RinoShop",
       info: "RinoShop",
     });
     return {
       externalId,
       pixCopyPaste,
-      qrCodeSvg: demoQrSvg(pixCopyPaste + p.nonce),
-      expiresAt: new Date(p.createdAt + CHARGE_TTL_MINUTES * 60_000),
+      qrCodeSvg: await pixQrSvg(pixCopyPaste),
+      // PIX manual não vence sozinho: a cobrança fica aberta até ser paga ou cancelada
+      expiresAt: new Date(p.createdAt + (kind === "mock" ? CHARGE_TTL_MINUTES * 60_000 : MANUAL_TTL_DAYS * DAY)),
     };
   }
 
   return {
-    name: "mock",
+    name: kind,
     async createCharge({ amount, reference }) {
+      if (kind === "manual" && !(await getSettings()).pixKey.trim()) throw new PixKeyMissingError();
       const ref = reference.replace(/[^A-Za-z0-9]/g, "");
-      const externalId = `mock_${ref}_${Math.max(0, Math.round(amount))}_${Date.now()}_${randomBytes(4).toString("hex")}`;
+      const externalId = `${kind}_${ref}_${Math.max(0, Math.round(amount))}_${Date.now()}_${randomBytes(4).toString("hex")}`;
       return (await build(externalId))!;
     },
     getCharge: build,
     async getChargeStatus(externalId) {
-      const p = parse(externalId);
-      if (!p) return "FAILED";
-      return Date.now() > p.createdAt + CHARGE_TTL_MINUTES * 60_000 ? "EXPIRED" : "PENDING";
+      const p = parseExternalId(externalId);
+      if (!p || p.kind !== kind) return "FAILED";
+      const ttl = kind === "mock" ? CHARGE_TTL_MINUTES * 60_000 : MANUAL_TTL_DAYS * DAY;
+      return Date.now() > p.createdAt + ttl ? "EXPIRED" : "PENDING";
     },
-    async confirmCharge(externalId) {
-      // No mock, "Já paguei" sempre confirma (mesmo com o código vencido não há cobrança real).
-      return parse(externalId) ? "PAID" : "FAILED";
-    },
+    // Só o mock confirma sozinho. No manual, quem confirma é o admin ao ver o PIX na conta.
+    ...(kind === "mock"
+      ? { confirmCharge: async (externalId: string) => (parseExternalId(externalId) ? ("PAID" as const) : ("FAILED" as const)) }
+      : {}),
   };
 }
+
+/** Dias que um PIX manual fica disponível para pagamento */
+export const MANUAL_TTL_DAYS = 7;
+
+/** Demonstração (confirmação instantânea) só fora de produção ou com liberação explícita. */
+export const mockAllowed = () => process.env.NODE_ENV !== "production" || process.env.ALLOW_MOCK_PAYMENTS === "1";
 
 let provider: PaymentProvider | null = null;
 
 export function getPaymentProvider(): PaymentProvider {
   if (provider) return provider;
-  const name = (process.env.PAYMENT_PROVIDER ?? "mock").toLowerCase();
-  switch (name) {
+  const requested = (process.env.PAYMENT_PROVIDER ?? (mockAllowed() ? "mock" : "manual")).toLowerCase();
+  switch (requested) {
     // case "mercadopago": provider = createMercadoPagoProvider(); break;
     // case "asaas": provider = createAsaasProvider(); break;
-    // case "stripe": provider = createStripeProvider(); break;
     case "mock":
-      provider = createMockProvider();
+      if (mockAllowed()) {
+        provider = createStaticPixProvider("mock");
+        break;
+      }
+      console.warn("PAYMENT_PROVIDER=mock bloqueado em produção — usando PIX manual.");
+      provider = createStaticPixProvider("manual");
+      break;
+    case "manual":
+      provider = createStaticPixProvider("manual");
       break;
     default:
-      console.warn(`PAYMENT_PROVIDER="${name}" ainda não implementado — usando mock.`);
-      provider = createMockProvider();
+      // nunca cair num modo que confirma sozinho por engano de configuração
+      console.warn(`PAYMENT_PROVIDER="${requested}" ainda não implementado — usando PIX manual.`);
+      provider = createStaticPixProvider("manual");
   }
   return provider;
 }
 
 export const isMockPayments = () => getPaymentProvider().name === "mock";
+export const isManualPayments = () => getPaymentProvider().name === "manual";
+
+/** null = dá para cobrar; string = motivo para mostrar ao lojista. */
+export async function paymentsUnavailable(): Promise<string | null> {
+  if (isManualPayments() && !(await getSettings()).pixKey.trim())
+    return "Os pagamentos ainda não estão abertos: a chave PIX do RinoShop não foi configurada. Fale com o suporte.";
+  return null;
+}
+
+/** Lê o charge sem derrubar a página quando a chave PIX some da configuração. */
+export async function safeGetCharge(externalId: string) {
+  try {
+    return { charge: await getPaymentProvider().getCharge(externalId), error: null };
+  } catch (e) {
+    if (e instanceof PixKeyMissingError) return { charge: null, error: e.message };
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------------------
-// Liquidação: chamada pelo "Já paguei" (após o gateway confirmar) ou por webhook
+// Liquidação: "Já paguei" (mock/gateway), webhook ou admin confirmando o PIX manual
 // ---------------------------------------------------------------------------
 const DAY = 86_400_000;
 
+export type SettleResult = {
+  status: "PAID" | "ALREADY_PAID";
+  /** avisos para quem confirmou (ex.: destaque precisou mudar de data) */
+  notes: string[];
+};
+
 /**
- * Marca a transação como PAGA e aplica o efeito dela:
- * - AD: destaque vai para PENDING_REVIEW (o admin aprova e coloca no ar).
- * - SUBSCRIPTION: assinatura ACTIVE no plano comprado, +30 dias.
- * Idempotente: se já estiver paga, não faz nada.
+ * Marca a transação como PAGA e aplica o efeito dela, numa única transação do banco:
+ * - AD: destaque vai para PENDING_REVIEW. Se a data de início já passou, o período é
+ *   deslocado para começar hoje (mesma quantidade de dias). Se não houver vaga, o
+ *   destaque fica em análise com aviso para o admin reagendar ou estornar.
+ * - SUBSCRIPTION: plano comprado ACTIVE por 30 dias. Renovar o mesmo plano soma ao
+ *   período atual; trocar de plano começa um período novo (sem "empilhar" meses).
+ *
+ * Seguro contra corrida: só um chamador consegue tirar a transação de PENDING
+ * (updateMany condicional); os outros recebem ALREADY_PAID e não repetem o efeito.
  */
-export async function settleTransaction(transactionId: string) {
+export async function settleTransaction(
+  transactionId: string,
+  { allowFailed = false }: { allowFailed?: boolean } = {},
+): Promise<SettleResult> {
   return db.$transaction(async (tx) => {
     const t = await tx.transaction.findUnique({ where: { id: transactionId } });
-    if (!t) throw new Error("Transação não encontrada");
-    if (t.status === "PAID") return t;
-    if (t.status !== "PENDING") throw new Error("Esta cobrança não está mais aberta.");
+    if (!t) throw new SettleError("Transação não encontrada.");
+    if (t.status === "PAID") return { status: "ALREADY_PAID", notes: [] };
+    const from = allowFailed ? ["PENDING", "FAILED"] : ["PENDING"];
+    if (!from.includes(t.status)) throw new SettleError("Esta cobrança não está mais aberta.");
 
-    const paid = await tx.transaction.update({
-      where: { id: t.id },
-      data: { status: "PAID", paidAt: new Date(), fee: Math.round(t.amount * GATEWAY_FEE_RATE) },
+    const now = new Date();
+    const claim = await tx.transaction.updateMany({
+      where: { id: t.id, status: { in: from } },
+      data: { status: "PAID", paidAt: now, fee: t.method === "PIX" && !isManualPayments() ? Math.round(t.amount * GATEWAY_FEE_RATE) : 0 },
     });
-
-    if (t.type === "AD" && t.promotionId) {
-      await tx.promotion.updateMany({
-        where: { id: t.promotionId, status: "PENDING_PAYMENT" },
-        data: { status: "PENDING_REVIEW" },
-      });
+    if (claim.count === 0) {
+      const again = await tx.transaction.findUnique({ where: { id: t.id }, select: { status: true } });
+      if (again?.status === "PAID") return { status: "ALREADY_PAID", notes: [] };
+      throw new SettleError("Esta cobrança não está mais aberta.");
     }
 
-    if (t.type === "SUBSCRIPTION" && t.subscriptionId) {
-      const sub = await tx.subscription.findUnique({ where: { id: t.subscriptionId } });
-      if (sub) {
-        const slug = /\(([a-z0-9-]+)\)$/.exec(t.description)?.[1];
-        const plan =
-          (slug && (await tx.plan.findUnique({ where: { slug } }))) ||
-          (await tx.plan.findFirst({ where: { priceMonthly: t.amount, active: true } }));
-        const base =
-          sub.status === "ACTIVE" && sub.currentPeriodEnd && sub.currentPeriodEnd > new Date()
-            ? sub.currentPeriodEnd
-            : new Date();
-        await tx.subscription.update({
-          where: { id: sub.id },
-          data: {
-            status: "ACTIVE",
-            planId: plan?.id ?? sub.planId,
-            currentPeriodEnd: new Date(base.getTime() + 30 * DAY),
+    const notes: string[] = [];
+
+    if (t.type === "AD" && t.promotionId) {
+      const promo = await tx.promotion.findUnique({ where: { id: t.promotionId }, include: { adProduct: true } });
+      if (promo && ["PENDING_PAYMENT", "CANCELLED"].includes(promo.status)) {
+        let { startsAt, endsAt } = promo;
+        const todayStart = dayStart(localDayKey(now));
+        if (startsAt < todayStart) {
+          startsAt = todayStart;
+          endsAt = new Date(todayStart.getTime() + promo.days * DAY);
+          notes.push("A data de início já tinha passado: o destaque foi remarcado para começar hoje, com os mesmos dias.");
+        }
+        const overlapping = await tx.promotion.findMany({
+          where: {
+            adProductId: promo.adProductId,
+            id: { not: promo.id },
+            status: { in: ["ACTIVE", "PENDING_REVIEW"] },
+            startsAt: { lt: endsAt },
+            endsAt: { gt: startsAt },
           },
+          select: { startsAt: true, endsAt: true },
+        });
+        let peak = 0;
+        for (let d = startsAt.getTime(); d < endsAt.getTime(); d += DAY) {
+          const dEnd = Math.min(d + DAY, endsAt.getTime());
+          peak = Math.max(peak, overlapping.filter((o) => o.startsAt.getTime() < dEnd && o.endsAt.getTime() > d).length);
+        }
+        if (peak >= promo.adProduct.maxActive) {
+          notes.push("Sem vaga livre em parte do período: reagende o destaque ao aprovar ou faça o estorno.");
+        }
+        await tx.promotion.update({
+          where: { id: promo.id },
+          data: { status: "PENDING_REVIEW", startsAt, endsAt },
         });
       }
     }
-    return paid;
+
+    if (t.type === "SUBSCRIPTION") {
+      const sub = t.subscriptionId
+        ? await tx.subscription.findUnique({ where: { id: t.subscriptionId } })
+        : t.storeId
+          ? await tx.subscription.findUnique({ where: { storeId: t.storeId } })
+          : null;
+      if (sub) {
+        const slug = /\(([a-z0-9-]+)\)$/.exec(t.description)?.[1];
+        const plan =
+          (t.planId && (await tx.plan.findUnique({ where: { id: t.planId } }))) ||
+          (slug && (await tx.plan.findUnique({ where: { slug } }))) ||
+          null;
+        const planId = plan?.id ?? sub.planId;
+        const running = sub.status === "ACTIVE" && sub.currentPeriodEnd && sub.currentPeriodEnd > now;
+        // renovar o mesmo plano soma; trocar de plano começa do zero
+        const base = running && sub.planId === planId ? sub.currentPeriodEnd! : now;
+        await tx.subscription.update({
+          where: { id: sub.id },
+          data: { status: "ACTIVE", planId, currentPeriodEnd: new Date(base.getTime() + 30 * DAY) },
+        });
+      }
+    }
+    return { status: "PAID", notes };
   });
 }
+
+/**
+ * Desfaz o efeito de uma transação estornada:
+ * - AD: o destaque sai do ar (CANCELLED), a não ser que já tenha terminado.
+ * - SUBSCRIPTION: tira os 30 dias pagos; se o período acabar, a loja volta ao plano grátis.
+ */
+export async function refundTransactionEffects(transactionId: string) {
+  return db.$transaction(async (tx) => {
+    const claim = await tx.transaction.updateMany({ where: { id: transactionId, status: "PAID" }, data: { status: "REFUNDED" } });
+    if (claim.count === 0) throw new SettleError("Só é possível estornar transações pagas.");
+    const t = (await tx.transaction.findUnique({ where: { id: transactionId } }))!;
+    const now = new Date();
+    if (t.type === "AD" && t.promotionId) {
+      await tx.promotion.updateMany({
+        where: { id: t.promotionId, status: { in: ["PENDING_REVIEW", "ACTIVE"] } },
+        data: { status: "CANCELLED" },
+      });
+    }
+    if (t.type === "SUBSCRIPTION" && t.storeId) {
+      const sub = await tx.subscription.findUnique({ where: { storeId: t.storeId } });
+      if (sub?.status === "ACTIVE" && sub.currentPeriodEnd) {
+        const end = new Date(sub.currentPeriodEnd.getTime() - 30 * DAY);
+        if (end > now) {
+          await tx.subscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: end } });
+        } else {
+          const settings = await tx.settings.findUnique({ where: { id: "global" } });
+          const free = await freePlanId(tx, settings?.defaultPlanId ?? null);
+          await tx.subscription.update({
+            where: { id: sub.id },
+            data: { status: "FREE", currentPeriodEnd: null, ...(free ? { planId: free } : {}) },
+          });
+        }
+      }
+    }
+    return t;
+  });
+}
+
+/** Plano gratuito da plataforma: o padrão configurado (se for grátis) ou o mais barato de preço zero. */
+export async function freePlanId(
+  client: Pick<typeof db, "plan"> = db,
+  defaultPlanId: string | null = null,
+): Promise<string | null> {
+  if (defaultPlanId) {
+    const p = await client.plan.findUnique({ where: { id: defaultPlanId }, select: { id: true, priceMonthly: true } });
+    if (p && p.priceMonthly <= 0) return p.id;
+  }
+  const free = await client.plan.findFirst({ where: { priceMonthly: { lte: 0 } }, orderBy: { sortOrder: "asc" }, select: { id: true } });
+  return free?.id ?? null;
+}
+
+export class SettleError extends Error {}

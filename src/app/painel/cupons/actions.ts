@@ -7,7 +7,8 @@ import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { DISCOUNT_TYPES } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { parseMoney } from "@/lib/format";
+import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { intField, moneyField } from "@/components/painel/schemas";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,33 +27,31 @@ const schema = z
     description: z.string().trim().max(300, "Use no máximo 300 caracteres."),
     discountType: z.enum(DISCOUNT_TYPES, { message: "Escolha o tipo de desconto." }),
     discountValue: z.string().optional(),
-    minOrder: z
-      .string()
-      .optional()
-      .transform((v) => (v?.trim() ? parseMoney(v) : null)),
+    minOrder: moneyField({ label: "o pedido mínimo" }),
     startsAt: z.string().regex(DATE, "Informe a data de início."),
     endsAt: z
       .string()
       .optional()
       .refine((v) => !v || DATE.test(v), "Data inválida."),
-    maxUses: z
-      .string()
-      .optional()
-      .transform((v) => (v?.trim() ? Number.parseInt(v, 10) : null))
-      .refine((v) => v == null || (Number.isFinite(v) && v > 0 && v <= 100000), "Informe um número maior que zero."),
+    maxUses: intField({ min: 1, max: 100_000, label: "um número" }),
   })
   .transform((v, ctx) => {
     let value = 0;
     if (v.discountType === "PERCENT") {
-      value = Number.parseInt(String(v.discountValue ?? "").replace(/\D/g, ""), 10);
+      const text = String(v.discountValue ?? "").replace(/[\s%]/g, "");
+      value = /^\d{1,3}$/.test(text) ? Number(text) : Number.NaN;
       if (!Number.isFinite(value) || value < 1 || value > 100) {
         ctx.addIssue({ code: "custom", path: ["discountValue"], message: "Informe uma porcentagem entre 1 e 100." });
         return z.NEVER;
       }
     } else if (v.discountType === "FIXED") {
       value = parseMoney(v.discountValue);
-      if (value <= 0) {
-        ctx.addIssue({ code: "custom", path: ["discountValue"], message: "Informe o valor do desconto." });
+      if (!Number.isFinite(value) || value <= 0 || value > MAX_MONEY_CENTS) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["discountValue"],
+          message: Number.isFinite(value) && value > MAX_MONEY_CENTS ? "Valor alto demais." : "Informe o valor do desconto (ex.: 5,00).",
+        });
         return z.NEVER;
       }
     }
@@ -128,22 +127,31 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
     maxUses: v.maxUses,
     active,
   };
-  if (existing) await db.coupon.update({ where: { id: existing.id }, data });
-  else await db.coupon.create({ data: { ...data, storeId: store.id } });
+  try {
+    if (existing) await db.coupon.update({ where: { id: existing.id }, data });
+    else await db.coupon.create({ data: { ...data, storeId: store.id } });
+  } catch (e) {
+    // dois envios ao mesmo tempo com o mesmo código: o índice único barra o segundo
+    if ((e as { code?: string }).code === "P2002")
+      return { ok: false, message: "Você já tem um cupom com esse código.", errors: { code: ["Código já usado em outro cupom da sua loja."] } };
+    throw e;
+  }
 
   revalidate(store.slug);
   redirect(`/painel/cupons?salvo=${existing ? "editado" : "novo"}`);
 }
 
-export async function toggleCouponActive(id: string) {
+export async function toggleCouponActive(id: string, next?: boolean) {
   const { store, coupon } = await ownedCoupon(id);
   if (!coupon) return { ok: false, message: "Cupom não encontrado." };
-  if (!coupon.active) {
+  const active = typeof next === "boolean" ? next : !coupon.active;
+  if (active === coupon.active) return { ok: true };
+  if (active) {
     const limits = await getStoreLimits(store.id);
     if (limits.maxCoupons != null && (await countLiveCoupons(store.id, coupon.id)) >= limits.maxCoupons)
       return { ok: false, message: "Limite de cupons ativos do seu plano atingido." };
   }
-  await db.coupon.update({ where: { id: coupon.id }, data: { active: !coupon.active } });
+  await db.coupon.update({ where: { id: coupon.id }, data: { active } });
   revalidate(store.slug);
   return { ok: true };
 }

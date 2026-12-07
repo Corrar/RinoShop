@@ -14,14 +14,32 @@ export const moneyCompact = (cents: number | null | undefined) => brlCompact.for
 export const number = (n: number | null | undefined) => num.format(n ?? 0);
 export const percent = (ratio: number) => pct.format(Number.isFinite(ratio) ? ratio : 0);
 
-/** "12,50" | "12.50" | "R$ 1.234,56" -> centavos */
+/** Maior valor aceito em qualquer campo de dinheiro: R$ 1.000.000,00 */
+export const MAX_MONEY_CENTS = 100_000_000;
+
+/**
+ * "12,50" | "12.50" | "R$ 1.234,56" | "1.500" (mil e quinhentos) -> centavos.
+ * Vazio vira 0; texto que não é valor vira NaN (quem valida decide a mensagem).
+ */
 export function parseMoney(input: string | number | null | undefined): number {
-  if (typeof input === "number") return Math.round(input * 100);
-  if (!input) return 0;
-  let s = String(input).replace(/[^\d,.-]/g, "");
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  const v = Number.parseFloat(s);
-  return Number.isFinite(v) ? Math.round(v * 100) : 0;
+  if (typeof input === "number") return Number.isFinite(input) ? Math.round(input * 100) : Number.NaN;
+  if (input == null) return 0;
+  const raw = String(input).replace(/\s|R\$/gi, "");
+  if (!raw) return 0;
+  if (!/^-?[\d.,]+$/.test(raw)) return Number.NaN;
+  let s = raw;
+  if (s.includes(",")) {
+    // padrão brasileiro: ponto = milhar, vírgula = centavos
+    if ((s.match(/,/g) ?? []).length > 1) return Number.NaN;
+    s = s.replace(/\./g, "").replace(",", ".");
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+    // "1.500" / "12.000.000": pontos de milhar, sem centavos
+    s = s.replace(/\./g, "");
+  } else if ((s.match(/\./g) ?? []).length > 1) {
+    return Number.NaN;
+  }
+  const v = Number(s);
+  return Number.isFinite(v) ? Math.round(v * 100) : Number.NaN;
 }
 
 export const centsToInput = (cents: number | null | undefined) =>

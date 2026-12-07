@@ -16,7 +16,8 @@ export function AvailabilityToggle({
   offLabel = "Esgotado",
 }: {
   available: boolean;
-  action: () => Promise<unknown>;
+  /** recebe o estado desejado (true = ligado) */
+  action: (next: boolean) => Promise<unknown>;
   name: string;
   onLabel?: string;
   offLabel?: string;
@@ -32,8 +33,9 @@ export function AvailabilityToggle({
       disabled={pending}
       onClick={() =>
         start(async () => {
-          setOn(!on);
-          await runAction(action);
+          const next = !on;
+          setOn(next);
+          await runAction(() => action(next));
         })
       }
       className="inline-flex h-9 items-center gap-2 rounded-full pl-1 pr-2 text-[13px] font-semibold transition-colors hover:bg-hover disabled:opacity-70"

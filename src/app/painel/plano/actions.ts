@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getPaymentProvider } from "@/lib/payments";
+import { freePlanId, getPaymentProvider, paymentsUnavailable } from "@/lib/payments";
 import { getSettings } from "@/lib/settings";
 
 /** Inicia a assinatura de um plano pago: cria a cobrança PIX e leva para o pagamento. */
@@ -14,13 +14,18 @@ export async function subscribeToPlan(planId: string) {
   if (!settings.billingEnabled)
     return { ok: false, message: "Durante o lançamento o RinoShop é gratuito — não há nada para pagar." };
 
-  const plan = await db.plan.findFirst({ where: { id: planId, active: true } });
+  if (store.status === "SUSPENDED") return { ok: false, message: "Lojas suspensas não podem trocar de plano. Fale com o suporte." };
+  const plan = typeof planId === "string" ? await db.plan.findFirst({ where: { id: planId, active: true } }) : null;
   if (!plan) return { ok: false, message: "Plano não encontrado." };
 
   let sub = await db.subscription.findUnique({ where: { storeId: store.id } });
   if (!sub) {
-    sub = await db.subscription.create({
-      data: { storeId: store.id, planId: settings.defaultPlanId ?? plan.id, status: "FREE" },
+    // sem assinatura ainda: começa no plano grátis (nunca no pago antes de pagar)
+    const free = await freePlanId(db, settings.defaultPlanId);
+    sub = await db.subscription.upsert({
+      where: { storeId: store.id },
+      update: {},
+      create: { storeId: store.id, planId: free ?? plan.id, status: "FREE" },
     });
   }
 
@@ -34,18 +39,28 @@ export async function subscribeToPlan(planId: string) {
     return { ok: true, message: `Você agora está no plano ${plan.name}.` };
   }
 
-  // reaproveita uma cobrança pendente igual, se houver
+  // reaproveita uma cobrança pendente do mesmo plano e valor, se houver
   const description = `Assinatura RinoShop — plano ${plan.name}, 30 dias (${plan.slug})`;
   const open = await db.transaction.findFirst({
-    where: { storeId: store.id, type: "SUBSCRIPTION", status: "PENDING", description, amount: plan.priceMonthly },
+    where: {
+      storeId: store.id,
+      type: "SUBSCRIPTION",
+      status: "PENDING",
+      amount: plan.priceMonthly,
+      OR: [{ planId: plan.id }, { planId: null, description }],
+    },
   });
   if (open) redirect(`/painel/pagamento/${open.id}`);
+
+  const blocked = await paymentsUnavailable();
+  if (blocked) return { ok: false, message: blocked };
 
   const tx = await db.transaction.create({
     data: {
       type: "SUBSCRIPTION",
       storeId: store.id,
       subscriptionId: sub.id,
+      planId: plan.id,
       amount: plan.priceMonthly,
       status: "PENDING",
       method: "PIX",

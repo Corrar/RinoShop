@@ -32,7 +32,7 @@ const FILTERS: { key: string; emoji: string; label: string; test: (s: CouponStat
   { key: "todos", emoji: "🎟️", label: "Todos", test: () => true },
   { key: "ativos", emoji: "✅", label: "No ar", test: (s) => s === "ATIVO" },
   { key: "agendados", emoji: "📅", label: "Agendados", test: (s) => s === "AGENDADO" },
-  { key: "pausados", emoji: "⏳", label: "Pausados", test: (s) => s === "PAUSADO" },
+  { key: "papegos", emoji: "⏳", label: "Pausados", test: (s) => s === "PAUSADO" },
   { key: "encerrados", emoji: "📜", label: "Encerrados", test: (s) => s === "EXPIRADO" || s === "ESGOTADO" },
 ];
 

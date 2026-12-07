@@ -51,7 +51,8 @@ export function onlyDigits(s: string | null | undefined) {
 export function whatsappLink(phone: string | null | undefined, text?: string) {
   const digits = onlyDigits(phone);
   if (!digits) return null;
-  const full = digits.startsWith("55") ? digits : `55${digits}`;
+  // 10–11 dígitos = DDD + número (inclusive DDD 55, do RS): sempre põe o 55 do Brasil
+  const full = digits.length <= 11 ? `55${digits}` : digits.startsWith("55") ? digits : `55${digits}`;
   return `https://wa.me/${full}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
 
