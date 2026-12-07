@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession, destroySession, hashPassword, isBootstrapAdmin, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
+import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
 import { destination, safeNext } from "./safe-next";
 
 /** values: o que a pessoa digitou (menos a senha), pra o formulário não voltar vazio depois de um erro */
@@ -19,8 +20,11 @@ const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Informe um e-mail válido"),
-  password: z.string().min(1, "Informe sua senha"),
+  password: z.string().min(1, "Informe sua senha").max(200, "Senha longa demais"),
 });
+
+/** hash válido de uma senha aleatória: compara mesmo quando o e-mail não existe (tempo constante) */
+const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8.tGNQqSr8kX7vH8Q1gM9yP3r5lZ5e";
 
 export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const values = { email: text(formData.get("email")) };
@@ -28,9 +32,17 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   if (!parsed.success) {
     return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors, values };
   }
+  const ip = await clientIp();
+  const emailKey = `login:email:${parsed.data.email}`;
+  const [byIp, byEmail] = await Promise.all([rateLimit(`login:ip:${ip}`, 50, 15 * 60), rateLimit(emailKey, 8, 15 * 60)]);
+  if (!byIp.ok || !byEmail.ok) {
+    const wait = Math.max(byIp.ok ? 0 : byIp.retryAfterSec, byEmail.ok ? 0 : byEmail.retryAfterSec);
+    return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(wait)}.`, values };
+  }
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
-  const valid = user ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
+  const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
+  await resetRateLimit(emailKey);
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
   if (user.role !== "ADMIN" && isBootstrapAdmin(user.email)) {
     user.role = (await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } })).role;
@@ -63,13 +75,24 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors, values };
   }
   const { name, email, phone, password } = parsed.data;
+  const limit = await rateLimit(`signup:ip:${await clientIp()}`, 10, 60 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitos cadastros seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.`, values };
   const exists = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (exists) {
     return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] }, values };
   }
-  const user = await db.user.create({
-    data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: isBootstrapAdmin(email) ? "ADMIN" : "CUSTOMER" },
-  });
+  let user;
+  try {
+    user = await db.user.create({
+      data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: isBootstrapAdmin(email) ? "ADMIN" : "CUSTOMER" },
+    });
+  } catch (e) {
+    // dois envios ao mesmo tempo: o segundo bate no índice único do e-mail
+    if ((e as { code?: string }).code === "P2002") {
+      return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] }, values };
+    }
+    throw e;
+  }
   await createSession(user);
   redirect(safeNext(formData.get("next")) ?? "/");
 }

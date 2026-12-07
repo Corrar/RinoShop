@@ -317,3 +317,13 @@ model StoreEvent {
 
   @@index([storeId, type, createdAt])
 }
+
+/// Contador de tentativas por janela de tempo (login, cadastro, avaliações, uploads…).
+/// Fica no banco porque a Vercel roda várias instâncias sem memória compartilhada.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
