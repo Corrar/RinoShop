@@ -43,3 +43,79 @@ export function couponBenefit(c: Pick<CouponLike, "discountType" | "discountValu
       return "Brinde";
   }
 }
+
+export type CouponTemplate = {
+  key: string;
+  emoji: string;
+  label: string;
+  hint: string;
+  coupon: {
+    code: string;
+    title: string;
+    description: string;
+    discountType: string;
+    /** % ou centavos */
+    discountValue: number;
+    minOrder: number | null;
+  };
+};
+
+/** Modelos prontos: o lojista começa de um cupom que já funciona e só ajusta */
+export const COUPON_TEMPLATES: CouponTemplate[] = [
+  {
+    key: "boas-vindas",
+    emoji: "🎉",
+    label: "Boas-vindas",
+    hint: "10% na primeira compra",
+    coupon: {
+      code: "BEMVINDO10",
+      title: "10% OFF na primeira compra",
+      description: "Válido para clientes novos, uma vez por pessoa.",
+      discountType: "PERCENT",
+      discountValue: 10,
+      minOrder: null,
+    },
+  },
+  {
+    key: "entrega-gratis",
+    emoji: "🛵",
+    label: "Entrega grátis",
+    hint: "Acima de R$ 30",
+    coupon: {
+      code: "FRETEGRATIS",
+      title: "Entrega grátis acima de R$ 30",
+      description: "Válido para entregas em Rinópolis.",
+      discountType: "FREE_DELIVERY",
+      discountValue: 0,
+      minOrder: 3000,
+    },
+  },
+  {
+    key: "volte-sempre",
+    emoji: "🔁",
+    label: "Volte sempre",
+    hint: "R$ 5 no próximo pedido",
+    coupon: {
+      code: "VOLTA5",
+      title: "R$ 5 OFF no seu próximo pedido",
+      description: "Pedido mínimo de R$ 40. Não cumulativo.",
+      discountType: "FIXED",
+      discountValue: 500,
+      minOrder: 4000,
+    },
+  },
+  {
+    key: "brinde",
+    emoji: "🎁",
+    label: "Brinde",
+    hint: "Um mimo na compra",
+    coupon: {
+      code: "MIMO",
+      title: "Ganhe um brinde na sua compra",
+      description: "Brinde conforme disponibilidade do dia.",
+      discountType: "GIFT",
+      discountValue: 0,
+      minOrder: null,
+    },
+  },
+];
