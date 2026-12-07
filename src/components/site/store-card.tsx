@@ -162,10 +162,10 @@ export function StoreCard({
     <Tracked sponsored={sponsored} promotionId={promotionId} storeId={store.id} from={from} className={className}>
       <Link
         href={storeHref(store.slug, sponsored ? "AD" : from)}
-        className="group relative flex h-full flex-col items-center rounded-[8px] border border-line-2 bg-card px-2.5 pb-3 pt-4 text-center transition-[border-color,box-shadow] duration-200 hover:border-fg-3/50 hover:shadow-mat"
+        className="press lift group relative flex h-full flex-col items-center rounded-[12px] border border-line-2 bg-card px-2.5 pb-3 pt-4 text-center transition-[border-color] duration-200 hover:border-fg-3/50"
       >
         {store.topCoupon && (
-          <span className="absolute left-[-1px] top-[-1px] inline-flex items-center gap-1 rounded-br-[8px] rounded-tl-[8px] bg-mint py-[3px] pl-1.5 pr-2 text-[11.5px] font-semibold leading-none text-white">
+          <span className="absolute left-[-1px] top-[-1px] inline-flex items-center gap-1 rounded-br-[10px] rounded-tl-[12px] bg-mint py-[3px] pl-1.5 pr-2 text-[11.5px] font-semibold leading-none text-white">
             <Tag className="size-3 fill-white text-mint" strokeWidth={2.2} />
             {couponShort(store.topCoupon.discountType, store.topCoupon.discountValue)}
           </span>
@@ -236,7 +236,7 @@ export function StoreListRow({
         <Link
           href={href}
           className={cn(
-            "flex items-start gap-4 py-3 transition-opacity active:opacity-70",
+            "press group flex items-start gap-4 py-3",
             favorite !== undefined && "pr-10",
           )}
         >
@@ -299,12 +299,12 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
               <Link
                 key={p.id}
                 href={storeHref(hit.slug, hit.sponsored ? "AD" : from, `p-${p.id}`)}
-                className="group grid w-[108px] shrink-0 content-start gap-1 transition-opacity active:opacity-70 sm:w-[116px]"
+                className="press group grid w-[108px] shrink-0 content-start gap-1 sm:w-[116px]"
               >
                 <ItemArt
                   name={p.name}
                   emoji={productEmoji(p, hit.category)}
-                  className="aspect-square w-full"
+                  className="zoom-media aspect-square w-full"
                   rounded="rounded-[10px]"
                   scale={0.58}
                   dim={!hit.open}

@@ -13,7 +13,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           className="group mt-8 flex items-center gap-4 rounded-[12px] bg-coral-soft p-4 transition-colors hover:bg-[#fbdfe2] sm:p-5"
         >
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-coral text-white">
-            <Store className="size-6" strokeWidth={1.8} />
+            <Store className="size-6" strokeWidth={2} />
           </span>
           <span className="grid min-w-0 flex-1 gap-0.5">
             <b className="text-[16px] font-semibold text-ink">Tem um negócio em Rinópolis?</b>

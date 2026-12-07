@@ -29,7 +29,7 @@ export function CartBar() {
         className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-[8px] bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:bg-[#d01a27] active:scale-[.99] md:shadow-pop"
       >
         <span className="relative grid size-7 shrink-0 place-items-center">
-          <ShoppingBag className="size-[22px]" strokeWidth={1.8} />
+          <ShoppingBag className="size-[22px]" strokeWidth={2} />
           <i
             key={bump}
             className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold not-italic tabular-nums text-coral animate-[rs-pop_.5s_var(--ease-spring)]"

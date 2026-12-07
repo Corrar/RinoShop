@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
@@ -138,7 +139,22 @@ export function StoreMenu({ title }: { title: string }) {
   useEffect(() => {
     let timer = 0;
     function go() {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      let id = decodeURIComponent(window.location.hash.slice(1));
+      // #add-<id> (botão "+" dos cartões da home): abre o produto direto
+      if (id.startsWith("add-")) {
+        const pid = id.slice(4);
+        const p = products.find((x) => x.id === pid);
+        id = `p-${pid}`;
+        history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${id}`);
+        if (!p || !p.available) {
+          toast.error("Esse produto não está disponível agora. Veja as outras opções da loja.");
+          return;
+        }
+        if (enabled) {
+          openProduct(pid);
+          return;
+        }
+      }
       if (!id.startsWith("p-")) return;
       const el = document.getElementById(id);
       if (!el) return;
@@ -158,6 +174,8 @@ export function StoreMenu({ title }: { title: string }) {
       window.clearTimeout(timer);
       window.removeEventListener("hashchange", go);
     };
+    // roda só na chegada à página e quando a âncora muda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function goTo(id: string) {

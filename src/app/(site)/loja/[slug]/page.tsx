@@ -198,7 +198,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               <section className="mt-8">
                 <h2 className="mb-3 text-[20px] font-semibold text-ink">{menuTitle}</h2>
                 <div className="grid justify-items-center gap-2 rounded-[8px] bg-sunken px-6 py-12 text-center">
-                  <Package className="size-7 text-fg-3" strokeWidth={1.6} />
+                  <Package className="size-7 text-fg-3" strokeWidth={2} />
                   <p className="text-[16px] font-semibold text-ink">{menuTitle} em breve</p>
                   <p className="max-w-sm text-[14px] text-fg-2">Chame a loja no WhatsApp para saber o que tem disponível hoje.</p>
                 </div>

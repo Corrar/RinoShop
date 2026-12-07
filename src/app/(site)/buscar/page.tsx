@@ -304,7 +304,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         <EmptyResults result={result} params={p} popular={popular} categories={visibleCats} />
       ) : tab === "produtos" ? (
         products.length > 0 ? (
-          <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
+          <div className="stagger grid grid-cols-1 gap-x-10 md:grid-cols-2">
             {products.map((prod) => (
               <div key={prod.id} className="border-b border-line last:border-0 md:[&:nth-last-child(2):nth-child(odd)]:border-0">
                 <ProductRow product={prod} />

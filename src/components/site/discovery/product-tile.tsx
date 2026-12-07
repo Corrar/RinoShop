@@ -1,0 +1,133 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { StoreLogo } from "@/components/brand/store-visuals";
+import type { EventSource } from "@/lib/constants";
+import { money } from "@/lib/format";
+import type { ProductTileData } from "@/lib/queries/public";
+import { productEmoji } from "@/lib/visuals";
+import { cn } from "@/lib/utils";
+import { Emoji } from "@/components/brand/emoji";
+import { Dot, OffPill, deliveryParts } from "../bits";
+import { ItemArt } from "../item-art";
+import { storeHref } from "../store-card";
+
+/**
+ * Cartão de produto no estilo "Hits" do iFood: foto/arte quadrada com o botão
+ * "+" no canto (abre o produto direto na loja), preço com o cheio riscado e o
+ * selo de desconto, nome em 2 linhas e a loja embaixo.
+ * `rank` mostra a posição (Top 10).
+ */
+export function ProductTile({
+  item,
+  from = "HOME",
+  rank,
+  className,
+}: {
+  item: ProductTileData;
+  from?: EventSource;
+  rank?: number;
+  className?: string;
+}) {
+  const d = deliveryParts(item.store);
+  const promo = item.promoPrice != null;
+  const closed = !item.store.open;
+  return (
+    <div className={cn("group relative flex w-[148px] shrink-0 snap-start flex-col sm:w-[164px]", className)}>
+      <Link href={storeHref(item.store.slug, from, `p-${item.id}`)} className="press flex flex-1 flex-col">
+        <ItemArt
+          name={item.name}
+          imageUrl={item.imageUrl}
+          emoji={productEmoji(item, item.store.category)}
+          className="zoom-media aspect-square w-full"
+          rounded="rounded-[12px]"
+          dim={closed}
+          scale={0.5}
+        >
+          {rank != null ? (
+            <span
+              aria-label={`${rank}º lugar`}
+              className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-white"
+            >
+              {rank}º
+            </span>
+          ) : (
+            <StoreLogo
+              name={item.store.name}
+              logoUrl={item.store.logoUrl}
+              color={item.store.brandColor}
+              size={26}
+              className="absolute left-2 top-2 !text-[10px] ring-2 ring-white"
+            />
+          )}
+          {closed && (
+            <span className="absolute inset-x-2 bottom-2 rounded-[6px] bg-white/90 px-2 py-0.5 text-center text-[11px] font-medium text-fg-2">
+              Loja fechada
+            </span>
+          )}
+        </ItemArt>
+        <span className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <b className={cn("text-[15px] font-bold leading-tight", promo ? "text-mint" : "text-ink")}>
+            {money(promo ? (item.promoPrice as number) : item.price)}
+          </b>
+          {promo && <s className="text-[12px] leading-tight text-fg-3">{money(item.price)}</s>}
+          <OffPill pct={item.offPct} />
+        </span>
+        <span className="mt-1 line-clamp-2 min-h-[2.6em] text-[13.5px] leading-[1.3] text-fg">{item.name}</span>
+        <span className="mt-auto flex min-w-0 items-center gap-1 pt-1 text-[12px] text-fg-3">
+          {rank != null && (
+            <StoreLogo
+              name={item.store.name}
+              logoUrl={item.store.logoUrl}
+              color={item.store.brandColor}
+              size={16}
+              className="!text-[7px]"
+            />
+          )}
+          <span className="truncate">{item.store.name}</span>
+          {d.time && (
+            <>
+              <Dot className="px-0" />
+              <span className="shrink-0">{d.time}</span>
+            </>
+          )}
+        </span>
+      </Link>
+      {/* "+" fica fora do link do cartão (nada de link dentro de link), sobre o canto da foto */}
+      {!closed && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+          <Link
+            href={storeHref(item.store.slug, from, `add-${item.id}`)}
+            aria-label={`Adicionar ${item.name}`}
+            className="press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-white text-coral shadow-[0_4px_12px_-2px_rgb(0_0_0/.22)] transition-colors duration-200 hover:bg-coral hover:text-white"
+          >
+            <Plus className="size-5" strokeWidth={2.6} />
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Capa do trilho "Top 10" (cartão vermelho com o número grande) */
+export function TopTenCover({ real, className }: { real: boolean; className?: string }) {
+  return (
+    <div
+      className={cn(
+        "relative flex aspect-square w-[148px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[12px] p-3 text-white sm:w-[164px]",
+        className,
+      )}
+      style={{ background: "linear-gradient(150deg, #FF4B57 0%, #EA1D2C 45%, #B80F1C 100%)" }}
+    >
+      <span aria-hidden className="absolute -right-2 top-5 rotate-[12deg] text-[54px] leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.25)]">
+        <Emoji char="🔥" />
+      </span>
+      <span className="relative text-[11px] font-semibold uppercase tracking-[.08em] text-white/85">
+        {real ? "Mais pedidos" : "Mais desejados"}
+      </span>
+      <span className="relative font-black leading-[.82] tracking-[-0.05em]">
+        <span className="block text-[26px]">TOP</span>
+        <span className="block text-[64px]">10</span>
+      </span>
+    </div>
+  );
+}

@@ -82,7 +82,7 @@ export function ClosedNotice({ className }: { className?: string }) {
       className={cn("flex w-full items-center gap-3 rounded-[10px] bg-sunken px-3.5 py-3 text-left md:max-w-[460px]", className)}
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-fg-2 shadow-[0_1px_3px_rgb(0_0_0/.08)]">
-        <MoonStar className="size-[18px]" strokeWidth={1.8} />
+        <MoonStar className="size-[18px]" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
         <b className="block text-[14px] font-semibold text-ink">Loja fechada no momento</b>
@@ -133,9 +133,9 @@ export function InfoPills({ className }: { className?: string }) {
       <div className="divide-y divide-line rounded-[10px] border border-line-2">
         <button type="button" onClick={openInfo} className={row}>
           {pickup ? (
-            <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={1.7} />
+            <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           ) : (
-            <Bike className="size-5 shrink-0 text-fg-2" strokeWidth={1.7} />
+            <Bike className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           )}
           <span className="min-w-0 flex-1 truncate text-fg">
             {pickup ? (
@@ -161,7 +161,7 @@ export function InfoPills({ className }: { className?: string }) {
           <ChevronRight className="size-4 shrink-0 text-coral" />
         </button>
         <button type="button" onClick={openInfo} className={row}>
-          <Clock className="size-5 shrink-0 text-fg-2" strokeWidth={1.7} />
+          <Clock className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           <span className="min-w-0 flex-1 truncate">
             {store.open ? (
               <>

@@ -371,13 +371,14 @@ export function storeQuality(s: StoreCardData) {
 }
 
 export async function getHomeData() {
-  const [slides, featured, categories, stores, coupons, deals] = await Promise.all([
+  const [slides, featured, categories, stores, coupons, deals, top] = await Promise.all([
     getHeroSlides(),
     getFeaturedStores(),
     getCategories(),
     getAllStoreCards(),
     getActiveCoupons(12),
     getDailyDeals(14),
+    getTopProducts(10),
   ]);
   const byQuality = [...stores].sort((a, b) => storeQuality(b) - storeQuality(a));
   const openNow = byQuality.filter((s) => s.open);
@@ -390,6 +391,7 @@ export async function getHomeData() {
     slides,
     featured,
     deals,
+    top,
     /** todas as lojas visíveis, já ordenadas por qualidade (lista principal) */
     stores: byQuality,
     categories: categories.filter((c) => c.count > 0),
@@ -428,74 +430,139 @@ export type DealData = {
   };
 };
 
+const tileSelect = {
+  id: true,
+  name: true,
+  section: true,
+  tags: true,
+  imageUrl: true,
+  price: true,
+  promoPrice: true,
+  store: {
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      logoUrl: true,
+      brandColor: true,
+      openingHours: true,
+      deliveryAvailable: true,
+      deliveryFee: true,
+      deliveryTimeMin: true,
+      deliveryTimeMax: true,
+      category: { select: { slug: true, name: true, color: true, icon: true } },
+    },
+  },
+} satisfies Prisma.ProductSelect;
+type TileRow = Prisma.ProductGetPayload<{ select: typeof tileSelect }>;
+
+/** Produto para cartões (ofertas, Top 10): preço promocional só quando é menor que o cheio */
+export type ProductTileData = Omit<DealData, "promoPrice"> & { promoPrice: number | null };
+
+function toTile(r: TileRow, now: Date): ProductTileData {
+  const promo = r.promoPrice != null && r.promoPrice < r.price && r.price > 0 ? r.promoPrice : null;
+  return {
+    id: r.id,
+    name: r.name,
+    section: r.section,
+    tags: r.tags,
+    imageUrl: r.imageUrl,
+    price: r.price,
+    promoPrice: promo,
+    offPct: promo != null ? Math.round((1 - promo / r.price) * 100) : 0,
+    store: {
+      id: r.store.id,
+      slug: r.store.slug,
+      name: r.store.name,
+      logoUrl: r.store.logoUrl,
+      brandColor: r.store.brandColor,
+      open: openState(r.store.openingHours, now).open,
+      deliveryAvailable: r.store.deliveryAvailable,
+      deliveryFee: r.store.deliveryFee,
+      deliveryTimeMin: r.store.deliveryTimeMin,
+      deliveryTimeMax: r.store.deliveryTimeMax,
+      category: r.store.category,
+    },
+  };
+}
+
+/** Limita a N produtos por loja, mantendo a ordem */
+function capPerStore<T extends { store: { id: string } }>(list: T[], max: number, take: number): T[] {
+  const perStore = new Map<string, number>();
+  const out: T[] = [];
+  for (const d of list) {
+    const n = perStore.get(d.store.id) ?? 0;
+    if (n >= max) continue;
+    perStore.set(d.store.id, n + 1);
+    out.push(d);
+    if (out.length >= take) break;
+  }
+  return out;
+}
+
 /** Produtos com preço promocional (lojas abertas e maior desconto primeiro, no máx. 2 por loja) */
 export async function getDailyDeals(take = 12): Promise<DealData[]> {
   const now = new Date();
   const visible = await visibleStoreWhere();
   const rows = await db.product.findMany({
     where: { available: true, promoPrice: { not: null }, store: visible },
-    select: {
-      id: true,
-      name: true,
-      section: true,
-      tags: true,
-      imageUrl: true,
-      price: true,
-      promoPrice: true,
-      store: {
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          logoUrl: true,
-          brandColor: true,
-          openingHours: true,
-          deliveryAvailable: true,
-          deliveryFee: true,
-          deliveryTimeMin: true,
-          deliveryTimeMax: true,
-          category: { select: { slug: true, name: true, color: true, icon: true } },
-        },
-      },
-    },
+    select: tileSelect,
     take: 200,
   });
   const deals = rows
-    .filter((r) => r.promoPrice != null && r.promoPrice < r.price && r.price > 0)
-    .map((r) => ({
-      id: r.id,
-      name: r.name,
-      section: r.section,
-      tags: r.tags,
-      imageUrl: r.imageUrl,
-      price: r.price,
-      promoPrice: r.promoPrice as number,
-      offPct: Math.round((1 - (r.promoPrice as number) / r.price) * 100),
-      store: {
-        id: r.store.id,
-        slug: r.store.slug,
-        name: r.store.name,
-        logoUrl: r.store.logoUrl,
-        brandColor: r.store.brandColor,
-        open: openState(r.store.openingHours, now).open,
-        deliveryAvailable: r.store.deliveryAvailable,
-        deliveryFee: r.store.deliveryFee,
-        deliveryTimeMin: r.store.deliveryTimeMin,
-        deliveryTimeMax: r.store.deliveryTimeMax,
-        category: r.store.category,
-      },
-    }))
+    .map((r) => toTile(r, now))
+    .filter((d): d is DealData => d.promoPrice != null)
     .sort((a, b) => Number(b.store.open) - Number(a.store.open) || b.offPct - a.offPct);
-  const perStore = new Map<string, number>();
-  const out: DealData[] = [];
-  for (const d of deals) {
-    const n = perStore.get(d.store.id) ?? 0;
-    if (n >= 2) continue;
-    perStore.set(d.store.id, n + 1);
-    out.push(d);
-    if (out.length >= take) break;
-  }
-  return out;
+  return capPerStore(deals, 2, take);
+}
+
+export const TOP_DAYS = 30;
+
+/**
+ * "Top 10": produtos mais enviados em pedidos pelo WhatsApp nos últimos 30 dias.
+ * Enquanto a cidade ainda tem poucos pedidos, completa com os destaques e as
+ * promoções das lojas (no máx. 2 por loja). `ranked` diz quantos vieram de pedidos reais.
+ */
+export async function getTopProducts(take = 10): Promise<{ items: (ProductTileData & { orders: number })[]; ranked: number }> {
+  const now = new Date();
+  const since = new Date(now.getTime() - TOP_DAYS * 86_400_000);
+  const visible = await visibleStoreWhere();
+  const groups = await db.storeEvent.groupBy({
+    by: ["refId"],
+    where: { type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null } },
+    _count: { _all: true },
+    orderBy: { _count: { refId: "desc" } },
+    take: 60,
+  });
+  const orders = new Map(groups.map((g) => [g.refId as string, g._count._all]));
+  const [orderedRows, fillRows] = await Promise.all([
+    orders.size
+      ? db.product.findMany({ where: { id: { in: [...orders.keys()] }, available: true, store: visible }, select: tileSelect })
+      : Promise.resolve([] as TileRow[]),
+    db.product.findMany({
+      where: { available: true, store: visible, OR: [{ featured: true }, { promoPrice: { not: null } }] },
+      select: { ...tileSelect, featured: true },
+      orderBy: [{ featured: "desc" }, { sortOrder: "asc" }],
+      take: 120,
+    }),
+  ]);
+  const ranked = orderedRows
+    .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0 }))
+    .sort((a, b) => b.orders - a.orders || Number(b.store.open) - Number(a.store.open));
+  const seen = new Set(ranked.map((r) => r.id));
+  const fill = fillRows
+    .filter((r) => !seen.has(r.id))
+    .map((r) => ({ tile: { ...toTile(r, now), orders: 0 }, featured: r.featured }))
+    .sort(
+      (a, b) =>
+        Number(b.tile.store.open) - Number(a.tile.store.open) ||
+        Number(b.featured) - Number(a.featured) ||
+        b.tile.offPct - a.tile.offPct,
+    )
+    .map((x) => x.tile);
+  const rankedTop = capPerStore(ranked, 3, take);
+  const items = capPerStore([...rankedTop, ...fill], 3, take);
+  return { items, ranked: rankedTop.length };
 }
 
 /** Foto/descrição/tags de produtos (os resultados da busca não trazem esses campos) */

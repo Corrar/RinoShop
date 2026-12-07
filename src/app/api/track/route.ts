@@ -23,6 +23,7 @@ const DEDUPE_SEC: Partial<Record<EventType, number>> = {
   FAVORITE: 24 * 60 * 60,
   WHATSAPP_CLICK: 10 * 60,
   PHONE_CLICK: 10 * 60,
+  PRODUCT_ORDER: 30 * 60,
 };
 
 const ignored = (why: string, status = 200) => NextResponse.json({ ok: false, ignored: why }, { status });
@@ -78,6 +79,13 @@ export async function POST(request: NextRequest) {
       data: type === "AD_CLICK" ? { clicks: { increment: 1 } } : { impressions: { increment: 1 } },
     });
     if (res.count === 0) return NextResponse.json({ ok: false, error: "Destaque não encontrado" }, { status: 404 });
+  }
+
+  if (type === "PRODUCT_ORDER") {
+    // só conta produto que existe e é desta loja (ranking "mais pedidos")
+    if (!refId) return NextResponse.json({ ok: false, error: "refId obrigatório" }, { status: 400 });
+    const product = await db.product.findFirst({ where: { id: refId, storeId }, select: { id: true } });
+    if (!product) return NextResponse.json({ ok: false, error: "Produto não encontrado" }, { status: 404 });
   }
 
   if (type === "COUPON_COPY" && refId) {

@@ -81,7 +81,7 @@ export function FilterBar({
             const T = TOGGLES[k];
             return (
               <Link key={k} href={hrefFor({ [k]: !on })} scroll={false} aria-pressed={on} className={chipClass(on)}>
-                {T.icon && <T.icon className="-ml-0.5 size-4" strokeWidth={1.8} />}
+                {T.icon && <T.icon className="-ml-0.5 size-4" strokeWidth={2} />}
                 {T.label}
                 {on && <X className="-mr-1 size-3.5" strokeWidth={2.4} />}
               </Link>

@@ -4,12 +4,13 @@ import { getCurrentUser } from "@/lib/auth";
 import { applyStoreFilters, getFavoriteStores, getHomeData, storeQuality } from "@/lib/queries/public";
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { heroToBanner } from "@/components/site/promo-banner";
-import { CategoryTiles } from "@/components/site/category-grid";
+import { CategoryTiles, shortCategoryName } from "@/components/site/category-grid";
 import { greeting } from "@/components/site/site-header";
 import { CouponCard } from "@/components/site/coupon-card";
 import { StoreCard } from "@/components/site/store-card";
 import { Rail, SectionHeader } from "@/components/site/bits";
-import { DealCard } from "@/components/site/discovery/deal-card";
+import { ProductTile, TopTenCover } from "@/components/site/discovery/product-tile";
+import { TagTabs } from "@/components/site/discovery/tag-tabs";
 import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
 import { FilterBar } from "@/components/site/discovery/filter-bar";
 import { StoreList } from "@/components/site/discovery/store-list";
@@ -17,6 +18,7 @@ import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty"
 import {
   NO_FILTERS,
   activeFilterCount,
+  one,
   readFilters,
   toStoreFilters,
   writeFilters,
@@ -28,16 +30,26 @@ import { Emoji } from "@/components/brand/emoji";
 export default async function HomePage(props: PageProps<"/">) {
   const sp = await props.searchParams;
   const f = readFilters(sp);
+  const catParam = one(sp, "cat").slice(0, 60) || null;
   const [data, user] = await Promise.all([getHomeData(), getCurrentUser()]);
   const favorites = user ? await getFavoriteStores(user.id) : [];
   const favoriteIds = user ? favorites.map((s) => s.id) : undefined;
 
-  const list = applyStoreFilters(data.stores, toStoreFilters(f));
-  const filtered = activeFilterCount(f) > 0;
-  const hrefFor = (patch: Partial<DiscoveryFilters>) => {
-    const qs = writeFilters(new URLSearchParams(), { ...f, ...patch }).toString();
-    return qs ? `/?${qs}#lojas` : "/#lojas";
+  // abas "Explorar | Restaurantes | Lanches…" filtram a lista por categoria sem sair da home
+  const cat = data.categories.some((c) => c.slug === catParam) ? catParam : null;
+  const list = applyStoreFilters(
+    cat ? data.stores.filter((s) => s.category.slug === cat) : data.stores,
+    toStoreFilters(f),
+  );
+  const filtered = activeFilterCount(f) > 0 || Boolean(cat);
+  const href = (patch: Partial<DiscoveryFilters> & { cat?: string | null }) => {
+    const qs = writeFilters(new URLSearchParams(), { ...f, ...patch });
+    const c = "cat" in patch ? patch.cat : cat;
+    if (c) qs.set("cat", c);
+    const q = qs.toString();
+    return q ? `/?${q}#lojas` : "/#lojas";
   };
+  const hrefFor = (patch: Partial<DiscoveryFilters>) => href(patch);
 
   // "Lojas em destaque": patrocinadas (HOME_FEATURED) + as mais bem colocadas
   const featuredIds = new Set(data.featured.map((p) => p.store.id));
@@ -64,7 +76,7 @@ export default async function HomePage(props: PageProps<"/">) {
     data.counts.open > 0 && {
       href: hrefFor({ aberto: true }),
       emoji: "🔥",
-      text: <>{data.counts.open} lojas abertas agora</>,
+      text: <>{data.counts.open === 1 ? "1 loja aberta agora" : `${data.counts.open} lojas abertas agora`}</>,
       tone: "bg-[#FFF5D6] text-[#8A6200]",
     },
   ].filter(Boolean) as { href: string; emoji: string; text: React.ReactNode; tone: string }[];
@@ -100,26 +112,26 @@ export default async function HomePage(props: PageProps<"/">) {
       </div>
 
       {/* CATEGORIAS */}
-      <section className="mt-4 md:mt-6" aria-label="Categorias">
+      <section className="rise mt-4 md:mt-6" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
         <CategoryTiles categories={data.categories} />
       </section>
 
       {/* BANNERS PAGOS (HOME_HERO) */}
       {data.slides.length > 0 && (
-        <section className="mt-6 md:mt-8" aria-label="Destaques">
+        <section className="rise mt-6 md:mt-8" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
           <HeroCarousel banners={data.slides.map((s) => heroToBanner(s))} label="Destaques patrocinados" />
         </section>
       )}
 
       {/* FAIXAS INFORMATIVAS */}
       {strips.length > 0 && (
-        <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className="rise no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" style={{ "--d": 3 } as React.CSSProperties}>
           {strips.map((s) => (
             <Link
               key={s.href}
               href={s.href}
               className={cn(
-                "inline-flex h-10 shrink-0 items-center gap-2 rounded-full pl-3 pr-2.5 text-[13.5px] transition-opacity active:opacity-70",
+                "press inline-flex h-10 shrink-0 items-center gap-2 rounded-full pl-3 pr-2.5 text-[13.5px]",
                 s.tone,
               )}
             >
@@ -133,13 +145,29 @@ export default async function HomePage(props: PageProps<"/">) {
         </div>
       )}
 
+      {/* TOP 10 (mais pedidos pelo WhatsApp; completa com destaques das lojas) */}
+      {data.top.items.length >= 4 && (
+        <section className="reveal mt-8 md:mt-10">
+          <SectionHeader
+            title={data.top.ranked >= 3 ? "Top 10 mais pedidos" : "Top 10 da cidade"}
+            caption={data.top.ranked >= 3 ? "O que Rinópolis mais pediu nos últimos 30 dias" : "Os destaques e as promoções das lojas"}
+          />
+          <Rail>
+            <TopTenCover real={data.top.ranked >= 3} />
+            {data.top.items.map((p, i) => (
+              <ProductTile key={p.id} item={p} rank={i + 1} />
+            ))}
+          </Rail>
+        </section>
+      )}
+
       {/* OFERTAS DO DIA */}
       {data.deals.length > 0 && (
-        <section className="mt-8 md:mt-10">
-          <SectionHeader title="Ofertas do dia" />
+        <section className="reveal mt-8 md:mt-10">
+          <SectionHeader title="Ofertas do dia" caption="Preços baixos por tempo limitado" />
           <Rail>
             {data.deals.map((d) => (
-              <DealCard key={d.id} deal={d} />
+              <ProductTile key={d.id} item={d} />
             ))}
           </Rail>
         </section>
@@ -147,9 +175,9 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* LOJAS EM DESTAQUE (patrocinadas primeiro) */}
       {highlights.length > 0 && (
-        <section className="mt-8 md:mt-10">
+        <section className="reveal mt-8 md:mt-10">
           <SectionHeader title="Lojas em destaque" href="#lojas" />
-          <div className="no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:px-0 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:px-0 md:grid-cols-4 lg:grid-cols-5">
             {highlights.map((h) => (
               <StoreCard
                 key={h.store.id}
@@ -166,7 +194,7 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* PEÇA DE NOVO (favoritos, logado) */}
       {favorites.length > 0 && (
-        <section className="mt-8 md:mt-10">
+        <section className="reveal mt-8 md:mt-10">
           <SectionHeader title="Peça de novo" href="/favoritos" />
           <FavoriteRail stores={favorites.slice(0, 16)} />
         </section>
@@ -174,11 +202,11 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* CUPONS */}
       {data.coupons.length > 0 && (
-        <section className="mt-8 md:mt-10">
+        <section className="reveal mt-8 md:mt-10">
           <SectionHeader title="Cupons pra você" href="/cupons" />
           <Rail>
             {data.coupons.map((c) => (
-              <CouponCard key={c.id} coupon={c} source="HOME" className="w-[326px] shrink-0 snap-start sm:w-[340px]" />
+              <CouponCard key={c.id} coupon={c} source="HOME" className="lift w-[326px] shrink-0 snap-start sm:w-[340px]" />
             ))}
           </Rail>
         </section>
@@ -191,8 +219,24 @@ export default async function HomePage(props: PageProps<"/">) {
           filters={f}
           hrefFor={hrefFor}
           count={list.length}
-          clearHref={hrefFor(NO_FILTERS)}
+          clearHref={href({ ...NO_FILTERS, cat: null })}
           forceOn={{ entrega: f.entrega }}
+          top={
+            data.categories.length > 1 ? (
+              <TagTabs
+                label="Categorias de loja"
+                tabs={[
+                  { key: "all", label: "Explorar", href: href({ cat: null }), active: !cat },
+                  ...data.categories.map((c) => ({
+                    key: c.slug,
+                    label: shortCategoryName(c.name),
+                    href: href({ cat: c.slug }),
+                    active: cat === c.slug,
+                  })),
+                ]}
+              />
+            ) : undefined
+          }
         />
         {list.length > 0 ? (
           <StoreList stores={list} from="HOME" favoriteIds={favoriteIds ?? []} />
@@ -208,7 +252,7 @@ export default async function HomePage(props: PageProps<"/">) {
             }
             action={
               filtered ? (
-                <Link href={hrefFor(NO_FILTERS)} scroll={false} className={pillButton("light")}>
+                <Link href={href({ ...NO_FILTERS, cat: null })} scroll={false} className={pillButton("light")}>
                   Limpar filtros
                 </Link>
               ) : (

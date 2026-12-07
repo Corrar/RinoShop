@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
@@ -20,6 +21,8 @@ export type PromoBannerData = {
   /** cor do anunciante (é "aprofundada" para o texto branco ficar legível) */
   bg: string;
   emoji: string;
+  /** foto do anúncio (ocupa o lado direito com degradê, como nos banners do iFood) */
+  imageUrl?: string | null;
   cta?: string;
   store?: { name: string; logoUrl: string | null; brandColor: string };
   /** anúncio pago: registra impressão/clique */
@@ -34,6 +37,7 @@ export function heroToBanner(s: HeroSlide, adSource: EventSource = "HOME"): Prom
     subtitle: s.subtitle || s.store.name,
     bg: s.bgColor,
     emoji: categoryEmoji({ slug: s.store.categorySlug, icon: s.store.categoryIcon }),
+    imageUrl: s.imageUrl,
     cta: s.ctaLabel || "Ver loja",
     store: { name: s.store.name, logoUrl: s.store.logoUrl, brandColor: s.store.brandColor },
     ad: { storeId: s.store.id, promotionId: s.id, source: adSource },
@@ -107,24 +111,43 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
   const bg = promoBg(b.bg);
   return (
     <span className="relative isolate flex size-full overflow-hidden text-white" style={{ background: bg }}>
-      {/* luz suave + "prato" branco com a ilustração */}
-      <span
-        aria-hidden
-        className="absolute inset-0 -z-10"
-        style={{ background: "radial-gradient(70% 120% at 85% 50%, rgb(255 255 255 / .22), transparent 70%)" }}
-      />
-      <span
-        aria-hidden
-        className="absolute -right-[12%] top-1/2 -z-10 aspect-square h-[86%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10),0_14px_30px_-12px_rgb(0_0_0/.45)] sm:right-[2%] sm:h-[84%]"
-      >
-        <span className="absolute inset-[9%] rounded-full border-2 border-black/[.04]" />
-      </span>
-      <span
-        aria-hidden
-        className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[78px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none sm:right-[10%] sm:text-[96px] lg:text-[104px]"
-      >
-        <Emoji char={b.emoji} />
-      </span>
+      {b.imageUrl ? (
+        <>
+          {/* foto à direita, fundindo com a cor do banner */}
+          <img
+            src={b.imageUrl}
+            alt=""
+            loading="lazy"
+            className="fade-in absolute inset-y-0 right-0 -z-10 h-full w-[58%] object-cover transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.04] motion-reduce:transition-none sm:w-[54%]"
+          />
+          <span
+            aria-hidden
+            className="absolute inset-y-0 right-0 -z-10 w-[58%] sm:w-[54%]"
+            style={{ background: `linear-gradient(90deg, ${bg} 0%, color-mix(in srgb, ${bg} 55%, transparent) 30%, transparent 62%)` }}
+          />
+        </>
+      ) : (
+        <>
+          {/* luz suave + "prato" branco com a ilustração */}
+          <span
+            aria-hidden
+            className="absolute inset-0 -z-10"
+            style={{ background: "radial-gradient(70% 120% at 85% 50%, rgb(255 255 255 / .22), transparent 70%)" }}
+          />
+          <span
+            aria-hidden
+            className="absolute -right-[12%] top-1/2 -z-10 aspect-square h-[86%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10),0_14px_30px_-12px_rgb(0_0_0/.45)] sm:right-[2%] sm:h-[84%]"
+          >
+            <span className="absolute inset-[9%] rounded-full border-2 border-black/[.04]" />
+          </span>
+          <span
+            aria-hidden
+            className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[78px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none sm:right-[10%] sm:text-[96px] lg:text-[104px]"
+          >
+            <Emoji char={b.emoji} />
+          </span>
+        </>
+      )}
       {b.store && (
         <StoreLogo
           name={b.store.name}
