@@ -6,6 +6,10 @@ import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { changePassword, updateAccount, type ProfileState } from "./actions";
+import { safeAction } from "@/lib/safe-action";
+
+const safeUpdateAccount = safeAction(updateAccount);
+const safeChangePassword = safeAction(changePassword);
 
 /** (18) 99999-0000 */
 function formatPhone(digits: string | null) {
@@ -16,7 +20,7 @@ function formatPhone(digits: string | null) {
 }
 
 export function AccountForm({ name, email, phone }: { name: string; email: string; phone: string | null }) {
-  const [state, action] = useActionState<ProfileState, FormData>(updateAccount, null);
+  const [state, action] = useActionState<ProfileState, FormData>(safeUpdateAccount, null);
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormMessage state={state} />
@@ -71,7 +75,7 @@ function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: 
 }
 
 export function PasswordForm() {
-  const [state, action] = useActionState<ProfileState, FormData>(changePassword, null);
+  const [state, action] = useActionState<ProfileState, FormData>(safeChangePassword, null);
   return (
     // a chave remonta o formulário (limpa os campos) depois de uma troca bem-sucedida
     <form key={state?.ok ? "done" : "edit"} action={action} className="grid gap-4" noValidate>
@@ -79,7 +83,7 @@ export function PasswordForm() {
       <Field label="Senha atual" htmlFor="current" error={state?.errors?.current}>
         <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(state?.errors?.current)} />
       </Field>
-      <Field label="Nova senha" htmlFor="next" hint="Mínimo de 6 caracteres" error={state?.errors?.next}>
+      <Field label="Nova senha" htmlFor="next" hint="Mínimo de 8 caracteres" error={state?.errors?.next}>
         <PasswordInput id="next" name="next" autoComplete="new-password" invalid={Boolean(state?.errors?.next)} />
       </Field>
       <Field label="Confirme a nova senha" htmlFor="confirm" error={state?.errors?.confirm}>

@@ -1,6 +1,5 @@
-import { after, NextResponse, type NextRequest } from "next/server";
-import { getSession } from "@/lib/auth";
-import { logSearch, search } from "@/lib/search";
+import { NextResponse, type NextRequest } from "next/server";
+import { search } from "@/lib/search";
 
 const SORTS = ["relevancia", "avaliacao", "nome"] as const;
 
@@ -17,9 +16,6 @@ export async function GET(request: NextRequest) {
     sort: SORTS.find((s) => s === ordem) ?? "relevancia",
     limit: Math.min(Number(sp.get("limite")) || 40, 100),
   });
-  if (q.trim() && sp.get("log") !== "0") {
-    const session = await getSession();
-    after(() => logSearch(q, result.total, session?.uid));
-  }
+  // o registro de buscas (e as "populares") vem só da página /buscar, que tem limite por visitante
   return NextResponse.json(result);
 }

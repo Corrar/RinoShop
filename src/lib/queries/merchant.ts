@@ -2,6 +2,9 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { EventSource } from "@/lib/constants";
 import { parseHours } from "@/lib/hours";
+import { dayStart, localDayKey } from "@/lib/dates";
+
+export { localDayKey };
 
 // ---------------------------------------------------------------------------
 // Períodos do painel
@@ -20,18 +23,6 @@ export function resolvePeriod(raw: string | string[] | undefined) {
 }
 
 const DAY = 86_400_000;
-/** Rinópolis (America/Sao_Paulo) está em UTC-3 o ano todo desde 2019. */
-const TZ_OFFSET_MS = 3 * 3_600_000;
-
-/** "YYYY-MM-DD" no fuso de Rinópolis */
-export function localDayKey(d: Date) {
-  return new Date(d.getTime() - TZ_OFFSET_MS).toISOString().slice(0, 10);
-}
-/** meia-noite (fuso de Rinópolis) do dia `key` */
-function dayStart(key: string) {
-  return new Date(new Date(`${key}T00:00:00.000Z`).getTime() + TZ_OFFSET_MS);
-}
-
 export function periodStart(days: number | null, now = new Date()): Date | null {
   if (!days) return null;
   return dayStart(localDayKey(new Date(now.getTime() - (days - 1) * DAY)));

@@ -1,12 +1,16 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { getStoreLimits } from "@/lib/billing";
 
 /* Consultas extras da página da loja (complementam getStorePage de ./public) */
 
 /** Cardápio completo, incluindo itens indisponíveis (exibidos em cinza) */
 export const getStoreMenu = cache(async (storeId: string) => {
+  const limits = await getStoreLimits(storeId);
   return db.product.findMany({
+    // plano rebaixado: o cardápio público mostra só o que o plano atual permite
+    ...(limits.maxProducts != null ? { take: limits.maxProducts } : {}),
     where: { storeId },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     select: {

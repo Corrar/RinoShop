@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 import { toggleFavorite } from "@/app/(site)/loja/[slug]/actions";
 import { cn } from "@/lib/utils";
+import { runAction } from "@/lib/safe-action";
 
 export function FavoriteButton({
   storeId,
@@ -28,7 +29,8 @@ export function FavoriteButton({
   function onClick() {
     start(async () => {
       setFav(!fav);
-      const res = await toggleFavorite(storeId, source);
+      const res = await runAction(() => toggleFavorite(storeId, source));
+      if (!res) return; // falhou: o aviso já apareceu e o coração volta ao estado real
       if (res.needLogin) {
         router.push(`/entrar?next=${encodeURIComponent(pathname)}`);
         return;

@@ -21,6 +21,8 @@ model User {
   phone        String?
   role         String   @default("CUSTOMER") // CUSTOMER | MERCHANT | ADMIN
   active       Boolean  @default(true)
+  // muda quando a senha é trocada, o papel é rebaixado ou a conta é desativada: derruba sessões antigas
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -148,6 +150,7 @@ model Review {
   comment   String   @default("")
   reply     String?
   createdAt DateTime @default(now())
+  editedAt  DateTime?
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -252,6 +255,8 @@ model Transaction {
   method         String    @default("PIX") // PIX | CARD | BOLETO | MANUAL
   description    String    @default("")
   externalId     String? // id no gateway de pagamento
+  planId         String? // assinatura: plano comprado
+  claimedAt      DateTime? // lojista avisou "Já paguei" (PIX manual aguardando conferência)
   paidAt         DateTime?
   createdAt      DateTime  @default(now())
 
@@ -260,6 +265,7 @@ model Transaction {
   subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@index([status, paidAt])
+  @@index([storeId, status])
 }
 
 // DESPESAS da plataforma (lançadas pelo admin)
@@ -296,6 +302,7 @@ model SearchLog {
   normalized   String
   resultsCount Int
   userId       String?
+  visitor      String? // hash do IP (nunca o IP puro): "populares" contam pessoas, não repetições
   createdAt    DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -316,4 +323,14 @@ model StoreEvent {
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, type, createdAt])
+}
+
+/// Contador de tentativas por janela de tempo (login, cadastro, avaliações, uploads…).
+/// Fica no banco porque a Vercel roda várias instâncias sem memória compartilhada.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
 }

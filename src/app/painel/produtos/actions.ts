@@ -6,23 +6,15 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
-import { parseMoney } from "@/lib/format";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
-import { imageUrl } from "@/components/painel/schemas";
+import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas";
 
 const schema = z
   .object({
     name: z.string().trim().min(2, "Informe o nome do produto.").max(80, "Use no máximo 80 caracteres."),
     description: z.string().trim().max(400, "Use no máximo 400 caracteres."),
-    price: z
-      .string()
-      .min(1, "Informe o preço.")
-      .transform((v) => parseMoney(v))
-      .refine((v) => v >= 0 && v <= 10_000_000, "Preço inválido."),
-    promoPrice: z
-      .string()
-      .optional()
-      .transform((v) => (v?.trim() ? parseMoney(v) : null)),
+    price: requiredMoney({ label: "o preço" }),
+    promoPrice: moneyField({ min: 1, label: "o preço promocional" }),
     imageUrl,
     section: z.string().trim().max(40, "Use no máximo 40 caracteres.").transform((v) => v || "Destaques"),
     tags: z.string().max(400),
@@ -91,11 +83,15 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
 }
 
-export async function toggleProductAvailable(id: string) {
+/** `next` = estado desejado (vindo do botão); sem ele, inverte. Dois cliques rápidos não se anulam. */
+export async function toggleProductAvailable(id: string, next?: boolean) {
   const { store, product } = await ownedProduct(id);
-  if (!product) return;
-  await db.product.update({ where: { id: product.id }, data: { available: !product.available } });
+  if (!product) return { ok: false, message: "Produto não encontrado. Atualize a página." };
+  const available = typeof next === "boolean" ? next : !product.available;
+  if (available === product.available) return { ok: true };
+  await db.product.update({ where: { id: product.id }, data: { available } });
   revalidate(store.slug);
+  return { ok: true };
 }
 
 export async function deleteProduct(id: string) {

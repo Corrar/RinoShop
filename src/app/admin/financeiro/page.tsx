@@ -17,6 +17,7 @@ import { PERIOD_KEYS, PERIOD_LABEL } from "@/lib/finance";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL, PAYMENT_METHODS, TRANSACTION_STATUS, TRANSACTION_STATUS_LABEL, TRANSACTION_TYPES, TRANSACTION_TYPE_LABEL, type ExpenseCategory, type TransactionStatus, type TransactionType } from "@/lib/constants";
 import { date, dateTime, money, percent } from "@/lib/format";
 import { db } from "@/lib/db";
+import { pixReference } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 import {
   cancelTransaction,
@@ -71,6 +72,59 @@ export default async function FinancePage({ searchParams }: PageProps<"/admin/fi
 
 type Params = Record<string, string | string[] | undefined>;
 
+/** PIX manual: cobranças em que o lojista já avisou "Já paguei" — conferir no extrato e liberar */
+async function AwaitingPix() {
+  const rows = await db.transaction.findMany({
+    where: { status: "PENDING", claimedAt: { not: null } },
+    orderBy: { claimedAt: "asc" },
+    take: 50,
+    include: { store: { select: { id: true, name: true } } },
+  });
+  if (rows.length === 0) return null;
+  return (
+    <Card className="overflow-hidden border-amber/50">
+      <div className="border-b border-amber/30 bg-[#FFF8E6] px-4 py-4 sm:px-5">
+        <CardTitle>
+          ⏳ {rows.length} PIX aguardando conferência
+        </CardTitle>
+        <p className="mt-1 text-[12.5px] text-fg-2">
+          O lojista avisou que pagou. Confira no extrato do banco o valor e o identificador antes de confirmar.
+        </p>
+      </div>
+      <ul className="divide-y divide-line">
+        {rows.map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-[14px] font-semibold text-ink">
+                {t.store ? <Link href={`/admin/lojas/${t.store.id}`} className="hover:underline">{t.store.name}</Link> : "Plataforma"}
+              </div>
+              <div className="mt-0.5 truncate text-[12px] text-fg-2">{t.description}</div>
+              <div className="mt-1 text-[11.5px] text-fg-3 tabular-nums">
+                Avisou em {dateTime(t.claimedAt!)} · identificador <b className="font-mono text-fg-2">{pixReference(t.id)}</b>
+              </div>
+            </div>
+            <b className="text-[16px] font-bold text-ink tabular-nums">{money(t.amount)}</b>
+            <div className="flex gap-1.5">
+              <ActionButton
+                action={markTransactionPaid}
+                fields={{ id: t.id }}
+                variant="primary"
+                confirm={`Confirmar que o PIX de ${money(t.amount)} (${pixReference(t.id)}) caiu na conta? Isso libera o benefício para a loja.`}
+                confirmLabel="Confirmar recebimento"
+              >
+                Confirmar recebimento
+              </ActionButton>
+              <ActionButton action={cancelTransaction} fields={{ id: t.id }} variant="ghost" confirm="O PIX não chegou? Cancelar esta cobrança?">
+                Não recebi
+              </ActionButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Receitas
 // ---------------------------------------------------------------------------
@@ -92,6 +146,7 @@ async function Revenues({ params }: { params: Params }) {
 
   return (
     <>
+      <AwaitingPix />
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <Kpi label="Recebido (pago)" emoji="✅" value={money(totals.paid)} hint={`${totals.byStatus.PAID?.count ?? 0} transações`} />
         <Kpi label="Taxas" emoji="💳" value={money(totals.fees)} hint={totals.paid ? `${percent(totals.fees / totals.paid)} do recebido` : undefined} />
@@ -199,9 +254,16 @@ async function Revenues({ params }: { params: Params }) {
                     <StatusBadge status={t.status} label={TRANSACTION_STATUS_LABEL[t.status as TransactionStatus] ?? t.status} className="mt-1" />
                   </div>
                 </div>
+                {t.status === "PAID" && (
+                  <div className="flex gap-1.5">
+                    <ActionButton action={refundTransaction} fields={{ id: t.id }} variant="ghost" confirm={`Estornar ${money(t.amount)}? O benefício da loja será desfeito.`} confirmLabel="Estornar">
+                      Estornar
+                    </ActionButton>
+                  </div>
+                )}
                 {(t.status === "PENDING" || t.status === "FAILED") && (
                   <div className="flex gap-1.5">
-                    <ActionButton action={markTransactionPaid} fields={{ id: t.id }} variant="secondary">
+                    <ActionButton action={markTransactionPaid} fields={{ id: t.id }} variant="secondary" confirm={`Confirmar recebimento de ${money(t.amount)}? Isso libera o benefício para a loja.`} confirmLabel="Confirmar">
                       Marcar pago
                     </ActionButton>
                     <ActionButton action={cancelTransaction} fields={{ id: t.id }} variant="ghost" confirm="Cancelar cobrança?">
@@ -257,7 +319,7 @@ async function Revenues({ params }: { params: Params }) {
                     <div className="flex justify-end gap-1.5">
                       {(t.status === "PENDING" || t.status === "FAILED") && (
                         <>
-                          <ActionButton action={markTransactionPaid} fields={{ id: t.id }} variant="secondary">
+                          <ActionButton action={markTransactionPaid} fields={{ id: t.id }} variant="secondary" confirm={`Confirmar recebimento de ${money(t.amount)}? Isso libera o benefício para a loja.`} confirmLabel="Confirmar">
                             Marcar pago
                           </ActionButton>
                           <ActionButton action={cancelTransaction} fields={{ id: t.id }} variant="ghost" confirm="Cancelar cobrança?">
@@ -266,7 +328,7 @@ async function Revenues({ params }: { params: Params }) {
                         </>
                       )}
                       {t.status === "PAID" && (
-                        <ActionButton action={refundTransaction} fields={{ id: t.id }} variant="ghost" confirm={`Estornar ${money(t.amount)}?`} confirmLabel="Estornar">
+                        <ActionButton action={refundTransaction} fields={{ id: t.id }} variant="ghost" confirm={`Estornar ${money(t.amount)}? O benefício da loja será desfeito.`} confirmLabel="Estornar">
                           Estornar
                         </ActionButton>
                       )}

@@ -5,6 +5,7 @@ import { Check, Copy } from "lucide-react";
 import type { EventSource } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { track } from "./track";
+import { toast } from "@/components/ui/toast";
 
 export async function copyText(text: string) {
   try {
@@ -16,11 +17,15 @@ export async function copyText(text: string) {
     ta.value = text;
     ta.style.position = "fixed";
     ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
-    return ok;
+    try {
+      document.body.appendChild(ta);
+      ta.select();
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      ta.remove();
+    }
   }
 }
 
@@ -47,7 +52,10 @@ export function CopyCodeButton({
       onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        await copyText(code);
+        if (!(await copyText(code))) {
+          toast.error(`Não deu para copiar automaticamente. O código é ${code}.`);
+          return;
+        }
         track({ storeId, type: "COUPON_COPY", source, refId: couponId });
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);

@@ -8,8 +8,9 @@ import type { Role } from "./constants";
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
 
 /**
- * E-mails que viram ADMIN automaticamente ao se cadastrar ou entrar
- * (variável ADMIN_EMAILS, separados por vírgula). Evita senha de admin fixa em produção.
+ * E-mails autorizados a virar o PRIMEIRO admin (variável ADMIN_EMAILS, separados por
+ * vírgula). Evita senha de admin fixa em produção. A promoção só acontece no login e só
+ * enquanto não existe nenhum admin ativo — depois disso, admins são nomeados pelo painel.
  */
 export function isBootstrapAdmin(email: string) {
   const list = (process.env.ADMIN_EMAILS ?? "")
@@ -19,11 +20,27 @@ export function isBootstrapAdmin(email: string) {
   return list.includes(email.trim().toLowerCase());
 }
 
+/** Promove a conta a admin apenas se ela estiver em ADMIN_EMAILS e ainda não houver admin ativo. */
+export async function maybeBootstrapAdmin(user: { id: string; email: string; role: string }) {
+  if (user.role === "ADMIN" || !isBootstrapAdmin(user.email)) return user.role;
+  const admins = await db.user.count({ where: { role: "ADMIN", active: true } });
+  if (admins > 0) return user.role;
+  return (await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } })).role;
+}
+
+/** Senhas novas: 8 a 72 caracteres (o bcrypt ignora o que passa de 72 bytes). */
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 72;
+
 export const hashPassword = (plain: string) => bcrypt.hash(plain, 10);
 export const verifyPassword = (plain: string, hash: string) => bcrypt.compare(plain, hash);
 
-export async function createSession(user: { id: string; role: string; name: string }) {
-  const token = await signSession({ uid: user.id, role: user.role as Role, name: user.name });
+export async function createSession(user: { id: string; role: string; name: string; sessionVersion?: number }) {
+  const sv =
+    user.sessionVersion ??
+    (await db.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } }))?.sessionVersion ??
+    0;
+  const token = await signSession({ uid: user.id, role: user.role as Role, name: user.name, sv });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -48,11 +65,25 @@ export const getCurrentUser = cache(async () => {
   if (!session) return null;
   const user = await db.user.findUnique({
     where: { id: session.uid },
-    select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, sessionVersion: true },
   });
   if (!user || !user.active) return null;
+  // sessão emitida antes de troca de senha / desativação / rebaixamento não vale mais
+  if ((session.sv ?? 0) !== user.sessionVersion) return null;
   return user;
 });
+
+/**
+ * Troca a senha, derruba as sessões em outros aparelhos e renova a sessão deste.
+ */
+export async function setPasswordAndRotateSession(userId: string, plain: string) {
+  const updated = await db.user.update({
+    where: { id: userId },
+    data: { passwordHash: await hashPassword(plain), sessionVersion: { increment: 1 } },
+    select: { id: true, role: true, name: true, sessionVersion: true },
+  });
+  await createSession(updated);
+}
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 

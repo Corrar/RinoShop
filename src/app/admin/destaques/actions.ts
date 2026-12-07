@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { parseMoney } from "@/lib/format";
+import { requiredMoney } from "@/components/painel/schemas";
 import { expireDuePromotions } from "@/lib/queries/admin";
 import type { ActionState } from "@/components/admin/action-state";
 import { checkbox, fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
@@ -35,9 +35,17 @@ export async function approvePromotion(_prev: ActionState, fd: FormData): Promis
   if (overlapping >= promo.adProduct.maxActive) {
     return fail(`Sem vaga: ${promo.adProduct.name} já tem ${overlapping}/${promo.adProduct.maxActive} destaques nesse período.`);
   }
-  await db.promotion.update({ where: { id: promo.id }, data: { status: "ACTIVE", rejectReason: null } });
+  // a análise demorou e a data de início passou: a loja não perde dias pagos
+  const now = new Date();
+  const shifted = promo.startsAt < now;
+  const window = shifted ? { startsAt: now, endsAt: new Date(now.getTime() + promo.days * 86_400_000) } : {};
+  const done = await db.promotion.updateMany({
+    where: { id: promo.id, status: "PENDING_REVIEW" },
+    data: { status: "ACTIVE", rejectReason: null, ...window },
+  });
+  if (done.count === 0) return fail("Este destaque acabou de mudar de situação. Atualize a página.");
   revalidatePromos();
-  return ok("Destaque aprovado.");
+  return ok(shifted ? `Destaque aprovado e no ar a partir de agora, por ${promo.days} dia(s).` : "Destaque aprovado.");
 }
 
 const rejectSchema = z.object({
@@ -53,13 +61,18 @@ export async function rejectPromotion(_prev: ActionState, fd: FormData): Promise
   const promo = await db.promotion.findUnique({ where: { id: p.data.id } });
   if (!promo) return fail("Destaque não encontrado.");
   if (promo.status !== "PENDING_REVIEW") return fail("Este destaque não está aguardando análise.");
-  const [, refunded] = await db.$transaction([
-    db.promotion.update({ where: { id: promo.id }, data: { status: "REJECTED", rejectReason: p.data.reason } }),
-    db.transaction.updateMany({ where: { promotionId: promo.id, status: "PAID" }, data: { status: "REFUNDED" } }),
-  ]);
+  const result = await db.$transaction(async (tx) => {
+    const r = await tx.promotion.updateMany({
+      where: { id: promo.id, status: "PENDING_REVIEW" },
+      data: { status: "REJECTED", rejectReason: p.data.reason },
+    });
+    if (r.count === 0) return null;
+    return tx.transaction.updateMany({ where: { promotionId: promo.id, status: "PAID" }, data: { status: "REFUNDED" } });
+  });
+  if (!result) return fail("Este destaque acabou de mudar de situação. Atualize a página.");
   revalidatePromos();
   revalidatePath("/admin/financeiro");
-  return ok(refunded.count ? "Destaque recusado e pagamento estornado." : "Destaque recusado.");
+  return ok(result.count ? "Destaque recusado e pagamento estornado." : "Destaque recusado.");
 }
 
 /** Encerra um destaque no ar antes do prazo (sem estorno automático). */
@@ -90,7 +103,7 @@ const adProductSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(3, "Nome muito curto").max(60),
   description: z.string().trim().max(240).default(""),
-  pricePerDay: z.preprocess((v) => parseMoney(String(v ?? "")), z.number().int().min(100, "Preço mínimo R$ 1,00/dia")),
+  pricePerDay: requiredMoney({ min: 100, label: "o preço por dia" }),
   maxActive: z.coerce.number().int("Use número inteiro").min(1, "Pelo menos 1 vaga").max(50),
   active: checkbox,
 });

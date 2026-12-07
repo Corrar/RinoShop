@@ -1,6 +1,7 @@
 // Pedaços de validação (zod) reutilizados pelas server actions do painel e do cadastro.
 import { z } from "zod";
 import { onlyDigits } from "@/lib/utils";
+import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
 
 /** Texto opcional: "" vira null */
 export const optionalText = (max: number) =>
@@ -61,3 +62,62 @@ export const hoursSchema = z
     }
     return out;
   });
+
+/**
+ * Campo de dinheiro digitado ("12,50", "1.500") -> centavos.
+ * required=false: vazio vira null. Sempre recusa texto inválido, negativo e valor absurdo.
+ */
+export const moneyField = ({
+  required = false,
+  min = 0,
+  label = "o valor",
+}: { required?: boolean; min?: number; label?: string } = {}) =>
+  z
+    .union([z.string(), z.number(), z.null(), z.undefined()])
+    .transform((v, ctx): number | null => {
+      const text = v == null ? "" : String(v).trim();
+      if (!text) {
+        if (required) {
+          ctx.addIssue({ code: "custom", message: `Informe ${label}.` });
+          return z.NEVER;
+        }
+        return null;
+      }
+      const cents = parseMoney(text);
+      if (!Number.isFinite(cents)) {
+        ctx.addIssue({ code: "custom", message: "Valor inválido. Use o formato 12,50." });
+        return z.NEVER;
+      }
+      if (cents < min) {
+        ctx.addIssue({ code: "custom", message: min > 0 ? `Informe ${label} maior que ${money(min - 1)}.` : "O valor não pode ser negativo." });
+        return z.NEVER;
+      }
+      if (cents > MAX_MONEY_CENTS) {
+        ctx.addIssue({ code: "custom", message: `Valor alto demais (máximo ${money(MAX_MONEY_CENTS)}).` });
+        return z.NEVER;
+      }
+      return cents;
+    });
+
+/** Número inteiro digitado ("1.000", "30") — recusa decimais e texto. */
+export const intField = ({ min = 0, max, label = "um número" }: { min?: number; max: number; label?: string }) =>
+  z
+    .union([z.string(), z.number(), z.null(), z.undefined()])
+    .transform((v, ctx): number | null => {
+      const text = v == null ? "" : String(v).trim().replace(/\.(?=\d{3}(\D|$))/g, "");
+      if (!text) return null;
+      if (!/^\d+$/.test(text)) {
+        ctx.addIssue({ code: "custom", message: `Informe ${label} inteiro, sem vírgula.` });
+        return z.NEVER;
+      }
+      const n = Number(text);
+      if (n < min || n > max) {
+        ctx.addIssue({ code: "custom", message: `Use um valor entre ${min} e ${max.toLocaleString("pt-BR")}.` });
+        return z.NEVER;
+      }
+      return n;
+    });
+
+/** moneyField obrigatório: sempre devolve centavos (número) */
+export const requiredMoney = (opts: { min?: number; label?: string } = {}) =>
+  moneyField({ ...opts, required: true }).transform((v) => v as number);

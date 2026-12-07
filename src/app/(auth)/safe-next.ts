@@ -1,9 +1,23 @@
 /** Só aceita caminhos internos ("/x"), nunca URLs externas ("//x", "/\\x") nem as próprias telas de auth */
 export function safeNext(raw: unknown): string | null {
   const v = typeof raw === "string" ? raw.trim() : "";
-  if (!v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\")) return null;
-  if (v.startsWith("/entrar") || v === "/cadastro" || v.startsWith("/cadastro?")) return null;
-  return v;
+  if (!v || v.length > 512) return null;
+  // barra invertida e caracteres de controle (tab, quebra de linha…) viram "//" em alguns navegadores
+  if (/[\\\u0000-\u001f\u007f]/.test(v)) return null;
+  if (!v.startsWith("/") || v.startsWith("//")) return null;
+  // confere de verdade: o destino tem que continuar no mesmo site
+  const base = "http://rinoshop.local";
+  let url: URL;
+  try {
+    url = new URL(v, base);
+  } catch {
+    return null;
+  }
+  if (url.origin !== base) return null;
+  const path = url.pathname + url.search + url.hash;
+  if (path.startsWith("//")) return null;
+  if (url.pathname.startsWith("/entrar") || url.pathname === "/cadastro") return null;
+  return path;
 }
 
 /** Destino pós-login conforme o papel */

@@ -248,7 +248,21 @@ export type OrderMessageInput = {
   storeClosed?: boolean;
 };
 
-export function buildOrderMessage(o: OrderMessageInput): string {
+/** Texto digitado não pode virar negrito ou itálico no WhatsApp nem quebrar a formatação do pedido */
+const plain = (s: string) => s.replace(/\*/g, "∗").replace(/_/g, "ˍ").replace(/~/g, "∼").replace(/`/g, "ˋ");
+
+export function buildOrderMessage(input: OrderMessageInput): string {
+  const o: OrderMessageInput = {
+    ...input,
+    storeName: plain(input.storeName),
+    lines: input.lines.map((l) => ({ ...l, name: plain(l.name), note: plain(l.note ?? "") })),
+    customer: {
+      ...input.customer,
+      name: plain(input.customer.name),
+      address: input.customer.address ? plain(input.customer.address) : input.customer.address,
+      reference: input.customer.reference ? plain(input.customer.reference) : input.customer.reference,
+    },
+  };
   const t = o.totals;
   const out: string[] = [];
   out.push(`*Novo pedido — ${o.storeName}*`);

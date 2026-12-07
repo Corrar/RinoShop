@@ -3,72 +3,15 @@ import { ChevronRight, Clock } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
-import { date, money } from "@/lib/format";
+import { money } from "@/lib/format";
 import type { CouponCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
 import { discountHeadline } from "./bits";
 import { CopyCodeButton } from "./copy-code-button";
 import { storeHref } from "./store-card";
+import { COUPON_TONES, StubValue, endsSoon, expiresLabel } from "./coupon-stub";
 
-export { discountHeadline };
-
-/** Faltam menos de 3 dias? */
-export function endsSoon(endsAt: Date | null, now = Date.now()) {
-  return Boolean(endsAt && new Date(endsAt).getTime() - now < 3 * 86_400_000);
-}
-
-export function expiresLabel(endsAt: Date | null) {
-  if (!endsAt) return "Sem data para acabar";
-  const days = Math.ceil((new Date(endsAt).getTime() - Date.now()) / 86_400_000);
-  if (days <= 0) return "Acaba hoje";
-  if (days === 1) return "Acaba amanhã";
-  if (days <= 7) return `Acaba em ${days} dias`;
-  return `Até ${date(endsAt, { day: "2-digit", month: "short" })}`;
-}
-
-const TONES = {
-  PERCENT: { bg: "bg-coral-soft", text: "text-coral", emoji: "🏷️" },
-  FIXED: { bg: "bg-coral-soft", text: "text-coral", emoji: "💰" },
-  FREE_DELIVERY: { bg: "bg-mint-soft", text: "text-mint", emoji: "🛵" },
-  GIFT: { bg: "bg-[#F3ECFD]", text: "text-lavender", emoji: "🎁" },
-} as const;
-
-/** Valor grande do canhoto: "15% OFF", "R$ 20 OFF", "Frete grátis", "Brinde" */
-function StubValue({ type, value }: { type: string; value: number }) {
-  if (type === "PERCENT")
-    return (
-      <span className="flex items-start font-extrabold leading-none tracking-[-0.04em]">
-        <span className="text-[28px]">{value}</span>
-        <span className="ml-px mt-[3px] grid text-[13px] leading-[0.95] tracking-normal">
-          <span>%</span>
-          <span className="text-[10px]">OFF</span>
-        </span>
-      </span>
-    );
-  if (type === "FIXED")
-    return (
-      <span className="flex items-start font-extrabold leading-none tracking-[-0.04em]">
-        <span className="mr-0.5 mt-[3px] text-[11px] tracking-normal">R$</span>
-        <span className="text-[28px]">{Math.floor(value / 100)}</span>
-        <span className="ml-0.5 mt-[3px] grid text-[10px] leading-[1.1] tracking-normal">
-          {value % 100 > 0 && <span className="text-[12px]">,{String(value % 100).padStart(2, "0")}</span>}
-          <span>OFF</span>
-        </span>
-      </span>
-    );
-  return (
-    <span className="grid text-center text-[15px] font-extrabold leading-[1.05] tracking-[-0.02em]">
-      {type === "FREE_DELIVERY" ? (
-        <>
-          <span>Frete</span>
-          <span>grátis</span>
-        </>
-      ) : (
-        <span>Brinde</span>
-      )}
-    </span>
-  );
-}
+export { discountHeadline, endsSoon, expiresLabel };
 
 /**
  * Cupom estilo iFood: tíquete horizontal — canhoto colorido com ilustração 3D e
@@ -86,7 +29,7 @@ export function CouponCard({
   className?: string;
 }) {
   const soon = endsSoon(coupon.endsAt);
-  const tone = TONES[coupon.discountType as keyof typeof TONES] ?? TONES.GIFT;
+  const tone = COUPON_TONES[coupon.discountType as keyof typeof COUPON_TONES] ?? COUPON_TONES.GIFT;
   const notch = "absolute left-[calc(92px-7px)] size-[14px] rounded-full border border-line-2 bg-bg";
   return (
     <div className={cn("relative flex rounded-[12px] border border-line-2 bg-card", className)}>

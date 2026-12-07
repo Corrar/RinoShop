@@ -25,6 +25,7 @@ import {
 } from "@/lib/cart";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { cn, whatsappLink } from "@/lib/utils";
+import { toast } from "@/components/ui/toast";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { track } from "@/components/site/track";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
@@ -103,7 +104,10 @@ function CartBody({ titleId }: { titleId: string }) {
       storeClosed: !store.open,
     });
     const url = whatsappLink(store.whatsapp, message);
-    if (!url) return;
+    if (!url) {
+      toast.error("Esta loja ainda não informou o WhatsApp. Ligue ou visite a loja para fazer o pedido.");
+      return;
+    }
     track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "cart" });
     const w = window.open(url, "_blank");
     if (w) w.opener = null;

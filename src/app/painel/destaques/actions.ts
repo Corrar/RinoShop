@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
 import { db } from "@/lib/db";
-import { getPaymentProvider } from "@/lib/payments";
+import { getPaymentProvider, paymentsUnavailable } from "@/lib/payments";
 import { getAdRemainingSlots, promotionWindow, todayKey } from "@/lib/queries/merchant";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl } from "@/components/painel/schemas";
@@ -79,6 +79,10 @@ export async function createPromotionCheckout(_prev: ActionState, fd: FormData):
   const { store } = await requireMerchant();
   if (store.status === "SUSPENDED")
     return { ok: false, message: "Lojas suspensas não podem comprar destaques. Fale com o suporte." };
+  if (store.status !== "ACTIVE")
+    return { ok: false, message: "Sua loja ainda está em análise. Assim que for aprovada, você pode comprar destaques." };
+  const blocked = await paymentsUnavailable();
+  if (blocked) return { ok: false, message: blocked };
 
   const parsed = checkoutSchema.safeParse(formToObject(fd));
   if (!parsed.success) return invalid(parsed.error);

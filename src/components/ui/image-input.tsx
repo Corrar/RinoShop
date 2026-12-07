@@ -1,5 +1,7 @@
 "use client";
 
+import { failureMessage } from "@/lib/safe-action";
+import { toast } from "@/components/ui/toast";
 /* eslint-disable @next/next/no-img-element */
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
@@ -32,14 +34,32 @@ export function ImageInput({
     setBusy(true);
     setError(null);
     try {
+      if (file.size > 5 * 1024 * 1024) throw new Error("Imagem grande demais — o limite é 5 MB.");
+      if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) throw new Error("Formato não aceito. Envie JPG, PNG, WEBP ou GIF.");
       const body = new FormData();
       body.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Falha no envio");
+      let res: Response;
+      try {
+        res = await fetch("/api/upload", { method: "POST", body });
+      } catch (e) {
+        throw new Error(failureMessage(e));
+      }
+      const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) {
+        throw new Error(
+          json?.error ??
+            (res.status === 413
+              ? "Imagem grande demais — o limite é 5 MB."
+              : res.status === 401 || res.status === 403
+                ? "Sua sessão expirou. Entre de novo para enviar imagens."
+                : "Não foi possível enviar a imagem. Tente de novo."),
+        );
+      }
       setUrl(json.url);
     } catch (e) {
-      setError((e as Error).message);
+      const msg = e instanceof Error ? e.message : "Não foi possível enviar a imagem.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
       if (ref.current) ref.current.value = "";

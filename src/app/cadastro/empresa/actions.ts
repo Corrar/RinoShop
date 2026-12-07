@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createSession, getCurrentUser, hashPassword, requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits, slugify } from "@/lib/utils";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, requiredPhone } from "@/components/painel/schemas";
@@ -19,8 +20,9 @@ const accountSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
+    .max(254, "E-mail longo demais.")
     .pipe(z.email("Informe um e-mail válido.")),
-  password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres.").max(100),
+  password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres.").max(72, "Use no máximo 72 caracteres."),
   ownerPhone: requiredPhone,
 });
 
@@ -88,26 +90,37 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     (settings.defaultPlanId && (await db.plan.findUnique({ where: { id: settings.defaultPlanId } }))) ||
     (await db.plan.findFirst({ where: { active: true }, orderBy: [{ priceMonthly: "asc" }, { sortOrder: "asc" }] }));
 
-  const user = await db.$transaction(async (tx) => {
-    const user = account
-      ? await tx.user.create({
-          data: {
-            name: account.ownerName,
-            email: account.email,
-            passwordHash: await hashPassword(account.password),
-            phone: account.ownerPhone,
-            role: "MERCHANT",
-          },
-        })
-      : await tx.user.update({
-          where: { id: current!.id },
-          // admin continua admin; cliente vira lojista
-          data: { role: current!.role === "ADMIN" ? "ADMIN" : "MERCHANT" },
-        });
+  const limit = await rateLimit(`business:ip:${await clientIp()}`, 10, 60 * 60);
+  if (!limit.ok)
+    return { ok: false, message: `Muitos cadastros seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.`, data: { step: 1 } };
 
-    let slug = await uniqueSlug(biz.storeName);
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
+  // O Postgres aborta a transação inteira num conflito de slug: tenta de novo do zero com outro slug.
+  let user: { id: string; role: string; name: string; email: string } | null = null;
+  for (let attempt = 0; attempt < 3 && !user; attempt++) {
+    const slug = attempt === 0 ? await uniqueSlug(biz.storeName) : `${slugify(biz.storeName) || "loja"}-${Math.random().toString(36).slice(2, 6)}`;
+    try {
+      user = await db.$transaction(async (tx) => {
+        const user = account
+          ? await tx.user.create({
+              data: {
+                name: account.ownerName,
+                email: account.email,
+                passwordHash: await hashPassword(account.password),
+                phone: account.ownerPhone,
+                role: "MERCHANT",
+              },
+            })
+          : await tx.user.update({
+              where: { id: current!.id },
+              // admin continua admin; cliente vira lojista
+              data: { role: current!.role === "ADMIN" ? "ADMIN" : "MERCHANT" },
+            });
+
+        // dois envios ao mesmo tempo da mesma conta: um espera o outro e não cria loja dupla
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`;
+        const already = await tx.store.findFirst({ where: { ownerId: user.id }, select: { id: true } });
+        if (already) return user;
+
         await tx.store.create({
           data: {
             slug,
@@ -137,17 +150,22 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
               : {}),
           },
         });
-        break;
-      } catch (e) {
-        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && attempt < 2) {
-          slug = `${slugify(biz.storeName)}-${Math.random().toString(36).slice(2, 6)}`;
-          continue;
-        }
-        throw e;
-      }
+        return user;
+      });
+    } catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+      const target = String((e.meta as { target?: unknown } | undefined)?.target ?? "");
+      if (target.includes("email"))
+        return {
+          ok: false,
+          message: "Este e-mail já tem conta no RinoShop. Entre com ele para cadastrar sua loja.",
+          errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
+          data: { step: 0 },
+        };
+      if (attempt === 2) return { ok: false, message: "Não conseguimos reservar o endereço da loja. Tente de novo.", data: { step: 1 } };
     }
-    return user;
-  });
+  }
+  if (!user) return { ok: false, message: "Não conseguimos concluir o cadastro. Tente de novo.", data: { step: 1 } };
 
   await createSession(user);
   // passo 3 (visual) já com a sessão de lojista — o upload de logo exige isso

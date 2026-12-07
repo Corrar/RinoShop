@@ -1,7 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { Check, Copy, Loader2, RefreshCw, ShieldCheck, Smartphone, Timer } from "lucide-react";
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { runAction, safeAction } from "@/lib/safe-action";
+import { copyText } from "@/components/site/copy-code-button";
+import { toast } from "@/components/ui/toast";
+import { useRouter } from "next/navigation";
+import { Check, Copy, Hourglass, Loader2, RefreshCw, ShieldCheck, Smartphone, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/misc";
 import { money } from "@/lib/format";
@@ -27,6 +31,9 @@ export function PixPayment({
   expiresAt,
   serverNow,
   isMock,
+  isManual = false,
+  claimedAt = null,
+  reference,
   confirmAction,
   renewAction,
   cancelAction,
@@ -38,12 +45,18 @@ export function PixPayment({
   expiresAt: string;
   serverNow: number;
   isMock: boolean;
+  /** PIX manual: o admin confere o extrato e libera */
+  isManual?: boolean;
+  claimedAt?: string | null;
+  reference?: string;
   confirmAction: (prev: ActionState) => Promise<ActionState>;
   renewAction: () => Promise<unknown>;
   cancelAction: () => Promise<unknown>;
 }) {
-  const [state, confirm, pending] = useActionState(confirmAction, null);
+  const safeConfirm = useMemo(() => safeAction(confirmAction), [confirmAction]);
+  const [state, confirm, pending] = useActionState(safeConfirm, null);
   const [copied, setCopied] = useState(false);
+  const router = useRouter();
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -51,19 +64,22 @@ export function PixPayment({
   }, []);
   const left = Math.max(0, new Date(expiresAt).getTime() - now);
   const expired = left <= 0;
+  const claimed = Boolean(claimedAt) || (isManual && state?.ok === true);
+  const validUntil = new Date(expiresAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
   const mm = String(Math.floor(left / 60000)).padStart(2, "0");
   const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
 
+  // aguardando o admin: confere a situação a cada 30s (a página redireciona quando pagar)
+  useEffect(() => {
+    if (!claimed) return;
+    const t = window.setInterval(() => router.refresh(), 30_000);
+    return () => window.clearInterval(t);
+  }, [claimed, router]);
+
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(pixCopyPaste);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = pixCopyPaste;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
+    if (!(await copyText(pixCopyPaste))) {
+      toast.error("Não deu para copiar automaticamente. Toque e segure o código para copiar.");
+      return;
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2500);
@@ -87,7 +103,7 @@ export function PixPayment({
             )}
           >
             <Timer className="size-3.5" />
-            {expired ? "Código vencido" : `Vence em ${mm}:${ss}`}
+            {expired ? "Código vencido" : isManual ? `Válido até ${validUntil}` : `Vence em ${mm}:${ss}`}
           </span>
         </div>
 
@@ -145,18 +161,44 @@ export function PixPayment({
           </p>
         )}
 
-        <FormMessage state={state} />
+        {isManual && !claimed && (
+          <p className="rounded-xl border border-line bg-sunken px-4 py-3 text-[12.5px] leading-relaxed text-fg-2">
+            O PIX vai direto para a conta do RinoShop. Depois de pagar, toque em “Já paguei”: conferimos o extrato e
+            liberamos — normalmente em poucas horas.{reference ? <> Identificador: <b className="font-mono text-fg">{reference}</b>.</> : null}
+          </p>
+        )}
+
+        {claimed ? (
+          <div role="status" className="flex gap-3 rounded-xl border border-mint/30 bg-[#E6F7F4] px-4 py-3.5 text-[13px] leading-relaxed text-[#00594F]">
+            <Hourglass className="mt-0.5 size-4 shrink-0" />
+            <p>
+              <b className="block text-[13.5px]">Aguardando confirmação do PIX</b>
+              Recebemos seu aviso. Assim que o pagamento cair na conta do RinoShop, liberamos automaticamente e esta
+              página muda sozinha. Se ainda não pagou, use o código acima.
+            </p>
+          </div>
+        ) : (
+          <FormMessage state={state} />
+        )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <ActionButton
             action={cancelAction}
-            confirm="Desistir deste pagamento? O pedido será cancelado."
+            confirm={
+              claimed
+                ? "Você avisou que já pagou. Se o PIX já saiu da sua conta, NÃO cancele — fale com o suporte. Cancelar mesmo assim?"
+                : "Desistir deste pagamento? O pedido será cancelado."
+            }
             variant="ghost"
             size="lg"
           >
             Cancelar pedido
           </ActionButton>
-          {expired && !isMock ? (
+          {claimed ? (
+            <Button type="button" variant="outline" size="lg" onClick={() => router.refresh()}>
+              <RefreshCw className="size-4" /> Atualizar situação
+            </Button>
+          ) : expired && !isMock ? (
             <ActionButton action={renewAction} variant="primary" size="lg">
               <RefreshCw className="size-4" /> Gerar novo código
             </ActionButton>
@@ -170,7 +212,7 @@ export function PixPayment({
           )}
         </div>
         {expired && isMock && (
-          <button type="button" onClick={() => renewAction()} className="text-center text-xs font-semibold text-coral hover:underline">
+          <button type="button" onClick={() => void runAction(renewAction)} className="text-center text-xs font-semibold text-coral hover:underline">
             Gerar um novo código
           </button>
         )}
@@ -183,6 +225,7 @@ export function PixPayment({
         </p>
         <p className="flex gap-2.5">
           <Smartphone className="size-4 shrink-0 text-sky" /> O PIX cai na hora, inclusive fins de semana e feriados.
+          {isManual ? " A liberação é conferida pela equipe do RinoShop." : ""}
         </p>
         <p className="text-xs text-fg-3">Dúvidas? Fale com o suporte do RinoShop pelo WhatsApp.</p>
       </aside>

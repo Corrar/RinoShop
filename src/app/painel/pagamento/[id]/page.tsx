@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getPaymentProvider, isMockPayments } from "@/lib/payments";
+import { isManualPayments, isMockPayments, pixReference, safeGetCharge } from "@/lib/payments";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/misc";
 import { Banner } from "@/components/painel/status-banner";
@@ -20,7 +20,8 @@ export default async function PagamentoPage({ params }: PageProps<"/painel/pagam
   const back = tx.type === "SUBSCRIPTION" ? "/painel/plano" : "/painel/destaques";
   if (tx.status === "PAID") redirect(`${back}?pago=1`);
 
-  const charge = tx.status === "PENDING" && tx.externalId ? await getPaymentProvider().getCharge(tx.externalId) : null;
+  const { charge, error } =
+    tx.status === "PENDING" && tx.externalId ? await safeGetCharge(tx.externalId) : { charge: null, error: null };
 
   return (
     <div className="grid gap-6">
@@ -34,7 +35,11 @@ export default async function PagamentoPage({ params }: PageProps<"/painel/pagam
           </ButtonLink>
         }
       />
-      {!charge ? (
+      {error ? (
+        <Banner tone="danger" title="Pagamento indisponível no momento">
+          {error} Seu pedido continua guardado — volte aqui mais tarde.
+        </Banner>
+      ) : !charge ? (
         <Banner tone="danger" title="Esta cobrança não está mais disponível">
           Ela foi cancelada ou expirou. Volte e faça um novo pedido quando quiser.
         </Banner>
@@ -48,6 +53,9 @@ export default async function PagamentoPage({ params }: PageProps<"/painel/pagam
           // eslint-disable-next-line react-hooks/purity
           serverNow={Date.now()}
           isMock={isMockPayments()}
+          isManual={isManualPayments()}
+          claimedAt={tx.claimedAt?.toISOString() ?? null}
+          reference={pixReference(tx.id)}
           confirmAction={confirmPayment.bind(null, tx.id)}
           renewAction={renewCharge.bind(null, tx.id)}
           cancelAction={cancelPayment.bind(null, tx.id)}

@@ -1,0 +1,82 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CheckCircle2, CircleAlert, WifiOff, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type Tone = "error" | "success" | "info" | "offline";
+type Toast = { id: number; message: string; tone: Tone };
+
+let seq = 0;
+let items: Toast[] = [];
+const listeners = new Set<(t: Toast[]) => void>();
+const emit = () => listeners.forEach((l) => l(items));
+
+function dismiss(id: number) {
+  items = items.filter((t) => t.id !== id);
+  emit();
+}
+
+/** Mostra um aviso flutuante. Mensagens iguais não se empilham. */
+export function toast(message: string, tone: Tone = "info") {
+  if (typeof window === "undefined") return;
+  const same = items.find((t) => t.message === message);
+  if (same) dismiss(same.id);
+  const t = { id: ++seq, message, tone };
+  items = [...items.slice(-2), t];
+  emit();
+  window.setTimeout(() => dismiss(t.id), tone === "error" || tone === "offline" ? 7000 : 4000);
+}
+toast.error = (m: string) => toast(m, "error");
+toast.success = (m: string) => toast(m, "success");
+
+const ICONS = { error: CircleAlert, success: CheckCircle2, info: CircleAlert, offline: WifiOff };
+
+/** Pilha de avisos (montada uma vez no layout raiz). Também avisa quando a internet cai/volta. */
+export function Toaster() {
+  const [list, setList] = useState<Toast[]>([]);
+  useEffect(() => {
+    listeners.add(setList);
+    const off = () => toast("Você está sem internet. O que você fizer agora pode não ser salvo.", "offline");
+    const on = () => toast.success("Conexão restabelecida.");
+    window.addEventListener("offline", off);
+    window.addEventListener("online", on);
+    return () => {
+      listeners.delete(setList);
+      window.removeEventListener("offline", off);
+      window.removeEventListener("online", on);
+    };
+  }, []);
+
+  return (
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[100] flex flex-col items-center gap-2 px-4 lg:bottom-6"
+    >
+      {list.map((t) => {
+        const Icon = ICONS[t.tone];
+        return (
+          <div
+            key={t.id}
+            role={t.tone === "error" || t.tone === "offline" ? "alert" : "status"}
+            className={cn(
+              "toast-in pointer-events-auto flex w-full max-w-[440px] items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] leading-snug text-white shadow-pop",
+              t.tone === "success" ? "bg-[#1f7a4a]" : t.tone === "info" ? "bg-ink" : "bg-[#C4161F]",
+            )}
+          >
+            <Icon className="mt-px size-[18px] shrink-0" />
+            <span className="min-w-0 flex-1">{t.message}</span>
+            <button
+              type="button"
+              onClick={() => dismiss(t.id)}
+              aria-label="Fechar aviso"
+              className="-m-1 grid size-7 shrink-0 place-items-center rounded-full text-white/80 hover:bg-white/15 hover:text-white"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

@@ -54,8 +54,8 @@ export function ProductForm({
   const [featured, setFeatured] = useState(product.featured);
   const image = useHiddenInputValue(ref, "imageUrl", product.imageUrl ?? "");
 
-  const priceCents = price ? parseMoney(price) : 0;
-  const promoCents = promo ? parseMoney(promo) : 0;
+  const priceCents = price ? parseMoney(price) || 0 : 0;
+  const promoCents = promo ? parseMoney(promo) || 0 : 0;
   const hasPromo = promoCents > 0 && promoCents < priceCents;
   const emoji = productEmoji({ name, section, tags: tags.join(",") }, category);
 

@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { getSettings } from "./settings";
+import { freePlanId } from "./payments";
 
 /**
  * Regras de monetização por assinatura.
@@ -14,7 +15,8 @@ import { getSettings } from "./settings";
  */
 export async function visibleStoreWhere(): Promise<Prisma.StoreWhereInput> {
   const settings = await getSettings();
-  const base: Prisma.StoreWhereInput = { status: "ACTIVE" };
+  // dono desativado/banido tira a loja do ar; categoria desativada também
+  const base: Prisma.StoreWhereInput = { status: "ACTIVE", owner: { active: true }, category: { active: true } };
   if (!settings.billingEnabled) return base;
   return {
     ...base,
@@ -32,6 +34,14 @@ export async function getStoreLimits(storeId: string): Promise<StoreLimits> {
   const settings = await getSettings();
   if (!settings.billingEnabled) return { maxProducts: null, maxCoupons: null, enforced: false };
   const sub = await db.subscription.findUnique({ where: { storeId }, include: { plan: true } });
-  if (!sub) return { maxProducts: 15, maxCoupons: 1, enforced: true };
-  return { maxProducts: sub.plan.maxProducts, maxCoupons: sub.plan.maxCoupons, enforced: true };
+  const now = new Date();
+  // plano pago só vale enquanto o período pago (ou o teste) estiver correndo
+  const paidRunning =
+    sub &&
+    (sub.plan.priceMonthly <= 0 ||
+      ((sub.status === "ACTIVE" || sub.status === "TRIAL") && sub.currentPeriodEnd && sub.currentPeriodEnd > now));
+  if (sub && paidRunning) return { maxProducts: sub.plan.maxProducts, maxCoupons: sub.plan.maxCoupons, enforced: true };
+  const freeId = await freePlanId(db, settings.defaultPlanId);
+  const free = freeId ? await db.plan.findUnique({ where: { id: freeId } }) : null;
+  return { maxProducts: free ? free.maxProducts : 15, maxCoupons: free ? free.maxCoupons : 1, enforced: true };
 }

@@ -12,6 +12,7 @@ import { ItemArt } from "@/components/site/item-art";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/misc";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
+import { FilterChips } from "@/components/painel/filter-chips";
 import { LimitMeter, SavedToast } from "@/components/painel/limit-meter";
 import { toggleProductAvailable } from "./actions";
 
@@ -93,35 +94,17 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         <>
           {/* filtros com contagem + busca */}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-center">
-            <nav aria-label="Filtrar produtos" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-              {FILTERS.map((f) => {
-                const n = products.filter(f.test).length;
-                const active = f.key === filterKey;
-                if (n === 0 && f.key !== "todos" && !active) return null;
-                return (
-                  <Link
-                    key={f.key}
-                    href={href(f.key)}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border pl-2 pr-3 text-[13px] font-semibold transition-colors",
-                      active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-white text-fg hover:border-fg-3/40",
-                    )}
-                  >
-                    <Emoji char={f.emoji} className="text-[18px]" />
-                    {f.label}
-                    <span
-                      className={cn(
-                        "min-w-5 rounded-full px-1.5 text-center text-[11.5px] tabular-nums",
-                        active ? "bg-coral text-white" : "bg-sunken text-fg-2",
-                      )}
-                    >
-                      {n}
-                    </span>
-                  </Link>
-                );
-              })}
-            </nav>
+            <FilterChips
+              label="Filtrar produtos"
+              items={FILTERS.map((f) => ({
+                key: f.key,
+                emoji: f.emoji,
+                label: f.label,
+                count: products.filter(f.test).length,
+                href: href(f.key),
+                active: f.key === filterKey,
+              }))}
+            />
             <form action="/painel/produtos" className="relative" role="search">
               {filterKey !== "todos" && <input type="hidden" name="filtro" value={filterKey} />}
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-3" />

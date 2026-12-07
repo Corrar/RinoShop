@@ -8,6 +8,9 @@ import { Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/utils";
+import { safeAction } from "@/lib/safe-action";
+
+const safeSubmitReview = safeAction(submitReview);
 
 const LABELS = ["", "Ruim", "Poderia melhorar", "Bom", "Muito bom", "Excelente!"];
 
@@ -24,7 +27,7 @@ export function ReviewForm({
   isOwner: boolean;
   loginHref: string;
 }) {
-  const [state, action] = useActionState<ReviewState, FormData>(submitReview, null);
+  const [state, action] = useActionState<ReviewState, FormData>(safeSubmitReview, null);
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [hover, setHover] = useState(0);
   const shown = hover || rating;

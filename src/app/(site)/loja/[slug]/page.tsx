@@ -6,6 +6,7 @@ import { MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { date } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
+import { db } from "@/lib/db";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
@@ -58,7 +59,17 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getStoreMenu(store.id),
     getRatingDistribution(store.id),
   ]);
-  const favorites = await getFavoriteIds(user?.id);
+  const [favorites, ownOld] = await Promise.all([
+    getFavoriteIds(user?.id),
+    // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
+    user && !store.reviews.some((r) => r.userId === user.id)
+      ? db.review.findUnique({
+          where: { storeId_userId: { storeId: store.id, userId: user.id } },
+          include: { user: { select: { id: true, name: true } } },
+        })
+      : null,
+  ]);
+  const reviews = ownOld ? [...store.reviews, ownOld] : store.reviews;
 
   // VIEW registrado no servidor, uma vez por visita
   const viewer = {
@@ -201,7 +212,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               ratingAvg={store.ratingAvg}
               ratingCount={store.ratingCount}
               dist={dist}
-              reviews={store.reviews}
+              reviews={reviews}
               userId={user?.id ?? null}
               isOwner={user?.id === store.ownerId}
               loginHref={loginHref}

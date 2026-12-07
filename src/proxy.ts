@@ -15,9 +15,7 @@ export async function proxy(request: NextRequest) {
     url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
-  if (needsAdmin && session?.role !== "ADMIN") {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+  // O papel é conferido no banco por requireAdmin (o do token pode estar desatualizado).
   return NextResponse.next();
 }
 

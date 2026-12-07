@@ -2,19 +2,25 @@
 
 import { useOptimistic, useTransition } from "react";
 import { cn } from "@/lib/utils";
+import { runAction } from "@/lib/safe-action";
 
 /**
- * Liga/desliga "À venda" ↔ "Esgotado" direto na lista (como pausar um item no
- * cardápio do iFood). Atualiza na hora e confirma com a server action.
+ * Liga/desliga direto na lista ("À venda" ↔ "Esgotado", "Ligado" ↔ "Pausado"), como
+ * pausar um item no cardápio do iFood. Atualiza na hora e confirma com a server action.
  */
 export function AvailabilityToggle({
   available,
   action,
   name,
+  onLabel = "À venda",
+  offLabel = "Esgotado",
 }: {
   available: boolean;
-  action: () => Promise<unknown>;
+  /** recebe o estado desejado (true = ligado) */
+  action: (next: boolean) => Promise<unknown>;
   name: string;
+  onLabel?: string;
+  offLabel?: string;
 }) {
   const [pending, start] = useTransition();
   const [on, setOn] = useOptimistic(available);
@@ -23,13 +29,13 @@ export function AvailabilityToggle({
       type="button"
       role="switch"
       aria-checked={on}
-      aria-label={on ? `${name}: à venda. Marcar como esgotado` : `${name}: esgotado. Marcar como à venda`}
+      aria-label={`${name}: ${(on ? onLabel : offLabel).toLowerCase()}. Mudar para ${(on ? offLabel : onLabel).toLowerCase()}`}
       disabled={pending}
       onClick={() =>
         start(async () => {
-          setOn(!on);
-          const r = (await action()) as { ok?: boolean; message?: string } | undefined;
-          if (r && r.ok === false && r.message) window.alert(r.message);
+          const next = !on;
+          setOn(next);
+          await runAction(() => action(next));
         })
       }
       className="inline-flex h-9 items-center gap-2 rounded-full pl-1 pr-2 text-[13px] font-semibold transition-colors hover:bg-hover disabled:opacity-70"
@@ -42,7 +48,7 @@ export function AvailabilityToggle({
           )}
         />
       </span>
-      <span className={on ? "text-[#2e7d4f]" : "text-fg-2"}>{on ? "À venda" : "Esgotado"}</span>
+      <span className={on ? "text-[#2e7d4f]" : "text-fg-2"}>{on ? onLabel : offLabel}</span>
     </button>
   );
 }
