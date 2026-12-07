@@ -29,24 +29,105 @@ export function InstagramIcon({ className }: { className?: string }) {
   );
 }
 
-/** Casinha da barra de abas (contorno; preenchida quando ativa, com a porta vazada) */
-export function HomeTabIcon({ active, className }: { active?: boolean; className?: string }) {
+/* ==========================================================================
+   Ícones de linha da navegação (traço ~2px, pontas e cantos arredondados,
+   sem preenchimento — o mesmo desenho dos ícones de referência).
+   ========================================================================== */
+
+type LineIconProps = { className?: string; strokeWidth?: number };
+
+function Line({ className, strokeWidth = 2, children }: LineIconProps & { children: React.ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
-      <path
-        d="M3.5 10.2 12 3.6l8.5 6.6V19a1.6 1.6 0 0 1-1.6 1.6H5.1A1.6 1.6 0 0 1 3.5 19v-8.8Z"
-        fill={active ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth={active ? 1.9 : 1.6}
-        strokeLinejoin="round"
-      />
-      <path
-        d="M9.6 20.6v-5.4a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v5.4"
-        fill={active ? "#fff" : "none"}
-        stroke={active ? "#fff" : "currentColor"}
-        strokeWidth={1.6}
-        strokeLinejoin="round"
-      />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn("size-6", className)}
+      aria-hidden
+    >
+      {children}
     </svg>
+  );
+}
+
+/** Casinha com porta */
+export function HomeLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <path d="M3.8 10.4 12 3.9l8.2 6.5v8.4a1.8 1.8 0 0 1-1.8 1.8H5.6a1.8 1.8 0 0 1-1.8-1.8v-8.4Z" />
+      <path d="M9.7 20.6v-5.1a1.2 1.2 0 0 1 1.2-1.2h2.2a1.2 1.2 0 0 1 1.2 1.2v5.1" />
+    </Line>
+  );
+}
+
+/** Lupa */
+export function SearchLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <circle cx="10.8" cy="10.8" r="6.6" />
+      <path d="m15.7 15.7 4.5 4.5" />
+    </Line>
+  );
+}
+
+/** Ticket de cupom com "%" */
+export function CouponLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <path d="M3.5 8.2V6.8c0-.9.7-1.6 1.6-1.6h13.8c.9 0 1.6.7 1.6 1.6v1.4a3.8 3.8 0 0 0 0 7.6v1.4c0 .9-.7 1.6-1.6 1.6H5.1c-.9 0-1.6-.7-1.6-1.6v-1.4a3.8 3.8 0 0 0 0-7.6Z" />
+      <path d="m9.6 14.6 4.8-5.2" />
+      <circle cx="9.7" cy="9.6" r=".6" fill="currentColor" />
+      <circle cx="14.3" cy="14.4" r=".6" fill="currentColor" />
+    </Line>
+  );
+}
+
+/** Coração */
+export function HeartLineIcon(p: LineIconProps & { filled?: boolean }) {
+  const { filled, ...rest } = p;
+  return (
+    <Line {...rest}>
+      <path
+        d="M12 20s-7.6-4.5-8.6-9.6C2.8 7.3 4.8 4.6 7.8 4.6c1.9 0 3.3 1 4.2 2.5.9-1.5 2.3-2.5 4.2-2.5 3 0 5 2.7 4.4 5.8C19.6 15.5 12 20 12 20Z"
+        fill={filled ? "currentColor" : "none"}
+      />
+    </Line>
+  );
+}
+
+/** Pessoa (perfil) */
+export function UserLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <circle cx="12" cy="8.2" r="3.9" />
+      <path d="M4.6 20.2c.9-3.6 3.8-5.6 7.4-5.6s6.5 2 7.4 5.6" />
+    </Line>
+  );
+}
+
+/** Lojinha com toldo */
+export function StoreLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <path d="M4 9.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19V9.5" />
+      <path d="M3 9.2 4.6 4.4c.2-.5.6-.9 1.2-.9h12.4c.6 0 1 .4 1.2.9L21 9.2a2.9 2.9 0 0 1-5.4 1.2 2.9 2.9 0 0 1-3.6 1.4 2.9 2.9 0 0 1-3.6-1.4A2.9 2.9 0 0 1 3 9.2Z" />
+      <path d="M9.5 20.5v-4.8c0-.6.4-1 1-1h3c.6 0 1 .4 1 1v4.8" />
+    </Line>
+  );
+}
+
+/** Moto de entrega */
+export function DeliveryLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <circle cx="6" cy="17" r="2.6" />
+      <circle cx="18" cy="17" r="2.6" />
+      <path d="M8.6 17h6.8l1.4-5.4h-4.3l-2 3" />
+      <path d="M14.6 6.5h2.2l2.6 8" />
+      <path d="M3 11.6h6.2" />
+    </Line>
   );
 }

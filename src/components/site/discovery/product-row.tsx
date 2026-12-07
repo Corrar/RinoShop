@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
 import type { CategoryLite } from "@/lib/queries/public";
@@ -35,9 +36,10 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
   const promo = p.promoPrice != null && p.promoPrice < p.price;
   const off = promo ? Math.round((1 - (p.promoPrice as number) / p.price) * 100) : 0;
   return (
+    <div className="relative">
     <Link
       href={storeHref(p.store.slug, from, `p-${p.id}`)}
-      className="group flex items-start gap-4 py-4 transition-opacity active:opacity-70"
+      className="press group flex items-start gap-4 py-4"
     >
       <span className="grid min-w-0 flex-1 gap-1">
         <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-2">
@@ -59,10 +61,21 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
         name={p.name}
         imageUrl={p.imageUrl}
         emoji={productEmoji(p, p.store.category)}
-        className="size-[108px] sm:size-[116px]"
-        rounded="rounded-[10px]"
+        className="zoom-media size-[108px] sm:size-[116px]"
+        rounded="rounded-[12px]"
         dim={!p.store.open}
       />
     </Link>
+    {/* "+" abre o produto direto na loja (fora do link da linha: nada de link dentro de link) */}
+    {p.store.open && (
+      <Link
+        href={storeHref(p.store.slug, from, `add-${p.id}`)}
+        aria-label={`Adicionar ${p.name}`}
+        className="press absolute right-1.5 top-[84px] grid size-8 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-colors hover:bg-coral hover:text-white sm:top-[92px]"
+      >
+        <Plus className="size-[18px]" strokeWidth={2.6} />
+      </Link>
+    )}
+    </div>
   );
 }

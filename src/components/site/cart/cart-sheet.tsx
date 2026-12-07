@@ -109,6 +109,10 @@ function CartBody({ titleId }: { titleId: string }) {
       return;
     }
     track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "cart" });
+    // cada produto do pedido conta para o "Top 10 mais pedidos"
+    for (const productId of [...new Set(lines.map((l) => l.productId))].slice(0, 20)) {
+      track({ storeId: store.id, type: "PRODUCT_ORDER", source: store.source, refId: productId });
+    }
     const w = window.open(url, "_blank");
     if (w) w.opener = null;
     else window.location.href = url;
@@ -123,7 +127,7 @@ function CartBody({ titleId }: { titleId: string }) {
         <SheetHeader title="Sua sacola" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
         <div className="grid justify-items-center gap-2 px-6 pb-10 pt-10 text-center">
           <span className="relative mb-2 grid size-20 place-items-center rounded-full bg-sunken">
-            <ShoppingBag className="size-9 text-fg-3" strokeWidth={1.6} />
+            <ShoppingBag className="size-9 text-fg-3" strokeWidth={2} />
             <i className="absolute -right-1 -top-1 grid size-7 place-items-center rounded-full bg-coral text-[13px] font-bold text-white">0</i>
           </span>
           <p className="text-[18px] font-semibold text-ink">Sua sacola está vazia</p>

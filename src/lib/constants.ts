@@ -99,6 +99,8 @@ export const EVENT_TYPES = [
   "AD_IMPRESSION",
   "AD_CLICK",
   "FAVORITE",
+  /** produto enviado num pedido pelo WhatsApp (alimenta o "Top 10 mais pedidos") */
+  "PRODUCT_ORDER",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

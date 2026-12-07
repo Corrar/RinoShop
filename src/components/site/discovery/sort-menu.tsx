@@ -83,7 +83,7 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
         )}
       >
         {custom ? current!.label : "Ordenar"}
-        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} strokeWidth={1.8} />
+        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} strokeWidth={2} />
       </button>
 
       {open && (

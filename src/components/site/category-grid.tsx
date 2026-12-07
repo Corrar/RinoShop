@@ -63,7 +63,7 @@ export function CategoryGrid({
       {cut != null && (
         <Link href={moreHref} className="group flex flex-col items-center gap-1.5 sm:hidden">
           <span className={tile}>
-            <LayoutGrid className="size-6 text-fg-2" strokeWidth={1.8} />
+            <LayoutGrid className="size-6 text-fg-2" strokeWidth={2} />
           </span>
           <span className={label}>Ver mais</span>
         </Link>
@@ -80,33 +80,53 @@ export function shortCategoryName(name: string) {
 }
 
 /**
- * Atalhos da home no estilo iFood: quadrado cinza-claro com a ilustração 3D
- * grande e o nome dentro, 4 por linha em 2 linhas, paginado com bolinhas no
- * celular; grade no desktop.
+ * Atalhos da home no estilo iFood: quadrados cinza-claro com a ilustração 3D
+ * grande. No celular a 1ª página abre com 2 blocos largos (nome à esquerda,
+ * ilustração grande à direita) + 4 quadrados; as próximas, 8 quadrados,
+ * paginadas com bolinhas. No desktop vira uma grade simples.
  */
 export function CategoryTiles({ categories, className }: { categories: Cat[]; className?: string }) {
+  const wide = categories.length >= 6 ? 2 : 0;
   const pages: Cat[][] = [];
-  for (let i = 0; i < categories.length; i += 8) pages.push(categories.slice(i, i + 8));
+  if (wide) pages.push(categories.slice(0, 6));
+  for (let i = wide ? 6 : 0; i < categories.length; i += 8) pages.push(categories.slice(i, i + 8));
+  let n = 0;
   return (
     <CategoryPager pages={pages.length} className={className}>
       {pages.map((page, pi) => (
-        <div key={pi} className="grid w-full shrink-0 snap-start grid-cols-4 gap-2 sm:contents">
-          {page.map((c) => (
-            <Link
-              key={c.slug}
-              href={`/categoria/${c.slug}`}
-              title={c.name}
-              className="group flex aspect-square flex-col items-center justify-center gap-1 rounded-[12px] bg-sunken px-1 pb-1.5 pt-2 transition-[background-color,transform] duration-200 hover:bg-raised active:scale-95 motion-reduce:active:scale-100 sm:aspect-[1/0.9]"
-            >
-              <CategoryArt
-                category={c}
-                className="text-[36px] transition-transform duration-300 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[44px]"
-              />
-              <span className="line-clamp-1 w-full text-center text-[11px] font-medium leading-tight text-ink sm:text-[12.5px]">
-                {shortCategoryName(c.name)}
-              </span>
-            </Link>
-          ))}
+        <div key={pi} className="stagger grid w-full shrink-0 snap-start grid-cols-4 gap-2 sm:contents">
+          {page.map((c) => {
+            const big = pi === 0 && n++ < wide;
+            return (
+              <Link
+                key={c.slug}
+                href={`/categoria/${c.slug}`}
+                title={c.name}
+                className={cn(
+                  "press group relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-[14px] bg-sunken px-1 pb-1.5 pt-2 transition-colors duration-200 hover:bg-raised sm:aspect-[1/0.9]",
+                  big
+                    ? "max-sm:col-span-2 max-sm:aspect-[2.1/1] max-sm:items-start max-sm:justify-start max-sm:px-3 max-sm:pt-2.5"
+                    : "aspect-square",
+                )}
+              >
+                <CategoryArt
+                  category={c}
+                  className={cn(
+                    "transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[44px]",
+                    big ? "text-[36px] max-sm:absolute max-sm:-bottom-1 max-sm:right-1 max-sm:text-[58px] max-sm:rotate-[-6deg]" : "text-[36px]",
+                  )}
+                />
+                <span
+                  className={cn(
+                    "line-clamp-1 w-full text-center text-[11px] font-medium leading-tight text-ink sm:text-[12.5px]",
+                    big && "max-sm:relative max-sm:w-auto max-sm:text-left max-sm:text-[14px] max-sm:font-semibold",
+                  )}
+                >
+                  {big ? c.name : shortCategoryName(c.name)}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       ))}
     </CategoryPager>

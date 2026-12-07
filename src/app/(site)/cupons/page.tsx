@@ -142,7 +142,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           }
         />
       ) : (
-        <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {coupons.map((c) => (
             <CouponCard key={c.id} coupon={c} source="COUPONS" />
           ))}

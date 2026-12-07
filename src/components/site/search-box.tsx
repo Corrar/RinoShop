@@ -347,7 +347,7 @@ function SuggestionRow({ item }: { item: Item }) {
     const Icon = item.kind === "recent" ? Clock : TrendingUp;
     return (
       <>
-        <Icon className="size-[18px] shrink-0 text-fg-3" strokeWidth={1.8} />
+        <Icon className="size-[18px] shrink-0 text-fg-3" strokeWidth={2} />
         <span className="flex-1 truncate">{item.label}</span>
         <ArrowUpLeft className="size-4 text-fg-3" />
       </>

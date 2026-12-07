@@ -148,7 +148,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       </header>
 
       {/* atalhos com ilustração 3D */}
-      <nav aria-label="Atalhos" className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-6">
+      <nav aria-label="Atalhos" className="stagger grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-6">
         {shortcuts.map((t) => (
           <Link
             key={t.href}
@@ -197,7 +197,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="Indicadores">
+        <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="Indicadores">
           <Kpi emoji="👀" label="Visualizações" value={number(totals.views)} delta={previous ? delta(totals.views, previous.views) : null} />
           <Kpi emoji="💬" label="WhatsApp" value={number(totals.whatsapp)} delta={previous ? delta(totals.whatsapp, previous.whatsapp) : null} />
           <Kpi emoji="🎯" label="Taxa de contato" value={percent(contactRate)} caption={`${number(contacts)} de ${number(totals.views)} visitas`} />

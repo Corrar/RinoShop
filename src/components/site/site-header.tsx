@@ -45,7 +45,7 @@ export function SiteHeader({ user }: { user: SiteUser }) {
             aria-label="Cupons e novidades"
             className="absolute right-4 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-sunken text-ink transition-colors active:bg-raised"
           >
-            <Bell className="size-[20px]" strokeWidth={1.8} />
+            <Bell className="size-[20px]" strokeWidth={2} />
             <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-coral ring-2 ring-white" />
           </Link>
         </div>

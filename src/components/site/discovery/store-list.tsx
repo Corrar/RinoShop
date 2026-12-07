@@ -28,7 +28,7 @@ export function StoreList<T extends Listed>({
   // abertas primeiro (ordem estável); fechadas num grupo separado
   const open = stores.filter((s) => s.open);
   const closed = stores.filter((s) => !s.open);
-  const grid = cn("grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2", columns === 3 && "xl:grid-cols-3");
+  const grid = cn("stagger grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2", columns === 3 && "xl:grid-cols-3");
   const row = (s: T) =>
     renderRow ? (
       <div key={s.id} className="min-w-0">

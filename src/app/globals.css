@@ -174,3 +174,190 @@
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Motion — animações suaves e consistentes em todo o app.
+   Regras: curvas "soft" (desaceleram no fim), 160–420ms, deslocamentos
+   curtos (6–16px) e tudo desligado com "reduzir movimento".
+   ========================================================================== */
+:root {
+  --motion-fast: 160ms;
+  --motion-base: 260ms;
+  --motion-slow: 420ms;
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* entrada da página (template remonta a cada navegação). Só opacidade: um
+   transform aqui prenderia elementos "fixed" (sacola, sheets) durante a animação */
+@keyframes rs-page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.page-in {
+  animation: rs-page-in var(--motion-slow) var(--ease-out-quint) both;
+}
+
+/* blocos que sobem e aparecem (seções da página no carregamento) */
+@keyframes rs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rs-rise 560ms var(--ease-out-quint) both;
+  animation-delay: calc(var(--d, 0) * 70ms);
+}
+
+/* filhos entram em cascata (trilhos, grades); só os 12 primeiros atrasam */
+.stagger > * {
+  animation: rs-rise 520ms var(--ease-out-quint) both;
+}
+.stagger > :nth-child(2) { animation-delay: 40ms; }
+.stagger > :nth-child(3) { animation-delay: 80ms; }
+.stagger > :nth-child(4) { animation-delay: 120ms; }
+.stagger > :nth-child(5) { animation-delay: 160ms; }
+.stagger > :nth-child(6) { animation-delay: 200ms; }
+.stagger > :nth-child(7) { animation-delay: 240ms; }
+.stagger > :nth-child(8) { animation-delay: 280ms; }
+.stagger > :nth-child(9) { animation-delay: 320ms; }
+.stagger > :nth-child(10) { animation-delay: 360ms; }
+.stagger > :nth-child(11) { animation-delay: 400ms; }
+.stagger > :nth-child(n + 12) { animation-delay: 440ms; }
+
+/* revelar ao rolar (navegadores com scroll-driven animations; os demais mostram direto) */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: rs-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+/* toque: afunda levemente e volta com mola */
+.press {
+  transition: transform var(--motion-base) var(--ease-spring);
+}
+.press:active {
+  transform: scale(0.965);
+  transition-duration: 90ms;
+  transition-timing-function: ease-out;
+}
+
+/* cartão que levanta no hover (desktop) */
+@media (hover: hover) {
+  .lift {
+    transition:
+      transform var(--motion-base) var(--ease-out-quint),
+      box-shadow var(--motion-base) var(--ease-out-quint);
+  }
+  .lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -16px rgb(0 0 0 / 0.28);
+  }
+}
+
+/* zoom suave da foto/ilustração dentro de cartões (.group) */
+.zoom-media > img,
+.zoom-media > [role="img"] > span {
+  transition: transform 600ms var(--ease-out-quint);
+}
+@media (hover: hover) {
+  .group:hover .zoom-media > img,
+  .group:hover .zoom-media > [role="img"] > span {
+    transform: scale(1.06);
+  }
+}
+
+/* "pop" de ícone ativo / selo que aparece */
+@keyframes rs-pop-in {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pop-in {
+  animation: rs-pop-in 420ms var(--ease-out-quint) both;
+}
+
+/* pulinho (ícone da aba ao ser ativado, contador da sacola) */
+@keyframes rs-bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.86);
+  }
+  70% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.bump {
+  animation: rs-bump 460ms var(--ease-out-quint);
+}
+
+/* imagens aparecem com fade ao carregar */
+@keyframes rs-fade {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: rs-fade var(--motion-slow) ease-out both;
+}
+
+/* troca de rota pelo View Transitions (navegadores com suporte) */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-out-quint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in,
+  .rise,
+  .stagger > *,
+  .reveal,
+  .pop-in,
+  .bump,
+  .fade-in {
+    animation: none !important;
+  }
+  .press:active,
+  .lift:hover {
+    transform: none;
+  }
+  .zoom-media > img,
+  .zoom-media > [role="img"] > span {
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+  }
+}

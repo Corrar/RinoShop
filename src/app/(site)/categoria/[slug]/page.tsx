@@ -217,7 +217,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
       {highlights.length > 1 && (
         <section className="mt-7 md:mt-10">
           <SectionHeader title="Lojas em destaque" href="#lojas" />
-          <div className="no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:px-0 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:px-0 md:grid-cols-4 lg:grid-cols-5">
             {highlights.map((h) => (
               <StoreCard
                 key={h.store.id}

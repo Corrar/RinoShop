@@ -26,7 +26,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
       {lines.length === 0 ? (
         <div className="grid justify-items-center gap-1.5 px-6 py-10 text-center">
           <span className="mb-2 grid size-16 place-items-center rounded-full bg-sunken">
-            <ShoppingBag className="size-7 text-fg-3" strokeWidth={1.6} />
+            <ShoppingBag className="size-7 text-fg-3" strokeWidth={2} />
           </span>
           <p className="text-[16px] font-semibold text-ink">Sua sacola está vazia</p>
           <p className="max-w-[230px] text-[13.5px] text-fg-2">Toque num item do cardápio para adicionar. O pedido vai direto pro WhatsApp da loja.</p>

@@ -5,7 +5,7 @@ export default function StoreNotFound() {
   return (
     <div className="mx-auto grid max-w-lg justify-items-center gap-2 px-6 py-24 text-center">
       <span className="mb-2 grid size-16 place-items-center rounded-full bg-sunken text-fg-3">
-        <Store className="size-7" strokeWidth={1.6} />
+        <Store className="size-7" strokeWidth={2} />
       </span>
       <h1 className="text-[22px] font-semibold text-ink">Loja não encontrada</h1>
       <p className="text-[14px] text-fg-2">

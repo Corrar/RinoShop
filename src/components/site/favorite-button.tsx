@@ -53,7 +53,7 @@ export function FavoriteButton({
           className,
         )}
       >
-        <Heart className={cn("size-4 transition-transform duration-300 ease-spring", fav && "scale-110 fill-current")} />
+        <Heart key={fav ? "on" : "off"} className={cn("size-4 transition-transform duration-300 ease-spring", fav && "pop-in scale-110 fill-current")} />
         {fav ? "Favorito" : "Favoritar"}
       </button>
     );
@@ -73,7 +73,7 @@ export function FavoriteButton({
           className,
         )}
       >
-        <Heart className={cn("size-[22px]", fav && "fill-current")} strokeWidth={1.6} />
+        <Heart key={fav ? "on" : "off"} className={cn("size-[22px]", fav && "pop-in fill-current")} strokeWidth={2} />
       </button>
     );
   }
@@ -90,7 +90,7 @@ export function FavoriteButton({
         className,
       )}
     >
-      <Heart className={cn("size-5 transition-transform duration-300 ease-spring", fav && "scale-110 fill-coral text-coral")} strokeWidth={1.8} />
+      <Heart key={fav ? "on" : "off"} className={cn("size-5 transition-transform duration-300 ease-spring", fav && "pop-in scale-110 fill-coral text-coral")} strokeWidth={2} />
     </button>
   );
 }

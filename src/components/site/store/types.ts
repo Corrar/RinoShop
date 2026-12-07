@@ -13,6 +13,8 @@ export type MenuProduct = {
   section: string;
   available: boolean;
   featured: boolean;
+  /** posição entre os mais pedidos da loja (1 = mais pedido); null = fora do ranking */
+  topRank: number | null;
   /** ilustração quando não há foto (productEmoji) */
   emoji: string;
 };

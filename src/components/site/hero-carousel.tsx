@@ -138,7 +138,7 @@ export function HeroCarousel({
             href={b.href}
             onClick={() => b.ad && track({ storeId: b.ad.storeId, type: "AD_CLICK", source: b.ad.source, refId: b.ad.promotionId })}
             className={cn(
-              "group relative block h-[172px] shrink-0 snap-start overflow-hidden rounded-[12px] transition-transform duration-200 active:scale-[.99] sm:h-[196px] lg:h-[212px]",
+              "press group relative block h-[172px] shrink-0 snap-start overflow-hidden rounded-[16px] sm:h-[196px] lg:h-[212px]",
               banners.length > 1 ? "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-full",
             )}
             aria-roledescription="slide"
@@ -164,8 +164,8 @@ export function HeroCarousel({
                   aria-label={`Ir para o destaque ${i + 1}`}
                   onClick={() => scrollTo(i)}
                   className={cn(
-                    "size-1.5 rounded-full transition-colors duration-300",
-                    on ? "bg-fg-2" : "bg-line-2 hover:bg-fg-3",
+                    "h-1.5 rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
+                    on ? "w-5 bg-ink" : "w-1.5 bg-line-2 hover:bg-fg-3",
                   )}
                 />
               );
