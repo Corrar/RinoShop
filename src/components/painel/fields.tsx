@@ -352,3 +352,49 @@ export function PillRadio<T extends string | number>({
     </div>
   );
 }
+
+/** Opção liga/desliga em formato de card com ilustração (ex.: Retirada / Entrega) */
+export function OptionCard({
+  name,
+  checked,
+  onChange,
+  emoji,
+  title,
+  text,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  emoji: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <label
+      className={cn(
+        "relative flex cursor-pointer flex-col gap-2 rounded-2xl border-2 p-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-coral/30",
+        checked ? "border-coral bg-coral-soft" : "border-line-2 bg-white hover:border-fg-3/40",
+      )}
+    >
+      <input type="checkbox" name={name} checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span className="grid size-11 place-items-center rounded-full bg-white">
+        <Emoji char={emoji} className="text-[26px]" />
+      </span>
+      <span className="grid gap-0.5">
+        <b className={cn("text-[15px] font-semibold", checked ? "text-coral" : "text-ink")}>{title}</b>
+        <span className="text-[12.5px] leading-snug text-fg-2">{text}</span>
+      </span>
+      <span
+        className={cn(
+          "absolute right-3 top-3 grid size-6 place-items-center rounded-full border-2 transition-colors",
+          checked ? "border-coral bg-coral text-white" : "border-line-2 bg-white text-transparent",
+        )}
+        aria-hidden
+      >
+        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    </label>
+  );
+}

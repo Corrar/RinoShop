@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
+import { productEmoji } from "@/lib/visuals";
 import { ProductForm } from "@/components/painel/product-form";
 import { deleteProduct, saveProduct } from "../actions";
 
@@ -21,11 +22,12 @@ export default async function EditarProdutoPage({ params }: PageProps<"/painel/p
 
   return (
     <div className="grid gap-6">
-      <PageHeader eyebrow="Produtos" title={product.name} description="Altere o que precisar e salve." />
+      <PageHeader eyebrow="Produtos" emoji={productEmoji(product, store.category)} title={product.name} description="Altere o que precisar e salve." />
       <ProductForm
         action={saveProduct}
         deleteAction={deleteProduct.bind(null, product.id)}
         sections={sections.map((s) => s.section)}
+        category={store.category}
         product={product}
       />
     </div>

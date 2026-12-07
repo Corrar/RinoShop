@@ -1,16 +1,17 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import { useRef, useState } from "react";
-import { ImageOff, Trash2 } from "lucide-react";
-import { Field, Input, Switch, Textarea } from "@/components/ui/field";
+import { Trash2 } from "lucide-react";
+import { ItemArt } from "@/components/site/item-art";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { splitTags } from "@/lib/utils";
+import { productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
-import { FormSection, MoneyInput, PendingButton, TagInput, useActionForm, useHiddenInputValue } from "./fields";
+import { FormSection, MoneyInput, OptionCard, PendingButton, TagInput, useActionForm, useHiddenInputValue } from "./fields";
 import { ActionButton } from "./confirm-button";
 
 export type ProductFormData = {
@@ -30,11 +31,14 @@ export type ProductFormData = {
 export function ProductForm({
   product,
   sections,
+  category,
   action,
   deleteAction,
 }: {
   product: ProductFormData;
   sections: string[];
+  /** categoria da loja: escolhe a ilustração quando o produto não tem foto */
+  category: { slug: string; icon: string };
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   deleteAction?: () => Promise<unknown>;
 }) {
@@ -44,18 +48,63 @@ export function ProductForm({
   const [price, setPrice] = useState(centsToInput(product.price));
   const [promo, setPromo] = useState(centsToInput(product.promoPrice));
   const [tags, setTags] = useState(splitTags(product.tags));
+  const [description, setDescription] = useState(product.description);
+  const [section, setSection] = useState(product.section);
+  const [available, setAvailable] = useState(product.available);
+  const [featured, setFeatured] = useState(product.featured);
   const image = useHiddenInputValue(ref, "imageUrl", product.imageUrl ?? "");
 
   const priceCents = price ? parseMoney(price) : 0;
   const promoCents = promo ? parseMoney(promo) : 0;
   const hasPromo = promoCents > 0 && promoCents < priceCents;
+  const emoji = productEmoji({ name, section, tags: tags.join(",") }, category);
 
   return (
-    <form ref={ref} onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+    <form
+      ref={ref}
+      onSubmit={onSubmit}
+      className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start"
+    >
       {product.id && <input type="hidden" name="id" value={product.id} />}
 
-      <div className="grid gap-5">
-        <FormSection title="Informações" description="Nome, descrição e preço como o cliente vai ver.">
+      {/* foto + prévia: no celular vêm primeiro, como no app */}
+      <aside className="grid gap-4 lg:sticky lg:top-6 lg:order-2">
+        <FormSection emoji="🎨" title="Foto" description="Horizontal, bem iluminada. Sem foto, usamos a ilustração.">
+          <ImageInput name="imageUrl" defaultValue={product.imageUrl} aspect="wide" label="Enviar foto do produto" />
+        </FormSection>
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <div className="eyebrow mb-3">Assim aparece no cardápio</div>
+          <div className="flex gap-3 border-t border-line pt-3">
+            <div className="min-w-0 flex-1">
+              {featured && (
+                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-[#FFF4D6] px-1.5 py-px text-[11px] font-semibold text-[#8a5a00]">
+                  ⭐ Destaque
+                </span>
+              )}
+              <p className={available ? "line-clamp-2 text-[14.5px] font-semibold text-ink" : "line-clamp-2 text-[14.5px] font-semibold text-fg-2"}>
+                {name || "Nome do produto"}
+              </p>
+              {description && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-fg-2">{description}</p>}
+              <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[14px]">
+                <b className={hasPromo ? "font-semibold text-[#2e7d4f]" : "font-semibold text-ink"}>
+                  {money(hasPromo ? promoCents : priceCents)}
+                </b>
+                {hasPromo && <s className="text-xs text-fg-3">{money(priceCents)}</s>}
+                {hasPromo && priceCents > 0 && (
+                  <span className="rounded bg-mint px-1 py-px text-[10.5px] font-bold text-white">
+                    -{Math.round((1 - promoCents / priceCents) * 100)}%
+                  </span>
+                )}
+                {!available && <span className="rounded-full bg-sunken px-1.5 py-px text-[11px] font-semibold text-fg-2">Esgotado</span>}
+              </p>
+            </div>
+            <ItemArt name={name || "Produto"} imageUrl={image || null} emoji={emoji} dim={!available} rounded="rounded-xl" className="size-24" />
+          </div>
+        </div>
+      </aside>
+
+      <div className="grid gap-5 lg:order-1">
+        <FormSection emoji="📋" title="Informações" description="Nome, descrição e preço como o cliente vai ver.">
           <Field label="Nome" htmlFor="name" error={err("name")}>
             <Input
               id="name"
@@ -67,8 +116,20 @@ export function ProductForm({
               required
             />
           </Field>
-          <Field label="Descrição" htmlFor="description" error={err("description")} hint="Ingredientes, tamanho, sabores…">
-            <Textarea id="description" name="description" defaultValue={product.description} maxLength={400} rows={3} />
+          <Field
+            label="Descrição"
+            htmlFor="description"
+            error={err("description")}
+            hint={`Ingredientes, tamanho, sabores… ${description.length}/400`}
+          >
+            <Textarea
+              id="description"
+              name="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={400}
+              rows={3}
+            />
           </Field>
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="Preço" htmlFor="price" error={err("price")}>
@@ -78,17 +139,24 @@ export function ProductForm({
               label="Preço promocional (opcional)"
               htmlFor="promoPrice"
               error={err("promoPrice")}
-              hint="O preço normal aparece riscado."
+              hint={hasPromo ? `🔥 ${Math.round((1 - promoCents / priceCents) * 100)}% de desconto — o preço normal aparece riscado.` : "O preço normal aparece riscado."}
             >
               <MoneyInput id="promoPrice" name="promoPrice" value={promo} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
         </FormSection>
 
-        <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
+        <FormSection emoji="🗂️" title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_140px]">
             <Field label="Seção" htmlFor="section" error={err("section")} hint="Ex.: Lanches, Bebidas, Sobremesas, Serviços.">
-              <Input id="section" name="section" list="sections" defaultValue={product.section} placeholder="Destaques" />
+              <Input
+                id="section"
+                name="section"
+                list="sections"
+                value={section}
+                onChange={(e) => setSection(e.target.value)}
+                placeholder="Destaques"
+              />
               <datalist id="sections">
                 {sections.map((s) => (
                   <option key={s} value={s} />
@@ -99,76 +167,72 @@ export function ProductForm({
               <Input id="sortOrder" name="sortOrder" type="number" min={0} defaultValue={product.sortOrder} />
             </Field>
           </div>
+          {sections.length > 0 && (
+            <div className="-mt-1 flex flex-wrap gap-1.5">
+              {sections.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSection(s)}
+                  aria-pressed={s === section}
+                  className={
+                    s === section
+                      ? "h-8 rounded-full border border-coral bg-coral-soft px-3 text-[12.5px] font-semibold text-coral"
+                      : "h-8 rounded-full border border-line-2 bg-white px-3 text-[12.5px] font-medium text-fg-2 hover:text-ink"
+                  }
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
           <Field label="Etiquetas" hint="Ajudam na busca. Ex.: vegano, sem glúten, 500ml.">
             <TagInput name="tags" value={tags} onChange={setTags} max={10} />
           </Field>
-          <div className="grid gap-4 rounded-xl border border-line p-4">
-            <Switch
+          <div className="grid grid-cols-2 gap-3">
+            <OptionCard
               name="available"
-              defaultChecked={product.available}
-              label="Disponível"
-              description="Desligue quando acabar no estoque — o produto aparece como esgotado."
+              checked={available}
+              onChange={setAvailable}
+              emoji="✅"
+              title="À venda"
+              text="Desmarque quando acabar: aparece como esgotado."
             />
-            <Switch
+            <OptionCard
               name="featured"
-              defaultChecked={product.featured}
-              label="Destaque da loja"
-              description="Aparece primeiro na sua página."
+              checked={featured}
+              onChange={setFeatured}
+              emoji="⭐"
+              title="Destaque"
+              text="Aparece primeiro na sua página."
             />
           </div>
         </FormSection>
       </div>
 
-      <aside className="grid gap-4 lg:sticky lg:top-6">
-        <FormSection title="Foto">
-          <ImageInput name="imageUrl" defaultValue={product.imageUrl} aspect="wide" label="Enviar foto do produto" />
-        </FormSection>
-        <div className="rounded-2xl border border-line bg-white p-4">
-          <div className="eyebrow mb-3">Prévia no cardápio</div>
-          <div className="flex gap-3 border-t border-line pt-3">
-            <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 text-[14px] font-semibold text-ink">{name || "Nome do produto"}</p>
-              <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13.5px]">
-                <b className={hasPromo ? "font-semibold text-[#2e7d4f]" : "font-semibold text-ink"}>
-                  {money(hasPromo ? promoCents : priceCents)}
-                </b>
-                {hasPromo && <s className="text-xs text-fg-3">{money(priceCents)}</s>}
-                {hasPromo && priceCents > 0 && (
-                  <span className="rounded bg-mint px-1 py-px text-[10.5px] font-bold text-white">
-                    -{Math.round((1 - promoCents / priceCents) * 100)}%
-                  </span>
-                )}
-              </p>
-            </div>
-            <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-sunken text-fg-3">
-              {image ? <img src={image} alt="" className="size-full object-cover" /> : <ImageOff className="size-4" />}
-            </div>
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
+        {state?.message && (
+          <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+            <FormMessage state={state} />
           </div>
-        </div>
-      </aside>
-
-      <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-pop sm:flex-row sm:items-center lg:col-span-2">
-        <div className="min-w-0 flex-1">
-          <FormMessage state={state} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {deleteAction && (
-            <ActionButton
-              action={deleteAction}
-              confirm="Excluir este produto? Esta ação não pode ser desfeita."
-              variant="danger"
-              size="lg"
-            >
-              <Trash2 className="size-4" /> Excluir
-            </ActionButton>
-          )}
-          <ButtonLink href="/painel/produtos" variant="ghost" size="lg">
-            Cancelar
-          </ButtonLink>
-          <PendingButton pending={pending} size="lg" pendingText="Salvando…" className="flex-1 sm:flex-none">
-            {product.id ? "Salvar produto" : "Cadastrar produto"}
-          </PendingButton>
-        </div>
+        )}
+        {!state?.message && <p className="hidden flex-1 px-2 text-[13px] text-fg-3 sm:block">Confira a prévia e salve.</p>}
+        {deleteAction && (
+          <ActionButton
+            action={deleteAction}
+            confirm="Excluir este produto? Esta ação não pode ser desfeita."
+            variant="danger"
+            size="lg"
+          >
+            <Trash2 className="size-4" /> Excluir
+          </ActionButton>
+        )}
+        <ButtonLink href="/painel/produtos" variant="ghost" size="lg" className="max-sm:hidden">
+          Cancelar
+        </ButtonLink>
+        <PendingButton pending={pending} size="lg" pendingText="Salvando…" className="flex-1 sm:flex-none">
+          {product.id ? "Salvar produto" : "Cadastrar produto"}
+        </PendingButton>
       </div>
     </form>
   );

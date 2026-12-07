@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Crown } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { ButtonLink } from "@/components/ui/button";
+import { Emoji } from "@/components/brand/emoji";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { saveProduct } from "../actions";
@@ -22,10 +22,10 @@ export default async function NovoProdutoPage() {
 
   return (
     <div className="grid gap-6">
-      <PageHeader eyebrow="Produtos" title="Novo produto" description="Preencha o básico — dá para editar depois." />
+      <PageHeader eyebrow="Produtos" emoji="🛍️" title="Novo produto" description="Preencha o básico — dá para editar depois." />
       {reached ? (
         <EmptyState
-          icon={<Crown />}
+          icon={<Emoji char="💎" className="text-[26px]" />}
           title={`Seu plano permite até ${limits.maxProducts} produtos`}
           description="Para cadastrar mais, escolha um plano maior. Você também pode excluir produtos que não vende mais."
           action={
@@ -43,6 +43,7 @@ export default async function NovoProdutoPage() {
         <ProductForm
           action={saveProduct}
           sections={sections.map((s) => s.section)}
+          category={store.category}
           product={{
             name: "",
             description: "",
