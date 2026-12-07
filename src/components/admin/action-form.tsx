@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { safeAction } from "@/lib/safe-action";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/button";
@@ -27,7 +28,8 @@ export function ActionForm({
   onSuccess?: () => void;
   hideMessage?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, null);
+  const safe = useMemo(() => safeAction(action), [action]);
+  const [state, formAction, pending] = useActionState(safe, null);
   const last = useRef<ActionState>(null);
   useEffect(() => {
     if (state && state !== last.current) {
@@ -133,7 +135,8 @@ export function ActionButton({
   disabled?: boolean;
   inlineMessage?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, null);
+  const safe = useMemo(() => safeAction(action), [action]);
+  const [state, formAction] = useActionState(safe, null);
   return (
     <form action={formAction} className={cn("relative inline-flex flex-wrap items-center gap-2", className)}>
       {Object.entries(fields).map(([k, v]) =>

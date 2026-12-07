@@ -1,9 +1,11 @@
 "use client";
 
+import { safeAction } from "@/lib/safe-action";
 import {
   startTransition,
   useActionState,
   useEffect,
+  useMemo,
   useState,
   type ComponentProps,
   type FormEvent,
@@ -32,7 +34,8 @@ export function useActionForm(
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>,
   initial: ActionState = null,
 ) {
-  const [state, dispatch, pending] = useActionState(action, initial);
+  const safe = useMemo(() => safeAction(action), [action]);
+  const [state, dispatch, pending] = useActionState(safe, initial);
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;

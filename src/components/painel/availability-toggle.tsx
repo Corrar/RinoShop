@@ -2,6 +2,7 @@
 
 import { useOptimistic, useTransition } from "react";
 import { cn } from "@/lib/utils";
+import { runAction } from "@/lib/safe-action";
 
 /**
  * Liga/desliga direto na lista ("À venda" ↔ "Esgotado", "Ligado" ↔ "Pausado"), como
@@ -32,8 +33,7 @@ export function AvailabilityToggle({
       onClick={() =>
         start(async () => {
           setOn(!on);
-          const r = (await action()) as { ok?: boolean; message?: string } | undefined;
-          if (r && r.ok === false && r.message) window.alert(r.message);
+          await runAction(action);
         })
       }
       className="inline-flex h-9 items-center gap-2 rounded-full pl-1 pr-2 text-[13px] font-semibold transition-colors hover:bg-hover disabled:opacity-70"

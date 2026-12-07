@@ -1,6 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { runAction, safeAction } from "@/lib/safe-action";
+import { copyText } from "@/components/site/copy-code-button";
+import { toast } from "@/components/ui/toast";
 import { Check, Copy, Loader2, RefreshCw, ShieldCheck, Smartphone, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/misc";
@@ -42,7 +45,8 @@ export function PixPayment({
   renewAction: () => Promise<unknown>;
   cancelAction: () => Promise<unknown>;
 }) {
-  const [state, confirm, pending] = useActionState(confirmAction, null);
+  const safeConfirm = useMemo(() => safeAction(confirmAction), [confirmAction]);
+  const [state, confirm, pending] = useActionState(safeConfirm, null);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
@@ -55,15 +59,9 @@ export function PixPayment({
   const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(pixCopyPaste);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = pixCopyPaste;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
+    if (!(await copyText(pixCopyPaste))) {
+      toast.error("Não deu para copiar automaticamente. Toque e segure o código para copiar.");
+      return;
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2500);
@@ -170,7 +168,7 @@ export function PixPayment({
           )}
         </div>
         {expired && isMock && (
-          <button type="button" onClick={() => renewAction()} className="text-center text-xs font-semibold text-coral hover:underline">
+          <button type="button" onClick={() => void runAction(renewAction)} className="text-center text-xs font-semibold text-coral hover:underline">
             Gerar um novo código
           </button>
         )}

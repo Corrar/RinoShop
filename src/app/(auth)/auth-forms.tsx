@@ -6,6 +6,10 @@ import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { login, signup, type AuthState } from "./actions";
+import { safeAction } from "@/lib/safe-action";
+
+const safeLogin = safeAction(login);
+const safeSignup = safeAction(signup);
 
 function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: string; autoComplete: string; invalid?: boolean }) {
   const [show, setShow] = useState(false);
@@ -33,7 +37,7 @@ function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: 
 }
 
 export function LoginForm({ next }: { next?: string }) {
-  const [state, action] = useActionState<AuthState, FormData>(login, null);
+  const [state, action] = useActionState<AuthState, FormData>(safeLogin, null);
   return (
     <form action={action} className="grid gap-4" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
@@ -63,7 +67,7 @@ export function LoginForm({ next }: { next?: string }) {
 }
 
 export function SignupForm({ next }: { next?: string }) {
-  const [state, action] = useActionState<AuthState, FormData>(signup, null);
+  const [state, action] = useActionState<AuthState, FormData>(safeSignup, null);
   return (
     <form action={action} className="grid gap-4" noValidate>
       {next && <input type="hidden" name="next" value={next} />}

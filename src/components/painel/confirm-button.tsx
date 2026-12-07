@@ -3,6 +3,7 @@
 import { useTransition, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/button";
+import { runAction } from "@/lib/safe-action";
 
 /** Botão que chama uma server action (já com os argumentos ligados), com confirmação opcional */
 export function ActionButton({
@@ -35,8 +36,7 @@ export function ActionButton({
       onClick={() => {
         if (confirm && !window.confirm(confirm)) return;
         start(async () => {
-          const r = (await action()) as { ok?: boolean; message?: string } | undefined;
-          if (r && r.ok === false && r.message) window.alert(r.message);
+          await runAction(action);
         });
       }}
     >
