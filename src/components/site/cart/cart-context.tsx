@@ -29,7 +29,16 @@ import { useLocalStore } from "./local-store";
    e quais sheets estão abertos (produto, sacola, informações).
    ========================================================================== */
 
-type Conflict = { productId: string; qty: number; note: string; otherStoreId: string; otherName: string };
+type ItemInput = { productId: string; qty: number; note: string };
+type Conflict = {
+  items: ItemInput[];
+  /** "Pedir de novo": a sacola desta loja é trocada pelos itens do pedido */
+  reorder: boolean;
+  otherStoreId: string;
+  otherName: string;
+};
+/** Pedido antigo a repetir (vem de /pedidos → "Pedir de novo") */
+export type ReorderInput = { orderId: string; lines: ItemInput[] };
 export type Toast = { id: number; text: string; tone: "ok" | "info" };
 
 type Ctx = {
@@ -84,11 +93,13 @@ export function StorePageProvider({
   store,
   products,
   coupons,
+  reorder,
   children,
 }: {
   store: StoreBasics;
   products: MenuProduct[];
   coupons: StoreCoupon[];
+  reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
   const enabled = Boolean(store.whatsapp);
@@ -191,21 +202,44 @@ export function StorePageProvider({
     [write, productsById, toast],
   );
 
+  const [cartOpen, setCartOpen] = useState(false);
+
+  /** Troca a sacola desta loja pelos itens de um pedido antigo e abre a sacola */
+  const doReorder = useCallback(
+    (items: ItemInput[]) => {
+      write((c) => ({
+        ...c,
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note), []),
+        coupon: null,
+      }));
+      setBump((b) => b + 1);
+      const n = items.reduce((s, it) => s + it.qty, 0);
+      toast(n === 1 ? "1 item na sacola" : `${n} itens na sacola`);
+      setCartOpen(true);
+    },
+    [write, toast],
+  );
+
+  /** Outra loja tem sacola com itens? Pede confirmação antes de limpar. */
+  const otherCart = useCallback(() => {
+    const active = activeCartStore.get();
+    if (!active || active === store.id) return null;
+    const other = cartStore(active).get();
+    return other?.lines.length ? { otherStoreId: active, otherName: other.storeName || "outra loja" } : null;
+  }, [store.id]);
+
   const add = useCallback(
     (productId: string, qty: number, note = "") => {
       if (!enabled) return false;
-      const active = activeCartStore.get();
-      if (active && active !== store.id) {
-        const other = cartStore(active).get();
-        if (other?.lines.length) {
-          setConflict({ productId, qty, note, otherStoreId: active, otherName: other.storeName || "outra loja" });
-          return false;
-        }
+      const other = otherCart();
+      if (other) {
+        setConflict({ items: [{ productId, qty, note }], reorder: false, ...other });
+        return false;
       }
       doAdd(productId, qty, note);
       return true;
     },
-    [enabled, store.id, doAdd],
+    [enabled, otherCart, doAdd],
   );
 
   const resolveConflict = useCallback(
@@ -215,10 +249,49 @@ export function StorePageProvider({
       if (!c || !replace) return;
       cartStore(c.otherStoreId).remove();
       activeCartStore.remove();
-      doAdd(c.productId, c.qty, c.note);
+      if (c.reorder) doReorder(c.items);
+      else for (const it of c.items) doAdd(it.productId, it.qty, it.note);
     },
-    [conflict, doAdd],
+    [conflict, doAdd, doReorder],
   );
+
+  /* ------------- "Pedir de novo": aplica o pedido uma única vez ------------- */
+  const reorderDone = useRef(false);
+  useEffect(() => {
+    if (!reorder || reorderDone.current) return;
+    // um respiro para a página pintar antes de a sacola abrir
+    const t = window.setTimeout(() => {
+      if (reorderDone.current) return;
+      reorderDone.current = true;
+      // tira ?pedido= da URL (recarregar a página não repete a ação)
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("pedido")) {
+        url.searchParams.delete("pedido");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+      if (!enabled) {
+        toastAll("Esta loja não está recebendo pedidos pelo app agora.", "error");
+        return;
+      }
+      const items = reorder.lines.filter((l) => productsById.get(l.productId)?.available);
+      const skipped = reorder.lines.length - items.length;
+      if (!items.length) {
+        toastAll("Os itens desse pedido não estão disponíveis hoje.", "error");
+        return;
+      }
+      if (skipped) {
+        toastAll(
+          skipped === 1
+            ? "1 item do pedido não está disponível hoje e ficou de fora."
+            : `${skipped} itens do pedido não estão disponíveis hoje e ficaram de fora.`,
+        );
+      }
+      const other = otherCart();
+      if (other) setConflict({ items, reorder: true, ...other });
+      else doReorder(items);
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [reorder, enabled, productsById, otherCart, doReorder]);
 
   const setQty = useCallback(
     (key: string, qty: number) => write((c) => ({ ...c, lines: setLineQty(c.lines, key, qty) })),
@@ -246,7 +319,6 @@ export function StorePageProvider({
 
   /* -------------------------------- sheets ------------------------------- */
   const [productId, setProductId] = useState<string | null>(null);
-  const [cartOpen, setCartOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
 
   const value: Ctx = {

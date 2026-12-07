@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { saveOrder, type SaveOrderResult } from "@/app/(site)/loja/[slug]/actions";
 import {
   Banknote,
   Bike,
@@ -58,6 +60,7 @@ function CartBody({ titleId }: { titleId: string }) {
   const { store, lines, totals, mode, modes, customer, setCustomer, productsById, closeCart } = ctx;
   const [tried, setTried] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SaveOrderResult | "saving" | null>(null);
   const [changeText, setChangeText] = useState(() => centsToInput(customer.changeFor));
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -113,13 +116,23 @@ function CartBody({ titleId }: { titleId: string }) {
     for (const productId of [...new Set(lines.map((l) => l.productId))].slice(0, 20)) {
       track({ storeId: store.id, type: "PRODUCT_ORDER", source: store.source, refId: productId });
     }
+    // histórico "Meus pedidos" (quem está logado); falha aqui nunca impede o pedido
+    setSaved("saving");
+    saveOrder({
+      storeId: store.id,
+      lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note })),
+      mode,
+      coupon: ctx.cart?.coupon ?? null,
+    })
+      .then(setSaved)
+      .catch(() => setSaved({ ok: false, message: "Sem conexão: este pedido não foi salvo no histórico." }));
     const w = window.open(url, "_blank");
     if (w) w.opener = null;
     else window.location.href = url;
     setSent(url);
   }
 
-  if (sent) return <SentView titleId={titleId} url={sent} onBack={() => setSent(null)} />;
+  if (sent) return <SentView titleId={titleId} url={sent} saved={saved} onBack={() => setSent(null)} />;
 
   if (!lines.length) {
     return (
@@ -540,7 +553,38 @@ function TextField({
   );
 }
 
-function SentView({ titleId, url, onBack }: { titleId: string; url: string; onBack: () => void }) {
+function SavedNote({ saved, slug }: { saved: SaveOrderResult | "saving" | null; slug: string }) {
+  if (!saved) return null;
+  if (saved === "saving") return <p className="mt-3 text-[13px] text-fg-3">Salvando em Meus pedidos…</p>;
+  if (saved.ok)
+    return (
+      <Link href="/pedidos" className="pop-in mt-3 inline-flex items-center gap-1.5 rounded-full bg-mint-soft px-3 py-1.5 text-[13px] font-medium text-mint">
+        <Check className="size-4" strokeWidth={2.6} /> Salvo em Meus pedidos
+      </Link>
+    );
+  if (saved.guest)
+    return (
+      <p className="mt-3 max-w-[320px] text-[13px] text-fg-2">
+        <Link href={`/entrar?next=${encodeURIComponent(`/loja/${slug}`)}`} className="font-semibold text-coral hover:underline">
+          Entre na sua conta
+        </Link>{" "}
+        para guardar seus pedidos e pedir de novo com um toque.
+      </p>
+    );
+  return <p className="mt-3 max-w-[320px] text-[13px] text-danger">{saved.message ?? "Este pedido não foi salvo no histórico."}</p>;
+}
+
+function SentView({
+  titleId,
+  url,
+  saved,
+  onBack,
+}: {
+  titleId: string;
+  url: string;
+  saved: SaveOrderResult | "saving" | null;
+  onBack: () => void;
+}) {
   const { store, clear, closeCart, toast } = useStorePage();
   return (
     <>
@@ -561,6 +605,7 @@ function SentView({ titleId, url, onBack }: { titleId: string; url: string; onBa
         >
           Não abriu? Abrir o WhatsApp de novo <ExternalLink className="size-3.5" />
         </a>
+        <SavedNote saved={saved} slug={store.slug} />
         <div className="mt-6 grid w-full max-w-[360px] gap-2">
           <button
             type="button"

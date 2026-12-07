@@ -57,6 +57,11 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
                 </Link>
               </li>
               <li>
+                <Link href="/pedidos" className={link}>
+                  Meus pedidos
+                </Link>
+              </li>
+              <li>
                 <Link href="/favoritos" className={link}>
                   Meus favoritos
                 </Link>

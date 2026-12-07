@@ -30,6 +30,7 @@ model User {
   favorites Favorite[]
   reviews   Review[]
   searches  SearchLog[]
+  orders    Order[]
 }
 
 model Category {
@@ -92,6 +93,7 @@ model Store {
   subscription Subscription?
   transactions Transaction[]
   events       StoreEvent[]
+  orders       Order[]
 
   @@index([categoryId])
   @@index([ownerId])
@@ -333,4 +335,28 @@ model RateLimit {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+/// Pedido enviado pelo WhatsApp por quem está logado (histórico + "Pedir de novo").
+/// Guarda só itens e valores (recalculados no servidor) — nada de endereço ou telefone.
+model Order {
+  id              String   @id @default(cuid())
+  userId          String
+  storeId         String
+  /// [{ productId, name, qty, unitPrice, note }]
+  items           Json
+  itemCount       Int
+  subtotal        Int // centavos
+  discount        Int      @default(0)
+  deliveryCharged Int? // null = a combinar
+  total           Int
+  mode            String? // DELIVERY | PICKUP
+  couponCode      String?
+  createdAt       DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([storeId, createdAt])
 }

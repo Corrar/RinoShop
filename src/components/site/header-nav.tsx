@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/", label: "Início", match: (p: string) => p === "/" },
   { href: "/buscar", label: "Busca", match: (p: string) => p.startsWith("/buscar") || p.startsWith("/categoria") },
   { href: "/cupons", label: "Cupons", match: (p: string) => p.startsWith("/cupons") },
+  { href: "/pedidos", label: "Pedidos", match: (p: string) => p.startsWith("/pedidos") },
   { href: "/favoritos", label: "Favoritos", match: (p: string) => p.startsWith("/favoritos") },
 ];
 
