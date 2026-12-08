@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Star } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
+import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,22 @@ function dayLabel(d: Date) {
 export default async function OrdersPage() {
   const user = await requireUser(undefined, "/pedidos");
   const orders = await getUserOrders(user.id);
+  // "Avalie": no pedido mais recente de cada loja (ativa) que a pessoa ainda não avaliou
+  const storeIds = [...new Set(orders.map((o) => o.storeId))];
+  const reviewed = storeIds.length
+    ? new Set(
+        (
+          await db.review.findMany({ where: { userId: user.id, storeId: { in: storeIds } }, select: { storeId: true } })
+        ).map((r) => r.storeId),
+      )
+    : new Set<string>();
+  const askReview = new Set<string>();
+  const seen = new Set<string>();
+  for (const o of orders) {
+    if (seen.has(o.storeId)) continue;
+    seen.add(o.storeId);
+    if (!reviewed.has(o.storeId) && o.store.status === "ACTIVE") askReview.add(o.id);
+  }
 
   const groups: { label: string; items: Order[] }[] = [];
   for (const o of orders) {
@@ -73,7 +90,7 @@ export default async function OrdersPage() {
               <h2 className="mb-3 text-[15px] font-semibold text-fg-2">{g.label}</h2>
               <ul className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {g.items.map((o) => (
-                  <OrderCard key={o.id} order={o} />
+                  <OrderCard key={o.id} order={o} askReview={askReview.has(o.id)} />
                 ))}
               </ul>
             </section>
@@ -92,7 +109,7 @@ export default async function OrdersPage() {
   );
 }
 
-function OrderCard({ order: o }: { order: Order }) {
+function OrderCard({ order: o, askReview }: { order: Order; askReview: boolean }) {
   const live = o.store.status === "ACTIVE";
   const canReorder = live && Boolean(o.store.whatsapp);
   const shown = o.items.slice(0, 3);
@@ -141,6 +158,8 @@ function OrderCard({ order: o }: { order: Order }) {
         )}
       </ul>
 
+      {askReview && <RateStrip slug={o.store.slug} name={o.store.name} />}
+
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
         <span className="text-[13px] text-fg-2">
           Total <b className="ml-0.5 text-[15px] font-semibold text-ink">{money(o.total)}</b>
@@ -161,5 +180,28 @@ function OrderCard({ order: o }: { order: Order }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** "Como foi seu pedido?": cada estrela abre a avaliação da loja com a nota já marcada */
+function RateStrip({ slug, name }: { slug: string; name: string }) {
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-[10px] bg-[#FFF8E6] px-3 py-2.5">
+      <span className="min-w-0 text-[13px] leading-snug text-[#6b4a00]">
+        <b className="font-semibold">Como foi?</b> Avalie a <span className="font-medium">{name}</span>
+      </span>
+      <span className="flex shrink-0" role="group" aria-label={`Avaliar ${name}`}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Link
+            key={n}
+            href={`/loja/${slug}?nota=${n}#avaliacoes`}
+            aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
+            className="group/star grid size-7 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
+          >
+            <Star className="size-[18px] fill-transparent text-amber transition-colors group-hover/star:fill-amber" strokeWidth={2} />
+          </Link>
+        ))}
+      </span>
+    </div>
   );
 }
