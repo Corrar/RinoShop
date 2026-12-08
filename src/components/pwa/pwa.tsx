@@ -21,9 +21,11 @@ export type InstallState = {
   ios: boolean;
   /** acabou de instalar nesta visita */
   installed: boolean;
+  /** aparelho, para mostrar o passo a passo certo ("unknown" no servidor) */
+  device: "android" | "ios" | "desktop" | "unknown";
 };
 
-const SERVER: InstallState = { standalone: false, canPrompt: false, ios: false, installed: false };
+const SERVER: InstallState = { standalone: false, canPrompt: false, ios: false, installed: false, device: "unknown" };
 
 let deferred: InstallPromptEvent | null = null;
 let state: InstallState = SERVER;
@@ -42,7 +44,8 @@ function detect(): InstallState {
   const iosDevice = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
   // no iOS só o Safari instala (Chrome/Firefox de iPhone não oferecem)
   const ios = iosDevice && /safari/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua);
-  return { standalone, canPrompt: Boolean(deferred), ios, installed: false };
+  const device = iosDevice ? "ios" : /android/i.test(ua) ? "android" : "desktop";
+  return { standalone, canPrompt: Boolean(deferred), ios, installed: false, device };
 }
 
 function start() {
