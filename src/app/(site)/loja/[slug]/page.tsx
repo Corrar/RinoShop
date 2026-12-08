@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { date } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
+import { readOrderItems } from "@/lib/orders";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
@@ -20,6 +21,7 @@ import { StoreMenu } from "@/components/site/store/menu";
 import { StoreReviews } from "@/components/site/store/reviews";
 import { StoreHeader } from "@/components/site/store/store-header";
 import { StoreShell } from "@/components/site/store/store-shell";
+import type { ReorderInput } from "@/components/site/cart/cart-context";
 import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoData } from "@/components/site/store/types";
 
 const FOOD = new Set(["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias"]);
@@ -60,7 +62,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getRatingDistribution(store.id),
     getProductOrderCounts(store.id),
   ]);
-  const [favorites, ownOld] = await Promise.all([
+  const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
+  const [favorites, ownOld, pastOrder] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -69,7 +72,17 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           include: { user: { select: { id: true, name: true } } },
         })
       : null,
+    // "Pedir de novo": só pedidos da própria pessoa, desta loja
+    user && pedidoId
+      ? db.order.findFirst({ where: { id: pedidoId, userId: user.id, storeId: store.id }, select: { id: true, items: true } })
+      : null,
   ]);
+  const reorder: ReorderInput | null = pastOrder
+    ? {
+        orderId: pastOrder.id,
+        lines: readOrderItems(pastOrder.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note })),
+      }
+    : null;
   const reviews = ownOld ? [...store.reviews, ownOld] : store.reviews;
 
   // VIEW registrado no servidor, uma vez por visita
@@ -181,7 +194,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   );
 
   return (
-    <StoreShell store={basics} products={products} coupons={coupons} info={info} tags={splitTags(store.tags)}>
+    <StoreShell
+      store={basics}
+      products={products}
+      coupons={coupons}
+      info={info}
+      tags={splitTags(store.tags)}
+      reorder={reorder}
+    >
       <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
         <StoreHeader
           store={store}

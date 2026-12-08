@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Heart, LayoutDashboard, LogOut, Shield, TicketPercent, UserRound } from "lucide-react";
+import { ChevronDown, Heart, LayoutDashboard, LogOut, ReceiptText, Shield, TicketPercent, UserRound } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +41,9 @@ export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>
           <Shield /> Admin
         </Link>
       )}
+      <Link href="/pedidos" className={item} onClick={onNavigate}>
+        <ReceiptText /> Meus pedidos
+      </Link>
       <Link href="/favoritos" className={item} onClick={onNavigate}>
         <Heart /> Favoritos
       </Link>

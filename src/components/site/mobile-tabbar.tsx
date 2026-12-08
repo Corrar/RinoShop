@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { CouponLineIcon, HeartLineIcon, HomeLineIcon, SearchLineIcon, UserLineIcon } from "./icons";
+import { CouponLineIcon, HomeLineIcon, ReceiptLineIcon, SearchLineIcon, UserLineIcon } from "./icons";
 import { Avatar, type SiteUser } from "./user-menu";
 
 type Tab = {
@@ -37,17 +37,17 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
     },
     { key: "coupons", href: "/cupons", label: "Cupons", match: (p) => p.startsWith("/cupons"), icon: (on) => <CouponLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} /> },
     {
-      key: "favs",
-      href: "/favoritos",
-      label: "Favoritos",
-      match: (p) => p.startsWith("/favoritos"),
-      icon: (on) => <HeartLineIcon className={cn(iconCls, on && "text-coral")} filled={on} strokeWidth={on ? 2.2 : 1.9} />,
+      key: "orders",
+      href: "/pedidos",
+      label: "Pedidos",
+      match: (p) => p.startsWith("/pedidos"),
+      icon: (on) => <ReceiptLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} />,
     },
     {
       key: "profile",
       href: user ? "/perfil" : "/entrar",
       label: "Perfil",
-      match: (p) => p.startsWith("/perfil") || p.startsWith("/entrar") || p.startsWith("/cadastro"),
+      match: (p) => p.startsWith("/perfil") || p.startsWith("/favoritos") || p.startsWith("/entrar") || p.startsWith("/cadastro"),
       icon: (on) =>
         user ? (
           <Avatar name={user.name} className={cn("size-[25px] text-[11px] transition-shadow", on && "ring-2 ring-ink")} />

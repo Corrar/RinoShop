@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { Check, Info, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StorePageProvider, useStorePage } from "@/components/site/cart/cart-context";
+import { StorePageProvider, useStorePage, type ReorderInput } from "@/components/site/cart/cart-context";
 import { CartBar, CartBarSpacer } from "@/components/site/cart/cart-bar";
 import { CartSheet } from "@/components/site/cart/cart-sheet";
 import { InfoSheet } from "./info-sheet";
@@ -31,6 +31,7 @@ export function StoreShell({
   coupons,
   info,
   tags,
+  reorder,
   children,
 }: {
   store: StoreBasics;
@@ -38,10 +39,11 @@ export function StoreShell({
   coupons: StoreCoupon[];
   info: StoreInfoData;
   tags: string[];
+  reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
   return (
-    <StorePageProvider store={store} products={products} coupons={coupons}>
+    <StorePageProvider store={store} products={products} coupons={coupons} reorder={reorder}>
       <style href="rs-store-page" precedence="default">
         {CSS}
       </style>
@@ -70,8 +72,8 @@ function ConflictDialog() {
           Começar uma nova sacola?
         </h2>
         <p className="mx-auto mt-2 max-w-[320px] text-[14px] leading-relaxed text-fg-2">
-          Sua sacola tem itens de <b className="font-semibold text-ink">{conflict?.otherName}</b>. Para pedir na{" "}
-          {store.name}, a sacola anterior será limpa.
+          Sua sacola tem itens de <b className="font-semibold text-ink">{conflict?.otherName}</b>. Para{" "}
+          {conflict?.reorder ? "repetir o pedido" : "pedir"} na {store.name}, a sacola anterior será limpa.
         </p>
         <div className="mt-6 grid gap-2">
           <button

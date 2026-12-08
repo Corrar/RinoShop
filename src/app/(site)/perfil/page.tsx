@@ -100,10 +100,10 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const secao = typeof sp.secao === "string" ? sp.secao : null;
 
-  const [favorites, reviewCount, searches, reviews] = await Promise.all([
+  const [favorites, reviewCount, orderCount, reviews] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
-    db.searchLog.count({ where: { userId: user.id } }),
+    db.order.count({ where: { userId: user.id } }),
     db.review.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
@@ -126,7 +126,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const shortcuts: { href: string; emoji: string; label: string }[] = [
     { href: "/favoritos", emoji: "❤️", label: "Favoritos" },
     { href: "/cupons", emoji: "🎟️", label: "Cupons" },
-    { href: "/buscar", emoji: "🔍", label: "Buscar" },
+    { href: "/pedidos", emoji: "🧾", label: "Pedidos" },
     isAdmin
       ? { href: "/admin", emoji: "💼", label: "Admin" }
       : isMerchant
@@ -137,7 +137,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const stats = [
     { n: favorites, label: favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
     { n: reviewCount, label: reviewCount === 1 ? "avaliação" : "avaliações", href: "/perfil?secao=avaliacoes#avaliacoes" },
-    { n: searches, label: searches === 1 ? "busca" : "buscas", href: "/buscar" },
+    { n: orderCount, label: orderCount === 1 ? "pedido" : "pedidos", href: "/pedidos" },
   ];
 
   return (

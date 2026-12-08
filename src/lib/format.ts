@@ -45,11 +45,15 @@ export function parseMoney(input: string | number | null | undefined): number {
 export const centsToInput = (cents: number | null | undefined) =>
   cents == null ? "" : (cents / 100).toFixed(2).replace(".", ",");
 
+/** Fuso de Rinópolis: o servidor (Vercel) roda em UTC, então todo texto de data fixa o fuso */
+export const APP_TIME_ZONE = "America/Sao_Paulo";
+
 export function date(d: Date | string | null | undefined, opts?: Intl.DateTimeFormatOptions) {
   if (!d) return "—";
-  return new Intl.DateTimeFormat("pt-BR", opts ?? { day: "2-digit", month: "short", year: "numeric" }).format(
-    new Date(d),
-  );
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: APP_TIME_ZONE,
+    ...(opts ?? { day: "2-digit", month: "short", year: "numeric" }),
+  }).format(new Date(d));
 }
 
 export function dateTime(d: Date | string | null | undefined) {
@@ -66,8 +70,10 @@ export function relative(d: Date | string) {
   return date(d);
 }
 
+/** "YYYY-MM-DD" do dia em Rinópolis (UTC-3), igual no servidor e no navegador */
 export function toDateInput(d: Date | string | null | undefined) {
   if (!d) return "";
   const x = new Date(d);
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  if (Number.isNaN(x.getTime())) return "";
+  return new Date(x.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
 }

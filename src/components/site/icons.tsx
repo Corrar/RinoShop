@@ -98,6 +98,16 @@ export function HeartLineIcon(p: LineIconProps & { filled?: boolean }) {
   );
 }
 
+/** Comanda / recibo (pedidos) */
+export function ReceiptLineIcon(p: LineIconProps) {
+  return (
+    <Line {...p}>
+      <path d="M6 3.6h12v16.8l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4V3.6Z" />
+      <path d="M9 8.6h6M9 12.2h6M9 15.8h3.4" />
+    </Line>
+  );
+}
+
 /** Pessoa (perfil) */
 export function UserLineIcon(p: LineIconProps) {
   return (

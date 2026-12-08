@@ -9,6 +9,7 @@ import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { recalcStoreRating } from "@/lib/ratings";
+import { OrderError, orderInputSchema, priceOrder } from "@/lib/orders";
 
 async function findVisibleStore(storeId: string) {
   const visible = await visibleStoreWhere();
@@ -84,4 +85,42 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 
   revalidatePath(`/loja/${store.slug}`);
   return { ok: true, message: "Avaliação publicada. Obrigado por ajudar a cidade!" };
+}
+
+/* --------------------------------- pedidos -------------------------------- */
+
+export type SaveOrderResult = { ok: true; orderId: string } | { ok: false; guest?: boolean; message?: string };
+
+/**
+ * Guarda no histórico o pedido que acabou de ir para o WhatsApp (só para quem
+ * está logado). Preços e cupom são recalculados no servidor; um envio repetido
+ * em seguida (dois toques) reaproveita o mesmo registro.
+ */
+export async function saveOrder(raw: unknown): Promise<SaveOrderResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, guest: true };
+  const parsed = orderInputSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: "Não foi possível salvar este pedido no histórico." };
+
+  const limit = await rateLimit(`order:${user.id}`, 30, 60 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitos pedidos seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.` };
+
+  try {
+    const priced = await priceOrder(parsed.data);
+    const recent = await db.order.findFirst({
+      where: { userId: user.id, storeId: priced.storeId, createdAt: { gte: new Date(Date.now() - 2 * 60_000) } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, items: true, total: true },
+    });
+    if (recent && recent.total === priced.total && JSON.stringify(recent.items) === JSON.stringify(priced.items)) {
+      return { ok: true, orderId: recent.id };
+    }
+    const order = await db.order.create({ data: { ...priced, userId: user.id } });
+    revalidatePath("/pedidos");
+    return { ok: true, orderId: order.id };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    console.error("saveOrder", e);
+    return { ok: false, message: "Não foi possível salvar este pedido no histórico." };
+  }
 }
