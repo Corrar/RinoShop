@@ -49,19 +49,19 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
         />
         <span
           aria-hidden
-          className="absolute -right-8 top-1/2 -z-10 aspect-square h-[108%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10)] sm:right-[4%] sm:h-[120%]"
+          className="absolute -right-[12%] top-1/2 -z-10 aspect-square w-[46%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10)] sm:right-[4%] sm:h-[120%] sm:w-auto"
         />
         <span aria-hidden className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 sm:right-[11%]">
           <span className="relative block">
-            <Emoji char="🎟️" className="rotate-[-10deg] text-[64px] drop-shadow-[0_12px_14px_rgb(0_0_0/.28)] sm:text-[108px]" />
+            <Emoji char="🎟️" className="rotate-[-10deg] text-[56px] min-[400px]:text-[64px] drop-shadow-[0_12px_14px_rgb(0_0_0/.28)] sm:text-[108px]" />
             <Emoji char="💸" className="absolute -left-6 -top-3 rotate-[-16deg] text-[28px] sm:-left-12 sm:text-[48px]" />
             <Emoji char="🎁" className="absolute -bottom-3 -right-1 rotate-[12deg] text-[26px] sm:-right-6 sm:text-[42px]" />
           </span>
         </span>
 
-        <div className="max-w-[60%] sm:max-w-[58%]">
+        <div className="max-w-[56%] sm:max-w-[58%]">
           <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-white/85 sm:text-[12px]">Cupons de Rinópolis</p>
-          <p className="mt-1 text-[22px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[34px]">
+          <p className="mt-1 text-[20px] font-extrabold min-[400px]:text-[22px] leading-[1.05] tracking-[-0.02em] sm:text-[34px]">
             {best > 0 ? (
               <>
                 Até {best}% OFF
@@ -106,7 +106,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           <p className="mb-3 text-[13px] text-fg-2">Aproveite antes que o prazo termine</p>
           <Rail>
             {soonList.map((c) => (
-              <CouponCard key={c.id} coupon={c} source="COUPONS" className="w-[326px] shrink-0 snap-start sm:w-[340px]" />
+              <CouponCard key={c.id} coupon={c} source="COUPONS" className="w-[min(326px,calc(100vw-56px))] shrink-0 snap-start sm:w-[340px]" />
             ))}
           </Rail>
         </section>
@@ -142,7 +142,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           }
         />
       ) : (
-        <div className="stagger mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger mt-2 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {coupons.map((c) => (
             <CouponCard key={c.id} coupon={c} source="COUPONS" />
           ))}

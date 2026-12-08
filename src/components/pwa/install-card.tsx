@@ -118,19 +118,19 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
   );
 }
 
-function AppIcon() {
+export function AppIcon({ className }: { className?: string }) {
   return (
     <img
       src="/icons/icon-192.png"
       alt=""
       width={44}
       height={44}
-      className="size-11 shrink-0 rounded-[11px] shadow-[0_2px_6px_rgb(234_29_44/.25)]"
+      className={cn("shrink-0 shadow-[0_2px_6px_rgb(234_29_44/.25)]", className ?? "size-11 rounded-[11px]")}
     />
   );
 }
 
-function Step({ n, children }: { n: number; children: React.ReactNode }) {
+export function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <li className="flex gap-3 text-[14.5px] leading-relaxed text-fg">
       <span className="grid size-6 shrink-0 place-items-center rounded-full bg-coral-soft text-[12.5px] font-semibold text-coral">
@@ -142,7 +142,7 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 /** Ícone "Compartilhar" do iOS (quadrado com seta para cima) */
-function ShareGlyph() {
+export function ShareGlyph() {
   return (
     <svg viewBox="0 0 24 24" className="inline size-[18px] align-[-3px] text-[#0A84FF]" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M12 3v12M8 7l4-4 4 4" />
@@ -152,7 +152,7 @@ function ShareGlyph() {
 }
 
 /** Ícone "Adicionar" do iOS (quadrado com +) */
-function AddGlyph() {
+export function AddGlyph() {
   return (
     <svg viewBox="0 0 24 24" className="inline size-[18px] align-[-3px] text-ink" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
       <rect x="4" y="4" width="16" height="16" rx="4" />

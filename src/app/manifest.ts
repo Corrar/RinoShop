@@ -21,6 +21,12 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    // capturas para o diálogo de instalação "rico" do Chrome/Android
+    screenshots: [
+      { src: "/screenshots/app-narrow.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Início: categorias, cupons e lojas" },
+      { src: "/screenshots/app-narrow-cupons.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Cupons das lojas da cidade" },
+      { src: "/screenshots/app-wide.jpg", sizes: "1280x800", type: "image/jpeg", form_factor: "wide", label: "RinoShop no computador" },
+    ],
     shortcuts: [
       { name: "Buscar", url: "/buscar", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Cupons", url: "/cupons", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },

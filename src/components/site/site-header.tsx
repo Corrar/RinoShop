@@ -20,7 +20,7 @@ export function greeting(now = new Date()) {
 function AddressChip({ className }: { className?: string }) {
   return (
     <span
-      className={cn("inline-flex min-w-0 items-center gap-1.5 text-[14px] font-medium text-ink", className)}
+      className={cn("min-w-0 items-center gap-1.5 text-[14px] font-medium text-ink", className ?? "inline-flex")}
       title="Mostrando lojas de Rinópolis, SP"
     >
       <MapPin className="size-4 shrink-0 text-coral" strokeWidth={2} />
@@ -51,7 +51,7 @@ export function SiteHeader({ user }: { user: SiteUser }) {
         </div>
       }
       desktop={
-        <div className="mx-auto flex h-[72px] max-w-[1200px] items-center gap-6 px-6">
+        <div className="mx-auto flex h-[72px] max-w-[1200px] items-center gap-4 px-6 lg:gap-6">
           <span className="shrink-0">
             <Logo />
           </span>
@@ -61,7 +61,7 @@ export function SiteHeader({ user }: { user: SiteUser }) {
               <SearchBoxFromUrl className="max-w-[560px]" placeholder="Busque por item ou loja" />
             </Suspense>
           </div>
-          <AddressChip className="hidden shrink-0 lg:inline-flex" />
+          <AddressChip className="hidden shrink-0 xl:inline-flex" />
           <div className="shrink-0">
             <UserMenu user={user} />
           </div>

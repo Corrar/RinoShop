@@ -103,7 +103,7 @@ export function HeaderShell({
           {mode === "home" && mobileTop}
           <div
             className={cn(
-              "grid transition-[grid-template-rows,opacity] duration-300 ease-soft motion-reduce:transition-none",
+              "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-300 ease-soft motion-reduce:transition-none",
               isCollapsed ? "grid-rows-[0fr] overflow-hidden opacity-0" : "grid-rows-[1fr] opacity-100",
             )}
             inert={isCollapsed}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Heart, LayoutDashboard, LogOut, ReceiptText, Shield, TicketPercent, UserRound } from "lucide-react";
+import { ChevronDown, Heart, LayoutDashboard, LogOut, ReceiptText, Shield, Smartphone, TicketPercent, UserRound } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +50,9 @@ export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>
       <Link href="/cupons" className={item} onClick={onNavigate}>
         <TicketPercent /> Cupons
       </Link>
+      <Link href="/baixar" className={item} onClick={onNavigate}>
+        <Smartphone /> Baixe o app
+      </Link>
       <form action={logout}>
         <button type="submit" className={cn(item, "w-full text-coral hover:text-coral [&_svg]:!text-coral")}>
           <LogOut /> Sair
@@ -95,7 +98,7 @@ export function UserMenu({ user }: { user: SiteUser }) {
         </Link>
         <Link
           href="/cadastro"
-          className="inline-flex h-10 items-center rounded-[8px] bg-coral px-4 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95"
+          className="hidden h-10 items-center rounded-[8px] bg-coral px-4 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 lg:inline-flex"
         >
           Cadastrar
         </Link>

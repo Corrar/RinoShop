@@ -67,6 +67,11 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
                 </Link>
               </li>
               <li>
+                <Link href="/baixar" className={link}>
+                  Baixe o app
+                </Link>
+              </li>
+              <li>
                 <Link href="/cadastro/empresa" className={link}>
                   Cadastre seu negócio
                 </Link>

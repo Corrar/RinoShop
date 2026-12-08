@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronRight, Lock, LogOut, Shield, Star, Store, UserRound } from "lucide-react";
+import { ChevronRight, Lock, LogOut, Shield, Smartphone, Star, Store, UserRound } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { date, relative } from "@/lib/format";
@@ -274,6 +274,10 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           {isAdmin && <LinkRow href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
         </Group>
       )}
+
+      <Group title="App">
+        <LinkRow href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
+      </Group>
 
       <Group title="Sessão">
         <form action={logout}>

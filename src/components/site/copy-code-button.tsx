@@ -61,16 +61,17 @@ export function CopyCodeButton({
         setTimeout(() => setCopied(false), 2000);
       }}
       className={cn(
-        "inline-flex h-10 items-center justify-between gap-3 rounded-[8px] border border-dashed pl-3.5 pr-3 text-[14px] transition-colors",
+        "inline-flex h-10 items-center justify-between gap-2 rounded-[8px] min-[380px]:gap-3 border border-dashed pl-3.5 pr-3 text-[14px] transition-colors",
         copied ? "border-mint bg-mint-soft" : "border-fg-3/60 bg-card hover:bg-sunken",
         className,
       )}
       aria-label={`Copiar código ${code}`}
     >
-      <span className="truncate font-semibold tracking-[.04em] text-ink">{code}</span>
+      <span className="min-w-0 truncate font-semibold tracking-[.04em] text-ink">{code}</span>
       <span className={cn("inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold", copied ? "text-mint" : "text-coral")}>
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        {copied ? "Copiado!" : "Copiar"}
+        {/* em telas bem estreitas o código tem prioridade: fica só o ícone */}
+        <span className="max-[379px]:sr-only">{copied ? "Copiado!" : "Copiar"}</span>
       </span>
     </button>
   );

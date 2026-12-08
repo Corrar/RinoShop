@@ -11,6 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: base, changeFrequency: "daily", priority: 1 },
     { url: `${base}/buscar`, changeFrequency: "daily", priority: 0.6 },
     { url: `${base}/cupons`, changeFrequency: "daily", priority: 0.8 },
+    { url: `${base}/baixar`, changeFrequency: "monthly", priority: 0.5 },
   ];
   try {
     const where = await visibleStoreWhere();
