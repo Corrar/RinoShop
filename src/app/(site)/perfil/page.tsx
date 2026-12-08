@@ -10,6 +10,7 @@ import { logout } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Emoji } from "@/components/brand/emoji";
 import { Avatar } from "@/components/site/user-menu";
+import { InstallCard } from "@/components/pwa/install-card";
 import { AccountForm, PasswordForm } from "./profile-forms";
 
 export const metadata: Metadata = { title: "Meu perfil" };
@@ -184,6 +185,9 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           </Link>
         ))}
       </nav>
+
+      {/* instalar o app (some se já estiver instalado ou o navegador não permitir) */}
+      <InstallCard dismissible={false} className="mt-4" />
 
       {/* banner: cadastre seu negócio (só para clientes) */}
       {!isMerchant && !isAdmin && (

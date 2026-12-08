@@ -26,6 +26,7 @@ import {
 } from "@/components/site/discovery/filters";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
+import { InstallCard } from "@/components/pwa/install-card";
 
 export default async function HomePage(props: PageProps<"/">) {
   const sp = await props.searchParams;
@@ -110,6 +111,9 @@ export default async function HomePage(props: PageProps<"/">) {
           </Link>
         )}
       </div>
+
+      {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado) */}
+      <InstallCard className="mt-4 md:hidden" />
 
       {/* CATEGORIAS */}
       <section className="rise mt-4 md:mt-6" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
