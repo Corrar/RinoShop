@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { EventSource } from "@/lib/constants";
 import { parseHours } from "@/lib/hours";
 import { dayStart, localDayKey } from "@/lib/dates";
+import { readOrderItems } from "@/lib/orders";
 
 export { localDayKey };
 
@@ -241,3 +242,165 @@ export function promotionWindow(startDay: string, days: number) {
 }
 
 export const todayKey = () => localDayKey(new Date());
+
+// ---------------------------------------------------------------------------
+// Pedidos pelo app (/painel/pedidos)
+// ---------------------------------------------------------------------------
+// Duas fontes, sem identificar clientes:
+//  - eventos (WHATSAPP_CLICK "cart" e PRODUCT_ORDER): todo pedido enviado pelo app,
+//    com ou sem conta — contam pedidos, horários e produtos;
+//  - tabela Order: pedidos de clientes logados, com itens e valores.
+const TZ_MS = 3 * 3_600_000;
+const ORDER_SAMPLE = 3000;
+
+export type OrderInsights = {
+  sent: number;
+  sentPrev: number | null;
+  valued: number;
+  revenue: number;
+  revenuePrev: number | null;
+  avgTicket: number;
+  avgItems: number;
+  delivery: number;
+  pickup: number;
+  withCoupon: number;
+  coupons: { code: string; count: number }[];
+  byHour: number[];
+  byWeekday: number[];
+  top: { productId: string; name: string; orders: number; qty: number; revenue: number; exists: boolean }[];
+  recent: {
+    id: string;
+    createdAt: Date;
+    items: { name: string; qty: number }[];
+    itemCount: number;
+    total: number;
+    mode: string | null;
+    couponCode: string | null;
+    deliveryPending: boolean;
+  }[];
+};
+
+export async function getOrderInsights(storeId: string, days: number | null): Promise<OrderInsights> {
+  const since = periodStart(days);
+  const range = since ? { createdAt: { gte: since } } : {};
+  const prevRange = since && days ? { createdAt: { gte: new Date(since.getTime() - days * DAY), lt: since } } : null;
+
+  const [sentEvents, sentPrev, orders, prevAgg, productGroups] = await Promise.all([
+    db.storeEvent.findMany({
+      where: { storeId, type: "WHATSAPP_CLICK", refId: "cart", ...range },
+      select: { createdAt: true },
+      take: 20_000,
+    }),
+    prevRange ? db.storeEvent.count({ where: { storeId, type: "WHATSAPP_CLICK", refId: "cart", ...prevRange } }) : null,
+    db.order.findMany({
+      where: { storeId, ...range },
+      orderBy: { createdAt: "desc" },
+      take: ORDER_SAMPLE,
+      select: {
+        id: true,
+        items: true,
+        itemCount: true,
+        total: true,
+        mode: true,
+        couponCode: true,
+        deliveryCharged: true,
+        createdAt: true,
+      },
+    }),
+    prevRange ? db.order.aggregate({ where: { storeId, ...prevRange }, _sum: { total: true } }) : null,
+    db.storeEvent.groupBy({
+      by: ["refId"],
+      where: { storeId, type: "PRODUCT_ORDER", refId: { not: null }, ...range },
+      _count: { _all: true },
+      orderBy: { _count: { refId: "desc" } },
+      take: 10,
+    }),
+  ]);
+
+  // horários/dias: eventos (todos os pedidos); se faltar evento, usa os pedidos salvos
+  const stamps = sentEvents.length >= orders.length ? sentEvents.map((e) => e.createdAt) : orders.map((o) => o.createdAt);
+  const byHour = Array.from({ length: 24 }, () => 0);
+  const byWeekday = Array.from({ length: 7 }, () => 0);
+  for (const t of stamps) {
+    const local = new Date(t.getTime() - TZ_MS);
+    byHour[local.getUTCHours()]++;
+    byWeekday[local.getUTCDay()]++;
+  }
+
+  // itens e valores (pedidos de quem tem conta)
+  const perProduct = new Map<string, { name: string; qty: number; revenue: number }>();
+  const couponCount = new Map<string, number>();
+  let revenue = 0;
+  let items = 0;
+  let delivery = 0;
+  let pickup = 0;
+  let withCoupon = 0;
+  const parsed = orders.map((o) => {
+    const list = readOrderItems(o.items);
+    revenue += o.total;
+    items += o.itemCount;
+    if (o.mode === "DELIVERY") delivery++;
+    else if (o.mode === "PICKUP") pickup++;
+    if (o.couponCode) {
+      withCoupon++;
+      couponCount.set(o.couponCode, (couponCount.get(o.couponCode) ?? 0) + 1);
+    }
+    for (const it of list) {
+      const p = perProduct.get(it.productId) ?? { name: it.name, qty: 0, revenue: 0 };
+      p.qty += it.qty;
+      p.revenue += it.qty * it.unitPrice;
+      perProduct.set(it.productId, p);
+    }
+    return { o, list };
+  });
+
+  // top produtos: em quantos pedidos apareceu (eventos) + unidades/valor (pedidos salvos)
+  const topIds = productGroups.map((g) => g.refId!).filter(Boolean);
+  if (!topIds.length) {
+    topIds.push(...[...perProduct.entries()].sort((a, b) => b[1].qty - a[1].qty).slice(0, 10).map(([id]) => id));
+  }
+  const products = topIds.length
+    ? await db.product.findMany({ where: { storeId, id: { in: topIds } }, select: { id: true, name: true } })
+    : [];
+  const nameOf = new Map(products.map((p) => [p.id, p.name]));
+  const eventCount = new Map(productGroups.map((g) => [g.refId!, g._count._all]));
+  const top = topIds.map((id) => {
+    const agg = perProduct.get(id);
+    return {
+      productId: id,
+      name: nameOf.get(id) ?? agg?.name ?? "Produto removido",
+      orders: eventCount.get(id) ?? 0,
+      qty: agg?.qty ?? 0,
+      revenue: agg?.revenue ?? 0,
+      exists: nameOf.has(id),
+    };
+  });
+
+  const valued = orders.length;
+  return {
+    sent: Math.max(sentEvents.length, valued),
+    sentPrev,
+    valued,
+    revenue,
+    revenuePrev: prevAgg ? (prevAgg._sum.total ?? 0) : null,
+    avgTicket: valued ? Math.round(revenue / valued) : 0,
+    avgItems: valued ? items / valued : 0,
+    delivery,
+    pickup,
+    withCoupon,
+    coupons: [...couponCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([code, count]) => ({ code, count })),
+    byHour,
+    byWeekday,
+    top,
+    recent: parsed.slice(0, 20).map(({ o, list }) => ({
+      id: o.id,
+      createdAt: o.createdAt,
+      items: list.map((i) => ({ name: i.name, qty: i.qty })),
+      itemCount: o.itemCount,
+      total: o.total,
+      mode: o.mode,
+      couponCode: o.couponCode,
+      deliveryPending: o.mode === "DELIVERY" && o.deliveryCharged == null,
+    })),
+  };
+}

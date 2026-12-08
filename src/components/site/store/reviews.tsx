@@ -44,7 +44,9 @@ export function StoreReviews({
   userId,
   isOwner,
   loginHref,
+  initialRating = 0,
 }: {
+  initialRating?: number;
   storeId: string;
   ratingAvg: number;
   ratingCount: number;
@@ -120,6 +122,7 @@ export function StoreReviews({
           loggedIn={Boolean(userId)}
           isOwner={isOwner}
           loginHref={loginHref}
+          initialRating={initialRating}
         />
       </div>
 

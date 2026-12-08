@@ -20,15 +20,18 @@ export function ReviewForm({
   loggedIn,
   isOwner,
   loginHref,
+  initialRating = 0,
 }: {
   storeId: string;
   existing: { rating: number; comment: string } | null;
   loggedIn: boolean;
   isOwner: boolean;
   loginHref: string;
+  /** nota já escolhida em "Meus pedidos" (?nota=) */
+  initialRating?: number;
 }) {
   const [state, action] = useActionState<ReviewState, FormData>(safeSubmitReview, null);
-  const [rating, setRating] = useState(existing?.rating ?? 0);
+  const [rating, setRating] = useState(existing?.rating ?? initialRating);
   const [hover, setHover] = useState(0);
   const shown = hover || rating;
 
@@ -57,7 +60,11 @@ export function ReviewForm({
   }
 
   return (
-    <form action={action} className="grid gap-3 rounded-[8px] border border-line-2 bg-card p-4">
+    <form
+      action={action}
+      data-flash={!existing && initialRating > 0 ? "true" : undefined}
+      className="grid gap-3 rounded-[8px] border border-line-2 bg-card p-4"
+    >
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="rating" value={rating || ""} />
       <div className="flex flex-wrap items-center justify-between gap-2">

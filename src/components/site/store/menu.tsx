@@ -161,6 +161,12 @@ export function StoreMenu({ title }: { title: string }) {
           return;
         }
       }
+      // #avaliacoes (estrelas de "Meus pedidos"): na navegação dentro do app o
+      // navegador não rola sozinho até a âncora
+      if (id === "avaliacoes") {
+        document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        return;
+      }
       if (!id.startsWith("p-")) return;
       const el = document.getElementById(id);
       if (!el) return;

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Megaphone,
   Package,
+  ReceiptText,
   Star,
   Store,
   TicketPercent,
@@ -38,6 +39,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       items: [
         { href: "/painel", label: "Visão geral", icon: <LayoutDashboard />, exact: true },
         { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
+        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText /> },
         { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
         { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent /> },
         { href: "/painel/avaliacoes", label: "Avaliações", icon: <Star />, badge: unanswered || undefined },
@@ -105,7 +107,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const tabs = [
     { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
     { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
-    { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent /> },
+    { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText /> },
     { href: "/painel/destaques", label: "Destaques", icon: <Megaphone />, badge: pendingPayments || undefined },
   ];
 

@@ -13,8 +13,6 @@ import {
   PencilLine,
   Search,
   TicketPercent,
-  TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireMerchant } from "@/lib/auth";
@@ -33,6 +31,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Table, EmptyState } from "@/components/ui/misc";
 import { OverviewChart } from "@/components/painel/overview-chart";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
+import { Kpi, delta } from "@/components/painel/kpi";
 import {
   PERIODS,
   getChannelSummary,
@@ -72,7 +71,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const welcome = sp["bem-vindo"] === "1";
 
   const now = new Date();
-  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd] = await Promise.all([
+  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders] = await Promise.all([
     getChannelSummary(store.id, period.days),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
@@ -81,6 +80,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     db.adProduct.findFirst({ where: { active: true }, orderBy: { pricePerDay: "asc" }, select: { pricePerDay: true } }),
+    db.storeEvent.count({
+      where: { storeId: store.id, type: "WHATSAPP_CLICK", refId: "cart", createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
+    }),
   ]);
   const [series, refs] = await Promise.all([
     view === "dia" ? getDailySeries(store.id, period.days) : Promise.resolve(null),
@@ -114,7 +116,12 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       caption: unanswered ? `${unanswered} sem resposta` : store.ratingCount ? `${number(store.ratingCount)} no total` : "Nenhuma ainda",
       alert: unanswered > 0,
     },
-    { href: "/painel/loja", emoji: "🏪", label: "Minha loja", caption: "Editar perfil" },
+    {
+      href: "/painel/pedidos",
+      emoji: "🧾",
+      label: "Pedidos",
+      caption: weekOrders ? `${number(weekOrders)} na semana` : store.whatsapp ? "Nenhum na semana" : "Ativar pedidos",
+    },
     { href: "/painel/plano", emoji: "💎", label: "Plano", caption: store.subscription?.plan.name ?? "Grátis" },
   ];
 
@@ -402,53 +409,6 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       </section>
 
       {activePromos === 0 && <PromoBanner fromPrice={minAdPrice} />}
-    </div>
-  );
-}
-
-function delta(current: number, prev: number) {
-  if (!prev) return current > 0 ? { up: true, text: "novo" } : null;
-  const d = (current - prev) / prev;
-  return { up: d >= 0, text: `${d >= 0 ? "+" : ""}${Math.round(d * 100)}%` };
-}
-
-function Kpi({
-  emoji,
-  label,
-  value,
-  caption,
-  delta,
-  className,
-}: {
-  emoji: string;
-  label: string;
-  value: ReactNode;
-  caption?: ReactNode;
-  delta?: { up: boolean; text: string } | null;
-  className?: string;
-}) {
-  return (
-    <div className={cn("rounded-2xl border border-line bg-white p-3.5 sm:p-4", className)}>
-      <div className="flex items-center gap-2">
-        <Emoji char={emoji} className="shrink-0 text-[20px]" />
-        <span className="truncate text-[12.5px] font-medium text-fg-2">{label}</span>
-      </div>
-      <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-[24px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums sm:text-[26px]">{value}</span>
-        {delta && (
-          <span
-            className={cn(
-              "inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[11px] font-semibold [&_svg]:size-3",
-              delta.up ? "bg-mint-soft text-[#2e7d4f]" : "bg-coral-soft text-coral",
-            )}
-            title="Comparado ao período anterior"
-          >
-            {delta.up ? <TrendingUp /> : <TrendingDown />}
-            {delta.text}
-          </span>
-        )}
-      </div>
-      <div className="mt-1.5 truncate text-xs text-fg-3">{caption ?? (delta ? "vs. período anterior" : "\u00a0")}</div>
     </div>
   );
 }

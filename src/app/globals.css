@@ -328,6 +328,18 @@
 ::view-transition {
   pointer-events: none;
 }
+/* barras de gráfico crescem de baixo para cima, em cascata (--d) */
+@keyframes rs-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.grow-bar {
+  transform-origin: bottom;
+  animation: rs-grow 700ms var(--ease-out-quint) both;
+  animation-delay: calc(var(--d, 0) * 22ms);
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 220ms;
@@ -341,7 +353,8 @@
   .reveal,
   .pop-in,
   .bump,
-  .fade-in {
+  .fade-in,
+  .grow-bar {
     animation: none !important;
   }
   .press:active,

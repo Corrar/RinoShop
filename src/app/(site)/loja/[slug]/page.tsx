@@ -62,6 +62,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getRatingDistribution(store.id),
     getProductOrderCounts(store.id),
   ]);
+  const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const [favorites, ownOld, pastOrder] = await Promise.all([
     getFavoriteIds(user?.id),
@@ -244,6 +245,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               userId={user?.id ?? null}
               isOwner={user?.id === store.ownerId}
               loginHref={loginHref}
+              initialRating={nota}
             />
           </div>
 
