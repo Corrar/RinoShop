@@ -32,6 +32,12 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // imagens de compartilhamento leem fontes e emojis do disco
+  outputFileTracingIncludes: {
+    "/opengraph-image": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],
+    "/**/opengraph-image": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],
+    "/og/**": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -204,7 +204,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           />
         </div>
 
-        <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5" aria-label="Indicadores">
+        <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3" aria-label="Indicadores">
           <Kpi emoji="👀" label="Visualizações" value={number(totals.views)} delta={previous ? delta(totals.views, previous.views) : null} />
           <Kpi emoji="💬" label="WhatsApp" value={number(totals.whatsapp)} delta={previous ? delta(totals.whatsapp, previous.whatsapp) : null} />
           <Kpi emoji="🎯" label="Taxa de contato" value={percent(contactRate)} caption={`${number(contacts)} de ${number(totals.views)} visitas`} />
@@ -214,7 +214,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             label="Avaliação média"
             value={store.ratingCount ? store.ratingAvg.toFixed(1).replace(".", ",") : "—"}
             caption={store.ratingCount ? `${number(store.ratingCount)} avaliações` : "Sem avaliações ainda"}
-            className="col-span-2 sm:col-span-1"
+          />
+          <Kpi
+            emoji="📣"
+            label="Compartilhados"
+            value={number(totals.shares)}
+            delta={previous ? delta(totals.shares, previous.shares) : null}
+            caption={totals.shares ? undefined : "Links da loja enviados"}
           />
         </div>
 

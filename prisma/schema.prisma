@@ -317,7 +317,7 @@ model SearchLog {
 model StoreEvent {
   id        String   @id @default(cuid())
   storeId   String
-  type      String // VIEW | WHATSAPP_CLICK | PHONE_CLICK | MAP_CLICK | INSTAGRAM_CLICK | COUPON_COPY | AD_IMPRESSION | AD_CLICK | FAVORITE
+  type      String // VIEW | WHATSAPP_CLICK | PHONE_CLICK | MAP_CLICK | INSTAGRAM_CLICK | COUPON_COPY | AD_IMPRESSION | AD_CLICK | FAVORITE | PRODUCT_ORDER | SHARE
   source    String   @default("DIRECT") // HOME | SEARCH | CATEGORY | AD | COUPONS | DIRECT | FAVORITES
   refId     String? // id de cupom/promoção/produto relacionado
   createdAt DateTime @default(now())

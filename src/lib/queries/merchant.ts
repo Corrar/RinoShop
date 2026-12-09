@@ -40,8 +40,10 @@ export type ChannelStats = {
   coupons: number;
   map: number;
   instagram: number;
+  /** links da loja/produtos compartilhados pelos clientes */
+  shares: number;
 };
-const emptyStats = (): ChannelStats => ({ views: 0, whatsapp: 0, phone: 0, coupons: 0, map: 0, instagram: 0 });
+const emptyStats = (): ChannelStats => ({ views: 0, whatsapp: 0, phone: 0, coupons: 0, map: 0, instagram: 0, shares: 0 });
 
 /** FAVORITES entra junto com "Direto" no painel */
 const channelOf = (source: string): ChannelKey =>
@@ -54,6 +56,7 @@ const TYPE_FIELD: Record<string, keyof ChannelStats | undefined> = {
   COUPON_COPY: "coupons",
   MAP_CLICK: "map",
   INSTAGRAM_CLICK: "instagram",
+  SHARE: "shares",
 };
 
 export async function getChannelSummary(storeId: string, days: number | null) {
