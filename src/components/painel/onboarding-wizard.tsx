@@ -211,7 +211,7 @@ export function OnboardingWizard({
           setStepError(null);
           onSubmit(e);
         }}
-        className="grid gap-6 rounded-2xl border border-line bg-white p-5 sm:p-8"
+        className="grid gap-6 rounded-[20px] bg-card shadow-float p-5 sm:p-8"
       >
         <Steps labels={labels} current={step} />
 
@@ -402,7 +402,7 @@ export function OnboardingLook({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      <form ref={ref} onSubmit={onSubmit} className="grid gap-6 rounded-2xl border border-line bg-white p-5 sm:p-8">
+      <form ref={ref} onSubmit={onSubmit} className="grid gap-6 rounded-[20px] bg-card shadow-float p-5 sm:p-8">
         <Steps labels={labels} current={labels.length - 1} />
         <div className="flex items-center gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4">
           <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white">
@@ -476,7 +476,7 @@ const NEXT_STEPS = [
 /** O que vem depois do cadastro (mostrado ao lado da prévia) */
 function NextSteps() {
   return (
-    <div className="rounded-2xl border border-line bg-white p-4">
+    <div className="rounded-[20px] bg-card shadow-float p-4">
       <p className="text-[14px] font-bold text-ink">Depois, no seu painel</p>
       <ul className="mt-3 grid gap-2.5">
         {NEXT_STEPS.map((s) => (

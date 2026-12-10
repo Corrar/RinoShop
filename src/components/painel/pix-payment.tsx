@@ -87,7 +87,7 @@ export function PixPayment({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
-      <section className="grid gap-5 rounded-2xl border border-line bg-white p-5 sm:p-7">
+      <section className="grid gap-5 rounded-[20px] bg-card shadow-float p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F4] px-2.5 py-1 text-[12px] font-semibold text-[#00796B]">
@@ -110,7 +110,7 @@ export function PixPayment({
         <div className="grid gap-5 sm:grid-cols-[220px_1fr] sm:items-center">
           <div
             className={cn(
-              "relative mx-auto w-full max-w-[240px] rounded-2xl border border-line bg-white p-3",
+              "relative mx-auto w-full max-w-[240px] rounded-[20px] bg-card shadow-float p-3",
               expired && "opacity-30 blur-[2px]",
             )}
           >
@@ -218,7 +218,7 @@ export function PixPayment({
         )}
       </section>
 
-      <aside className="grid gap-3 rounded-2xl border border-line bg-white p-5 text-[13px] text-fg">
+      <aside className="grid gap-3 rounded-[20px] bg-card shadow-float p-5 text-[13px] text-fg">
         <p className="flex gap-2.5">
           <ShieldCheck className="size-4 shrink-0 text-mint" /> Pagamento processado com segurança. O RinoShop nunca pede
           sua senha do banco.

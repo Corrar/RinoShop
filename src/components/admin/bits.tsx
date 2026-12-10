@@ -109,7 +109,7 @@ export function Kpi({
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white p-4 sm:p-5",
+        "relative flex min-w-0 flex-col overflow-hidden rounded-[20px] bg-card shadow-float p-4 sm:p-5",
         className,
       )}
     >
@@ -205,12 +205,12 @@ export function Pager({ page, pages, hrefFor }: { page: number; pages: number; h
       </span>
       <div className="flex gap-2">
         {page > 1 && (
-          <Link className="rounded-[10px] border border-line-2 bg-white px-3.5 py-1.5 font-medium text-fg hover:border-coral hover:text-coral" href={hrefFor(page - 1)}>
+          <Link className="rounded-[20px] bg-card shadow-float px-3.5 py-1.5 font-medium text-fg hover:border-coral hover:text-coral" href={hrefFor(page - 1)}>
             ← Anterior
           </Link>
         )}
         {page < pages && (
-          <Link className="rounded-[10px] border border-line-2 bg-white px-3.5 py-1.5 font-medium text-fg hover:border-coral hover:text-coral" href={hrefFor(page + 1)}>
+          <Link className="rounded-[20px] bg-card shadow-float px-3.5 py-1.5 font-medium text-fg hover:border-coral hover:text-coral" href={hrefFor(page + 1)}>
             Próxima →
           </Link>
         )}

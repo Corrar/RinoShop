@@ -1,34 +1,39 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   RinoShop — design tokens (referência visual: fivebot.app, tema escuro)
+   RinoShop — design tokens
+   Referência visual: fivebot (claro). Cinzas neutros levemente quentes, sem
+   bordas duras: superfícies em camadas (fundo → pílula clara → balão cinza),
+   vermelho-coral só como acento, títulos grandes e apertados.
    ========================================================================== */
 @theme {
-  /* superfícies (claro, estilo iFood) */
-  --color-bg: #ffffff;
-  --color-card: #ffffff;
-  --color-sunken: #f5f5f5;
-  --color-raised: #eeeeee;
-  --color-hover: rgb(0 0 0 / 0.04);
-  --color-line: rgb(0 0 0 / 0.07);
-  --color-line-2: rgb(0 0 0 / 0.12);
+  /* superfícies */
+  --color-bg: #f4f4f2; /* área principal */
+  --color-side: #ecece9; /* barra lateral */
+  --color-card: #fbfbfa; /* pílulas, campos e cartões claros */
+  --color-sunken: #e8e7e4; /* balões, blocos cinza */
+  --color-raised: #e0e0dc; /* item selecionado / hover forte */
+  --color-hover: rgb(30 28 24 / 0.045);
+  --color-line: rgb(30 28 24 / 0.07);
+  --color-line-2: rgb(30 28 24 / 0.12);
   /* texto */
-  --color-fg: #3e3e3e;
-  --color-fg-2: #717171;
-  --color-fg-3: #a6a6a6;
-  --color-ink: #1a1a1a; /* texto escuro sobre superfícies vivas/claras */
+  --color-fg: #2c2b29;
+  --color-fg-2: #807e7a;
+  --color-fg-3: #a8a7a3;
+  --color-muted: #686662; /* cinza dos títulos grandes */
+  --color-ink: #121211;
 
   /* marca e acentos */
-  --color-coral: #ea1d2c; /* vermelho iFood = cor primária */
-  --color-coral-soft: #fdecee;
-  --color-mint: #50a773; /* verde "Grátis" / cupom */
-  --color-mint-soft: #e9f6ee;
-  --color-amber: #fcbb00; /* estrela / destaque */
-  --color-lavender: #8c3fe6;
-  --color-pink: #e0457b;
+  --color-coral: #e9452f; /* vermelho-coral = cor primária */
+  --color-coral-soft: #fbe9e5;
+  --color-mint: #3f9a64; /* verde "Grátis" / cupom */
+  --color-mint-soft: #e5f2ea;
+  --color-amber: #f2b31b; /* estrela / destaque */
+  --color-lavender: #7c4fd6;
+  --color-pink: #d9467e;
   --color-sky: #2f80ed;
-  --color-bone: #f2f2f2;
-  --color-danger: #d8232a;
+  --color-bone: #efeeeb;
+  --color-danger: #d8312a;
 
   --font-sans: var(--font-inter), "Inter", system-ui, sans-serif;
   --font-display: var(--font-inter), "Inter", system-ui, sans-serif;
@@ -38,9 +43,11 @@
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --shadow-hi: 0 0 0 0 transparent;
-  --shadow-mat: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
-  --shadow-key: 0 1px 2px rgb(0 0 0 / 0.08);
-  --shadow-pop: 0 12px 40px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.04);
+  /* pílula clara flutuando sobre o fundo (chips, busca, compositor) */
+  --shadow-float: 0 1px 1px rgb(30 28 24 / 0.03), 0 2px 10px rgb(30 28 24 / 0.05);
+  --shadow-mat: 0 1px 2px rgb(30 28 24 / 0.04), 0 2px 8px rgb(30 28 24 / 0.04);
+  --shadow-key: 0 1px 2px rgb(30 28 24 / 0.08);
+  --shadow-pop: 0 14px 44px rgb(30 28 24 / 0.13), 0 0 0 1px rgb(30 28 24 / 0.04);
   --shadow-vivid: 0 8px 24px -12px rgb(0 0 0 / 0.25);
 
   --radius-4xl: 2rem;
@@ -60,7 +67,7 @@
   }
   @keyframes pulse-dot {
     50% {
-      box-shadow: 0 0 0 7px rgb(234 29 44 / 0);
+      box-shadow: 0 0 0 7px rgb(233 69 47 / 0);
     }
   }
 }
@@ -85,12 +92,12 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.025em;
     line-height: 1.15;
     text-wrap: balance;
   }
   ::selection {
-    background: rgb(234 29 44 / 0.18);
+    background: rgb(233 69 47 / 0.18);
   }
   input,
   textarea,
@@ -103,7 +110,7 @@
     opacity: 0.6;
   }
   :focus-visible {
-    outline: 2px solid rgb(234 29 44 / 0.45);
+    outline: 2px solid rgb(233 69 47 / 0.45);
     outline-offset: 2px;
   }
 }
@@ -314,6 +321,28 @@
   animation: rs-bump 460ms var(--ease-out-quint);
 }
 
+/* mascotes do topo: entram com mola e depois "respiram" devagar, fora de fase */
+@keyframes rs-bob-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.7);
+  }
+}
+@keyframes rs-bob {
+  50% {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+}
+.bob {
+  display: inline-block;
+  animation:
+    rs-bob-in 700ms var(--ease-spring) both,
+    rs-bob 4.2s ease-in-out infinite;
+  animation-delay:
+    calc(var(--i, 0) * 70ms),
+    calc(700ms + var(--i, 0) * -0.9s);
+}
+
 /* imagens aparecem com fade ao carregar */
 @keyframes rs-fade {
   from {
@@ -348,6 +377,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .page-in,
+  .bob,
   .rise,
   .stagger > *,
   .reveal,

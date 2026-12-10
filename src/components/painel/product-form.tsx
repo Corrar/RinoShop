@@ -72,7 +72,7 @@ export function ProductForm({
         <FormSection emoji="🎨" title="Foto" description="Horizontal, bem iluminada. Sem foto, usamos a ilustração.">
           <ImageInput name="imageUrl" defaultValue={product.imageUrl} aspect="wide" label="Enviar foto do produto" />
         </FormSection>
-        <div className="rounded-2xl border border-line bg-white p-4">
+        <div className="rounded-[20px] bg-card shadow-float p-4">
           <div className="eyebrow mb-3">Assim aparece no cardápio</div>
           <div className="flex gap-3 border-t border-line pt-3">
             <div className="min-w-0 flex-1">
@@ -178,7 +178,7 @@ export function ProductForm({
                   className={
                     s === section
                       ? "h-8 rounded-full border border-coral bg-coral-soft px-3 text-[12.5px] font-semibold text-coral"
-                      : "h-8 rounded-full border border-line-2 bg-white px-3 text-[12.5px] font-medium text-fg-2 hover:text-ink"
+                      : "h-8 rounded-full bg-card shadow-float px-3 text-[12.5px] font-medium text-fg-2 hover:text-ink"
                   }
                 >
                   {s}
@@ -210,7 +210,7 @@ export function ProductForm({
         </FormSection>
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
         {state?.message && (
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
             <FormMessage state={state} />

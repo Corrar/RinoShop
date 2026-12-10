@@ -14,7 +14,7 @@ export default function StoreNotFound() {
       <div className="mt-4 flex gap-2">
         <Link
           href="/buscar"
-          className="inline-flex h-11 items-center rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+          className="inline-flex h-11 items-center rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:brightness-95"
         >
           Buscar lojas
         </Link>

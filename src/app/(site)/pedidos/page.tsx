@@ -116,7 +116,7 @@ function OrderCard({ order: o, askReview }: { order: Order; askReview: boolean }
   const more = o.items.length - shown.length;
   const time = date(o.createdAt, { hour: "2-digit", minute: "2-digit" });
   return (
-    <li className="lift flex flex-col rounded-[14px] border border-line-2 bg-card p-4">
+    <li className="lift flex flex-col rounded-[20px] bg-card shadow-float p-4">
       <div className="flex items-start gap-3">
         {live ? (
           <Link href={`/loja/${o.store.slug}`} className="press shrink-0">
@@ -168,13 +168,13 @@ function OrderCard({ order: o, askReview }: { order: Order; askReview: boolean }
         {canReorder ? (
           <Link
             href={`/loja/${o.store.slug}?pedido=${o.id}`}
-            className="press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] bg-coral px-3.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+            className="press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-coral px-3.5 text-[14px] font-semibold text-white transition-colors hover:brightness-95"
           >
             <RotateCcw className="size-4" strokeWidth={2.4} />
             Pedir de novo
           </Link>
         ) : (
-          <span className="shrink-0 rounded-[8px] bg-sunken px-3 py-2 text-[12.5px] font-medium text-fg-2">
+          <span className="shrink-0 rounded-[14px] bg-sunken px-3 py-2 text-[12.5px] font-medium text-fg-2">
             {live ? "Loja sem pedidos pelo app" : "Loja indisponível"}
           </span>
         )}

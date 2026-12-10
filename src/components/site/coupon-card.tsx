@@ -32,7 +32,7 @@ export function CouponCard({
   const tone = COUPON_TONES[coupon.discountType as keyof typeof COUPON_TONES] ?? COUPON_TONES.GIFT;
   const notch = "absolute left-[calc(92px-7px)] size-[14px] rounded-full border border-line-2 bg-bg";
   return (
-    <div className={cn("relative flex rounded-[12px] border border-line-2 bg-card", className)}>
+    <div className={cn("relative flex rounded-[20px] bg-card shadow-float", className)}>
       {/* canhoto */}
       <div
         className={cn(

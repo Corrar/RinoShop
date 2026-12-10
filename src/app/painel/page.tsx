@@ -160,7 +160,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           <Link
             key={t.href}
             href={t.href}
-            className="group relative flex flex-col items-start gap-2 rounded-2xl border border-line bg-white p-3 transition-[border-color,box-shadow,transform] duration-200 ease-spring hover:border-line-2 hover:shadow-mat active:scale-[.97] sm:p-4"
+            className="group relative flex flex-col items-start gap-2 rounded-[20px] bg-card shadow-float p-3 transition-[border-color,box-shadow,transform] duration-200 ease-spring hover:border-line-2 hover:shadow-mat active:scale-[.97] sm:p-4"
           >
             <span className="grid size-11 place-items-center rounded-full bg-sunken transition-transform duration-300 ease-spring group-hover:scale-110 sm:size-12">
               <Emoji char={t.emoji} className="text-[26px] sm:text-[28px]" />
@@ -435,7 +435,7 @@ function StoreHero({
       ? { text: `Aberta agora · ${hours.label.replace("Aberto ", "")}`, dot: "bg-mint", pill: "bg-mint-soft text-[#2e7d4f]" }
       : { text: `Fechada · ${hours.label}`, dot: "bg-fg-3", pill: "bg-sunken text-fg-2" };
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-white">
+    <section className="overflow-hidden rounded-[20px] bg-card shadow-float">
       <div
         className="relative h-20 bg-cover bg-center sm:h-24"
         style={
@@ -493,7 +493,7 @@ function StoreHero({
 function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChecklist>>) {
   const pending = items.filter((it) => !it.done);
   return (
-    <section className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+    <section className="rounded-[20px] bg-card shadow-float p-4 sm:p-5">
       <div className="flex items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft">
           <Emoji char="🚀" className="text-[24px]" />

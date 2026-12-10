@@ -82,7 +82,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const top = (
     <Link
       href="/painel/loja"
-      className="group mx-1 flex items-center gap-2.5 rounded-2xl border border-line bg-white p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
+      className="group mx-1 flex items-center gap-2.5 rounded-[20px] bg-card shadow-float p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
     >
       <span className="relative">
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />

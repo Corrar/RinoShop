@@ -51,7 +51,7 @@ export function OffBadge({ percent, className }: { percent: number; className?: 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-[4px] bg-mint px-1.5 py-[1px] text-[11.5px] font-semibold tabular-nums text-white",
+        "inline-flex items-center rounded-full bg-mint-soft px-1.5 py-[1px] text-[11.5px] font-semibold tabular-nums text-mint",
         className,
       )}
     >
@@ -109,7 +109,7 @@ export function QtyStepper({
   className?: string;
 }) {
   const btn = cn(
-    "grid place-items-center rounded-[6px] text-coral transition-[transform,background-color,color] duration-200 active:scale-90 disabled:text-fg-3 disabled:active:scale-100",
+    "grid place-items-center rounded-full text-ink transition-[transform,background-color,color] duration-200 active:scale-90 disabled:text-fg-3 disabled:active:scale-100",
     size === "sm" ? "size-8" : "size-11",
   );
   const atMin = value <= (removable ? 1 : min);
@@ -118,11 +118,11 @@ export function QtyStepper({
     <div
       role="group"
       aria-label={label}
-      className={cn("inline-flex shrink-0 items-center rounded-[8px] border border-line-2 bg-card", className)}
+      className={cn("inline-flex shrink-0 items-center rounded-full bg-card shadow-float", className)}
     >
       <button
         type="button"
-        className={cn(btn, "hover:bg-coral-soft")}
+        className={cn(btn, "hover:bg-hover")}
         onClick={() => onChange(value - 1)}
         disabled={!removable && value <= min}
         aria-label={atMin && removable ? "Remover item" : "Diminuir"}
@@ -137,7 +137,7 @@ export function QtyStepper({
       </output>
       <button
         type="button"
-        className={cn(btn, "hover:bg-coral-soft")}
+        className={cn(btn, "hover:bg-hover")}
         onClick={() => onChange(value + 1)}
         disabled={value >= max}
         aria-label="Aumentar"

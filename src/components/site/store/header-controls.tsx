@@ -75,7 +75,7 @@ export function ClosedNotice({ className }: { className?: string }) {
     <button
       type="button"
       onClick={openInfo}
-      className={cn("flex w-full items-center gap-3 rounded-[10px] bg-sunken px-3.5 py-3 text-left md:max-w-[460px]", className)}
+      className={cn("flex w-full items-center gap-3 rounded-[14px] bg-sunken px-3.5 py-3 text-left md:max-w-[460px]", className)}
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-fg-2 shadow-[0_1px_3px_rgb(0_0_0/.08)]">
         <MoonStar className="size-[18px]" strokeWidth={2} />
@@ -126,7 +126,7 @@ export function InfoPills({ className }: { className?: string }) {
           })}
         </div>
       )}
-      <div className="divide-y divide-line rounded-[10px] border border-line-2">
+      <div className="divide-y divide-line rounded-[18px] bg-card shadow-float">
         <button type="button" onClick={openInfo} className={row}>
           {pickup ? (
             <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
@@ -168,7 +168,7 @@ export function InfoPills({ className }: { className?: string }) {
               <span className="text-fg-2">Horários de funcionamento</span>
             )}
           </span>
-          <span className="shrink-0 text-[13px] font-medium text-coral">Ver horários</span>
+          <span className="shrink-0 text-[13px] font-medium text-fg-2">Ver horários</span>
         </button>
       </div>
     </div>

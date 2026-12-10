@@ -54,7 +54,7 @@ export default function StoreLoading() {
                   <Bone className="mt-1.5 h-3 w-4/5" />
                   <Bone className="mt-5 h-4 w-20" />
                 </div>
-                <div className="size-[96px] shrink-0 animate-pulse rounded-[8px] bg-sunken sm:size-[108px]" />
+                <div className="size-[96px] shrink-0 animate-pulse rounded-[14px] bg-sunken sm:size-[108px]" />
               </div>
             ))}
           </div>

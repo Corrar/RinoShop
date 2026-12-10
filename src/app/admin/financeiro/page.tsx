@@ -355,7 +355,7 @@ async function Revenues({ params }: { params: Params }) {
         </div>
       </Card>
 
-      <details className="group rounded-2xl border border-line bg-card">
+      <details className="group rounded-[20px] bg-card shadow-float">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 sm:p-6">
           <span>
             <span className="text-[17px] font-semibold text-ink">Lançar receita avulsa</span>

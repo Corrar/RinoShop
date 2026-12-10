@@ -84,7 +84,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
   const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
-    <article className={cn("rounded-2xl border border-line bg-white p-4", className)}>
+    <article className={cn("rounded-[20px] bg-card shadow-float p-4", className)}>
       <div className="flex items-start gap-3.5">
         <span className="relative shrink-0">
           <StoreLogo name={name} logoUrl={store.logoUrl} color={store.brandColor} size={64} className="ring-1 ring-line" />
@@ -122,7 +122,7 @@ export function StoreHeaderPreview({ store, className }: { store: PreviewStore; 
   const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
-    <article className={cn("overflow-hidden rounded-2xl border border-line bg-white", className)}>
+    <article className={cn("overflow-hidden rounded-[20px] bg-card shadow-float", className)}>
       <StoreCover coverUrl={store.coverUrl} color={store.brandColor} className="h-32" />
       <div className="relative px-4 pb-4">
         <StoreLogo

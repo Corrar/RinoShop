@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PersonStanding, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { pill } from "../bits";
 import { SORT_OPTIONS, activeFilterCount, type DiscoveryFilters, type ToggleKey } from "./filters";
 import { SortMenu } from "./sort-menu";
 
@@ -17,13 +18,8 @@ const TOGGLES: Record<ToggleKey, { label: string; icon?: typeof PersonStanding }
   entrega: { label: "Faz entrega" },
 };
 
-/** Chip contornado estilo iFood (ativo: vermelho claro + texto vermelho) */
-export const chipClass = (on: boolean) =>
-  cn(
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px] whitespace-nowrap",
-    "transition-[background-color,color,border-color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100",
-    on ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg-2 hover:border-fg-3/60 hover:text-fg",
-  );
+/** Pílula de filtro (clara e flutuante; ativa com contorno escuro) */
+export const chipClass = (on: boolean) => cn(pill(on), "h-9 gap-1.5 px-3.5");
 
 /**
  * Barra de filtros fixa (sticky logo abaixo do cabeçalho). Server component:
@@ -96,7 +92,7 @@ export function FilterBar({
               </span>
             )}
             {active > 0 && clearHref && (
-              <Link href={clearHref} scroll={false} className="font-medium text-coral hover:underline">
+              <Link href={clearHref} scroll={false} className="font-medium text-ink underline-offset-2 hover:underline">
                 Limpar filtros
               </Link>
             )}
@@ -115,7 +111,7 @@ export function FilterBar({
             {active} {active === 1 ? "filtro" : "filtros"}
           </span>
           {clearHref && (
-            <Link href={clearHref} scroll={false} className="font-medium text-coral">
+            <Link href={clearHref} scroll={false} className="font-medium text-ink">
               Limpar filtros
             </Link>
           )}

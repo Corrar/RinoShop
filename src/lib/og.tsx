@@ -15,7 +15,7 @@ import { siteUrl } from "@/lib/site";
    ========================================================================== */
 
 export const OG_SIZE = { width: 1200, height: 630 };
-export const RED = "#EA1D2C";
+export const RED = "#E9452F";
 export const INK = "#1A1A1A";
 
 /** Lê um arquivo do projeto; na Vercel, se não veio junto da função, busca no site */

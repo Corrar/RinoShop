@@ -139,7 +139,7 @@ export default async function DownloadPage() {
       {/* dúvidas */}
       <section className="mt-10">
         <h2 className="text-[20px] font-semibold text-ink sm:text-[22px]">Dúvidas</h2>
-        <div className="mt-3 divide-y divide-line overflow-hidden rounded-[14px] border border-line-2 bg-card">
+        <div className="mt-3 divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">
           {FAQ.map(([q, a]) => (
             <details key={q} className="group">
               <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-[15px] font-medium text-ink transition-colors hover:bg-sunken [&::-webkit-details-marker]:hidden">

@@ -175,7 +175,7 @@ function Stat({
   mono?: boolean;
 }) {
   return (
-    <div className={cn("flex items-center gap-3 rounded-2xl border border-line bg-white p-3.5", className)}>
+    <div className={cn("flex items-center gap-3 rounded-[20px] bg-card shadow-float p-3.5", className)}>
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken">
         <Emoji char={emoji} className="text-[24px]" />
       </span>
@@ -298,7 +298,7 @@ function Templates({ items, className }: { items: typeof COUPON_TEMPLATES; class
         <li key={t.key}>
           <Link
             href={`/painel/cupons/novo?modelo=${t.key}`}
-            className="group flex h-full flex-col rounded-2xl border border-line bg-white p-3.5 transition-[box-shadow,border-color] hover:border-coral/40 hover:shadow-mat"
+            className="group flex h-full flex-col rounded-[20px] bg-card shadow-float p-3.5 transition-[box-shadow,border-color] hover:border-coral/40 hover:shadow-mat"
           >
             <span className="grid size-12 place-items-center rounded-full bg-sunken transition-transform duration-300 ease-spring group-hover:scale-110">
               <Emoji char={t.emoji} className="text-[28px]" />
@@ -317,7 +317,7 @@ function Templates({ items, className }: { items: typeof COUPON_TEMPLATES; class
 
 function EmptyCoupons() {
   return (
-    <section className="overflow-hidden rounded-3xl border border-line bg-white">
+    <section className="overflow-hidden rounded-3xl bg-card shadow-float">
       <div
         className="relative isolate flex flex-col items-start gap-1 overflow-hidden px-5 py-6 text-white sm:px-8 sm:py-8"
         style={{ background: "linear-gradient(135deg, #EA1D2C 0%, #B3121F 100%)" }}

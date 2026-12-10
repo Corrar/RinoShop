@@ -15,7 +15,9 @@ type Review = {
 };
 
 /* avatares em tons pastel (fundo claro, letra escura) */
-const AVATAR = ["#FDEBEC", "#E9F5EE", "#F1EAFD", "#FFF5D6", "#E8F1FD", "#F5F5F5"];
+const AVATAR = ["#FBE3DF", "#E3F0E6", "#ECE4FA", "#FBEFCF", "#E1ECFA", "#E8E7E4"];
+/** cor do nome acima do balão (tom escuro da cor do avatar, como no fivebot) */
+const NAME = ["#B4402F", "#4F7A43", "#6C49B6", "#9A6F0E", "#2F66A8", "#6B6964"];
 const VISIBLE = 6;
 
 function hash(s: string) {
@@ -68,11 +70,10 @@ export function StoreReviews({
         Avaliações
       </h2>
 
-      <div className="grid gap-4 rounded-[8px] border border-line-2 bg-card p-4 sm:grid-cols-[200px_1fr]">
-        <div className="flex flex-col items-center justify-center text-center sm:border-r sm:border-line sm:pr-4">
-          <div className="text-[13px] text-fg-2">Nota da loja</div>
-          <div className="mt-1 flex items-end gap-1.5">
-            <span className="text-[44px] font-bold leading-none text-ink">
+      <div className="grid gap-4 rounded-[22px] bg-card p-5 shadow-float sm:grid-cols-[200px_1fr]">
+        <div className="flex flex-col items-center justify-center text-center">
+          <div className="flex items-end gap-1.5">
+            <span className="text-[48px] font-bold leading-none tracking-[-0.04em] text-ink">
               {ratingCount ? ratingText(ratingAvg) : "—"}
             </span>
             <span className="pb-1 text-[14px] text-fg-2">/ 5</span>
@@ -96,7 +97,7 @@ export function StoreReviews({
                   {n}
                   <Star className="size-3 fill-amber text-amber" />
                 </span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-sunken">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken">
                   <div
                     className="h-full rounded-full bg-amber transition-[width] duration-700 ease-soft"
                     style={{ width: `${pct}%` }}
@@ -135,7 +136,7 @@ export function StoreReviews({
           </ul>
           {rest.length > 0 && (
             <details className="group mt-2.5">
-              <summary className="mx-auto flex h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-[8px] px-5 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft group-open:hidden [&::-webkit-details-marker]:hidden">
+              <summary className="mx-auto flex h-10 w-fit cursor-pointer list-none items-center gap-1.5 rounded-full bg-card px-5 text-[14px] font-medium text-ink shadow-float transition-shadow hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] group-open:hidden [&::-webkit-details-marker]:hidden">
                 Ver mais {rest.length} {rest.length === 1 ? "avaliação" : "avaliações"} <ChevronDown className="size-4" />
               </summary>
               <ul className="grid gap-x-8 md:grid-cols-2">
@@ -153,38 +154,43 @@ export function StoreReviews({
 
 function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
   const first = r.user.name.split(" ")[0] || "Cliente";
+  const tone = hash(r.user.name) % AVATAR.length;
   return (
-    <li className="flex flex-col border-b border-line py-4">
-      <div className="flex items-center gap-3">
-        <span
-          className="grid size-10 shrink-0 place-items-center rounded-full text-[15px] font-semibold text-fg"
-          style={{ background: AVATAR[hash(r.user.name) % AVATAR.length] }}
-          aria-hidden
-        >
-          {first.slice(0, 1).toUpperCase()}
-        </span>
-        <div className="grid min-w-0 flex-1 leading-tight">
-          <b className="truncate text-[14px] font-medium text-ink">
+    <li className="flex gap-3 py-2.5">
+      <span
+        className="mt-5 grid size-9 shrink-0 place-items-center rounded-full text-[14px] font-semibold text-ink"
+        style={{ background: AVATAR[tone] }}
+        aria-hidden
+      >
+        {first.slice(0, 1).toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex flex-wrap items-center gap-x-2 pl-1 text-[12.5px] leading-tight">
+          <b className="font-semibold" style={{ color: NAME[tone] }}>
             {first}
-            {mine && <span className="ml-1.5 text-[12px] font-normal text-fg-2">(você)</span>}
+            {mine && <span className="ml-1 font-normal text-fg-2">(você)</span>}
           </b>
-          <span className="text-[12.5px] text-fg-2">{relative(r.createdAt)}</span>
+          <Stars value={r.rating} size="size-3" />
+          <span className="text-fg-3">{relative(r.createdAt)}</span>
         </div>
-        <Stars value={r.rating} size="size-3.5" />
-      </div>
-      {r.comment ? (
-        <p className="mt-2.5 text-[14px] leading-relaxed text-fg">{r.comment}</p>
-      ) : (
-        <p className="mt-2.5 text-[13px] text-fg-3">Avaliou sem comentar.</p>
-      )}
-      {r.reply && (
-        <div className="mt-3 rounded-[8px] bg-sunken p-3 text-[13.5px]">
-          <div className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
-            <StoreIcon className="size-3.5 text-coral" /> Resposta da loja
+        {/* comentário num balão cinza, como as mensagens do chat */}
+        <p
+          className={cn(
+            "w-fit max-w-full rounded-[20px] bg-sunken px-4 py-2.5 leading-relaxed",
+            r.comment ? "text-[14.5px] text-fg" : "text-[13.5px] text-fg-2",
+          )}
+        >
+          {r.comment || "Avaliou sem comentar."}
+        </p>
+        {r.reply && (
+          <div className="mt-2 pl-4">
+            <div className="mb-1 flex items-center gap-1.5 pl-1 text-[12.5px] font-semibold text-coral">
+              <StoreIcon className="size-3.5" /> Resposta da loja
+            </div>
+            <p className="w-fit max-w-full rounded-[20px] bg-card px-4 py-2.5 text-[14px] leading-relaxed text-fg shadow-float">{r.reply}</p>
           </div>
-          <p className="text-fg-2">{r.reply}</p>
-        </div>
-      )}
+        )}
+      </div>
     </li>
   );
 }

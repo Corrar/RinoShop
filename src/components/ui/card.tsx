@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** Superfície padrão (card escuro com hairline) */
+/** Superfície padrão: cartão claro flutuando sobre o fundo (sem borda) */
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("rounded-2xl border border-line bg-card shadow-mat", className)}
+      className={cn("rounded-[20px] bg-card shadow-float", className)}
       {...props}
     />
   );

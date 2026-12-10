@@ -1,14 +1,13 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { applyStoreFilters, getFavoriteStores, getHomeData, storeQuality } from "@/lib/queries/public";
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { heroToBanner } from "@/components/site/promo-banner";
-import { CategoryTiles, shortCategoryName } from "@/components/site/category-grid";
+import { CategoryArt, CategoryTiles, shortCategoryName } from "@/components/site/category-grid";
 import { greeting } from "@/components/site/site-header";
 import { CouponCard } from "@/components/site/coupon-card";
 import { StoreCard } from "@/components/site/store-card";
-import { Rail, SectionHeader } from "@/components/site/bits";
+import { Rail, SectionHeader, pill } from "@/components/site/bits";
 import { ProductTile, TopTenCover } from "@/components/site/discovery/product-tile";
 import { TagTabs } from "@/components/site/discovery/tag-tabs";
 import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
@@ -63,90 +62,85 @@ export default async function HomePage(props: PageProps<"/">) {
   ].slice(0, 10);
 
   const freeDelivery = data.stores.filter((s) => s.deliveryAvailable && s.deliveryFee === 0).length;
-  const strips = [
-    freeDelivery > 0 && {
-      href: hrefFor({ gratis: true }),
-      emoji: "🛵",
-      text: (
-        <>
-          <b className="font-medium text-mint">Entrega Grátis</b> em {freeDelivery} {freeDelivery === 1 ? "loja" : "lojas"}
-        </>
-      ),
-      tone: "border border-mint/60 text-fg",
-    },
-    data.counts.open > 0 && {
-      href: hrefFor({ aberto: true }),
-      emoji: "🔥",
-      text: <>{data.counts.open === 1 ? "1 loja aberta agora" : `${data.counts.open} lojas abertas agora`}</>,
-      tone: "bg-[#FFF5D6] text-[#8A6200]",
-    },
-  ].filter(Boolean) as { href: string; emoji: string; text: React.ReactNode; tone: string }[];
+  // atalhos em pílula logo abaixo do título (como "Reunião do dia" no fivebot)
+  const shortcuts = [
+    data.counts.open > 0 && { href: hrefFor({ aberto: true }), emoji: "🔥", label: "Abertas agora" },
+    freeDelivery > 0 && { href: hrefFor({ gratis: true }), emoji: "🛵", label: "Entrega grátis" },
+    data.counts.coupons > 0 && { href: "/cupons", emoji: "💎", label: `${data.counts.coupons} cupons` },
+    user && favorites.length > 0 && { href: "/favoritos", emoji: "❤️", label: "Favoritas" },
+  ].filter(Boolean) as { href: string; emoji: string; label: string }[];
+
+  const first = user?.name.split(" ")[0];
+  const heroCats = data.categories.slice(0, 5);
+  const open = data.counts.open;
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
-      {/* SAUDAÇÃO + CUPONS */}
-      <div className="flex items-center justify-between gap-3 pt-2 md:pt-7">
-        <div className="min-w-0">
-          <h1 className="truncate text-[18px] font-semibold leading-tight text-ink md:text-[24px]">
-            {greeting()}
-            {user ? `, ${user.name.split(" ")[0]}` : "!"}
-          </h1>
-          <Link
-            href={user ? "/favoritos" : "/entrar"}
-            className="mt-0.5 inline-flex items-center gap-0.5 text-[13.5px] font-medium text-lavender"
-          >
-            {user ? "Ver minhas lojas favoritas" : "Entre e salve suas lojas"}
-            <ChevronRight className="size-4" strokeWidth={2.2} />
-          </Link>
-        </div>
-        {data.counts.coupons > 0 && (
-          <Link
-            href="/cupons"
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#F1EAFD] px-3 text-[13px] font-medium text-lavender transition-opacity active:opacity-70"
-          >
-            <span className="text-[17px] leading-none">
-              <Emoji char="💎" />
-            </span>
-            {data.counts.coupons} cupons pra usar
-          </Link>
+      {/* TOPO: mascotes 3D + pergunta grande em cinza com a palavra-chave em preto */}
+      <section className="rise pt-5 text-center md:pt-10 lg:pt-12" aria-labelledby="home-title">
+        {heroCats.length > 0 && (
+          <div aria-hidden className="flex justify-center gap-2.5 text-[46px] sm:gap-4 md:text-[60px]">
+            {heroCats.map((c, i) => (
+              <span key={c.slug} className="bob" style={{ "--i": i } as React.CSSProperties}>
+                <CategoryArt category={c} />
+              </span>
+            ))}
+          </div>
         )}
-      </div>
+        <h1
+          id="home-title"
+          className="mx-auto mt-4 max-w-[13ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[16ch] md:mt-6 md:text-[52px]"
+        >
+          {greeting()}
+          {first ? `, ${first}` : ""}. O que {first ? "você" : "a cidade"} <span className="text-ink">pede</span> hoje?
+        </h1>
+        <p className="mx-auto mt-3 max-w-[40ch] text-[14px] text-fg-2 md:text-[15px]">
+          {open > 0 ? (
+            <>
+              {open === 1 ? "Há " : "São "}
+              <b className="font-semibold text-ink">{open}</b> {open === 1 ? "loja aberta" : "lojas abertas"} agora
+            </>
+          ) : (
+            <>
+              <b className="font-semibold text-ink">{data.counts.stores}</b> lojas na cidade
+            </>
+          )}
+          {data.counts.coupons > 0 ? (
+            <>
+              {" "}
+              e <b className="font-semibold text-ink">{data.counts.coupons}</b> {data.counts.coupons === 1 ? "cupom" : "cupons"} pra usar.
+            </>
+          ) : (
+            "."
+          )}
+        </p>
+        {shortcuts.length > 0 && (
+          <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
+            {shortcuts.map((s) => (
+              <Link key={s.href} href={s.href} className={cn(pill(), "h-10 pl-2.5 pr-4 font-medium text-ink max-sm:first:ml-auto max-sm:last:mr-auto")}>
+                <span aria-hidden className="text-[20px] leading-none">
+                  <Emoji char={s.emoji} />
+                </span>
+                {s.label}
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado) */}
-      <InstallCard className="mt-4 md:hidden" />
+      <InstallCard className="mt-5 md:hidden" />
 
-      {/* CATEGORIAS */}
-      <section className="rise mt-4 md:mt-6" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
+      {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
+      <section className="rise mt-6 md:mt-10 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
         <CategoryTiles categories={data.categories} />
       </section>
 
       {/* BANNERS PAGOS (HOME_HERO) */}
       {data.slides.length > 0 && (
-        <section className="rise mt-6 md:mt-8" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
+        <section className="rise mt-8 md:mt-10" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
           <HeroCarousel banners={data.slides.map((s) => heroToBanner(s))} label="Destaques patrocinados" />
         </section>
-      )}
-
-      {/* FAIXAS INFORMATIVAS */}
-      {strips.length > 0 && (
-        <div className="rise no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" style={{ "--d": 3 } as React.CSSProperties}>
-          {strips.map((s) => (
-            <Link
-              key={s.href}
-              href={s.href}
-              className={cn(
-                "press inline-flex h-10 shrink-0 items-center gap-2 rounded-full pl-3 pr-2.5 text-[13.5px]",
-                s.tone,
-              )}
-            >
-              <span aria-hidden className="text-[18px] leading-none">
-                <Emoji char={s.emoji} />
-              </span>
-              <span>{s.text}</span>
-              <ChevronRight className="size-4 opacity-70" />
-            </Link>
-          ))}
-        </div>
       )}
 
       {/* TOP 10 (mais pedidos pelo WhatsApp; completa com destaques das lojas) */}

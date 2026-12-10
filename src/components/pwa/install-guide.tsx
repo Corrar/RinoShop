@@ -56,7 +56,7 @@ export function InstallButton({ className }: { className?: string }) {
   };
 
   return (
-    <button type="button" onClick={click} className={cn(base, "bg-coral text-white hover:bg-[#d01a27]", className)}>
+    <button type="button" onClick={click} className={cn(base, "bg-coral text-white hover:brightness-95", className)}>
       <Download strokeWidth={2.2} />
       {s.canPrompt ? "Instalar o app" : s.device === "unknown" ? "Baixar o app" : "Ver como instalar"}
     </button>
@@ -107,7 +107,7 @@ export function InstallGuide() {
         role="tabpanel"
         id={`painel-${tab}`}
         aria-labelledby={`tab-${tab}`}
-        className="fade-in mt-5 rounded-[16px] border border-line-2 bg-card p-5 sm:p-6"
+        className="fade-in mt-5 rounded-[20px] bg-card shadow-float p-5 sm:p-6"
       >
         {tab === "android" && (
           <>

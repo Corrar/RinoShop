@@ -12,7 +12,7 @@ export type Tone = "coral" | "mint" | "amber" | "lavender" | "sky" | "pink" | "s
 
 /** cor (linhas/ícones), fundo suave e texto legível sobre o fundo suave */
 export const TONES: Record<Tone, { color: string; soft: string; text: string }> = {
-  coral: { color: "#EA1D2C", soft: "#FDECEE", text: "#C8102E" },
+  coral: { color: "#E9452F", soft: "#FBE9E5", text: "#C2321E" },
   mint: { color: "#50A773", soft: "#E9F6EE", text: "#2E7D4F" },
   amber: { color: "#F5A400", soft: "#FFF5D9", text: "#946200" },
   lavender: { color: "#8C3FE6", soft: "#F3ECFD", text: "#6B2BC0" },
@@ -23,14 +23,14 @@ export const TONES: Record<Tone, { color: string; soft: string; text: string }> 
 
 /** Cores de séries/gráficos em fundo claro */
 export const CHART = {
-  red: "#EA1D2C",
+  red: "#E9452F",
   green: "#50A773",
   amber: "#F5A400",
   purple: "#8C3FE6",
   blue: "#2F80ED",
   pink: "#E0457B",
   grey: "#A6A6A6",
-  grid: "#EEEEEE",
+  grid: "#E9E8E5",
   axis: "#A6A6A6",
 };
 
@@ -39,7 +39,7 @@ export const PALETTE = {
   amber: "#F5A400",
   lavender: "#8C3FE6",
   mint: "#50A773",
-  coral: "#EA1D2C",
+  coral: "#E9452F",
   pink: "#E0457B",
   sky: "#2F80ED",
   bone: "#BDBDBD",
@@ -99,7 +99,7 @@ export function ToneStatCard({
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 transition-shadow hover:shadow-mat",
+        "relative flex min-w-0 flex-col overflow-hidden rounded-[20px] bg-card shadow-float p-5 transition-shadow hover:shadow-mat",
         className,
       )}
     >
@@ -146,10 +146,10 @@ export function ToneStatCard({
 
 export type TabItem = { label: ReactNode; href: string; active?: boolean; count?: number };
 
-/** Abas com sublinhado vermelho (iFood "Lojas | Itens") */
+/** Abas em texto; a ativa vira pílula clara flutuante ("Lojas | Itens") */
 export function UnderlineTabs({ items, className }: { items: TabItem[]; className?: string }) {
   return (
-    <nav className={cn("no-scrollbar flex max-w-full overflow-x-auto border-b border-line", className)}>
+    <nav className={cn("no-scrollbar flex max-w-full gap-1 overflow-x-auto py-1", className)}>
       {items.map((it, i) => (
         <Link
           key={i}
@@ -157,8 +157,8 @@ export function UnderlineTabs({ items, className }: { items: TabItem[]; classNam
           scroll={false}
           aria-current={it.active ? "page" : undefined}
           className={cn(
-            "relative inline-flex h-11 shrink-0 items-center gap-1.5 px-4 text-[14px] font-medium whitespace-nowrap transition-colors first:pl-1 sm:px-5",
-            it.active ? "text-coral" : "text-fg-2 hover:text-ink",
+            "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow]",
+            it.active ? "bg-card text-ink shadow-float" : "text-fg-2 hover:text-ink",
           )}
         >
           {it.label}
@@ -166,24 +166,23 @@ export function UnderlineTabs({ items, className }: { items: TabItem[]; classNam
             <span
               className={cn(
                 "rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
-                it.active ? "bg-coral-soft text-coral" : "bg-sunken text-fg-2",
+                it.active ? "bg-ink text-white" : "bg-sunken text-fg-2",
               )}
             >
               {it.count}
             </span>
           )}
-          {it.active && <i className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-coral" aria-hidden />}
         </Link>
       ))}
     </nav>
   );
 }
 
-/** classes de uma pílula de filtro (contornada; ativa = vermelho suave) */
+/** classes de uma pílula de filtro (clara; ativa = contorno escuro) */
 export function chipClass(active: boolean, className?: string) {
   return cn(
     "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors",
-    active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-white text-fg hover:border-fg-3",
+    active ? "border-ink bg-card text-ink" : "border-transparent bg-card text-fg-2 shadow-float hover:text-ink",
     className,
   );
 }

@@ -113,7 +113,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 defaultValue={q}
                 placeholder="Buscar no catálogo"
                 aria-label="Buscar produto"
-                className="h-10 w-full rounded-full border border-line-2 bg-white pl-10 pr-10 text-[14px] text-ink outline-none placeholder:text-fg-3 focus:border-coral/60 focus:ring-2 focus:ring-coral/10"
+                className="h-10 w-full rounded-full bg-card shadow-float pl-10 pr-10 text-[14px] text-ink outline-none placeholder:text-fg-3 focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06]"
               />
               {q && (
                 <Link
@@ -160,7 +160,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 <a
                   key={section}
                   href={`#secao-${slugify(section)}`}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-medium text-fg-2 ring-1 ring-line transition-colors hover:text-coral hover:ring-coral/40"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-[12.5px] font-medium text-fg-2 shadow-float transition-colors hover:text-ink"
                 >
                   {section}
                   <span className="tabular-nums text-fg-3">{items.length}</span>
@@ -170,7 +170,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           )}
 
           {shown.length === 0 ? (
-            <div className="grid justify-items-center gap-2 rounded-2xl border border-dashed border-line-2 bg-white px-6 py-10 text-center">
+            <div className="grid justify-items-center gap-2 rounded-[20px] bg-card px-6 py-10 text-center shadow-float">
               <Emoji char="🔍" className="text-[44px]" />
               <p className="mt-1 text-[16px] font-semibold text-ink">Nada por aqui</p>
               <p className="max-w-sm text-[13.5px] text-fg-2">
@@ -210,8 +210,8 @@ function ProductCard({ product: p, emoji }: { product: Product; emoji: string })
   return (
     <li
       className={cn(
-        "grid overflow-hidden rounded-2xl border bg-white transition-shadow hover:shadow-mat",
-        p.available ? "border-line" : "border-dashed border-line-2",
+        "grid overflow-hidden rounded-[20px] bg-card shadow-float transition-shadow hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
+        !p.available && "opacity-75",
       )}
     >
       <Link href={`/painel/produtos/${p.id}`} className="flex gap-3.5 p-3.5">
@@ -266,7 +266,7 @@ function ProductCard({ product: p, emoji }: { product: Product; emoji: string })
 
 function EmptyCatalog() {
   return (
-    <section className="grid justify-items-center gap-2 rounded-2xl border border-line bg-white px-6 py-12 text-center">
+    <section className="grid justify-items-center gap-2 rounded-[20px] bg-card shadow-float px-6 py-12 text-center">
       <span className="grid size-24 place-items-center rounded-full bg-sunken">
         <Emoji char="🛍️" className="text-[56px]" />
       </span>

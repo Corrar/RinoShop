@@ -16,7 +16,7 @@ type Tab = {
 
 /**
  * Barra de abas fixa no rodapé (somente celular), no estilo do iFood: ícones de
- * linha, a aba ativa em preto com um "pulinho" e um traço vermelho que desliza
+ * linha, a aba ativa em preto com um "pulinho" e um traço escuro que desliza
  * até ela.
  */
 export function MobileTabBar({ user }: { user: SiteUser }) {
@@ -60,7 +60,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 bg-bg/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--color-line)] backdrop-blur-md md:hidden"
       aria-label="Navegação principal"
     >
       <div className="relative flex h-[60px] items-stretch">
@@ -68,7 +68,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
         <span
           aria-hidden
           className={cn(
-            "absolute top-0 h-[3px] w-7 rounded-b-full bg-coral transition-[left,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
+            "absolute top-0 h-[3px] w-7 rounded-b-full bg-ink transition-[left,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
             activeIndex < 0 && "opacity-0",
           )}
           style={{ left: `calc(${(Math.max(activeIndex, 0) + 0.5) * (100 / tabs.length)}% - 14px)` }}

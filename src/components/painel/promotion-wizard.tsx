@@ -167,7 +167,7 @@ export function PromotionWizard({
       <input type="hidden" name="couponId" value={couponId} />
 
       {/* progresso */}
-      <ol className="grid grid-cols-4 gap-1.5 rounded-2xl border border-line bg-white p-3 sm:p-4">
+      <ol className="grid grid-cols-4 gap-1.5 rounded-[20px] bg-card shadow-float p-3 sm:p-4">
         {STEPS.map((label, i) => (
           <li key={label}>
             <button type="button" onClick={() => go(i)} className="grid w-full gap-2 text-left">
@@ -255,7 +255,7 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 2 */}
-          <section className={cn("grid gap-4 rounded-2xl border border-line bg-white p-5 sm:p-6", step !== 1 && "hidden")}>
+          <section className={cn("grid gap-4 rounded-[20px] bg-card shadow-float p-5 sm:p-6", step !== 1 && "hidden")}>
             <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Monte seu anúncio</h2>
             <Field label="Título" htmlFor="ad-title" error={err("title")} hint={`Curto e direto. Ex.: “Smash duplo por R$ 24,90”. ${title.length}/40`}>
               <Input id="ad-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} />
@@ -301,7 +301,7 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 3 */}
-          <section className={cn("grid gap-5 rounded-2xl border border-line bg-white p-5 sm:p-6", step !== 2 && "hidden")}>
+          <section className={cn("grid gap-5 rounded-[20px] bg-card shadow-float p-5 sm:p-6", step !== 2 && "hidden")}>
             <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Quando e por quanto tempo?</h2>
             <div className="grid items-start gap-4 sm:grid-cols-[200px_1fr]">
               <Field label="Começa em" htmlFor="ad-start" error={err("startDay")}>
@@ -379,7 +379,7 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 4 */}
-          <section className={cn("grid gap-4 rounded-2xl border border-line bg-white p-5 sm:p-6", step !== 3 && "hidden")}>
+          <section className={cn("grid gap-4 rounded-[20px] bg-card shadow-float p-5 sm:p-6", step !== 3 && "hidden")}>
             <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Confira e pague com PIX</h2>
             <dl className="grid gap-2 text-[13.5px]">
               {[

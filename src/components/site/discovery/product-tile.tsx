@@ -98,9 +98,9 @@ export function ProductTile({
           <Link
             href={storeHref(item.store.slug, from, `add-${item.id}`)}
             aria-label={`Adicionar ${item.name}`}
-            className="press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-white text-coral shadow-[0_4px_12px_-2px_rgb(0_0_0/.22)] transition-colors duration-200 hover:bg-coral hover:text-white"
+            className="press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-card text-ink shadow-[0_4px_12px_-4px_rgb(30_28_24/.25)] transition-colors duration-200 hover:bg-ink hover:text-white"
           >
-            <Plus className="size-5" strokeWidth={2.6} />
+            <Plus className="size-[18px]" strokeWidth={2.2} />
           </Link>
         </div>
       )}
@@ -116,7 +116,7 @@ export function TopTenCover({ real, className }: { real: boolean; className?: st
         "relative flex aspect-square w-[148px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[12px] p-3 text-white sm:w-[164px]",
         className,
       )}
-      style={{ background: "linear-gradient(150deg, #FF4B57 0%, #EA1D2C 45%, #B80F1C 100%)" }}
+      style={{ background: "linear-gradient(150deg, #F46A4F 0%, #E9452F 45%, #B9301D 100%)" }}
     >
       <span aria-hidden className="absolute -right-2 top-5 rotate-[12deg] text-[54px] leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.25)]">
         <Emoji char="🔥" />

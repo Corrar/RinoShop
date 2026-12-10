@@ -39,7 +39,7 @@ export function IllustratedEmpty({
 export const pillButton = (tone: "light" | "coral" | "ghost" = "light") =>
   cn(
     "inline-flex h-11 items-center justify-center gap-1.5 rounded-[8px] px-5 text-[14px] font-semibold transition-[filter,background-color] duration-200 active:scale-[.98]",
-    tone === "light" && "border border-line-2 bg-card text-coral hover:bg-sunken",
+    tone === "light" && "bg-card shadow-float text-coral hover:bg-sunken",
     tone === "coral" && "bg-coral text-white hover:brightness-95",
     tone === "ghost" && "text-fg-2 hover:bg-sunken hover:text-fg",
   );

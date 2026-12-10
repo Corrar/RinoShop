@@ -5,6 +5,7 @@ import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { CategoryPager } from "./category-pager";
 import { Emoji } from "@/components/brand/emoji";
+import { pill } from "./bits";
 
 type Cat = Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">;
 
@@ -18,7 +19,7 @@ export function CategoryArt({ category, className }: { category: Cat; className?
 }
 
 const tile =
-  "grid aspect-square w-full max-w-[64px] place-items-center rounded-[12px] bg-sunken transition-[background-color,transform] duration-200 group-hover:bg-raised group-active:scale-95 sm:max-w-[72px]";
+  "grid aspect-square w-full max-w-[64px] place-items-center rounded-[18px] bg-card shadow-float transition-[box-shadow,transform] duration-200 group-hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] group-active:scale-95 sm:max-w-[72px]";
 const label = "line-clamp-2 text-center text-[11.5px] leading-[1.2] text-fg sm:text-[12px]";
 
 /**
@@ -54,7 +55,7 @@ export function CategoryGrid({
           aria-current={active === c.slug ? "page" : undefined}
           className={cn("group flex flex-col items-center gap-1.5", cut != null && i >= cut && "max-sm:hidden")}
         >
-          <span className={cn(tile, active === c.slug && "bg-coral-soft ring-1 ring-coral/40")}>
+          <span className={cn(tile, active === c.slug && "ring-[1.5px] ring-ink")}>
             <CategoryArt category={c} className="text-[30px] sm:text-[34px]" />
           </span>
           <span className={label}>{c.name}</span>
@@ -80,7 +81,7 @@ export function shortCategoryName(name: string) {
 }
 
 /**
- * Atalhos da home no estilo iFood: quadrados cinza-claro com a ilustração 3D
+ * Atalhos de categoria: blocos claros flutuantes com a ilustração 3D
  * grande. No celular a 1ª página abre com 2 blocos largos (nome à esquerda,
  * ilustração grande à direita) + 4 quadrados; as próximas, 8 quadrados,
  * paginadas com bolinhas. No desktop vira uma grade simples.
@@ -103,7 +104,7 @@ export function CategoryTiles({ categories, className }: { categories: Cat[]; cl
                 href={`/categoria/${c.slug}`}
                 title={c.name}
                 className={cn(
-                  "press group relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-[14px] bg-sunken px-1 pb-1.5 pt-2 transition-colors duration-200 hover:bg-raised sm:aspect-[1/0.9]",
+                  "press group relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-[18px] bg-card px-1 pb-1.5 pt-2 shadow-float transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] sm:aspect-[1/0.9]",
                   big
                     ? "max-sm:col-span-2 max-sm:aspect-[2.1/1] max-sm:items-start max-sm:justify-start max-sm:px-3 max-sm:pt-2.5"
                     : "aspect-square",
@@ -133,7 +134,7 @@ export function CategoryTiles({ categories, className }: { categories: Cat[]; cl
   );
 }
 
-/** Pílulas de categoria com ilustração (ativa: vermelho claro + texto vermelho) */
+/** Pílulas de categoria com ilustração (claras; ativa com contorno escuro) */
 export function CategoryChips({
   categories,
   active,
@@ -150,15 +151,14 @@ export function CategoryChips({
   wrap?: boolean;
   className?: string;
 }) {
-  const chip =
-    "inline-flex h-11 shrink-0 items-center gap-2 rounded-[10px] px-3.5 text-[14px] whitespace-nowrap transition-[background-color,color,transform] duration-200 active:scale-[.97] motion-reduce:active:scale-100";
+  const chip = "h-10 px-4";
   return (
     <div className={cn("no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", wrap && "lg:flex-wrap", className)}>
       {allLabel && (
         <Link
           href={hrefFor(null)}
           scroll={false}
-          className={cn(chip, !active ? "bg-coral-soft font-medium text-coral" : "bg-sunken text-fg hover:bg-raised")}
+          className={cn(pill(!active), chip)}
         >
           {allLabel}
         </Link>
@@ -171,7 +171,7 @@ export function CategoryChips({
             href={hrefFor(on ? null : c.slug)}
             scroll={false}
             aria-pressed={on}
-            className={cn(chip, "pl-2.5", on ? "bg-coral-soft font-medium text-coral" : "bg-sunken text-fg hover:bg-raised")}
+            className={cn(pill(on), chip, "pl-2")}
           >
             <CategoryArt category={c} className="text-[22px]" />
             {c.name}

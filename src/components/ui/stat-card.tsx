@@ -30,7 +30,7 @@ export function StatCard({
     <div
       className={cn(
         "relative flex min-w-0 flex-col rounded-2xl p-5 transition-transform duration-300 ease-spring hover:-translate-y-0.5",
-        vivid ? "shadow-vivid" : "border border-line bg-card shadow-mat",
+        vivid ? "shadow-vivid" : "bg-card shadow-float",
         className,
       )}
       style={vivid ? { background: color, color: fg } : undefined}

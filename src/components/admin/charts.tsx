@@ -43,7 +43,7 @@ type Row = { name: string; value: number; color: string; format?: "money" | "num
 /** Tooltip no estilo dos cards (superfície branca, borda clara) */
 function CardTooltip({ title, rows }: { title?: string; rows: Row[] }) {
   return (
-    <div className="min-w-44 rounded-xl border border-line bg-white px-3.5 py-3 text-[12.5px] shadow-pop">
+    <div className="min-w-44 rounded-[20px] bg-card px-3.5 py-3 text-[12.5px] shadow-pop">
       {title && <div className="mb-2 text-[12px] font-semibold text-ink">{title}</div>}
       <div className="grid grid-cols-1 gap-1.5">
         {rows.map((r) => (

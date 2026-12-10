@@ -26,7 +26,7 @@ export function Kpi({
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-2xl border border-line bg-white p-3.5 sm:p-4", className)}>
+    <div className={cn("rounded-[20px] bg-card shadow-float p-3.5 sm:p-4", className)}>
       <div className="flex items-center gap-2">
         <Emoji char={emoji} className="shrink-0 text-[20px]" />
         <span className="truncate text-[12.5px] font-medium text-fg-2">{label}</span>

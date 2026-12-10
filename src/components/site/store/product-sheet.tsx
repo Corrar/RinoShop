@@ -118,13 +118,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 maxLength={NOTE_MAX}
                 rows={2}
                 placeholder="Ex.: sem cebola, maionese à parte…"
-                className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[8px] border border-line-2 bg-card px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 sm:mx-7 sm:w-[calc(100%-3.5rem)]"
+                className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 sm:mx-7 sm:w-[calc(100%-3.5rem)]"
               />
             </div>
           )}
 
           {enabled && !store.open && p.available && (
-            <p className="mt-4 flex items-start gap-2 rounded-[8px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
+            <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
               Loja fechada agora — você pode montar a sacola e enviar; o pedido será respondido quando abrir.
             </p>
@@ -137,7 +137,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             <button
               type="button"
               disabled
-              className="h-12 w-full rounded-[8px] bg-sunken text-[15px] font-semibold text-fg-3"
+              className="h-12 w-full rounded-[14px] bg-sunken text-[15px] font-semibold text-fg-3"
             >
               Indisponível no momento
             </button>
@@ -149,8 +149,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 data-autofocus
                 onClick={submit}
                 className={cn(
-                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-[8px] bg-coral px-4 text-[15px] font-semibold text-white",
-                  "transition-[transform,background-color] duration-200 hover:bg-[#d01a27] active:scale-[.98]",
+                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral px-4 text-[15px] font-semibold text-white",
+                  "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
                 )}
               >
                 <span>Adicionar</span>
@@ -166,7 +166,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   closeProduct();
                   openInfo();
                 }}
-                className="h-11 shrink-0 rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white hover:bg-[#d01a27]"
+                className="h-11 shrink-0 rounded-full bg-coral px-5 text-[14px] font-semibold text-white hover:brightness-95"
               >
                 Ver contatos
               </button>

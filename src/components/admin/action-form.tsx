@@ -94,7 +94,7 @@ export function ConfirmSubmit({
     );
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-line-2 bg-white py-1 pl-3 pr-1 text-[12.5px] text-fg animate-fade-up">
+    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-card shadow-float py-1 pl-3 pr-1 text-[12.5px] text-fg animate-fade-up">
       <span>{confirm}</span>
       <Button type="submit" variant={confirmVariant} size="sm" className="h-7 px-3 text-xs" disabled={pending}>
         {pending && <Loader2 className="size-3 animate-spin" />}

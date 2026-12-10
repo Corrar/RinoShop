@@ -33,7 +33,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const top = (
     <Link
       href="/admin/lojas"
-      className="group mx-1 flex items-center gap-2.5 rounded-2xl border border-line bg-white p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
+      className="group mx-1 flex items-center gap-2.5 rounded-[20px] bg-card shadow-float p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-coral-soft">
         <Emoji char="🏙️" className="text-[22px]" />

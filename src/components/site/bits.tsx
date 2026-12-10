@@ -12,6 +12,19 @@ export const ratingText = (v: number) => v.toFixed(1).replace(".", ",");
 /** Cor do número da nota (âmbar escuro legível sobre branco, como no iFood) */
 export const RATING_TEXT = "text-[#D69A00]";
 
+/**
+ * Pílula clara flutuante (chips, atalhos, filtros) — desenho do fivebot:
+ * fundo claro com sombra suave; ativa ganha contorno escuro.
+ */
+export const pill = (on = false) =>
+  cn(
+    "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-card text-[14px] shadow-float",
+    "transition-[box-shadow,color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100",
+    on
+      ? "font-medium text-ink shadow-[0_0_0_1.5px_var(--color-ink),var(--shadow-float)]"
+      : "text-fg hover:text-ink hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
+  );
+
 /** ★ 4,8 (estrela âmbar + número âmbar escuro) */
 export function Rating({ value, count, className }: { value: number; count?: number; className?: string }) {
   if (!count) return <span className={cn("font-medium text-lavender", className)}>Novidade</span>;
@@ -69,13 +82,13 @@ export function SectionHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-3 flex items-end justify-between gap-4", className)}>
+    <div className={cn("mb-4 flex items-end justify-between gap-4", className)}>
       <div className="min-w-0">
-        <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[20px]">{title}</h2>
+        <h2 className="text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink sm:text-[22px]">{title}</h2>
         {caption && <p className="mt-0.5 text-[13px] text-fg-2">{caption}</p>}
       </div>
       {href && (
-        <Link href={href} className="shrink-0 pb-px text-[14px] font-medium text-coral hover:underline">
+        <Link href={href} className="inline-flex h-8 shrink-0 items-center rounded-full bg-sunken px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-raised">
           {linkLabel}
         </Link>
       )}
@@ -158,7 +171,7 @@ export function OffPill({ pct, className }: { pct: number; className?: string })
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-[4px] bg-mint px-1 py-px text-[11px] font-semibold leading-[1.35] text-white",
+        "inline-flex items-center rounded-full bg-mint-soft px-1.5 py-px text-[11px] font-semibold leading-[1.35] text-mint",
         className,
       )}
     >

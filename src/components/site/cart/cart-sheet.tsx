@@ -148,7 +148,7 @@ function CartBody({ titleId }: { titleId: string }) {
           <button
             type="button"
             onClick={closeCart}
-            className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-coral text-white transition-colors hover:bg-[#d01a27]"
+            className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-coral text-white transition-colors hover:brightness-95"
           >
             Ver cardápio
           </button>
@@ -203,7 +203,7 @@ function CartBody({ titleId }: { titleId: string }) {
               ))}
             </div>
           ) : (
-            <p className="rounded-[8px] bg-sunken p-3.5 text-[13.5px] text-fg-2">Combine a entrega ou retirada direto com a loja.</p>
+            <p className="rounded-[14px] bg-sunken p-3.5 text-[13.5px] text-fg-2">Combine a entrega ou retirada direto com a loja.</p>
           )}
         </Block>
 
@@ -278,7 +278,7 @@ function CartBody({ titleId }: { titleId: string }) {
             })}
           </div>
           {customer.payment === "CASH" && (
-            <div data-field="changeFor" className="mt-3 rounded-[8px] bg-sunken p-3.5">
+            <div data-field="changeFor" className="mt-3 rounded-[14px] bg-sunken p-3.5">
               <label className="text-[13px] font-medium text-fg-2" htmlFor="rs-change">
                 Troco para quanto?
               </label>
@@ -296,7 +296,7 @@ function CartBody({ titleId }: { titleId: string }) {
                     }}
                     placeholder="100,00"
                     aria-invalid={Boolean(errors.changeFor)}
-                    className="h-11 w-full rounded-[8px] border border-line-2 bg-card pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:border-fg-3 aria-[invalid=true]:border-danger"
+                    className="h-11 w-full rounded-[18px] bg-card shadow-float pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:border-fg-3 aria-[invalid=true]:border-danger"
                   />
                 </div>
                 <button
@@ -320,7 +320,7 @@ function CartBody({ titleId }: { titleId: string }) {
         </Block>
 
         {/* TOTAIS */}
-        <div className="mt-6 rounded-[8px] bg-sunken p-4">
+        <div className="mt-6 rounded-[14px] bg-sunken p-4">
           <TotalsList totals={totals} mode={mode} />
         </div>
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg-2">
@@ -333,7 +333,7 @@ function CartBody({ titleId }: { titleId: string }) {
         <button
           type="button"
           onClick={send}
-          className="flex h-[52px] w-full items-center justify-between gap-3 rounded-[8px] px-4 text-[15px] font-semibold active:scale-[.99] bg-coral text-white transition-colors hover:bg-[#d01a27]"
+          className="flex h-[52px] w-full items-center justify-between gap-3 rounded-[8px] px-4 text-[15px] font-semibold active:scale-[.99] bg-coral text-white transition-colors hover:brightness-95"
         >
           <span className="inline-flex items-center gap-2">
             <WhatsAppIcon className="size-5" /> Enviar pedido pelo WhatsApp
@@ -484,7 +484,7 @@ function CouponBlock() {
               placeholder="Código do cupom"
               aria-label="Código do cupom"
               autoCapitalize="characters"
-              className="h-11 min-w-0 flex-1 rounded-[8px] border border-line-2 bg-card px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:border-fg-3"
+              className="h-11 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:border-fg-3"
             />
             <button
               type="submit"
@@ -545,7 +545,7 @@ function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
-        className="h-12 w-full min-w-0 rounded-[8px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 aria-[invalid=true]:border-danger"
+        className="h-12 w-full min-w-0 rounded-[18px] bg-card shadow-float px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 aria-[invalid=true]:border-danger"
         {...props}
       />
       {error && <p className="text-xs text-danger">{error}</p>}
@@ -614,7 +614,7 @@ function SentView({
               closeCart();
               toast("Sacola limpa", "info");
             }}
-            className="h-12 rounded-[8px] text-[15px] font-semibold bg-coral text-white transition-colors hover:bg-[#d01a27]"
+            className="h-12 rounded-[8px] text-[15px] font-semibold bg-coral text-white transition-colors hover:brightness-95"
           >
             Limpar sacola
           </button>

@@ -54,7 +54,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
     <>
       <div
         className={cn(
-          "rise flex items-center gap-3 rounded-[12px] border border-line-2 bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/.04)]",
+          "rise flex items-center gap-3 rounded-[20px] bg-card shadow-float p-3 shadow-[0_1px_2px_rgb(0_0_0/.04)]",
           className,
         )}
       >
@@ -66,7 +66,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
         <button
           type="button"
           onClick={install}
-          className="press h-9 shrink-0 rounded-full bg-coral px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+          className="press h-9 shrink-0 rounded-full bg-coral px-4 text-[13.5px] font-semibold text-white transition-colors hover:brightness-95"
         >
           Instalar
         </button>
@@ -108,7 +108,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
             type="button"
             data-autofocus
             onClick={() => setIosOpen(false)}
-            className="press mt-6 h-12 w-full rounded-[8px] bg-coral text-[15px] font-semibold text-white"
+            className="press mt-6 h-12 w-full rounded-full bg-coral text-[15px] font-semibold text-white"
           >
             Entendi
           </button>

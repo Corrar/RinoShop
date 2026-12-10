@@ -13,7 +13,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
   return (
     <span
       className={cn(
-        "relative grid size-8 shrink-0 place-items-center rounded-full bg-coral-soft text-[13px] font-semibold text-coral",
+        "relative grid size-8 shrink-0 place-items-center rounded-full bg-raised text-[13px] font-semibold text-ink",
         className,
       )}
     >
@@ -25,7 +25,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
 /** Links da conta (usados no menu do desktop e na gaveta do celular) */
 export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>; onNavigate?: () => void }) {
   const item =
-    "flex h-12 items-center gap-3 rounded-[8px] px-3 text-[15px] text-fg transition-colors hover:bg-sunken hover:text-ink [&_svg]:size-5 [&_svg]:text-fg-2";
+    "flex h-11 items-center gap-3 rounded-[10px] px-3 text-[14.5px] text-fg transition-colors hover:bg-hover hover:text-ink [&_svg]:size-[18px] [&_svg]:text-fg-2";
   return (
     <div className="grid gap-0.5">
       <Link href="/perfil" className={item} onClick={onNavigate}>
@@ -92,13 +92,13 @@ export function UserMenu({ user }: { user: SiteUser }) {
       <div className="flex items-center gap-1.5">
         <Link
           href={`/entrar${next}`}
-          className="inline-flex h-10 items-center rounded-[8px] px-3.5 text-[14px] font-medium text-coral transition-colors hover:bg-coral-soft"
+          className="inline-flex h-10 items-center rounded-full px-4 text-[14px] font-medium text-ink transition-colors hover:bg-hover"
         >
           Entrar
         </Link>
         <Link
           href="/cadastro"
-          className="hidden h-10 items-center rounded-[8px] bg-coral px-4 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 lg:inline-flex"
+          className="hidden h-10 items-center rounded-full bg-ink px-4 text-[14px] font-medium text-white transition-opacity hover:opacity-85 lg:inline-flex"
         >
           Cadastrar
         </Link>
@@ -116,20 +116,20 @@ export function UserMenu({ user }: { user: SiteUser }) {
           setOpen((v) => !v);
         }}
         className={cn(
-          "flex h-10 items-center gap-2 rounded-full pl-1 pr-2.5 text-[14px] font-medium text-ink transition-colors hover:bg-sunken",
-          open && "bg-sunken",
+          "flex h-10 items-center gap-2 rounded-full pl-1 pr-2.5 text-[14px] font-medium text-ink transition-colors hover:bg-hover",
+          open && "bg-hover",
         )}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         <Avatar name={user.name} />
         <span className="max-w-[120px] truncate">{first}</span>
-        <ChevronDown className={cn("size-4 text-coral transition-transform", open && "rotate-180")} />
+        <ChevronDown className={cn("size-4 text-fg-2 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-64 rounded-[12px] border border-line bg-card p-2 shadow-pop animate-fade-up [animation-duration:.2s]"
+          className="absolute right-0 z-50 mt-2 w-64 rounded-[16px] bg-card p-1.5 shadow-pop animate-fade-up [animation-duration:.2s]"
         >
           <div className="flex items-center gap-3 px-3 pb-3 pt-2">
             <Avatar name={user.name} className="size-10 text-[15px]" />

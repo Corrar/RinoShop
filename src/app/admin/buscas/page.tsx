@@ -55,7 +55,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
-        <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-5 sm:p-6">
+        <section className="relative overflow-hidden rounded-[20px] bg-card shadow-float p-5 sm:p-6">
           <i className="absolute inset-x-0 top-0 h-[3px] bg-amber" aria-hidden />
           <div className="flex items-center gap-2.5">
             <IconChip tone="amber" size="sm">
