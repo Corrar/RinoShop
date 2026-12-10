@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { RotateCcw, Star } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { ChevronRight, RotateCcw, Star } from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
+import { OPEN_ORDER_STATUS, orderNumber, orderStatusLabel, type OrderStatus } from "@/lib/constants";
 import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
@@ -12,6 +13,7 @@ import { Emoji } from "@/components/brand/emoji";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
+import { LocalOrders } from "@/components/site/local-orders";
 
 export const metadata: Metadata = { title: "Meus pedidos", robots: { index: false } };
 
@@ -27,7 +29,8 @@ function dayLabel(d: Date) {
 }
 
 export default async function OrdersPage() {
-  const user = await requireUser(undefined, "/pedidos");
+  const user = await getCurrentUser();
+  if (!user) return <GuestOrders />;
   const orders = await getUserOrders(user.id);
   // "Avalie": no pedido mais recente de cada loja (ativa) que a pessoa ainda não avaliou
   const storeIds = [...new Set(orders.map((o) => o.storeId))];
@@ -64,8 +67,8 @@ export default async function OrdersPage() {
           <h1 className="text-[22px] font-semibold leading-tight text-ink md:text-[28px]">Meus pedidos</h1>
           <p className="mt-0.5 text-[14px] text-fg-2">
             {orders.length
-              ? `${orders.length} ${orders.length === 1 ? "pedido enviado" : "pedidos enviados"} pelo app`
-              : "Seus pedidos enviados pelo WhatsApp ficam aqui"}
+              ? `${orders.length} ${orders.length === 1 ? "pedido feito" : "pedidos feitos"} pelo app`
+              : "Seus pedidos e o andamento de cada um ficam aqui"}
           </p>
         </div>
       </header>
@@ -76,7 +79,7 @@ export default async function OrdersPage() {
           emoji="🛍️"
           side={["🍕", "🧾"]}
           title="Nenhum pedido ainda"
-          description="Monte a sacola numa loja e envie pelo WhatsApp: o pedido fica guardado aqui para você pedir de novo com um toque."
+          description="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque."
           action={
             <Link href="/" className={pillButton("coral")}>
               Explorar lojas
@@ -97,21 +100,66 @@ export default async function OrdersPage() {
           ))}
           <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[13px] text-fg-3">
             <span>
-              Guardamos só os itens e valores (nada de endereço ou telefone)
-              {orders.length >= ORDER_HISTORY_LIMIT ? `, mostrando os ${ORDER_HISTORY_LIMIT} mais recentes` : ""}. O status
-              do pedido é combinado direto com a loja no WhatsApp.
+              {orders.length >= ORDER_HISTORY_LIMIT ? `Mostrando os ${ORDER_HISTORY_LIMIT} pedidos mais recentes. ` : ""}
+              Remover do histórico não cancela o pedido nem apaga o registro da loja.
             </span>
             <ClearOrdersButton />
           </footer>
         </>
       )}
+      <LocalOrders exclude={orders.map((o) => o.id)} title="Feitos neste aparelho sem entrar na conta" />
+    </div>
+  );
+}
+
+function GuestOrders() {
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 pb-6 sm:px-6">
+      <header className="flex items-center gap-3 pt-4 md:pt-8">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-coral-soft md:size-14">
+          <Emoji char="🧾" className="text-[26px] md:text-[30px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[22px] font-semibold leading-tight text-ink md:text-[28px]">Meus pedidos</h1>
+          <p className="mt-0.5 text-[14px] text-fg-2">Pedidos feitos neste aparelho</p>
+        </div>
+      </header>
+      <LocalOrders
+        empty={
+          <IllustratedEmpty
+            className="mt-2"
+            emoji="🛍️"
+            side={["🍕", "🧾"]}
+            title="Nenhum pedido neste aparelho"
+            description="Faça um pedido numa loja e acompanhe por aqui. Entrando na conta, seus pedidos ficam salvos em qualquer aparelho."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link href="/" className={pillButton("coral")}>
+                  Explorar lojas
+                </Link>
+                <Link href="/entrar?next=/pedidos" className={pillButton("ghost")}>
+                  Entrar
+                </Link>
+              </div>
+            }
+          />
+        }
+      />
+      <p className="mt-8 text-[13px] text-fg-3">
+        <Link href="/entrar?next=/pedidos" className="font-semibold text-coral hover:underline">
+          Entre na sua conta
+        </Link>{" "}
+        para guardar o histórico em qualquer aparelho e pedir de novo com um toque.
+      </p>
     </div>
   );
 }
 
 function OrderCard({ order: o, askReview }: { order: Order; askReview: boolean }) {
   const live = o.store.status === "ACTIVE";
-  const canReorder = live && Boolean(o.store.whatsapp);
+  const app = o.channel === "APP";
+  const open = app && OPEN_ORDER_STATUS.includes(o.status as OrderStatus);
+  const canReorder = live;
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
   const time = date(o.createdAt, { hour: "2-digit", minute: "2-digit" });
@@ -134,13 +182,30 @@ function OrderCard({ order: o, askReview }: { order: Order; askReview: boolean }
             <span className="block truncate text-[15.5px] font-semibold text-fg-2">{o.store.name}</span>
           )}
           <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-fg-2">
-            <WhatsAppIcon className="size-3.5 text-[#25D366]" />
-            Enviado às {time}
+            {app ? <>{orderNumber(o.number)} · {time}</> : <><WhatsAppIcon className="size-3.5 text-[#25D366]" />Enviado às {time}</>}
             {o.mode && <> · {o.mode === "DELIVERY" ? "Entrega" : "Retirada"}</>}
           </span>
         </div>
-        <DeleteOrderButton orderId={o.id} className="-mr-2 -mt-1.5" />
+        {!open && <DeleteOrderButton orderId={o.id} className="-mr-2 -mt-1.5" />}
       </div>
+
+      {app && (
+        <Link
+          href={`/pedido/${o.id}`}
+          className={cn(
+            "mt-3 flex items-center justify-between gap-2 rounded-[14px] px-3 py-2.5 text-[13.5px] font-semibold transition-colors",
+            open ? "bg-mint-soft text-mint hover:brightness-[.98]" : o.status === "CANCELLED" ? "bg-coral-soft text-coral" : "bg-sunken text-fg-2 hover:bg-raised",
+          )}
+        >
+          <span className="inline-flex items-center gap-2">
+            {open && <span className="size-2 animate-pulse rounded-full bg-mint" />}
+            {orderStatusLabel(o.status, o.mode)}
+          </span>
+          <span className="inline-flex items-center gap-0.5 text-[12.5px]">
+            {open ? "Acompanhar" : "Detalhes"} <ChevronRight className="size-4" />
+          </span>
+        </Link>
+      )}
 
       <ul className="mt-3 grid gap-1.5 border-t border-line pt-3 text-[14px]">
         {shown.map((it, i) => (

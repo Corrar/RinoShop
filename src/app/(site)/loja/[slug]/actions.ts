@@ -7,9 +7,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
-import { rateLimit, waitText } from "@/lib/rate-limit";
+import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { recalcStoreRating } from "@/lib/ratings";
-import { OrderError, orderInputSchema, priceOrder } from "@/lib/orders";
+import { OrderError, checkoutSchema, createAppOrder } from "@/lib/orders";
 
 async function findVisibleStore(storeId: string) {
   const visible = await visibleStoreWhere();
@@ -89,38 +89,33 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 
 /* --------------------------------- pedidos -------------------------------- */
 
-export type SaveOrderResult = { ok: true; orderId: string } | { ok: false; guest?: boolean; message?: string };
+export type PlaceOrderResult =
+  | { ok: true; orderId: string; number: number; token: string; total: number }
+  | { ok: false; message: string };
 
 /**
- * Guarda no histórico o pedido que acabou de ir para o WhatsApp (só para quem
- * está logado). Preços e cupom são recalculados no servidor; um envio repetido
- * em seguida (dois toques) reaproveita o mesmo registro.
+ * Faz o pedido pelo app (com ou sem conta). Ele cai no painel da loja na hora e o
+ * cliente recebe o link de acompanhamento. Preços e cupom são recalculados aqui.
  */
-export async function saveOrder(raw: unknown): Promise<SaveOrderResult> {
+export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
+  const parsed = checkoutSchema.safeParse(raw);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const known = first && typeof first.message === "string" && !first.message.startsWith("Invalid") && !first.message.startsWith("Too");
+    return { ok: false, message: known ? first.message : "Confira os dados do pedido." };
+  }
   const user = await getCurrentUser();
-  if (!user) return { ok: false, guest: true };
-  const parsed = orderInputSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, message: "Não foi possível salvar este pedido no histórico." };
-
-  const limit = await rateLimit(`order:${user.id}`, 30, 60 * 60);
+  const who = user ? `u:${user.id}` : `ip:${await clientIp()}`;
+  const limit = await rateLimit(`order:${who}`, user ? 30 : 12, 60 * 60);
   if (!limit.ok) return { ok: false, message: `Muitos pedidos seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.` };
 
   try {
-    const priced = await priceOrder(parsed.data);
-    const recent = await db.order.findFirst({
-      where: { userId: user.id, storeId: priced.storeId, createdAt: { gte: new Date(Date.now() - 2 * 60_000) } },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, items: true, total: true },
-    });
-    if (recent && recent.total === priced.total && JSON.stringify(recent.items) === JSON.stringify(priced.items)) {
-      return { ok: true, orderId: recent.id };
-    }
-    const order = await db.order.create({ data: { ...priced, userId: user.id } });
+    const order = await createAppOrder(parsed.data, user?.id ?? null);
     revalidatePath("/pedidos");
-    return { ok: true, orderId: order.id };
+    return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
-    console.error("saveOrder", e);
-    return { ok: false, message: "Não foi possível salvar este pedido no histórico." };
+    console.error("placeOrder", e);
+    return { ok: false, message: "Não conseguimos enviar o pedido agora. Confira a internet e tente de novo." };
   }
 }

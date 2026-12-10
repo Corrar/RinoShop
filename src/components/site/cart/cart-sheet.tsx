@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { saveOrder, type SaveOrderResult } from "@/app/(site)/loja/[slug]/actions";
+import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import {
   Banknote,
   Bike,
   Check,
   CreditCard,
-  ExternalLink,
+  Loader2,
   Moon,
+  PauseCircle,
   Plus,
   QrCode,
   ShoppingBag,
@@ -33,10 +34,12 @@ import { track } from "@/components/site/track";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, TotalsList, deliveryFeeText, deliveryTime } from "./cart-ui";
+import { rememberOrder, trackingHref } from "./my-orders";
+import { orderNumber } from "@/lib/constants";
 
 /* ==========================================================================
    Sacola: itens, entrega/retirada, cupom, dados, pagamento, totais e
-   "Enviar pedido pelo WhatsApp".
+   "Fazer pedido" (vai para o painel da loja; o WhatsApp vira um aviso opcional).
    ========================================================================== */
 
 export function CartSheet() {
@@ -59,80 +62,94 @@ function CartBody({ titleId }: { titleId: string }) {
   const ctx = useStorePage();
   const { store, lines, totals, mode, modes, customer, setCustomer, productsById, closeCart } = ctx;
   const [tried, setTried] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);
-  const [saved, setSaved] = useState<SaveOrderResult | "saving" | null>(null);
+  const [sending, setSending] = useState(false);
+  const [placed, setPlaced] = useState<Placed | null>(null);
   const [changeText, setChangeText] = useState(() => centsToInput(customer.changeFor));
   const bodyRef = useRef<HTMLDivElement>(null);
+  // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
+  const idemKey = useRef<string>("");
 
-  const errors: CheckoutErrors = tried
-    ? validateCheckout({
-        lines,
-        modes,
-        mode,
-        name: customer.name,
-        address: customer.address,
-        payment: customer.payment,
-        changeFor: customer.payment === "CASH" ? customer.changeFor : null,
-        total: totals.total,
-      })
-    : {};
-
-  function send() {
-    setTried(true);
-    const errs = validateCheckout({
+  const checkout = () =>
+    validateCheckout({
       lines,
       modes,
       mode,
       name: customer.name,
+      phone: customer.phone,
       address: customer.address,
       payment: customer.payment,
       changeFor: customer.payment === "CASH" ? customer.changeFor : null,
       total: totals.total,
     });
-    const first = (["items", "mode", "name", "address", "payment", "changeFor"] as const).find((k) => errs[k]);
+  const errors: CheckoutErrors = tried ? checkout() : {};
+  const paused = !store.acceptingOrders;
+
+  async function send() {
+    if (sending) return;
+    setTried(true);
+    const errs = checkout();
+    const first = (["items", "mode", "name", "phone", "address", "payment", "changeFor"] as const).find((k) => errs[k]);
     if (first) {
       const el = bodyRef.current?.querySelector<HTMLElement>(`[data-field="${first}"]`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       el?.querySelector<HTMLElement>("input,button")?.focus({ preventScroll: true });
       return;
     }
-    const message = buildOrderMessage({
-      storeName: store.name,
-      lines,
-      totals,
-      mode,
-      customer: { name: customer.name, address: customer.address, reference: customer.reference },
-      payment: customer.payment,
-      changeFor: customer.payment === "CASH" ? customer.changeFor : null,
-      storeClosed: !store.open,
-    });
-    const url = whatsappLink(store.whatsapp, message);
-    if (!url) {
-      toast.error("Esta loja ainda não informou o WhatsApp. Ligue ou visite a loja para fazer o pedido.");
+    if (paused) {
+      toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
       return;
     }
-    track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "cart" });
-    // cada produto do pedido conta para o "Top 10 mais pedidos"
-    for (const productId of [...new Set(lines.map((l) => l.productId))].slice(0, 20)) {
-      track({ storeId: store.id, type: "PRODUCT_ORDER", source: store.source, refId: productId });
+    if (!idemKey.current) idemKey.current = newKey();
+    // a mensagem usa os itens como estão agora (antes de limpar a sacola)
+    const draft = { lines, totals, mode, payment: customer.payment, changeFor: customer.payment === "CASH" ? customer.changeFor : null };
+    setSending(true);
+    try {
+      const res = await placeOrder({
+        idemKey: idemKey.current,
+        storeId: store.id,
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note })),
+        mode,
+        coupon: ctx.cart?.coupon ?? null,
+        customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
+        payment: customer.payment,
+        changeFor: draft.changeFor,
+      });
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      idemKey.current = "";
+      rememberOrder({
+        id: res.orderId,
+        token: res.token,
+        number: res.number,
+        storeName: store.name,
+        storeSlug: store.slug,
+        total: res.total,
+        createdAt: Date.now(),
+      });
+      const href = trackingHref({ id: res.orderId, token: res.token });
+      const message = buildOrderMessage({
+        storeName: store.name,
+        lines: draft.lines,
+        totals: draft.totals,
+        mode: draft.mode,
+        customer: { name: customer.name, address: customer.address, reference: customer.reference },
+        payment: draft.payment,
+        changeFor: draft.changeFor,
+        storeClosed: !store.open,
+        placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}` },
+      });
+      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message) });
+      ctx.clear();
+    } catch {
+      toast.error("Sem conexão. Confira a internet e toque em “Fazer pedido” de novo.");
+    } finally {
+      setSending(false);
     }
-    // histórico "Meus pedidos" (quem está logado); falha aqui nunca impede o pedido
-    setSaved("saving");
-    saveOrder({
-      storeId: store.id,
-      lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note })),
-      mode,
-      coupon: ctx.cart?.coupon ?? null,
-    })
-      .then(setSaved)
-      .catch(() => setSaved({ ok: false, message: "Sem conexão: este pedido não foi salvo no histórico." }));
-    const w = window.open(url, "_blank");
-    if (w) w.opener = null;
-    else window.location.href = url;
-    setSent(url);
   }
 
-  if (sent) return <SentView titleId={titleId} url={sent} saved={saved} onBack={() => setSent(null)} />;
+  if (placed) return <PlacedView titleId={titleId} placed={placed} />;
 
   if (!lines.length) {
     return (
@@ -167,6 +184,16 @@ function CartBody({ titleId }: { titleId: string }) {
             <span>
               <b className="font-semibold text-ink">Loja fechada agora</b> — o pedido será respondido quando abrir.{" "}
               <span className="text-fg-2">{store.openLabel}.</span>
+            </span>
+          </p>
+        )}
+
+        {paused && (
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg">
+            <PauseCircle className="mt-px size-4 shrink-0 text-[#b7791f]" />
+            <span>
+              <b className="font-semibold text-ink">Pedidos pausados</b> — a {store.name} pausou os pedidos pelo app por agora.
+              Você pode montar a sacola e enviar quando voltar.
             </span>
           </p>
         )}
@@ -222,6 +249,17 @@ function CartBody({ titleId }: { titleId: string }) {
               autoComplete="name"
               error={errors.name}
               maxLength={80}
+            />
+            <TextField
+              field="phone"
+              label="Seu WhatsApp"
+              value={customer.phone}
+              onChange={(v) => setCustomer({ phone: v.replace(/[^\d()\s+-]/g, "").slice(0, 20) })}
+              placeholder="(18) 99876-5432"
+              autoComplete="tel-national"
+              inputMode="tel"
+              error={errors.phone}
+              maxLength={20}
             />
             {mode === "DELIVERY" && (
               <>
@@ -324,7 +362,9 @@ function CartBody({ titleId }: { titleId: string }) {
           <TotalsList totals={totals} mode={mode} />
         </div>
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg-2">
-          Seu pedido vai pronto para o WhatsApp da {store.name}. A loja confirma valores, tempo e pagamento por lá.
+          O pedido chega na hora no painel da {store.name} e você acompanha cada etapa por aqui. Ao enviar, você concorda
+          com os <Link href="/termos" className="underline">termos de uso</Link> e a{" "}
+          <Link href="/privacidade" className="underline">política de privacidade</Link>.
         </p>
       </div>
 
@@ -333,10 +373,16 @@ function CartBody({ titleId }: { titleId: string }) {
         <button
           type="button"
           onClick={send}
-          className="flex h-[52px] w-full items-center justify-between gap-3 rounded-[8px] px-4 text-[15px] font-semibold active:scale-[.99] bg-coral text-white transition-colors hover:brightness-95"
+          disabled={sending}
+          aria-busy={sending}
+          className={cn(
+            "flex h-[52px] w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors active:scale-[.99] disabled:cursor-wait",
+            paused ? "bg-raised text-fg-2" : "bg-coral text-white hover:brightness-95",
+          )}
         >
           <span className="inline-flex items-center gap-2">
-            <WhatsAppIcon className="size-5" /> Enviar pedido pelo WhatsApp
+            {sending ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />}
+            {sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : "Fazer pedido"}
           </span>
           <span className="tabular-nums">{money(totals.total)}</span>
         </button>
@@ -533,6 +579,7 @@ function TextField({
   placeholder?: string;
   autoComplete?: string;
   maxLength?: number;
+  inputMode?: "text" | "tel" | "email" | "numeric" | "decimal";
 }) {
   const id = useId();
   return (
@@ -545,7 +592,7 @@ function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
-        className="h-12 w-full min-w-0 rounded-[18px] bg-card shadow-float px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 aria-[invalid=true]:border-danger"
+        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         {...props}
       />
       {error && <p className="text-xs text-danger">{error}</p>}
@@ -553,80 +600,53 @@ function TextField({
   );
 }
 
-function SavedNote({ saved, slug }: { saved: SaveOrderResult | "saving" | null; slug: string }) {
-  if (!saved) return null;
-  if (saved === "saving") return <p className="mt-3 text-[13px] text-fg-3">Salvando em Meus pedidos…</p>;
-  if (saved.ok)
-    return (
-      <Link href="/pedidos" className="pop-in mt-3 inline-flex items-center gap-1.5 rounded-full bg-mint-soft px-3 py-1.5 text-[13px] font-medium text-mint">
-        <Check className="size-4" strokeWidth={2.6} /> Salvo em Meus pedidos
-      </Link>
-    );
-  if (saved.guest)
-    return (
-      <p className="mt-3 max-w-[320px] text-[13px] text-fg-2">
-        <Link href={`/entrar?next=${encodeURIComponent(`/loja/${slug}`)}`} className="font-semibold text-coral hover:underline">
-          Entre na sua conta
-        </Link>{" "}
-        para guardar seus pedidos e pedir de novo com um toque.
-      </p>
-    );
-  return <p className="mt-3 max-w-[320px] text-[13px] text-danger">{saved.message ?? "Este pedido não foi salvo no histórico."}</p>;
+type Placed = { number: number; href: string; whatsapp: string | null };
+
+function newKey() {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  }
 }
 
-function SentView({
-  titleId,
-  url,
-  saved,
-  onBack,
-}: {
-  titleId: string;
-  url: string;
-  saved: SaveOrderResult | "saving" | null;
-  onBack: () => void;
-}) {
-  const { store, clear, closeCart, toast } = useStorePage();
+function PlacedView({ titleId, placed }: { titleId: string; placed: Placed }) {
+  const { store, closeCart } = useStorePage();
   return (
     <>
-      <SheetHeader title="Pedido pronto!" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
+      <SheetHeader title="Pedido enviado!" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
       <div className="grid justify-items-center gap-2 px-6 pb-8 pt-8 text-center">
-        <span className="mb-2 grid size-20 place-items-center rounded-full bg-[#25D366] text-white">
-          <WhatsAppIcon className="size-10" />
+        <span className="pop-in mb-2 grid size-20 place-items-center rounded-full bg-mint text-white">
+          <Check className="size-10" strokeWidth={2.6} />
         </span>
-        <p className="text-[20px] font-semibold text-ink">Agora é só enviar no WhatsApp</p>
+        <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {orderNumber(placed.number)}</p>
+        <p className="text-[21px] font-semibold tracking-[-0.02em] text-ink">A {store.name} já recebeu</p>
         <p className="max-w-[340px] text-[13.5px] leading-relaxed text-fg-2">
-          Abrimos a conversa com a {store.name} com o pedido já escrito. Confira e toque em enviar — a loja confirma por lá.
+          Assim que a loja aceitar, você vê aqui o tempo de preparo e quando sair para entrega ou ficar pronto.
         </p>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-1 inline-flex items-center gap-1.5 text-[14px] font-semibold text-coral hover:underline"
-        >
-          Não abriu? Abrir o WhatsApp de novo <ExternalLink className="size-3.5" />
-        </a>
-        <SavedNote saved={saved} slug={store.slug} />
-        <div className="mt-6 grid w-full max-w-[360px] gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              clear();
-              closeCart();
-              toast("Sacola limpa", "info");
-            }}
-            className="h-12 rounded-[8px] text-[15px] font-semibold bg-coral text-white transition-colors hover:brightness-95"
+        <div className="mt-5 grid w-full max-w-[360px] gap-2">
+          <Link
+            href={placed.href}
+            onClick={closeCart}
+            className="grid h-12 place-items-center rounded-full bg-ink text-[15px] font-semibold text-white transition-[filter] hover:brightness-110"
           >
-            Limpar sacola
-          </button>
-          <button
-            type="button"
-            onClick={onBack}
-            className="h-12 rounded-[8px] text-[15px] font-semibold text-coral hover:bg-coral-soft"
-          >
-            Manter itens na sacola
-          </button>
+            Acompanhar pedido
+          </Link>
+          {placed.whatsapp && (
+            <a
+              href={placed.whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "order" })}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-card text-[14.5px] font-semibold text-ink shadow-float transition-colors hover:bg-hover"
+            >
+              <WhatsAppIcon className="size-5 text-[#25D366]" /> Avisar a loja no WhatsApp
+            </a>
+          )}
+          <p className="mt-1 text-[12.5px] text-fg-3">O link do pedido também fica salvo em Meus pedidos.</p>
         </div>
       </div>
     </>
   );
 }
+

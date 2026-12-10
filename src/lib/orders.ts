@@ -1,6 +1,10 @@
 import "server-only";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
+import { onlyDigits } from "@/lib/utils";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import {
@@ -47,7 +51,7 @@ export async function priceOrder(input: OrderInput) {
   const visible = await visibleStoreWhere();
   const store = await db.store.findFirst({
     where: { AND: [visible, { id: input.storeId }] },
-    select: { id: true, deliveryFee: true, deliveryAvailable: true, pickupAvailable: true },
+    select: { id: true, deliveryFee: true, deliveryAvailable: true, pickupAvailable: true, acceptingOrders: true },
   });
   if (!store) throw new OrderError("Esta loja não está mais disponível no app.");
 
@@ -90,6 +94,7 @@ export async function priceOrder(input: OrderInput) {
   }));
   return {
     storeId: store.id,
+    acceptingOrders: store.acceptingOrders,
     items,
     itemCount: totals.count,
     subtotal: totals.subtotal,
@@ -121,6 +126,330 @@ export function readOrderItems(raw: unknown): OrderItem[] {
 }
 
 export const ORDER_HISTORY_LIMIT = 60;
+
+/* ==========================================================================
+   Pedido pelo app (entra no painel da loja com status)
+   ========================================================================== */
+
+const phoneField = z
+  .string()
+  .max(30)
+  .transform((v) => {
+    let d = onlyDigits(v);
+    if (d.startsWith("55") && d.length > 11) d = d.slice(2);
+    return d;
+  })
+  .refine((d) => d.length >= 10 && d.length <= 11, "Informe seu WhatsApp com DDD.");
+
+export const checkoutSchema = orderInputSchema.extend({
+  idemKey: z.string().min(16).max(64).regex(/^[\w-]+$/),
+  customer: z.object({
+    name: z.string().trim().min(2, "Informe seu nome.").max(80),
+    phone: phoneField,
+    address: z.string().trim().max(200).default(""),
+    reference: z.string().trim().max(140).default(""),
+  }),
+  payment: z.enum(["PIX", "CARD", "CASH"]),
+  changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
+});
+export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+const newToken = () => randomBytes(18).toString("base64url");
+
+export type PlacedOrder = { id: string; number: number; token: string; total: number; status: string };
+
+/**
+ * Grava o pedido (com ou sem conta). Recalcula preços e cupom no servidor, numera
+ * na sequência da loja e devolve o link secreto de acompanhamento. Repetir o mesmo
+ * `idemKey` (dois toques, rede instável) devolve o pedido já criado.
+ */
+export async function createAppOrder(input: CheckoutInput, userId: string | null): Promise<PlacedOrder> {
+  const existing = await db.order.findUnique({
+    where: { idemKey: input.idemKey },
+    select: { id: true, number: true, token: true, total: true, status: true, userId: true },
+  });
+  if (existing) {
+    if (existing.userId !== userId || !existing.token || !existing.number) throw new OrderError("Pedido inválido.");
+    return { id: existing.id, number: existing.number, token: existing.token, total: existing.total, status: existing.status };
+  }
+
+  const priced = await priceOrder(input);
+  if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+  if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
+  const changeFor =
+    input.payment === "CASH" && input.changeFor && input.changeFor > 0
+      ? input.changeFor < priced.total
+        ? (() => {
+            throw new OrderError("O troco precisa ser para um valor maior que o total do pedido.");
+          })()
+        : input.changeFor
+      : null;
+
+  const { acceptingOrders: _a, ...data } = priced;
+  void _a;
+  const token = newToken();
+  try {
+    return await db.$transaction(async (tx) => {
+      const seq = await tx.store.update({
+        where: { id: priced.storeId },
+        data: { orderSeq: { increment: 1 } },
+        select: { orderSeq: true },
+      });
+      const order = await tx.order.create({
+        data: {
+          ...data,
+          userId,
+          channel: "APP",
+          number: seq.orderSeq,
+          status: "NEW",
+          token,
+          idemKey: input.idemKey,
+          customerName: input.customer.name,
+          customerPhone: input.customer.phone,
+          address: priced.mode === "DELIVERY" ? input.customer.address : "",
+          reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
+          payment: input.payment,
+          changeFor,
+        },
+        select: { id: true, number: true, total: true, status: true },
+      });
+      // cada produto conta para o "Mais pedidos" da loja
+      const productIds = [...new Set(data.items.map((i) => i.productId))].slice(0, 20);
+      if (productIds.length)
+        await tx.storeEvent.createMany({
+          data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
+        });
+      return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
+    });
+  } catch (e) {
+    // corrida com o mesmo idemKey: o outro envio venceu, devolve o dele
+    if ((e as { code?: string }).code === "P2002") {
+      const again = await db.order.findUnique({
+        where: { idemKey: input.idemKey },
+        select: { id: true, number: true, token: true, total: true, status: true, userId: true },
+      });
+      if (again?.token && again.number && again.userId === userId)
+        return { id: again.id, number: again.number, token: again.token, total: again.total, status: again.status };
+    }
+    throw e;
+  }
+}
+
+/** Compara o token do link sem vazar tempo de comparação */
+export function tokenMatches(expected: string | null, given: string | null | undefined) {
+  if (!expected || !given) return false;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const trackingSelect = {
+  id: true,
+  userId: true,
+  token: true,
+  number: true,
+  status: true,
+  channel: true,
+  items: true,
+  itemCount: true,
+  subtotal: true,
+  discount: true,
+  deliveryCharged: true,
+  total: true,
+  mode: true,
+  couponCode: true,
+  customerName: true,
+  address: true,
+  reference: true,
+  payment: true,
+  changeFor: true,
+  etaMinutes: true,
+  acceptedAt: true,
+  readyAt: true,
+  completedAt: true,
+  cancelledAt: true,
+  cancelledBy: true,
+  cancelReason: true,
+  createdAt: true,
+  updatedAt: true,
+  store: {
+    select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true },
+  },
+} satisfies Prisma.OrderSelect;
+
+/**
+ * Pedido para a tela de acompanhamento: quem fez (logado) ou quem tem o link.
+ * Nunca devolve o token nem o telefone do cliente.
+ */
+export async function getTrackedOrder(id: string, token: string | null | undefined, viewerId: string | null) {
+  if (typeof id !== "string" || id.length > 40) return null;
+  const o = await db.order.findUnique({ where: { id }, select: trackingSelect });
+  if (!o || o.channel !== "APP") return null;
+  const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.token, token);
+  if (!allowed) return null;
+  const { token: _t, userId: _u, ...rest } = o;
+  void _t;
+  void _u;
+  return { ...rest, items: readOrderItems(o.items) };
+}
+export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
+
+/** Dados que mudam (para a tela de acompanhamento atualizar sozinha) */
+export function trackingSnapshot(o: TrackedOrder) {
+  return {
+    status: o.status,
+    etaMinutes: o.etaMinutes,
+    acceptedAt: o.acceptedAt?.toISOString() ?? null,
+    readyAt: o.readyAt?.toISOString() ?? null,
+    completedAt: o.completedAt?.toISOString() ?? null,
+    cancelledAt: o.cancelledAt?.toISOString() ?? null,
+    cancelledBy: o.cancelledBy,
+    cancelReason: o.cancelReason,
+    updatedAt: o.updatedAt.toISOString(),
+  };
+}
+
+/* ------------------------------ mudanças de status ------------------------------ */
+
+const STAMP: Partial<Record<OrderStatus, "acceptedAt" | "readyAt" | "completedAt">> = {
+  ACCEPTED: "acceptedAt",
+  READY: "readyAt",
+  COMPLETED: "completedAt",
+};
+
+/**
+ * Loja avança o pedido um passo (NEW→ACCEPTED→READY→COMPLETED). A troca é
+ * condicional ao status atual: dois aparelhos da loja clicando juntos não pulam etapas.
+ */
+export async function advanceOrder(storeId: string, orderId: string, from: OrderStatus, etaMinutes?: number | null) {
+  const to = ORDER_NEXT[from];
+  if (!to) throw new OrderError("Este pedido já foi finalizado.");
+  const stamp = STAMP[to]!;
+  const res = await db.order.updateMany({
+    where: { id: orderId, storeId, channel: "APP", status: from },
+    data: {
+      status: to,
+      [stamp]: new Date(),
+      ...(to === "ACCEPTED" && etaMinutes ? { etaMinutes } : {}),
+    },
+  });
+  if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
+  return to;
+}
+
+export async function cancelOrderByStore(storeId: string, orderId: string, reason: string) {
+  const res = await db.order.updateMany({
+    where: { id: orderId, storeId, channel: "APP", status: { in: OPEN_ORDER_STATUS } },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "STORE", cancelReason: reason },
+  });
+  if (!res.count) throw new OrderError("Este pedido já foi finalizado.");
+}
+
+/** Cliente só cancela enquanto a loja ainda não aceitou */
+export async function cancelOrderByCustomer(orderId: string, token: string | null, viewerId: string | null) {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, token: true, status: true, channel: true } });
+  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.token, token)))
+    throw new OrderError("Pedido não encontrado.");
+  const res = await db.order.updateMany({
+    where: { id: o.id, status: "NEW" },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" },
+  });
+  if (!res.count) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
+}
+
+/* -------------------------------- quadro da loja -------------------------------- */
+
+const boardSelect = {
+  id: true,
+  number: true,
+  status: true,
+  items: true,
+  itemCount: true,
+  subtotal: true,
+  discount: true,
+  deliveryCharged: true,
+  total: true,
+  mode: true,
+  couponCode: true,
+  customerName: true,
+  customerPhone: true,
+  address: true,
+  reference: true,
+  payment: true,
+  changeFor: true,
+  etaMinutes: true,
+  acceptedAt: true,
+  readyAt: true,
+  completedAt: true,
+  cancelledAt: true,
+  cancelledBy: true,
+  cancelReason: true,
+  createdAt: true,
+  userId: true,
+} satisfies Prisma.OrderSelect;
+
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | `${string}At`> & {
+  items: OrderItem[];
+  hasAccount: boolean;
+  createdAt: string;
+  acceptedAt: string | null;
+  readyAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+};
+
+function toBoard(o: Prisma.OrderGetPayload<{ select: typeof boardSelect }>): BoardOrder {
+  const { userId, items, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, ...rest } = o;
+  return {
+    ...rest,
+    items: readOrderItems(items),
+    hasAccount: Boolean(userId),
+    createdAt: createdAt.toISOString(),
+    acceptedAt: acceptedAt?.toISOString() ?? null,
+    readyAt: readyAt?.toISOString() ?? null,
+    completedAt: completedAt?.toISOString() ?? null,
+    cancelledAt: cancelledAt?.toISOString() ?? null,
+  };
+}
+
+/** Em andamento + finalizados nas últimas 12 horas */
+export async function getOrderBoard(storeId: string) {
+  const since = new Date(Date.now() - 12 * 3_600_000);
+  const rows = await db.order.findMany({
+    where: {
+      storeId,
+      channel: "APP",
+      OR: [{ status: { in: OPEN_ORDER_STATUS } }, { updatedAt: { gte: since } }],
+    },
+    orderBy: { createdAt: "desc" },
+    take: 150,
+    select: boardSelect,
+  });
+  return rows.map(toBoard);
+}
+
+export async function getBoardOrder(storeId: string, orderId: string) {
+  const o = await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: boardSelect });
+  return o ? toBoard(o) : null;
+}
+
+/** Busca no histórico de pedidos da loja (por número, nome ou telefone) */
+export async function searchStoreOrders(storeId: string, q: string, take = 50) {
+  const term = q.trim().replace(/^#/, "");
+  const digits = onlyDigits(term);
+  const where: Prisma.OrderWhereInput = { storeId, channel: "APP" };
+  if (term) {
+    where.OR = [
+      ...(digits && digits.length <= 6 ? [{ number: Number(digits) }] : []),
+      ...(digits.length >= 4 ? [{ customerPhone: { contains: digits } }] : []),
+      { customerName: { contains: term, mode: "insensitive" as const } },
+    ];
+  }
+  const rows = await db.order.findMany({ where, orderBy: { createdAt: "desc" }, take, select: boardSelect });
+  return rows.map(toBoard);
+}
+
+export const countNewOrders = (storeId: string) => db.order.count({ where: { storeId, channel: "APP", status: "NEW" } });
 
 /** Histórico do usuário (mais recentes primeiro) com os dados da loja para o cartão */
 export async function getUserOrders(userId: string) {

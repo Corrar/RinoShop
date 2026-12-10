@@ -31,6 +31,7 @@ model User {
   reviews   Review[]
   searches  SearchLog[]
   orders    Order[]
+  authTokens AuthToken[]
 }
 
 model Category {
@@ -80,6 +81,10 @@ model Store {
   priceLevel        Int      @default(2) // 1..4
   ratingAvg         Float    @default(0)
   ratingCount       Int      @default(0)
+  /// pausa manual dos pedidos pelo app (cozinha cheia, sem entregador…)
+  acceptingOrders   Boolean  @default(true)
+  /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
+  orderSeq          Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -337,26 +342,69 @@ model RateLimit {
   @@index([resetAt])
 }
 
-/// Pedido enviado pelo WhatsApp por quem está logado (histórico + "Pedir de novo").
-/// Guarda só itens e valores (recalculados no servidor) — nada de endereço ou telefone.
+/// Pedido feito pelo app. channel APP = entra no painel da loja com status
+/// (NEW → ACCEPTED → READY → COMPLETED, ou CANCELLED); WHATSAPP = registro antigo,
+/// só histórico de quem estava logado. Preços sempre recalculados no servidor.
 model Order {
-  id              String   @id @default(cuid())
-  userId          String
+  id              String    @id @default(cuid())
+  /// null = pedido sem conta (acompanhado pelo link com `token`)
+  userId          String?
   storeId         String
+  channel         String    @default("WHATSAPP") // APP | WHATSAPP
+  /// número sequencial na loja (#12); só pedidos APP
+  number          Int?
+  status          String    @default("NEW") // NEW | ACCEPTED | READY | COMPLETED | CANCELLED
+  /// segredo do link de acompanhamento (/pedido/[id]?t=…)
+  token           String?   @unique
+  /// chave gerada no aparelho a cada envio: dois toques não viram dois pedidos
+  idemKey         String?   @unique
   /// [{ productId, name, qty, unitPrice, note }]
   items           Json
   itemCount       Int
   subtotal        Int // centavos
-  discount        Int      @default(0)
+  discount        Int       @default(0)
   deliveryCharged Int? // null = a combinar
   total           Int
   mode            String? // DELIVERY | PICKUP
   couponCode      String?
-  createdAt       DateTime @default(now())
+  customerName    String    @default("")
+  customerPhone   String    @default("")
+  address         String    @default("")
+  reference       String    @default("")
+  payment         String? // PIX | CARD | CASH
+  changeFor       Int? // troco para (centavos)
+  /// previsão informada pela loja ao aceitar (minutos)
+  etaMinutes      Int?
+  acceptedAt      DateTime?
+  readyAt         DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  cancelledBy     String? // STORE | CUSTOMER
+  cancelReason    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, number])
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
+  @@index([storeId, channel, status])
+}
+
+/// Links de uso único: convite de lojista (criar senha) e redefinição de senha.
+/// Guarda só o hash SHA-256 do token; o token puro vai no link e nunca é salvo.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // INVITE | RESET
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
 }

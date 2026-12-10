@@ -404,3 +404,25 @@
     animation-duration: 0s !important;
   }
 }
+
+/* Comanda (/painel/pedidos/[id]/imprimir): só o cupom vai para o papel */
+@media print {
+  @page {
+    margin: 4mm;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 72mm;
+    max-width: none;
+    box-shadow: none;
+    padding: 0;
+  }
+}

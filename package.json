@@ -12,7 +12,7 @@
     "db:reset": "prisma db push && tsx prisma/seed.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "postinstall": "prisma generate",
-    "vercel-build": "prisma generate && prisma db push --skip-generate && tsx prisma/seed.ts --if-empty && next build"
+    "vercel-build": "prisma generate && node scripts/db-push.mjs && tsx prisma/seed.ts --if-empty && next build"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

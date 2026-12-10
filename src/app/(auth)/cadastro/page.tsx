@@ -36,7 +36,7 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
         </Link>
       </p>
 
-      <BusinessCard text="Página própria, cupons e pedidos no WhatsApp." />
+      <BusinessCard text="Página própria, cupons e pedidos pelo app." />
     </>
   );
 }

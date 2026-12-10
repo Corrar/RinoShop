@@ -246,6 +246,8 @@ export type OrderMessageInput = {
   changeFor?: number | null;
   /** loja fechada no momento do envio */
   storeClosed?: boolean;
+  /** pedido já registrado no app: número e link de acompanhamento */
+  placed?: { number: string; url: string };
 };
 
 /** Texto digitado não pode virar negrito ou itálico no WhatsApp nem quebrar a formatação do pedido */
@@ -265,8 +267,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   };
   const t = o.totals;
   const out: string[] = [];
-  out.push(`*Novo pedido — ${o.storeName}*`);
-  out.push("_Feito pelo RinoShop_");
+  out.push(o.placed ? `*Pedido ${o.placed.number} — ${o.storeName}*` : `*Novo pedido — ${o.storeName}*`);
+  out.push(o.placed ? "_Feito pelo RinoShop (já está no painel da loja)_" : "_Feito pelo RinoShop_");
   out.push("");
   out.push("*Itens*");
   for (const l of o.lines) {
@@ -312,18 +314,24 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     out.push("");
     out.push("_Enviado com a loja fechada — pode responder quando abrir._");
   }
+  if (o.placed) {
+    out.push("");
+    out.push(`Acompanhe: ${o.placed.url}`);
+  }
   return out.join("\n");
 }
 
 /* --------------------------- validação do checkout --------------------------- */
 
-export type CheckoutErrors = Partial<Record<"name" | "address" | "mode" | "payment" | "changeFor" | "items", string>>;
+export type CheckoutErrors = Partial<Record<"name" | "phone" | "address" | "mode" | "payment" | "changeFor" | "items", string>>;
 
 export function validateCheckout(o: {
   lines: CartLine[];
   modes: FulfillmentMode[];
   mode: FulfillmentMode | null;
   name: string;
+  /** WhatsApp do cliente (pedido pelo app); omitido = não valida */
+  phone?: string;
   address: string;
   payment: PaymentMethod | null;
   changeFor: number | null;
@@ -333,6 +341,11 @@ export function validateCheckout(o: {
   if (!o.lines.length) e.items = "Sua sacola está vazia.";
   if (o.modes.length && (!o.mode || !o.modes.includes(o.mode))) e.mode = "Escolha entrega ou retirada.";
   if (o.name.trim().length < 2) e.name = "Informe seu nome.";
+  if (o.phone !== undefined) {
+    let d = o.phone.replace(/\D/g, "");
+    if (d.startsWith("55") && d.length > 11) d = d.slice(2);
+    if (d.length < 10 || d.length > 11) e.phone = "Informe seu WhatsApp com DDD.";
+  }
   if (o.mode === "DELIVERY" && o.address.trim().length < 5) e.address = "Informe o endereço de entrega.";
   if (!o.payment) e.payment = "Escolha a forma de pagamento.";
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)

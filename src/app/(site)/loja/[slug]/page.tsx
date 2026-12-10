@@ -125,6 +125,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     brandColor: store.brandColor,
     source,
     whatsapp: waPhone,
+    acceptingOrders: store.acceptingOrders,
     address: store.address || null,
     neighborhood: store.neighborhood,
     open: state.open,

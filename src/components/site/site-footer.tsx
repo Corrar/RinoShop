@@ -19,7 +19,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           <span className="grid min-w-0 flex-1 gap-0.5">
             <b className="text-[16px] font-semibold text-ink">Tem um negócio em Rinópolis?</b>
             <span className="text-[13.5px] text-fg-2">
-              Cadastre sua loja grátis: página própria, cupons e pedidos no WhatsApp.
+              Cadastre sua loja grátis: página própria, cupons e pedidos pelo app.
             </span>
           </span>
           <span className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-card px-4 text-[13.5px] font-medium text-ink shadow-float sm:inline-flex">

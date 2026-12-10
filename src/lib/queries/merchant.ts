@@ -249,10 +249,12 @@ export const todayKey = () => localDayKey(new Date());
 // ---------------------------------------------------------------------------
 // Pedidos pelo app (/painel/pedidos)
 // ---------------------------------------------------------------------------
-// Duas fontes, sem identificar clientes:
-//  - eventos (WHATSAPP_CLICK "cart" e PRODUCT_ORDER): todo pedido enviado pelo app,
-//    com ou sem conta — contam pedidos, horários e produtos;
-//  - tabela Order: pedidos de clientes logados, com itens e valores.
+// Fontes:
+//  - tabela Order: pedidos feitos pelo app (channel APP, com ou sem conta) e os
+//    registros antigos de quem enviou pelo WhatsApp logado — itens e valores;
+//    cancelados ficam de fora;
+//  - eventos WHATSAPP_CLICK "cart" (formato antigo, só WhatsApp): contam pedidos
+//    sem conta de antes do pedido pelo app; PRODUCT_ORDER alimenta o ranking.
 const TZ_MS = 3 * 3_600_000;
 const ORDER_SAMPLE = 3000;
 
@@ -288,7 +290,8 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
   const range = since ? { createdAt: { gte: since } } : {};
   const prevRange = since && days ? { createdAt: { gte: new Date(since.getTime() - days * DAY), lt: since } } : null;
 
-  const [sentEvents, sentPrev, orders, prevAgg, productGroups] = await Promise.all([
+  const live = { storeId, status: { not: "CANCELLED" } };
+  const [sentEvents, sentPrev, orders, prevAgg, productGroups, appPrev] = await Promise.all([
     db.storeEvent.findMany({
       where: { storeId, type: "WHATSAPP_CLICK", refId: "cart", ...range },
       select: { createdAt: true },
@@ -296,11 +299,12 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
     }),
     prevRange ? db.storeEvent.count({ where: { storeId, type: "WHATSAPP_CLICK", refId: "cart", ...prevRange } }) : null,
     db.order.findMany({
-      where: { storeId, ...range },
+      where: { ...live, ...range },
       orderBy: { createdAt: "desc" },
       take: ORDER_SAMPLE,
       select: {
         id: true,
+        channel: true,
         items: true,
         itemCount: true,
         total: true,
@@ -310,7 +314,7 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
         createdAt: true,
       },
     }),
-    prevRange ? db.order.aggregate({ where: { storeId, ...prevRange }, _sum: { total: true } }) : null,
+    prevRange ? db.order.aggregate({ where: { ...live, ...prevRange }, _sum: { total: true } }) : null,
     db.storeEvent.groupBy({
       by: ["refId"],
       where: { storeId, type: "PRODUCT_ORDER", refId: { not: null }, ...range },
@@ -318,10 +322,16 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
       orderBy: { _count: { refId: "desc" } },
       take: 10,
     }),
+    prevRange ? db.order.count({ where: { ...live, channel: "APP", ...prevRange } }) : null,
   ]);
 
-  // horários/dias: eventos (todos os pedidos); se faltar evento, usa os pedidos salvos
-  const stamps = sentEvents.length >= orders.length ? sentEvents.map((e) => e.createdAt) : orders.map((o) => o.createdAt);
+  // horários/dias: pedidos do app + envios antigos pelo WhatsApp (eventos, que já
+  // incluem os registros WHATSAPP salvos de quem estava logado)
+  const appOrders = orders.filter((o) => o.channel === "APP");
+  const legacyStamps = sentEvents.length >= orders.length - appOrders.length
+    ? sentEvents.map((e) => e.createdAt)
+    : orders.filter((o) => o.channel !== "APP").map((o) => o.createdAt);
+  const stamps = [...legacyStamps, ...appOrders.map((o) => o.createdAt)];
   const byHour = Array.from({ length: 24 }, () => 0);
   const byWeekday = Array.from({ length: 7 }, () => 0);
   for (const t of stamps) {
@@ -381,8 +391,8 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
 
   const valued = orders.length;
   return {
-    sent: Math.max(sentEvents.length, valued),
-    sentPrev,
+    sent: Math.max(sentEvents.length, valued - appOrders.length) + appOrders.length,
+    sentPrev: sentPrev == null ? null : sentPrev + (appPrev ?? 0),
     valued,
     revenue,
     revenuePrev: prevAgg ? (prevAgg._sum.total ?? 0) : null,

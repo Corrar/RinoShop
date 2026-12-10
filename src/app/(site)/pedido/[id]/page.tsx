@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
+import { orderNumber } from "@/lib/constants";
+import { OrderTracker } from "@/components/site/order-tracker";
+
+export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
+
+export default async function OrderTrackingPage({ params, searchParams }: PageProps<"/pedido/[id]">) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const token = typeof sp.t === "string" ? sp.t : null;
+  const user = await getCurrentUser();
+  const order = await getTrackedOrder(id, token, user?.id ?? null);
+  if (!order) notFound();
+
+  return (
+    <div className="mx-auto max-w-[720px] px-4 pb-10 pt-4 sm:px-6 md:pt-8">
+      <OrderTracker
+        token={token}
+        initial={trackingSnapshot(order)}
+        order={{
+          id: order.id,
+          number: orderNumber(order.number),
+          createdAt: order.createdAt.toISOString(),
+          mode: order.mode,
+          items: order.items,
+          subtotal: order.subtotal,
+          discount: order.discount,
+          deliveryCharged: order.deliveryCharged,
+          total: order.total,
+          couponCode: order.couponCode,
+          customerName: order.customerName,
+          address: order.address,
+          reference: order.reference,
+          payment: order.payment,
+          changeFor: order.changeFor,
+          store: {
+            slug: order.store.slug,
+            name: order.store.name,
+            logoUrl: order.store.logoUrl,
+            brandColor: order.store.brandColor,
+            whatsapp: order.store.whatsapp,
+            phone: order.store.phone,
+            address: order.store.address,
+          },
+        }}
+      />
+    </div>
+  );
+}

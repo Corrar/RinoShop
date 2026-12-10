@@ -131,3 +131,61 @@ export const VIVID = {
   sky: "#6CC4FF",
   bone: "#E8E6E1",
 } as const;
+
+/* ------------------------------- pedidos pelo app ------------------------------- */
+
+export const ORDER_STATUS = ["NEW", "ACCEPTED", "READY", "COMPLETED", "CANCELLED"] as const;
+export type OrderStatus = (typeof ORDER_STATUS)[number];
+/** Em andamento (aparecem no quadro da loja e são acompanhados pelo cliente) */
+export const OPEN_ORDER_STATUS: OrderStatus[] = ["NEW", "ACCEPTED", "READY"];
+
+/** Rótulo do status; "READY" muda conforme entrega ou retirada */
+export function orderStatusLabel(status: string, mode?: string | null): string {
+  switch (status) {
+    case "NEW":
+      return "Aguardando a loja";
+    case "ACCEPTED":
+      return "Em preparo";
+    case "READY":
+      return mode === "DELIVERY" ? "Saiu para entrega" : "Pronto para retirar";
+    case "COMPLETED":
+      return mode === "DELIVERY" ? "Entregue" : "Retirado";
+    case "CANCELLED":
+      return "Cancelado";
+    default:
+      return status;
+  }
+}
+
+/** Próximo passo que a loja pode dar a partir de cada status */
+export const ORDER_NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
+  NEW: "ACCEPTED",
+  ACCEPTED: "READY",
+  READY: "COMPLETED",
+};
+
+export function orderNextLabel(status: string, mode?: string | null): string | null {
+  switch (status) {
+    case "NEW":
+      return "Aceitar pedido";
+    case "ACCEPTED":
+      return mode === "DELIVERY" ? "Saiu para entrega" : "Pronto para retirar";
+    case "READY":
+      return mode === "DELIVERY" ? "Marcar como entregue" : "Marcar como retirado";
+    default:
+      return null;
+  }
+}
+
+export const CANCEL_REASONS = [
+  "Item em falta",
+  "Loja fechada ou sem atendimento agora",
+  "Endereço fora da área de entrega",
+  "Não conseguimos falar com o cliente",
+  "Pedido duplicado",
+  "Cliente pediu para cancelar",
+] as const;
+
+
+/** Número do pedido com zeros à esquerda: #0042 */
+export const orderNumber = (n: number | null | undefined) => (n ? `#${String(n).padStart(4, "0")}` : "");
