@@ -11,7 +11,7 @@ import { siteUrl } from "@/lib/site";
 /* ==========================================================================
    Imagens de compartilhamento (prévia do link no WhatsApp, Instagram, etc.)
    Geradas com next/og: Inter da própria pasta, emojis 3D convertidos para PNG
-   (o renderizador não lê WebP) e a marca do RinoShop.
+   (o renderizador não lê WebP) e a marca do PedeRino.
    ========================================================================== */
 
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -112,7 +112,7 @@ export async function ogResponse(node: ReactNode) {
 
 /* ------------------------------- peças comuns ------------------------------ */
 
-/** Rodapé com a marca: ícone + "rinoshop" + chamada */
+/** Rodapé com a marca: ícone + "pederino" + chamada */
 export function BrandBar({ icon, cta = "Peça pelo WhatsApp", dark = false }: { icon: string | null; cta?: string; dark?: boolean }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
@@ -120,7 +120,7 @@ export function BrandBar({ icon, cta = "Peça pelo WhatsApp", dark = false }: { 
         // eslint-disable-next-line @next/next/no-img-element
         <img src={icon} width={52} height={52} style={{ borderRadius: 14 }} alt="" />
       ) : null}
-      <span style={{ fontSize: 30, fontWeight: 800, color: dark ? "#FFFFFF" : RED, letterSpacing: -0.5 }}>rinoshop</span>
+      <span style={{ fontSize: 30, fontWeight: 800, color: dark ? "#FFFFFF" : RED, letterSpacing: -0.5 }}>pederino</span>
       <span style={{ width: 6, height: 6, borderRadius: 3, background: dark ? "rgba(255,255,255,.6)" : "#C4C4C4", margin: "0 4px" }} />
       <span style={{ fontSize: 24, color: dark ? "rgba(255,255,255,.9)" : "#6B6B6B" }}>{cta}</span>
     </div>

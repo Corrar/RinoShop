@@ -17,7 +17,7 @@ export default async function ContaPage() {
   const settings = await getSettings();
   return (
     <div className="grid gap-6">
-      <PageHeader eyebrow="Conta" emoji="💼" title="Minha conta" description={`Cliente RinoShop desde ${date(user.createdAt)}.`} />
+      <PageHeader eyebrow="Conta" emoji="💼" title="Minha conta" description={`Cliente PedeRino desde ${date(user.createdAt)}.`} />
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <Card>
           <CardHeader>

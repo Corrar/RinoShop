@@ -24,7 +24,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
       <article className="print-area w-full max-w-[320px] rounded-[12px] bg-white p-5 font-mono text-[12.5px] leading-snug text-black shadow-float">
         <header className="border-b border-dashed border-black pb-2 text-center">
           <p className="text-[15px] font-bold">{store.name}</p>
-          <p>Pedido pelo RinoShop</p>
+          <p>Pedido pelo PedeRino</p>
         </header>
         <div className="border-b border-dashed border-black py-2 text-center">
           <p className="text-[22px] font-bold">{orderNumber(o.number)}</p>

@@ -151,7 +151,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           </Section>
         )}
         <p className="mt-6 text-[12.5px] text-fg-2">
-          No RinoShop desde {info.since} · Faixa de preço{" "}
+          No PedeRino desde {info.since} · Faixa de preço{" "}
           <span className="tracking-wider text-ink">
             {"$".repeat(info.priceLevel)}
             <span className="text-fg-3/60">{"$".repeat(Math.max(0, 4 - info.priceLevel))}</span>

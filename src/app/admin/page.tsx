@@ -79,7 +79,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             <Emoji char="👋" className="text-[24px] sm:text-[30px]" />
           </h1>
           <p className="mt-1 text-[14px] text-fg-2">
-            Caixa do RinoShop · {period.label.toLowerCase()}
+            Caixa do PedeRino · {period.label.toLowerCase()}
             {period.compareLabel ? `, ${period.compareLabel}` : ""}
           </p>
         </div>

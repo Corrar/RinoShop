@@ -10,7 +10,7 @@ import { InstallButton, InstallGuide } from "@/components/pwa/install-guide";
 
 export const metadata: Metadata = {
   title: "Baixe o app",
-  description: "Instale o RinoShop no celular ou no computador: grátis, leve e sem loja de apps. Lojas, cupons e pedidos de Rinópolis num toque.",
+  description: "Instale o PedeRino no celular ou no computador: grátis, leve e sem loja de apps. Lojas, cupons e pedidos de Rinópolis num toque.",
   alternates: { canonical: "/baixar" },
 };
 
@@ -22,10 +22,10 @@ const PERKS: [emoji: string, title: string, text: string][] = [
 ];
 
 const FAQ: [q: string, a: string][] = [
-  ["É grátis?", "Sim. Instalar e usar o RinoShop não custa nada — você só paga o que pedir direto para a loja."],
+  ["É grátis?", "Sim. Instalar e usar o PedeRino não custa nada — você só paga o que pedir direto para a loja."],
   [
     "Preciso da Play Store ou da App Store?",
-    "Não. O RinoShop é instalado pelo próprio navegador (Chrome, Edge ou Safari), em segundos, e funciona como qualquer app da tela inicial.",
+    "Não. O PedeRino é instalado pelo próprio navegador (Chrome, Edge ou Safari), em segundos, e funciona como qualquer app da tela inicial.",
   ],
   [
     "E se a internet cair?",
@@ -58,7 +58,7 @@ export default async function DownloadPage() {
         />
         <div className="rise text-center lg:py-14 lg:text-left">
           <AppIcon className="mx-auto size-16 rounded-[16px] lg:mx-0" />
-          <p className="mt-4 text-[12px] font-semibold uppercase tracking-[.06em] text-coral">App RinoShop</p>
+          <p className="mt-4 text-[12px] font-semibold uppercase tracking-[.06em] text-coral">App PedeRino</p>
           <h1 className="mt-1 text-balance text-[28px] font-extrabold leading-[1.08] tracking-[-0.02em] text-ink sm:text-[36px] lg:text-[44px]">
             Rinópolis inteira no seu bolso
           </h1>
@@ -103,7 +103,7 @@ export default async function DownloadPage() {
               <span aria-hidden className="absolute left-1/2 top-2 z-10 h-[22px] w-[84px] -translate-x-1/2 rounded-full bg-[#1A1A1A]" />
               <img
                 src="/screenshots/app-narrow.jpg"
-                alt="Tela inicial do RinoShop com categorias, cupons e lojas de Rinópolis"
+                alt="Tela inicial do PedeRino com categorias, cupons e lojas de Rinópolis"
                 width={585}
                 height={1266}
                 className="block aspect-[585/1000] w-full object-cover object-top"

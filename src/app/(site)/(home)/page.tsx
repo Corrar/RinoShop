@@ -246,7 +246,7 @@ export default async function HomePage(props: PageProps<"/">) {
             description={
               filtered
                 ? "Tente tirar um filtro — pode ser que as lojas estejam fechadas agora ou não façam entrega."
-                : "Seja o primeiro comércio de Rinópolis no RinoShop."
+                : "Seja o primeiro comércio de Rinópolis no PedeRino."
             }
             action={
               filtered ? (

@@ -118,7 +118,7 @@ export function OrderTracker({ order, initial, token }: { order: OrderView; init
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 
-  const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo RinoShop (${order.customerName}).`;
+  const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo PedeRino (${order.customerName}).`;
   const wa = whatsappLink(order.store.whatsapp, waText);
 
   return (
@@ -156,15 +156,7 @@ export function OrderTracker({ order, initial, token }: { order: OrderView; init
           <>
             <div className="flex items-center justify-between gap-3">
               <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode)}</p>
-              {open && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-soft px-2.5 py-1 text-[12px] font-semibold text-mint">
-                  <span className="relative flex size-2">
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-mint opacity-60" />
-                    <span className="relative inline-flex size-2 rounded-full bg-mint" />
-                  </span>
-                  Ao vivo
-                </span>
-              )}
+              {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && (
               <p className="mt-1 text-[13.5px] text-fg-2">A loja já recebeu e vai confirmar em instantes.</p>

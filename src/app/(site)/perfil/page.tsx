@@ -157,7 +157,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           </div>
           <p className="mt-0.5 truncate text-[14px] text-fg-2">{user.email}</p>
           <p className="mt-0.5 text-[12.5px] text-fg-3">
-            No RinoShop desde {date(user.createdAt, { month: "long", year: "numeric" })}
+            No PedeRino desde {date(user.createdAt, { month: "long", year: "numeric" })}
           </p>
         </div>
       </header>
@@ -268,7 +268,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
         </form>
       </Group>
 
-      <p className="mt-8 text-center text-[12px] text-fg-3">RinoShop · o comércio de Rinópolis num só lugar</p>
+      <p className="mt-8 text-center text-[12px] text-fg-3">PedeRino · o comércio de Rinópolis num só lugar</p>
     </div>
   );
 }

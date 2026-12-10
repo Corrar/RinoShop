@@ -41,7 +41,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       storeId: store.id,
       productId: p.id,
       title: `${p.name} — ${store.name}`,
-      text: `${p.name} por ${price} na ${store.name}, no RinoShop`,
+      text: `${p.name} por ${price} na ${store.name}, no PedeRino`,
       path: `/loja/${store.slug}?produto=${p.id}`,
     });
     if (r === "copied") toast("Link do produto copiado", "info");

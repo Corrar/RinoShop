@@ -7,7 +7,7 @@ import { initials, readableOn } from "@/lib/utils";
 import { categoryEmoji } from "@/lib/visuals";
 
 /* Prévia da loja ao compartilhar o link: logo, nome, nota, entrega e cupom */
-export const alt = "Loja no RinoShop";
+export const alt = "Loja no PedeRino";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 export const revalidate = 3600;

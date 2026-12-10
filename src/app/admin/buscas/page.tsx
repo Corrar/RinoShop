@@ -25,7 +25,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       <PageHeader
         eyebrow="Insights"
         emoji="🔍" title="O que a cidade procura"
-        description="Tudo que as pessoas digitam na busca do RinoShop. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
+        description="Tudo que as pessoas digitam na busca do PedeRino. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
         actions={<ChipLinks items={RANGES.map((r) => ({ label: `${r} dias`, href: `/admin/buscas?dias=${r}`, active: r === days }))} />}
       />
 

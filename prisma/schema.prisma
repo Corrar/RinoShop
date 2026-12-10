@@ -1,4 +1,4 @@
-// RinoShop — hub comercial de Rinópolis
+// PedeRino — hub comercial de Rinópolis
 // PostgreSQL (Neon em produção). DATABASE_URL = conexão com pooler (app),
 // DIRECT_URL = conexão direta (usada pelo `prisma db push` no build).
 // Campos de status/tipo são "String"; valores permitidos em src/lib/constants.ts.
@@ -292,7 +292,7 @@ model Expense {
 // Configurações globais (linha única id = "global")
 model Settings {
   id              String   @id @default("global")
-  platformName    String   @default("RinoShop")
+  platformName    String   @default("PedeRino")
   billingEnabled  Boolean  @default(false) // false = lojas cadastram grátis
   trialDays       Int      @default(30)
   defaultPlanId   String?
@@ -407,4 +407,14 @@ model AuthToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, type])
+}
+
+/// Imagens enviadas quando não há Vercel Blob (ex.: hospedagem no Render, onde o
+/// disco é apagado a cada deploy). Servidas por /api/uploads/[file] com cache longo.
+model Upload {
+  id        String   @id // nome do arquivo: <uuid>.<ext>
+  type      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
 }

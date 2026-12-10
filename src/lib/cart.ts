@@ -268,7 +268,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   const t = o.totals;
   const out: string[] = [];
   out.push(o.placed ? `*Pedido ${o.placed.number} — ${o.storeName}*` : `*Novo pedido — ${o.storeName}*`);
-  out.push(o.placed ? "_Feito pelo RinoShop (já está no painel da loja)_" : "_Feito pelo RinoShop_");
+  out.push(o.placed ? "_Feito pelo PedeRino (já está no painel da loja)_" : "_Feito pelo PedeRino_");
   out.push("");
   out.push("*Itens*");
   for (const l of o.lines) {

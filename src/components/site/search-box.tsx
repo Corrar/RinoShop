@@ -255,7 +255,7 @@ export function SearchBox({
           autoComplete="off"
           spellCheck={false}
           placeholder={placeholder}
-          aria-label="Buscar no RinoShop"
+          aria-label="Buscar no PedeRino"
           role="combobox"
           aria-expanded={showPanel}
           aria-controls={listId}

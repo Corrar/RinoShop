@@ -31,7 +31,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
       <PageHeader
         eyebrow="Monetização"
         emoji="💎" title="Planos e assinaturas"
-        description="No lançamento, todas as lojas usam o RinoShop de graça. Quando a cidade estiver usando, ligue a cobrança e as lojas passam a assinar um plano."
+        description="No lançamento, todas as lojas usam o PedeRino de graça. Quando a cidade estiver usando, ligue a cobrança e as lojas passam a assinar um plano."
       />
 
       {/* Grande switch da cobrança */}

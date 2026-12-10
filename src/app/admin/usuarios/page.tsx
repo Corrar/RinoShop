@@ -29,7 +29,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader eyebrow="Operação" emoji="👥" title="Usuários" description="Quem usa o RinoShop: consumidores, empresários e administradores." />
+      <PageHeader eyebrow="Operação" emoji="👥" title="Usuários" description="Quem usa o PedeRino: consumidores, empresários e administradores." />
 
       <div className="flex flex-wrap items-end justify-between gap-x-3 border-b border-line">
         <UnderlineTabs

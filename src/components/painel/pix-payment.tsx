@@ -163,7 +163,7 @@ export function PixPayment({
 
         {isManual && !claimed && (
           <p className="rounded-xl border border-line bg-sunken px-4 py-3 text-[12.5px] leading-relaxed text-fg-2">
-            O PIX vai direto para a conta do RinoShop. Depois de pagar, toque em “Já paguei”: conferimos o extrato e
+            O PIX vai direto para a conta do PedeRino. Depois de pagar, toque em “Já paguei”: conferimos o extrato e
             liberamos — normalmente em poucas horas.{reference ? <> Identificador: <b className="font-mono text-fg">{reference}</b>.</> : null}
           </p>
         )}
@@ -173,7 +173,7 @@ export function PixPayment({
             <Hourglass className="mt-0.5 size-4 shrink-0" />
             <p>
               <b className="block text-[13.5px]">Aguardando confirmação do PIX</b>
-              Recebemos seu aviso. Assim que o pagamento cair na conta do RinoShop, liberamos automaticamente e esta
+              Recebemos seu aviso. Assim que o pagamento cair na conta do PedeRino, liberamos automaticamente e esta
               página muda sozinha. Se ainda não pagou, use o código acima.
             </p>
           </div>
@@ -220,14 +220,14 @@ export function PixPayment({
 
       <aside className="grid gap-3 rounded-[20px] bg-card shadow-float p-5 text-[13px] text-fg">
         <p className="flex gap-2.5">
-          <ShieldCheck className="size-4 shrink-0 text-mint" /> Pagamento processado com segurança. O RinoShop nunca pede
+          <ShieldCheck className="size-4 shrink-0 text-mint" /> Pagamento processado com segurança. O PedeRino nunca pede
           sua senha do banco.
         </p>
         <p className="flex gap-2.5">
           <Smartphone className="size-4 shrink-0 text-sky" /> O PIX cai na hora, inclusive fins de semana e feriados.
-          {isManual ? " A liberação é conferida pela equipe do RinoShop." : ""}
+          {isManual ? " A liberação é conferida pela equipe do PedeRino." : ""}
         </p>
-        <p className="text-xs text-fg-3">Dúvidas? Fale com o suporte do RinoShop pelo WhatsApp.</p>
+        <p className="text-xs text-fg-3">Dúvidas? Fale com o suporte do PedeRino pelo WhatsApp.</p>
       </aside>
     </div>
   );

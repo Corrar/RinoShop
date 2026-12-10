@@ -2,7 +2,7 @@ import { getActiveCoupons } from "@/lib/queries/public";
 import { appIconPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
 
 /* Prévia de /cupons: maior desconto e quantos cupons estão valendo */
-export const alt = "Cupons de desconto das lojas de Rinópolis no RinoShop";
+export const alt = "Cupons de desconto das lojas de Rinópolis no PedeRino";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 export const revalidate = 3600;

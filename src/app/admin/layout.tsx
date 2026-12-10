@@ -20,7 +20,7 @@ import { number } from "@/lib/format";
 import { Emoji } from "@/components/brand/emoji";
 
 export const metadata: Metadata = {
-  title: { default: "Admin", template: "%s · Admin RinoShop" },
+  title: { default: "Admin", template: "%s · Admin PedeRino" },
   robots: { index: false },
 };
 

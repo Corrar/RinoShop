@@ -92,7 +92,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           </span>
 
           <div className="min-h-[200px] max-w-[300px] xl:max-w-[340px]">
-            <p className="text-[12px] font-semibold uppercase tracking-[.08em] text-white/85">RinoShop · Rinópolis, SP</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[.08em] text-white/85">PedeRino · Rinópolis, SP</p>
             <h2 className="mt-2 text-[34px] font-extrabold leading-[1.05] tracking-[-0.02em]">Rinópolis inteira num só app</h2>
             <p className="mt-3 text-[15px] text-white/90">Lojas, restaurantes, farmácias e serviços com horários atualizados.</p>
           </div>

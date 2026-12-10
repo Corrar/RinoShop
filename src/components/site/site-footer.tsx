@@ -47,7 +47,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
             </ul>
           </div>
           <div>
-            <h2 className="mb-3 text-[15px] font-semibold text-ink">RinoShop</h2>
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">PedeRino</h2>
             <ul className="grid gap-2 text-[14px]">
               <li>
                 <Link href="/buscar" className={link}>
@@ -88,8 +88,16 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
         </div>
         <div className="flex flex-col gap-1 border-t border-line py-6 text-[12.5px] text-fg-3 sm:flex-row sm:justify-between">
-          <span>© {new Date().getFullYear()} RinoShop · Rinópolis, SP</span>
-          <span>Feito com carinho para o comércio local.</span>
+          <span>© {new Date().getFullYear()} PedeRino · Rinópolis, SP</span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/termos" className="hover:text-fg-2">
+              Termos de uso
+            </Link>
+            <Link href="/privacidade" className="hover:text-fg-2">
+              Privacidade
+            </Link>
+            <span>Feito com carinho para o comércio local.</span>
+          </span>
         </div>
       </div>
     </footer>

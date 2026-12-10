@@ -253,7 +253,7 @@ export function OnboardingWizard({
                 </Field>
               </div>
               <p className="text-[13px] text-fg-2">
-                Já tem conta no RinoShop?{" "}
+                Já tem conta no PedeRino?{" "}
                 <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-coral underline-offset-4 hover:underline">
                   Entre
                 </Link>{" "}

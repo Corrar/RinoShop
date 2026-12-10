@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** Marca RinoShop: mascote "rino" em coral com chifre */
+/** Marca PedeRino: mascote "rino" em coral com chifre */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className ?? "size-7"} aria-hidden>
@@ -19,10 +19,10 @@ export function LogoMark({ className }: { className?: string }) {
 
 export function Logo({ href = "/", className, suffix }: { href?: string; className?: string; suffix?: string }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-2", className)} aria-label="RinoShop — início">
+    <Link href={href} className={cn("inline-flex items-center gap-2", className)} aria-label="PedeRino — início">
       <LogoMark className="size-[26px]" />
       <span className="text-[20px] font-bold leading-none tracking-[-0.035em] text-ink">
-        rinoshop
+        pederino
         {suffix && <span className="ml-1.5 text-[11px] font-semibold not-italic tracking-normal text-fg-2">{suffix}</span>}
       </span>
     </Link>

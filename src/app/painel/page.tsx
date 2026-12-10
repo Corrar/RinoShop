@@ -134,7 +134,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     return q ? `/painel?${q}` : "/painel";
   };
 
-  const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no RinoShop";
+  const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no PedeRino";
   const firstName = user.name.split(" ")[0];
 
   return (
@@ -558,7 +558,7 @@ function PromoBanner({ fromPrice }: { fromPrice: number | null }) {
         </span>
       </span>
       <div className="max-w-[64%] sm:max-w-[58%]">
-        <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-white/85 sm:text-[12px]">Destaques RinoShop</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-white/85 sm:text-[12px]">Destaques PedeRino</p>
         <p className="mt-1 text-[19px] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[30px]">
           Apareça no topo pra toda Rinópolis
         </p>
@@ -587,7 +587,7 @@ function WelcomeCard({ name, slug, pending }: { name: string; slug: string; pend
           <PartyPopper />
         </span>
         <h2 className="text-[26px] font-extrabold leading-tight tracking-[-0.02em] sm:text-[32px]">
-          Bem-vindo ao RinoShop, {name}!
+          Bem-vindo ao PedeRino, {name}!
         </h2>
         <p className="text-[15px] leading-relaxed text-white/90">
           {pending

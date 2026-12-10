@@ -1,4 +1,4 @@
-# RinoShop
+# PedeRino
 
 **Tudo de Rinópolis num só lugar.** Hub comercial estilo iFood que centraliza lojas,
 restaurantes, farmácias, serviços e cupons da cidade — com painel para empresários

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   RinoShop — design tokens
+   PedeRino — design tokens
    Referência visual: fivebot (claro). Cinzas neutros levemente quentes, sem
    bordas duras: superfícies em camadas (fundo → pílula clara → balão cinza),
    vermelho-coral só como acento, títulos grandes e apertados.
@@ -424,5 +424,37 @@
     max-width: none;
     box-shadow: none;
     padding: 0;
+  }
+}
+
+/* Indicador "ao vivo" estilo Apple: ponto verde com halo que respira devagar */
+.live-pulse {
+  position: relative;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: #34c759;
+  box-shadow: 0 0 0 0 rgb(52 199 89 / 0.45);
+  animation: rs-live 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes rs-live {
+  0% {
+    box-shadow: 0 0 0 0 rgb(52 199 89 / 0.45);
+    opacity: 1;
+  }
+  60% {
+    box-shadow: 0 0 0 7px rgb(52 199 89 / 0);
+    opacity: 0.75;
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(52 199 89 / 0);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-pulse {
+    animation: none;
   }
 }

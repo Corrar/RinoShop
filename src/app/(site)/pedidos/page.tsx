@@ -198,7 +198,7 @@ function OrderCard({ order: o, askReview }: { order: Order; askReview: boolean }
           )}
         >
           <span className="inline-flex items-center gap-2">
-            {open && <span className="size-2 animate-pulse rounded-full bg-mint" />}
+            {open && <span className="live-pulse" aria-hidden />}
             {orderStatusLabel(o.status, o.mode)}
           </span>
           <span className="inline-flex items-center gap-0.5 text-[12.5px]">

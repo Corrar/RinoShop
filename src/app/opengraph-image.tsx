@@ -1,7 +1,7 @@
 import { appIconPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
 
 /* Prévia padrão do site (início e páginas sem imagem própria) */
-export const alt = "RinoShop: lojas, restaurantes, serviços e cupons de Rinópolis num só app";
+export const alt = "PedeRino: lojas, restaurantes, serviços e cupons de Rinópolis num só app";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 

@@ -16,7 +16,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
           color: "#3E3E3E",
         }}
       >
-        <title>Algo deu errado · RinoShop</title>
+        <title>Algo deu errado · PedeRino</title>
         <div role="alert" style={{ maxWidth: 380, padding: 24, textAlign: "center" }}>
           <div style={{ fontSize: 56 }} aria-hidden>
             🛵

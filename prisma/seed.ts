@@ -1,4 +1,4 @@
-/* Seed de demonstração do RinoShop
+/* Seed de demonstração do PedeRino
    Local (`npm run db:seed`): APAGA tudo e recria. Contas (senha rinoshop123):
    - admin@rinoshop.app → ADMIN · lojista@rinoshop.app → MERCHANT · cliente@rinoshop.app → CUSTOMER
    Produção (`tsx prisma/seed.ts --if-empty`, roda no build da Vercel): só popula
@@ -10,7 +10,9 @@ import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 
 const IF_EMPTY = process.argv.includes("--if-empty");
-const PRODUCTION = Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
+const PRODUCTION = Boolean(process.env.VERCEL || process.env.RENDER) || process.env.NODE_ENV === "production";
+/** Produção cria só a base (categorias, planos, mídias, configurações); lojas demo só com SEED_DEMO=1 */
+const BASE_ONLY = PRODUCTION && process.env.SEED_DEMO !== "1";
 
 const db = new PrismaClient();
 
@@ -147,6 +149,36 @@ const stores: SeedStore[] = [
     products: [["Pastel de Carne", 1200, "Pastéis"], ["Caldo de Cana 500ml", 800, "Bebidas"]] },
 ];
 
+/** Base que todo banco precisa: categorias, planos, produtos de mídia e configurações */
+async function seedBase() {
+  console.log("🗂️ categorias…");
+  const catBySlug: Record<string, string> = {};
+  for (const [i, c] of categories.entries()) {
+    const created = await db.category.create({ data: { ...c, sortOrder: i } });
+    catBySlug[c.slug] = created.id;
+  }
+
+  console.log("💳 planos e produtos de mídia…");
+  const plans = await Promise.all([
+    db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no PedeRino.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
+      features: JSON.stringify(["Página da loja", "Até 15 produtos", "1 cupom ativo", "Botão de WhatsApp"]) } }),
+    db.plan.create({ data: { slug: "essencial", name: "Essencial", description: "Para lojas que querem vender mais todo mês.", priceMonthly: 4990, maxProducts: 100, maxCoupons: 5, sortOrder: 1, highlighted: true,
+      features: JSON.stringify(["Tudo do Grátis", "Até 100 produtos", "5 cupons ativos", "Métricas completas", "Selo de loja verificada"]) } }),
+    db.plan.create({ data: { slug: "pro", name: "Pro", description: "Visibilidade máxima e catálogo ilimitado.", priceMonthly: 9990, maxProducts: null, maxCoupons: null, sortOrder: 2,
+      features: JSON.stringify(["Tudo do Essencial", "Produtos e cupons ilimitados", "3 dias de destaque grátis/mês", "Suporte prioritário"]) } }),
+  ]);
+  await db.settings.create({ data: { id: "global", billingEnabled: false, trialDays: 30, defaultPlanId: plans[0].id, ...(BASE_ONLY ? {} : { pixKey: "financeiro@rinoshop.app", supportEmail: "contato@rinoshop.app", supportPhone: "18999999999" }) } });
+
+  const ads = {
+    HOME_HERO: await db.adProduct.create({ data: { type: "HOME_HERO", name: "Banner na página inicial", description: "Sua fachada ou promoção no carrossel principal — a primeira coisa que todo mundo vê.", pricePerDay: 1500, maxActive: 5 } }),
+    HOME_FEATURED: await db.adProduct.create({ data: { type: "HOME_FEATURED", name: "Loja em destaque", description: "Sua loja na vitrine “Em destaque” da página inicial.", pricePerDay: 800, maxActive: 8 } }),
+    CATEGORY_TOP: await db.adProduct.create({ data: { type: "CATEGORY_TOP", name: "Topo da categoria", description: "Primeira posição na página da sua categoria.", pricePerDay: 500, maxActive: 2 } }),
+    SEARCH_TOP: await db.adProduct.create({ data: { type: "SEARCH_TOP", name: "Topo da busca", description: "Apareça primeiro quando buscarem pelo que você vende.", pricePerDay: 600, maxActive: 3 } }),
+  };
+
+  return { catBySlug, plans, ads };
+}
+
 async function main() {
   if (IF_EMPTY && (await db.user.count()) > 0) {
     console.log("ℹ️  banco já tem dados — seed ignorado.");
@@ -165,40 +197,23 @@ async function main() {
 
   const passwordHash = await bcrypt.hash(PRODUCTION ? randomBytes(24).toString("base64url") : "rinoshop123", 10);
 
+  if (BASE_ONLY) console.log("🏁 produção: só a base, sem lojas de demonstração (SEED_DEMO=1 para incluir)");
   console.log("👤 usuários…");
-  const admin = PRODUCTION
+  const admin = PRODUCTION || BASE_ONLY
     ? null
-    : await db.user.create({ data: { name: "Admin RinoShop", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
+    : await db.user.create({ data: { name: "Admin PedeRino", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
+  if (BASE_ONLY) {
+    await seedBase();
+    console.log("✅ base criada. Entre com um e-mail de ADMIN_EMAILS para virar administrador.");
+    return;
+  }
   const customer = await db.user.create({ data: { name: "Ana Souza", email: "cliente@rinoshop.app", passwordHash, role: "CUSTOMER", phone: "18999990000" } });
   const customers = [customer];
   for (const n of ["Bruno Lima", "Carla Dias", "Diego Rocha", "Eduarda Melo", "Felipe Costa", "Gabriela Nunes", "Henrique Alves"]) {
     customers.push(await db.user.create({ data: { name: n, email: `${slugify(n)}@exemplo.com`, passwordHash, role: "CUSTOMER" } }));
   }
 
-  console.log("🗂️ categorias…");
-  const catBySlug: Record<string, string> = {};
-  for (const [i, c] of categories.entries()) {
-    const created = await db.category.create({ data: { ...c, sortOrder: i } });
-    catBySlug[c.slug] = created.id;
-  }
-
-  console.log("💳 planos e produtos de mídia…");
-  const plans = await Promise.all([
-    db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no RinoShop.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
-      features: JSON.stringify(["Página da loja", "Até 15 produtos", "1 cupom ativo", "Botão de WhatsApp"]) } }),
-    db.plan.create({ data: { slug: "essencial", name: "Essencial", description: "Para lojas que querem vender mais todo mês.", priceMonthly: 4990, maxProducts: 100, maxCoupons: 5, sortOrder: 1, highlighted: true,
-      features: JSON.stringify(["Tudo do Grátis", "Até 100 produtos", "5 cupons ativos", "Métricas completas", "Selo de loja verificada"]) } }),
-    db.plan.create({ data: { slug: "pro", name: "Pro", description: "Visibilidade máxima e catálogo ilimitado.", priceMonthly: 9990, maxProducts: null, maxCoupons: null, sortOrder: 2,
-      features: JSON.stringify(["Tudo do Essencial", "Produtos e cupons ilimitados", "3 dias de destaque grátis/mês", "Suporte prioritário"]) } }),
-  ]);
-  await db.settings.create({ data: { id: "global", billingEnabled: false, trialDays: 30, defaultPlanId: plans[0].id, pixKey: "financeiro@rinoshop.app", supportEmail: "contato@rinoshop.app", supportPhone: "18999999999" } });
-
-  const ads = {
-    HOME_HERO: await db.adProduct.create({ data: { type: "HOME_HERO", name: "Banner na página inicial", description: "Sua fachada ou promoção no carrossel principal — a primeira coisa que todo mundo vê.", pricePerDay: 1500, maxActive: 5 } }),
-    HOME_FEATURED: await db.adProduct.create({ data: { type: "HOME_FEATURED", name: "Loja em destaque", description: "Sua loja na vitrine “Em destaque” da página inicial.", pricePerDay: 800, maxActive: 8 } }),
-    CATEGORY_TOP: await db.adProduct.create({ data: { type: "CATEGORY_TOP", name: "Topo da categoria", description: "Primeira posição na página da sua categoria.", pricePerDay: 500, maxActive: 2 } }),
-    SEARCH_TOP: await db.adProduct.create({ data: { type: "SEARCH_TOP", name: "Topo da busca", description: "Apareça primeiro quando buscarem pelo que você vende.", pricePerDay: 600, maxActive: 3 } }),
-  };
+  const { catBySlug, plans, ads } = await seedBase();
 
   console.log("🏪 lojas…");
   const merchant = await db.user.create({ data: { name: "José Almeida", email: "lojista@rinoshop.app", passwordHash, role: "MERCHANT", phone: "18998887777" } });

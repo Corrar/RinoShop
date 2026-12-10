@@ -1,4 +1,4 @@
-# RinoShop — Arquitetura e convenções
+# PedeRino — Arquitetura e convenções
 
 Hub comercial de Rinópolis (SP): consumidores encontram lojas/serviços/cupons,
 empresários gerenciam suas lojas e compram destaques, e o admin controla o

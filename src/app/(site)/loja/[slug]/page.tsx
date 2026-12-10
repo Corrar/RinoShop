@@ -138,7 +138,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   };
 
   const contacts: StoreContacts = {
-    whatsapp: whatsappLink(store.whatsapp, `Olá! Encontrei a ${store.name} no RinoShop e gostaria de mais informações.`),
+    whatsapp: whatsappLink(store.whatsapp, `Olá! Encontrei a ${store.name} no PedeRino e gostaria de mais informações.`),
     phone: store.phone ? `tel:+55${onlyDigits(store.phone).replace(/^55/, "")}` : null,
     phoneLabel: store.phone,
     maps: store.address ? mapsLink(store.address, store.city, store.state) : null,
@@ -236,7 +236,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           <div className="min-w-0">
             {!waPhone && (
               <p className="mt-5 rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
-                Esta loja ainda não recebe pedidos pela sacola do RinoShop — use os botões de contato acima.
+                Esta loja ainda não recebe pedidos pela sacola do PedeRino — use os botões de contato acima.
               </p>
             )}
 

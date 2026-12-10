@@ -150,7 +150,7 @@ export function OrderBoard({
 
   // título da aba pisca a contagem de novos
   useEffect(() => {
-    const base = "Pedidos · Painel RinoShop";
+    const base = "Pedidos · Painel PedeRino";
     document.title = hasNew ? `(${newOrders.length}) Novo pedido! · ${storeName}` : base;
     return () => {
       document.title = base;
@@ -256,10 +256,7 @@ export function OrderBoard({
         >
           {accepting ? (
             <>
-              <span className="relative flex size-2.5">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-mint opacity-60" />
-                <span className="relative inline-flex size-2.5 rounded-full bg-mint" />
-              </span>
+              <span className="live-pulse" aria-hidden />
               Recebendo pedidos
               <Pause className="size-4 opacity-70" />
             </>
@@ -301,7 +298,7 @@ export function OrderBoard({
         )}
 
         <span className={cn("ml-auto inline-flex items-center gap-1.5 text-[12.5px]", offline ? "text-danger" : "text-fg-3")}>
-          <span className={cn("size-1.5 rounded-full", offline ? "bg-danger" : "bg-mint")} />
+          {offline ? <span className="size-2 rounded-full bg-danger" /> : <span className="live-pulse" aria-hidden />}
           {offline ? "Sem conexão — tentando de novo…" : "Atualiza sozinho"}
         </span>
       </div>
@@ -565,7 +562,7 @@ function OrderDialog({
 
   const wa = whatsappLink(
     o.customerPhone,
-    `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo RinoShop.`,
+    `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo PedeRino.`,
   );
   const phoneLabel = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 

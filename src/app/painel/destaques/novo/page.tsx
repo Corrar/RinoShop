@@ -44,7 +44,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
         description="Escolha onde aparecer, monte o anúncio, defina os dias e pague com PIX. Você vê a prévia em tempo real."
       />
       {store.status === "SUSPENDED" ? (
-        <EmptyState icon={<Megaphone />} title="Lojas suspensas não podem comprar destaques" description="Fale com o suporte do RinoShop." />
+        <EmptyState icon={<Megaphone />} title="Lojas suspensas não podem comprar destaques" description="Fale com o suporte do PedeRino." />
       ) : ads.length === 0 ? (
         <EmptyState icon={<Megaphone />} title="Nenhum destaque à venda no momento" description="Volte em breve!" />
       ) : (

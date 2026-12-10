@@ -50,7 +50,7 @@ export async function confirmPayment(id: string): Promise<ActionState> {
     revalidatePath("/admin/financeiro");
     return {
       ok: true,
-      message: "Aviso recebido! Assim que o PIX cair na conta do RinoShop, liberamos aqui — normalmente em poucas horas.",
+      message: "Aviso recebido! Assim que o PIX cair na conta do PedeRino, liberamos aqui — normalmente em poucas horas.",
     };
   }
   return {
@@ -67,7 +67,7 @@ export async function renewCharge(id: string): Promise<ActionState> {
   if (blocked) return { ok: false, message: blocked };
   const charge = await getPaymentProvider().createCharge({
     amount: tx.amount,
-    description: `RinoShop · ${tx.description} · ${store.name}`,
+    description: `PedeRino · ${tx.description} · ${store.name}`,
     reference: tx.id,
   });
   const done = await db.transaction.updateMany({

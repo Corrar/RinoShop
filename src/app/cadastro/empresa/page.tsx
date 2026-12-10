@@ -13,7 +13,7 @@ import { registerBusiness, saveStoreLook } from "./actions";
 
 export const metadata: Metadata = {
   title: "Cadastre sua empresa",
-  description: "Coloque sua loja no RinoShop e seja encontrado por toda Rinópolis.",
+  description: "Coloque sua loja no PedeRino e seja encontrado por toda Rinópolis.",
 };
 
 const DEFAULT_BAIRROS = ["Centro", "Jardim Bela Vista", "Vila Nova", "Jardim São Paulo", "Jardim América", "Zona Rural"];
@@ -60,7 +60,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       }
     : {
         headline: "Grátis durante o lançamento",
-        detail: "Cadastrar e manter sua loja no RinoShop não custa nada agora. Você será avisado antes de qualquer cobrança.",
+        detail: "Cadastrar e manter sua loja no PedeRino não custa nada agora. Você será avisado antes de qualquer cobrança.",
       };
 
   return (
@@ -108,7 +108,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
               </span>
               <div className="max-w-[66%] sm:max-w-[56%]">
                 <span className="inline-flex rounded-full bg-white/20 px-3 py-1 text-[11.5px] font-semibold sm:text-[12px]">
-                  RinoShop para empresas
+                  PedeRino para empresas
                 </span>
                 <h1 className="mt-3 text-[24px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[42px]">
                   Sua loja na mão de toda Rinópolis
@@ -125,7 +125,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             </section>
 
             <ul
-              aria-label="Por que entrar no RinoShop"
+              aria-label="Por que entrar no PedeRino"
               className="-mx-4 -mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mt-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4"
             >
               {PERKS.map((p) => (

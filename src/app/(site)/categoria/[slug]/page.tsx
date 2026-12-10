@@ -249,7 +249,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
             description={
               all.length
                 ? "Tente remover algum filtro para ver mais opções."
-                : "Conhece algum comércio dessa área? Convide para entrar no RinoShop."
+                : "Conhece algum comércio dessa área? Convide para entrar no PedeRino."
             }
             action={
               all.length ? (

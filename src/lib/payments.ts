@@ -6,7 +6,7 @@ import { getSettings } from "./settings";
 import { dayStart, localDayKey } from "./dates";
 
 /**
- * Pagamentos do RinoShop (destaques pagos e assinaturas).
+ * Pagamentos do PedeRino (destaques pagos e assinaturas).
  *
  * O resto do app só conversa com a interface `PaymentProvider` abaixo. O provedor
  * é escolhido pela variável de ambiente `PAYMENT_PROVIDER`:
@@ -87,13 +87,13 @@ const ascii = (s: string, max: number) =>
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^A-Za-z0-9 .\-]/g, "")
     .slice(0, max)
-    .trim() || "RINOSHOP";
+    .trim() || "PEDERINO";
 
 export function buildPixPayload({
   key,
   amount,
   txid,
-  merchantName = "RINOSHOP",
+  merchantName = "PEDERINO",
   city = "RINOPOLIS",
   info,
 }: {
@@ -150,14 +150,14 @@ function createStaticPixProvider(kind: "manual" | "mock"): PaymentProvider {
     const p = parseExternalId(externalId);
     if (!p || p.kind !== kind) return null;
     const settings = await getSettings();
-    const key = settings.pixKey.trim() || (kind === "mock" ? "financeiro@rinoshop.app" : "");
+    const key = settings.pixKey.trim() || (kind === "mock" ? "financeiro@pederino.com.br" : "");
     if (!key) throw new PixKeyMissingError();
     const pixCopyPaste = buildPixPayload({
       key,
       amount: p.amount,
       txid: pixReference(p.reference),
-      merchantName: settings.platformName || "RinoShop",
-      info: "RinoShop",
+      merchantName: settings.platformName || "PedeRino",
+      info: "PedeRino",
     });
     return {
       externalId,
@@ -229,7 +229,7 @@ export const isManualPayments = () => getPaymentProvider().name === "manual";
 /** null = dá para cobrar; string = motivo para mostrar ao lojista. */
 export async function paymentsUnavailable(): Promise<string | null> {
   if (isManualPayments() && !(await getSettings()).pixKey.trim())
-    return "Os pagamentos ainda não estão abertos: a chave PIX do RinoShop não foi configurada. Fale com o suporte.";
+    return "Os pagamentos ainda não estão abertos: a chave PIX do PedeRino não foi configurada. Fale com o suporte.";
   return null;
 }
 

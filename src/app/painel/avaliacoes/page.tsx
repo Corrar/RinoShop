@@ -49,7 +49,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
         <EmptyState
           icon={<Star />}
           title="Nenhuma avaliação ainda"
-          description="Peça para seus clientes avaliarem sua loja no RinoShop — basta abrir sua página e tocar em “Avaliar”."
+          description="Peça para seus clientes avaliarem sua loja no PedeRino — basta abrir sua página e tocar em “Avaliar”."
         />
       ) : (
         <>
