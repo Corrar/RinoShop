@@ -24,6 +24,7 @@ const DEDUPE_SEC: Partial<Record<EventType, number>> = {
   WHATSAPP_CLICK: 10 * 60,
   PHONE_CLICK: 10 * 60,
   PRODUCT_ORDER: 30 * 60,
+  SHARE: 10 * 60,
 };
 
 const ignored = (why: string, status = 200) => NextResponse.json({ ok: false, ignored: why }, { status });

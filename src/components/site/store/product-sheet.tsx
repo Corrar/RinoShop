@@ -1,11 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Moon, ShoppingBag } from "lucide-react";
+import { Moon, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
+import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
 import type { MenuProduct } from "./types";
@@ -27,12 +28,25 @@ export function ProductSheet() {
 }
 
 function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: string }) {
-  const { store, enabled, add, closeProduct, openInfo, qtyByProduct } = useStorePage();
+  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast } = useStorePage();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const noteId = useId();
   const total = unitPrice(p) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
+
+  async function share() {
+    const price = money(p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price);
+    const r = await shareLink({
+      storeId: store.id,
+      productId: p.id,
+      title: `${p.name} — ${store.name}`,
+      text: `${p.name} por ${price} na ${store.name}, no RinoShop`,
+      path: `/loja/${store.slug}?produto=${p.id}`,
+    });
+    if (r === "copied") toast("Link do produto copiado", "info");
+    else if (r === "failed") toast("Não deu para compartilhar agora.", "info");
+  }
 
   function submit() {
     if (add(p.id, qty, note)) closeProduct();
@@ -41,12 +55,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   return (
     <div className="flex min-h-0 flex-1 flex-col sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       {/* arte */}
-      <div className="relative shrink-0">
+      {/* no desktop a arte preenche a coluna por posição absoluta: com altura
+          "100%" o contêiner de tamanho ficava sem altura e o emoji sumia */}
+      <div className="relative shrink-0 sm:min-h-[440px]">
         <ProductArt
           name={p.name}
           imageUrl={p.imageUrl}
           emoji={p.emoji}
-          className="h-[clamp(200px,36dvh,320px)] w-full sm:h-full sm:min-h-[440px]"
+          className="h-[clamp(200px,36dvh,320px)] w-full sm:absolute sm:inset-0 sm:h-auto"
           emojiScale={0.56}
         />
         <SheetClose onClick={closeProduct} tone="glass" className="absolute right-3 top-3 z-30 sm:hidden" />
@@ -62,7 +78,18 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 {p.name}
               </h2>
             </div>
-            <SheetClose onClick={closeProduct} className="hidden sm:grid" />
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={share}
+                aria-label={`Compartilhar ${p.name}`}
+                title="Compartilhar"
+                className="press grid size-10 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-raised"
+              >
+                <Share2 className="size-[18px]" strokeWidth={2} />
+              </button>
+              <SheetClose onClick={closeProduct} className="hidden sm:grid" />
+            </div>
           </div>
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
           <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-3" />

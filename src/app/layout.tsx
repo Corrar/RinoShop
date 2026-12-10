@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   applicationName: "RinoShop",
   appleWebApp: { capable: true, title: "RinoShop", statusBarStyle: "default" },
   formatDetection: { telephone: false },
+  openGraph: { type: "website", siteName: "RinoShop", locale: "pt_BR" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

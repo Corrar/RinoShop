@@ -7,7 +7,7 @@ import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as Stor
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
-import { copyText } from "@/components/site/copy-code-button";
+import { shareLink } from "@/components/site/share";
 import { FavoriteButton } from "@/components/site/favorite-button";
 import { deliveryTime } from "@/components/site/cart/cart-ui";
 
@@ -20,18 +20,14 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
   const { store, toast } = useStorePage();
 
   async function share() {
-    const url = `${window.location.origin}/loja/${store.slug}`;
-    const data = { title: store.name, text: `${store.name} no RinoShop`, url };
-    if (navigator.share) {
-      try {
-        await navigator.share(data);
-        return;
-      } catch (e) {
-        if ((e as Error)?.name === "AbortError") return;
-      }
-    }
-    await copyText(url);
-    toast("Link da loja copiado", "info");
+    const r = await shareLink({
+      storeId: store.id,
+      title: store.name,
+      text: `${store.name} no RinoShop`,
+      path: `/loja/${store.slug}`,
+    });
+    if (r === "copied") toast("Link da loja copiado", "info");
+    else if (r === "failed") toast("Não deu para compartilhar. Copie o endereço da barra do navegador.", "info");
   }
 
   return (

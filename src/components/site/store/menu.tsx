@@ -146,6 +146,15 @@ export function StoreMenu({ title }: { title: string }) {
     let timer = 0;
     function go() {
       let id = decodeURIComponent(window.location.hash.slice(1));
+      // ?produto=<id> (link de produto compartilhado): abre o produto e limpa a URL
+      const qs = new URLSearchParams(window.location.search);
+      const shared = qs.get("produto");
+      if (shared) {
+        qs.delete("produto");
+        const rest = qs.toString();
+        history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+        id = `add-${shared}`;
+      }
       // #add-<id> (botão "+" dos cartões da home): abre o produto direto
       if (id.startsWith("add-")) {
         const pid = id.slice(4);

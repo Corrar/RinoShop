@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { date } from "@/lib/format";
+import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { readOrderItems } from "@/lib/orders";
@@ -31,13 +31,31 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const store = await getStorePage(slug);
   if (!store) return { title: "Loja não encontrada" };
   const description = (store.tagline ? `${store.tagline}. ` : "") + (store.description || `${store.category.name} em Rinópolis.`);
+
+  // link de um produto (?produto=<id>): prévia com a foto, o nome e o preço dele
+  const sp = await props.searchParams;
+  const pid = typeof sp.produto === "string" ? sp.produto : null;
+  const product = pid ? store.products.find((p) => p.id === pid) : undefined;
+  if (product) {
+    const price = money(product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price);
+    const title = `${product.name} · ${price} — ${store.name}`;
+    const text = (product.description || `${product.name} na ${store.name}, em Rinópolis.`).slice(0, 160);
+    const image = { url: `/og/produto/${product.id}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
+    return {
+      title,
+      description: text,
+      alternates: { canonical: `/loja/${store.slug}` },
+      openGraph: { title, description: text, images: [image] },
+      twitter: { title, description: text, images: [image] },
+    };
+  }
+
   return {
     title: `${store.name} — ${store.category.name} em Rinópolis`,
     description: description.slice(0, 160),
     openGraph: {
       title: store.name,
       description: description.slice(0, 160),
-      images: store.coverUrl ? [store.coverUrl] : store.logoUrl ? [store.logoUrl] : undefined,
     },
   };
 }
