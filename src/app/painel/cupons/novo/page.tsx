@@ -16,7 +16,6 @@ export default async function NovoCupomPage({ searchParams }: PageProps<"/painel
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader
         eyebrow="Cupons"
-        emoji={model?.emoji ?? "🎟️"}
         title={model ? `Cupom de ${model.label.toLowerCase()}` : "Novo cupom"}
         description="Leva menos de um minuto — a prévia mostra como fica no app."
       />
