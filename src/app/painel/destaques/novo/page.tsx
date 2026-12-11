@@ -4,7 +4,7 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AD_TYPES } from "@/lib/constants";
 import { splitTags } from "@/lib/utils";
-import { EmptyState, PageHeader } from "@/components/ui/misc";
+import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { PromotionWizard } from "@/components/painel/promotion-wizard";
 import { getAdRemainingSlots, localDayKey, todayKey } from "@/lib/queries/merchant";
 import { checkAvailability, createPromotionCheckout } from "../actions";
@@ -37,16 +37,16 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
   );
 
   return (
-    <div className="grid gap-6">
-      <PageHeader
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+      <BigHeader
         eyebrow="Destaques"
-        title="Destaque sua loja"
-        description="Escolha onde aparecer, monte o anúncio, defina os dias e pague com PIX. Você vê a prévia em tempo real."
+        title="Novo destaque"
+        description="Escolha onde aparecer, monte o anúncio, defina os dias e pague com PIX. A prévia muda enquanto você edita."
       />
       {store.status === "SUSPENDED" ? (
-        <EmptyState icon={<Megaphone />} title="Lojas suspensas não podem comprar destaques" description="Fale com o suporte do PedeRino." />
+        <Blocked title="Lojas suspensas não podem comprar destaques" text="Fale com o suporte do PedeRino." />
       ) : ads.length === 0 ? (
-        <EmptyState icon={<Megaphone />} title="Nenhum destaque à venda no momento" description="Volte em breve!" />
+        <Blocked title="Nenhum destaque à venda no momento" text="Volte em breve!" />
       ) : (
         <PromotionWizard
           ads={ads}
@@ -80,5 +80,17 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
         />
       )}
     </div>
+  );
+}
+
+function Blocked({ title, text }: { title: string; text: string }) {
+  return (
+    <section className={`${SURFACE} grid justify-items-center gap-1.5 px-6 py-12 text-center`}>
+      <span className="grid size-12 place-items-center rounded-full border-[1.5px] border-line-2 text-fg-2">
+        <Megaphone className="size-5" />
+      </span>
+      <p className="mt-2 text-[18px] font-semibold tracking-[-0.01em] text-ink">{title}</p>
+      <p className="max-w-sm text-[14px] text-fg-2">{text}</p>
+    </section>
   );
 }

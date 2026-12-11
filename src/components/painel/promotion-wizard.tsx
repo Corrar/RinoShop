@@ -17,11 +17,10 @@ import {
 import { Field, Input, Select } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
-import { Button } from "@/components/ui/button";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
-import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
+import { ColorField, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { PlacementPreview } from "./ad-preview";
 import type { PreviewStore } from "./store-preview";
 
@@ -167,21 +166,21 @@ export function PromotionWizard({
       <input type="hidden" name="couponId" value={couponId} />
 
       {/* progresso */}
-      <ol className="grid grid-cols-4 gap-1.5 rounded-[20px] bg-card shadow-float p-3 sm:p-4">
+      <ol className="grid grid-cols-4 gap-2 rounded-[28px] bg-card p-4 shadow-float sm:p-5">
         {STEPS.map((label, i) => (
           <li key={label}>
             <button type="button" onClick={() => go(i)} className="grid w-full gap-2 text-left">
-              <span className={cn("h-1 rounded-full", i <= step ? "bg-coral" : "bg-sunken")} />
+              <span className={cn("h-1.5 rounded-full transition-colors", i <= step ? "bg-ink" : "bg-sunken")} />
               <span
                 className={cn(
-                  "hidden items-center gap-1.5 text-[12.5px] font-medium sm:flex",
-                  i === step ? "text-coral" : i < step ? "text-ink" : "text-fg-3",
+                  "hidden items-center gap-1.5 text-[13px] font-semibold sm:flex",
+                  i <= step ? "text-ink" : "text-fg-3",
                 )}
               >
                 <span
                   className={cn(
                     "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
-                    i < step ? "bg-coral text-white" : i === step ? "bg-coral-soft text-coral" : "bg-sunken text-fg-3",
+                    i < step ? "bg-ink text-white" : i === step ? "border-[1.5px] border-ink text-ink" : "border-[1.5px] border-line-2 text-fg-3",
                   )}
                 >
                   {i < step ? <Check className="size-3" /> : i + 1}
@@ -192,15 +191,15 @@ export function PromotionWizard({
           </li>
         ))}
       </ol>
-      <p className="-mt-3 text-[12.5px] text-fg-3 sm:hidden">
+      <p className="-mt-3 px-1 text-[13px] font-medium text-fg-3 sm:hidden">
         Passo {step + 1} de 4 · {STEPS[step]}
       </p>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
-        <div className="grid gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           {/* PASSO 1 */}
           <section className={cn("grid gap-3", step !== 0 && "hidden")}>
-            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Onde você quer aparecer?</h2>
+            <h2 className="px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Onde você quer aparecer?</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {ads.map((a) => {
                 const Icon = ICONS[a.type] ?? Sparkles;
@@ -214,16 +213,16 @@ export function PromotionWizard({
                       setStepError(null);
                     }}
                     className={cn(
-                      "grid content-start gap-3 rounded-2xl border bg-white p-5 text-left transition-all duration-200 ease-spring",
-                      active ? "border-coral ring-1 ring-coral" : "border-line hover:border-line-2 hover:shadow-mat",
+                      "grid content-start gap-3 rounded-[24px] border-[1.5px] bg-card p-5 text-left shadow-float transition-[border-color,transform] duration-200 active:scale-[.99]",
+                      active ? "border-ink" : "border-transparent hover:border-line-2",
                     )}
                   >
                     <div className="flex items-center justify-between">
-                      <span className={cn("grid size-10 place-items-center rounded-full", active ? "bg-coral text-white" : "bg-coral-soft text-coral")}>
-                        <Icon className="size-5" />
+                      <span className={cn("grid size-11 place-items-center rounded-full border-[1.5px]", active ? "border-ink bg-ink text-white" : "border-ink text-ink")}>
+                        <Icon className="size-[18px]" />
                       </span>
                       {active && (
-                        <span className="grid size-6 place-items-center rounded-full bg-coral text-white">
+                        <span className="grid size-6 place-items-center rounded-full bg-ink text-white">
                           <Check className="size-3.5" />
                         </span>
                       )}
@@ -232,17 +231,18 @@ export function PromotionWizard({
                       <p className="text-[16px] font-semibold text-ink">{a.name}</p>
                       <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{a.description}</p>
                     </div>
-                    <div className="flex items-end justify-between gap-2 border-t border-line pt-3">
+                    <div className="flex flex-wrap items-end justify-between gap-2 border-t border-line pt-3">
                       <span className="whitespace-nowrap">
-                        <b className="text-[22px] font-bold tracking-tight text-ink">{money(a.pricePerDay)}</b>
+                        <b className="text-[22px] font-bold tracking-[-0.03em] text-ink">{money(a.pricePerDay)}</b>
                         <span className="text-[12px] text-fg-3"> /dia</span>
                       </span>
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
-                          a.remainingNow > 0 ? "bg-mint-soft text-[#2e7d4f]" : "bg-[#FFF5D9] text-[#946200]",
+                          "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-2.5 text-[11.5px] font-semibold",
+                          a.remainingNow > 0 ? "border-ink text-ink" : "border-line-2 text-fg-3",
                         )}
                       >
+                        <span className={cn("size-1.5 rounded-full", a.remainingNow > 0 ? "bg-mint" : "bg-amber")} aria-hidden />
                         {a.remainingNow > 0
                           ? `${a.remainingNow} de ${a.maxActive} vagas livres hoje`
                           : "Lotado hoje — agende"}
@@ -255,8 +255,8 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 2 */}
-          <section className={cn("grid gap-4 rounded-[20px] bg-card shadow-float p-5 sm:p-6", step !== 1 && "hidden")}>
-            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Monte seu anúncio</h2>
+          <section className={cn("grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6", step !== 1 && "hidden")}>
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Monte seu anúncio</h2>
             <Field label="Título" htmlFor="ad-title" error={err("title")} hint={`Curto e direto. Ex.: “Smash duplo por R$ 24,90”. ${title.length}/40`}>
               <Input id="ad-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} />
             </Field>
@@ -301,8 +301,8 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 3 */}
-          <section className={cn("grid gap-5 rounded-[20px] bg-card shadow-float p-5 sm:p-6", step !== 2 && "hidden")}>
-            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Quando e por quanto tempo?</h2>
+          <section className={cn("grid gap-5 rounded-[28px] bg-card p-5 shadow-float sm:p-6", step !== 2 && "hidden")}>
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Quando e por quanto tempo?</h2>
             <div className="grid items-start gap-4 sm:grid-cols-[200px_1fr]">
               <Field label="Começa em" htmlFor="ad-start" error={err("startDay")}>
                 <Input
@@ -322,8 +322,8 @@ export function PromotionWizard({
                       type="button"
                       onClick={() => setDays(d)}
                       className={cn(
-                        "h-11 rounded-full border px-4 text-[13.5px] font-medium transition-colors",
-                        days === d ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-white text-fg hover:border-fg-3",
+                        "h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors",
+                        days === d ? "border-ink bg-ink text-white" : "border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                       )}
                     >
                       {d} dias
@@ -342,12 +342,12 @@ export function PromotionWizard({
               </Field>
             </div>
 
-            <div className="grid gap-3 rounded-xl border border-line bg-sunken/60 p-4">
+            <div className="grid gap-3 rounded-[20px] bg-sunken/70 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3 text-[13.5px]">
                 <span className="text-fg">
                   {money(ad?.pricePerDay ?? 0)} × {days} {days === 1 ? "dia" : "dias"}
                 </span>
-                <b className="text-[26px] font-bold tracking-tight text-ink">{money(total)}</b>
+                <b className="text-[28px] font-bold tracking-[-0.03em] text-ink tabular-nums">{money(total)}</b>
               </div>
               <div className="flex items-center gap-2 border-t border-line pt-3 text-[13px]">
                 {checking ? (
@@ -379,8 +379,8 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 4 */}
-          <section className={cn("grid gap-4 rounded-[20px] bg-card shadow-float p-5 sm:p-6", step !== 3 && "hidden")}>
-            <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Confira e pague com PIX</h2>
+          <section className={cn("grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6", step !== 3 && "hidden")}>
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Confira e pague com PIX</h2>
             <dl className="grid gap-2 text-[13.5px]">
               {[
                 ["Onde", ad?.name ?? "—"],
@@ -395,11 +395,11 @@ export function PromotionWizard({
               ))}
               <div className="flex items-baseline justify-between gap-4 pt-1">
                 <dt className="font-medium text-ink">Total</dt>
-                <dd className="text-[28px] font-bold tracking-tight text-ink">{money(total)}</dd>
+                <dd className="text-[30px] font-bold tracking-[-0.03em] text-ink tabular-nums">{money(total)}</dd>
               </div>
             </dl>
-            <p className="flex items-start gap-2 rounded-xl bg-[#EAF2FE] p-3 text-[12.5px] leading-relaxed text-fg">
-              <CalendarDays className="mt-0.5 size-4 shrink-0 text-sky" />
+            <p className="flex items-start gap-3 rounded-[20px] bg-sunken/70 p-4 text-[13px] leading-relaxed text-fg-2">
+              <CalendarDays className="mt-0.5 size-4 shrink-0 text-ink" />
               Depois do pagamento, nossa equipe confere o anúncio (normalmente em poucas horas) e ele entra no ar na data
               escolhida. Se for recusado, devolvemos o valor.
             </p>
@@ -414,26 +414,32 @@ export function PromotionWizard({
 
           <div className="flex items-center justify-between gap-2">
             {step > 0 ? (
-              <Button type="button" variant="ghost" size="lg" onClick={() => go(step - 1)}>
-                <ArrowLeft className="size-4" /> Voltar
-              </Button>
+              <button
+                type="button"
+                onClick={() => go(step - 1)}
+                aria-label="Voltar"
+                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[15px] font-semibold text-ink transition-colors hover:bg-sunken/60 max-sm:w-12 sm:px-5"
+              >
+                <ArrowLeft className="size-[18px]" /> <span className="max-sm:hidden">Voltar</span>
+              </button>
             ) : (
               <span />
             )}
             {step < 3 ? (
-              <Button type="button" size="lg" onClick={() => go(step + 1)}>
-                Continuar <ArrowRight className="size-4" />
-              </Button>
+              <button key="next" type="button" onClick={() => go(step + 1)} className="max-sm:flex-1 inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40">
+                Continuar <ArrowRight className="size-[18px]" />
+              </button>
             ) : (
-              <PendingButton pending={pending} variant="coral" size="lg" pendingText="Gerando PIX…" disabled={!availability?.ok}>
-                <QrCode className="size-4" /> Pagar {money(total)} com PIX
-              </PendingButton>
+              <button key="pay" type="submit" disabled={pending || !availability?.ok} className="max-sm:flex-1 inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40">
+                {pending ? <Loader2 className="size-[18px] animate-spin" /> : <QrCode className="size-[18px]" />}
+                {pending ? "Gerando PIX…" : <>Pagar {money(total)}<span className="max-[400px]:hidden"> com PIX</span></>}
+              </button>
             )}
           </div>
         </div>
 
         <aside className="grid gap-3 lg:sticky lg:top-6">
-          <span className="eyebrow">Prévia de como vai aparecer</span>
+          <p className="px-1 text-[13.5px] font-medium text-fg-3">Prévia de como vai aparecer</p>
           {ad ? (
             <PlacementPreview type={ad.type} creative={creative} store={store} />
           ) : (
