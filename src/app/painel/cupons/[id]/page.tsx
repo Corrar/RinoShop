@@ -4,7 +4,6 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { CouponForm } from "@/components/painel/coupon-form";
-import { couponTone } from "@/components/site/coupon-stub";
 import { getCouponCopies, localDayKey } from "@/lib/queries/merchant";
 import { deleteCoupon, saveCoupon } from "../actions";
 
@@ -18,7 +17,7 @@ export default async function EditarCupomPage({ params }: PageProps<"/painel/cup
   const copies = (await getCouponCopies(store.id)).get(c.id) ?? 0;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <PageHeader eyebrow="Cupons" emoji={couponTone(c.discountType).emoji} title={c.code} description={c.title} />
+      <PageHeader eyebrow="Cupons" title={c.code} description={c.title} />
       <CouponForm
         action={saveCoupon}
         deleteAction={deleteCoupon.bind(null, c.id)}

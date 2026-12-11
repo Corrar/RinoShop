@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Clock, Copy, Trash2 } from "lucide-react";
+import { ChevronRight, Clock, Copy, Pause, Power, Trash2 } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { StubValue, couponTone, endsSoon, expiresLabel } from "@/components/site/coupon-stub";
@@ -14,6 +14,8 @@ import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, useActionForm } from "./fields";
 import { ActionButton } from "./confirm-button";
 import { COUPON_TEMPLATES, type CouponTemplate } from "./coupon-utils";
+import { couponTemplateIcon, couponTypeIcon } from "./coupon-icons";
+import { TagPill } from "@/app/(site)/perfil/parts";
 
 export type CouponFormData = {
   id?: string;
@@ -104,8 +106,8 @@ export function CouponForm({
 
       {/* prévia: no celular vem primeiro e acompanha o que você digita */}
       <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:sticky lg:top-6 lg:order-2">
-        <div className="rounded-[20px] bg-card shadow-float p-4">
-          <div className="eyebrow mb-3">Assim aparece no app</div>
+        <div className="rounded-[28px] bg-card p-5 shadow-float">
+          <p className="mb-3.5 text-[13px] font-medium text-fg-3">Assim aparece no app</p>
           <div className="relative flex rounded-[20px] bg-card shadow-float">
             <div
               className={cn(
@@ -148,70 +150,83 @@ export function CouponForm({
             </div>
           </div>
           {!active && (
-            <p className="mt-3 flex items-center gap-2 rounded-xl bg-sunken px-3 py-2 text-[12.5px] text-fg-2">
-              <Emoji char="⏳" className="text-[16px]" /> Pausado: não aparece no app até você ligar.
+            <p className="mt-3.5 flex items-center gap-2 rounded-[16px] bg-sunken/70 px-3.5 py-2.5 text-[13px] text-fg-2">
+              <Pause className="size-4 shrink-0" /> Pausado: não aparece no app até você ligar.
             </p>
           )}
         </div>
 
         {copies != null && (
           <div className="grid grid-cols-2 gap-3">
-            <MiniStat emoji="📋" value={number(copies)} label={copies === 1 ? "cópia no app" : "cópias no app"} />
+            <MiniStat value={number(copies)} label="Cópias no app" />
             <MiniStat
-              emoji="📅"
-              value={date(`${startsAt}T12:00:00`, { day: "2-digit", month: "short" })}
-              label={endsAt ? `até ${date(`${endsAt}T12:00:00`, { day: "2-digit", month: "short" })}` : "sem data de fim"}
+              label="Validade"
+              value={
+                endsAt
+                  ? `${date(`${startsAt}T12:00:00`, { day: "2-digit", month: "short" })} – ${date(`${endsAt}T12:00:00`, { day: "2-digit", month: "short" })}`
+                  : `Desde ${date(`${startsAt}T12:00:00`, { day: "2-digit", month: "short" })}`
+              }
             />
           </div>
         )}
 
         {!endsAt && (
-          <p className="flex items-start gap-2.5 rounded-[20px] bg-card shadow-float p-3.5 text-[12.5px] leading-snug text-fg-2">
-            <Emoji char="🎯" className="text-[20px]" />
-            <span>
-              <b className="font-semibold text-ink">Dica:</b> cupom com data para acabar cria urgência — o app mostra
-              “Acaba em 3 dias” em destaque.
-            </span>
+          <p className="flex items-start gap-3 rounded-[24px] bg-card p-4 text-[13.5px] leading-snug text-fg-2 shadow-float">
+            <TagPill size="sm" className="mt-px">
+              Dica
+            </TagPill>
+            <span>Cupom com data para acabar cria urgência: o app mostra “Acaba em 3 dias” em destaque.</span>
           </p>
         )}
       </aside>
 
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
         {!coupon.id && (
-          <section aria-labelledby="modelos" className="rounded-[20px] bg-card shadow-float p-4 sm:p-5">
-            <h2 id="modelos" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-              <Emoji char="✨" className="text-[20px]" /> Comece com um modelo
+          <section aria-labelledby="modelos" className="rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+            <h2 id="modelos" className="text-[18px] font-semibold tracking-[-0.01em] text-ink">
+              Comece com um modelo
             </h2>
+            <p className="mt-1 text-[13px] text-fg-2">Preenche tudo com um cupom que já funciona.</p>
             <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0">
-              {COUPON_TEMPLATES.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => applyTemplate(t)}
-                  aria-pressed={template === t.key}
-                  className={cn(
-                    "flex w-[128px] shrink-0 flex-col items-start gap-2 rounded-xl border p-2.5 text-left transition-colors sm:w-auto",
-                    template === t.key ? "border-coral bg-coral-soft" : "border-line-2 bg-white hover:border-fg-3/40",
-                  )}
-                >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken">
-                    <Emoji char={t.emoji} className="text-[20px]" />
-                  </span>
-                  <span className="grid leading-tight">
-                    <b className={cn("text-[13px] font-semibold", template === t.key ? "text-coral" : "text-ink")}>{t.label}</b>
-                    <span className="mt-0.5 text-[11.5px] text-fg-2">{t.hint}</span>
-                  </span>
-                </button>
-              ))}
+              {COUPON_TEMPLATES.map((t) => {
+                const on = template === t.key;
+                const Icon = couponTemplateIcon(t.key);
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => applyTemplate(t)}
+                    aria-pressed={on}
+                    className={cn(
+                      "flex w-[136px] shrink-0 flex-col items-start gap-3 rounded-[20px] border-[1.5px] p-3.5 text-left transition-colors sm:w-auto",
+                      on ? "border-ink" : "border-line-2 hover:border-fg-3",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "grid size-9 shrink-0 place-items-center rounded-full border-[1.5px]",
+                        on ? "border-ink bg-ink text-white" : "border-line-2 text-ink",
+                      )}
+                    >
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="grid leading-tight">
+                      <b className="text-[14px] font-semibold text-ink">{t.label}</b>
+                      <span className="mt-0.5 text-[12px] text-fg-2">{t.hint}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}
 
-        <FormSection emoji="🏷️" title="Qual é o desconto?" description="Escolha o tipo e o valor.">
+        <FormSection title="Qual é o desconto?" description="Escolha o tipo e o valor.">
           <input type="hidden" name="discountType" value={type} />
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Tipo de desconto">
             {TYPES.map((t) => {
               const on = type === t.value;
+              const Icon = couponTypeIcon(t.value);
               return (
                 <button
                   key={t.value}
@@ -223,20 +238,25 @@ export function CouponForm({
                     setType(t.value);
                   }}
                   className={cn(
-                    "relative grid content-start justify-items-start gap-1 rounded-2xl border-2 p-3 text-left transition-colors",
-                    on ? "border-coral bg-coral-soft" : "border-line-2 bg-white hover:border-fg-3/40",
+                    "relative grid content-start justify-items-start gap-1 rounded-[20px] border-[1.5px] p-3.5 text-left transition-colors",
+                    on ? "border-ink" : "border-line-2 hover:border-fg-3",
                   )}
                 >
-                  <span className="mb-1 grid size-11 place-items-center rounded-full bg-white ring-1 ring-line">
-                    <Emoji char={couponTone(t.value).emoji} className="text-[26px]" />
+                  <span
+                    className={cn(
+                      "mb-1.5 grid size-10 place-items-center rounded-full border-[1.5px]",
+                      on ? "border-ink text-ink" : "border-line-2 text-fg-2",
+                    )}
+                  >
+                    <Icon className="size-[18px]" />
                   </span>
-                  <span className={cn("text-[14px] font-semibold leading-tight", on ? "text-coral" : "text-ink")}>{t.label}</span>
+                  <span className="text-[14.5px] font-semibold leading-tight text-ink">{t.label}</span>
                   <span className="text-[12px] text-fg-2">{t.hint}</span>
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute right-2.5 top-2.5 size-5 rounded-full border-2 transition-colors",
-                      on ? "border-coral bg-coral shadow-[inset_0_0_0_3px_white]" : "border-line-2 bg-white",
+                      "absolute right-3 top-3 size-5 rounded-full border-2 transition-colors",
+                      on ? "border-ink bg-ink shadow-[inset_0_0_0_3px_white]" : "border-line-2 bg-card",
                     )}
                   />
                 </button>
@@ -278,7 +298,6 @@ export function CouponForm({
         </FormSection>
 
         <FormSection
-          emoji="💬"
           title="Como o cliente vê"
           description="O código é o que o cliente copia e mostra no balcão ou manda no WhatsApp."
         >
@@ -323,7 +342,7 @@ export function CouponForm({
           </Field>
         </FormSection>
 
-        <FormSection emoji="📅" title="Validade e limite" description="Quando o cupom vale e quantos você quer liberar.">
+        <FormSection title="Validade e limite" description="Quando o cupom vale e quantos você quer liberar.">
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="Começa em" htmlFor="startsAt" error={err("startsAt")}>
               <Input
@@ -350,8 +369,8 @@ export function CouponForm({
                   onClick={() => setEndsAt(target)}
                   aria-pressed={on}
                   className={cn(
-                    "h-8 rounded-full border px-3 text-[12.5px] transition-colors",
-                    on ? "border-coral bg-coral-soft font-semibold text-coral" : "border-line-2 bg-white font-medium text-fg-2 hover:text-ink",
+                    "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+                    on ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                   )}
                 >
                   {d.label}
@@ -367,7 +386,7 @@ export function CouponForm({
               name="active"
               checked={active}
               onChange={setActive}
-              emoji="✅"
+              icon={<Power />}
               title="Cupom ligado"
               text="Desmarque para pausar sem apagar."
             />
@@ -404,14 +423,11 @@ function valueInput(type: string, value: number) {
   return "";
 }
 
-function MiniStat({ emoji, value, label }: { emoji: string; value: string; label: string }) {
+function MiniStat({ value, label }: { value: string; label: string }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-[20px] bg-card shadow-float p-3">
-      <Emoji char={emoji} className="text-[24px]" />
-      <span className="grid min-w-0 leading-tight">
-        <b className="truncate text-[16px] font-extrabold text-ink">{value}</b>
-        <span className="truncate text-[11.5px] text-fg-2">{label}</span>
-      </span>
+    <div className="min-w-0 rounded-[24px] bg-card p-4 shadow-float">
+      <p className="truncate text-[12.5px] font-medium text-fg-2">{label}</p>
+      <b className="mt-1.5 block truncate text-[22px] font-bold leading-none tracking-[-0.02em] text-ink">{value}</b>
     </div>
   );
 }
