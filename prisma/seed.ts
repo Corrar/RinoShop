@@ -180,7 +180,12 @@ async function seedBase() {
 }
 
 async function main() {
-  if (IF_EMPTY && (await db.user.count()) > 0) {
+  // "vazio" = sem nenhum dado: a base de produção não cria usuários, então olhar só
+  // usuários faria cada deploy recriar (apagar) categorias, planos e configurações
+  const counts = IF_EMPTY
+    ? await Promise.all([db.user.count(), db.category.count(), db.store.count(), db.settings.count(), db.plan.count()])
+    : [];
+  if (IF_EMPTY && counts.some((n) => n > 0)) {
     console.log("ℹ️  banco já tem dados — seed ignorado.");
     return;
   }
