@@ -11,6 +11,8 @@ const TILE = 256;
 const MIN_Z = 13;
 const MAX_Z = 18;
 const START_Z = 16;
+/** local aproximado (rua fora do mapa): começa mais afastado, mostrando a região */
+const APPROX_Z = 15;
 
 /** lat/lng → pixel no "mundo" do zoom z (projeção Web Mercator, a mesma dos tiles) */
 function project(lat: number, lng: number, z: number) {
@@ -35,6 +37,7 @@ const PIN_Y = 0.6;
 export function StoreMap({
   lat,
   lng,
+  approx = false,
   name,
   open,
   street,
@@ -45,6 +48,8 @@ export function StoreMap({
 }: {
   lat: number;
   lng: number;
+  /** a rua não está no mapa: mostra uma área em volta, sem cravar o pino */
+  approx?: boolean;
   name: string;
   open: boolean;
   street: string | null;
@@ -55,7 +60,8 @@ export function StoreMap({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [z, setZ] = useState(START_Z);
+  const startZ = approx ? APPROX_Z : START_Z;
+  const [z, setZ] = useState(startZ);
   // deslocamento do pino em relação ao centro (arrastar com o mouse)
   const [off, setOff] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
@@ -77,7 +83,7 @@ export function StoreMap({
   };
   const recenter = () => {
     setOff({ x: 0, y: 0 });
-    setZ(START_Z);
+    setZ(startZ);
   };
 
   // tiles visíveis: o pino fica em (w/2 + off.x, h·PIN_Y + off.y)
@@ -137,8 +143,22 @@ export function StoreMap({
         </div>
         <div aria-hidden className="pointer-events-none absolute inset-0 shadow-[inset_0_0_40px_rgb(60_50_40/.10)]" />
 
+        {/* local aproximado: área suave em volta, ponto no meio e balão avisando */}
+        {size.w > 0 && approx && (
+          <div aria-hidden className="pointer-events-none absolute" style={{ left: pin.x, top: pin.y }}>
+            <span className="absolute left-0 top-0 size-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-coral/45 bg-coral/[.10]" />
+            <span className="map-ring absolute left-0 top-0 size-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-coral/30" />
+            <span className="absolute left-0 top-0 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-coral shadow-[0_2px_6px_rgb(0_0_0/.3)]" />
+            <span className="absolute bottom-[18px] left-0 flex max-w-[260px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-2 pl-3 pr-3.5 text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
+              <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />
+              <b className="truncate font-semibold text-ink">{name}</b>
+              <span className="shrink-0 text-fg-2">· aprox.</span>
+            </span>
+          </div>
+        )}
+
         {/* pino: anel pulsando no chão, pino do Google Maps e balão com o nome */}
-        {size.w > 0 && (
+        {size.w > 0 && !approx && (
           <div aria-hidden className="pointer-events-none absolute" style={{ left: pin.x, top: pin.y }}>
             <span className="map-ring absolute left-0 top-0 size-[120px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/25 bg-ink/[.04]" />
             <span className="absolute left-0 top-0 size-[44px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/20" />
@@ -189,17 +209,20 @@ export function StoreMap({
             </MapButton>
           </div>
           <div className="overflow-hidden rounded-[14px] bg-card shadow-float">
-            <MapButton label="Centralizar na loja" onClick={recenter}>
+            <MapButton label={approx ? "Voltar ao centro" : "Centralizar na loja"} onClick={recenter}>
               <LocateFixed className="size-[17px]" />
             </MapButton>
           </div>
         </div>
       </div>
-      <figcaption className="px-1 text-right text-[11px] text-fg-3">
-        ©{" "}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" className="hover:underline">
-          contribuidores do OpenStreetMap
-        </a>
+      <figcaption className="flex items-start justify-between gap-3 px-1 text-[11px] leading-snug text-fg-3">
+        <span>{approx && "Local aproximado. “Como chegar” abre a rota exata."}</span>
+        <span className="shrink-0">
+          ©{" "}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" className="hover:underline">
+            contribuidores do OpenStreetMap
+          </a>
+        </span>
       </figcaption>
     </figure>
   );

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useVisibleViewport } from "@/components/site/use-visible-viewport";
 
 /* ==========================================================================
    Sheet: "bottom sheet" no celular e modal centralizado no desktop.
@@ -67,6 +68,8 @@ export function Sheet({
   if (open && !present) setPresent(true);
 
   const id = useId();
+  // teclado aberto: a camada encolhe para a área visível e a folha sobe junto
+  const visible = useVisibleViewport(present);
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -160,7 +163,11 @@ export function Sheet({
   const closing = !open;
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6" data-state={closing ? "closed" : "open"}>
+    <div
+      className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6"
+      style={visible}
+      data-state={closing ? "closed" : "open"}
+    >
       <div
         aria-hidden
         onClick={onClose}

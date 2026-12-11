@@ -65,8 +65,11 @@ export type StoreInfoData = {
   since: string;
   priceLevel: number;
   contacts: StoreContacts;
-  /** posição no mapa (null = endereço ainda não localizado) */
-  geo: { lat: number; lng: number } | null;
+  /**
+   * posição no mapa (null = sem endereço). approx = a rua não foi achada no mapa:
+   * mostra a região da cidade, sem cravar o pino
+   */
+  geo: { lat: number; lng: number; approx?: boolean } | null;
   street: string | null;
   neighborhood: string;
 };

@@ -21,11 +21,11 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
   const c = info.contacts;
   const order = [1, 2, 3, 4, 5, 6, 0];
 
-  // loja ainda sem pino: ao abrir a ficha, o servidor procura o endereço e o mapa aparece aqui mesmo
+  // loja ainda sem pino exato: ao abrir a ficha, o servidor procura o endereço e o pino aparece aqui mesmo
   const [geo, setGeo] = useState(info.geo);
   const askedGeo = useRef(false);
   useEffect(() => {
-    if (!infoOpen || geo || !info.address || askedGeo.current) return;
+    if (!infoOpen || (geo && !geo.approx) || !info.address || askedGeo.current) return;
     askedGeo.current = true;
     fetch(`/api/loja/${encodeURIComponent(store.slug)}/geo`)
       .then((r) => (r.ok ? (r.json() as Promise<{ geo: StoreInfoData["geo"] }>) : null))
@@ -116,6 +116,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
               <StoreMap
                 lat={geo.lat}
                 lng={geo.lng}
+                approx={geo.approx}
                 name={store.name}
                 open={store.open}
                 street={info.street}

@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
+import { CITY_CENTER } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
@@ -170,7 +171,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     since: date(store.createdAt, { month: "long", year: "numeric" }),
     priceLevel: store.priceLevel,
     contacts,
-    geo: store.latitude != null && store.longitude != null ? { lat: store.latitude, lng: store.longitude } : null,
+    geo:
+      store.latitude != null && store.longitude != null
+        ? { lat: store.latitude, lng: store.longitude }
+        : store.address
+          ? { ...CITY_CENTER, approx: true }
+          : null,
     street: store.address || null,
     neighborhood: store.neighborhood,
   };
