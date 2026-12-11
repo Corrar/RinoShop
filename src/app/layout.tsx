@@ -24,6 +24,8 @@ export const viewport: Viewport = {
   themeColor: "#F4F4F2",
   width: "device-width",
   initialScale: 1,
+  // como um app: a tela não amplia por gesto nem ao focar um campo
+  maximumScale: 1,
   viewportFit: "cover",
 };
 

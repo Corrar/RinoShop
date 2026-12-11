@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteSidebar } from "@/components/site/site-sidebar";
 import { MobileTabBar } from "@/components/site/mobile-tabbar";
+import { HideOn } from "@/components/site/hide-on";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const [user, categories] = await Promise.all([getCurrentUser(), getCategories()]);
@@ -19,7 +20,10 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <div className="flex min-h-dvh flex-col lg:pl-[232px]">
         <SiteHeader user={siteUser} />
         <main className="flex-1">{children}</main>
-        <SiteFooter categories={withStores} />
+        {/* o Perfil é uma tela de app: sem o rodapé do site */}
+        <HideOn paths={["/perfil"]}>
+          <SiteFooter categories={withStores} />
+        </HideOn>
       </div>
       <MobileTabBar user={siteUser} />
     </>
