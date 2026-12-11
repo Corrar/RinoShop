@@ -152,7 +152,7 @@ export function ColorField({
           aria-label="Código da cor (hex)"
           placeholder="#EA1D2C"
         />
-        <span className="text-xs text-fg-3">ou digite o código da cor</span>
+        <span className="hidden text-xs text-fg-3 sm:inline">ou digite o código da cor</span>
       </div>
     </div>
   );

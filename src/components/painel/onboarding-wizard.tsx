@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Rocket } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
-import { Field, Input } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
@@ -49,44 +48,22 @@ function maskDocument(v: string) {
     .replace(/(\d{4})(\d)/, "$1-$2");
 }
 
+/** "Passo 1 de 2 · Seu negócio" com segmentos finos, um por passo */
 function Steps({ labels, current }: { labels: string[]; current: number }) {
-  const pct = ((current + 1) / labels.length) * 100;
   return (
-    <div className="grid gap-3">
-      <div className="flex items-center justify-between gap-3 text-[12.5px]">
+    <div className="grid gap-2.5">
+      <p className="flex items-center justify-between gap-3 text-[13px]">
         <span className="font-semibold text-coral">
           Passo {current + 1} de {labels.length}
         </span>
-        <span className="text-fg-2">{labels[current]}</span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
-        <div className="h-full rounded-full bg-coral transition-[width] duration-500 ease-soft" style={{ width: `${pct}%` }} />
-      </div>
-      <ol className="flex items-center gap-2">
+        <span className="font-medium text-fg-2">{labels[current]}</span>
+      </p>
+      <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }} aria-hidden>
         {labels.map((l, i) => (
-          <li key={l} className="flex min-w-0 flex-1 items-center gap-2">
+          <li key={l} className="h-1.5 overflow-hidden rounded-full bg-sunken">
             <span
-              className={cn(
-                "grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-bold transition-colors",
-                i < current
-                  ? "bg-coral text-white"
-                  : i === current
-                    ? "bg-white text-coral ring-2 ring-coral"
-                    : "bg-sunken text-fg-3",
-              )}
-            >
-              {i < current ? <Check className="size-3.5" /> : i + 1}
-            </span>
-            <span
-              className={cn(
-                "truncate text-[12.5px] font-medium",
-                i === current ? "text-ink" : i < current ? "text-fg" : "text-fg-3",
-                "hidden sm:inline",
-              )}
-            >
-              {l}
-            </span>
-            {i < labels.length - 1 && <span className={cn("h-px min-w-3 flex-1", i < current ? "bg-coral" : "bg-line-2")} />}
+              className={cn("block h-full rounded-full bg-coral transition-[width] duration-500 ease-soft", i <= current ? "w-full" : "w-0")}
+            />
           </li>
         ))}
       </ol>
@@ -94,36 +71,67 @@ function Steps({ labels, current }: { labels: string[]; current: number }) {
   );
 }
 
-/** Título de cada passo, com ilustração 3D */
-function StepTitle({ emoji, title, text }: { emoji: string; title: string; text: string }) {
+function StepTitle({ title, text }: { title: string; text: string }) {
   return (
-    <div className="flex items-center gap-3.5">
-      <span className="grid size-14 shrink-0 place-items-center rounded-full bg-coral-soft">
-        <Emoji char={emoji} className="text-[32px]" />
-      </span>
-      <div className="min-w-0">
-        <h2 className="text-[21px] font-extrabold leading-tight tracking-[-0.02em] text-ink sm:text-[23px]">{title}</h2>
-        <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{text}</p>
-      </div>
+    <div className="grid gap-1">
+      <h2 className="text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[30px]">{title}</h2>
+      <p className="text-[14.5px] leading-snug text-fg-2">{text}</p>
     </div>
   );
 }
 
 function PlanNote({ plan }: { plan: { headline: string; detail: string } }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4 text-[13px]">
-      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white">
-        <Emoji char="🎁" className="text-[26px]" />
+    <div className="flex items-start gap-3 rounded-[20px] bg-mint-soft p-4">
+      <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-[#2e7d4f] text-white">
+        <Check className="size-3.5" strokeWidth={3} />
       </span>
-      <div>
-        <p className="font-semibold text-[#2e7d4f]">{plan.headline}</p>
-        <p className="mt-0.5 leading-relaxed text-fg">{plan.detail}</p>
+      <div className="text-[13.5px] leading-snug">
+        <p className="font-semibold text-ink">{plan.headline}</p>
+        <p className="mt-0.5 text-fg">{plan.detail}</p>
       </div>
     </div>
   );
 }
 
-/** Passos 1 (conta) e 2 (negócio) */
+/* campos do cadastro no estilo das telas de conta: rótulo forte, caixa cinza sem borda */
+const wInput =
+  "h-[52px] w-full min-w-0 rounded-[16px] border border-transparent bg-sunken px-4 text-[16px] text-ink outline-none " +
+  "placeholder:text-fg-3 transition-[background-color,border-color,box-shadow] focus:border-line-2 focus:bg-card focus:ring-4 focus:ring-ink/[.06] " +
+  "aria-[invalid=true]:border-danger";
+
+function WInput({ className, ...props }: React.ComponentProps<"input">) {
+  return <input className={cn(wInput, className)} {...props} />;
+}
+
+function WField({
+  label,
+  hint,
+  error,
+  htmlFor,
+  optional,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string | string[] | null;
+  htmlFor?: string;
+  optional?: boolean;
+  children: React.ReactNode;
+}) {
+  const e = Array.isArray(error) ? error[0] : error;
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={htmlFor} className="flex items-center gap-2 text-[14.5px] font-semibold text-ink">
+        {label}
+        {optional && <span className="rounded-full border border-line-2 px-2 text-[11.5px] font-medium text-fg-2">opcional</span>}
+      </label>
+      {children}
+      {e ? <p className="text-[12.5px] text-danger">{e}</p> : hint ? <p className="text-[12.5px] text-fg-2">{hint}</p> : null}
+    </div>
+  );
+}
+
 export function OnboardingWizard({
   loggedUser,
   categories,
@@ -211,25 +219,25 @@ export function OnboardingWizard({
           setStepError(null);
           onSubmit(e);
         }}
-        className="grid gap-6 rounded-[20px] bg-card shadow-float p-5 sm:p-8"
+        className="grid gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8"
       >
         <Steps labels={labels} current={step} />
 
         {/* CONTA */}
-        <section className={cn("grid gap-4", !isAccountStep && "hidden")} aria-hidden={!isAccountStep}>
-          <StepTitle emoji="👋" title="Primeiro, sua conta" text="É com ela que você entra no painel da loja." />
+        <section className={cn("grid gap-5", !isAccountStep && "hidden")} aria-hidden={!isAccountStep}>
+          <StepTitle title="Primeiro, sua conta" text="É com ela que você entra no painel da loja." />
           {!loggedUser && (
             <>
-              <Field label="Seu nome" htmlFor="ownerName" error={err("ownerName")}>
-                <Input id="ownerName" name="ownerName" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} autoComplete="name" placeholder="Maria da Silva" />
-              </Field>
-              <Field label="E-mail" htmlFor="email" error={err("email")}>
-                <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="voce@email.com" />
-              </Field>
+              <WField label="Seu nome" htmlFor="ownerName" error={err("ownerName")}>
+                <WInput id="ownerName" name="ownerName" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} autoComplete="name" placeholder="Maria da Silva" />
+              </WField>
+              <WField label="E-mail" htmlFor="email" error={err("email")}>
+                <WInput id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="voce@email.com" />
+              </WField>
               <div className="grid items-start gap-4 sm:grid-cols-2">
-                <Field label="Crie uma senha" htmlFor="password" error={err("password")} hint="Mínimo de 8 caracteres.">
+                <WField label="Crie uma senha" htmlFor="password" error={err("password")} hint="Mínimo de 8 caracteres.">
                   <div className="relative">
-                    <Input
+                    <WInput
                       id="password"
                       name="password"
                       type={showPass ? "text" : "password"}
@@ -241,16 +249,16 @@ export function OnboardingWizard({
                     <button
                       type="button"
                       onClick={() => setShowPass((v) => !v)}
-                      className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:text-fg"
+                      className="absolute right-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:text-fg"
                       aria-label={showPass ? "Esconder senha" : "Mostrar senha"}
                     >
                       {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
-                </Field>
-                <Field label="Seu celular" htmlFor="ownerPhone" error={err("ownerPhone")}>
-                  <Input id="ownerPhone" name="ownerPhone" inputMode="tel" value={ownerPhone} onChange={(e) => setOwnerPhone(maskPhone(e.target.value))} autoComplete="tel" placeholder="(18) 99876-5432" />
-                </Field>
+                </WField>
+                <WField label="Seu celular" htmlFor="ownerPhone" error={err("ownerPhone")}>
+                  <WInput id="ownerPhone" name="ownerPhone" inputMode="tel" value={ownerPhone} onChange={(e) => setOwnerPhone(maskPhone(e.target.value))} autoComplete="tel" placeholder="(18) 99876-5432" />
+                </WField>
               </div>
               <p className="text-[13px] text-fg-2">
                 Já tem conta no PedeRino?{" "}
@@ -264,64 +272,58 @@ export function OnboardingWizard({
         </section>
 
         {/* NEGÓCIO */}
-        <section className={cn("grid gap-4", isAccountStep && "hidden")} aria-hidden={isAccountStep}>
+        <section className={cn("grid gap-5", isAccountStep && "hidden")} aria-hidden={isAccountStep}>
           <StepTitle
-            emoji="🏪"
             title="Agora, seu negócio"
             text={`${loggedUser ? `Olá, ${loggedUser.name.split(" ")[0]}! ` : ""}Conte como os clientes conhecem a sua loja.`}
           />
-          <Field label="Nome da loja (nome fantasia)" htmlFor="storeName" error={err("storeName")}>
-            <Input id="storeName" name="storeName" value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={60} placeholder="Ex.: Padaria Pão Quente" />
-          </Field>
-          <Field label="Categoria" error={err("categoryId")}>
+          <WField label="Nome da loja" hint="O nome que os clientes conhecem." htmlFor="storeName" error={err("storeName")}>
+            <WInput id="storeName" name="storeName" value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={60} placeholder="Ex.: Padaria Pão Quente" />
+          </WField>
+          <WField label="Categoria" error={err("categoryId")}>
             <input type="hidden" name="categoryId" value={categoryId} />
-            <div className="grid max-h-[332px] grid-cols-2 gap-2 overflow-y-auto rounded-2xl border border-line p-2 sm:grid-cols-3">
-              {categories.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCategoryId(c.id)}
-                  aria-pressed={c.id === categoryId}
-                  className={cn(
-                    "flex min-h-14 items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left text-[13px] font-semibold transition-colors",
-                    c.id === categoryId
-                      ? "border-coral bg-coral-soft text-coral"
-                      : "border-transparent bg-sunken text-ink hover:border-line-2",
-                  )}
-                >
-                  <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-white">
-                    <Emoji char={c.emoji} className="text-[24px]" />
-                    {c.id === categoryId && (
-                      <span className="absolute -bottom-0.5 -right-0.5 grid size-4 place-items-center rounded-full bg-coral text-white ring-2 ring-white">
-                        <Check className="size-2.5" strokeWidth={3} />
-                      </span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Categoria">
+              {categories.map((c) => {
+                const on = c.id === categoryId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCategoryId(c.id)}
+                    aria-pressed={on}
+                    className={cn(
+                      "inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] pl-2.5 pr-4 text-[14px] font-semibold transition-colors active:scale-[.98]",
+                      on ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
                     )}
-                  </span>
-                  <span className="min-w-0 leading-tight">{c.name}</span>
-                </button>
-              ))}
+                  >
+                    <Emoji char={c.emoji} className="text-[19px]" />
+                    {c.name}
+                    {on && <Check className="-mr-1 size-4" strokeWidth={2.6} />}
+                  </button>
+                );
+              })}
             </div>
-          </Field>
+          </WField>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field label="WhatsApp da loja" htmlFor="whatsapp" error={err("whatsapp")} hint="Os clientes vão chamar neste número.">
-              <Input id="whatsapp" name="whatsapp" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(maskPhone(e.target.value))} placeholder="(18) 99876-5432" />
-            </Field>
-            <Field label="CNPJ ou CPF (opcional)" htmlFor="document" error={err("document")} hint="Não aparece para os clientes.">
-              <Input id="document" name="document" inputMode="numeric" value={document} onChange={(e) => setDocument(maskDocument(e.target.value))} placeholder="00.000.000/0000-00" />
-            </Field>
+            <WField label="WhatsApp da loja" htmlFor="whatsapp" error={err("whatsapp")} hint="Os clientes vão chamar neste número.">
+              <WInput id="whatsapp" name="whatsapp" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(maskPhone(e.target.value))} placeholder="(18) 99876-5432" />
+            </WField>
+            <WField label="CNPJ ou CPF" optional htmlFor="document" error={err("document")} hint="Não aparece para os clientes.">
+              <WInput id="document" name="document" inputMode="numeric" value={document} onChange={(e) => setDocument(maskDocument(e.target.value))} placeholder="00.000.000/0000-00" />
+            </WField>
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_200px]">
-            <Field label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número, em Rinópolis - SP.">
-              <Input id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua XV de Novembro, 250" />
-            </Field>
-            <Field label="Bairro" htmlFor="neighborhood" error={err("neighborhood")}>
-              <Input id="neighborhood" name="neighborhood" list="onb-bairros" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
+            <WField label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número, em Rinópolis - SP.">
+              <WInput id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua XV de Novembro, 250" />
+            </WField>
+            <WField label="Bairro" htmlFor="neighborhood" error={err("neighborhood")}>
+              <WInput id="neighborhood" name="neighborhood" list="onb-bairros" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
               <datalist id="onb-bairros">
                 {neighborhoods.map((n) => (
                   <option key={n} value={n} />
                 ))}
               </datalist>
-            </Field>
+            </WField>
           </div>
           <PlanNote plan={plan} />
         </section>
@@ -402,43 +404,46 @@ export function OnboardingLook({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      <form ref={ref} onSubmit={onSubmit} className="grid gap-6 rounded-[20px] bg-card shadow-float p-5 sm:p-8">
+      <form ref={ref} onSubmit={onSubmit} className="grid gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8">
         <Steps labels={labels} current={labels.length - 1} />
-        <div className="flex items-center gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white">
-            <Emoji char="🎉" className="text-[26px]" />
+        <div className="flex items-start gap-3 rounded-[20px] bg-mint-soft p-4">
+          <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-[#2e7d4f] text-white">
+            <Check className="size-3.5" strokeWidth={3} />
           </span>
-          <p className="text-[13.5px] leading-relaxed text-fg">
-            <b className="text-[#2e7d4f]">{store.name} foi criada!</b> Agora deixe ela com a sua cara — leva 1 minuto.
+          <p className="text-[13.5px] leading-snug text-fg">
+            <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
           </p>
         </div>
-        <StepTitle emoji="🎨" title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Como aparece”." />
-        <Field
-          label="Frase de destaque"
-          htmlFor="tagline"
-          error={err("tagline")}
-          hint={`Uma frase que resume sua loja. Ex.: “Pão quentinho toda hora”. ${tagline.length}/80`}
-        >
-          <Input id="tagline" name="tagline" value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={80} />
-        </Field>
-        <Field label="Logo" hint="PNG ou JPG, quadrado de preferência. Sem logo? Usamos as iniciais na cor da marca." error={err("logoUrl")}>
+        <StepTitle title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Como aparece”." />
+        <WField label="Frase de destaque" htmlFor="tagline" error={err("tagline")} optional hint={`Resume sua loja em poucas palavras · ${tagline.length}/80`}>
+          <WInput
+            id="tagline"
+            name="tagline"
+            value={tagline}
+            onChange={(e) => setTagline(e.target.value)}
+            maxLength={80}
+            placeholder="Ex.: Pão quentinho toda hora"
+          />
+        </WField>
+        <WField label="Logo" optional hint="PNG ou JPG, de preferência quadrado. Sem logo, usamos as iniciais na cor da marca." error={err("logoUrl")}>
           <ImageInput name="logoUrl" defaultValue={store.logoUrl} aspect="square" label="Enviar logo" />
-        </Field>
-        <Field label="Cor da marca" error={err("brandColor")}>
+        </WField>
+        <WField label="Cor da marca" error={err("brandColor")}>
           <ColorField name="brandColor" value={color} onChange={setColor} />
-        </Field>
+        </WField>
         <FormMessage state={state} />
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Link href="/painel?bem-vindo=1" className="text-center text-[13px] font-semibold text-fg-2 hover:text-coral">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Link href="/painel?bem-vindo=1" className="py-1 text-center text-[14px] font-semibold text-fg-2 hover:text-ink">
             Pular por enquanto
           </Link>
-          <PendingButton pending={pending} variant="coral" size="lg" pendingText="Salvando…">
+          <PendingButton pending={pending} variant="coral" size="lg" pendingText="Salvando…" className="w-full sm:w-auto">
             Ir para o meu painel <ArrowRight className="size-4" />
           </PendingButton>
         </div>
       </form>
-      <aside className="grid gap-3 lg:sticky lg:top-24">
-        <span className="eyebrow">Assim sua loja aparece no app</span>
+      {/* no celular a prévia vem antes dos campos: cada mudança aparece na hora */}
+      <aside className="-order-1 grid gap-2.5 lg:sticky lg:top-24 lg:order-none">
+        <span className="px-1 text-[13px] font-semibold text-fg-2">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
             name: store.name,
@@ -466,28 +471,23 @@ export function OnboardingLook({
   );
 }
 
-const NEXT_STEPS = [
-  { emoji: "🎨", text: "Logo, cor e frase da loja" },
-  { emoji: "🛍️", text: "Produtos e preços" },
-  { emoji: "🎟️", text: "Seu primeiro cupom" },
-  { emoji: "📣", text: "Destaque na página inicial" },
-];
+const NEXT_STEPS = ["Logo, cor e frase da loja", "Produtos e preços", "Seu primeiro cupom", "Destaque na página inicial"];
 
 /** O que vem depois do cadastro (mostrado ao lado da prévia) */
 function NextSteps() {
   return (
-    <div className="rounded-[20px] bg-card shadow-float p-4">
-      <p className="text-[14px] font-bold text-ink">Depois, no seu painel</p>
-      <ul className="mt-3 grid gap-2.5">
-        {NEXT_STEPS.map((s) => (
-          <li key={s.text} className="flex items-center gap-3 text-[13.5px] text-fg">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken">
-              <Emoji char={s.emoji} className="text-[20px]" />
+    <div className="rounded-[24px] bg-card p-5 shadow-float">
+      <p className="text-[15px] font-semibold text-ink">Depois, no seu painel</p>
+      <ol className="mt-3 grid gap-2.5">
+        {NEXT_STEPS.map((text, i) => (
+          <li key={text} className="flex items-center gap-3 text-[13.5px] text-fg">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-[11.5px] font-semibold text-ink">
+              {i + 1}
             </span>
-            {s.text}
+            {text}
           </li>
         ))}
-      </ul>
+      </ol>
     </div>
   );
 }

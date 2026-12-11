@@ -5,9 +5,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { money } from "@/lib/format";
-import { Emoji } from "@/components/brand/emoji";
 import { Logo } from "@/components/brand/logo";
 import { categoryEmoji } from "@/lib/visuals";
+import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { registerBusiness, saveStoreLook } from "./actions";
 
@@ -19,10 +19,10 @@ export const metadata: Metadata = {
 const DEFAULT_BAIRROS = ["Centro", "Jardim Bela Vista", "Vila Nova", "Jardim São Paulo", "Jardim América", "Zona Rural"];
 
 const PERKS = [
-  { emoji: "💬", title: "Pedidos no WhatsApp", text: "O cliente chama direto no seu número, sem taxa por pedido." },
-  { emoji: "🎟️", title: "Cupons que atraem", text: "Crie descontos e apareça pra quem procura promoção." },
-  { emoji: "📊", title: "Números da loja", text: "Veja de onde vêm as visitas e os contatos." },
-  { emoji: "📣", title: "Destaque quando quiser", text: "Apareça no topo da cidade por alguns dias." },
+  { tag: "WhatsApp", title: "Pedidos direto no seu número", caption: "sem taxa por pedido" },
+  { tag: "Cupons", title: "Descontos que trazem clientes", caption: "apareça pra quem procura promoção" },
+  { tag: "Números", title: "Veja visitas e contatos da loja", caption: "e de onde vem cada cliente" },
+  { tag: "Destaque", title: "Apareça no topo da cidade", caption: "por alguns dias, quando quiser" },
 ];
 
 export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/cadastro/empresa">) {
@@ -56,16 +56,18 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   const planNote = settings.billingEnabled
     ? {
         headline: `${settings.trialDays} dias grátis para testar`,
+        pill: `${settings.trialDays} dias grátis`,
         detail: `Sua loja começa no plano ${plan?.name ?? "inicial"}${plan?.priceMonthly ? ` (${money(plan.priceMonthly)}/mês depois do teste)` : ""}. Sem cartão de crédito agora.`,
       }
     : {
         headline: "Grátis durante o lançamento",
+        pill: "Grátis no lançamento",
         detail: "Cadastrar e manter sua loja no PedeRino não custa nada agora. Você será avisado antes de qualquer cobrança.",
       };
 
   return (
-    <div className="min-h-dvh bg-sunken">
-      <header className="sticky top-0 z-20 border-b border-line bg-white">
+    <div className="min-h-dvh bg-bg">
+      <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between gap-4 px-4 sm:px-6">
           <Logo suffix="empresas" />
           {user ? (
@@ -75,70 +77,32 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
           ) : (
             <Link
               href="/entrar?next=/cadastro/empresa"
-              className="inline-flex h-9 items-center rounded-[10px] border border-line-2 px-3.5 text-[13px] font-semibold text-coral hover:bg-coral-soft"
+              className="inline-flex h-9 items-center rounded-full border-[1.5px] border-ink px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
             >
               Já tenho conta
             </Link>
           )}
         </div>
       </header>
-      <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-5 sm:px-6 lg:py-10">
+      <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10">
         {!store && (
-          <>
-            <section
-              className="relative isolate overflow-hidden rounded-3xl px-5 pb-6 pt-5 text-white sm:px-10 sm:py-10"
-              style={{ background: "linear-gradient(135deg, #EA1D2C 0%, #B3121F 100%)" }}
-            >
-              <span
-                aria-hidden
-                className="absolute inset-0 -z-10 opacity-50"
-                style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / .14) 1.4px, transparent 1.6px)", backgroundSize: "20px 20px" }}
-              />
-              <span
-                aria-hidden
-                className="absolute -right-14 top-1/2 -z-10 grid aspect-square h-[70%] -translate-y-1/2 place-items-center rounded-full bg-white shadow-[inset_0_-14px_30px_rgb(0_0_0/.10)] sm:right-[6%] sm:h-[88%] lg:right-[9%]"
-              />
-              <span aria-hidden className="absolute right-[4%] top-1/2 -z-10 -translate-y-1/2 sm:right-[11%] lg:right-[14%]">
-                <span className="relative block">
-                  <Emoji char="🏪" className="rotate-[-6deg] text-[64px] drop-shadow-[0_14px_16px_rgb(0_0_0/.25)] sm:text-[140px]" />
-                  <Emoji char="💬" className="absolute -left-5 -top-3 rotate-[-12deg] text-[24px] sm:-left-12 sm:-top-2 sm:text-[52px]" />
-                  <Emoji char="📈" className="absolute -bottom-3 -right-1 rotate-[8deg] text-[24px] sm:-right-8 sm:text-[50px]" />
-                  <Emoji char="✨" className="absolute -right-2 -top-4 hidden text-[38px] sm:block" />
-                </span>
-              </span>
-              <div className="max-w-[66%] sm:max-w-[56%]">
-                <span className="inline-flex rounded-full bg-white/20 px-3 py-1 text-[11.5px] font-semibold sm:text-[12px]">
-                  PedeRino para empresas
-                </span>
-                <h1 className="mt-3 text-[24px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[42px]">
-                  Sua loja na mão de toda Rinópolis
-                </h1>
-                <p className="mt-2 text-[13px] leading-snug text-white/90 sm:mt-3 sm:text-[16px]">
-                  {liveStores > 0 ? `Junte-se a ${liveStores} ${liveStores === 1 ? "loja que já está" : "lojas que já estão"} no app. ` : ""}
-                  Cadastro em 2 minutos.
-                </p>
-              </div>
-              <span className="mt-4 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-white py-1.5 pl-2 pr-3.5 text-[12.5px] font-semibold text-ink sm:mt-5 sm:text-[14px]">
-                <Emoji char="🎁" className="text-[20px]" />
-                {planNote.headline}
-              </span>
-            </section>
-
-            <ul
-              aria-label="Por que entrar no PedeRino"
-              className="-mx-4 -mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mt-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4"
-            >
-              {PERKS.map((p) => (
-                <li key={p.title} className="w-[200px] shrink-0 snap-start rounded-2xl border border-line bg-white p-4 sm:w-auto">
-                  <span className="grid size-12 place-items-center rounded-full bg-sunken">
-                    <Emoji char={p.emoji} className="text-[28px]" />
-                  </span>
-                  <b className="mt-3 block text-[15px] font-semibold leading-tight text-ink">{p.title}</b>
-                  <span className="mt-1 block text-[13px] leading-snug text-fg-2">{p.text}</span>
+          <section className="grid gap-3 px-1">
+            <p className="text-[13px] font-semibold uppercase tracking-[.1em] text-coral">PedeRino para negócios</p>
+            <h1 className="max-w-[640px] text-[34px] font-bold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[48px]">
+              Sua loja na mão de toda Rinópolis
+            </h1>
+            <p className="max-w-[520px] text-[15.5px] leading-snug text-fg-2 sm:text-[17px]">
+              {liveStores > 0 ? `Junte-se a ${liveStores} ${liveStores === 1 ? "loja que já está" : "lojas que já estão"} no app. ` : ""}
+              O cadastro leva uns 2 minutos.
+            </p>
+            <ul className="mt-1 flex flex-wrap gap-2" aria-label="Condições">
+              {[planNote.pill, "Sem taxa por pedido", "Sem cartão"].map((t) => (
+                <li key={t}>
+                  <TagPill className="h-8 px-3.5 text-[13px]">{t}</TagPill>
                 </li>
               ))}
             </ul>
-          </>
+          </section>
         )}
 
         {store ? (
@@ -165,6 +129,26 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             neighborhoods={neighborhoods}
             plan={planNote}
           />
+        )}
+
+        {!store && (
+          <section className="rounded-[28px] bg-card px-5 pb-6 pt-6 shadow-float sm:px-8 sm:pb-8 sm:pt-7" aria-labelledby="biz-perks">
+            <h2 id="biz-perks" className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">
+              O que sua loja ganha
+            </h2>
+            <p className="mt-1 text-[13.5px] leading-snug text-fg-2">Tudo pensado para o comércio de Rinópolis.</p>
+            <ul className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-x-10">
+              {PERKS.map((p) => (
+                <li key={p.tag} className="grid grid-cols-[100px_1fr] items-start gap-x-3">
+                  <TagPill className="mt-px justify-self-start">{p.tag}</TagPill>
+                  <span className="grid min-w-0">
+                    <b className="text-[15.5px] font-semibold leading-snug tracking-[-0.01em] text-ink">{p.title}</b>
+                    <span className="mt-0.5 text-[13px] leading-snug text-fg-2">{p.caption}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </div>
