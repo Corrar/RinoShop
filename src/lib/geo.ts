@@ -113,3 +113,63 @@ export function ensureStoreGeo(store: GeoStore): Promise<LatLng | null> {
   inFlight.set(store.id, job);
   return job;
 }
+
+/* ---------------- endereço a partir do GPS ("usar minha localização") ---------------- */
+
+export type ReverseAddress = {
+  street: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  /** dentro da área atendida (perto de Rinópolis) */
+  inArea: boolean;
+};
+
+const reverseCache = new Map<string, { at: number; value: ReverseAddress | null }>();
+let lastReverse = 0;
+
+const UF: Record<string, string> = { "São Paulo": "SP", "Mato Grosso do Sul": "MS", Paraná: "PR", "Minas Gerais": "MG" };
+
+/**
+ * Coordenadas → rua, número e bairro (Nominatim). Guarda em memória por ~11 m de
+ * precisão e espaça as consultas (limite de ~1 por segundo do serviço).
+ */
+export async function reverseGeocode(lat: number, lng: number): Promise<ReverseAddress | null | "error"> {
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const hit = reverseCache.get(key);
+  if (hit && Date.now() - hit.at < 86_400_000) return hit.value;
+
+  const gap = lastReverse + GAP_MS - Date.now();
+  lastReverse = Math.max(Date.now(), lastReverse + GAP_MS);
+  if (gap > 0) await wait(gap);
+
+  const qs = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1" });
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${qs}`, {
+      headers: { "User-Agent": "PedeRino/1.0 (marketplace local)", "Accept-Language": "pt-BR" },
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    });
+    if (!res.ok) return "error";
+    const data = (await res.json().catch(() => null)) as { address?: Record<string, string> } | null;
+    const a = data?.address;
+    if (!a) {
+      reverseCache.set(key, { at: Date.now(), value: null });
+      return null;
+    }
+    const value: ReverseAddress = {
+      street: a.road ?? a.pedestrian ?? a.footway ?? a.residential ?? "",
+      number: a.house_number ?? "",
+      neighborhood: a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? a.hamlet ?? "",
+      city: a.city ?? a.town ?? a.village ?? a.municipality ?? "",
+      state: UF[a.state ?? ""] ?? a.state ?? "",
+      inArea: km({ lat, lng }, CITY_CENTER) <= MAX_KM,
+    };
+    if (reverseCache.size > 2000) reverseCache.clear();
+    reverseCache.set(key, { at: Date.now(), value });
+    return value;
+  } catch {
+    return "error";
+  }
+}

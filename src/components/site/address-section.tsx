@@ -1,0 +1,251 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { ChevronRight, Loader2, LocateFixed, MapPin, PenLine, TriangleAlert, X } from "lucide-react";
+import { MapsPin } from "@/components/brand/maps-pin";
+import { toast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { useLocalStore } from "./cart/local-store";
+import { customerStore } from "./cart/cart-storage";
+import { addressStore, clearAddress, EMPTY_ADDRESS, formatAddress, saveAddress, shortAddress, type AddressParts } from "./address-store";
+
+type Reverse = { street: string; number: string; neighborhood: string; city: string; state: string; inArea: boolean };
+
+/**
+ * "Endereço de entrega" no painel "Onde você está?": usar a localização do aparelho
+ * (GPS → rua, número e bairro), ver/editar o endereço salvo ou digitar um. Ao salvar,
+ * a sacola já abre com o endereço preenchido.
+ */
+export function AddressSection({ onSaved }: { onSaved: () => void }) {
+  const customer = useLocalStore(customerStore);
+  const parts = useLocalStore(addressStore);
+  const [mode, setMode] = useState<"idle" | "locating" | "form">("idle");
+  const [draft, setDraft] = useState<AddressParts>(EMPTY_ADDRESS);
+  const [noNumber, setNoNumber] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const saved = customer.address.trim();
+
+  function openForm(initial: AddressParts, message: string | null = null, sn = false) {
+    setDraft(initial);
+    setNoNumber(sn);
+    setNote(message);
+    setError(null);
+    setMode("form");
+  }
+
+  function edit() {
+    // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
+    const same = parts.street && formatAddress(parts) === saved;
+    openForm(same ? parts : { ...EMPTY_ADDRESS, street: saved, reference: customer.reference }, null, Boolean(same && !parts.number));
+  }
+
+  function locate() {
+    if (!("geolocation" in navigator)) {
+      setError("Este aparelho não informa a localização. Digite o endereço.");
+      return;
+    }
+    setError(null);
+    setMode("locating");
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude: lat, longitude: lng } = pos.coords;
+          const res = await fetch(`/api/geo/reverse?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`);
+          const data = (await res.json().catch(() => null)) as { address?: Reverse | null; error?: string } | null;
+          if (!res.ok) {
+            setMode("idle");
+            setError(data?.error ?? "Não deu para achar o endereço agora. Tente de novo ou digite.");
+            return;
+          }
+          const a = data?.address;
+          if (!a || !a.street) {
+            openForm({ ...EMPTY_ADDRESS, neighborhood: a?.neighborhood ?? "" }, "Achamos você, mas não o nome da rua. Complete abaixo.");
+            return;
+          }
+          const where = [a.city, a.state].filter(Boolean).join("/");
+          openForm(
+            { street: a.street, number: a.number, neighborhood: a.neighborhood, reference: "" },
+            a.inArea
+              ? a.number
+                ? null
+                : "Confira o número da casa: o mapa nem sempre sabe."
+              : `Você parece estar em ${where || "outra cidade"}. Por enquanto as lojas entregam só em Rinópolis.`,
+          );
+        } catch {
+          setMode("idle");
+          setError("Sem conexão para achar o endereço. Tente de novo ou digite.");
+        }
+      },
+      (err) => {
+        setMode("idle");
+        setError(
+          err.code === err.PERMISSION_DENIED
+            ? "Sem permissão para usar a localização. Libere nas configurações do navegador ou digite o endereço."
+            : "Não deu para achar sua localização agora. Tente de novo ou digite o endereço.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const a = { ...draft, number: noNumber ? "" : draft.number };
+    if (!a.street.trim()) return setError("Informe a rua.");
+    if (!noNumber && !a.number.trim()) return setError("Informe o número ou marque “Sem número”.");
+    saveAddress(a);
+    setMode("idle");
+    toast.success("Endereço salvo. A sacola já vem preenchida.");
+    onSaved();
+  }
+
+  if (mode === "form") {
+    const set = (k: keyof AddressParts) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+    return (
+      <form onSubmit={submit} className="grid shrink-0 gap-3 rounded-[22px] bg-sunken/60 p-3.5" noValidate>
+        <div className="flex items-center justify-between gap-3 px-0.5">
+          <b className="text-[15px] font-semibold text-ink">Endereço de entrega</b>
+          <button type="button" onClick={() => setMode("idle")} className="text-[13px] font-medium text-fg-2 hover:text-ink">
+            Cancelar
+          </button>
+        </div>
+        {note && (
+          <p className="flex items-start gap-2 rounded-[14px] bg-amber/15 px-3 py-2.5 text-[12.5px] leading-snug text-ink">
+            <TriangleAlert className="mt-px size-4 shrink-0 text-amber" />
+            {note}
+          </p>
+        )}
+        <Input label="Rua" value={draft.street} onChange={set("street")} autoComplete="address-line1" placeholder="Ex.: Rua Tiradentes" />
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+          <Input
+            label="Número"
+            value={noNumber ? "" : draft.number}
+            onChange={set("number")}
+            inputMode="numeric"
+            disabled={noNumber}
+            autoFocus={Boolean(draft.street) && !draft.number && !noNumber}
+            placeholder={noNumber ? "s/n" : "88"}
+          />
+          <label className="flex h-11 cursor-pointer select-none items-center gap-2 rounded-[14px] bg-card px-3 text-[13px] font-medium text-ink">
+            <input type="checkbox" aria-label="Sem número" checked={noNumber} onChange={(e) => setNoNumber(e.target.checked)} className="size-4 accent-ink" />
+            Sem número
+          </label>
+        </div>
+        <Input label="Bairro" value={draft.neighborhood} onChange={set("neighborhood")} placeholder="Ex.: Centro" />
+        <Input
+          label="Complemento / referência"
+          optional
+          value={draft.reference}
+          onChange={set("reference")}
+          placeholder="Ex.: casa azul, próximo à praça"
+        />
+        {error && <p className="px-0.5 text-[12.5px] text-danger">{error}</p>}
+        <button
+          type="submit"
+          className="mt-1 inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.98]"
+        >
+          Salvar endereço
+        </button>
+      </form>
+    );
+  }
+
+  return (
+    <section aria-label="Endereço de entrega" className="grid shrink-0 gap-2">
+      <h3 className="px-1 text-[13px] font-semibold text-fg-2">Endereço de entrega</h3>
+
+      <button
+        type="button"
+        onClick={locate}
+        disabled={mode === "locating"}
+        className="flex h-14 w-full items-center gap-3 rounded-[18px] bg-coral-soft px-3 text-left transition-colors hover:brightness-[.98] disabled:opacity-80"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-coral text-white">
+          {mode === "locating" ? <Loader2 className="size-[17px] animate-spin" /> : <LocateFixed className="size-[17px]" />}
+        </span>
+        <span className="grid min-w-0 flex-1 leading-tight">
+          <b className="text-[15px] font-semibold text-ink">{mode === "locating" ? "Procurando você…" : "Usar minha localização"}</b>
+          <small className="truncate text-[12px] text-fg-2">Preenche rua, número e bairro pelo GPS</small>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-fg-2" />
+      </button>
+
+      {saved ? (
+        <div className="flex items-center gap-3 rounded-[18px] bg-card px-3 py-2.5 shadow-float">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken">
+            <MapsPin className="h-[18px] w-auto" />
+          </span>
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <b className="truncate text-[14.5px] font-semibold text-ink">{shortAddress(saved)}</b>
+            <small className="truncate text-[12px] text-fg-2">
+              {[saved.split(" — ")[1], customer.reference].filter(Boolean).join(" · ") || "Rinópolis, SP"}
+            </small>
+          </span>
+          <button
+            type="button"
+            onClick={edit}
+            className="h-8 shrink-0 rounded-full bg-sunken px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-raised"
+          >
+            Editar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              clearAddress();
+              toast("Endereço removido.");
+            }}
+            aria-label="Remover endereço"
+            className="grid size-8 shrink-0 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-ink"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => openForm(EMPTY_ADDRESS)}
+          className="flex h-12 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors hover:bg-hover"
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2">
+            <PenLine className="size-[16px]" />
+          </span>
+          <span className="flex-1 text-[14.5px] font-medium text-ink">Digitar endereço</span>
+          <ChevronRight className="size-4 shrink-0 text-fg-3" />
+        </button>
+      )}
+
+      {error && (
+        <p role="alert" className="flex items-start gap-2 px-1 text-[12.5px] leading-snug text-danger">
+          <MapPin className="mt-px size-3.5 shrink-0" />
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Input({
+  label,
+  optional,
+  className,
+  ...props
+}: React.ComponentProps<"input"> & { label: string; optional?: boolean }) {
+  return (
+    <label className="grid gap-1.5">
+      <span className="flex items-center gap-2 px-0.5 text-[12.5px] font-semibold text-ink">
+        {label}
+        {optional && <span className="rounded-full border border-line-2 px-1.5 text-[10.5px] font-medium text-fg-2">opcional</span>}
+      </span>
+      <input
+        {...props}
+        className={cn(
+          "h-11 w-full min-w-0 rounded-[14px] border border-transparent bg-card px-3.5 text-[15px] text-ink outline-none placeholder:text-fg-3",
+          "focus:border-line-2 focus:ring-4 focus:ring-ink/[.06] disabled:opacity-60",
+          className,
+        )}
+      />
+    </label>
+  );
+}
