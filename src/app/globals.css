@@ -377,6 +377,168 @@
     calc(700ms + var(--i, 0) * -0.9s);
 }
 
+/*
+ * Rino vivo (components/brand/mascot.tsx). Olhos e pálpebras seguem a mesma linha do
+ * tempo de 12s (olha, desconfia, pisca); o corpo balança num ritmo próprio, meio instável.
+ * --rino-seed desloca a fase de cada mascote.
+ */
+.rino-wobble,
+.rino-hop {
+  transform-origin: 50% 96%;
+}
+.rino-wobble {
+  animation: rs-rino-wobble 2.9s ease-in-out infinite;
+  animation-delay: calc(var(--rino-seed, 0) * -2.9s);
+}
+.rino.is-calm .rino-wobble {
+  animation: none;
+}
+.rino-look {
+  animation: rs-rino-look 12s infinite;
+  animation-delay: calc(var(--rino-seed, 0) * -12s);
+}
+.rino-lid {
+  transform: translateY(-58px);
+  animation: rs-rino-lid 12s infinite;
+  animation-delay: calc(var(--rino-seed, 0) * -12s);
+}
+.rino.is-react .rino-hop {
+  animation: rs-rino-hop 820ms var(--ease-spring, ease-out);
+}
+.rino.is-react .rino-pupil {
+  animation: rs-rino-shock 900ms ease-out;
+}
+.rino.is-react .rino-lid {
+  animation: rs-rino-lid-react 900ms ease-out;
+}
+.rino.is-react .rino-look {
+  animation: rs-rino-look-react 900ms ease-out;
+}
+
+@keyframes rs-rino-wobble {
+  0%,
+  100% {
+    transform: rotate(0) scale(1, 1);
+  }
+  18% {
+    transform: rotate(-2.4deg) scale(1.018, 0.982);
+  }
+  42% {
+    transform: rotate(1.8deg) scale(0.986, 1.016);
+  }
+  63% {
+    transform: rotate(-1.1deg) scale(1.01, 0.99);
+  }
+  82% {
+    transform: rotate(0.9deg) scale(0.996, 1.006);
+  }
+}
+
+@keyframes rs-rino-look {
+  0%,
+  14% {
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  17%,
+  30% {
+    transform: translate(-11px, 1px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  33%,
+  48% {
+    transform: translate(11px, 2px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  51%,
+  63% {
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  66%,
+  76% {
+    transform: translate(-7px, -4px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  79%,
+  90% {
+    transform: translate(5px, 5px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  93%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+/* -58px = aberto · -30px = desconfiado · 0 = fechado */
+@keyframes rs-rino-lid {
+  0%,
+  11%,
+  13.4%,
+  37%,
+  49.5%,
+  58%,
+  60.2%,
+  62.6%,
+  84%,
+  86.4%,
+  100% {
+    transform: translateY(-58px);
+    animation-timing-function: ease-in;
+  }
+  12.2%,
+  59.1%,
+  61.4%,
+  85.2% {
+    transform: translateY(0);
+    animation-timing-function: ease-out;
+  }
+  40%,
+  47.5% {
+    transform: translateY(-30px);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+/* susto: pisca rápido, pupilas encolhem e centralizam, pulinho com mola */
+@keyframes rs-rino-lid-react {
+  0%,
+  28%,
+  100% {
+    transform: translateY(-58px);
+  }
+  12% {
+    transform: translateY(0);
+  }
+}
+@keyframes rs-rino-shock {
+  30%,
+  70% {
+    transform: scale(0.66);
+  }
+}
+@keyframes rs-rino-look-react {
+  25%,
+  75% {
+    transform: translate(0, -2px);
+  }
+}
+@keyframes rs-rino-hop {
+  16% {
+    transform: translateY(2%) scale(1.07, 0.9);
+  }
+  44% {
+    transform: translateY(-10%) scale(0.95, 1.07);
+  }
+  70% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  86% {
+    transform: scale(0.99, 1.01);
+  }
+}
+
 /* imagens aparecem com fade ao carregar */
 @keyframes rs-fade {
   from {
@@ -434,7 +596,12 @@
   .bump,
   .fade-in,
   .grow-bar,
-  .grow-x {
+  .grow-x,
+  .rino-wobble,
+  .rino-look,
+  .rino-lid,
+  .rino-pupil,
+  .rino-hop {
     animation: none !important;
   }
   .press:active,
