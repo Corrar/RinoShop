@@ -1,0 +1,137 @@
+import { parseMoney } from "@/lib/format";
+import { normalize } from "@/lib/utils";
+
+/** Linha pronta para virar produto (preços em centavos) */
+export type ImportRow = {
+  line: number;
+  name: string;
+  price: number;
+  promoPrice: number | null;
+  description: string;
+  section: string;
+};
+export type ImportIssue = { line: number; message: string };
+export type ImportResult = { rows: ImportRow[]; issues: ImportIssue[]; hasHeader: boolean };
+
+export const IMPORT_MAX_ROWS = 500;
+
+type Col = "name" | "price" | "promoPrice" | "description" | "section";
+const ALIASES: Record<Col, string[]> = {
+  name: ["nome", "produto", "item", "nome do produto", "titulo", "name"],
+  price: ["preco", "valor", "preco normal", "preco (r$)", "valor (r$)", "price"],
+  promoPrice: ["promocao", "preco promocional", "promo", "preco promo", "preco com desconto", "oferta"],
+  description: ["descricao", "detalhes", "ingredientes", "obs", "description"],
+  section: ["secao", "categoria", "grupo", "tipo", "section"],
+};
+/** Ordem usada quando a planilha não tem cabeçalho */
+const DEFAULT_ORDER: Col[] = ["name", "price", "description", "section", "promoPrice"];
+
+/** Detecta o separador: tab (colado do Excel/Sheets), ";" (CSV do Excel BR) ou "," */
+function delimiter(text: string): string {
+  const sample = text.split(/\r?\n/).slice(0, 10).join("\n");
+  const count = (c: string) => sample.split(c).length - 1;
+  if (count("\t") > 0) return "\t";
+  return count(";") >= count(",") && count(";") > 0 ? ";" : ",";
+}
+
+/** CSV com aspas ("a, b" e "" para aspas dentro do campo) */
+export function parseDelimited(text: string, sep = delimiter(text)): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && cell.trim() === "") {
+      quoted = true;
+      cell = "";
+    } else if (c === sep) {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
+}
+
+function headerMap(cells: string[]): Partial<Record<Col, number>> | null {
+  const map: Partial<Record<Col, number>> = {};
+  cells.forEach((raw, i) => {
+    const h = normalize(raw).replace(/\s+/g, " ").trim();
+    for (const col of Object.keys(ALIASES) as Col[])
+      if (map[col] == null && ALIASES[col].includes(h)) map[col] = i;
+  });
+  return map.name != null && map.price != null ? map : null;
+}
+
+const money = (v: string) => {
+  if (!v) return null;
+  const cents = parseMoney(v);
+  return Number.isFinite(cents) ? cents : Number.NaN;
+};
+
+/**
+ * Lê uma planilha colada (ou CSV) e devolve produtos válidos + problemas por linha.
+ * Aceita cabeçalho em português em qualquer ordem; sem cabeçalho usa
+ * nome, preço, descrição, seção, preço promocional.
+ */
+export function parseProductSheet(text: string, defaultSection = "Cardápio"): ImportResult {
+  const table = parseDelimited(text.replace(/^﻿/, ""));
+  const issues: ImportIssue[] = [];
+  const rows: ImportRow[] = [];
+  if (!table.length) return { rows, issues, hasHeader: false };
+  const header = headerMap(table[0]);
+  const map = header ?? Object.fromEntries(DEFAULT_ORDER.map((c, i) => [c, i]));
+  const body = header ? table.slice(1) : table;
+  const offset = header ? 2 : 1;
+  const seen = new Set<string>();
+
+  body.forEach((cells, idx) => {
+    const line = idx + offset;
+    if (rows.length >= IMPORT_MAX_ROWS) {
+      if (rows.length === IMPORT_MAX_ROWS && !issues.some((i) => i.line === -1))
+        issues.push({ line: -1, message: `Só as primeiras ${IMPORT_MAX_ROWS} linhas são importadas por vez.` });
+      return;
+    }
+    const get = (c: Col) => (map[c] != null ? (cells[map[c]!] ?? "") : "");
+    const name = get("name").replace(/\s+/g, " ").slice(0, 80);
+    if (!name) return issues.push({ line, message: "Sem nome — linha ignorada." });
+    if (name.length < 2) return issues.push({ line, message: `“${name}”: nome curto demais.` });
+    const price = money(get("price"));
+    if (price == null || Number.isNaN(price) || price <= 0)
+      return issues.push({ line, message: `“${name}”: preço inválido (${get("price") || "vazio"}). Use 12,90.` });
+    if (price > 10_000_000) return issues.push({ line, message: `“${name}”: preço alto demais.` });
+    let promoPrice = money(get("promoPrice"));
+    if (promoPrice != null && (Number.isNaN(promoPrice) || promoPrice <= 0 || promoPrice >= price)) {
+      issues.push({ line, message: `“${name}”: promoção ignorada (precisa ser menor que o preço).` });
+      promoPrice = null;
+    }
+    const key = normalize(name);
+    if (seen.has(key)) return issues.push({ line, message: `“${name}” repetido na planilha — mantida a primeira.` });
+    seen.add(key);
+    rows.push({
+      line,
+      name,
+      price,
+      promoPrice,
+      description: get("description").slice(0, 400),
+      section: get("section").replace(/\s+/g, " ").slice(0, 40) || defaultSection,
+    });
+  });
+  return { rows, issues, hasHeader: Boolean(header) };
+}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Pencil, Plus, Search, X } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Pencil, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
@@ -79,9 +79,14 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
               Aumentar limite
             </ButtonLink>
           ) : (
-            <ButtonLink href="/painel/produtos/novo" size="lg">
-              <Plus className="size-4" /> Novo produto
-            </ButtonLink>
+            <>
+              <ButtonLink href="/painel/produtos/importar" variant="secondary" size="lg">
+                <FileSpreadsheet className="size-4" /> Importar planilha
+              </ButtonLink>
+              <ButtonLink href="/painel/produtos/novo" size="lg">
+                <Plus className="size-4" /> Novo produto
+              </ButtonLink>
+            </>
           )
         }
       />
@@ -274,9 +279,14 @@ function EmptyCatalog() {
       <p className="max-w-sm text-[14px] text-fg-2">
         Cadastre seus produtos mais vendidos com foto e preço. Lojas com produtos recebem bem mais contatos.
       </p>
-      <ButtonLink href="/painel/produtos/novo" size="lg" className="mt-3">
-        <Plus className="size-4" /> Cadastrar o primeiro
-      </ButtonLink>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <ButtonLink href="/painel/produtos/novo" size="lg">
+          <Plus className="size-4" /> Cadastrar o primeiro
+        </ButtonLink>
+        <ButtonLink href="/painel/produtos/importar" variant="secondary" size="lg">
+          <FileSpreadsheet className="size-4" /> Importar planilha
+        </ButtonLink>
+      </div>
     </section>
   );
 }
