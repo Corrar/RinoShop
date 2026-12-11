@@ -32,7 +32,7 @@ export function ItemArt({
   return (
     <span
       className={cn(
-        "relative block shrink-0 overflow-hidden bg-[var(--art-bg,var(--color-sunken))] [container-type:size]",
+        "relative block shrink-0 overflow-hidden bg-sunken [container-type:size]",
         rounded,
         dim && "[&>img]:opacity-50 [&>img]:grayscale [&>span[role=img]]:opacity-45 [&>span[role=img]]:grayscale",
         className,

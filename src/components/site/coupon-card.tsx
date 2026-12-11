@@ -43,8 +43,8 @@ export function CouponValue({ type, value, className, offClassName }: { type: st
 export function Perforation({ className }: { className?: string }) {
   return (
     <div aria-hidden className={cn("relative h-[18px]", className)}>
-      <i className="absolute -left-[9px] top-0 size-[18px] rounded-full bg-[var(--notch,var(--color-bg))] shadow-[inset_-3px_0_4px_-3px_rgb(0_0_0/.10)]" />
-      <i className="absolute -right-[9px] top-0 size-[18px] rounded-full bg-[var(--notch,var(--color-bg))] shadow-[inset_3px_0_4px_-3px_rgb(0_0_0/.10)]" />
+      <i className="absolute -left-[9px] top-0 size-[18px] rounded-full bg-bg shadow-[inset_-3px_0_4px_-3px_rgb(0_0_0/.10)]" />
+      <i className="absolute -right-[9px] top-0 size-[18px] rounded-full bg-bg shadow-[inset_3px_0_4px_-3px_rgb(0_0_0/.10)]" />
       <span className="absolute inset-x-4 top-1/2 border-t-[1.5px] border-dashed border-line-2" />
     </div>
   );

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Star } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -73,87 +73,26 @@ export function SectionHeader({
   caption,
   href,
   linkLabel = "Ver mais",
-  icon,
-  dark,
   className,
 }: {
   title: ReactNode;
   caption?: ReactNode;
   href?: string;
   linkLabel?: string;
-  /** emoji/ícone num círculo à esquerda do título */
-  icon?: ReactNode;
-  /** sobre faixa escura */
-  dark?: boolean;
   className?: string;
 }) {
   return (
-    <div className={cn("mb-4 flex items-center justify-between gap-3", className)}>
-      <div className="flex min-w-0 items-center gap-3">
-        {icon && (
-          <span
-            aria-hidden
-            className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-full text-[24px] leading-none",
-              dark ? "bg-white/10" : "bg-white/75 shadow-[0_6px_16px_-10px_rgb(30_28_24/.35)]",
-            )}
-          >
-            {icon}
-          </span>
-        )}
-        <div className="min-w-0">
-          <h2 className={cn("text-[19px] font-semibold leading-tight tracking-[-0.025em] sm:text-[22px]", dark ? "text-white" : "text-ink")}>
-            {title}
-          </h2>
-          {caption && <p className={cn("mt-0.5 text-[13px]", dark ? "text-white/60" : "text-fg-2")}>{caption}</p>}
-        </div>
+    <div className={cn("mb-4 flex items-end justify-between gap-4", className)}>
+      <div className="min-w-0">
+        <h2 className="text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink sm:text-[22px]">{title}</h2>
+        {caption && <p className="mt-0.5 text-[13px] text-fg-2">{caption}</p>}
       </div>
       {href && (
-        <Link
-          href={href}
-          className={cn(
-            "inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-[13px] font-medium transition-colors",
-            dark ? "bg-white/12 text-white hover:bg-white/20" : "bg-white/70 text-ink hover:bg-white",
-          )}
-        >
+        <Link href={href} className="inline-flex h-8 shrink-0 items-center rounded-full bg-sunken px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-raised">
           {linkLabel}
         </Link>
       )}
     </div>
-  );
-}
-
-/*
- * Faixas coloridas da home: cada seção ganha um tom próprio para o olho separar
- * "ranking", "ofertas", "lojas", "cupons"… em vez de ver um bloco cinza só.
- * --notch é a cor dos recortes do cupom (precisa ser igual ao fundo da faixa);
- * --art-bg clareia o fundo das fotos de produto sobre a cor.
- */
-export const BAND_TONES = {
-  amber: "bg-[linear-gradient(180deg,#fcefd6_0%,#fbf3e4_100%)] [--notch:#fbf3e4] [--art-bg:rgb(255_255_255/.72)]",
-  coral: "bg-[linear-gradient(180deg,#fde4dd_0%,#fcece7_100%)] [--notch:#fcece7] [--art-bg:rgb(255_255_255/.72)]",
-  ink: "bg-[#1d1c1a] [--notch:#1d1c1a]",
-  lavender: "bg-[linear-gradient(180deg,#ece6fb_0%,#f2eefc_100%)] [--notch:#f2eefc] [--art-bg:rgb(255_255_255/.72)]",
-  mint: "bg-[linear-gradient(180deg,#dcefe3_0%,#e8f4ec_100%)] [--notch:#e8f4ec] [--art-bg:rgb(255_255_255/.72)]",
-} as const;
-
-export function Band({
-  tone,
-  className,
-  children,
-  ...rest
-}: { tone: keyof typeof BAND_TONES; className?: string; children: ReactNode } & ComponentProps<"section">) {
-  return (
-    <section
-      {...rest}
-      className={cn(
-        "relative -mx-4 overflow-hidden rounded-[28px] px-4 pb-5 pt-5 sm:mx-0 sm:px-6 sm:pb-6 lg:px-7 lg:pt-6",
-        BAND_TONES[tone],
-        className,
-      )}
-    >
-      {children}
-    </section>
   );
 }
 
