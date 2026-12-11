@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Bike, Check, ChevronRight, Clock, Copy, CreditCard, Globe, MapPin, Navigation, Phone, Store as StoreIcon } from "lucide-react";
 import type { EventSource } from "@/lib/constants";
 import { WEEKDAYS } from "@/lib/constants";
@@ -20,6 +20,18 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
   const titleId = useId();
   const c = info.contacts;
   const order = [1, 2, 3, 4, 5, 6, 0];
+
+  // loja ainda sem pino: ao abrir a ficha, o servidor procura o endereço e o mapa aparece aqui mesmo
+  const [geo, setGeo] = useState(info.geo);
+  const askedGeo = useRef(false);
+  useEffect(() => {
+    if (!infoOpen || geo || !info.address || askedGeo.current) return;
+    askedGeo.current = true;
+    fetch(`/api/loja/${encodeURIComponent(store.slug)}/geo`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ geo: StoreInfoData["geo"] }>) : null))
+      .then((d) => d?.geo && setGeo(d.geo))
+      .catch(() => {});
+  }, [infoOpen, geo, info.address, store.slug]);
 
   return (
     <Sheet open={infoOpen} onClose={closeInfo} labelledBy={titleId} size="md">
@@ -100,10 +112,10 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
         {/* localização: mapa com o pino da loja (ou o endereço, se ainda não localizado) */}
         {info.address && (
           <Section title="Onde fica">
-            {info.geo ? (
+            {geo ? (
               <StoreMap
-                lat={info.geo.lat}
-                lng={info.geo.lng}
+                lat={geo.lat}
+                lng={geo.lng}
                 name={store.name}
                 open={store.open}
                 street={info.street}

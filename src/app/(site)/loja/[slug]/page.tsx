@@ -7,7 +7,6 @@ import { getCurrentUser } from "@/lib/auth";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
-import { ensureStoreGeo } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
@@ -126,8 +125,6 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     visitor: user?.id ?? null,
   };
   after(() => recordStoreView(store.id, source, viewer));
-  // pino do mapa: na primeira visita sem coordenadas, procura o endereço (fora da resposta)
-  if (store.latitude == null) after(() => ensureStoreGeo(store));
 
   const state = openState(store.openingHours);
   const weekday = new Date().toLocaleDateString("en-US", { timeZone: TIMEZONE, weekday: "short" });

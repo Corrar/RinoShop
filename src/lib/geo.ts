@@ -16,7 +16,13 @@ function km(a: LatLng, b: LatLng) {
   return 12_742 * Math.asin(Math.sqrt(h));
 }
 
-async function nominatim(params: Record<string, string>): Promise<LatLng | null> {
+/** Nominatim aceita no máximo ~1 pedido por segundo: espaça as tentativas */
+const GAP_MS = 1100;
+/** Se o serviço falhou (limite, fora do ar), tenta de novo em pouco tempo, não em uma semana */
+const RETRY_ON_ERROR_MS = 15 * 60_000;
+
+/** "error" = o serviço não respondeu direito (não quer dizer que o endereço não existe) */
+async function nominatim(params: Record<string, string>): Promise<LatLng | null | "error"> {
   const qs = new URLSearchParams({ format: "json", limit: "1", countrycodes: "br", ...params });
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${qs}`, {
@@ -24,50 +30,86 @@ async function nominatim(params: Record<string, string>): Promise<LatLng | null>
       signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });
-    if (!res.ok) return null;
-    const [hit] = (await res.json()) as { lat: string; lon: string }[];
+    if (!res.ok) return "error";
+    const list = (await res.json().catch(() => null)) as { lat: string; lon: string }[] | null;
+    if (!Array.isArray(list)) return "error";
+    const [hit] = list;
     if (!hit) return null;
     const p = { lat: Number(hit.lat), lng: Number(hit.lon) };
     return Number.isFinite(p.lat) && Number.isFinite(p.lng) && km(p, CITY_CENTER) <= MAX_KM ? p : null;
   } catch {
-    return null;
+    return "error";
   }
 }
 
-/** Endereço da loja → coordenadas (rua com número; se não achar, a rua; depois rua + bairro) */
-export async function geocodeAddress(address: string, neighborhood: string, city = "Rinópolis", state = "SP") {
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Endereço da loja → coordenadas. Tenta, nesta ordem: rua com número; rua sem número;
+ * texto livre com bairro. "error" quando nada achou e alguma tentativa falhou no serviço.
+ */
+export async function geocodeAddress(
+  address: string,
+  neighborhood: string,
+  city = "Rinópolis",
+  state = "SP",
+): Promise<LatLng | null | "error"> {
   const street = address.replace(/\s*[-–—]\s*.*$/, "").trim();
   if (!street) return null;
   const noNumber = street.replace(/[,\s]+(n[º°o.]?\s*)?\d+[a-z]?$/i, "").trim();
-  return (
-    (await nominatim({ street, city, state, country: "Brasil" })) ??
-    (noNumber && noNumber !== street ? await nominatim({ street: noNumber, city, state, country: "Brasil" }) : null) ??
-    (await nominatim({ q: `${street}, ${neighborhood}, ${city}, ${state}` }))
-  );
+  const tries: Record<string, string>[] = [{ street, city, state, country: "Brasil" }];
+  if (noNumber && noNumber !== street) tries.push({ street: noNumber, city, state, country: "Brasil" });
+  tries.push({ q: [street, neighborhood, city, state].filter(Boolean).join(", ") });
+
+  let failed = false;
+  for (const [i, params] of tries.entries()) {
+    if (i > 0) await wait(GAP_MS);
+    const r = await nominatim(params);
+    if (r === "error") failed = true;
+    else if (r) return r;
+  }
+  return failed ? "error" : null;
 }
 
-/**
- * Garante as coordenadas da loja: geocodifica se ainda não tem (no máximo uma
- * tentativa por semana quando o endereço não é encontrado). Rode fora da
- * resposta (after) — a chamada externa leva até alguns segundos.
- */
-export async function ensureStoreGeo(store: {
+type GeoStore = {
   id: string;
   address: string;
   neighborhood: string;
   city: string;
   state: string;
   latitude: number | null;
+  longitude?: number | null;
   geocodedAt: Date | null;
-}) {
-  if (store.latitude != null || !store.address.trim()) return;
-  if (store.geocodedAt && Date.now() - store.geocodedAt.getTime() < RETRY_AFTER_MS) return;
-  const p = await geocodeAddress(store.address, store.neighborhood, store.city, store.state);
-  await db.store
-    .updateMany({
-      // só grava se ninguém mudou o endereço nesse meio-tempo
-      where: { id: store.id, address: store.address, neighborhood: store.neighborhood, latitude: null },
-      data: { latitude: p?.lat ?? null, longitude: p?.lng ?? null, geocodedAt: new Date() },
-    })
-    .catch(() => {});
+};
+
+/* mesma loja pedida duas vezes ao mesmo tempo nesta instância: uma busca só */
+const inFlight = new Map<string, Promise<LatLng | null>>();
+
+/**
+ * Garante as coordenadas da loja e devolve o pino (ou null). Geocodifica se ainda não
+ * tem: endereço não encontrado só tenta de novo depois de uma semana; falha do serviço,
+ * depois de 15 minutos. Pode levar alguns segundos (até 3 consultas espaçadas).
+ */
+export function ensureStoreGeo(store: GeoStore): Promise<LatLng | null> {
+  if (store.latitude != null && store.longitude != null) return Promise.resolve({ lat: store.latitude, lng: store.longitude });
+  if (!store.address.trim()) return Promise.resolve(null);
+  if (store.geocodedAt && Date.now() - store.geocodedAt.getTime() < RETRY_AFTER_MS) return Promise.resolve(null);
+  const running = inFlight.get(store.id);
+  if (running) return running;
+  const job = (async () => {
+    const p = await geocodeAddress(store.address, store.neighborhood, store.city, store.state);
+    const point = p === "error" ? null : p;
+    // falha do serviço: marca a tentativa no passado, para a próxima chance vir em 15 min
+    const at = p === "error" ? new Date(Date.now() - RETRY_AFTER_MS + RETRY_ON_ERROR_MS) : new Date();
+    await db.store
+      .updateMany({
+        // só grava se ninguém mudou o endereço nesse meio-tempo
+        where: { id: store.id, address: store.address, neighborhood: store.neighborhood, latitude: null },
+        data: { latitude: point?.lat ?? null, longitude: point?.lng ?? null, geocodedAt: at },
+      })
+      .catch(() => {});
+    return point;
+  })().finally(() => inFlight.delete(store.id));
+  inFlight.set(store.id, job);
+  return job;
 }
