@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquareReply, Pencil } from "lucide-react";
-import { Textarea } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { Loader2, MessageSquareReply, Pencil } from "lucide-react";
 import { FormMessage } from "@/components/ui/misc";
+import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
-import { PendingButton, useActionForm } from "./fields";
+import { useActionForm } from "./fields";
 
 const QUICK = [
   "Muito obrigado pela avaliação! Volte sempre 😊",
@@ -24,53 +23,77 @@ export function ReplyForm({
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
-  const [editing, setEditing] = useState(!reply);
+  const [editing, setEditing] = useState(false);
   const [text, setText] = useState(reply ?? "");
   const saved = state?.ok ? text.trim() || null : reply;
 
   if (!editing && saved) {
     return (
-      <div className="grid gap-1.5 rounded-xl border-l-[3px] border-coral bg-sunken px-4 py-3">
+      <div className="grid gap-1.5 rounded-[20px] bg-sunken/70 p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12.5px] font-semibold text-ink">Resposta de {storeName}</span>
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink">
+            <MessageSquareReply className="size-4 shrink-0 text-fg-3" />
+            <span className="truncate">Resposta de {storeName}</span>
+          </span>
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-coral hover:bg-coral-soft"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-[1.5px] border-line-2 px-3 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink"
           >
             <Pencil className="size-3" /> Editar
           </button>
         </div>
-        <p className="text-[13.5px] text-fg">{saved}</p>
+        <p className="text-[14px] leading-relaxed text-fg">{saved}</p>
       </div>
     );
   }
 
+  if (!editing) {
+    return (
+      <div className="flex">
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+        >
+          <MessageSquareReply className="size-4" /> Responder
+        </button>
+      </div>
+    );
+  }
+
+  const invalid = Boolean(err("reply"));
   return (
     <form
       onSubmit={(e) => {
         onSubmit(e);
-        if (text.trim()) setEditing(false);
+        setEditing(false);
       }}
-      className="grid gap-2"
+      className="grid gap-2.5"
     >
-      <Textarea
+      <textarea
         name="reply"
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={2}
+        autoFocus
         maxLength={600}
         placeholder="Escreva uma resposta pública. Clientes adoram ser respondidos!"
-        aria-invalid={Boolean(err("reply"))}
+        aria-label="Sua resposta"
+        aria-invalid={invalid}
+        className={cn(
+          "min-h-24 w-full resize-y rounded-[20px] border-[1.5px] bg-card px-4 py-3 text-[14.5px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink",
+          invalid ? "border-danger" : "border-line-2",
+        )}
       />
       {!text && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 sm:flex-wrap">
           {QUICK.map((q) => (
             <button
               key={q}
               type="button"
               onClick={() => setText(q)}
-              className="rounded-full bg-card shadow-float px-3 py-1 text-left text-xs text-fg hover:border-coral hover:text-coral"
+              className="h-8 shrink-0 whitespace-nowrap rounded-full border-[1.5px] border-line-2 px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:border-ink hover:text-ink"
             >
               {q}
             </button>
@@ -79,14 +102,24 @@ export function ReplyForm({
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <FormMessage state={state?.ok ? null : state} />
-        {reply && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>
-            Cancelar
-          </Button>
-        )}
-        <PendingButton pending={pending} size="sm" disabled={!text.trim() && !reply}>
-          <MessageSquareReply className="size-3.5" /> {text.trim() ? "Publicar resposta" : "Remover resposta"}
-        </PendingButton>
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(false);
+            setText(saved ?? "");
+          }}
+            className="inline-flex h-10 items-center rounded-full px-4 text-[13.5px] font-semibold text-fg-2 hover:bg-hover"
+          >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          disabled={pending || (!text.trim() && !saved)}
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40"
+        >
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <MessageSquareReply className="size-4" />}
+          {text.trim() || !saved ? "Publicar resposta" : "Remover resposta"}
+        </button>
       </div>
     </form>
   );
