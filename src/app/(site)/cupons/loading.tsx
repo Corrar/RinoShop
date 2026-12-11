@@ -4,17 +4,28 @@ export default function CouponsLoading() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6" aria-busy="true" aria-label="Carregando cupons">
       <SkeletonStyles />
-      <Bone className="mt-3 h-[132px] w-full rounded-[16px] sm:h-[168px] md:mt-8" />
-      <Bone className="mt-3 h-[84px] w-full rounded-[12px] sm:h-[70px]" />
-      <Bone className="mt-7 h-6 w-48 rounded-[6px]" />
-      <div className="mt-3 flex gap-2 overflow-hidden py-2.5">
-        {[80, 120, 104, 132, 96, 118].map((w, i) => (
-          <Bone key={i} className="h-11 shrink-0 rounded-[10px]" style={{ width: w }} />
-        ))}
+      <div className="flex flex-col items-center pt-5 md:pt-10 lg:pt-12">
+        <div className="flex gap-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Bone key={i} className="size-12 rounded-full md:size-16" />
+          ))}
+        </div>
+        <Bone className="mt-5 h-9 w-[min(560px,90%)] rounded-[12px] md:h-12" />
+        <Bone className="mt-2 h-9 w-[min(380px,70%)] rounded-[12px] md:h-12" />
+        <Bone className="mt-4 h-4 w-64 rounded-[6px]" />
+        <div className="mt-6 flex gap-2">
+          {[86, 120, 118, 96].map((w, i) => (
+            <Bone key={i} className="h-10 rounded-full" style={{ width: w }} />
+          ))}
+        </div>
       </div>
-      <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-6 grid gap-3 md:mt-10 lg:grid-cols-[1.55fr_1fr]">
+        <Bone className="h-[300px] rounded-[30px]" />
+        <Bone className="h-[300px] rounded-[30px]" />
+      </div>
+      <div className="mt-10 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <Bone key={i} className="h-[150px] rounded-[12px]" />
+          <Bone key={i} className="h-[230px] rounded-[26px]" />
         ))}
       </div>
     </div>

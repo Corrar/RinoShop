@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bell, ChevronDown } from "lucide-react";
+import { Bell } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
-import { MapsPin } from "@/components/brand/maps-pin";
 import { SearchBox, SearchBoxFromUrl } from "./search-box";
 import { UserMenu, type SiteUser } from "./user-menu";
 import { HeaderShell } from "./discovery/header-shell";
 import { HeaderNav } from "./header-nav";
+import { CityPicker } from "./city-picker";
 
 export function greeting(now = new Date()) {
   const h =
@@ -16,18 +16,8 @@ export function greeting(now = new Date()) {
   return h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }
 
-/** Chip "Rinópolis" (pino do Maps) dentro da busca, como o "Para Romeu" do compositor */
-function CityChip() {
-  return (
-    <span
-      className="mr-1 hidden h-8 shrink-0 items-center gap-1.5 rounded-full bg-sunken pl-2.5 pr-3 text-[13px] font-medium text-ink lg:inline-flex"
-      title="Mostrando lojas de Rinópolis, SP"
-    >
-      <MapsPin className="h-[17px] w-auto shrink-0" />
-      Rinópolis
-    </span>
-  );
-}
+/** Chip "Rinópolis" (pino do Maps) dentro da busca: abre o seletor de cidade */
+const CityChip = () => <CityPicker variant="chip" />;
 
 /**
  * Cabeçalho do app público.
@@ -41,11 +31,7 @@ export function SiteHeader({ user }: { user: SiteUser }) {
     <HeaderShell
       mobileTop={
         <div className="relative flex h-[52px] items-center justify-center px-14 pt-1">
-          <span className="inline-flex min-w-0 items-center gap-1 text-[15px] font-semibold text-ink" title="Mostrando lojas de Rinópolis, SP">
-            <MapsPin className="h-[16px] w-auto shrink-0" />
-            <span className="truncate">Rinópolis, SP</span>
-            <ChevronDown className="size-4 shrink-0 text-fg-2" strokeWidth={2.2} />
-          </span>
+          <CityPicker variant="title" />
           <Link
             href="/cupons"
             aria-label="Cupons e novidades"

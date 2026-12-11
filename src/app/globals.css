@@ -302,6 +302,25 @@
   animation: rs-pop-in 420ms var(--ease-out-quint) both;
 }
 
+/* balão que abre ancorado (seletor de cidade) e folha que sobe no celular */
+@keyframes rs-popover-in {
+  from {
+    transform: translateY(-6px) scale(0.97);
+    opacity: 0;
+  }
+}
+.popover-in {
+  animation: rs-popover-in 240ms var(--ease-out-quint) both;
+}
+@keyframes rs-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+.sheet-up {
+  animation: rs-sheet-up 380ms var(--ease-out-quint) both;
+}
+
 /* pulinho (ícone da aba ao ser ativado, contador da sacola) */
 @keyframes rs-bump {
   0% {
@@ -382,6 +401,8 @@
   .stagger > *,
   .reveal,
   .pop-in,
+  .popover-in,
+  .sheet-up,
   .bump,
   .fade-in,
   .grow-bar {
