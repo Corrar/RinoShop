@@ -98,7 +98,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             <ul className="mt-1 flex flex-wrap gap-2" aria-label="Condições">
               {[planNote.pill, "Sem taxa por pedido", "Sem cartão"].map((t) => (
                 <li key={t}>
-                  <TagPill className="h-8 px-3.5 text-[13px]">{t}</TagPill>
+                  <TagPill size="lg">{t}</TagPill>
                 </li>
               ))}
             </ul>

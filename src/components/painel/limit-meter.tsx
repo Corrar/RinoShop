@@ -20,32 +20,30 @@ export function LimitMeter({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:gap-5",
-        reached ? "border-amber/40 bg-[#FFF8E6]" : "border-line bg-white",
+        "flex flex-col gap-4 rounded-[24px] bg-card p-4 shadow-float sm:flex-row sm:items-center sm:gap-5 sm:p-5",
+        reached && "ring-[1.5px] ring-coral/40",
         className,
       )}
     >
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
-          <span className="font-medium text-ink">
-            {reached ? `Você chegou ao limite de ${noun} do seu plano` : `${used} de ${max} ${noun} usados`}
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[14.5px] font-semibold text-ink">
+            {reached ? `Você chegou ao limite de ${noun} do seu plano` : `${used} de ${max} ${noun} do plano`}
           </span>
-          <span className="text-xs font-semibold text-fg-2 tabular-nums">
-            {used}/{max}
-          </span>
+          <span className="text-[13px] font-semibold text-fg-2 tabular-nums">{pct}%</span>
         </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken">
-          <div className={cn("h-full rounded-full", reached ? "bg-amber" : "bg-coral")} style={{ width: `${pct}%` }} />
+        <div className="mt-2.5 h-[6px] overflow-hidden rounded-full bg-sunken">
+          <div className={cn("h-full rounded-full", reached ? "bg-coral" : "bg-ink")} style={{ width: `${pct}%` }} />
         </div>
       </div>
       <Link
         href="/painel/plano"
         className={cn(
-          "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[10px] px-4 text-[13px] font-semibold transition-colors",
-          reached ? "bg-coral text-white hover:brightness-95" : "bg-card shadow-float text-fg hover:bg-hover",
+          "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold transition-colors",
+          reached ? "bg-ink text-white hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
         )}
       >
-        <Crown className="size-4" /> {reached ? "Fazer upgrade" : "Ver planos"}
+        <Crown className="size-4" /> {reached ? "Aumentar limite" : "Ver planos"}
       </Link>
     </div>
   );
@@ -57,7 +55,7 @@ export function SavedToast({ message }: { message?: string | null }) {
   return (
     <p
       role="status"
-      className="animate-fade-up rounded-xl border border-mint/30 bg-mint-soft px-4 py-3 text-[13.5px] font-medium text-[#2e7d4f]"
+      className="animate-fade-up rounded-[20px] bg-mint-soft px-5 py-3 text-[14px] font-semibold text-[#2e7d4f]"
     >
       {message}
     </p>

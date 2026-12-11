@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Star, Store, Trash2 } from "lucide-react";
+import { TagPill } from "@/app/(site)/perfil/parts";
 import { ItemArt } from "@/components/site/item-art";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
@@ -69,42 +70,42 @@ export function ProductForm({
 
       {/* foto + prévia: no celular vêm primeiro, como no app */}
       <aside className="grid gap-4 lg:sticky lg:top-6 lg:order-2">
-        <FormSection emoji="🎨" title="Foto" description="Horizontal, bem iluminada. Sem foto, usamos a ilustração.">
+        <FormSection title="Foto" description="Horizontal, bem iluminada. Sem foto, usamos a ilustração.">
           <ImageInput name="imageUrl" defaultValue={product.imageUrl} aspect="wide" label="Enviar foto do produto" />
         </FormSection>
-        <div className="rounded-[20px] bg-card shadow-float p-4">
-          <div className="eyebrow mb-3">Assim aparece no cardápio</div>
-          <div className="flex gap-3 border-t border-line pt-3">
+        <div className="rounded-[28px] bg-card p-5 shadow-float">
+          <p className="text-[13px] font-medium text-fg-3">Assim aparece no cardápio</p>
+          <div className="mt-3 flex gap-3.5 border-t border-line pt-4">
             <div className="min-w-0 flex-1">
               {featured && (
-                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-[#FFF4D6] px-1.5 py-px text-[11px] font-semibold text-[#8a5a00]">
-                  ⭐ Destaque
-                </span>
+                <TagPill size="sm" className="mb-1.5">
+                  Destaque
+                </TagPill>
               )}
               <p className={available ? "line-clamp-2 text-[14.5px] font-semibold text-ink" : "line-clamp-2 text-[14.5px] font-semibold text-fg-2"}>
                 {name || "Nome do produto"}
               </p>
               {description && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-fg-2">{description}</p>}
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[14px]">
-                <b className={hasPromo ? "font-semibold text-[#2e7d4f]" : "font-semibold text-ink"}>
-                  {money(hasPromo ? promoCents : priceCents)}
-                </b>
+                <b className="font-semibold text-ink">{money(hasPromo ? promoCents : priceCents)}</b>
                 {hasPromo && <s className="text-xs text-fg-3">{money(priceCents)}</s>}
                 {hasPromo && priceCents > 0 && (
-                  <span className="rounded bg-mint px-1 py-px text-[10.5px] font-bold text-white">
-                    -{Math.round((1 - promoCents / priceCents) * 100)}%
-                  </span>
+                  <span className="text-[12.5px] font-semibold text-[#2e7d4f]">-{Math.round((1 - promoCents / priceCents) * 100)}%</span>
                 )}
-                {!available && <span className="rounded-full bg-sunken px-1.5 py-px text-[11px] font-semibold text-fg-2">Esgotado</span>}
+                {!available && (
+                  <TagPill size="sm" muted>
+                    Esgotado
+                  </TagPill>
+                )}
               </p>
             </div>
-            <ItemArt name={name || "Produto"} imageUrl={image || null} emoji={emoji} dim={!available} rounded="rounded-xl" className="size-24" />
+            <ItemArt name={name || "Produto"} imageUrl={image || null} emoji={emoji} dim={!available} rounded="rounded-[16px]" className="size-24" />
           </div>
         </div>
       </aside>
 
       <div className="grid gap-5 lg:order-1">
-        <FormSection emoji="📋" title="Informações" description="Nome, descrição e preço como o cliente vai ver.">
+        <FormSection title="Informações" description="Nome, descrição e preço como o cliente vai ver.">
           <Field label="Nome" htmlFor="name" error={err("name")}>
             <Input
               id="name"
@@ -139,14 +140,14 @@ export function ProductForm({
               label="Preço promocional (opcional)"
               htmlFor="promoPrice"
               error={err("promoPrice")}
-              hint={hasPromo ? `🔥 ${Math.round((1 - promoCents / priceCents) * 100)}% de desconto — o preço normal aparece riscado.` : "O preço normal aparece riscado."}
+              hint={hasPromo ? `${Math.round((1 - promoCents / priceCents) * 100)}% de desconto — o preço normal aparece riscado.` : "O preço normal aparece riscado."}
             >
               <MoneyInput id="promoPrice" name="promoPrice" value={promo} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
         </FormSection>
 
-        <FormSection emoji="🗂️" title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
+        <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_140px]">
             <Field label="Seção" htmlFor="section" error={err("section")} hint="Ex.: Lanches, Bebidas, Sobremesas, Serviços.">
               <Input
@@ -177,8 +178,8 @@ export function ProductForm({
                   aria-pressed={s === section}
                   className={
                     s === section
-                      ? "h-8 rounded-full border border-coral bg-coral-soft px-3 text-[12.5px] font-semibold text-coral"
-                      : "h-8 rounded-full bg-card shadow-float px-3 text-[12.5px] font-medium text-fg-2 hover:text-ink"
+                      ? "h-9 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-white"
+                      : "h-9 rounded-full border-[1.5px] border-line-2 px-3.5 text-[13px] font-semibold text-fg-2 transition-colors hover:border-ink hover:text-ink"
                   }
                 >
                   {s}
@@ -194,7 +195,7 @@ export function ProductForm({
               name="available"
               checked={available}
               onChange={setAvailable}
-              emoji="✅"
+              icon={<Store />}
               title="À venda"
               text="Desmarque quando acabar: aparece como esgotado."
             />
@@ -202,7 +203,7 @@ export function ProductForm({
               name="featured"
               checked={featured}
               onChange={setFeatured}
-              emoji="⭐"
+              icon={<Star />}
               title="Destaque"
               text="Aparece primeiro na sua página."
             />
