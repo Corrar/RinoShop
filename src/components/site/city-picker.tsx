@@ -6,6 +6,10 @@ import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { cn, normalize } from "@/lib/utils";
 import { useVisibleViewport } from "@/components/site/use-visible-viewport";
+import { AddressSection } from "@/components/site/address-section";
+import { shortAddress } from "@/components/site/address-store";
+import { customerStore } from "@/components/site/cart/cart-storage";
+import { useLocalStore } from "@/components/site/cart/local-store";
 
 /** Cidades da região: só Rinópolis tem lojas por enquanto */
 const CITIES = [
@@ -33,6 +37,8 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  // com endereço salvo, o topo mostra a rua (como nos apps de entrega)
+  const street = shortAddress(useLocalStore(customerStore).address.trim());
   // folha do celular: com o teclado aberto, ela sobe e fica inteira acima dele
   const visible = useVisibleViewport(open && variant === "title");
   const place = () => {
@@ -70,14 +76,14 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
           }}
           aria-haspopup="dialog"
           aria-expanded={open}
-          title="Trocar cidade"
+          title={street ? "Trocar endereço" : "Trocar cidade"}
           className={cn(
             "mr-1 hidden h-8 shrink-0 items-center gap-1.5 rounded-full pl-2.5 pr-2 text-[13px] font-medium text-ink transition-colors lg:inline-flex",
             open ? "bg-raised" : "bg-sunken hover:bg-raised",
           )}
         >
           <MapsPin className="h-[17px] w-auto shrink-0" />
-          Rinópolis
+          <span className="max-w-[160px] truncate">{street || "Rinópolis"}</span>
           <ChevronDown className={cn("size-3.5 text-fg-2 transition-transform duration-200", open && "rotate-180")} strokeWidth={2.4} />
         </button>
       ) : (
@@ -87,10 +93,10 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-1 text-[15px] font-semibold text-ink transition-colors active:bg-hover"
+          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full px-2 py-1 text-[15px] font-semibold text-ink transition-colors active:bg-hover"
         >
           <MapsPin className="h-[16px] w-auto shrink-0" />
-          <span className="truncate">Rinópolis, SP</span>
+          <span className="truncate">{street || "Rinópolis, SP"}</span>
           <ChevronDown className="size-4 shrink-0 text-fg-2" strokeWidth={2.2} />
         </button>
       )}
@@ -104,7 +110,7 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
                 style={anchor ? { top: anchor.top, right: anchor.right } : { visibility: "hidden" }}
                 onMouseDown={(e) => e.stopPropagation()}
               >
-                <CityPanel onClose={() => setOpen(false)} autoFocus className="rounded-[26px] shadow-[0_24px_60px_-12px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]" />
+                <CityPanel onClose={() => setOpen(false)} className="rounded-[26px] shadow-[0_24px_60px_-12px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]" />
               </div>
             </div>
           ) : (
@@ -130,12 +136,10 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
 
 function CityPanel({
   onClose,
-  autoFocus,
   sheet,
   className,
 }: {
   onClose: () => void;
-  autoFocus?: boolean;
   sheet?: boolean;
   className?: string;
 }) {
@@ -165,19 +169,21 @@ function CityPanel({
         </button>
       </div>
 
+      <AddressSection onSaved={onClose} />
+
+      <h3 className="-mb-1 shrink-0 px-1 text-[13px] font-semibold text-fg-2">Cidade</h3>
       <label className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink">
         <Search className="size-4 shrink-0" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          autoFocus={autoFocus}
           placeholder="Buscar cidade"
           aria-label="Buscar cidade"
           className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-fg-3"
         />
       </label>
 
-      <ul className={cn("no-scrollbar -mx-1 grid min-h-0 gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[52dvh]" : "max-h-[340px]")}>
+      <ul className={cn("no-scrollbar -mx-1 grid min-h-0 gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[40dvh]" : "max-h-[260px]")}>
         {list.map((c) => {
           const current = c.available;
           return (
