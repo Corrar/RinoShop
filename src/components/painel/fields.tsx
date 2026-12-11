@@ -115,7 +115,7 @@ export function ColorField({
               onClick={() => onChange(c)}
               className={cn(
                 "grid size-9 place-items-center rounded-full ring-offset-2 ring-offset-white transition-transform duration-200 ease-spring hover:scale-110",
-                active ? "ring-2 ring-coral" : "ring-1 ring-black/10",
+                active ? "ring-2 ring-ink" : "ring-1 ring-black/10",
               )}
               style={{ background: c }}
             >
@@ -233,7 +233,7 @@ export function TagInput({
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="inline-flex h-7 items-center gap-1 rounded-full bg-card shadow-float px-2.5 text-xs font-medium text-fg hover:border-coral hover:text-coral"
+              className="inline-flex h-7 items-center gap-1 rounded-full border-[1.5px] border-dashed border-line-2 bg-card px-2.5 text-xs font-medium text-fg-2 transition-colors hover:border-ink hover:text-ink"
             >
               <Plus className="size-3" />
               {s}
@@ -287,14 +287,16 @@ export function FormSection({
   title,
   description,
   emoji,
+  icon,
   children,
   className,
 }: {
   id?: string;
   title: ReactNode;
   description?: ReactNode;
-  /** ilustração 3D ao lado do título */
+  /** ilustração 3D ao lado do título; prefira `icon` (traço) nas telas novas */
   emoji?: string;
+  icon?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -303,8 +305,12 @@ export function FormSection({
       id={id}
       className={cn("scroll-mt-32 rounded-[28px] bg-card shadow-float p-5 sm:p-6", className)}
     >
-      <div className={cn("mb-5", emoji && "flex items-center gap-3.5")}>
-        {emoji && (
+      <div className={cn("mb-5", (emoji || icon) && "flex items-center gap-3.5")}>
+        {icon ? (
+          <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink [&_svg]:size-[18px]">
+            {icon}
+          </span>
+        ) : emoji && (
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sunken">
             <Emoji char={emoji} className="text-[28px]" />
           </span>
@@ -345,8 +351,8 @@ export function PillRadio<T extends string | number>({
           className={cn(
             "inline-flex h-10 items-center rounded-full border px-4 text-[13.5px] font-medium transition-colors",
             o.value === value
-              ? "border-coral bg-coral-soft text-coral"
-              : "border-line-2 bg-white text-fg hover:border-fg-3",
+              ? "border-ink bg-ink text-white"
+              : "border-line-2 bg-card text-fg hover:border-fg-3",
           )}
         >
           {o.label}

@@ -52,8 +52,8 @@ export function HoursEditor({
           <div
             key={d}
             className={cn(
-              "grid gap-3 rounded-xl border px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
-              open ? "border-line bg-white" : "grid-cols-[minmax(0,1fr)_auto] border-transparent bg-sunken",
+              "grid gap-3 rounded-[18px] border-[1.5px] px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
+              open ? "border-line-2 bg-card" : "grid-cols-[minmax(0,1fr)_auto] border-transparent bg-sunken/70",
             )}
           >
             <label className="flex h-10 cursor-pointer items-center gap-3">
@@ -64,7 +64,7 @@ export function HoursEditor({
                   checked={open}
                   onChange={(e) => setDay(d, e.target.checked ? [["08:00", "18:00"]] : [])}
                 />
-                <span className="h-6 w-10 rounded-full bg-black/15 transition-colors peer-checked:bg-coral" />
+                <span className="h-6 w-10 rounded-full bg-black/15 transition-colors peer-checked:bg-ink" />
                 <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-spring peer-checked:translate-x-4" />
               </span>
               <span className="text-[14px] font-medium text-ink">{WEEKDAYS[d]}</span>
@@ -114,7 +114,7 @@ export function HoursEditor({
                         const end = `${String(Math.min(23, (h || 12) + 5)).padStart(2, "0")}:00`;
                         setDay(d, [...slots, [start, end]]);
                       }}
-                      className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-coral hover:bg-coral-soft"
+                      className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink hover:bg-hover"
                     >
                       <Plus className="size-3.5" /> Intervalo
                     </button>

@@ -2,8 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Eye } from "lucide-react";
-import { Emoji } from "@/components/brand/emoji";
+import {
+  AtSign,
+  Bike,
+  Check,
+  Clock,
+  ExternalLink,
+  FileText,
+  ImageIcon,
+  Loader2,
+  MessageCircle,
+  Palette,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Store,
+} from "lucide-react";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
@@ -16,7 +30,6 @@ import {
   FormSection,
   MoneyInput,
   OptionCard,
-  PendingButton,
   PillRadio,
   TagInput,
   useActionForm,
@@ -59,6 +72,14 @@ export type StoreFormData = {
 type Category = { id: string; name: string; icon: string; keywords: string };
 
 const TAG_FALLBACK = ["entrega", "retirada", "cartão", "pix", "delivery", "promoção"];
+
+const SECTIONS = [
+  { id: "sobre", label: "Sobre", icon: FileText },
+  { id: "visual", label: "Visual", icon: Palette },
+  { id: "contato", label: "Contato", icon: MessageCircle },
+  { id: "entrega", label: "Entrega", icon: Bike },
+  { id: "horarios", label: "Horários", icon: Clock },
+] as const;
 
 function formatPhone(d: string | null) {
   const s = (d ?? "").replace(/\D/g, "");
@@ -131,15 +152,15 @@ export function StoreForm({
   };
 
   const quality: QualityItem[] = [
-    { key: "logo", emoji: "🏪", label: "Logo da loja", href: "#visual", done: Boolean(logoUrl) },
-    { key: "capa", emoji: "🎨", label: "Foto de capa ou fachada", href: "#visual", done: Boolean(coverUrl) },
-    { key: "frase", emoji: "✨", label: "Frase de destaque", href: "#sobre", done: tagline.trim().length >= 10 },
-    { key: "desc", emoji: "📋", label: "Descrição com o que você vende", href: "#sobre", done: description.trim().length >= 40 },
-    { key: "tags", emoji: "🔍", label: "3 ou mais palavras-chave", href: "#sobre", done: tags.length >= 3 },
-    { key: "zap", emoji: "💬", label: "WhatsApp pra receber pedidos", href: "#contato", done: whatsapp.replace(/\D/g, "").length >= 10 },
-    { key: "insta", emoji: "📱", label: "Instagram da loja", href: "#contato", done: instagram.replace("@", "").trim().length >= 2 },
-    { key: "receber", emoji: "🛵", label: "Retirada ou entrega", href: "#entrega", done: pickup || delivery },
-    { key: "horas", emoji: "📅", label: "Horário de funcionamento", href: "#horarios", done: Object.keys(hours).length > 0 },
+    { key: "logo", icon: Store, label: "Logo da loja", href: "#visual", done: Boolean(logoUrl) },
+    { key: "capa", icon: ImageIcon, label: "Foto de capa ou fachada", href: "#visual", done: Boolean(coverUrl) },
+    { key: "frase", icon: Sparkles, label: "Frase de destaque", href: "#sobre", done: tagline.trim().length >= 10 },
+    { key: "desc", icon: FileText, label: "Descrição com o que você vende", href: "#sobre", done: description.trim().length >= 40 },
+    { key: "tags", icon: Search, label: "3 ou mais palavras-chave", href: "#sobre", done: tags.length >= 3 },
+    { key: "zap", icon: MessageCircle, label: "WhatsApp pra receber pedidos", href: "#contato", done: whatsapp.replace(/\D/g, "").length >= 10 },
+    { key: "insta", icon: AtSign, label: "Instagram da loja", href: "#contato", done: instagram.replace("@", "").trim().length >= 2 },
+    { key: "receber", icon: ShoppingBag, label: "Retirada ou entrega", href: "#entrega", done: pickup || delivery },
+    { key: "horas", icon: Clock, label: "Horário de funcionamento", href: "#horarios", done: Object.keys(hours).length > 0 },
   ];
 
   // alterações não salvas: compara com o último estado salvo; campos não
@@ -156,6 +177,42 @@ export function StoreForm({
     }
   }
   const dirty = touched || snapshot !== baseline;
+
+  // seção visível agora: a pílula correspondente fica escura
+  const [section, setSection] = useState<string>("sobre");
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // no celular a barra rola de lado: mantém a pílula ativa à vista
+    const nav = navRef.current;
+    const a = nav?.querySelector<HTMLElement>("[aria-current]");
+    if (!nav || !a) return;
+    if (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth)
+      nav.scrollTo({ left: a.offsetLeft - 16, behavior: "smooth" });
+  }, [section]);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      // a última seção cujo topo já passou logo abaixo da barra de seções
+      let current: string = SECTIONS[0].id;
+      for (const x of SECTIONS) {
+        const el = document.getElementById(x.id);
+        if (el && el.getBoundingClientRect().top <= 180) current = x.id;
+      }
+      // no fim da página, a última seção fica ativa
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = SECTIONS[SECTIONS.length - 1].id;
+      setSection(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -178,11 +235,11 @@ export function StoreForm({
       {/* Qualidade + pré-visualização (no celular ficam em cima) */}
       <aside className="grid gap-3 lg:sticky lg:top-6 lg:order-2">
         <StoreQuality items={quality} />
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <span className="eyebrow inline-flex items-center gap-1.5">
-            <Eye className="size-3.5" /> Prévia ao vivo
+        <div className="mt-2 flex items-center justify-between gap-2 px-1">
+          <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-ink">
+            <span className="live-pulse" aria-hidden /> Prévia ao vivo
           </span>
-          <div className="inline-flex rounded-full bg-card shadow-float p-0.5">
+          <div className="inline-flex rounded-full bg-card p-1 shadow-float">
             {(
               [
                 ["lista", "Na lista"],
@@ -194,8 +251,8 @@ export function StoreForm({
                 type="button"
                 onClick={() => setPreviewTab(k)}
                 className={cn(
-                  "h-7 rounded-full px-3 text-xs font-medium transition-colors",
-                  previewTab === k ? "bg-coral text-white" : "text-fg-2 hover:text-ink",
+                  "h-8 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors",
+                  previewTab === k ? "bg-ink text-white" : "text-fg-2 hover:text-ink",
                 )}
               >
                 {label}
@@ -203,16 +260,16 @@ export function StoreForm({
             ))}
           </div>
         </div>
-        <div className="mx-auto w-full max-w-[360px] rounded-2xl bg-white p-1.5 lg:p-0">
+        <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-[24px] bg-card p-1.5 shadow-float">
           {previewTab === "lista" ? <StoreListingPreview store={preview} /> : <StoreHeaderPreview store={preview} />}
         </div>
-        <p className="text-center text-xs text-fg-3">
+        <p className="px-2 text-center text-[12.5px] leading-snug text-fg-3">
           É assim que os clientes veem sua loja. As mudanças só valem depois de salvar.
         </p>
         <Link
           href={`/loja/${store.slug}`}
           target="_blank"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-card shadow-float text-[13px] font-semibold text-ink hover:bg-hover"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white lg:hidden"
         >
           Ver minha loja <ExternalLink className="size-3.5" />
         </Link>
@@ -220,28 +277,27 @@ export function StoreForm({
 
       <div className="grid gap-5 lg:order-1">
         <nav
-          className="no-scrollbar sticky top-14 z-20 -mx-4 flex gap-1.5 overflow-x-auto bg-sunken/95 px-4 py-2 backdrop-blur lg:top-0 lg:mx-0 lg:px-0"
+          ref={navRef}
+          className="no-scrollbar sticky top-14 z-20 -mx-4 flex gap-1.5 overflow-x-auto bg-bg/90 px-4 py-2 backdrop-blur lg:top-0 lg:mx-0 lg:px-0"
           aria-label="Seções"
         >
-          {[
-            ["#sobre", "📋", "Sobre"],
-            ["#visual", "🎨", "Visual"],
-            ["#contato", "💬", "Contato"],
-            ["#entrega", "🛵", "Endereço e entrega"],
-            ["#horarios", "📅", "Horários"],
-          ].map(([href, emoji, label]) => (
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
             <a
-              key={href}
-              href={href}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-card shadow-float pl-2 pr-3.5 text-[13px] font-semibold text-fg transition-colors hover:border-coral hover:text-coral"
+              key={id}
+              href={`#${id}`}
+              aria-current={section === id ? "true" : undefined}
+              className={cn(
+                "inline-flex h-10 shrink-0 items-center gap-2 rounded-full pl-3.5 pr-4 text-[13.5px] font-semibold transition-colors",
+                section === id ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
+              )}
             >
-              <Emoji char={emoji} className="text-[20px]" />
+              <Icon className="size-4" />
               {label}
             </a>
           ))}
         </nav>
 
-        <FormSection id="sobre" emoji="📋" title="Sobre a loja" description="O básico que aparece na busca e na sua página.">
+        <FormSection id="sobre" icon={<FileText />} title="Sobre a loja" description="O básico que aparece na busca e na sua página.">
           <Field label="Nome da loja" htmlFor="name" error={err("name")}>
             <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
           </Field>
@@ -296,7 +352,7 @@ export function StoreForm({
           </Field>
         </FormSection>
 
-        <FormSection id="visual" emoji="🎨" title="Visual" description="Logo, foto de capa e a cor da sua marca.">
+        <FormSection id="visual" icon={<Palette />} title="Visual" description="Logo, foto de capa e a cor da sua marca.">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
             <Field label="Logo" hint="Quadrado, de preferência." error={err("logoUrl")}>
               <ImageInput name="logoUrl" defaultValue={store.logoUrl} aspect="square" label="Enviar logo" />
@@ -310,7 +366,7 @@ export function StoreForm({
           </Field>
         </FormSection>
 
-        <FormSection id="contato" emoji="💬" title="Contato" description="Os botões de contato da sua página usam estes dados.">
+        <FormSection id="contato" icon={<MessageCircle />} title="Contato" description="Os botões de contato da sua página usam estes dados.">
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="WhatsApp" htmlFor="whatsapp" error={err("whatsapp")} hint="Com DDD. É o botão mais usado pelos clientes.">
               <Input
@@ -337,7 +393,7 @@ export function StoreForm({
           </div>
         </FormSection>
 
-        <FormSection id="entrega" emoji="🛵" title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
+        <FormSection id="entrega" icon={<Bike />} title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_220px]">
             <Field label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número. A cidade é sempre Rinópolis - SP.">
               <Input id="address" name="address" defaultValue={store.address} placeholder="Rua Sete de Setembro, 101" />
@@ -364,7 +420,7 @@ export function StoreForm({
                 name="pickupAvailable"
                 checked={pickup}
                 onChange={setPickup}
-                emoji="🛍️"
+                icon={<ShoppingBag />}
                 title="Retirada"
                 text="O cliente busca no balcão."
               />
@@ -372,18 +428,18 @@ export function StoreForm({
                 name="deliveryAvailable"
                 checked={delivery}
                 onChange={setDelivery}
-                emoji="🛵"
+                icon={<Bike />}
                 title="Entrega"
                 text="Você leva até o cliente."
               />
             </div>
             {!pickup && !delivery && (
-              <p className="rounded-xl bg-amber/15 px-3.5 py-2.5 text-[13px] text-fg">
+              <p className="rounded-[16px] bg-amber/15 px-4 py-3 text-[13px] text-fg">
                 Marque pelo menos uma opção pra o cliente saber como receber o pedido.
               </p>
             )}
             {delivery && (
-              <div className="grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-3">
+              <div className="grid gap-4 rounded-[20px] bg-sunken/70 p-4 sm:grid-cols-3">
                 <Field label="Taxa de entrega" htmlFor="deliveryFee" hint="Deixe 0,00 para entrega grátis." error={err("deliveryFee")}>
                   <MoneyInput id="deliveryFee" name="deliveryFee" value={fee} onChange={(e) => setFee(e.target.value)} />
                 </Field>
@@ -414,7 +470,7 @@ export function StoreForm({
 
         <FormSection
           id="horarios"
-          emoji="📅"
+          icon={<Clock />}
           title="Horário de funcionamento"
           description="Mostramos “Aberto agora” ou “Abre às…” automaticamente para o cliente."
         >
@@ -422,7 +478,7 @@ export function StoreForm({
           {err("openingHours") && <p className="text-xs text-danger">{err("openingHours")?.[0]}</p>}
         </FormSection>
 
-        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[20px] bg-card p-2.5 pl-3.5 shadow-pop lg:bottom-4">
+        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[26px] bg-card p-2 pl-5 shadow-pop lg:bottom-4">
           <div className="min-w-0 flex-1">
             {state?.message && (!state.ok || !dirty) ? (
               <FormMessage state={state} />
@@ -433,16 +489,28 @@ export function StoreForm({
               </p>
             ) : (
               <p className="flex items-center gap-2 text-[13px] text-fg-2">
-                <Emoji char="✅" className="text-[16px]" />
+                <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-mint text-white">
+                  <Check className="size-2.5" strokeWidth={3.5} />
+                </span>
                 Tudo salvo
               </p>
             )}
           </div>
-          <PendingButton pending={pending} size="lg" pendingText="Salvando…" disabled={!dirty && !pending} className="shrink-0">
-            <span>
-              Salvar<span className="max-sm:hidden"> alterações</span>
-            </span>
-          </PendingButton>
+          <button
+            type="submit"
+            disabled={pending || !dirty}
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
+          >
+            {pending ? (
+              <>
+                <Loader2 className="size-4 animate-spin" /> Salvando…
+              </>
+            ) : (
+              <span>
+                Salvar<span className="max-sm:hidden"> alterações</span>
+              </span>
+            )}
+          </button>
         </div>
       </div>
     </form>
