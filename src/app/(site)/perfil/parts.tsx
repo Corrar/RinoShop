@@ -70,9 +70,7 @@ export function Insight({ tag, title, caption, d = 0 }: { tag: string; title: Re
 export function Peek({ className }: { className?: string }) {
   return (
     <span aria-hidden className={cn("pointer-events-none absolute bottom-2 right-3 sm:bottom-3 sm:right-5", className)}>
-      <span className="bob">
-        <Mascot className="w-[80px] drop-shadow-[0_10px_10px_rgb(120_40_10/.16)] sm:w-[92px]" />
-      </span>
+      <Mascot className="w-[80px] drop-shadow-[0_10px_10px_rgb(120_40_10/.16)] sm:w-[92px]" />
     </span>
   );
 }

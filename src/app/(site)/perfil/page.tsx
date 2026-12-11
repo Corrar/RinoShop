@@ -537,7 +537,7 @@ function GuestProfile() {
 
       <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
         <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
-        <span className="bob relative">
+        <span className="relative inline-block">
           <Mascot priority className="w-[128px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
         </span>
         <h2 className="relative mt-4 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">Você ainda não entrou</h2>

@@ -378,7 +378,7 @@
 }
 
 /*
- * Rino (components/brand/mascot.tsx): parado, só pisca. Piscada realista em ~330ms:
+ * Rino (components/brand/mascot.tsx): corpo parado; pisca e as pupilas olham para os lados. Piscada realista em ~330ms:
  * a pálpebra de cima desce rápido acelerando, segura um instante e volta mais devagar;
  * a de baixo sobe um pouco ao encontro. Intervalos irregulares num ciclo de 10s (uma
  * piscada dupla de vez em quando). --rino-seed desloca a fase de cada mascote.
@@ -393,6 +393,37 @@
   transform: translateY(18px);
   animation: rs-rino-blink-low 10s infinite;
   animation-delay: calc(var(--rino-seed, 0) * -10s);
+}
+/* olhar: só as pupilas andam para os lados, entre as piscadas (mesmo ciclo de 10s) */
+.rino-look {
+  animation: rs-rino-look 10s infinite;
+  animation-delay: calc(var(--rino-seed, 0) * -10s);
+}
+@keyframes rs-rino-look {
+  0%,
+  21%,
+  47%,
+  61%,
+  73%,
+  100% {
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1);
+  }
+  24%,
+  33% {
+    transform: translate(-9px, 1px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1);
+  }
+  36.5%,
+  44% {
+    transform: translate(9px, 1px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1);
+  }
+  64%,
+  70% {
+    transform: translate(6px, 2px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1);
+  }
 }
 .rino.is-react .rino-lid {
   animation: rs-rino-blink-react 900ms;
@@ -568,6 +599,7 @@
   .grow-x,
   .rino-lid,
   .rino-lid-low,
+  .rino-look,
   .rino-pupil {
     animation: none !important;
   }

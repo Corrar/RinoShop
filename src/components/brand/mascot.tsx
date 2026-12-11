@@ -7,8 +7,8 @@ import body from "../../../public/brand/rino-body.png";
 
 /*
  * Rino, o mascote do PedeRino, vivo: o corpo é a foto (sem as pupilas) e os olhos são
- * desenhados por cima no mesmo sistema de coordenadas da imagem (406×380). Ele fica
- * parado e só pisca, de forma suave e em intervalos irregulares; ao toque, leva um susto.
+ * desenhados por cima no mesmo sistema de coordenadas da imagem (406×380). O corpo fica
+ * parado: só os olhos vivem (piscam, olham para os lados, pupilas reagem ao toque).
  * Animações em globals.css (.rino-*); somem com "reduzir movimento".
  */
 
@@ -135,9 +135,11 @@ export function Mascot({
           const lid = lidPaths(e.x0, e.x1);
           return (
             <g key={i} mask={`url(#${uid}-eye${i})`}>
-              <g className="rino-pupil" style={{ transformOrigin: `${e.cx}px ${PUPIL_Y}px` }}>
-                <circle cx={e.cx} cy={PUPIL_Y} r="7.6" fill="#120c0a" />
-                <circle cx={e.cx - 2.4} cy={PUPIL_Y - 2.6} r="2.1" fill="#fff" opacity=".92" />
+              <g className="rino-look">
+                <g className="rino-pupil" style={{ transformOrigin: `${e.cx}px ${PUPIL_Y}px` }}>
+                  <circle cx={e.cx} cy={PUPIL_Y} r="7.6" fill="#120c0a" />
+                  <circle cx={e.cx - 2.4} cy={PUPIL_Y - 2.6} r="2.1" fill="#fff" opacity=".92" />
+                </g>
               </g>
               <g className="rino-lid-low">
                 <path d={lid.lower} fill={`url(#${uid}-fur)`} />
