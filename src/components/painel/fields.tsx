@@ -190,7 +190,7 @@ export function TagInput({
   return (
     <div className="grid gap-2">
       <input type="hidden" name={name} value={value.join(",")} />
-      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[10px] border border-line-2 bg-white p-1.5 focus-within:border-coral/60 focus-within:ring-2 focus-within:ring-coral/10">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] border border-line-2 bg-card p-1.5 focus-within:border-fg-3 focus-within:ring-4 focus-within:ring-ink/[.06]">
         {value.map((t) => (
           <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full bg-sunken pl-3 pr-1 text-[13px] font-medium text-ink">
             {t}
@@ -233,7 +233,7 @@ export function TagInput({
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-line-2 bg-white px-2.5 text-xs font-medium text-fg hover:border-coral hover:text-coral"
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-card shadow-float px-2.5 text-xs font-medium text-fg hover:border-coral hover:text-coral"
             >
               <Plus className="size-3" />
               {s}
@@ -301,7 +301,7 @@ export function FormSection({
   return (
     <section
       id={id}
-      className={cn("scroll-mt-32 rounded-2xl border border-line bg-white p-5 sm:p-6", className)}
+      className={cn("scroll-mt-32 rounded-[20px] bg-card shadow-float p-5 sm:p-6", className)}
     >
       <div className={cn("mb-5", emoji && "flex items-center gap-3.5")}>
         {emoji && (

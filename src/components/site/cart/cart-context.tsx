@@ -43,7 +43,7 @@ export type Toast = { id: number; text: string; tone: "ok" | "info" };
 
 type Ctx = {
   store: StoreBasics;
-  /** sacola ativa (a loja tem WhatsApp) */
+  /** sacola ativa (toda loja visível recebe pedidos pelo app) */
   enabled: boolean;
   products: MenuProduct[];
   productsById: Map<string, MenuProduct>;
@@ -102,7 +102,7 @@ export function StorePageProvider({
   reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
-  const enabled = Boolean(store.whatsapp);
+  const enabled = true;
   const cs = cartStore(store.id);
   const cart = useLocalStore(cs);
   const customer = useLocalStore(customerStore);

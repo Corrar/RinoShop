@@ -6,7 +6,7 @@ export function safeNext(raw: unknown): string | null {
   if (/[\\\u0000-\u001f\u007f]/.test(v)) return null;
   if (!v.startsWith("/") || v.startsWith("//")) return null;
   // confere de verdade: o destino tem que continuar no mesmo site
-  const base = "http://rinoshop.local";
+  const base = "http://pederino.local";
   let url: URL;
   try {
     url = new URL(v, base);
@@ -16,7 +16,7 @@ export function safeNext(raw: unknown): string | null {
   if (url.origin !== base) return null;
   const path = url.pathname + url.search + url.hash;
   if (path.startsWith("//")) return null;
-  if (url.pathname.startsWith("/entrar") || url.pathname === "/cadastro") return null;
+  if (url.pathname.startsWith("/entrar") || url.pathname === "/cadastro" || url.pathname.startsWith("/redefinir-senha") || url.pathname === "/esqueci-senha") return null;
   return path;
 }
 

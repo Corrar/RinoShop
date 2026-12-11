@@ -29,8 +29,10 @@ export type StoreBasics = {
   name: string;
   brandColor: string;
   source: EventSource;
-  /** telefone do WhatsApp (dígitos) — null = loja sem WhatsApp (sacola desligada) */
+  /** telefone do WhatsApp (dígitos) — null = loja sem WhatsApp */
   whatsapp: string | null;
+  /** false = loja pausou os pedidos pelo app */
+  acceptingOrders: boolean;
   address: string | null;
   neighborhood: string;
   open: boolean;

@@ -17,7 +17,7 @@ const snoozeStore = createLocalStore<number>("rs-install-snooze", 0, (v) =>
 );
 
 /**
- * Convite para instalar o RinoShop na tela inicial (como o "Baixe o app" do
+ * Convite para instalar o PedeRino na tela inicial (como o "Baixe o app" do
  * iFood). Android/Chrome: abre o diálogo nativo. iPhone: mostra o passo a
  * passo do Safari. Some quando já está instalado ou não dá para instalar.
  */
@@ -35,7 +35,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
       <div className={cn("pop-in flex items-center gap-3 rounded-[12px] bg-mint/10 p-3.5 text-[14px] text-ink", className)}>
         <AppIcon />
         <p className="min-w-0 flex-1">
-          <b className="font-semibold">Pronto!</b> O RinoShop está na sua tela inicial.
+          <b className="font-semibold">Pronto!</b> O PedeRino está na sua tela inicial.
         </p>
       </div>
     );
@@ -54,19 +54,19 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
     <>
       <div
         className={cn(
-          "rise flex items-center gap-3 rounded-[12px] border border-line-2 bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/.04)]",
+          "rise flex items-center gap-3 rounded-[20px] bg-card shadow-float p-3 shadow-[0_1px_2px_rgb(0_0_0/.04)]",
           className,
         )}
       >
         <AppIcon />
         <div className="min-w-0 flex-1">
-          <p className="text-[14.5px] font-semibold leading-snug text-ink">Instale o app RinoShop</p>
+          <p className="text-[14.5px] font-semibold leading-snug text-ink">Instale o app PedeRino</p>
           <p className="text-[12.5px] leading-snug text-fg-2">Abre direto da tela inicial, leve e rápido.</p>
         </div>
         <button
           type="button"
           onClick={install}
-          className="press h-9 shrink-0 rounded-full bg-coral px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+          className="press h-9 shrink-0 rounded-full bg-coral px-4 text-[13.5px] font-semibold text-white transition-colors hover:brightness-95"
         >
           Instalar
         </button>
@@ -108,7 +108,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
             type="button"
             data-autofocus
             onClick={() => setIosOpen(false)}
-            className="press mt-6 h-12 w-full rounded-[8px] bg-coral text-[15px] font-semibold text-white"
+            className="press mt-6 h-12 w-full rounded-full bg-coral text-[15px] font-semibold text-white"
           >
             Entendi
           </button>

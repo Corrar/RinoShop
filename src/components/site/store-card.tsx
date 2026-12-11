@@ -129,12 +129,12 @@ export function CouponPill({ store, className }: { store: StoreCardData; classNa
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-[4px] bg-mint-soft px-1.5 py-[3px] text-[12.5px] font-medium leading-none text-mint",
+        "inline-flex max-w-full items-center gap-1 text-[12.5px] font-medium leading-none text-mint",
         !store.open && "opacity-70",
         className,
       )}
     >
-      <Tag className="size-3.5 shrink-0 fill-mint text-white" strokeWidth={2} />
+      <Tag className="size-3.5 shrink-0" strokeWidth={2} />
       <span className="truncate">{couponPillText(store.topCoupon, store.couponCount)}</span>
     </span>
   );
@@ -162,11 +162,11 @@ export function StoreCard({
     <Tracked sponsored={sponsored} promotionId={promotionId} storeId={store.id} from={from} className={className}>
       <Link
         href={storeHref(store.slug, sponsored ? "AD" : from)}
-        className="press lift group relative flex h-full flex-col items-center rounded-[12px] border border-line-2 bg-card px-2.5 pb-3 pt-4 text-center transition-[border-color] duration-200 hover:border-fg-3/50"
+        className="press lift group relative flex h-full flex-col items-center rounded-[20px] bg-card px-2.5 pb-3 pt-4 text-center shadow-float"
       >
         {store.topCoupon && (
-          <span className="absolute left-[-1px] top-[-1px] inline-flex items-center gap-1 rounded-br-[10px] rounded-tl-[12px] bg-mint py-[3px] pl-1.5 pr-2 text-[11.5px] font-semibold leading-none text-white">
-            <Tag className="size-3 fill-white text-mint" strokeWidth={2.2} />
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-mint-soft py-[3px] pl-1.5 pr-2 text-[11px] font-semibold leading-none text-mint">
+            <Tag className="size-3" strokeWidth={2.2} />
             {couponShort(store.topCoupon.discountType, store.topCoupon.discountValue)}
           </span>
         )}
@@ -254,7 +254,7 @@ export function StoreListRow({
               <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <CouponPill store={store} />
                 {store.isNew && !sponsored && (
-                  <span className="rounded-[4px] bg-[#F3ECFD] px-1.5 py-[3px] text-[12.5px] font-medium leading-none text-lavender">
+                  <span className="text-[12.5px] font-medium leading-none text-lavender">
                     Novidade
                   </span>
                 )}
@@ -310,7 +310,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                   dim={!hit.open}
                 >
                   {off > 0 && (
-                    <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-mint px-1 py-px text-[11px] font-semibold leading-[1.35] text-white">
+                    <span className="absolute left-1.5 top-1.5 rounded-full bg-card/95 px-1.5 py-px text-[11px] font-semibold leading-[1.35] text-mint shadow-float">
                       -{off}%
                     </span>
                   )}

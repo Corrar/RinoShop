@@ -26,7 +26,7 @@ export function CartBar() {
         type="button"
         onClick={openCart}
         aria-label={`Ver sacola: ${items}, total ${money(totals.total)}`}
-        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-[8px] bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:bg-[#d01a27] active:scale-[.99] md:shadow-pop"
+        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.99] md:shadow-pop"
       >
         <span className="relative grid size-7 shrink-0 place-items-center">
           <ShoppingBag className="size-[22px]" strokeWidth={2} />

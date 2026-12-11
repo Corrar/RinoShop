@@ -49,7 +49,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
         <EmptyState
           icon={<Star />}
           title="Nenhuma avaliação ainda"
-          description="Peça para seus clientes avaliarem sua loja no RinoShop — basta abrir sua página e tocar em “Avaliar”."
+          description="Peça para seus clientes avaliarem sua loja no PedeRino — basta abrir sua página e tocar em “Avaliar”."
         />
       ) : (
         <>
@@ -97,7 +97,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
           ) : (
             <ul className="grid gap-3">
               {shown.map((r) => (
-                <li key={r.id} className="grid gap-3 rounded-2xl border border-line bg-white p-5">
+                <li key={r.id} className="grid gap-3 rounded-[20px] bg-card shadow-float p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span className="grid size-10 place-items-center rounded-full bg-coral-soft text-sm font-bold text-coral">

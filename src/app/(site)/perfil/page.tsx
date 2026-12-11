@@ -88,8 +88,8 @@ function LinkRow({ href, icon, title, hint }: { href: string; icon: ReactNode; t
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-7">
-      <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.05em] text-fg-3">{title}</h2>
-      <div className="divide-y divide-line overflow-hidden rounded-[12px] border border-line-2 bg-card">{children}</div>
+      <h2 className="mb-2 px-1 text-[13px] font-medium text-fg-2">{title}</h2>
+      <div className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">{children}</div>
     </section>
   );
 }
@@ -157,13 +157,13 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           </div>
           <p className="mt-0.5 truncate text-[14px] text-fg-2">{user.email}</p>
           <p className="mt-0.5 text-[12.5px] text-fg-3">
-            No RinoShop desde {date(user.createdAt, { month: "long", year: "numeric" })}
+            No PedeRino desde {date(user.createdAt, { month: "long", year: "numeric" })}
           </p>
         </div>
       </header>
 
       {/* números */}
-      <div className="mt-5 grid grid-cols-3 divide-x divide-line rounded-[12px] bg-sunken py-3">
+      <div className="mt-6 grid grid-cols-3 divide-x divide-line rounded-[20px] bg-card py-3.5 shadow-float">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className="grid justify-items-center px-2 text-center transition-opacity active:opacity-70">
             <b className="text-[20px] font-bold leading-tight text-ink tabular-nums">{s.n}</b>
@@ -178,9 +178,9 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           <Link
             key={s.href}
             href={s.href}
-            className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[12px] bg-sunken px-1 transition-[background-color,transform] duration-200 hover:bg-raised active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[108px]"
+            className="group flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[20px] bg-card px-1 shadow-float transition-[box-shadow,transform] duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[108px]"
           >
-            <Emoji char={s.emoji} className="text-[32px] drop-shadow-[0_6px_6px_rgb(0_0_0/.14)] sm:text-[38px]" />
+            <Emoji char={s.emoji} className="text-[32px] drop-shadow-[0_6px_6px_rgb(0_0_0/.12)] transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110 sm:text-[38px]" />
             <span className="text-[12px] font-medium text-ink sm:text-[13px]">{s.label}</span>
           </Link>
         ))}
@@ -188,28 +188,6 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
 
       {/* instalar o app (some se já estiver instalado ou o navegador não permitir) */}
       <InstallCard dismissible={false} className="mt-4" />
-
-      {/* banner: cadastre seu negócio (só para clientes) */}
-      {!isMerchant && !isAdmin && (
-        <Link
-          href="/cadastro/empresa"
-          className="group relative isolate mt-4 flex items-center overflow-hidden rounded-[12px] px-4 py-4 text-white"
-          style={{ background: "linear-gradient(135deg, #EA1D2C 0%, #B3121F 100%)" }}
-        >
-          <span
-            aria-hidden
-            className="absolute -right-5 top-1/2 -z-10 aspect-square h-[128%] -translate-y-1/2 rounded-full bg-white/95 sm:right-6 sm:h-[150%]"
-          />
-          <span className="grid min-w-0 max-w-[60%] gap-0.5 sm:max-w-[70%]">
-            <b className="text-[16px] font-extrabold leading-tight tracking-[-0.01em]">Tem um negócio em Rinópolis?</b>
-            <span className="text-[13px] text-white/90">Cadastre sua loja grátis e receba pedidos pelo WhatsApp</span>
-          </span>
-          <Emoji
-            char="🏪"
-            className="absolute right-3 top-1/2 -translate-y-1/2 rotate-[-6deg] text-[56px] sm:right-12 sm:text-[64px] drop-shadow-[0_10px_10px_rgb(0_0_0/.22)] transition-transform duration-300 group-hover:rotate-0"
-          />
-        </Link>
-      )}
 
       <Group title="Conta">
         <PanelRow
@@ -232,7 +210,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           open={secao === "avaliacoes"}
         >
           {reviews.length === 0 ? (
-            <p className="rounded-[10px] bg-sunken px-4 py-5 text-center text-[14px] text-fg-2">
+            <p className="rounded-[14px] bg-sunken px-4 py-5 text-center text-[14px] text-fg-2">
               Depois de comprar, conte como foi na página da loja — sua avaliação ajuda a cidade toda.
             </p>
           ) : (
@@ -257,7 +235,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
                   </Link>
                   {r.comment && <p className="mt-2 text-[14px] leading-relaxed text-fg">{r.comment}</p>}
                   {r.reply && (
-                    <p className="mt-2 rounded-[8px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
+                    <p className="mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
                       <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
                     </p>
                   )}
@@ -290,7 +268,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
         </form>
       </Group>
 
-      <p className="mt-8 text-center text-[12px] text-fg-3">RinoShop · o comércio de Rinópolis num só lugar</p>
+      <p className="mt-8 text-center text-[12px] text-fg-3">PedeRino · o comércio de Rinópolis num só lugar</p>
     </div>
   );
 }

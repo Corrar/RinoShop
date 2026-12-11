@@ -1,0 +1,221 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
+import { MapsPin } from "@/components/brand/maps-pin";
+import { cn, normalize } from "@/lib/utils";
+
+/** Cidades da região: só Rinópolis tem lojas por enquanto */
+const CITIES = [
+  { name: "Rinópolis", available: true },
+  { name: "Bilac", available: false },
+  { name: "Piacatu", available: false },
+  { name: "Gabriel Monteiro", available: false },
+  { name: "Braúna", available: false },
+  { name: "Clementina", available: false },
+  { name: "Santópolis do Aguapeí", available: false },
+  { name: "Luiziânia", available: false },
+  { name: "Osvaldo Cruz", available: false },
+  { name: "Tupã", available: false },
+  { name: "Birigui", available: false },
+  { name: "Araçatuba", available: false },
+] as const;
+
+/**
+ * Seletor de cidade do topo. Mostra as cidades da região; as que ainda não têm o
+ * PedeRino aparecem apagadas com o selo "Indisponível".
+ * - "chip": pílula dentro da busca (desktop), abre um balão ancorado;
+ * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo.
+ */
+export function CityPicker({ variant }: { variant: "chip" | "title" }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  const place = () => {
+    const r = trigger.current?.getBoundingClientRect();
+    if (r) setAnchor({ top: r.bottom + 12, right: Math.max(12, window.innerWidth - r.right - 8) });
+  };
+
+  useEffect(() => {
+    if (!open || variant !== "chip") return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, variant]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <>
+      {variant === "chip" ? (
+        <button
+          ref={trigger}
+          type="button"
+          onClick={() => {
+            place();
+            setOpen((o) => !o);
+          }}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title="Trocar cidade"
+          className={cn(
+            "mr-1 hidden h-8 shrink-0 items-center gap-1.5 rounded-full pl-2.5 pr-2 text-[13px] font-medium text-ink transition-colors lg:inline-flex",
+            open ? "bg-raised" : "bg-sunken hover:bg-raised",
+          )}
+        >
+          <MapsPin className="h-[17px] w-auto shrink-0" />
+          Rinópolis
+          <ChevronDown className={cn("size-3.5 text-fg-2 transition-transform duration-200", open && "rotate-180")} strokeWidth={2.4} />
+        </button>
+      ) : (
+        <button
+          ref={trigger}
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className="inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-1 text-[15px] font-semibold text-ink transition-colors active:bg-hover"
+        >
+          <MapsPin className="h-[16px] w-auto shrink-0" />
+          <span className="truncate">Rinópolis, SP</span>
+          <ChevronDown className="size-4 shrink-0 text-fg-2" strokeWidth={2.2} />
+        </button>
+      )}
+
+      {open &&
+        createPortal(
+          variant === "chip" ? (
+            <div className="fixed inset-0 z-[70]" onMouseDown={() => setOpen(false)}>
+              <div
+                className="popover-in absolute w-[360px] origin-top-right"
+                style={anchor ? { top: anchor.top, right: anchor.right } : { visibility: "hidden" }}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <CityPanel onClose={() => setOpen(false)} autoFocus className="rounded-[26px] shadow-[0_24px_60px_-12px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]" />
+              </div>
+            </div>
+          ) : (
+            <div className="fixed inset-0 z-[70] flex items-end bg-black/30 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
+              <div className="sheet-up w-full" onClick={(e) => e.stopPropagation()}>
+                <CityPanel onClose={() => setOpen(false)} sheet className="rounded-t-[28px] pb-[max(16px,env(safe-area-inset-bottom))]" />
+              </div>
+            </div>
+          ),
+          document.body,
+        )}
+    </>
+  );
+}
+
+function CityPanel({
+  onClose,
+  autoFocus,
+  sheet,
+  className,
+}: {
+  onClose: () => void;
+  autoFocus?: boolean;
+  sheet?: boolean;
+  className?: string;
+}) {
+  const [q, setQ] = useState("");
+  const [tried, setTried] = useState<string | null>(null);
+  const titleId = useId();
+  const nq = normalize(q.trim());
+  const list = CITIES.filter((c) => !nq || normalize(c.name).includes(nq));
+
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("grid gap-3 bg-card p-4", className)}>
+      {sheet && <span aria-hidden className="mx-auto -mt-1 mb-1 h-1.5 w-10 rounded-full bg-line-2" />}
+      <div className="flex items-start justify-between gap-3 px-1">
+        <div className="grid gap-0.5">
+          <h2 id={titleId} className="text-[19px] font-semibold tracking-[-0.02em] text-ink">
+            Onde você está?
+          </h2>
+          <p className="text-[13px] leading-snug text-fg-2">Por enquanto o PedeRino funciona só em Rinópolis.</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar"
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:bg-raised hover:text-ink"
+        >
+          <X className="size-[18px]" />
+        </button>
+      </div>
+
+      <label className="flex h-11 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink">
+        <Search className="size-4 shrink-0" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoFocus={autoFocus}
+          placeholder="Buscar cidade"
+          aria-label="Buscar cidade"
+          className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-fg-3"
+        />
+      </label>
+
+      <ul className={cn("no-scrollbar -mx-1 grid gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[52dvh]" : "max-h-[340px]")}>
+        {list.map((c) => {
+          const current = c.available;
+          return (
+            <li key={c.name}>
+              <button
+                type="button"
+                aria-disabled={!c.available}
+                aria-current={current ? "location" : undefined}
+                onClick={() => (c.available ? onClose() : setTried(c.name))}
+                className={cn(
+                  "flex h-14 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors",
+                  c.available ? "bg-sunken" : "cursor-not-allowed hover:bg-hover/60",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-9 shrink-0 place-items-center rounded-full",
+                    c.available ? "bg-card shadow-float" : "bg-sunken",
+                  )}
+                >
+                  {c.available ? <MapsPin className="h-[18px] w-auto" /> : <MapPin className="size-[17px] text-fg-3" strokeWidth={2} />}
+                </span>
+                <span className={cn("grid min-w-0 flex-1 leading-tight", !c.available && "opacity-45")}>
+                  <b className="truncate text-[15px] font-semibold text-ink">{c.name}</b>
+                  <small className="text-[12px] text-fg-2">SP</small>
+                </span>
+                {c.available ? (
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium text-ink">
+                    <span className="live-pulse" aria-hidden />
+                    Você está aqui
+                    <span className="grid size-5 place-items-center rounded-full bg-ink text-white">
+                      <Check className="size-3" strokeWidth={3} />
+                    </span>
+                  </span>
+                ) : (
+                  <span className="shrink-0 rounded-full bg-sunken px-2.5 py-1 text-[11.5px] font-semibold text-fg-3">Indisponível</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+        {list.length === 0 && (
+          <li className="px-3 py-6 text-center text-[13.5px] text-fg-3">Ainda não chegamos aí. Novas cidades em breve.</li>
+        )}
+      </ul>
+
+      <p aria-live="polite" className={cn("min-h-[18px] px-1 text-center text-[12.5px]", tried ? "text-ink" : "text-fg-3")}>
+        {tried ? `Ainda não chegamos em ${tried}. Em breve!` : "Novas cidades da região em breve."}
+      </p>
+    </div>
+  );
+}

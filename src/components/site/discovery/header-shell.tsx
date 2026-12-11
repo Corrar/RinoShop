@@ -14,7 +14,8 @@ export function headerModeFor(pathname: string): HeaderMode {
 }
 
 /**
- * Casca do cabeçalho público (branco, estilo iFood):
+ * Casca do cabeçalho público (fundo do app translúcido, sem borda; no lg+ fica
+ * à direita da barra lateral):
  * - publica a altura real em `--site-header-h` (as barras de filtro grudam logo abaixo);
  * - celular: "home" = saudação/endereço + busca (a busca recolhe ao rolar para baixo);
  *   "search" = só a busca; "none" = oculto (categoria e loja têm topo próprio);
@@ -93,7 +94,7 @@ export function HeaderShell({
         ref={ref}
         data-collapsed={isCollapsed || undefined}
         className={cn(
-          "fixed inset-x-0 top-0 z-40 bg-bg md:border-b md:border-line",
+          "fixed inset-x-0 top-0 z-40 bg-bg/90 backdrop-blur-md lg:left-[232px]",
           mode === "none" && "max-md:hidden",
           isCollapsed && "shadow-[0_1px_0_var(--color-line)]",
         )}

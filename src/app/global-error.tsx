@@ -16,7 +16,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
           color: "#3E3E3E",
         }}
       >
-        <title>Algo deu errado · RinoShop</title>
+        <title>Algo deu errado · PedeRino</title>
         <div role="alert" style={{ maxWidth: 380, padding: 24, textAlign: "center" }}>
           <div style={{ fontSize: 56 }} aria-hidden>
             🛵
@@ -32,7 +32,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
                 padding: "0 20px",
                 border: 0,
                 borderRadius: 8,
-                background: "#EA1D2C",
+                background: "#E9452F",
                 color: "#fff",
                 fontWeight: 600,
                 fontSize: 14,
@@ -44,7 +44,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- o roteador pode estar quebrado aqui */}
             <a
               href="/"
-              style={{ height: 44, padding: "0 20px", display: "inline-flex", alignItems: "center", color: "#EA1D2C", fontWeight: 600, fontSize: 14, textDecoration: "none" }}
+              style={{ height: 44, padding: "0 20px", display: "inline-flex", alignItems: "center", color: "#E9452F", fontWeight: 600, fontSize: 14, textDecoration: "none" }}
             >
               Início
             </a>

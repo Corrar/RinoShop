@@ -31,11 +31,11 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
       <PageHeader
         eyebrow="Monetização"
         emoji="💎" title="Planos e assinaturas"
-        description="No lançamento, todas as lojas usam o RinoShop de graça. Quando a cidade estiver usando, ligue a cobrança e as lojas passam a assinar um plano."
+        description="No lançamento, todas as lojas usam o PedeRino de graça. Quando a cidade estiver usando, ligue a cobrança e as lojas passam a assinar um plano."
       />
 
       {/* Grande switch da cobrança */}
-      <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-6 sm:p-8">
+      <section className="relative overflow-hidden rounded-[20px] bg-card shadow-float p-6 sm:p-8">
         <i className={cn("absolute inset-x-0 top-0 h-1", on ? "bg-mint" : "bg-line-2")} aria-hidden />
         <div className="relative grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
           <div className="min-w-0">

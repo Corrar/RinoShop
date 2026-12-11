@@ -1,4 +1,4 @@
-# RinoShop
+# PedeRino
 
 **Tudo de Rinópolis num só lugar.** Hub comercial estilo iFood que centraliza lojas,
 restaurantes, farmácias, serviços e cupons da cidade — com painel para empresários
@@ -46,14 +46,21 @@ Mercado Pago / Asaas / Stripe via `PAYMENT_PROVIDER`.
 | `npm run typecheck` | checagem de tipos |
 | `npm run lint` | ESLint |
 | `npm run db:reset` | recria o banco e roda o seed |
+| `npx tsx scripts/import-check.ts` | testes da importação de planilha (também `search-`, `cart-` e `finance-check`) |
 
-## Deploy na Vercel
-O projeto já está pronto para a Vercel (script `vercel-build`):
-1. Banco **PostgreSQL** (Neon): defina `DATABASE_URL` (URL com pooler) e `DIRECT_URL` (URL direta).
-2. `AUTH_SECRET` forte (opcional: sem ele a chave de sessão é derivada da senha do banco; trocar a senha desloga todos) e `ADMIN_EMAILS` com o(s) e-mail(s) do dono — quem se cadastrar ou entrar
-   com esse e-mail vira administrador. Em produção **não existe** admin de demonstração.
-3. Conecte um **Vercel Blob** ao projeto (cria `BLOB_READ_WRITE_TOKEN`) para guardar as imagens.
-4. A cada deploy o build roda `prisma db push` (sincroniza o schema sem apagar dados) e, só se o
-   banco estiver vazio, o seed de demonstração (contas demo com senha aleatória).
+## Deploy (Render + Neon)
+Produção roda no **Render** com banco **Neon**. O script `render-build` gera o Prisma Client, roda
+`prisma db push` (sincroniza o schema sem apagar dados), o seed só com o banco vazio (base de
+produção: categorias, planos e configurações, sem lojas demo) e o `next build`.
+
+1. Neon: `DATABASE_URL` (URL com pooler + `pgbouncer=true`) e `DIRECT_URL` (URL direta).
+2. `AUTH_SECRET` forte e `ADMIN_EMAILS` com o e-mail do dono: quem entrar com ele vira o
+   primeiro administrador. Em produção **não existe** admin de demonstração.
+3. Imagens: `UPLOAD_STORAGE=db` (Postgres) ou um Vercel Blob (`BLOB_READ_WRITE_TOKEN`).
+4. `NEXT_PUBLIC_SITE_URL` com a URL pública (links de convite e de acompanhamento de pedido).
+5. Opcional: `RESEND_API_KEY` + `EMAIL_FROM` para recuperação de senha por e-mail.
+
+Também funciona na Vercel (script `vercel-build`). Roteiro do piloto com as primeiras lojas:
+[`docs/PILOTO.md`](docs/PILOTO.md).
 
 Arquitetura, convenções e design system: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

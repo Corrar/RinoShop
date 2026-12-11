@@ -27,7 +27,7 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
 
       <SignupForm next={next} />
       <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-3">
-        Ao criar a conta você concorda em usar o RinoShop com respeito aos lojistas e à comunidade.
+        Ao criar a conta você concorda em usar o PedeRino com respeito aos lojistas e à comunidade.
       </p>
       <p className="mt-5 rounded-2xl bg-sunken px-4 py-3.5 text-center text-[14px] text-fg-2">
         Já tem conta?{" "}
@@ -36,7 +36,7 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
         </Link>
       </p>
 
-      <BusinessCard text="Página própria, cupons e pedidos no WhatsApp." />
+      <BusinessCard text="Página própria, cupons e pedidos pelo app." />
     </>
   );
 }

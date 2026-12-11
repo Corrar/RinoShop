@@ -65,7 +65,7 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
           </div>
 
           <Field label="Ícone" error={state?.errors?.icon}>
-            <div className="grid max-h-44 grid-cols-8 gap-1.5 overflow-y-auto rounded-xl border border-line bg-card p-2 sm:grid-cols-10" role="radiogroup" aria-label="Ícone">
+            <div className="grid max-h-44 grid-cols-8 gap-1.5 overflow-y-auto rounded-[20px] bg-card shadow-float p-2 sm:grid-cols-10" role="radiogroup" aria-label="Ícone">
               {CATEGORY_ICON_NAMES.map((n) => (
                 <button
                   key={n}

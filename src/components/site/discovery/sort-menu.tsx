@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { pill } from "../bits";
 
 export type SortLink = { value: string; label: string; hint?: string; href: string; active: boolean };
 
@@ -47,13 +48,13 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
             aria-selected={o.active}
             onClick={() => setOpen(false)}
             className={cn(
-              "flex items-center gap-3 rounded-[8px] px-3 py-3 transition-colors hover:bg-sunken",
+              "flex items-center gap-3 rounded-[12px] px-3 py-3 transition-colors hover:bg-hover",
             )}
           >
             <span
               className={cn(
                 "grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]",
-                o.active ? "border-coral bg-coral text-white" : "border-line-2",
+                o.active ? "border-ink bg-ink text-white" : "border-line-2",
               )}
             >
               {o.active && <Check className="size-3" strokeWidth={3} />}
@@ -76,10 +77,8 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          "inline-flex h-9 items-center gap-1 rounded-full border pl-3.5 pr-2.5 text-[14px] whitespace-nowrap transition-[background-color,color,border-color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100",
-          custom
-            ? "border-coral bg-coral-soft text-coral"
-            : "border-line-2 bg-card text-fg-2 hover:border-fg-3/60 hover:text-fg",
+          pill(custom || open),
+          "h-9 gap-1 pl-3.5 pr-2.5",
         )}
       >
         {custom ? current!.label : "Ordenar"}
@@ -89,7 +88,7 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
       {open && (
         <>
           {/* desktop: popover */}
-          <div className="absolute left-0 top-full z-50 mt-2 hidden w-[330px] rounded-[12px] border border-line bg-card p-2 shadow-pop animate-fade-up [animation-duration:.22s] md:block">
+          <div className="absolute left-0 top-full z-50 mt-2 hidden w-[330px] rounded-[20px] bg-card p-2 shadow-pop animate-fade-up [animation-duration:.22s] md:block">
             <div className="px-3 pb-1 pt-2 text-[13px] font-medium text-fg-2">Ordenar por</div>
             {list}
           </div>

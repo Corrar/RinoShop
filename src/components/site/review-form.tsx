@@ -37,14 +37,14 @@ export function ReviewForm({
 
   if (!loggedIn) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-[8px] border border-line-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[16px] font-semibold text-ink">Já comprou aqui?</p>
           <p className="text-[14px] text-fg-2">Entre na sua conta para deixar sua avaliação.</p>
         </div>
         <Link
           href={loginHref}
-          className="inline-flex h-11 items-center rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+          className="inline-flex h-11 items-center rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:brightness-95"
         >
           Entrar para avaliar
         </Link>
@@ -53,7 +53,7 @@ export function ReviewForm({
   }
   if (isOwner) {
     return (
-      <p className="rounded-[8px] bg-sunken p-4 text-[14px] text-fg-2">
+      <p className="rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2">
         Esta é a sua loja — as avaliações são feitas pelos clientes. Responda pelo painel do lojista.
       </p>
     );
@@ -63,7 +63,7 @@ export function ReviewForm({
     <form
       action={action}
       data-flash={!existing && initialRating > 0 ? "true" : undefined}
-      className="grid gap-3 rounded-[8px] border border-line-2 bg-card p-4"
+      className="grid gap-3 rounded-[18px] bg-card shadow-float p-4"
     >
       <input type="hidden" name="storeId" value={storeId} />
       <input type="hidden" name="rating" value={rating || ""} />

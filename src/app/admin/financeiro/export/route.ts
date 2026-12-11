@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="rinoshop-receitas-${stamp}.csv"`,
+      "Content-Disposition": `attachment; filename="pederino-receitas-${stamp}.csv"`,
       "Cache-Control": "no-store",
     },
   });

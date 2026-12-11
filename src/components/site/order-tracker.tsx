@@ -1,0 +1,310 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Bike, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
+import { cancelMyOrder } from "@/app/(site)/pedido/[id]/actions";
+import { orderStatusLabel } from "@/lib/constants";
+import { date, money } from "@/lib/format";
+import { cn, whatsappLink } from "@/lib/utils";
+import { StoreLogo } from "@/components/brand/store-visuals";
+import { WhatsAppIcon } from "@/components/site/icons";
+import { toast } from "@/components/ui/toast";
+
+/* ==========================================================================
+   Acompanhamento do pedido: linha do tempo que se atualiza sozinha
+   (consulta /api/pedido/[id] a cada poucos segundos enquanto está em andamento).
+   ========================================================================== */
+
+type Snapshot = {
+  status: string;
+  etaMinutes: number | null;
+  acceptedAt: string | null;
+  readyAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  updatedAt: string;
+};
+
+type Item = { productId: string; name: string; qty: number; unitPrice: number; note: string };
+
+type OrderView = {
+  id: string;
+  number: string;
+  createdAt: string;
+  mode: string | null;
+  items: Item[];
+  subtotal: number;
+  discount: number;
+  deliveryCharged: number | null;
+  total: number;
+  couponCode: string | null;
+  customerName: string;
+  address: string;
+  reference: string;
+  payment: string | null;
+  changeFor: number | null;
+  store: {
+    slug: string;
+    name: string;
+    logoUrl: string | null;
+    brandColor: string;
+    whatsapp: string | null;
+    phone: string | null;
+    address: string;
+  };
+};
+
+const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
+const OPEN = ["NEW", "ACCEPTED", "READY"];
+const time = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit" }) : null);
+
+export function OrderTracker({ order, initial, token }: { order: OrderView; initial: Snapshot; token: string | null }) {
+  const [snap, setSnap] = useState(initial);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const open = OPEN.includes(snap.status);
+  const delivery = order.mode === "DELIVERY";
+
+  useEffect(() => {
+    if (!open) return;
+    let stop = false;
+    let timer: number | undefined;
+    const url = `/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
+    const tick = async () => {
+      if (document.visibilityState === "visible") {
+        try {
+          const r = await fetch(url, { cache: "no-store" });
+          if (r.ok) {
+            const next = (await r.json()) as Snapshot;
+            if (!stop) setSnap((prev) => (prev.updatedAt === next.updatedAt ? prev : next));
+          }
+        } catch {
+          /* sem rede: tenta de novo no próximo ciclo */
+        }
+      }
+      if (!stop) timer = window.setTimeout(tick, 8000);
+    };
+    timer = window.setTimeout(tick, 8000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        window.clearTimeout(timer);
+        void tick();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [open, order.id, token]);
+
+  const steps = [
+    { key: "NEW", label: "Pedido enviado", at: order.createdAt, icon: ReceiptText },
+    {
+      key: "ACCEPTED",
+      label: "Loja aceitou e está preparando",
+      at: snap.acceptedAt,
+      icon: ChefHat,
+      hint: snap.etaMinutes && snap.status === "ACCEPTED" ? `Previsão: cerca de ${snap.etaMinutes} min` : undefined,
+    },
+    { key: "READY", label: delivery ? "Saiu para entrega" : "Pronto para retirar", at: snap.readyAt, icon: delivery ? Bike : StoreIcon },
+    { key: "COMPLETED", label: delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check },
+  ];
+  const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
+  const current = order_.indexOf(snap.status);
+
+  const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo PedeRino (${order.customerName}).`;
+  const wa = whatsappLink(order.store.whatsapp, waText);
+
+  return (
+    <div className="grid gap-5">
+      {/* cabeçalho */}
+      <header className="flex items-center gap-3">
+        <Link href={`/loja/${order.store.slug}`} className="press shrink-0">
+          <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {order.number}</p>
+          <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">
+            {order.store.name}
+          </h1>
+          <p className="text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+        </div>
+      </header>
+
+      {/* status */}
+      <section className="rounded-[22px] bg-card p-5 shadow-float" aria-live="polite">
+        {snap.status === "CANCELLED" ? (
+          <div className="flex items-start gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
+              <X className="size-5" strokeWidth={2.6} />
+            </span>
+            <div>
+              <p className="text-[18px] font-semibold text-ink">Pedido cancelado</p>
+              <p className="mt-0.5 text-[13.5px] text-fg-2">
+                {snap.cancelledBy === "CUSTOMER" ? "Você cancelou este pedido." : `A loja cancelou${snap.cancelReason ? `: ${snap.cancelReason}` : "."}`}
+                {snap.cancelledAt && <> · {time(snap.cancelledAt)}</>}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode)}</p>
+              {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
+            </div>
+            {snap.status === "NEW" && (
+              <p className="mt-1 text-[13.5px] text-fg-2">A loja já recebeu e vai confirmar em instantes.</p>
+            )}
+            <ol className="mt-5 grid gap-0">
+              {steps.map((s, i) => {
+                const done = i <= current;
+                const active = i === current && open;
+                const Icon = s.icon;
+                return (
+                  <li key={s.key} className="relative flex gap-3 pb-5 last:pb-0">
+                    {i < steps.length - 1 && (
+                      <span
+                        aria-hidden
+                        className={cn("absolute left-[17px] top-9 h-[calc(100%-28px)] w-0.5 rounded-full", i < current ? "bg-mint" : "bg-line-2")}
+                      />
+                    )}
+                    <span
+                      className={cn(
+                        "relative grid size-9 shrink-0 place-items-center rounded-full transition-colors",
+                        done ? "bg-mint text-white" : "bg-sunken text-fg-3",
+                        active && "ring-4 ring-mint/20",
+                      )}
+                    >
+                      <Icon className="size-[18px]" strokeWidth={2.2} />
+                    </span>
+                    <div className="min-w-0 pt-1.5">
+                      <p className={cn("text-[14.5px] font-medium", done ? "text-ink" : "text-fg-3")}>{s.label}</p>
+                      {done && s.at && <p className="text-[12.5px] text-fg-2">{time(s.at)}</p>}
+                      {s.hint && <p className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-mint"><Clock className="size-3.5" />{s.hint}</p>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+          {wa && (
+            <a
+              href={wa}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised"
+            >
+              <WhatsAppIcon className="size-4 text-[#25D366]" /> Falar com a loja
+            </a>
+          )}
+          {order.store.phone && (
+            <a
+              href={`tel:${order.store.phone.replace(/\D/g, "")}`}
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised"
+            >
+              <Phone className="size-4" /> Ligar
+            </a>
+          )}
+          {snap.status === "NEW" && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (!confirm("Cancelar este pedido? A loja ainda não começou a preparar.")) return;
+                start(async () => {
+                  const r = await cancelMyOrder(order.id, token);
+                  if (r.ok) {
+                    toast.success(r.message);
+                    setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString() }));
+                    router.refresh();
+                  } else toast.error(r.message);
+                })
+              }}
+              className="press ml-auto inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-50"
+            >
+              Cancelar pedido
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* detalhes */}
+      <section className="rounded-[22px] bg-card p-5 shadow-float">
+        <h2 className="text-[16px] font-semibold text-ink">Resumo</h2>
+        <ul className="mt-3 grid gap-2.5">
+          {order.items.map((it, i) => (
+            <li key={`${it.productId}-${i}`} className="flex items-start gap-3 text-[14px]">
+              <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-[6px] bg-sunken px-1 text-[12.5px] font-semibold tabular-nums text-fg-2">
+                {it.qty}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="text-fg">{it.name}</span>
+                {it.note && <span className="block text-[12.5px] text-fg-3">Obs.: {it.note}</span>}
+              </span>
+              <span className="tabular-nums text-fg-2">{money(it.qty * it.unitPrice)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[13.5px]">
+          <Row label="Subtotal" value={money(order.subtotal)} />
+          {order.discount > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(order.discount)}`} tone="mint" />}
+          {delivery && (
+            <Row
+              label="Entrega"
+              value={order.deliveryCharged == null ? "a combinar" : order.deliveryCharged === 0 ? "grátis" : money(order.deliveryCharged)}
+            />
+          )}
+          <Row label="Total" value={money(order.total)} strong />
+        </dl>
+        <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3.5 text-[13.5px] text-fg">
+          <p className="flex items-start gap-2">
+            {delivery ? <MapPin className="mt-0.5 size-4 shrink-0 text-fg-3" /> : <StoreIcon className="mt-0.5 size-4 shrink-0 text-fg-3" />}
+            <span>
+              {delivery ? (
+                <>
+                  Entrega em <b className="font-medium">{order.address}</b>
+                  {order.reference && <span className="text-fg-2"> · {order.reference}</span>}
+                </>
+              ) : order.mode === "PICKUP" ? (
+                <>Retirada na loja{order.store.address && <span className="text-fg-2"> · {order.store.address}</span>}</>
+              ) : (
+                "Recebimento combinado com a loja"
+              )}
+            </span>
+          </p>
+          {order.payment && (
+            <p className="flex items-start gap-2">
+              <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />
+              <span>
+                Pagamento: <b className="font-medium">{PAY[order.payment] ?? order.payment}</b>, direto para a loja
+                {order.payment === "CASH" && (order.changeFor ? ` (troco para ${money(order.changeFor)})` : " (sem troco)")}
+              </span>
+            </p>
+          )}
+        </div>
+      </section>
+
+      <p className="text-center text-[12.5px] text-fg-3">
+        Guarde este link: é por ele que você acompanha o pedido{token ? " (também fica em Meus pedidos neste aparelho)" : ""}.
+      </p>
+    </div>
+  );
+}
+
+function Row({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: "mint" }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className={cn(strong ? "font-semibold text-ink" : "text-fg-2")}>{label}</dt>
+      <dd className={cn("tabular-nums", strong ? "text-[15.5px] font-semibold text-ink" : tone === "mint" ? "text-mint" : "text-fg")}>{value}</dd>
+    </div>
+  );
+}

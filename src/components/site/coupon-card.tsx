@@ -9,13 +9,50 @@ import { cn } from "@/lib/utils";
 import { discountHeadline } from "./bits";
 import { CopyCodeButton } from "./copy-code-button";
 import { storeHref } from "./store-card";
-import { COUPON_TONES, StubValue, endsSoon, expiresLabel } from "./coupon-stub";
+import { COUPON_TONES, endsSoon, expiresLabel } from "./coupon-stub";
 
 export { discountHeadline, endsSoon, expiresLabel };
 
+const toneOf = (type: string) => COUPON_TONES[type as keyof typeof COUPON_TONES] ?? COUPON_TONES.GIFT;
+
+/** Valor do cupom em tipografia grande e apertada: "15% OFF", "R$ 20 OFF", "Frete grátis" */
+export function CouponValue({ type, value, className, offClassName }: { type: string; value: number; className?: string; offClassName?: string }) {
+  const off = <span className={cn("ml-1 text-[0.42em] font-semibold tracking-normal opacity-70", offClassName)}>OFF</span>;
+  return (
+    <span className={cn("inline-flex items-baseline font-bold leading-none tracking-[-0.05em]", className)}>
+      {type === "PERCENT" ? (
+        <>
+          {value}%{off}
+        </>
+      ) : type === "FIXED" ? (
+        <>
+          <span className="mr-0.5 text-[0.5em] tracking-normal">R$</span>
+          {money(value).replace(/^R\$\s?/, "").replace(",00", "")}
+          {off}
+        </>
+      ) : type === "FREE_DELIVERY" ? (
+        <span className="text-[0.82em] tracking-[-0.035em]">Frete grátis</span>
+      ) : (
+        <span className="text-[0.82em] tracking-[-0.035em]">Brinde</span>
+      )}
+    </span>
+  );
+}
+
+/** Picote do tíquete: linha pontilhada com dois recortes na cor do fundo */
+export function Perforation({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn("relative h-[18px]", className)}>
+      <i className="absolute -left-[9px] top-0 size-[18px] rounded-full bg-bg shadow-[inset_-3px_0_4px_-3px_rgb(0_0_0/.10)]" />
+      <i className="absolute -right-[9px] top-0 size-[18px] rounded-full bg-bg shadow-[inset_3px_0_4px_-3px_rgb(0_0_0/.10)]" />
+      <span className="absolute inset-x-4 top-1/2 border-t-[1.5px] border-dashed border-line-2" />
+    </div>
+  );
+}
+
 /**
- * Cupom estilo iFood: tíquete horizontal — canhoto colorido com ilustração 3D e
- * valor em destaque, picote com recortes e, à direita, loja, regra e código.
+ * Cupom em tíquete vertical, no estilo do app: balão branco com o valor em tipo
+ * grande, ilustração 3D num círculo suave, picote e o código numa pílula cinza.
  */
 export function CouponCard({
   coupon,
@@ -23,57 +60,83 @@ export function CouponCard({
   className,
 }: {
   coupon: CouponCardData;
-  /** mantido por compatibilidade (as cores não alternam mais) */
+  /** mantido por compatibilidade */
   index?: number;
   source?: EventSource;
   className?: string;
 }) {
   const soon = endsSoon(coupon.endsAt);
-  const tone = COUPON_TONES[coupon.discountType as keyof typeof COUPON_TONES] ?? COUPON_TONES.GIFT;
-  const notch = "absolute left-[calc(92px-7px)] size-[14px] rounded-full border border-line-2 bg-bg";
+  const tone = toneOf(coupon.discountType);
   return (
-    <div className={cn("relative flex rounded-[12px] border border-line-2 bg-card", className)}>
-      {/* canhoto */}
-      <div
-        className={cn(
-          "flex w-[92px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-l-[11px] px-2 py-3",
-          tone.bg,
-          tone.text,
-        )}
-      >
-        <Emoji char={tone.emoji} className="text-[34px] drop-shadow-[0_6px_6px_rgb(0_0_0/.14)]" />
-        <StubValue type={coupon.discountType} value={coupon.discountValue} />
+    <article className={cn("relative flex flex-col rounded-[26px] bg-card shadow-float", className)}>
+      <div className="flex items-start gap-3 px-4 pt-4">
+        <div className="min-w-0 flex-1">
+          <Link href={storeHref(coupon.store.slug, source)} className="group inline-flex max-w-full items-center gap-2">
+            <StoreLogo name={coupon.store.name} logoUrl={coupon.store.logoUrl} color={coupon.store.brandColor} size={24} />
+            <span className="truncate text-[13px] font-medium text-fg-2 group-hover:text-ink">{coupon.store.name}</span>
+            <ChevronRight className="-ml-1 size-3.5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+          <p className={cn("mt-3", tone.text)}>
+            <CouponValue type={coupon.discountType} value={coupon.discountValue} className="text-[34px]" />
+          </p>
+          <p className="mt-1.5 line-clamp-2 text-[14px] font-medium leading-snug text-ink">{coupon.title}</p>
+        </div>
+        <span className={cn("grid size-[58px] shrink-0 place-items-center rounded-full", tone.bg)}>
+          <Emoji char={tone.emoji} className="rotate-[-8deg] text-[32px] drop-shadow-[0_6px_6px_rgb(0_0_0/.14)]" />
+        </span>
       </div>
 
-      {/* picote com recortes em cima e embaixo */}
-      <i aria-hidden className={cn(notch, "-top-[7px] [clip-path:inset(50%_0_0_0)]")} />
-      <i aria-hidden className={cn(notch, "-bottom-[7px] [clip-path:inset(0_0_50%_0)]")} />
-      <i aria-hidden className="my-3 border-l border-dashed border-line-2" />
+      <span aria-hidden className="min-h-2 flex-1" />
+      <Perforation className="my-2.5" />
 
-      <div className="flex min-w-0 flex-1 flex-col px-3 pb-3 pt-3 sm:px-3.5 sm:pb-3.5">
-        <Link href={storeHref(coupon.store.slug, source)} className="group flex min-w-0 items-center gap-2">
-          <StoreLogo name={coupon.store.name} logoUrl={coupon.store.logoUrl} color={coupon.store.brandColor} size={22} />
-          <span className="truncate text-[13px] font-medium text-ink group-hover:underline">{coupon.store.name}</span>
-          <ChevronRight className="-ml-1 size-3.5 shrink-0 text-fg-3" />
-        </Link>
-        <p className="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-snug text-ink">{coupon.title}</p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
-          <span className={cn("inline-flex items-center gap-1", soon && "font-medium text-coral")}>
+      <div className="grid gap-2.5 px-4 pb-4">
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-fg-2">
+          <span className={cn("inline-flex items-center gap-1", soon && "font-semibold text-coral")}>
             <Clock className="size-3.5" />
             {expiresLabel(coupon.endsAt)}
           </span>
           <span aria-hidden className="text-fg-3">•</span>
-          <span>{coupon.minOrder ? `Mín. ${money(coupon.minOrder)}` : "Sem mínimo"}</span>
+          <span>{coupon.minOrder ? `Pedido mín. ${money(coupon.minOrder)}` : "Sem pedido mínimo"}</span>
         </p>
-        <span aria-hidden className="min-h-3 flex-1" />
-        <CopyCodeButton
-          code={coupon.code}
-          storeId={coupon.store.id}
-          couponId={coupon.id}
-          source={source}
-          className="w-full"
-        />
+        <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-11 w-full" />
       </div>
-    </div>
+    </article>
+  );
+}
+
+/** Cupom em destaque (o maior desconto do momento), com tipografia gigante */
+export function CouponSpotlight({ coupon, source = "COUPONS", className }: { coupon: CouponCardData; source?: EventSource; className?: string }) {
+  const tone = toneOf(coupon.discountType);
+  return (
+    <article className={cn("relative isolate flex flex-col overflow-hidden rounded-[30px] bg-card shadow-float", className)}>
+      <div className="relative px-5 pt-5 sm:px-7 sm:pt-7">
+        <span aria-hidden className={cn("absolute -right-10 -top-10 -z-10 size-[210px] rounded-full sm:-right-6 sm:-top-6 sm:size-[250px]", tone.bg)} />
+        <Emoji
+          char={tone.emoji}
+          className="bob absolute right-5 top-6 text-[64px] drop-shadow-[0_14px_14px_rgb(0_0_0/.18)] sm:right-10 sm:top-10 sm:text-[92px]"
+        />
+        <p className="eyebrow">Maior desconto agora</p>
+        <p className="mt-3 text-ink">
+          <CouponValue type={coupon.discountType} value={coupon.discountValue} className="text-[64px] sm:text-[88px]" offClassName="text-muted opacity-100" />
+        </p>
+        <p className="mt-2 max-w-[30ch] text-[16px] font-medium leading-snug text-ink sm:text-[18px]">{coupon.title}</p>
+        <Link href={storeHref(coupon.store.slug, source)} className="group mt-3 inline-flex max-w-full items-center gap-2">
+          <StoreLogo name={coupon.store.name} logoUrl={coupon.store.logoUrl} color={coupon.store.brandColor} size={26} />
+          <span className="truncate text-[14px] font-medium text-fg-2 group-hover:text-ink">{coupon.store.name}</span>
+          <ChevronRight className="-ml-1 size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      </div>
+      <span aria-hidden className="min-h-3 flex-1" />
+      <Perforation className="my-4" />
+      <div className="grid gap-3 px-5 pb-5 sm:flex sm:items-center sm:gap-4 sm:px-7 sm:pb-6">
+        <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-12 w-full sm:w-[300px] sm:shrink-0" />
+        <p className="flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-fg-2 sm:justify-start">
+          <Clock className="size-4" />
+          {expiresLabel(coupon.endsAt)}
+          <span aria-hidden className="text-fg-3">•</span>
+          {coupon.minOrder ? `mín. ${money(coupon.minOrder)}` : "sem mínimo"}
+        </p>
+      </div>
+    </article>
   );
 }

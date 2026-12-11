@@ -35,7 +35,7 @@ export default async function LojaPage() {
       <PageHeader
         eyebrow="Sua vitrine" emoji="🏪"
         title="Como sua loja aparece"
-        description="Tudo o que o cliente vê no RinoShop: nome, fotos, contatos, entrega e horários. A prévia ao lado mostra o resultado na hora."
+        description="Tudo o que o cliente vê no PedeRino: nome, fotos, contatos, entrega e horários. A prévia ao lado mostra o resultado na hora."
       />
       <StoreForm
         action={updateStore}

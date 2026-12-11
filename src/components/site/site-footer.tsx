@@ -1,27 +1,30 @@
 import Link from "next/link";
-import { ChevronRight, Store } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { Emoji } from "@/components/brand/emoji";
 
 export function SiteFooter({ categories }: { categories: { slug: string; name: string }[] }) {
-  const link = "text-fg-2 transition-colors hover:text-coral";
+  const link = "text-fg-2 transition-colors hover:text-ink";
   return (
-    <footer className="mt-16 border-t border-line bg-bg pb-24 md:pb-0">
+    <footer className="mt-16 bg-bg pb-24 md:pb-0">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
-        {/* CTA lojista (faixa clara, como os avisos do iFood) */}
+        {/* CTA lojista (balão cinza com o mascote da loja) */}
         <Link
           href="/cadastro/empresa"
-          className="group mt-8 flex items-center gap-4 rounded-[12px] bg-coral-soft p-4 transition-colors hover:bg-[#fbdfe2] sm:p-5"
+          className="group mt-8 flex items-center gap-4 rounded-[22px] bg-sunken p-4 transition-colors hover:bg-raised sm:p-5"
         >
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-coral text-white">
-            <Store className="size-6" strokeWidth={2} />
+          <span aria-hidden className="shrink-0 text-[44px] leading-none transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110">
+            <Emoji char="🏪" />
           </span>
           <span className="grid min-w-0 flex-1 gap-0.5">
             <b className="text-[16px] font-semibold text-ink">Tem um negócio em Rinópolis?</b>
             <span className="text-[13.5px] text-fg-2">
-              Cadastre sua loja grátis: página própria, cupons e pedidos no WhatsApp.
+              Cadastre sua loja grátis: página própria, cupons e pedidos pelo app.
             </span>
           </span>
-          <ChevronRight className="size-5 shrink-0 text-coral transition-transform group-hover:translate-x-0.5" />
+          <span className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-card px-4 text-[13.5px] font-medium text-ink shadow-float sm:inline-flex">
+            Cadastrar <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
         </Link>
 
         <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_2fr_1fr]">
@@ -44,7 +47,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
             </ul>
           </div>
           <div>
-            <h2 className="mb-3 text-[15px] font-semibold text-ink">RinoShop</h2>
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">PedeRino</h2>
             <ul className="grid gap-2 text-[14px]">
               <li>
                 <Link href="/buscar" className={link}>
@@ -85,8 +88,16 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
         </div>
         <div className="flex flex-col gap-1 border-t border-line py-6 text-[12.5px] text-fg-3 sm:flex-row sm:justify-between">
-          <span>© {new Date().getFullYear()} RinoShop · Rinópolis, SP</span>
-          <span>Feito com carinho para o comércio local.</span>
+          <span>© {new Date().getFullYear()} PedeRino · Rinópolis, SP</span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/termos" className="hover:text-fg-2">
+              Termos de uso
+            </Link>
+            <Link href="/privacidade" className="hover:text-fg-2">
+              Privacidade
+            </Link>
+            <span>Feito com carinho para o comércio local.</span>
+          </span>
         </div>
       </div>
     </footer>

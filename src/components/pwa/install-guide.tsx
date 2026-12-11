@@ -56,7 +56,7 @@ export function InstallButton({ className }: { className?: string }) {
   };
 
   return (
-    <button type="button" onClick={click} className={cn(base, "bg-coral text-white hover:bg-[#d01a27]", className)}>
+    <button type="button" onClick={click} className={cn(base, "bg-coral text-white hover:brightness-95", className)}>
       <Download strokeWidth={2.2} />
       {s.canPrompt ? "Instalar o app" : s.device === "unknown" ? "Baixar o app" : "Ver como instalar"}
     </button>
@@ -107,14 +107,14 @@ export function InstallGuide() {
         role="tabpanel"
         id={`painel-${tab}`}
         aria-labelledby={`tab-${tab}`}
-        className="fade-in mt-5 rounded-[16px] border border-line-2 bg-card p-5 sm:p-6"
+        className="fade-in mt-5 rounded-[20px] bg-card shadow-float p-5 sm:p-6"
       >
         {tab === "android" && (
           <>
             <Lead>No Chrome do Android, leva 5 segundos.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
-                Abra <b className="font-semibold">rinoshop</b> no <b className="font-semibold">Chrome</b>.
+                Abra <b className="font-semibold">PedeRino</b> no <b className="font-semibold">Chrome</b>.
               </Step>
               <Step n={2}>
                 Toque em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no menu{" "}
@@ -132,7 +132,7 @@ export function InstallGuide() {
             <Lead>No iPhone e no iPad a instalação é pelo Safari.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
-                Abra <b className="font-semibold">rinoshop</b> no <b className="font-semibold">Safari</b>.
+                Abra <b className="font-semibold">PedeRino</b> no <b className="font-semibold">Safari</b>.
               </Step>
               <Step n={2}>
                 Toque em <ShareGlyph /> <b className="font-semibold">Compartilhar</b> na barra do Safari.
@@ -151,7 +151,7 @@ export function InstallGuide() {
         )}
         {tab === "desktop" && (
           <>
-            <Lead>No Chrome ou no Edge do computador, o RinoShop vira um app de janela própria.</Lead>
+            <Lead>No Chrome ou no Edge do computador, o PedeRino vira um app de janela própria.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
                 Clique em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no ícone{" "}

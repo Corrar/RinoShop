@@ -48,8 +48,8 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
   return (
     <div
       className={cn(
-        "flex w-[296px] shrink-0 snap-start flex-col rounded-[8px] border bg-card p-3 sm:w-[320px]",
-        applied ? "border-mint" : "border-line-2",
+        "flex w-[296px] shrink-0 snap-start flex-col rounded-[20px] bg-card p-3.5 shadow-float sm:w-[320px]",
+        applied && "shadow-[0_0_0_1.5px_var(--color-mint),var(--shadow-float)]",
       )}
     >
       <div className="flex items-start gap-2.5">
@@ -82,12 +82,12 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
           }}
           aria-label={`Copiar código ${c.code}`}
           className={cn(
-            "inline-flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-[6px] border border-dashed px-2.5 text-[13px] transition-colors",
-            copied ? "border-mint bg-mint-soft text-mint" : "border-fg-3/60 text-ink hover:bg-sunken",
+            "inline-flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-full px-3.5 text-[13px] transition-colors",
+            copied ? "bg-mint-soft text-mint" : "bg-sunken text-ink hover:bg-raised",
           )}
         >
           <span className="truncate font-semibold tracking-[.03em]">{c.code}</span>
-          {copied ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0 text-coral" />}
+          {copied ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0 text-fg-2" />}
         </button>
         {enabled && (
           <button
@@ -108,7 +108,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
             }}
             className={cn(
               "inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] px-3 text-[13px] font-semibold transition-colors",
-              applied ? "bg-mint-soft text-mint" : "bg-coral text-white hover:bg-[#d01a27]",
+              applied ? "bg-mint-soft text-mint" : "bg-coral text-white hover:brightness-95",
             )}
           >
             {applied ? (

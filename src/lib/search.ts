@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Busca inteligente do RinoShop
+   Busca inteligente do PedeRino
    --------------------------------------------------------------------------
    - normalização sem acento/caixa, tokenização, stopwords PT-BR
    - plural→singular ("pizzarias"→"pizzaria", "rações"→"racao", "pães"→"pao")

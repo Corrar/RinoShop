@@ -15,6 +15,8 @@ type Action = {
   type?: TrackPayload["type"];
   primary?: boolean;
   external?: boolean;
+  /** só o ícone na tela (o nome vai para leitores de tela e para o title) */
+  iconOnly?: boolean;
 };
 
 /** Botões de contato: registram o clique (/api/track) e seguem o link */
@@ -44,8 +46,8 @@ export function StoreActions({
   if (whatsapp) actions.push({ key: "wa", label: "WhatsApp", href: whatsapp, icon: WhatsAppIcon, type: "WHATSAPP_CLICK", primary: true, external: true });
   if (phone) actions.push({ key: "tel", label: "Ligar", href: phone, icon: Phone, type: "PHONE_CLICK" });
   if (maps) actions.push({ key: "map", label: "Como chegar", href: maps, icon: Navigation, type: "MAP_CLICK", external: true });
-  if (instagram) actions.push({ key: "ig", label: "Instagram", href: instagram, icon: InstagramIcon, type: "INSTAGRAM_CLICK", external: true });
-  if (website) actions.push({ key: "web", label: "Site", href: website, icon: Globe, external: true });
+  if (instagram) actions.push({ key: "ig", label: "Instagram", href: instagram, icon: InstagramIcon, type: "INSTAGRAM_CLICK", external: true, iconOnly: true });
+  if (website) actions.push({ key: "web", label: "Site", href: website, icon: Globe, external: true, iconOnly: true });
   if (!actions.length) return null;
 
   return (
@@ -66,7 +68,8 @@ export function StoreActions({
           onClick={() => a.type && track({ storeId, type: a.type, source })}
         >
           <a.icon className="size-[18px]" />
-          {a.label}
+          {/* redes e site: só o ícone (universal), o nome fica para leitores de tela */}
+          <span className={a.iconOnly ? "sr-only" : undefined}>{a.label}</span>
         </ActionLink>
       ))}
     </div>
@@ -90,12 +93,13 @@ function ActionLink({
       onClick={onClick}
       target={action.external ? "_blank" : undefined}
       rel={action.external ? "noopener noreferrer" : undefined}
+      title={action.iconOnly ? action.label : undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-[transform,background-color,border-color] duration-200 active:scale-[.97]",
-        compact ? "h-10 px-3.5 text-[14px]" : "h-11 px-4 text-[14px] sm:px-5",
+        "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[transform,background-color,box-shadow] duration-200 active:scale-[.97]",
+        action.iconOnly ? "size-10 px-0" : compact ? "h-10 px-3.5 text-[14px]" : "h-10 px-4 text-[14px]",
         action.primary
           ? "bg-[#25D366] font-semibold text-white hover:bg-[#1fbe5b]"
-          : "border border-line-2 bg-card text-fg hover:border-fg-3/60 hover:bg-sunken",
+          : "bg-card text-ink shadow-float hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
       )}
     >
       {children}

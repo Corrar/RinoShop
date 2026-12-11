@@ -4,8 +4,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "RinoShop — tudo de Rinópolis",
-    short_name: "RinoShop",
+    name: "PedeRino — tudo de Rinópolis",
+    short_name: "PedeRino",
     description: "Lojas, restaurantes, serviços e cupons de Rinópolis num só app. Peça pelo WhatsApp.",
     lang: "pt-BR",
     dir: "ltr",
@@ -13,8 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#FFFFFF",
-    theme_color: "#FFFFFF",
+    background_color: "#F4F4F2",
+    theme_color: "#F4F4F2",
     categories: ["food", "shopping", "lifestyle"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -25,7 +25,7 @@ export default function manifest(): MetadataRoute.Manifest {
     screenshots: [
       { src: "/screenshots/app-narrow.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Início: categorias, cupons e lojas" },
       { src: "/screenshots/app-narrow-cupons.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Cupons das lojas da cidade" },
-      { src: "/screenshots/app-wide.jpg", sizes: "1280x800", type: "image/jpeg", form_factor: "wide", label: "RinoShop no computador" },
+      { src: "/screenshots/app-wide.jpg", sizes: "1280x800", type: "image/jpeg", form_factor: "wide", label: "PedeRino no computador" },
     ],
     shortcuts: [
       { name: "Buscar", url: "/buscar", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },

@@ -24,7 +24,7 @@ export default function NotFound() {
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Link
             href="/buscar"
-            className="inline-flex h-11 items-center rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95"
+            className="inline-flex h-11 items-center rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95"
           >
             Buscar na cidade
           </Link>

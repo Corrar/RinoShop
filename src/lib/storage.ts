@@ -3,10 +3,19 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { put } from "@vercel/blob";
+import { db } from "./db";
 
 // Arquivos enviados (logos, capas, produtos, banners):
 // - com BLOB_READ_WRITE_TOKEN (Vercel Blob ligado ao projeto) → Vercel Blob, URL pública;
-// - sem ele (desenvolvimento local) → disco em storage/uploads, servido por /api/uploads/[file].
+// - em produção sem Blob (Render etc.) → tabela Upload no Postgres;
+// - em desenvolvimento → disco em storage/uploads.
+// Os dois últimos são servidos por /api/uploads/[file]. UPLOAD_STORAGE=db|disk força um deles.
+function driver(): "blob" | "db" | "disk" {
+  if (process.env.BLOB_READ_WRITE_TOKEN) return "blob";
+  const forced = process.env.UPLOAD_STORAGE;
+  if (forced === "db" || forced === "disk") return forced;
+  return process.env.NODE_ENV === "production" ? "db" : "disk";
+}
 export const UPLOAD_DIR = path.join(process.cwd(), "storage", "uploads");
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_TYPES: Record<string, string> = {
@@ -40,7 +49,12 @@ export async function saveUpload(file: File): Promise<string> {
   const ext = type ? ALLOWED_TYPES[type] : undefined;
   if (!type || !ext) throw new UploadError("Formato não suportado. Use PNG, JPG, WEBP ou GIF.");
   const name = `${randomUUID()}.${ext}`;
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
+  const mode = driver();
+  if (mode === "db") {
+    await db.upload.create({ data: { id: name, type, size: bytes.length, data: Buffer.from(bytes) } });
+    return `/api/uploads/${name}`;
+  }
+  if (mode === "blob") {
     const blob = await put(`uploads/${name}`, Buffer.from(bytes), {
       access: "public",
       contentType: type,
@@ -56,6 +70,10 @@ export async function saveUpload(file: File): Promise<string> {
 
 export async function readUpload(name: string) {
   if (!/^[a-f0-9-]{36}\.(png|jpg|webp|gif)$/.test(name)) return null;
+  if (driver() !== "disk") {
+    const row = await db.upload.findUnique({ where: { id: name }, select: { data: true, type: true } }).catch(() => null);
+    if (row) return { data: Buffer.from(row.data), type: row.type };
+  }
   try {
     const data = await readFile(path.join(UPLOAD_DIR, name));
     const ext = name.split(".").pop()!;

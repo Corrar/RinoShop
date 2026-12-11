@@ -53,7 +53,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
         {/* endereço */}
         {info.address && (
           <Section title="Endereço">
-            <div className="flex items-start gap-3 rounded-[8px] border border-line-2 p-4">
+            <div className="flex items-start gap-3 rounded-[18px] bg-card p-4">
               <MapPin className="mt-0.5 size-[18px] shrink-0 text-coral" />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] leading-snug text-ink">{info.address}</p>
@@ -151,7 +151,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           </Section>
         )}
         <p className="mt-6 text-[12.5px] text-fg-2">
-          No RinoShop desde {info.since} · Faixa de preço{" "}
+          No PedeRino desde {info.since} · Faixa de preço{" "}
           <span className="tracking-wider text-ink">
             {"$".repeat(info.priceLevel)}
             <span className="text-fg-3/60">{"$".repeat(Math.max(0, 4 - info.priceLevel))}</span>
@@ -183,7 +183,7 @@ function InfoTile({
   tone?: "default" | "mint" | "muted";
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-[8px] border border-line-2 p-3.5">
+    <div className="flex items-start gap-3 rounded-[18px] bg-card p-3.5">
       <span
         className={cn(
           "grid size-9 shrink-0 place-items-center rounded-full",

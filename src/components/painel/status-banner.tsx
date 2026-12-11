@@ -70,7 +70,7 @@ export function StoreStatusBanner({
   if (status === "SUSPENDED") {
     banners.push(
       <Banner key="suspended" tone="danger" icon={<Ban />} title="Sua loja está suspensa e não aparece no app">
-        Fale com o suporte do RinoShop para entender o motivo e reativar a sua página.
+        Fale com o suporte do PedeRino para entender o motivo e reativar a sua página.
       </Banner>,
     );
   }

@@ -182,7 +182,7 @@ export function StoreForm({
           <span className="eyebrow inline-flex items-center gap-1.5">
             <Eye className="size-3.5" /> Prévia ao vivo
           </span>
-          <div className="inline-flex rounded-full border border-line-2 bg-white p-0.5">
+          <div className="inline-flex rounded-full bg-card shadow-float p-0.5">
             {(
               [
                 ["lista", "Na lista"],
@@ -212,7 +212,7 @@ export function StoreForm({
         <Link
           href={`/loja/${store.slug}`}
           target="_blank"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border border-line-2 bg-white text-[13px] font-semibold text-coral hover:bg-coral-soft"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-card shadow-float text-[13px] font-semibold text-ink hover:bg-hover"
         >
           Ver minha loja <ExternalLink className="size-3.5" />
         </Link>
@@ -233,7 +233,7 @@ export function StoreForm({
             <a
               key={href}
               href={href}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-white pl-2 pr-3.5 text-[13px] font-semibold text-fg transition-colors hover:border-coral hover:text-coral"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-card shadow-float pl-2 pr-3.5 text-[13px] font-semibold text-fg transition-colors hover:border-coral hover:text-coral"
             >
               <Emoji char={emoji} className="text-[20px]" />
               {label}
@@ -422,7 +422,7 @@ export function StoreForm({
           {err("openingHours") && <p className="text-xs text-danger">{err("openingHours")?.[0]}</p>}
         </FormSection>
 
-        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-2xl border border-line bg-white p-2.5 pl-3.5 shadow-pop lg:bottom-4">
+        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[20px] bg-card p-2.5 pl-3.5 shadow-pop lg:bottom-4">
           <div className="min-w-0 flex-1">
             {state?.message && (!state.ok || !dirty) ? (
               <FormMessage state={state} />

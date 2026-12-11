@@ -125,6 +125,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     brandColor: store.brandColor,
     source,
     whatsapp: waPhone,
+    acceptingOrders: store.acceptingOrders,
     address: store.address || null,
     neighborhood: store.neighborhood,
     open: state.open,
@@ -137,7 +138,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   };
 
   const contacts: StoreContacts = {
-    whatsapp: whatsappLink(store.whatsapp, `Olá! Encontrei a ${store.name} no RinoShop e gostaria de mais informações.`),
+    whatsapp: whatsappLink(store.whatsapp, `Olá! Encontrei a ${store.name} no PedeRino e gostaria de mais informações.`),
     phone: store.phone ? `tel:+55${onlyDigits(store.phone).replace(/^55/, "")}` : null,
     phoneLabel: store.phone,
     maps: store.address ? mapsLink(store.address, store.city, store.state) : null,
@@ -193,7 +194,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const loginHref = `/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`;
 
   const contactCard = (
-    <div className="sticky top-[calc(var(--rs-header,72px)+16px)] rounded-[8px] border border-line-2 bg-card p-5">
+    <div className="sticky top-[calc(var(--rs-header,72px)+16px)] rounded-[18px] bg-card shadow-float p-5">
       <span className="grid size-11 place-items-center rounded-full bg-coral-soft text-coral">
         <MessageCircle className="size-5" />
       </span>
@@ -234,8 +235,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
         <div className={cn("xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10")}>
           <div className="min-w-0">
             {!waPhone && (
-              <p className="mt-5 rounded-[8px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
-                Esta loja ainda não recebe pedidos pela sacola do RinoShop — use os botões de contato acima.
+              <p className="mt-5 rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
+                Esta loja ainda não recebe pedidos pela sacola do PedeRino — use os botões de contato acima.
               </p>
             )}
 
@@ -244,7 +245,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             {products.length === 0 ? (
               <section className="mt-8">
                 <h2 className="mb-3 text-[20px] font-semibold text-ink">{menuTitle}</h2>
-                <div className="grid justify-items-center gap-2 rounded-[8px] bg-sunken px-6 py-12 text-center">
+                <div className="grid justify-items-center gap-2 rounded-[14px] bg-sunken px-6 py-12 text-center">
                   <Package className="size-7 text-fg-3" strokeWidth={2} />
                   <p className="text-[16px] font-semibold text-ink">{menuTitle} em breve</p>
                   <p className="max-w-sm text-[14px] text-fg-2">Chame a loja no WhatsApp para saber o que tem disponível hoje.</p>

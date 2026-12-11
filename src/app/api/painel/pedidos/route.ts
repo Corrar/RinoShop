@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { countNewOrders, getOrderBoard } from "@/lib/orders";
+
+/**
+ * Quadro de pedidos da loja de quem está logado. `?count=1` devolve só quantos
+ * pedidos novos existem (o alerta do painel consulta isso em todas as páginas).
+ */
+export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  if (!user || (user.role !== "MERCHANT" && user.role !== "ADMIN"))
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const store = await db.store.findFirst({
+    where: { ownerId: user.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, acceptingOrders: true },
+  });
+  if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
+  const headers = { "Cache-Control": "private, no-store" };
+  const newest = await db.order.findFirst({
+    where: { storeId: store.id, channel: "APP", status: "NEW" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, number: true },
+  });
+  if (new URL(request.url).searchParams.get("count")) {
+    return NextResponse.json(
+      { newCount: await countNewOrders(store.id), newest, acceptingOrders: store.acceptingOrders },
+      { headers },
+    );
+  }
+  const orders = await getOrderBoard(store.id);
+  return NextResponse.json(
+    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, acceptingOrders: store.acceptingOrders, at: Date.now() },
+    { headers },
+  );
+}

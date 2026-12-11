@@ -233,11 +233,11 @@ export function StoreMenu({ title }: { title: string }) {
         </span>
       </div>
 
-      {/* barra fixa: busca + abas (vermelho com sublinhado) */}
+      {/* barra fixa: busca + abas em pílula */}
       <div
         ref={barRef}
         style={{ top: "var(--rs-header, 0px)" }}
-        className="sticky z-20 -mx-4 border-b border-line bg-bg px-4 sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
+        className="sticky z-20 -mx-4 bg-bg/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
       >
         <div className="flex items-center gap-3">
           {!searchActive && (
@@ -248,7 +248,7 @@ export function StoreMenu({ title }: { title: string }) {
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
               aria-label="Buscar no cardápio"
-              className="grid size-9 shrink-0 place-items-center rounded-full text-coral transition-colors hover:bg-coral-soft sm:hidden"
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-fg-2 shadow-float transition-colors hover:text-ink sm:hidden"
             >
               <Search className="size-5" />
             </button>
@@ -259,7 +259,7 @@ export function StoreMenu({ title }: { title: string }) {
               searchActive ? "flex min-w-0 flex-1 sm:w-[260px] sm:flex-none" : "hidden sm:flex sm:w-[240px] sm:shrink-0",
             )}
           >
-            <Search className="pointer-events-none absolute left-3 size-4 text-coral" />
+            <Search className="pointer-events-none absolute left-3.5 size-4 text-fg-2" />
             <input
               ref={inputRef}
               type="search"
@@ -269,7 +269,7 @@ export function StoreMenu({ title }: { title: string }) {
               placeholder={`Buscar em ${store.name}`}
               aria-label="Buscar no cardápio"
               enterKeyHint="search"
-              className="h-10 w-full min-w-0 rounded-[8px] bg-sunken pl-9 pr-8 text-[14px] text-ink outline-none transition-shadow placeholder:text-fg-3 focus:ring-2 focus:ring-coral/25 [&::-webkit-search-cancel-button]:hidden"
+              className="h-10 w-full min-w-0 rounded-full bg-card pl-9 pr-8 text-[14px] text-ink shadow-float outline-none transition-shadow placeholder:text-fg-2 focus:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
@@ -286,7 +286,7 @@ export function StoreMenu({ title }: { title: string }) {
             <button
               type="button"
               onClick={closeSearch}
-              className="h-9 shrink-0 px-1 text-[14px] font-medium text-coral sm:hidden"
+              className="h-9 shrink-0 px-1 text-[14px] font-medium text-ink sm:hidden"
             >
               Cancelar
             </button>
@@ -360,7 +360,7 @@ export function StoreMenu({ title }: { title: string }) {
           <button
             type="button"
             onClick={closeSearch}
-            className="mt-3 h-11 rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+            className="mt-3 h-11 rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:brightness-95"
           >
             Ver cardápio completo
           </button>
@@ -391,11 +391,11 @@ function AddBadge({ className }: { className?: string }) {
     <span
       aria-hidden
       className={cn(
-        "grid size-8 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-transform duration-200 group-hover:scale-110 group-active:scale-90",
+        "grid size-8 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(30_28_24/.16)] transition-transform duration-200 group-hover:scale-110 group-active:scale-90",
         className,
       )}
     >
-      <Plus className="size-[18px]" strokeWidth={2.6} />
+      <Plus className="size-[17px]" strokeWidth={2.2} />
     </span>
   );
 }
@@ -435,7 +435,7 @@ function ProductRow({
         aria-label={p.available ? undefined : `${p.name} — indisponível`}
         className={cn(
           "group flex w-full items-stretch gap-4 border-b border-line py-4 text-left transition-colors duration-200",
-          "md:h-full md:rounded-[8px] md:border md:border-line-2 md:bg-card md:p-4",
+          "md:h-full md:rounded-[20px] md:bg-card md:p-4 md:shadow-float",
           p.available ? "md:hover:border-fg-3/50 md:hover:shadow-mat active:bg-hover md:active:bg-card" : "cursor-not-allowed",
         )}
       >

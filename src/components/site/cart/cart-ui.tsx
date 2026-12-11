@@ -138,9 +138,9 @@ export function CartLineRow({
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Ex.: sem cebola"
               aria-label={`Observação de ${line.name}`}
-              className="h-9 min-w-0 flex-1 rounded-[8px] border border-line-2 bg-card px-3 text-[13.5px] outline-none focus:border-fg-3"
+              className="h-9 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3 text-[13.5px] outline-none focus:border-fg-3"
             />
-            <button type="submit" className="h-9 shrink-0 rounded-[8px] bg-coral px-3.5 text-[13px] font-semibold text-white">
+            <button type="submit" className="h-9 shrink-0 rounded-full bg-coral px-3.5 text-[13px] font-semibold text-white">
               Salvar
             </button>
           </form>

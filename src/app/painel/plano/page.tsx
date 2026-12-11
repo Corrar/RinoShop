@@ -66,7 +66,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                 Grátis durante o lançamento
               </h2>
               <p className="mt-1 max-w-2xl text-[14px] leading-relaxed text-fg">
-                Durante o lançamento o RinoShop é 100% gratuito — você será avisado antes de qualquer cobrança. Aproveite
+                Durante o lançamento o PedeRino é 100% gratuito — você será avisado antes de qualquer cobrança. Aproveite
                 todos os recursos sem limite de produtos ou cupons.
               </p>
             </div>

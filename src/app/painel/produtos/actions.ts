@@ -8,6 +8,8 @@ import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas";
+import { parseProductSheet } from "@/lib/product-import";
+import { normalize } from "@/lib/utils";
 
 const schema = z
   .object({
@@ -100,4 +102,66 @@ export async function deleteProduct(id: string) {
   await db.product.delete({ where: { id: product.id } });
   revalidate(store.slug);
   redirect("/painel/produtos?salvo=removido");
+}
+
+export type ImportState = { ok: boolean; message: string; created?: number; updated?: number } | null;
+
+/**
+ * Importa produtos de uma planilha colada/CSV. Produtos com o mesmo nome são
+ * atualizados (preço, promoção e descrição), os novos são criados respeitando o
+ * limite do plano. Reimportar a mesma planilha não duplica nada.
+ */
+export async function importProducts(text: string, defaultSection: string): Promise<ImportState> {
+  const { store } = await requireMerchant();
+  if (typeof text !== "string" || text.length > 400_000) return { ok: false, message: "Planilha grande demais. Importe em partes." };
+  const section = (typeof defaultSection === "string" ? defaultSection.trim().slice(0, 40) : "") || "Cardápio";
+  const { rows } = parseProductSheet(text, section);
+  if (!rows.length) return { ok: false, message: "Nenhum produto válido encontrado. Confira o nome e o preço de cada linha." };
+
+  const existing = await db.product.findMany({ where: { storeId: store.id }, select: { id: true, name: true, sortOrder: true } });
+  const byName = new Map(existing.map((p) => [normalize(p.name), p]));
+  const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
+  let toCreate = rows.filter((r) => !byName.has(normalize(r.name)));
+
+  const limits = await getStoreLimits(store.id);
+  let cut = 0;
+  if (limits.maxProducts != null) {
+    const room = Math.max(0, limits.maxProducts - existing.length);
+    cut = Math.max(0, toCreate.length - room);
+    toCreate = toCreate.slice(0, room);
+  }
+  const base = existing.reduce((m, p) => Math.max(m, p.sortOrder), 0);
+
+  await db.$transaction([
+    ...toUpdate.map((r) =>
+      db.product.update({
+        where: { id: byName.get(normalize(r.name))!.id },
+        data: { price: r.price, promoPrice: r.promoPrice, ...(r.description ? { description: r.description } : {}) },
+      }),
+    ),
+    db.product.createMany({
+      data: toCreate.map((r, i) => ({
+        storeId: store.id,
+        name: r.name,
+        price: r.price,
+        promoPrice: r.promoPrice,
+        description: r.description,
+        section: r.section,
+        sortOrder: Math.min(9999, base + (i + 1) * 10),
+      })),
+    }),
+  ]);
+  revalidate(store.slug);
+  const parts = [
+    toCreate.length && `${toCreate.length} produto(s) novo(s)`,
+    toUpdate.length && `${toUpdate.length} atualizado(s)`,
+  ].filter(Boolean);
+  return {
+    ok: true,
+    created: toCreate.length,
+    updated: toUpdate.length,
+    message:
+      `Pronto: ${parts.join(" e ") || "nada mudou"}.` +
+      (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${limits.maxProducts} produtos).` : ""),
+  };
 }

@@ -70,7 +70,7 @@ export function ReplyForm({
               key={q}
               type="button"
               onClick={() => setText(q)}
-              className="rounded-full border border-line-2 bg-white px-3 py-1 text-left text-xs text-fg hover:border-coral hover:text-coral"
+              className="rounded-full bg-card shadow-float px-3 py-1 text-left text-xs text-fg hover:border-coral hover:text-coral"
             >
               {q}
             </button>

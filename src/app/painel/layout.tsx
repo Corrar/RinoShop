@@ -20,17 +20,20 @@ import { STORE_STATUS_LABEL, type StoreStatus } from "@/lib/constants";
 import { openState } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { OrderAlert } from "@/components/painel/order-alert";
+import { countNewOrders } from "@/lib/orders";
 
 export const metadata: Metadata = {
-  title: { default: "Painel da loja", template: "%s · Painel RinoShop" },
+  title: { default: "Painel da loja", template: "%s · Painel PedeRino" },
   robots: { index: false },
 };
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments] = await Promise.all([
+  const [unanswered, pendingPayments, newOrders] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
+    countNewOrders(store.id),
   ]);
 
   const groups: ShellNavGroup[] = [
@@ -39,7 +42,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       items: [
         { href: "/painel", label: "Visão geral", icon: <LayoutDashboard />, exact: true },
         { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
-        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText /> },
+        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
         { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
         { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent /> },
         { href: "/painel/avaliacoes", label: "Avaliações", icon: <Star />, badge: unanswered || undefined },
@@ -82,7 +85,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const top = (
     <Link
       href="/painel/loja"
-      className="group mx-1 flex items-center gap-2.5 rounded-2xl border border-line bg-white p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
+      className="group mx-1 flex items-center gap-2.5 rounded-[20px] bg-card shadow-float p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
     >
       <span className="relative">
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />
@@ -107,12 +110,13 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const tabs = [
     { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
     { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
-    { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText /> },
+    { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
     { href: "/painel/destaques", label: "Destaques", icon: <Megaphone />, badge: pendingPayments || undefined },
   ];
 
   return (
     <AppShell groups={groups} footer={footer} top={top} tabs={tabs} logoSuffix="empresas" logoHref="/painel">
+      <OrderAlert initialCount={newOrders} />
       {children}
     </AppShell>
   );

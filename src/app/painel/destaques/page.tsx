@@ -86,7 +86,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
               <Link
                 key={a.id}
                 href={`/painel/destaques/novo?tipo=${a.type}`}
-                className="group grid content-start gap-3 rounded-2xl border border-line bg-white p-5 transition-all duration-200 hover:border-coral/40 hover:shadow-mat"
+                className="group grid content-start gap-3 rounded-[20px] bg-card shadow-float p-5 transition-all duration-200 hover:border-coral/40 hover:shadow-mat"
               >
                 <span className="grid size-10 place-items-center rounded-full bg-coral-soft text-coral transition-colors group-hover:bg-coral group-hover:text-white">
                   <Icon className="size-5" />
@@ -146,7 +146,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
               return (
                 <li
                   key={p.id}
-                  className="grid gap-4 rounded-2xl border border-line bg-white p-4 sm:grid-cols-[160px_1fr_auto] sm:items-center"
+                  className="grid gap-4 rounded-[20px] bg-card shadow-float p-4 sm:grid-cols-[160px_1fr_auto] sm:items-center"
                 >
                   <div
                     className="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-xl px-3 text-center sm:aspect-[16/10]"

@@ -144,7 +144,7 @@ export async function createPromotionCheckout(_prev: ActionState, fd: FormData):
 
   const charge = await getPaymentProvider().createCharge({
     amount,
-    description: `RinoShop · ${label} · ${store.name}`,
+    description: `PedeRino · ${label} · ${store.name}`,
     reference: transaction.id,
   });
   await db.transaction.update({ where: { id: transaction.id }, data: { externalId: charge.externalId } });

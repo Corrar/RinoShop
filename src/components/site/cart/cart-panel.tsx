@@ -11,7 +11,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   const { enabled, lines, totals, mode, store, setQty, openCart, productsById } = useStorePage();
   if (!enabled) return <>{fallback}</>;
   return (
-    <div className="sticky top-[calc(var(--rs-header,72px)+16px)] flex max-h-[calc(100dvh-var(--rs-header,72px)-32px)] flex-col overflow-hidden rounded-[8px] border border-line-2 bg-card">
+    <div className="sticky top-[calc(var(--rs-header,72px)+16px)] flex max-h-[calc(100dvh-var(--rs-header,72px)-32px)] flex-col overflow-hidden rounded-[18px] bg-card shadow-float">
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 pb-3.5 pt-4">
         <div className="min-w-0">
           <div className="text-[13px] text-fg-2">Seu pedido em</div>
@@ -56,7 +56,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
             <button
               type="button"
               onClick={openCart}
-              className="mt-4 flex h-12 w-full items-center justify-between rounded-[8px] bg-coral px-4 text-[15px] font-semibold text-white transition-colors hover:bg-[#d01a27] active:scale-[.99]"
+              className="mt-4 flex h-12 w-full items-center justify-between rounded-full bg-coral px-4 text-[15px] font-semibold text-white transition-colors hover:brightness-95 active:scale-[.99]"
             >
               <span>Finalizar pedido</span>
               <span className="tabular-nums">{money(totals.total)}</span>

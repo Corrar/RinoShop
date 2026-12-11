@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingUp } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -57,8 +57,11 @@ export function SearchBox({
   placeholder = "Busque lojas, produtos, serviços…",
   autoFocus,
   scope,
+  trailing,
   className,
 }: {
+  /** conteúdo fixo à direita dentro da pílula (ex.: chip da cidade) */
+  trailing?: ReactNode;
   /** busca restrita a uma categoria ("Buscar em Mercados") */
   scope?: { slug: string; name: string };
   variant?: "header" | "hero";
@@ -218,12 +221,20 @@ export function SearchBox({
           go(active >= 0 ? items[active] : undefined);
         }}
         className={cn(
-          "group/search relative flex items-center rounded-[10px] bg-sunken transition-[background-color,box-shadow] duration-200",
-          hero ? "h-14 pl-5 pr-1.5 sm:h-16 sm:pl-6" : "h-12 pl-3.5 pr-1.5 md:h-11",
-          open && "ring-1 ring-line-2",
+          "group/search relative flex items-center rounded-full bg-card shadow-float transition-[box-shadow] duration-200",
+          hero ? "h-14 pl-2 pr-2 sm:h-16" : "h-12 pl-1.5 pr-1.5",
+          open && "shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
         )}
       >
-        <Search className={cn("shrink-0 text-coral", hero ? "size-6" : "size-5")} strokeWidth={2.2} />
+        <span
+          aria-hidden
+          className={cn(
+            "grid shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors group-focus-within/search:text-ink",
+            hero ? "size-10 sm:size-11" : "size-9",
+          )}
+        >
+          <Search className={hero ? "size-[19px]" : "size-[17px]"} strokeWidth={2} />
+        </span>
         <input
           ref={inputRef}
           value={value}
@@ -244,14 +255,14 @@ export function SearchBox({
           autoComplete="off"
           spellCheck={false}
           placeholder={placeholder}
-          aria-label="Buscar no RinoShop"
+          aria-label="Buscar no PedeRino"
           role="combobox"
           aria-expanded={showPanel}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           className={cn(
-            "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-fg-3 [&::-webkit-search-cancel-button]:hidden",
+            "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-fg-2 [&::-webkit-search-cancel-button]:hidden",
             hero ? "text-[16px] sm:text-[17px]" : "text-[16px] md:text-[15px]",
           )}
         />
@@ -267,13 +278,14 @@ export function SearchBox({
             className="mr-1 grid size-8 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg-2"
             aria-label="Limpar busca"
           >
-            <CircleX className="size-5 fill-fg-3/80 text-sunken" strokeWidth={2} />
+            <CircleX className="size-5 fill-fg-3/80 text-card" strokeWidth={2} />
           </button>
         )}
+        {trailing}
         {hero && (
           <button
             type="submit"
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-[8px] bg-coral px-4 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 sm:h-[52px] sm:px-6"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink px-4 text-[14px] font-medium text-white transition-opacity hover:opacity-85 sm:h-11 sm:px-5"
           >
             <span className="hidden sm:inline">Buscar</span>
             <Search className="size-4 sm:hidden" />
@@ -286,14 +298,14 @@ export function SearchBox({
           id={listId}
           role="listbox"
           className={cn(
-            "absolute inset-x-0 z-50 mt-2 max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain rounded-[12px] border border-line bg-card p-2 shadow-pop animate-fade-up [animation-duration:.2s]",
+            "absolute inset-x-0 z-50 mt-2 max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain rounded-[20px] bg-card p-2 shadow-pop animate-fade-up [animation-duration:.2s]",
           )}
         >
           {!q && recent.length > 0 && (
             <div className="flex justify-end px-2 pt-1">
               <button
                 type="button"
-                className="text-[13px] font-medium text-coral hover:underline"
+                className="text-[13px] font-medium text-fg-2 hover:text-ink"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   localStorage.removeItem(RECENT_KEY);
@@ -320,8 +332,8 @@ export function SearchBox({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => go(it)}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left text-[14px] text-fg transition-colors",
-                    i === active ? "bg-sunken" : "hover:bg-sunken",
+                    "flex w-full items-center gap-3 rounded-[12px] px-3 py-2 text-left text-[14px] text-fg transition-colors",
+                    i === active ? "bg-hover" : "hover:bg-hover",
                   )}
                 >
                   <SuggestionRow item={it} />
@@ -332,7 +344,7 @@ export function SearchBox({
           {loading && items.length <= 1 && (
             <div className="grid gap-2 p-2">
               {[0, 1, 2].map((k) => (
-                <div key={k} className="h-10 animate-pulse rounded-[8px] bg-sunken" />
+                <div key={k} className="h-10 animate-pulse rounded-[14px] bg-sunken" />
               ))}
             </div>
           )}
@@ -356,7 +368,7 @@ function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "search") {
     return (
       <>
-        <Search className="size-[18px] shrink-0 text-coral" strokeWidth={2.2} />
+        <Search className="size-[18px] shrink-0 text-fg-2" strokeWidth={2.2} />
         <span className="flex-1 truncate">
           Buscar por <b className="font-semibold text-ink">“{item.label}”</b>
         </span>
@@ -367,7 +379,7 @@ function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "category") {
     return (
       <>
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-sunken text-[20px] leading-none">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[14px] bg-sunken text-[20px] leading-none">
           <Emoji char={categoryEmoji({ slug: item.slug, icon: item.icon })} />
         </span>
         <span className="flex-1 truncate text-ink">{item.label}</span>
@@ -397,7 +409,7 @@ function SuggestionRow({ item }: { item: Item }) {
     <>
       <span
         aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-sunken text-[13px] font-semibold text-fg-2"
+        className="grid size-9 shrink-0 place-items-center rounded-[14px] bg-sunken text-[13px] font-semibold text-fg-2"
       >
         {p.name.slice(0, 1)}
       </span>

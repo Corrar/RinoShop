@@ -220,7 +220,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         )}
 
         {result.correctedFrom && (
-          <p className="mt-3 rounded-[8px] bg-sunken px-4 py-3 text-[14px] text-fg-2">
+          <p className="mt-3 rounded-[14px] bg-sunken px-4 py-3 text-[14px] text-fg-2">
             Mostrando resultados para <b className="font-semibold text-ink">{result.query}</b>. Nenhum resultado para{" "}
             <span className="text-fg-3 line-through">{result.correctedFrom}</span>.
           </p>
@@ -259,7 +259,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             <Link
               key={c.slug}
               href={`/categoria/${c.slug}`}
-              className="group inline-flex shrink-0 items-center gap-2.5 rounded-[10px] bg-sunken py-1.5 pl-1.5 pr-3 transition-colors hover:bg-raised"
+              className="group inline-flex shrink-0 items-center gap-2.5 rounded-[14px] bg-sunken py-1.5 pl-1.5 pr-3 transition-colors hover:bg-raised"
             >
               <span className="grid size-10 place-items-center rounded-[8px] bg-card">
                 <CategoryArt category={c} className="text-[22px]" />

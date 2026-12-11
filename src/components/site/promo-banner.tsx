@@ -68,7 +68,7 @@ function hexToHsl(hex: string): [number, number, number] | null {
 /** Versão viva e escura o bastante para texto branco (amarelos viram laranja; cinzas, o vermelho iFood) */
 export function promoBg(hex: string): string {
   const hsl = hexToHsl(hex);
-  if (!hsl || hsl[1] < 0.25) return "#EA1D2C";
+  if (!hsl || hsl[1] < 0.25) return "#E9452F";
   let [h, s, l] = hsl;
   if (h >= 28 && h <= 70) {
     h = 24; // amarelo/âmbar → laranja

@@ -22,7 +22,7 @@ function TooltipBox({
   const views = get("views");
   const contacts = get("contacts");
   return (
-    <div className="min-w-44 rounded-xl border border-line bg-white px-3.5 py-3 text-[12.5px] shadow-pop">
+    <div className="min-w-44 rounded-[20px] bg-card px-3.5 py-3 text-[12.5px] shadow-pop">
       <div className="mb-2 text-[12px] font-semibold text-ink">{label}</div>
       <div className="flex items-center gap-2">
         <i className="size-2 rounded-full" style={{ background: VIEWS }} />

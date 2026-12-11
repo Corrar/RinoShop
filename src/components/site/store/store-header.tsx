@@ -93,13 +93,15 @@ export function StoreHeader({
         <CoverControls favorite={favorite} />
       </div>
 
-      <div className="relative -mx-4 -mt-4 rounded-t-[18px] bg-bg px-4 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:rounded-none md:px-6">
+      {/* flow-root: a margem negativa do logo não "vaza" para este bloco (sem isso o
+          bloco inteiro subia e cobria o pé da capa, e o logo parecia encostado nela) */}
+      <div className="relative -mx-4 -mt-4 flow-root rounded-t-[18px] bg-bg px-4 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:rounded-none md:px-6">
         <StoreLogo
           name={store.name}
           logoUrl={store.logoUrl}
           color={store.brandColor}
           size={88}
-          className="-mt-9 shadow-[0_4px_14px_-4px_rgb(0_0_0/.25)] ring-4 ring-bg max-sm:!size-[72px] max-sm:!text-[26px] md:-mt-12"
+          className="relative -mt-10 shadow-[0_6px_18px_-6px_rgb(30_28_24/.3)] ring-4 ring-bg max-sm:!size-[72px] max-sm:!text-[26px] md:-mt-11"
         />
 
         <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:items-start md:gap-10">

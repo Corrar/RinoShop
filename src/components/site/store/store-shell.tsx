@@ -15,9 +15,9 @@ import type { MenuProduct, StoreBasics, StoreCoupon, StoreInfoData } from "./typ
 const CSS = `
 @keyframes rs-pop { 0% { transform: scale(.4) } 60% { transform: scale(1.2) } 100% { transform: scale(1) } }
 @keyframes rs-flash {
-  0% { box-shadow: 0 0 0 0 rgb(234 29 44 / 0); background-color: rgb(234 29 44 / 0) }
-  12%, 65% { box-shadow: 0 0 0 2px rgb(234 29 44 / .55), 0 0 0 6px rgb(234 29 44 / .08); background-color: rgb(234 29 44 / .04) }
-  100% { box-shadow: 0 0 0 0 rgb(234 29 44 / 0); background-color: rgb(234 29 44 / 0) }
+  0% { box-shadow: 0 0 0 0 rgb(233 69 47 / 0); background-color: rgb(233 69 47 / 0) }
+  12%, 65% { box-shadow: 0 0 0 2px rgb(233 69 47 / .55), 0 0 0 6px rgb(233 69 47 / .08); background-color: rgb(233 69 47 / .04) }
+  100% { box-shadow: 0 0 0 0 rgb(233 69 47 / 0); background-color: rgb(233 69 47 / 0) }
 }
 @keyframes rs-toast { from { opacity: 0; transform: translateY(10px) scale(.96) } to { opacity: 1; transform: none } }
 [data-flash="true"] { animation: rs-flash 2.4s cubic-bezier(.32,.72,0,1) both; }
@@ -80,7 +80,7 @@ function ConflictDialog() {
             type="button"
             data-autofocus
             onClick={() => resolveConflict(true)}
-            className="h-12 rounded-[8px] bg-coral text-[15px] font-semibold text-white transition-colors hover:bg-[#d01a27]"
+            className="h-12 rounded-full bg-coral text-[15px] font-semibold text-white transition-colors hover:brightness-95"
           >
             Limpar e adicionar
           </button>

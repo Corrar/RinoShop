@@ -61,8 +61,8 @@ export function CopyCodeButton({
         setTimeout(() => setCopied(false), 2000);
       }}
       className={cn(
-        "inline-flex h-10 items-center justify-between gap-2 rounded-[8px] min-[380px]:gap-3 border border-dashed pl-3.5 pr-3 text-[14px] transition-colors",
-        copied ? "border-mint bg-mint-soft" : "border-fg-3/60 bg-card hover:bg-sunken",
+        "inline-flex h-10 items-center justify-between gap-2 rounded-full min-[380px]:gap-3 pl-4 pr-3 text-[14px] transition-colors",
+        copied ? "bg-mint-soft" : "bg-sunken hover:bg-raised",
         className,
       )}
       aria-label={`Copiar código ${code}`}

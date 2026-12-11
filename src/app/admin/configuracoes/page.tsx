@@ -33,11 +33,11 @@ export default async function SettingsPage() {
                 label={<span className="inline-flex items-center gap-1.5"><QrCode className="size-3.5" /> Chave PIX</span>}
                 hint="Para onde os lojistas pagam destaques e assinaturas manuais (e-mail, CNPJ, telefone ou chave aleatória)."
               >
-                <Input name="pixKey" defaultValue={s.pixKey} placeholder="financeiro@rinoshop.app" />
+                <Input name="pixKey" defaultValue={s.pixKey} placeholder="financeiro@pederino.com.br" />
               </Field>
               <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
                 <Field label={<span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" /> E-mail de suporte</span>}>
-                  <Input name="supportEmail" type="email" defaultValue={s.supportEmail} placeholder="contato@rinoshop.app" />
+                  <Input name="supportEmail" type="email" defaultValue={s.supportEmail} placeholder="contato@pederino.com.br" />
                 </Field>
                 <Field label={<span className="inline-flex items-center gap-1.5"><Phone className="size-3.5" /> WhatsApp de suporte</span>} hint="Com DDD, só números">
                   <Input name="supportPhone" inputMode="tel" defaultValue={s.supportPhone} placeholder="18999999999" />

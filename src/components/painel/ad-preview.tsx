@@ -176,7 +176,7 @@ export function PlacementPreview({
 
 function PhoneFrame({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[380px] rounded-[28px] border border-line-2 bg-white p-3 shadow-pop">
+    <div className="mx-auto w-full max-w-[380px] rounded-[20px] bg-card p-3 shadow-pop">
       <div className="mb-3 flex items-center justify-between px-2 pt-1 text-[11px] text-fg-2">
         <span className="font-medium">{label}</span>
         <span className="h-1.5 w-12 rounded-full bg-sunken" />

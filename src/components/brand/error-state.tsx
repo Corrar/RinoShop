@@ -52,7 +52,7 @@ export function ErrorState({
             setTimeout(() => setTrying(false), 1500);
           }}
           disabled={trying}
-          className="inline-flex h-11 items-center gap-2 rounded-[8px] bg-coral px-5 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 disabled:opacity-70"
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 disabled:opacity-70"
         >
           <RotateCcw className={trying ? "size-4 animate-spin" : "size-4"} /> Tentar de novo
         </button>

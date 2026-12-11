@@ -7,12 +7,11 @@ import { z } from "zod";
 import { createSession, getCurrentUser, hashPassword, requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { defaultPlan, initialSubscription, uniqueSlug } from "@/lib/stores";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits, slugify } from "@/lib/utils";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, requiredPhone } from "@/components/painel/schemas";
-
-const DAY = 86_400_000;
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -39,17 +38,6 @@ const businessSchema = z.object({
   neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
 });
 
-/** Gera um slug único: nome-da-loja, nome-da-loja-2, ... */
-async function uniqueSlug(name: string) {
-  const base = slugify(name).replace(/-+$/, "") || "loja";
-  for (let i = 1; i <= 30; i++) {
-    const candidate = i === 1 ? base : `${base}-${i}`;
-    const taken = await db.store.findUnique({ where: { slug: candidate }, select: { id: true } });
-    if (!taken) return candidate;
-  }
-  return `${base}-${Date.now().toString(36)}`;
-}
-
 /**
  * Passo 1+2 do cadastro: cria (ou promove) a conta para MERCHANT, cria a loja e a
  * assinatura, e inicia a sessão. O passo 3 (visual) é salvo por `saveStoreLook`.
@@ -72,7 +60,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     if (taken)
       return {
         ok: false,
-        message: "Este e-mail já tem conta no RinoShop. Entre com ele para cadastrar sua loja.",
+        message: "Este e-mail já tem conta no PedeRino. Entre com ele para cadastrar sua loja.",
         errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
         data: { step: 0 },
       };
@@ -86,9 +74,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] }, data: { step: 1 } };
 
   const settings = await getSettings();
-  const plan =
-    (settings.defaultPlanId && (await db.plan.findUnique({ where: { id: settings.defaultPlanId } }))) ||
-    (await db.plan.findFirst({ where: { active: true }, orderBy: [{ priceMonthly: "asc" }, { sortOrder: "asc" }] }));
+  const plan = await defaultPlan();
 
   const limit = await rateLimit(`business:ip:${await clientIp()}`, 10, 60 * 60);
   if (!limit.ok)
@@ -136,17 +122,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             brandColor: category.color || "#EA1D2C",
             status: settings.requireApproval ? "PENDING" : "ACTIVE",
             ...(plan
-              ? {
-                  subscription: {
-                    create: settings.billingEnabled
-                      ? {
-                          planId: plan.id,
-                          status: "TRIAL",
-                          currentPeriodEnd: new Date(Date.now() + settings.trialDays * DAY),
-                        }
-                      : { planId: plan.id, status: "FREE" },
-                  },
-                }
+              ? { subscription: { create: initialSubscription(plan.id, settings) } }
               : {}),
           },
         });
@@ -158,7 +134,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
       if (target.includes("email"))
         return {
           ok: false,
-          message: "Este e-mail já tem conta no RinoShop. Entre com ele para cadastrar sua loja.",
+          message: "Este e-mail já tem conta no PedeRino. Entre com ele para cadastrar sua loja.",
           errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
           data: { step: 0 },
         };

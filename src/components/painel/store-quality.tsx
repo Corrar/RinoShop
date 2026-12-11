@@ -44,7 +44,7 @@ export function StoreQuality({ items }: { items: QualityItem[] }) {
       : `Faltam ${pending.length} ${pending.length === 1 ? "item" : "itens"} pra sua loja chamar mais atenção.`;
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-4" aria-label="Qualidade da vitrine">
+    <section className="rounded-[20px] bg-card shadow-float p-4" aria-label="Qualidade da vitrine">
       <div className="flex items-center gap-3.5">
         <Ring value={value} />
         <div className="min-w-0">

@@ -42,7 +42,7 @@ export function LimitMeter({
         href="/painel/plano"
         className={cn(
           "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[10px] px-4 text-[13px] font-semibold transition-colors",
-          reached ? "bg-coral text-white hover:brightness-95" : "border border-line-2 bg-white text-fg hover:bg-hover",
+          reached ? "bg-coral text-white hover:brightness-95" : "bg-card shadow-float text-fg hover:bg-hover",
         )}
       >
         <Crown className="size-4" /> {reached ? "Fazer upgrade" : "Ver planos"}

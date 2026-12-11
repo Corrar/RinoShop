@@ -12,7 +12,7 @@ export async function subscribeToPlan(planId: string) {
   const { store } = await requireMerchant();
   const settings = await getSettings();
   if (!settings.billingEnabled)
-    return { ok: false, message: "Durante o lançamento o RinoShop é gratuito — não há nada para pagar." };
+    return { ok: false, message: "Durante o lançamento o PedeRino é gratuito — não há nada para pagar." };
 
   if (store.status === "SUSPENDED") return { ok: false, message: "Lojas suspensas não podem trocar de plano. Fale com o suporte." };
   const plan = typeof planId === "string" ? await db.plan.findFirst({ where: { id: planId, active: true } }) : null;
@@ -40,7 +40,7 @@ export async function subscribeToPlan(planId: string) {
   }
 
   // reaproveita uma cobrança pendente do mesmo plano e valor, se houver
-  const description = `Assinatura RinoShop — plano ${plan.name}, 30 dias (${plan.slug})`;
+  const description = `Assinatura PedeRino — plano ${plan.name}, 30 dias (${plan.slug})`;
   const open = await db.transaction.findFirst({
     where: {
       storeId: store.id,
@@ -69,7 +69,7 @@ export async function subscribeToPlan(planId: string) {
   });
   const charge = await getPaymentProvider().createCharge({
     amount: plan.priceMonthly,
-    description: `RinoShop · Plano ${plan.name} · ${store.name}`,
+    description: `PedeRino · Plano ${plan.name} · ${store.name}`,
     reference: tx.id,
   });
   await db.transaction.update({ where: { id: tx.id }, data: { externalId: charge.externalId } });

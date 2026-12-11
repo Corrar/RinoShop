@@ -22,6 +22,7 @@ export type StoredCart = {
 
 export type CustomerPrefs = {
   name: string;
+  phone: string;
   address: string;
   reference: string;
   payment: PaymentMethod | null;
@@ -66,7 +67,7 @@ export const activeCartStore = createLocalStore<string | null>(ACTIVE_CART_KEY, 
   typeof v === "string" && v.length < 60 ? v : null,
 );
 
-export const EMPTY_CUSTOMER: CustomerPrefs = { name: "", address: "", reference: "", payment: null, changeFor: null };
+export const EMPTY_CUSTOMER: CustomerPrefs = { name: "", phone: "", address: "", reference: "", payment: null, changeFor: null };
 
 export const customerStore = createLocalStore<CustomerPrefs>(CUSTOMER_KEY, EMPTY_CUSTOMER, (v) => {
   if (!isObj(v)) return null;
@@ -74,6 +75,7 @@ export const customerStore = createLocalStore<CustomerPrefs>(CUSTOMER_KEY, EMPTY
   const change = Number(v.changeFor);
   return {
     name: str(v.name, 80),
+    phone: str(v.phone, 20),
     address: str(v.address, 200),
     reference: str(v.reference, 140),
     payment,

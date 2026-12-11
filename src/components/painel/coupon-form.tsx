@@ -104,9 +104,9 @@ export function CouponForm({
 
       {/* prévia: no celular vem primeiro e acompanha o que você digita */}
       <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:sticky lg:top-6 lg:order-2">
-        <div className="rounded-2xl border border-line bg-white p-4">
+        <div className="rounded-[20px] bg-card shadow-float p-4">
           <div className="eyebrow mb-3">Assim aparece no app</div>
-          <div className="relative flex rounded-[12px] border border-line-2 bg-white">
+          <div className="relative flex rounded-[20px] bg-card shadow-float">
             <div
               className={cn(
                 "flex w-[92px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-l-[11px] px-2 py-3",
@@ -119,8 +119,8 @@ export function CouponForm({
               />
               <StubValue type={type} value={numeric} />
             </div>
-            <i aria-hidden className="absolute -top-[7px] left-[calc(92px-7px)] size-[14px] rounded-full border border-line-2 bg-white [clip-path:inset(50%_0_0_0)]" />
-            <i aria-hidden className="absolute -bottom-[7px] left-[calc(92px-7px)] size-[14px] rounded-full border border-line-2 bg-white [clip-path:inset(0_0_50%_0)]" />
+            <i aria-hidden className="absolute -top-[7px] left-[calc(92px-7px)] size-[14px] rounded-full bg-card shadow-float [clip-path:inset(50%_0_0_0)]" />
+            <i aria-hidden className="absolute -bottom-[7px] left-[calc(92px-7px)] size-[14px] rounded-full bg-card shadow-float [clip-path:inset(0_0_50%_0)]" />
             <i aria-hidden className="my-3 border-l border-dashed border-line-2" />
             <div className="flex min-w-0 flex-1 flex-col p-3">
               <span className="flex min-w-0 items-center gap-2">
@@ -166,7 +166,7 @@ export function CouponForm({
         )}
 
         {!endsAt && (
-          <p className="flex items-start gap-2.5 rounded-2xl border border-line bg-white p-3.5 text-[12.5px] leading-snug text-fg-2">
+          <p className="flex items-start gap-2.5 rounded-[20px] bg-card shadow-float p-3.5 text-[12.5px] leading-snug text-fg-2">
             <Emoji char="🎯" className="text-[20px]" />
             <span>
               <b className="font-semibold text-ink">Dica:</b> cupom com data para acabar cria urgência — o app mostra
@@ -178,7 +178,7 @@ export function CouponForm({
 
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
         {!coupon.id && (
-          <section aria-labelledby="modelos" className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+          <section aria-labelledby="modelos" className="rounded-[20px] bg-card shadow-float p-4 sm:p-5">
             <h2 id="modelos" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
               <Emoji char="✨" className="text-[20px]" /> Comece com um modelo
             </h2>
@@ -375,7 +375,7 @@ export function CouponForm({
         </FormSection>
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
         {state?.message && (
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
             <FormMessage state={state} />
@@ -406,7 +406,7 @@ function valueInput(type: string, value: number) {
 
 function MiniStat({ emoji, value, label }: { emoji: string; value: string; label: string }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-white p-3">
+    <div className="flex items-center gap-2.5 rounded-[20px] bg-card shadow-float p-3">
       <Emoji char={emoji} className="text-[24px]" />
       <span className="grid min-w-0 leading-tight">
         <b className="truncate text-[16px] font-extrabold text-ink">{value}</b>

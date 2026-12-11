@@ -25,7 +25,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       <PageHeader
         eyebrow="Insights"
         emoji="🔍" title="O que a cidade procura"
-        description="Tudo que as pessoas digitam na busca do RinoShop. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
+        description="Tudo que as pessoas digitam na busca do PedeRino. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
         actions={<ChipLinks items={RANGES.map((r) => ({ label: `${r} dias`, href: `/admin/buscas?dias=${r}`, active: r === days }))} />}
       />
 
@@ -55,7 +55,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
-        <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-5 sm:p-6">
+        <section className="relative overflow-hidden rounded-[20px] bg-card shadow-float p-5 sm:p-6">
           <i className="absolute inset-x-0 top-0 h-[3px] bg-amber" aria-hidden />
           <div className="flex items-center gap-2.5">
             <IconChip tone="amber" size="sm">
