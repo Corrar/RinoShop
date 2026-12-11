@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
+import { ensureStoreGeo } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
@@ -58,6 +59,19 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
       description: description.slice(0, 160),
     },
   };
+}
+
+/** "18999998888" → "(18) 99999-8888" */
+function phoneText(raw: string | null) {
+  const d = onlyDigits(raw).replace(/^55(?=\d{10,11}$)/, "");
+  return d ? d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3") : null;
+}
+
+/** "https://instagram.com/loja/" → "@loja" */
+function instagramHandle(raw: string | null) {
+  if (!raw) return null;
+  const h = raw.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").split(/[/?#]/)[0].trim();
+  return h ? `@${h}` : null;
 }
 
 function instagramUrl(handle: string | null) {
@@ -112,6 +126,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     visitor: user?.id ?? null,
   };
   after(() => recordStoreView(store.id, source, viewer));
+  // pino do mapa: na primeira visita sem coordenadas, procura o endereço (fora da resposta)
+  if (store.latitude == null) after(() => ensureStoreGeo(store));
 
   const state = openState(store.openingHours);
   const weekday = new Date().toLocaleDateString("en-US", { timeZone: TIMEZONE, weekday: "short" });
@@ -140,7 +156,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const contacts: StoreContacts = {
     whatsapp: whatsappLink(store.whatsapp, `Olá! Encontrei a ${store.name} no PedeRino e gostaria de mais informações.`),
     phone: store.phone ? `tel:+55${onlyDigits(store.phone).replace(/^55/, "")}` : null,
-    phoneLabel: store.phone,
+    phoneLabel: phoneText(store.phone),
+    whatsappLabel: phoneText(store.whatsapp),
+    instagramLabel: instagramHandle(store.instagram),
+    websiteLabel: store.website ? store.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : null,
     maps: store.address ? mapsLink(store.address, store.city, store.state) : null,
     instagram: instagramUrl(store.instagram),
     website: store.website,
@@ -154,6 +173,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     since: date(store.createdAt, { month: "long", year: "numeric" }),
     priceLevel: store.priceLevel,
     contacts,
+    geo: store.latitude != null && store.longitude != null ? { lat: store.latitude, lng: store.longitude } : null,
+    street: store.address || null,
+    neighborhood: store.neighborhood,
   };
 
   // "Mais pedidos": os 5 itens disponíveis mais pedidos (pelo menos 2 pedidos cada)

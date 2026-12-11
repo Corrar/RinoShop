@@ -48,6 +48,9 @@ export type StoreContacts = {
   whatsapp: string | null;
   phone: string | null;
   phoneLabel: string | null;
+  whatsappLabel: string | null;
+  instagramLabel: string | null;
+  websiteLabel: string | null;
   maps: string | null;
   instagram: string | null;
   website: string | null;
@@ -62,4 +65,8 @@ export type StoreInfoData = {
   since: string;
   priceLevel: number;
   contacts: StoreContacts;
+  /** posição no mapa (null = endereço ainda não localizado) */
+  geo: { lat: number; lng: number } | null;
+  street: string | null;
+  neighborhood: string;
 };

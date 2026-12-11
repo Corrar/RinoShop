@@ -321,6 +321,21 @@
   animation: rs-sheet-up 380ms var(--ease-out-quint) both;
 }
 
+/* anel que pulsa no chão do pino do mapa da loja */
+@keyframes rs-map-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+.map-ring {
+  animation: rs-map-ring 2.6s var(--ease-out-quint) infinite;
+}
+
 /* pulinho (ícone da aba ao ser ativado, contador da sacola) */
 @keyframes rs-bump {
   0% {
@@ -403,6 +418,7 @@
   .pop-in,
   .popover-in,
   .sheet-up,
+  .map-ring,
   .bump,
   .fade-in,
   .grow-bar {
