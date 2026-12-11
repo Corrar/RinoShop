@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ButtonLink } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
-import { AuthHero, BusinessCard, OrDivider } from "../auth-hero";
+import { AuthCard, AuthHero, BusinessCard, SwitchRow } from "../auth-hero";
 import { LoginForm } from "../auth-forms";
 import { destination, safeNext } from "../safe-next";
 
@@ -20,16 +19,12 @@ export default async function LoginPage(props: PageProps<"/entrar">) {
       <AuthHero
         eyebrow="Que bom te ver"
         title="Entre na sua conta"
-        text="Suas lojas favoritas, avaliações e cupons da cidade te esperando."
-        emoji="👋"
-        sparkA="❤️"
-        sparkB="🎟️"
+        text="Suas lojas favoritas, pedidos e cupons da cidade te esperando."
       />
-      <LoginForm next={next} />
-      <OrDivider label="Novo por aqui?" />
-      <ButtonLink href={signupHref} variant="outline" size="lg" className="w-full">
-        Criar conta grátis
-      </ButtonLink>
+      <AuthCard>
+        <LoginForm next={next} />
+      </AuthCard>
+      <SwitchRow text="Novo por aqui?" cta="Criar conta grátis" href={signupHref} />
       <BusinessCard text="Cadastre seu negócio e apareça pra toda Rinópolis." />
     </>
   );

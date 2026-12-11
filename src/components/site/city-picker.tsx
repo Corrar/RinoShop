@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { cn, normalize } from "@/lib/utils";
+import { useVisibleViewport } from "@/components/site/use-visible-viewport";
 
 /** Cidades da região: só Rinópolis tem lojas por enquanto */
 const CITIES = [
@@ -32,6 +33,8 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  // folha do celular: com o teclado aberto, ela sobe e fica inteira acima dele
+  const visible = useVisibleViewport(open && variant === "title");
   const place = () => {
     const r = trigger.current?.getBoundingClientRect();
     if (r) setAnchor({ top: r.bottom + 12, right: Math.max(12, window.innerWidth - r.right - 8) });
@@ -105,9 +108,17 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
               </div>
             </div>
           ) : (
-            <div className="fixed inset-0 z-[70] flex items-end bg-black/30 backdrop-blur-[2px]" onClick={() => setOpen(false)}>
-              <div className="sheet-up w-full" onClick={(e) => e.stopPropagation()}>
-                <CityPanel onClose={() => setOpen(false)} sheet className="rounded-t-[28px] pb-[max(16px,env(safe-area-inset-bottom))]" />
+            <div
+              className="fixed inset-0 z-[70] flex items-end bg-black/30 backdrop-blur-[2px]"
+              style={visible}
+              onClick={() => setOpen(false)}
+            >
+              <div className="sheet-up flex max-h-[calc(100%-12px)] w-full flex-col" onClick={(e) => e.stopPropagation()}>
+                <CityPanel
+                  onClose={() => setOpen(false)}
+                  sheet
+                  className={cn("min-h-0 rounded-t-[28px]", visible ? "pb-3" : "pb-[max(16px,env(safe-area-inset-bottom))]")}
+                />
               </div>
             </div>
           ),
@@ -135,9 +146,9 @@ function CityPanel({
   const list = CITIES.filter((c) => !nq || normalize(c.name).includes(nq));
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("grid gap-3 bg-card p-4", className)}>
-      {sheet && <span aria-hidden className="mx-auto -mt-1 mb-1 h-1.5 w-10 rounded-full bg-line-2" />}
-      <div className="flex items-start justify-between gap-3 px-1">
+    <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("flex flex-col gap-3 bg-card p-4", className)}>
+      {sheet && <span aria-hidden className="mx-auto -mt-1 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-line-2" />}
+      <div className="flex shrink-0 items-start justify-between gap-3 px-1">
         <div className="grid gap-0.5">
           <h2 id={titleId} className="text-[19px] font-semibold tracking-[-0.02em] text-ink">
             Onde você está?
@@ -154,7 +165,7 @@ function CityPanel({
         </button>
       </div>
 
-      <label className="flex h-11 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink">
+      <label className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink">
         <Search className="size-4 shrink-0" />
         <input
           value={q}
@@ -166,7 +177,7 @@ function CityPanel({
         />
       </label>
 
-      <ul className={cn("no-scrollbar -mx-1 grid gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[52dvh]" : "max-h-[340px]")}>
+      <ul className={cn("no-scrollbar -mx-1 grid min-h-0 gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[52dvh]" : "max-h-[340px]")}>
         {list.map((c) => {
           const current = c.available;
           return (
@@ -213,7 +224,7 @@ function CityPanel({
         )}
       </ul>
 
-      <p aria-live="polite" className={cn("min-h-[18px] px-1 text-center text-[12.5px]", tried ? "text-ink" : "text-fg-3")}>
+      <p aria-live="polite" className={cn("min-h-[18px] shrink-0 px-1 text-center text-[12.5px]", tried ? "text-ink" : "text-fg-3")}>
         {tried ? `Ainda não chegamos em ${tried}. Em breve!` : "Novas cidades da região em breve."}
       </p>
     </div>
