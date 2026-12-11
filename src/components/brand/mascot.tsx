@@ -7,7 +7,8 @@ import body from "../../../public/brand/rino-body.png";
 
 /*
  * Rino, o mascote do PedeRino, vivo: o corpo é a foto (sem as pupilas) e os olhos são
- * desenhados por cima no mesmo sistema de coordenadas da imagem (406×380). O corpo fica
+ * desenhados por cima no mesmo sistema de coordenadas da imagem (viewBox 406×380; o PNG
+ * está em 2×, 812×760, para ficar nítido em telas de alta densidade). O corpo fica
  * parado: só os olhos vivem (piscam, olham para os lados, pupilas reagem ao toque).
  * Animações em globals.css (.rino-*); somem com "reduzir movimento".
  */
@@ -18,20 +19,20 @@ const H = 380;
 /** Contorno de cada olho, tirado da própria imagem, com ~4px de folga para a pálpebra cobrir a borda escura */
 const EYES = [
   {
-    clip: "M197.5 132.5L194.5 140.5L180.5 154.5L176.5 157.5L165.5 161.5L145.2 161.5L136.2 157.5L123.2 144.5L120.2 134.5L120.2 124.2L121.2 122.2L129.2 114.2L136.2 112.2L142.2 111.2L157.5 111.2L168.5 112.2L180.5 114.2L190.5 117.2L197.5 124.2Z",
+    clip: "M197.8 120.0L186.2 114.2L172.5 112.0L141.0 112.2L129.8 115.0L122.0 119.8L120.2 123.8L120.2 135.5L126.5 149.2L133.5 156.2L141.5 160.2L149.5 162.0L165.5 161.2L178.2 156.0L185.0 151.5L192.5 143.2L195.8 138.2L199.2 127.0Z",
     x0: 124,
-    x1: 194,
+    x1: 195,
     cx: 160,
   },
   {
-    clip: "M275.5 135.5L272.5 143.5L258.5 157.5L248.5 161.5L228.2 161.5L213.2 154.5L202.2 143.5L198.2 135.5L198.2 124.2L204.2 118.2L210.2 115.2L227.2 112.2L258.5 112.2L268.5 115.2L274.5 121.2L275.5 123.2Z",
-    x0: 202,
+    clip: "M197.0 120.8L196.0 122.8L197.0 133.8L200.5 142.8L205.0 149.0L211.0 154.5L220.0 159.2L236.0 162.8L253.5 160.2L263.0 154.5L271.5 144.2L274.5 136.0L276.0 125.2L275.0 121.0L267.0 115.8L256.8 113.0L244.0 111.5L229.5 111.8L213.0 114.2L201.5 117.8Z",
+    x0: 200,
     x1: 272,
     cx: 236,
   },
 ] as const;
 
-const PUPIL_Y = 134;
+const PUPIL_Y = 137;
 
 /**
  * Pálpebras na posição de olho fechado (o CSS desloca para abrir): a de cima desce
@@ -115,8 +116,8 @@ export function Mascot({
       />
       <svg viewBox={`0 0 ${W} ${H}`} className="pointer-events-none absolute inset-0 size-full" aria-hidden>
         <defs>
-          <pattern id={`${uid}-fur`} patternUnits="userSpaceOnUse" width="100" height="160">
-            <image href="/brand/rino-fur.jpg" width="100" height="160" preserveAspectRatio="none" />
+          <pattern id={`${uid}-fur`} patternUnits="userSpaceOnUse" width="100" height="90">
+            <image href="/brand/rino-fur.jpg" width="100" height="90" preserveAspectRatio="none" />
           </pattern>
           <linearGradient id={`${uid}-up`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0.7" stopColor="#5a1a06" stopOpacity="0" />
@@ -142,8 +143,8 @@ export function Mascot({
             <g key={i} mask={`url(#${uid}-eye${i})`}>
               <g className="rino-look">
                 <g className="rino-pupil" style={{ transformOrigin: `${e.cx}px ${PUPIL_Y}px` }}>
-                  <circle cx={e.cx} cy={PUPIL_Y} r="7.6" fill="#120c0a" />
-                  <circle cx={e.cx - 2.4} cy={PUPIL_Y - 2.6} r="2.1" fill="#fff" opacity=".92" />
+                  <circle cx={e.cx} cy={PUPIL_Y} r="5.9" fill="#0d0908" />
+                  <circle cx={e.cx - 1.9} cy={PUPIL_Y - 2} r="1.7" fill="#fff" opacity=".9" />
                 </g>
               </g>
               <g className="rino-lid-low">
