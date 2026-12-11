@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import {
   Bell,
   BellOff,
+  BellRing,
   Bike,
   Check,
   ChefHat,
@@ -23,7 +24,13 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { advanceOrderAction, cancelOrderAction, setAcceptingOrders } from "@/app/painel/pedidos/actions";
+import {
+  advanceOrderAction,
+  cancelOrderAction,
+  savePushSubscription,
+  sendTestPush,
+  setAcceptingOrders,
+} from "@/app/painel/pedidos/actions";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { date, money } from "@/lib/format";
@@ -32,7 +39,17 @@ import { toast } from "@/components/ui/toast";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
-import { notificationsSupported, notify, playChime, soundBlocked, soundStore, unlockSound } from "./order-sound";
+import {
+  iosNeedsInstall,
+  notificationsSupported,
+  notify,
+  playChime,
+  pushSupported,
+  soundBlocked,
+  soundStore,
+  subscribePush,
+  unlockSound,
+} from "./order-sound";
 
 /* ==========================================================================
    Quadro de pedidos ao vivo: consulta o servidor a cada poucos segundos,
@@ -66,11 +83,13 @@ export function OrderBoard({
   acceptingOrders,
   storeName,
   storeOpen,
+  pushKey,
 }: {
   initial: BoardOrder[];
   acceptingOrders: boolean;
   storeName: string;
   storeOpen: boolean;
+  pushKey: string | null;
 }) {
   const router = useRouter();
   const [orders, setOrders] = useState(initial);
@@ -83,6 +102,8 @@ export function OrderBoard({
   const sound = useLocalStore(soundStore);
   const [blocked, setBlocked] = useState(false);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
+  // avisos com a tela bloqueada (push): "on" quando este aparelho está inscrito
+  const [push, setPush] = useState<"off" | "on" | "ios">("off");
   const seen = useRef(new Set(initial.map((o) => o.id)));
   const lastChime = useRef(0);
 
@@ -170,6 +191,9 @@ export function OrderBoard({
     const id = window.setTimeout(() => {
       setBlocked(soundBlocked());
       setPerm(notificationsSupported() ? Notification.permission : "unsupported");
+      if (iosNeedsInstall()) setPush("ios");
+      // já permitiu antes: renova a inscrição em silêncio (troca de chave, aparelho novo)
+      else if (pushKey && pushSupported() && Notification.permission === "granted") void enablePush(false);
     }, 0);
     return () => {
       window.clearTimeout(id);
@@ -224,12 +248,42 @@ export function OrderBoard({
     });
   }
 
+  async function enablePush(loud: boolean) {
+    if (!pushKey || !pushSupported()) return false;
+    try {
+      const sub = await subscribePush(pushKey);
+      if (!sub) return false;
+      const res = await savePushSubscription(sub, navigator.userAgent);
+      if (res.ok) setPush("on");
+      else if (loud) toast.error(res.message);
+      return res.ok;
+    } catch {
+      if (loud) toast.error("Este navegador não deixou ativar os avisos com a tela bloqueada.");
+      return false;
+    }
+  }
+
   async function askNotifications() {
     unlockSound();
     if (!notificationsSupported()) return;
     const p = await Notification.requestPermission();
     setPerm(p);
-    if (p === "granted") toast.success("Pronto! Você recebe um aviso mesmo com o painel em outra aba.");
+    if (p !== "granted") return;
+    const viaPush = await enablePush(true);
+    toast.success(
+      viaPush
+        ? "Pronto! Pedido novo avisa neste aparelho mesmo com a tela bloqueada."
+        : "Pronto! Você recebe um aviso mesmo com o painel em outra aba.",
+    );
+  }
+
+  const [testing, startTest] = useTransition();
+  function testPush() {
+    startTest(async () => {
+      const res = await sendTestPush();
+      if (res.ok) toast.success(res.message);
+      else toast.error(res.message);
+    });
   }
 
   const byCol = useMemo(() => {
@@ -301,6 +355,30 @@ export function OrderBoard({
             <span className="sm:hidden">{perm === "denied" ? "Avisos bloqueados" : "Ativar avisos"}</span>
             <span className="max-sm:hidden">{perm === "denied" ? "Notificações bloqueadas" : "Ativar notificações"}</span>
           </button>
+        )}
+
+        {perm === "granted" && push === "on" && (
+          <button
+            type="button"
+            onClick={testPush}
+            disabled={testing}
+            title="Manda um aviso de teste para os aparelhos com avisos ativos"
+            className={cn(pill, "bg-card text-ink shadow-float hover:bg-hover disabled:opacity-60")}
+          >
+            <BellRing />
+            {testing ? "Enviando…" : "Testar aviso"}
+          </button>
+        )}
+
+        {push === "ios" && (
+          <span
+            className={cn(pill, "cursor-help border-[1.5px] border-dashed border-line-2 text-fg-2")}
+            title="No iPhone, os avisos com a tela bloqueada só funcionam com o PedeRino instalado: toque em Compartilhar → Adicionar à Tela de Início e abra por lá."
+          >
+            <Bell />
+            <span className="sm:hidden">Instale para avisos</span>
+            <span className="max-sm:hidden">iPhone: instale o app para receber avisos</span>
+          </span>
         )}
 
         <span className={cn("ml-auto inline-flex items-center gap-1.5 px-1 text-[13px]", offline ? "font-medium text-danger" : "text-fg-3")}>

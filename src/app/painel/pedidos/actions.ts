@@ -6,6 +6,8 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
 import { OrderError, advanceOrder, cancelOrderByStore } from "@/lib/orders";
+import { sendPushToUser } from "@/lib/push";
+import { rateLimit, waitText } from "@/lib/rate-limit";
 
 type Result = { ok: boolean; message: string; status?: string };
 
@@ -60,4 +62,58 @@ export async function setAcceptingOrders(accepting: boolean): Promise<Result> {
     ok: true,
     message: accepting ? "Pedidos retomados: sua loja já recebe pedidos pelo app." : "Pedidos pausados. Os clientes veem o aviso na sua loja.",
   };
+}
+
+/* ------------------------------ avisos no celular ------------------------------ */
+
+const subSchema = z.object({
+  endpoint: z.string().url().max(1000).startsWith("https://"),
+  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+});
+
+/** Guarda a inscrição de push deste aparelho (pedido novo avisa mesmo com a tela bloqueada) */
+export async function savePushSubscription(raw: unknown, userAgent = ""): Promise<Result> {
+  const { user } = await requireMerchant();
+  const p = subSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Não deu para ativar os avisos neste aparelho." };
+  const { endpoint, keys } = p.data;
+  const ua = String(userAgent).slice(0, 300);
+  await db.pushSubscription.upsert({
+    where: { endpoint },
+    update: { userId: user.id, p256dh: keys.p256dh, auth: keys.auth, userAgent: ua, lastUsedAt: new Date() },
+    create: { userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent: ua },
+  });
+  // limite de aparelhos por conta: mantém os 10 mais recentes
+  const extra = await db.pushSubscription.findMany({
+    where: { userId: user.id },
+    orderBy: { lastUsedAt: "desc" },
+    skip: 10,
+    select: { id: true },
+  });
+  if (extra.length) await db.pushSubscription.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
+  return { ok: true, message: "Avisos ativados neste aparelho." };
+}
+
+/** Desliga os avisos deste aparelho */
+export async function removePushSubscription(endpoint: string): Promise<Result> {
+  const { user } = await requireMerchant();
+  if (typeof endpoint !== "string" || !endpoint) return { ok: false, message: "Aparelho inválido." };
+  await db.pushSubscription.deleteMany({ where: { userId: user.id, endpoint } });
+  return { ok: true, message: "Avisos desligados neste aparelho." };
+}
+
+/** Manda um aviso de teste para os aparelhos do lojista */
+export async function sendTestPush(): Promise<Result> {
+  const { user, store } = await requireMerchant();
+  const limit = await rateLimit(`push-test:${user.id}`, 5, 10 * 60);
+  if (!limit.ok) return { ok: false, message: `Espere um pouco para testar de novo (${waitText(limit.retryAfterSec)}).` };
+  const r = await sendPushToUser(user.id, {
+    title: `Teste · ${store.name}`,
+    body: "É assim que chega o aviso de pedido novo. Toque para abrir os pedidos.",
+    url: "/painel/pedidos",
+    tag: "rinoshop-test",
+  });
+  return r.sent > 0
+    ? { ok: true, message: r.sent === 1 ? "Aviso de teste enviado." : `Aviso de teste enviado para ${r.sent} aparelhos.` }
+    : { ok: false, message: "Nenhum aparelho com avisos ativos. Ative os avisos de novo." };
 }

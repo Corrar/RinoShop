@@ -32,6 +32,7 @@ model User {
   searches  SearchLog[]
   orders    Order[]
   authTokens AuthToken[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Category {
@@ -420,5 +421,28 @@ model Upload {
   type      String
   size      Int
   data      Bytes
+  createdAt DateTime @default(now())
+}
+
+// Inscrições de notificação push (Web Push) de cada aparelho do lojista
+model PushSubscription {
+  id         String   @id @default(cuid())
+  userId     String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String   @default("")
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Segredos gerados pela própria plataforma (ex.: chaves VAPID do push), nunca enviados ao navegador
+model AppSecret {
+  id        String   @id
+  value     String
   createdAt DateTime @default(now())
 }

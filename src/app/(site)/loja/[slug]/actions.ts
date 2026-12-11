@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -10,6 +11,7 @@ import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { recalcStoreRating } from "@/lib/ratings";
 import { OrderError, checkoutSchema, createAppOrder } from "@/lib/orders";
+import { notifyNewOrder } from "@/lib/push";
 
 async function findVisibleStore(storeId: string) {
   const visible = await visibleStoreWhere();
@@ -112,6 +114,8 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
   try {
     const order = await createAppOrder(parsed.data, user?.id ?? null);
     revalidatePath("/pedidos");
+    // avisa o celular do lojista depois de responder ao cliente (não atrasa o pedido)
+    if (order.status === "NEW") after(() => notifyNewOrder(order.id));
     return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
