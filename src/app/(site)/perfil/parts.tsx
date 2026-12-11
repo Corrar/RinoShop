@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { LogoMark } from "@/components/brand/logo";
+import { Mascot } from "@/components/brand/mascot";
 
 /* Peças do perfil no estilo das telas de configurações do app de referência:
    cartões claros e grandes, títulos fortes, legenda cinza baixinha, pílulas
@@ -69,9 +69,9 @@ export function Insight({ tag, title, caption, d = 0 }: { tag: string; title: Re
 /** Mascote espiando no canto do cartão (decorativo) */
 export function Peek({ className }: { className?: string }) {
   return (
-    <span aria-hidden className={cn("pointer-events-none absolute bottom-4 right-5 sm:bottom-5 sm:right-7", className)}>
+    <span aria-hidden className={cn("pointer-events-none absolute bottom-2 right-3 sm:bottom-3 sm:right-5", className)}>
       <span className="bob">
-        <LogoMark className="size-[58px] drop-shadow-[0_10px_12px_rgb(233_69_47/.28)] sm:size-[66px]" />
+        <Mascot className="w-[80px] drop-shadow-[0_10px_10px_rgb(120_40_10/.16)] sm:w-[92px]" />
       </span>
     </span>
   );

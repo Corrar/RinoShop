@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Emoji } from "@/components/brand/emoji";
-import { LogoMark } from "@/components/brand/logo";
+import { Mascot } from "@/components/brand/mascot";
 import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
@@ -155,7 +155,7 @@ function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
     <>
       {/* quem é você */}
       <section className="rise relative overflow-hidden rounded-[26px] bg-card p-5 shadow-float sm:p-7 md:mt-4">
-        <div className="flex items-center gap-4 pr-16 sm:gap-5">
+        <div className="flex items-center gap-4 pr-20 sm:gap-5 sm:pr-24">
           <Avatar name={user.name} className="size-[64px] text-[26px] font-bold sm:size-[76px] sm:text-[32px]" />
           <div className="min-w-0">
             <h2 className="truncate text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">{user.name}</h2>
@@ -166,7 +166,7 @@ function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
             </div>
           </div>
         </div>
-        <Peek className="bottom-auto top-5 sm:top-7" />
+        <Peek className="bottom-auto top-3 sm:top-5" />
 
         <dl className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5">
           {stats.map((s) => (
@@ -409,7 +409,7 @@ async function ActivityTab({
       </Card>
 
       <Card className="rise overflow-hidden" title="O que a gente notou">
-        <ul className="grid max-w-[440px] gap-5 pb-14 sm:pb-6">
+        <ul className="grid max-w-[440px] gap-5 pb-20 sm:pb-6">
           {insights.length ? (
             insights.map((it, i) => <Insight key={it.tag} tag={it.tag} title={it.title} caption={it.caption} d={i} />)
           ) : (
@@ -538,7 +538,7 @@ function GuestProfile() {
       <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
         <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
         <span className="bob relative">
-          <LogoMark className="size-[76px] drop-shadow-[0_14px_16px_rgb(233_69_47/.3)]" />
+          <Mascot priority className="w-[128px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
         </span>
         <h2 className="relative mt-4 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">Você ainda não entrou</h2>
         <p className="relative mx-auto mt-1.5 max-w-[340px] text-[14.5px] leading-snug text-fg-2">
@@ -561,7 +561,7 @@ function GuestProfile() {
       </section>
 
       <Card className="rise overflow-hidden" title="Com sua conta você pode">
-        <ul className="grid max-w-[420px] gap-5 pb-14 sm:pb-2">
+        <ul className="grid max-w-[420px] gap-5 pb-20 sm:pb-2">
           {perks.map((p, i) => (
             <Insight key={p.tag} tag={p.tag} title={p.title} caption={p.caption} d={i + 1} />
           ))}
