@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { AuthHero, BusinessCard } from "../auth-hero";
+import { AuthCard, AuthHero, BusinessCard, SwitchRow } from "../auth-hero";
 import { SignupForm } from "../auth-forms";
 import { safeNext } from "../safe-next";
 
@@ -19,22 +18,17 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
       <AuthHero
         eyebrow="Grátis e rapidinho"
         title="Crie sua conta"
-        text="Sem cartão, sem spam. Leva menos de um minuto."
-        emoji="🎁"
-        sparkA="✨"
-        sparkB="🛍️"
+        text="Leva menos de um minuto e já dá para pedir, salvar lojas e usar cupons."
+        tags={["Grátis", "Sem cartão", "Sem spam"]}
       />
 
-      <SignupForm next={next} />
-      <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-3">
-        Ao criar a conta você concorda em usar o PedeRino com respeito aos lojistas e à comunidade.
-      </p>
-      <p className="mt-5 rounded-2xl bg-sunken px-4 py-3.5 text-center text-[14px] text-fg-2">
-        Já tem conta?{" "}
-        <Link href={loginHref} className="font-semibold text-coral hover:underline">
-          Entrar
-        </Link>
-      </p>
+      <AuthCard>
+        <SignupForm next={next} />
+        <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-3">
+          Ao criar a conta você concorda em usar o PedeRino com respeito aos lojistas e à comunidade.
+        </p>
+      </AuthCard>
+      <SwitchRow text="Já tem conta?" cta="Entrar" href={loginHref} />
 
       <BusinessCard text="Página própria, cupons e pedidos pelo app." />
     </>

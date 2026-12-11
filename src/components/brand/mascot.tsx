@@ -100,6 +100,11 @@ export function Mascot({
       onPointerEnter={poke}
       onPointerDown={poke}
     >
+      {/* sombra de contato: macia e transparente, funciona em fundo claro ou escuro */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-[6%] -bottom-[3.5%] h-[9%] rounded-[50%] bg-[radial-gradient(closest-side,rgb(40_18_8/.34),rgb(40_18_8/.12)_60%,transparent)]"
+      />
       <Image
         src={body}
         alt=""

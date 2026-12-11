@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { Logo } from "@/components/brand/logo";
+import { Mascot } from "@/components/brand/mascot";
 import { db } from "@/lib/db";
 import { activeCouponWhere } from "@/lib/queries/public";
 
@@ -51,70 +52,32 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           {children}
 
           {/* vantagens (celular): no desktop elas ficam no painel ao lado */}
-          <section className="mt-10 lg:hidden" aria-labelledby="perks-m">
-            <h2 id="perks-m" className="text-[17px] font-bold text-ink">
+          <section className="mt-8 rounded-[28px] bg-card p-5 shadow-float lg:hidden" aria-labelledby="perks-m">
+            <h2 id="perks-m" className="text-[19px] font-bold tracking-[-0.02em] text-ink">
               Com sua conta você pode
             </h2>
-            <ul className="mt-3 grid grid-cols-2 gap-3">
-              {PERKS.map((p) => (
-                <li key={p.title} className="rounded-2xl bg-sunken p-3.5">
-                  <Emoji char={p.emoji} className="text-[30px]" />
-                  <b className="mt-2 block text-[14px] font-semibold leading-tight text-ink">{p.title}</b>
-                  <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{p.text}</span>
-                </li>
-              ))}
-            </ul>
-            <CityNumbers stores={stores} coupons={coupons} className="mt-3" />
+            <p className="mt-1 text-[13.5px] text-fg-2">Tudo de graça, só para quem mora em Rinópolis e região.</p>
+            <PerkList className="mt-4" />
+            <CityNumbers stores={stores} coupons={coupons} className="mt-4" />
           </section>
         </main>
 
-        {/* painel ilustrado (desktop) */}
-        <aside
-          className="relative isolate hidden self-start overflow-hidden rounded-3xl p-10 text-white lg:sticky lg:top-8 lg:block"
-          style={{ background: "linear-gradient(140deg, #EA1D2C 0%, #B3121F 100%)" }}
-          aria-label="Por que criar uma conta"
-        >
-          <span
-            aria-hidden
-            className="absolute inset-0 -z-10 opacity-50"
-            style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / .14) 1.4px, transparent 1.6px)", backgroundSize: "20px 20px" }}
-          />
-          <span
-            aria-hidden
-            className="absolute right-8 top-8 -z-10 grid size-[200px] place-items-center rounded-full bg-white shadow-[inset_0_-14px_30px_rgb(0_0_0/.10)] xl:right-12"
-          >
-            <span className="relative block">
-              <Emoji char="🛍️" className="rotate-[-8deg] text-[100px] drop-shadow-[0_16px_18px_rgb(0_0_0/.25)]" />
-              <Emoji char="❤️" className="absolute -left-10 top-0 rotate-[-14deg] text-[40px]" />
-              <Emoji char="🎟️" className="absolute -bottom-4 -left-6 rotate-[12deg] text-[44px]" />
-              <Emoji char="✨" className="absolute -right-3 -top-4 text-[34px]" />
-            </span>
-          </span>
-
-          <div className="min-h-[200px] max-w-[300px] xl:max-w-[340px]">
-            <p className="text-[12px] font-semibold uppercase tracking-[.08em] text-white/85">PedeRino · Rinópolis, SP</p>
-            <h2 className="mt-2 text-[34px] font-extrabold leading-[1.05] tracking-[-0.02em]">Rinópolis inteira num só app</h2>
-            <p className="mt-3 text-[15px] text-white/90">Lojas, restaurantes, farmácias e serviços com horários atualizados.</p>
+        {/* painel (desktop): cartão claro com o mascote, números da cidade e vantagens */}
+        <aside className="relative hidden self-start rounded-[32px] bg-card p-9 shadow-float lg:sticky lg:top-8 lg:block" aria-label="Por que criar uma conta">
+          <div className="flex items-start justify-between gap-6">
+            <div className="max-w-[340px]">
+              <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-coral">PedeRino · Rinópolis, SP</p>
+              <h2 className="mt-2 text-[32px] font-bold leading-[1.08] tracking-[-0.03em] text-ink">Rinópolis inteira num só app</h2>
+              <p className="mt-2.5 text-[15px] leading-snug text-fg-2">Lojas, restaurantes, farmácias e serviços com horários atualizados.</p>
+            </div>
+            <Mascot className="-mt-2 w-[132px] shrink-0 drop-shadow-[0_14px_14px_rgb(120_40_10/.18)]" />
           </div>
-
-          <CityNumbers stores={stores} coupons={coupons} onColor className="mt-8" />
-
-          <ul className="mt-6 grid grid-cols-2 gap-3">
-            {PERKS.map((p) => (
-              <li key={p.title} className="rounded-2xl bg-white p-4 text-fg shadow-[0_8px_24px_rgb(0_0_0/.12)]">
-                <span className="grid size-12 place-items-center rounded-full bg-sunken">
-                  <Emoji char={p.emoji} className="text-[28px]" />
-                </span>
-                <b className="mt-3 block text-[15px] font-semibold leading-tight text-ink">{p.title}</b>
-                <span className="mt-1 block text-[13px] leading-snug text-fg-2">{p.text}</span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white/12 p-4 backdrop-blur-sm">
-            <Emoji char="🛵" className="text-[34px]" />
-            <p className="text-[14px] leading-snug">
-              <b className="font-semibold">Entrega Grátis</b> em várias lojas da cidade — é só procurar o selo.
+          <CityNumbers stores={stores} coupons={coupons} className="mt-7" />
+          <PerkList className="mt-6" />
+          <div className="mt-5 flex items-center gap-3 rounded-[20px] bg-mint-soft px-4 py-3.5">
+            <Emoji char="🛵" className="text-[30px]" />
+            <p className="text-[14px] leading-snug text-ink">
+              <b className="font-semibold">Entrega Grátis</b> em várias lojas da cidade. É só procurar o selo.
             </p>
           </div>
         </aside>
@@ -123,36 +86,38 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   );
 }
 
-function CityNumbers({
-  stores,
-  coupons,
-  onColor,
-  className,
-}: {
-  stores: number;
-  coupons: number;
-  onColor?: boolean;
-  className?: string;
-}) {
+/** Vantagens em linhas: ícone redondo, título forte e legenda cinza */
+function PerkList({ className }: { className?: string }) {
+  return (
+    <ul className={`grid divide-y divide-line ${className ?? ""}`}>
+      {PERKS.map((p) => (
+        <li key={p.title} className="flex items-center gap-3.5 py-3 first:pt-0 last:pb-0">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken">
+            <Emoji char={p.emoji} className="text-[24px]" />
+          </span>
+          <span className="grid min-w-0 leading-snug">
+            <b className="text-[15px] font-semibold text-ink">{p.title}</b>
+            <span className="text-[13px] text-fg-2">{p.text}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CityNumbers({ stores, coupons, className }: { stores: number; coupons: number; className?: string }) {
   const items = [
     { emoji: "🏪", value: stores, label: stores === 1 ? "loja no app" : "lojas no app" },
     { emoji: "🎟️", value: coupons, label: coupons === 1 ? "cupom valendo" : "cupons valendo" },
   ];
   return (
-    <div className={`grid grid-cols-2 gap-3 ${className ?? ""}`}>
+    <div className={`grid grid-cols-2 gap-2.5 ${className ?? ""}`}>
       {items.map((i) => (
-        <div
-          key={i.label}
-          className={
-            onColor
-              ? "flex items-center gap-3 rounded-2xl bg-white/12 px-4 py-3"
-              : "flex items-center gap-3 rounded-2xl border border-line px-3.5 py-3"
-          }
-        >
+        <div key={i.label} className="flex items-center gap-3 rounded-[20px] bg-sunken px-4 py-3">
           <Emoji char={i.emoji} className="text-[26px]" />
           <span className="grid leading-tight">
-            <b className={onColor ? "text-[20px] font-extrabold" : "text-[18px] font-extrabold text-ink"}>{i.value}</b>
-            <span className={onColor ? "text-[12.5px] text-white/85" : "text-[12px] text-fg-2"}>{i.label}</span>
+            <b className="text-[20px] font-bold tabular-nums tracking-[-0.02em] text-ink">{i.value}</b>
+            <span className="text-[12.5px] text-fg-2">{i.label}</span>
           </span>
         </div>
       ))}

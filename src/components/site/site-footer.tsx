@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ShoppingBag, Store, TicketPercent } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
-import { Emoji } from "@/components/brand/emoji";
 import { Mascot } from "@/components/brand/mascot";
 
 const PERKS = [
@@ -28,10 +27,8 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
             />
             <div className="relative grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-end lg:gap-10">
               <div className="max-w-[34ch] pr-16 sm:pr-24 lg:pr-0">
-                <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[12.5px] font-medium text-white/80">
-                  <Emoji char="🏪" className="text-[14px]" /> Para lojistas
-                </span>
-                <h2 id="cta-lojista" className="mt-3 text-[24px] font-semibold leading-[1.15] tracking-[-0.01em] sm:text-[28px]">
+                <p className="text-[13px] font-semibold tracking-[-0.01em] text-[#ff8a70]">PedeRino para negócios</p>
+                <h2 id="cta-lojista" className="mt-1.5 text-[24px] font-semibold leading-[1.15] tracking-[-0.01em] sm:text-[28px]">
                   Tem um negócio em Rinópolis?
                 </h2>
                 <p className="mt-2 text-[14.5px] leading-relaxed text-white/65">

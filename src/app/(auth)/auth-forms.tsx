@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { useActionState, useState, type ComponentProps, type ReactNode } from "react";
+import { ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserRound, type LucideIcon } from "lucide-react";
 import { Field, Input } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import Link from "next/link";
@@ -15,7 +16,82 @@ const safeSignup = safeAction(signup);
 const safeRequestReset = safeAction(requestPasswordReset);
 const safeReset = safeAction(resetPassword);
 
-function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: string; autoComplete: string; invalid?: boolean }) {
+/* Campos no estilo do app de referência: fundo cinza suave, ícone à esquerda,
+   rótulo forte em cima e, quando opcional, uma pílula com contorno. */
+const authInput =
+  "h-[52px] rounded-[16px] border-transparent bg-sunken pl-11 text-[15.5px] focus:border-line-2 focus:bg-card " +
+  "aria-[invalid=true]:bg-danger/[.06]";
+
+function AuthField({
+  id,
+  label,
+  icon: Icon,
+  optional,
+  hint,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  optional?: boolean;
+  hint?: ReactNode;
+  error?: string | string[] | null;
+  children: ReactNode;
+}) {
+  const err = Array.isArray(error) ? error[0] : error;
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={id} className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+        {label}
+        {optional && (
+          <span className="inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-[11px] font-medium text-fg-2">
+            opcional
+          </span>
+        )}
+      </label>
+      <div className="relative">
+        <Icon aria-hidden className="pointer-events-none absolute left-4 top-1/2 z-10 size-[18px] -translate-y-1/2 text-fg-3" />
+        {children}
+      </div>
+      {err ? <p className="text-[12.5px] text-danger">{err}</p> : hint}
+    </div>
+  );
+}
+
+function AuthInput({ className, ...props }: ComponentProps<"input">) {
+  return <Input className={cn(authInput, className)} {...props} />;
+}
+
+/** força da senha: 0 vazia · 1 curta · 2 ok · 3 forte */
+function strength(pw: string) {
+  if (!pw) return 0;
+  if (pw.length < 8) return 1;
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
+  return pw.length >= 12 || kinds >= 3 ? 3 : 2;
+}
+const LEVELS = [
+  { label: "Mínimo de 8 caracteres", bar: "w-0", tone: "text-fg-3" },
+  { label: "Curta demais", bar: "w-1/4 bg-coral", tone: "text-coral" },
+  { label: "Boa senha", bar: "w-3/5 bg-amber", tone: "text-fg-2" },
+  { label: "Senha forte", bar: "w-full bg-mint", tone: "text-mint" },
+];
+
+function PasswordInput({
+  id,
+  name,
+  autoComplete,
+  invalid,
+  onValue,
+  className,
+}: {
+  id: string;
+  name: string;
+  autoComplete: string;
+  invalid?: boolean;
+  onValue?: (v: string) => void;
+  className?: string;
+}) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
@@ -26,16 +102,30 @@ function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: 
         autoComplete={autoComplete}
         required
         aria-invalid={invalid || undefined}
-        className="h-12 pr-12"
+        onChange={onValue && ((e) => onValue(e.target.value))}
+        className={cn("h-12 pr-12", className)}
       />
       <button
         type="button"
         onClick={() => setShow((v) => !v)}
-        className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+        className="absolute right-1.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
         aria-label={show ? "Ocultar senha" : "Mostrar senha"}
       >
-        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        {show ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
       </button>
+    </div>
+  );
+}
+
+/** Barra fina de força da senha (como as barras de uso do perfil) */
+function StrengthMeter({ value }: { value: string }) {
+  const lv = LEVELS[strength(value)];
+  return (
+    <div className="grid gap-1.5" aria-live="polite">
+      <div className="h-[5px] overflow-hidden rounded-full bg-sunken">
+        <div className={cn("h-full rounded-full transition-[width,background-color] duration-300 ease-soft", lv.bar)} />
+      </div>
+      <p className={cn("text-[12.5px]", lv.tone)}>{lv.label}</p>
     </div>
   );
 }
@@ -43,11 +133,11 @@ function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: 
 export function LoginForm({ next }: { next?: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeLogin, null);
   return (
-    <form action={action} className="grid gap-4" noValidate>
+    <form action={action} className="grid gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       <FormMessage state={state} />
-      <Field label="E-mail" htmlFor="email" error={state?.errors?.email}>
-        <Input
+      <AuthField id="email" label="E-mail" icon={Mail} error={state?.errors?.email}>
+        <AuthInput
           id="email"
           name="email"
           defaultValue={state?.values?.email}
@@ -57,17 +147,22 @@ export function LoginForm({ next }: { next?: string }) {
           placeholder="voce@email.com"
           required
           aria-invalid={Boolean(state?.errors?.email) || undefined}
-          className="h-12"
         />
-      </Field>
-      <Field label="Senha" htmlFor="password" error={state?.errors?.password}>
-        <PasswordInput id="password" name="password" autoComplete="current-password" invalid={Boolean(state?.errors?.password)} />
-      </Field>
-      <Link href="/esqueci-senha" className="-mt-1 justify-self-end text-[13px] font-medium text-fg-2 hover:text-ink hover:underline">
+      </AuthField>
+      <AuthField id="password" label="Senha" icon={Lock} error={state?.errors?.password}>
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="current-password"
+          invalid={Boolean(state?.errors?.password)}
+          className={authInput}
+        />
+      </AuthField>
+      <Link href="/esqueci-senha" className="-mt-2 justify-self-end text-[13px] font-medium text-fg-2 hover:text-ink hover:underline">
         Esqueci minha senha
       </Link>
-      <SubmitButton size="lg" className="w-full" pendingText="Entrando…">
-        Entrar
+      <SubmitButton size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Entrando…">
+        Entrar <ArrowRight className="size-[18px]" />
       </SubmitButton>
     </form>
   );
@@ -120,24 +215,25 @@ export function ResetPasswordForm({ token, cta }: { token: string; cta: string }
 
 export function SignupForm({ next }: { next?: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeSignup, null);
+  const [pw, setPw] = useState("");
   return (
-    <form action={action} className="grid gap-4" noValidate>
+    <form action={action} className="grid gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       <FormMessage state={state} />
-      <Field label="Nome" htmlFor="name" error={state?.errors?.name}>
-        <Input
+      <AuthField id="name" label="Nome" icon={UserRound} error={state?.errors?.name}>
+        <AuthInput
           id="name"
           name="name"
           defaultValue={state?.values?.name}
           autoComplete="name"
+          autoCapitalize="words"
           placeholder="Como podemos te chamar?"
           required
           aria-invalid={Boolean(state?.errors?.name) || undefined}
-          className="h-12"
         />
-      </Field>
-      <Field label="E-mail" htmlFor="email" error={state?.errors?.email}>
-        <Input
+      </AuthField>
+      <AuthField id="email" label="E-mail" icon={Mail} error={state?.errors?.email}>
+        <AuthInput
           id="email"
           name="email"
           defaultValue={state?.values?.email}
@@ -147,11 +243,17 @@ export function SignupForm({ next }: { next?: string }) {
           placeholder="voce@email.com"
           required
           aria-invalid={Boolean(state?.errors?.email) || undefined}
-          className="h-12"
         />
-      </Field>
-      <Field label="WhatsApp (opcional)" htmlFor="phone" error={state?.errors?.phone}>
-        <Input
+      </AuthField>
+      <AuthField
+        id="phone"
+        label="WhatsApp"
+        icon={Phone}
+        optional
+        error={state?.errors?.phone}
+        hint={<p className="text-[12.5px] text-fg-3">Para a loja falar com você sobre o pedido.</p>}
+      >
+        <AuthInput
           id="phone"
           name="phone"
           defaultValue={state?.values?.phone}
@@ -160,14 +262,20 @@ export function SignupForm({ next }: { next?: string }) {
           autoComplete="tel"
           placeholder="(18) 99999-0000"
           aria-invalid={Boolean(state?.errors?.phone) || undefined}
-          className="h-12"
         />
-      </Field>
-      <Field label="Senha" htmlFor="password" hint="Mínimo de 8 caracteres" error={state?.errors?.password}>
-        <PasswordInput id="password" name="password" autoComplete="new-password" invalid={Boolean(state?.errors?.password)} />
-      </Field>
-      <SubmitButton size="lg" variant="coral" className="mt-2 w-full" pendingText="Criando conta…">
-        Criar minha conta
+      </AuthField>
+      <AuthField id="password" label="Senha" icon={Lock} error={state?.errors?.password} hint={<StrengthMeter value={pw} />}>
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="new-password"
+          invalid={Boolean(state?.errors?.password)}
+          onValue={setPw}
+          className={authInput}
+        />
+      </AuthField>
+      <SubmitButton size="lg" className="mt-1 h-[52px] w-full text-[16px] font-semibold" pendingText="Criando conta…">
+        Criar minha conta <ArrowRight className="size-[18px]" />
       </SubmitButton>
     </form>
   );
