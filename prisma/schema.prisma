@@ -83,6 +83,10 @@ model Store {
   ratingCount       Int      @default(0)
   /// pausa manual dos pedidos pelo app (cozinha cheia, sem entregador…)
   acceptingOrders   Boolean  @default(true)
+  // posição no mapa (geocodificada do endereço via OpenStreetMap; null = ainda não achada)
+  latitude          Float?
+  longitude         Float?
+  geocodedAt        DateTime? // última tentativa (evita repetir a busca a cada visita)
   /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
   orderSeq          Int      @default(0)
   createdAt         DateTime @default(now())

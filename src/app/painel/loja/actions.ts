@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { ensureStoreGeo } from "@/lib/geo";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -61,6 +63,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     .slice(0, 15)
     .join(",");
 
+  const moved = store.address !== v.address || store.neighborhood !== v.neighborhood;
   await db.store.update({
     // o id vem da sessão (requireMerchant), nunca do formulário
     where: { id: store.id },
@@ -79,6 +82,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       email: v.email,
       address: v.address,
       neighborhood: v.neighborhood,
+      // endereço mudou: o pino do mapa é procurado de novo
+      ...(moved ? { latitude: null, longitude: null, geocodedAt: null } : {}),
       deliveryAvailable,
       pickupAvailable,
       deliveryFee: deliveryAvailable ? v.deliveryFee : null,
@@ -90,6 +95,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     },
   });
 
+  if (moved && v.address)
+    after(() => ensureStoreGeo({ ...store, address: v.address, neighborhood: v.neighborhood, latitude: null, geocodedAt: null }));
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
   revalidatePath("/");

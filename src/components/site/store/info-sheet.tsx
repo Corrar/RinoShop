@@ -1,15 +1,18 @@
 "use client";
 
-import { useId } from "react";
-import { Bike, Clock, CreditCard, MapPin, Navigation, Phone, Store as StoreIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { Bike, Check, ChevronRight, Clock, Copy, CreditCard, Globe, MapPin, Navigation, Phone, Store as StoreIcon } from "lucide-react";
+import type { EventSource } from "@/lib/constants";
 import { WEEKDAYS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { deliveryFeeText, deliveryTime } from "@/components/site/cart/cart-ui";
-import { StoreActions } from "@/components/site/store-actions";
-import { track } from "@/components/site/track";
+import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
+import { copyText } from "@/components/site/copy-code-button";
+import { track, type TrackPayload } from "@/components/site/track";
+import { StoreMap } from "./store-map";
 import { Sheet, SheetHeader } from "./sheet";
-import type { StoreInfoData } from "./types";
+import type { StoreContacts, StoreInfoData } from "./types";
 
 /** Sheet "Informações da loja": status, entrega, endereço, horários, contatos e pagamento */
 export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] }) {
@@ -50,29 +53,6 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           />
         </div>
 
-        {/* endereço */}
-        {info.address && (
-          <Section title="Endereço">
-            <div className="flex items-start gap-3 rounded-[18px] bg-card p-4">
-              <MapPin className="mt-0.5 size-[18px] shrink-0 text-coral" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[14px] leading-snug text-ink">{info.address}</p>
-                {c.maps && (
-                  <a
-                    href={c.maps}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => track({ storeId: store.id, type: "MAP_CLICK", source: store.source })}
-                    className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-coral hover:underline"
-                  >
-                    <Navigation className="size-3.5" /> Abrir no mapa
-                  </a>
-                )}
-              </div>
-            </div>
-          </Section>
-        )}
-
         {/* horários */}
         <Section title="Horário de funcionamento">
           <dl className="grid gap-0.5 text-[14px]">
@@ -112,24 +92,49 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           </dl>
         </Section>
 
-        {/* contatos */}
+        {/* contatos: ações rápidas + cartão com cada canal (número à vista, copiar) */}
         <Section title="Fale com a loja">
-          <StoreActions
-            storeId={store.id}
-            source={store.source}
-            whatsapp={c.whatsapp}
-            phone={c.phone}
-            maps={c.maps}
-            instagram={c.instagram}
-            website={c.website}
-            layout="grid"
-          />
-          {c.phoneLabel && (
-            <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-fg-2">
-              <Phone className="size-3.5" /> {c.phoneLabel}
-            </p>
-          )}
+          <ContactCard storeId={store.id} source={store.source} c={c} />
         </Section>
+
+        {/* localização: mapa com o pino da loja (ou o endereço, se ainda não localizado) */}
+        {info.address && (
+          <Section title="Onde fica">
+            {info.geo ? (
+              <StoreMap
+                lat={info.geo.lat}
+                lng={info.geo.lng}
+                name={store.name}
+                open={store.open}
+                street={info.street}
+                neighborhood={info.neighborhood}
+                mapsUrl={c.maps}
+                storeId={store.id}
+                source={store.source}
+              />
+            ) : (
+              <div className="flex items-start gap-3 rounded-[22px] bg-card p-4 shadow-float">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken">
+                  <MapPin className="size-[18px] text-coral" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] leading-snug text-ink">{info.address}</p>
+                  {c.maps && (
+                    <a
+                      href={c.maps}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => track({ storeId: store.id, type: "MAP_CLICK", source: store.source })}
+                      className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-white"
+                    >
+                      <Navigation className="size-3.5" /> Como chegar
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </Section>
+        )}
 
         {/* sobre */}
         {(info.description || tags.length > 0) && (
@@ -159,6 +164,92 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
         </p>
       </div>
     </Sheet>
+  );
+}
+
+/** Botões principais (WhatsApp e Ligar) e a lista de canais com o contato à vista */
+function ContactCard({ storeId, source, c }: { storeId: string; source: EventSource; c: StoreContacts }) {
+  const rows = [
+    c.phone && c.phoneLabel && { key: "tel", icon: <Phone className="size-[17px]" />, label: "Telefone", value: c.phoneLabel, href: c.phone, type: "PHONE_CLICK" as const, copy: c.phoneLabel },
+    c.whatsapp && c.whatsappLabel && { key: "wa", icon: <WhatsAppIcon className="size-[17px]" />, label: "WhatsApp", value: c.whatsappLabel, href: c.whatsapp, type: "WHATSAPP_CLICK" as const, external: true, copy: c.whatsappLabel },
+    c.instagram && { key: "ig", icon: <InstagramIcon className="size-[17px]" />, label: "Instagram", value: c.instagramLabel ?? "Ver perfil", href: c.instagram, type: "INSTAGRAM_CLICK" as const, external: true },
+    c.website && { key: "web", icon: <Globe className="size-[17px]" />, label: "Site", value: c.websiteLabel ?? c.website, href: c.website, external: true },
+  ].filter(Boolean) as { key: string; icon: React.ReactNode; label: string; value: string; href: string; type?: TrackPayload["type"]; external?: boolean; copy?: string }[];
+  if (!rows.length && !c.whatsapp && !c.phone) return <p className="text-[14px] text-fg-3">A loja ainda não informou os contatos.</p>;
+  const ping = (type?: TrackPayload["type"]) => type && track({ storeId, type, source });
+
+  return (
+    <div className="grid gap-2.5">
+      {(c.whatsapp || c.phone) && (
+        <div className={cn("grid gap-2", c.whatsapp && c.phone && "grid-cols-2")}>
+          {c.whatsapp && (
+            <a
+              href={c.whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => ping("WHATSAPP_CLICK")}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[15px] font-semibold text-white shadow-[0_8px_18px_-8px_rgb(37_211_102/.7)] transition-transform active:scale-[.97]"
+            >
+              <WhatsAppIcon className="size-[19px]" /> WhatsApp
+            </a>
+          )}
+          {c.phone && (
+            <a
+              href={c.phone}
+              onClick={() => ping("PHONE_CLICK")}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-card text-[15px] font-medium text-ink shadow-float transition-transform active:scale-[.97]"
+            >
+              <Phone className="size-[18px]" /> Ligar
+            </a>
+          )}
+        </div>
+      )}
+      {rows.length > 0 && (
+        <ul className="overflow-hidden rounded-[22px] bg-card shadow-float">
+          {rows.map((r, i) => (
+            <li key={r.key} className={cn("flex items-center gap-1 pr-2", i > 0 && "border-t border-line")}>
+              <a
+                href={r.href}
+                target={r.external ? "_blank" : undefined}
+                rel={r.external ? "noopener noreferrer" : undefined}
+                onClick={() => ping(r.type)}
+                className="group flex min-w-0 flex-1 items-center gap-3 py-3 pl-3.5"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink">{r.icon}</span>
+                <span className="grid min-w-0 leading-tight">
+                  <small className="text-[12px] text-fg-2">{r.label}</small>
+                  <b className="truncate text-[15px] font-semibold tabular-nums text-ink group-hover:underline">{r.value}</b>
+                </span>
+              </a>
+              {r.copy ? <CopyChip text={r.copy} /> : <ChevronRight className="mr-2 size-4 shrink-0 text-fg-3" />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CopyChip({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        if (await copyText(text)) {
+          setDone(true);
+          setTimeout(() => setDone(false), 1600);
+        }
+      }}
+      aria-label={`Copiar ${text}`}
+      className={cn(
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors",
+        done ? "bg-mint-soft text-mint" : "bg-sunken text-fg-2 hover:bg-raised hover:text-ink",
+      )}
+    >
+      {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {done ? "Copiado" : "Copiar"}
+    </button>
   );
 }
 
