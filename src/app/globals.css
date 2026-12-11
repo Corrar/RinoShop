@@ -377,6 +377,137 @@
     calc(700ms + var(--i, 0) * -0.9s);
 }
 
+/*
+ * Rino (components/brand/mascot.tsx): parado, só pisca. Piscada realista em ~330ms:
+ * a pálpebra de cima desce rápido acelerando, segura um instante e volta mais devagar;
+ * a de baixo sobe um pouco ao encontro. Intervalos irregulares num ciclo de 10s (uma
+ * piscada dupla de vez em quando). --rino-seed desloca a fase de cada mascote.
+ * Aberto: cima -52px, baixo 18px · fechado: 0.
+ */
+.rino-lid {
+  transform: translateY(-52px);
+  animation: rs-rino-blink 10s infinite;
+  animation-delay: calc(var(--rino-seed, 0) * -10s);
+}
+.rino-lid-low {
+  transform: translateY(18px);
+  animation: rs-rino-blink-low 10s infinite;
+  animation-delay: calc(var(--rino-seed, 0) * -10s);
+}
+.rino.is-react .rino-lid {
+  animation: rs-rino-blink-react 900ms;
+}
+.rino.is-react .rino-lid-low {
+  animation: rs-rino-blink-low-react 900ms;
+}
+.rino.is-react .rino-pupil {
+  animation: rs-rino-shock 900ms ease-out;
+}
+
+/* começa a fechar (acelera) · fechado · segura · abre (desacelera) */
+@keyframes rs-rino-blink {
+  0%,
+  100% {
+    transform: translateY(-52px);
+  }
+  14%,
+  52%,
+  81%,
+  84.2% {
+    transform: translateY(-52px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  15%,
+  53%,
+  82%,
+  85.2% {
+    transform: translateY(0);
+    animation-timing-function: linear;
+  }
+  15.4%,
+  53.4%,
+  82.3%,
+  85.6% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.15, 0.6, 0.35, 1);
+  }
+  17.4%,
+  55.4%,
+  84%,
+  87.8% {
+    transform: translateY(-52px);
+  }
+}
+@keyframes rs-rino-blink-low {
+  0%,
+  100% {
+    transform: translateY(18px);
+  }
+  14%,
+  52%,
+  81%,
+  84.2% {
+    transform: translateY(18px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  15%,
+  53%,
+  82%,
+  85.2% {
+    transform: translateY(0);
+    animation-timing-function: linear;
+  }
+  15.4%,
+  53.4%,
+  82.3%,
+  85.6% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.15, 0.6, 0.35, 1);
+  }
+  17.4%,
+  55.4%,
+  84%,
+  87.8% {
+    transform: translateY(18px);
+  }
+}
+
+/* susto ao toque: piscada rápida e pupilas encolhem */
+@keyframes rs-rino-blink-react {
+  0%,
+  100% {
+    transform: translateY(-52px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  11% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.15, 0.6, 0.35, 1);
+  }
+  30% {
+    transform: translateY(-52px);
+  }
+}
+@keyframes rs-rino-blink-low-react {
+  0%,
+  100% {
+    transform: translateY(18px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  11% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.15, 0.6, 0.35, 1);
+  }
+  30% {
+    transform: translateY(18px);
+  }
+}
+@keyframes rs-rino-shock {
+  30%,
+  70% {
+    transform: scale(0.7);
+  }
+}
+
 /* imagens aparecem com fade ao carregar */
 @keyframes rs-fade {
   from {
@@ -434,7 +565,10 @@
   .bump,
   .fade-in,
   .grow-bar,
-  .grow-x {
+  .grow-x,
+  .rino-lid,
+  .rino-lid-low,
+  .rino-pupil {
     animation: none !important;
   }
   .press:active,
