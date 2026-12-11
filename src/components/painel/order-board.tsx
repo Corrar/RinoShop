@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import {
   Bell,
   BellOff,
@@ -29,6 +30,7 @@ import { date, money } from "@/lib/format";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { notificationsSupported, notify, playChime, soundBlocked, soundStore, unlockSound } from "./order-sound";
 
@@ -38,10 +40,10 @@ import { notificationsSupported, notify, playChime, soundBlocked, soundStore, un
    ========================================================================== */
 
 type Column = "NEW" | "ACCEPTED" | "READY";
-const COLUMNS: { key: Column; title: string; empty: string; tone: string }[] = [
-  { key: "NEW", title: "Novos", empty: "Nenhum pedido esperando.", tone: "bg-coral" },
-  { key: "ACCEPTED", title: "Em preparo", empty: "Nada em preparo.", tone: "bg-amber" },
-  { key: "READY", title: "Prontos / a caminho", empty: "Nada pronto ou em entrega.", tone: "bg-mint" },
+const COLUMNS: { key: Column; title: string; short: string; empty: string; tone: string; icon: ReactNode }[] = [
+  { key: "NEW", title: "Novos", short: "Novos", empty: "Nenhum pedido esperando.", tone: "bg-coral", icon: <Bell /> },
+  { key: "ACCEPTED", title: "Em preparo", short: "Em preparo", empty: "Nada em preparo.", tone: "bg-amber", icon: <ChefHat /> },
+  { key: "READY", title: "Prontos / a caminho", short: "Prontos", empty: "Nada pronto ou em entrega.", tone: "bg-mint", icon: <Bike /> },
 ];
 const ETAS = [15, 30, 45, 60];
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
@@ -240,8 +242,11 @@ export function OrderBoard({
   const done = orders.filter((o) => o.status === "COMPLETED" || o.status === "CANCELLED");
   const sel = orders.find((o) => o.id === selected) ?? null;
 
+  const pill =
+    "inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[14px] sm:px-4 font-semibold transition-[background-color,opacity,transform] active:scale-[.98] disabled:opacity-50 [&_svg]:size-[18px]";
+
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {/* barra de controle */}
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -249,22 +254,21 @@ export function OrderBoard({
           onClick={toggleAccepting}
           disabled={toggling}
           aria-pressed={accepting}
-          className={cn(
-            "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors disabled:opacity-60",
-            accepting ? "bg-mint-soft text-[#2e7d4f] hover:brightness-[.98]" : "bg-[#FFF4DB] text-[#8a5a00] hover:brightness-[.98]",
-          )}
+          className={cn(pill, "max-sm:w-full", accepting ? "bg-card text-ink shadow-float hover:bg-hover" : "bg-ink text-white hover:opacity-90")}
         >
           {accepting ? (
             <>
               <span className="live-pulse" aria-hidden />
               Recebendo pedidos
-              <Pause className="size-4 opacity-70" />
+              <span className="ml-auto inline-flex items-center gap-1 pl-1 text-[12.5px] font-medium text-fg-3">
+                <Pause className="!size-3.5" /> Pausar
+              </span>
             </>
           ) : (
             <>
-              <Pause className="size-4" /> Pedidos pausados
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-[12px]">
-                <Play className="size-3" /> Retomar
+              <Pause /> Pedidos pausados
+              <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[12.5px] text-ink">
+                <Play className="!size-3" /> Retomar
               </span>
             </>
           )}
@@ -277,10 +281,11 @@ export function OrderBoard({
             soundStore.set(!sound);
             if (!sound) window.setTimeout(playChime, 60);
           }}
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-card px-4 text-[13.5px] font-medium text-ink shadow-float hover:bg-hover"
+          aria-pressed={sound}
+          className={cn(pill, "bg-card text-ink shadow-float hover:bg-hover")}
           title={sound ? "Desligar o som" : "Ligar o som"}
         >
-          {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4 text-fg-3" />}
+          {sound ? <Volume2 /> : <VolumeX className="text-fg-3" />}
           {sound ? "Som ligado" : "Som desligado"}
         </button>
 
@@ -290,14 +295,15 @@ export function OrderBoard({
             onClick={askNotifications}
             disabled={perm === "denied"}
             title={perm === "denied" ? "As notificações foram bloqueadas nas configurações do navegador." : undefined}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-card px-4 text-[13.5px] font-medium text-ink shadow-float hover:bg-hover disabled:opacity-50"
+            className={cn(pill, "border-[1.5px] border-ink text-ink hover:bg-sunken/60")}
           >
-            {perm === "denied" ? <BellOff className="size-4" /> : <Bell className="size-4" />}
-            {perm === "denied" ? "Notificações bloqueadas" : "Ativar notificações"}
+            {perm === "denied" ? <BellOff /> : <Bell />}
+            <span className="sm:hidden">{perm === "denied" ? "Avisos bloqueados" : "Ativar avisos"}</span>
+            <span className="max-sm:hidden">{perm === "denied" ? "Notificações bloqueadas" : "Ativar notificações"}</span>
           </button>
         )}
 
-        <span className={cn("ml-auto inline-flex items-center gap-1.5 text-[12.5px]", offline ? "text-danger" : "text-fg-3")}>
+        <span className={cn("ml-auto inline-flex items-center gap-1.5 px-1 text-[13px]", offline ? "font-medium text-danger" : "text-fg-3")}>
           {offline ? <span className="size-2 rounded-full bg-danger" /> : <span className="live-pulse" aria-hidden />}
           {offline ? "Sem conexão — tentando de novo…" : "Atualiza sozinho"}
         </span>
@@ -313,24 +319,32 @@ export function OrderBoard({
               playChime();
             }, 60);
           }}
-          className="flex items-center gap-3 rounded-[16px] bg-[#FFF4DB] px-4 py-3 text-left text-[13.5px] text-[#6b4a00]"
+          className="flex items-center gap-4 rounded-[24px] bg-card p-4 text-left shadow-float transition-transform active:scale-[.99] sm:p-5"
         >
-          <Volume2 className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <b className="font-semibold">Toque aqui para liberar o som.</b> O navegador só toca o aviso de pedido novo depois de um toque
-            na página.
+          <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+            <Volume2 className="size-[18px]" />
+          </span>
+          <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
+            <b className="text-[15px] font-semibold text-ink">Toque aqui para liberar o som</b>
+            <span className="text-[13px] text-fg-2">O navegador só toca o aviso de pedido novo depois de um toque na página.</span>
           </span>
         </button>
       )}
 
       {!storeOpen && (
-        <p className="rounded-[16px] bg-sunken px-4 py-3 text-[13.5px] text-fg-2">
-          Sua loja ainda não está publicada no app (em análise ou suspensa). Os pedidos começam a chegar quando ela estiver ativa.
-        </p>
+        <div className="flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-float sm:p-5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-fg-2">
+            <Clock className="size-[18px]" />
+          </span>
+          <p className="min-w-0 flex-1 text-[13.5px] leading-snug text-fg-2">
+            <b className="block text-[15px] font-semibold text-ink">Sua loja ainda não está no ar</b>
+            Ela está em análise ou suspensa. Os pedidos começam a chegar quando ela estiver ativa.
+          </p>
+        </div>
       )}
 
       {/* abas no celular */}
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:hidden" role="tablist" aria-label="Etapa">
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:hidden" role="tablist" aria-label="Etapa">
         {COLUMNS.map((c) => (
           <button
             key={c.key}
@@ -339,14 +353,14 @@ export function OrderBoard({
             aria-selected={tab === c.key}
             onClick={() => setTab(c.key)}
             className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-medium transition-colors",
-              tab === c.key ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float",
+              "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors",
+              tab === c.key ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
             )}
           >
-            {c.title}
+            {c.short}
             <span
               className={cn(
-                "grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold tabular-nums",
+                "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums",
                 c.key === "NEW" && byCol.NEW.length ? "bg-coral text-white" : tab === c.key ? "bg-white/20" : "bg-sunken",
               )}
             >
@@ -357,16 +371,21 @@ export function OrderBoard({
       </div>
 
       {/* colunas */}
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-5 lg:grid-cols-3">
         {COLUMNS.map((c) => (
-          <section key={c.key} className={cn("grid gap-3 rounded-[22px] bg-sunken/60 p-3", tab !== c.key && "max-lg:hidden")}>
-            <h2 className="flex items-center gap-2 px-1 text-[14px] font-semibold text-ink">
-              <span className={cn("size-2 rounded-full", c.tone)} />
+          <section key={c.key} className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", tab !== c.key && "max-lg:hidden")}>
+            <h2 className="flex items-center gap-2 px-1 text-[18px] font-semibold tracking-[-0.01em] text-ink max-lg:sr-only">
+              <span className={cn("size-2 rounded-full", c.tone)} aria-hidden />
               {c.title}
-              <span className="text-fg-3">{byCol[c.key].length}</span>
+              <span className="text-[14px] font-medium tabular-nums text-fg-3">{byCol[c.key].length}</span>
             </h2>
             {byCol[c.key].length === 0 ? (
-              <p className="rounded-[16px] border border-dashed border-line-2 px-4 py-8 text-center text-[13px] text-fg-3">{c.empty}</p>
+              <div className="grid justify-items-center gap-2 rounded-[24px] border-[1.5px] border-dashed border-line-2 px-5 py-10 text-center">
+                <span className="grid size-11 place-items-center rounded-full border-[1.5px] border-line-2 text-fg-3 [&_svg]:size-[18px]">
+                  {c.icon}
+                </span>
+                <p className="text-[13.5px] text-fg-3">{c.empty}</p>
+              </div>
             ) : (
               byCol[c.key].map((o) => (
                 <OrderCard key={o.id} o={o} now={now} onOpen={() => setSelected(o.id)} onAdvance={advance} />
@@ -378,29 +397,39 @@ export function OrderBoard({
 
       {/* finalizados */}
       {done.length > 0 && (
-        <section className="rounded-[22px] bg-card p-4 shadow-float">
+        <section className="rounded-[28px] bg-card px-4 py-2 shadow-float sm:px-5">
           <button
             type="button"
             onClick={() => setShowDone((v) => !v)}
-            className="flex w-full items-center justify-between gap-3 text-left"
+            className="flex w-full items-center justify-between gap-3 py-3 text-left"
             aria-expanded={showDone}
           >
-            <span className="text-[14.5px] font-semibold text-ink">
-              Finalizados nas últimas horas <span className="font-normal text-fg-3">· {done.length}</span>
+            <span className="min-w-0">
+              <span className="block text-[16px] font-semibold tracking-[-0.01em] text-ink">Finalizados nas últimas horas</span>
+              <span className="text-[13px] text-fg-3">
+                {done.filter((o) => o.status === "COMPLETED").length} concluídos ·{" "}
+                {done.filter((o) => o.status === "CANCELLED").length} cancelados
+              </span>
             </span>
-            <span className="text-[13px] font-medium text-coral">{showDone ? "Esconder" : "Mostrar"}</span>
+            <span className="inline-flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink">
+              {showDone ? "Esconder" : "Mostrar"}
+            </span>
           </button>
           {showDone && (
-            <ul className="mt-3 divide-y divide-line">
+            <ul className="divide-y divide-line border-t border-line">
               {done.map((o) => (
                 <li key={o.id}>
-                  <button type="button" onClick={() => setSelected(o.id)} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-hover">
-                    <b className="w-14 shrink-0 text-[13px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
-                    <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{o.customerName}</span>
-                    <span className={cn("shrink-0 text-[12.5px] font-medium", o.status === "CANCELLED" ? "text-coral" : "text-mint")}>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(o.id)}
+                    className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-[14px] px-2 py-3 text-left transition-colors hover:bg-hover"
+                  >
+                    <b className="w-14 shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
+                    <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
+                    <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
                       {orderStatusLabel(o.status, o.mode)}
-                    </span>
-                    <span className="w-20 shrink-0 text-right text-[13px] tabular-nums text-fg-2">{money(o.total)}</span>
+                    </TagPill>
+                    <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
                   </button>
                 </li>
               ))}
@@ -409,9 +438,9 @@ export function OrderBoard({
         </section>
       )}
 
-      <p className="text-[12.5px] text-fg-3">
+      <p className="px-1 text-[13px] leading-relaxed text-fg-3">
         Deixe esta tela aberta no computador ou celular do balcão. Pedidos mais antigos ficam no{" "}
-        <Link href="/painel/pedidos/historico" className="font-medium text-coral hover:underline">
+        <Link href="/painel/pedidos/historico" className="font-semibold text-ink underline-offset-2 hover:underline">
           Histórico
         </Link>
         .
@@ -449,45 +478,50 @@ function OrderCard({
   }
 
   return (
-    <article className={cn("rounded-[18px] bg-card p-3.5 shadow-float", o.status === "NEW" && "ring-2 ring-coral/70")}>
+    <article className={cn("rounded-[24px] bg-card p-4 shadow-float", o.status === "NEW" && "ring-2 ring-coral/70")}>
       <button type="button" onClick={onOpen} className="block w-full text-left">
         <div className="flex items-center gap-2">
-          <b className="text-[15px] font-bold tabular-nums text-ink">{orderNumber(o.number)}</b>
-          <span className={cn("inline-flex items-center gap-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
+          <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderNumber(o.number)}</b>
+          <span className={cn("inline-flex items-center gap-1 text-[13px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             <Clock className="size-3.5" /> {ago(o.createdAt, now)}
           </span>
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-[11.5px] font-medium text-fg-2">
-            {o.mode === "DELIVERY" ? <Bike className="size-3.5" /> : <StoreIcon className="size-3.5" />}
+          <TagPill size="sm" muted className="ml-auto gap-1 [&_svg]:size-3.5">
+            {o.mode === "DELIVERY" ? <Bike /> : <StoreIcon />}
             {o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Combinar"}
-          </span>
+          </TagPill>
         </div>
-        <p className="mt-1.5 truncate text-[14.5px] font-semibold text-ink">{o.customerName}</p>
-        {o.mode === "DELIVERY" && o.address && <p className="truncate text-[12.5px] text-fg-2">{o.address}</p>}
-        <ul className="mt-2 grid gap-0.5 text-[13px] text-fg">
+        <p className="mt-2 truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</p>
+        {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
+        <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
           {shown.map((it, i) => (
             <li key={i} className="truncate">
               <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
               {it.note && <span className="text-fg-3"> · {it.note}</span>}
             </li>
           ))}
-          {more > 0 && <li className="text-fg-3">+ {more} {more === 1 ? "item" : "itens"}</li>}
+          {more > 0 && (
+            <li className="text-fg-3">
+              + {more} {more === 1 ? "item" : "itens"}
+            </li>
+          )}
         </ul>
-        <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-line pt-2 text-[13px]">
-          <span className="text-fg-2">
+        <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line pt-3 text-[13px]">
+          <span className="min-w-0 truncate text-fg-2">
             {o.payment ? PAY[o.payment] : "—"}
             {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
           </span>
-          <b className="text-[15px] font-semibold tabular-nums text-ink">{money(o.total)}</b>
+          <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{money(o.total)}</b>
         </div>
         {o.status === "ACCEPTED" && o.etaMinutes && (
-          <p className="mt-1 text-[12px] text-fg-3">
+          <p className="mt-1 text-[12.5px] text-fg-3">
             Aceito às {hhmm(o.acceptedAt)} · previsão {o.etaMinutes} min
           </p>
         )}
       </button>
 
       {o.status === "NEW" ? (
-        <div className="mt-3 grid gap-2">
+        <div className="mt-3.5 grid gap-2">
+          <p className="px-1 text-[12px] font-medium text-fg-3">Aceitar com previsão de</p>
           <div className="grid grid-cols-4 gap-1.5">
             {ETAS.map((m) => (
               <button
@@ -495,7 +529,7 @@ function OrderCard({
                 type="button"
                 disabled={busy}
                 onClick={() => run(m)}
-                className="h-9 rounded-full bg-sunken text-[12.5px] font-semibold text-ink transition-colors hover:bg-raised disabled:opacity-50"
+                className="h-10 whitespace-nowrap rounded-full border-[1.5px] border-line-2 text-[13px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50"
                 title={`Aceitar com previsão de ${m} minutos`}
               >
                 {m} min
@@ -506,8 +540,9 @@ function OrderCard({
             type="button"
             disabled={busy}
             onClick={() => run()}
-            className="h-10 rounded-full bg-coral text-[14px] font-semibold text-white transition-[filter] hover:brightness-95 disabled:opacity-60"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
+            <ChefHat className="size-[18px]" />
             {busy ? "Aceitando…" : "Aceitar pedido"}
           </button>
         </div>
@@ -517,8 +552,9 @@ function OrderCard({
             type="button"
             disabled={busy}
             onClick={() => run()}
-            className="mt-3 h-10 w-full rounded-full bg-ink text-[13.5px] font-semibold text-white transition-[filter] hover:brightness-110 disabled:opacity-60"
+            className="mt-3.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[14px] font-semibold text-ink transition-[background-color,transform] hover:bg-sunken/60 active:scale-[.98] disabled:opacity-60"
           >
+            <Check className="size-[18px]" />
             {busy ? "Salvando…" : next}
           </button>
         )
@@ -566,46 +602,48 @@ function OrderDialog({
   );
   const phoneLabel = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
-  return (
+  // portal: o conteúdo do painel cria um contexto de empilhamento próprio,
+  // e sem isso a barra de abas do celular ficaria por cima do rodapé do pedido
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Pedido ${orderNumber(o.number)}`}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[26px] bg-bg shadow-2xl sm:rounded-[26px]"
+        className="flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[28px] bg-bg shadow-2xl sm:rounded-[28px]"
       >
-        <header className="flex items-start gap-3 px-5 pb-3 pt-5">
+        <header className="flex items-start gap-3 px-5 pb-4 pt-6 sm:px-6">
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-fg-3">
+            <p className="text-[13.5px] font-medium text-fg-3">
               Pedido {orderNumber(o.number)} · {hhmm(o.createdAt)} ({ago(o.createdAt, now)})
             </p>
-            <h2 className="mt-0.5 text-[20px] font-semibold tracking-[-0.02em] text-ink">{orderStatusLabel(o.status, o.mode)}</h2>
+            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode)}</h2>
             {o.status === "CANCELLED" && o.cancelReason && (
-              <p className="text-[13px] text-coral">
+              <p className="mt-0.5 text-[13.5px] font-medium text-coral">
                 {o.cancelledBy === "CUSTOMER" ? "Cancelado pelo cliente" : `Motivo: ${o.cancelReason}`}
               </p>
             )}
           </div>
-          <button type="button" onClick={onClose} aria-label="Fechar" className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 hover:bg-raised">
+          <button type="button" onClick={onClose} aria-label="Fechar" className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink">
             <X className="size-5" />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
           <Box title="Cliente" icon={<UserRound className="size-4" />}>
-            <p className="text-[15px] font-semibold text-ink">{o.customerName}</p>
+            <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</p>
             <p className="text-[13px] text-fg-2">
               {phoneLabel}
               {!o.hasAccount && <span className="text-fg-3"> · pediu sem conta</span>}
             </p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               {wa && (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-[13px] font-semibold text-ink shadow-float hover:bg-hover">
+                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
                   <WhatsAppIcon className="size-4 text-[#25D366]" /> WhatsApp
                 </a>
               )}
-              <a href={`tel:${o.customerPhone}`} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-[13px] font-semibold text-ink shadow-float hover:bg-hover">
+              <a href={`tel:${o.customerPhone}`} className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken/60">
                 <Phone className="size-4" /> Ligar
               </a>
             </div>
@@ -623,9 +661,9 @@ function OrderDialog({
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address}, Rinópolis - SP`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1.5 inline-flex text-[13px] font-semibold text-coral hover:underline"
+                  className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink"
                 >
-                  Abrir no mapa
+                  <MapPin className="size-4" /> Abrir no mapa
                 </a>
               </>
             ) : (
@@ -661,9 +699,9 @@ function OrderDialog({
           </Box>
 
           {cancelling && (
-            <div className="mt-3 rounded-[18px] bg-coral-soft p-4">
-              <p className="text-[14px] font-semibold text-ink">Por que vai cancelar?</p>
-              <p className="text-[12.5px] text-fg-2">O cliente vê o motivo na tela do pedido.</p>
+            <div className="mt-3 rounded-[24px] bg-card p-4 shadow-float ring-[1.5px] ring-coral/40 sm:p-5">
+              <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Por que vai cancelar?</p>
+              <p className="text-[13px] text-fg-2">O cliente vê o motivo na tela do pedido.</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {[...CANCEL_REASONS, "Outro motivo"].map((r) => (
                   <button
@@ -671,8 +709,8 @@ function OrderDialog({
                     type="button"
                     onClick={() => setReason(r)}
                     className={cn(
-                      "rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-                      reason === r ? "bg-ink text-white" : "bg-card text-fg shadow-float hover:bg-hover",
+                      "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+                      reason === r ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                     )}
                   >
                     {r}
@@ -684,7 +722,7 @@ function OrderDialog({
                   value={custom}
                   onChange={(e) => setCustom(e.target.value.slice(0, 160))}
                   placeholder="Escreva o motivo"
-                  className="mt-2.5 h-10 w-full rounded-[12px] border border-line-2 bg-card px-3 text-[14px] outline-none focus:border-fg-3"
+                  className="mt-3 h-11 w-full rounded-full border-[1.5px] border-line-2 bg-card px-4 text-[14.5px] outline-none focus:border-ink"
                 />
               )}
               <div className="mt-3 flex gap-2">
@@ -697,11 +735,11 @@ function OrderDialog({
                     setBusy(false);
                     if (ok) setCancelling(false);
                   }}
-                  className="h-10 rounded-full bg-coral px-4 text-[13.5px] font-semibold text-white disabled:opacity-50"
+                  className="h-11 rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   Confirmar cancelamento
                 </button>
-                <button type="button" onClick={() => setCancelling(false)} className="h-10 rounded-full px-4 text-[13.5px] font-semibold text-fg-2 hover:bg-hover">
+                <button type="button" onClick={() => setCancelling(false)} className="h-11 rounded-full px-4 text-[14px] font-semibold text-fg-2 hover:bg-hover">
                   Voltar
                 </button>
               </div>
@@ -709,17 +747,17 @@ function OrderDialog({
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3">
+        <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3.5 sm:px-6">
           <a
             href={`/painel/pedidos/${o.id}/imprimir`}
             target="_blank"
             rel="noopener"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60"
           >
             <Printer className="size-4" /> Imprimir
           </a>
           {open && !cancelling && (
-            <button type="button" onClick={() => setCancelling(true)} className="inline-flex h-10 items-center rounded-full px-3 text-[13.5px] font-semibold text-coral hover:bg-coral-soft">
+            <button type="button" onClick={() => setCancelling(true)} className="inline-flex h-11 items-center rounded-full px-3 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft">
               Cancelar pedido
             </button>
           )}
@@ -732,10 +770,7 @@ function OrderDialog({
                 await onAdvance(o);
                 setBusy(false);
               }}
-              className={cn(
-                "ml-auto inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[14px] font-semibold text-white transition-[filter] disabled:opacity-60",
-                o.status === "NEW" ? "bg-coral hover:brightness-95" : "bg-ink hover:brightness-110",
-              )}
+              className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
             >
               {o.status === "NEW" ? <ChefHat className="size-4" /> : <Check className="size-4" />}
               {next}
@@ -743,14 +778,15 @@ function OrderDialog({
           )}
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 function Box({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <section className="mt-3 rounded-[18px] bg-card p-4 shadow-float first:mt-0">
-      <h3 className="mb-2 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-[.06em] text-fg-3">
+    <section className="mt-3 rounded-[24px] bg-card p-4 shadow-float first:mt-0 sm:p-5">
+      <h3 className="mb-2.5 flex items-center gap-1.5 text-[13px] font-medium text-fg-3">
         {icon}
         {title}
       </h3>
