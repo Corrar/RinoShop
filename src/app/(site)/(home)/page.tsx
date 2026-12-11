@@ -7,7 +7,7 @@ import { CategoryArt, CategoryTiles, shortCategoryName } from "@/components/site
 import { greeting } from "@/components/site/site-header";
 import { CouponCard } from "@/components/site/coupon-card";
 import { StoreCard } from "@/components/site/store-card";
-import { Rail, SectionHeader, pill } from "@/components/site/bits";
+import { Band, Rail, SectionHeader, pill } from "@/components/site/bits";
 import { ProductTile, TopTenCover } from "@/components/site/discovery/product-tile";
 import { TagTabs } from "@/components/site/discovery/tag-tabs";
 import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
@@ -145,8 +145,9 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* TOP 10 (mais pedidos pelo WhatsApp; completa com destaques das lojas) */}
       {data.top.items.length >= 4 && (
-        <section className="reveal mt-8 md:mt-10">
+        <Band tone="amber" className="reveal mt-8 md:mt-10">
           <SectionHeader
+            icon={<Emoji char="🏆" />}
             title={data.top.ranked >= 3 ? "Top 10 mais pedidos" : "Top 10 da cidade"}
             caption={data.top.ranked >= 3 ? "O que Rinópolis mais pediu nos últimos 30 dias" : "Os destaques e as promoções das lojas"}
           />
@@ -156,25 +157,25 @@ export default async function HomePage(props: PageProps<"/">) {
               <ProductTile key={p.id} item={p} rank={i + 1} />
             ))}
           </Rail>
-        </section>
+        </Band>
       )}
 
       {/* OFERTAS DO DIA */}
       {data.deals.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
-          <SectionHeader title="Ofertas do dia" caption="Preços baixos por tempo limitado" />
+        <Band tone="coral" className="reveal mt-4 md:mt-5">
+          <SectionHeader icon={<Emoji char="⏰" />} title="Ofertas do dia" caption="Preços baixos por tempo limitado" />
           <Rail>
             {data.deals.map((d) => (
               <ProductTile key={d.id} item={d} />
             ))}
           </Rail>
-        </section>
+        </Band>
       )}
 
       {/* LOJAS EM DESTAQUE (patrocinadas primeiro) */}
       {highlights.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
-          <SectionHeader title="Lojas em destaque" href="#lojas" />
+        <Band tone="ink" className="reveal mt-4 md:mt-5">
+          <SectionHeader dark icon={<Emoji char="⭐" />} title="Lojas em destaque" caption="Escolhidas a dedo na cidade" href="#lojas" />
           <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:px-0 md:grid-cols-4 lg:grid-cols-5">
             {highlights.map((h) => (
               <StoreCard
@@ -187,32 +188,37 @@ export default async function HomePage(props: PageProps<"/">) {
               />
             ))}
           </div>
-        </section>
+        </Band>
       )}
 
       {/* PEÇA DE NOVO (favoritos, logado) */}
       {favorites.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
-          <SectionHeader title="Peça de novo" href="/favoritos" />
+        <Band tone="lavender" className="reveal mt-4 md:mt-5">
+          <SectionHeader icon={<Emoji char="❤️" />} title="Peça de novo" caption="Suas lojas favoritas" href="/favoritos" />
           <FavoriteRail stores={favorites.slice(0, 16)} />
-        </section>
+        </Band>
       )}
 
       {/* CUPONS */}
       {data.coupons.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
-          <SectionHeader title="Cupons pra você" href="/cupons" />
+        <Band tone="mint" className="reveal mt-4 md:mt-5">
+          <SectionHeader icon={<Emoji char="🎟️" />} title="Cupons pra você" caption="Copie o código e use no pedido" href="/cupons" />
           <Rail>
             {data.coupons.map((c) => (
               <CouponCard key={c.id} coupon={c} source="HOME" className="lift w-[326px] shrink-0 snap-start sm:w-[340px]" />
             ))}
           </Rail>
-        </section>
+        </Band>
       )}
 
       {/* LISTA PRINCIPAL */}
       <section id="lojas" className="mt-8 scroll-mt-[calc(var(--site-header-h,64px)+8px)] md:mt-10">
-        <SectionHeader title="Lojas" className="!mb-0" />
+        <SectionHeader
+          icon={<Emoji char="🏪" />}
+          title="Todas as lojas"
+          caption={`${data.counts.stores} ${data.counts.stores === 1 ? "loja" : "lojas"} em Rinópolis`}
+          className="!mb-1"
+        />
         <FilterBar
           filters={f}
           hrefFor={hrefFor}
@@ -237,7 +243,9 @@ export default async function HomePage(props: PageProps<"/">) {
           }
         />
         {list.length > 0 ? (
-          <StoreList stores={list} from="HOME" favoriteIds={favoriteIds ?? []} />
+          <div className="mt-1 rounded-[28px] bg-card px-3 py-3 shadow-float sm:px-5 sm:py-4">
+            <StoreList stores={list} from="HOME" favoriteIds={favoriteIds ?? []} />
+          </div>
         ) : (
           <IllustratedEmpty
             emoji="🏪"
