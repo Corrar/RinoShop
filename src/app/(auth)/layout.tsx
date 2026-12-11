@@ -5,12 +5,13 @@ import { Logo } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
 import { db } from "@/lib/db";
 import { activeCouponWhere } from "@/lib/queries/public";
+import { TagPill } from "@/app/(site)/perfil/parts";
 
 const PERKS = [
-  { emoji: "❤️", title: "Lojas favoritas", text: "Salve quem você mais pede e volte em um toque." },
-  { emoji: "🎟️", title: "Cupons da cidade", text: "Descontos e entrega grátis das lojas de Rinópolis." },
-  { emoji: "🏪", title: "Direto com a loja", text: "Peça pelo app e acompanhe, sem taxa de app." },
-  { emoji: "⭐", title: "Avalie quem te atendeu", text: "Sua nota ajuda a cidade a escolher melhor." },
+  { tag: "Favoritas", title: "Guarde as lojas que você mais pede", caption: "e volte nelas num toque" },
+  { tag: "Cupons", title: "Use os descontos das lojas da cidade", caption: "desconto, entrega grátis e brindes" },
+  { tag: "Pedidos", title: "Peça direto com a loja", caption: "sem taxa de app, acompanhando até chegar" },
+  { tag: "Avaliações", title: "Conte como foi o atendimento", caption: "sua nota ajuda a cidade a escolher" },
 ];
 
 async function cityNumbers() {
@@ -52,13 +53,13 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           {children}
 
           {/* vantagens (celular): no desktop elas ficam no painel ao lado */}
-          <section className="mt-8 rounded-[28px] bg-card p-5 shadow-float lg:hidden" aria-labelledby="perks-m">
-            <h2 id="perks-m" className="text-[19px] font-bold tracking-[-0.02em] text-ink">
+          <section className="mt-8 rounded-[28px] bg-card px-5 pb-5 pt-6 shadow-float lg:hidden" aria-labelledby="perks-m">
+            <h2 id="perks-m" className="text-[21px] font-bold tracking-[-0.025em] text-ink">
               Com sua conta você pode
             </h2>
-            <p className="mt-1 text-[13.5px] text-fg-2">Tudo de graça, só para quem mora em Rinópolis e região.</p>
-            <PerkList className="mt-4" />
-            <CityNumbers stores={stores} coupons={coupons} className="mt-4" />
+            <p className="mt-1 text-[13.5px] leading-snug text-fg-2">Tudo de graça, para quem mora em Rinópolis e região.</p>
+            <PerkList className="mt-6" />
+            <CityNumbers stores={stores} coupons={coupons} className="mt-7" />
           </section>
         </main>
 
@@ -86,18 +87,16 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   );
 }
 
-/** Vantagens em linhas: ícone redondo, título forte e legenda cinza */
+/** Vantagens no estilo das telas de configurações: pílula com contorno, frase forte e legenda cinza */
 function PerkList({ className }: { className?: string }) {
   return (
-    <ul className={`grid divide-y divide-line ${className ?? ""}`}>
+    <ul className={`grid gap-5 ${className ?? ""}`}>
       {PERKS.map((p) => (
-        <li key={p.title} className="flex items-center gap-3.5 py-3 first:pt-0 last:pb-0">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken">
-            <Emoji char={p.emoji} className="text-[24px]" />
-          </span>
-          <span className="grid min-w-0 leading-snug">
-            <b className="text-[15px] font-semibold text-ink">{p.title}</b>
-            <span className="text-[13px] text-fg-2">{p.text}</span>
+        <li key={p.tag} className="grid grid-cols-[100px_1fr] items-start gap-x-3">
+          <TagPill className="mt-px justify-self-start">{p.tag}</TagPill>
+          <span className="grid min-w-0">
+            <b className="text-[15.5px] font-semibold leading-snug tracking-[-0.01em] text-ink">{p.title}</b>
+            <span className="mt-0.5 text-[13px] leading-snug text-fg-2">{p.caption}</span>
           </span>
         </li>
       ))}
@@ -105,22 +104,26 @@ function PerkList({ className }: { className?: string }) {
   );
 }
 
+/** "Rinópolis agora": dois números grandes lado a lado, sem enfeite */
 function CityNumbers({ stores, coupons, className }: { stores: number; coupons: number; className?: string }) {
   const items = [
-    { emoji: "🏪", value: stores, label: stores === 1 ? "loja no app" : "lojas no app" },
-    { emoji: "🎟️", value: coupons, label: coupons === 1 ? "cupom valendo" : "cupons valendo" },
+    { value: stores, label: stores === 1 ? "loja no app" : "lojas no app" },
+    { value: coupons, label: coupons === 1 ? "cupom valendo" : "cupons valendo" },
   ];
   return (
-    <div className={`grid grid-cols-2 gap-2.5 ${className ?? ""}`}>
-      {items.map((i) => (
-        <div key={i.label} className="flex items-center gap-3 rounded-[20px] bg-sunken px-4 py-3">
-          <Emoji char={i.emoji} className="text-[26px]" />
-          <span className="grid leading-tight">
-            <b className="text-[20px] font-bold tabular-nums tracking-[-0.02em] text-ink">{i.value}</b>
-            <span className="text-[12.5px] text-fg-2">{i.label}</span>
-          </span>
-        </div>
-      ))}
+    <div className={`rounded-[22px] bg-sunken px-4 pb-4 pt-3.5 ${className ?? ""}`}>
+      <p className="flex items-center gap-2 text-[12.5px] font-medium text-fg-2">
+        <span className="live-pulse" aria-hidden />
+        Rinópolis agora
+      </p>
+      <dl className="mt-2 grid grid-cols-2 divide-x divide-line-2">
+        {items.map((i) => (
+          <div key={i.label} className="grid px-1 leading-tight first:pr-4 last:pl-4">
+            <dd className="text-[30px] font-bold tabular-nums tracking-[-0.035em] text-ink">{i.value}</dd>
+            <dt className="order-last text-[13px] text-fg-2">{i.label}</dt>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
