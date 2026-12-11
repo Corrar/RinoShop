@@ -1,184 +1,199 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { ChevronRight, Lock, LogOut, Shield, Smartphone, Star, Store, UserRound } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import type { CSSProperties, ReactNode } from "react";
+import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound } from "lucide-react";
+import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { date, relative } from "@/lib/format";
+import { APP_TIME_ZONE, date, money, relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Emoji } from "@/components/brand/emoji";
+import { Mascot } from "@/components/brand/mascot";
 import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
+import { Segmented } from "@/components/ui/segmented";
 import { AccountForm, PasswordForm } from "./profile-forms";
+import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 
-export const metadata: Metadata = { title: "Meu perfil" };
+export const metadata: Metadata = { title: "Perfil" };
 
-const ROLE: Record<string, { label: string; cls: string } | undefined> = {
-  MERCHANT: { label: "Lojista", cls: "bg-[#F3ECFD] text-lavender" },
-  ADMIN: { label: "Admin", cls: "bg-coral-soft text-coral" },
-};
+type Tab = "voce" | "atividade" | "seguranca" | "app";
+type Por = "pedidos" | "avaliacoes";
+type Periodo = "7d" | "30d" | "tudo";
 
-/* --------------------------------- linhas --------------------------------- */
+const TABS: { key: Tab; label: string; icon: ReactNode; caption: string }[] = [
+  { key: "voce", label: "Você", icon: <UserRound />, caption: "" },
+  { key: "atividade", label: "Atividade", icon: <BarChart3 />, caption: "Onde você mais compra e o que a gente notou." },
+  { key: "seguranca", label: "Segurança", icon: <Lock />, caption: "Senha e acesso à sua conta." },
+  { key: "app", label: "App", icon: <Smartphone />, caption: "Instale o PedeRino e ache os atalhos do seu negócio." },
+];
+/** links antigos (?secao=…) continuam abrindo a aba certa */
+const LEGACY: Record<string, Tab> = { dados: "voce", senha: "seguranca", avaliacoes: "atividade" };
 
-const rowBase =
-  "flex min-h-[64px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-sunken active:bg-raised";
+const REVIEWS_SHOWN = 6;
 
-function RowIcon({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "coral" }) {
-  return (
-    <span
-      className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-full [&_svg]:size-[20px]",
-        tone === "coral" ? "bg-coral-soft text-coral" : "bg-sunken text-ink",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
+const ROLE: Record<string, string | undefined> = { MERCHANT: "Lojista", ADMIN: "Admin" };
 
-function RowText({ title, hint, danger }: { title: string; hint?: string; danger?: boolean }) {
-  return (
-    <span className="grid min-w-0 flex-1 leading-tight">
-      <span className={cn("text-[15px] font-medium", danger ? "text-coral" : "text-ink")}>{title}</span>
-      {hint && <span className="mt-0.5 truncate text-[13px] text-fg-2">{hint}</span>}
-    </span>
-  );
-}
+const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | null =>
+  typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : null;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Linha que abre um painel (sem JS: <details>) */
-function PanelRow({
-  id,
-  icon,
-  title,
-  hint,
-  open,
-  children,
-}: {
-  id: string;
-  icon: ReactNode;
-  title: string;
-  hint?: string;
-  open?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <details id={id} open={open} className="group scroll-mt-24">
-      <summary className={cn(rowBase, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
-        <RowIcon>{icon}</RowIcon>
-        <RowText title={title} hint={hint} />
-        <ChevronRight className="size-5 shrink-0 text-fg-3 transition-transform duration-200 group-open:rotate-90" />
-      </summary>
-      <div className="px-4 pb-5 pt-1 sm:pl-[70px]">{children}</div>
-    </details>
-  );
-}
-
-function LinkRow({ href, icon, title, hint }: { href: string; icon: ReactNode; title: string; hint?: string }) {
-  return (
-    <Link href={href} className={rowBase}>
-      <RowIcon>{icon}</RowIcon>
-      <RowText title={title} hint={hint} />
-      <ChevronRight className="size-5 shrink-0 text-fg-3" />
-    </Link>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-7">
-      <h2 className="mb-2 px-1 text-[13px] font-medium text-fg-2">{title}</h2>
-      <div className="divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">{children}</div>
-    </section>
-  );
+function href(params: { aba?: Tab; por?: Por; periodo?: Periodo }) {
+  const q = new URLSearchParams();
+  if (params.aba && params.aba !== "voce") q.set("aba", params.aba);
+  if (params.por) q.set("por", params.por);
+  if (params.periodo && params.periodo !== "tudo") q.set("periodo", params.periodo);
+  const s = q.toString();
+  return s ? `/perfil?${s}` : "/perfil";
 }
 
 /* ---------------------------------- página --------------------------------- */
 
 export default async function ProfilePage(props: PageProps<"/perfil">) {
-  const user = await requireUser(undefined, "/perfil");
-  const sp = await props.searchParams;
-  const secao = typeof sp.secao === "string" ? sp.secao : null;
+  const user = await getCurrentUser();
+  if (!user) return <GuestProfile />;
 
-  const [favorites, reviewCount, orderCount, reviews] = await Promise.all([
+  const sp = await props.searchParams;
+  const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
+
+  const [favorites, reviewCount, orderCount] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id } }),
-    db.review.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: 30,
-      select: {
-        id: true,
-        rating: true,
-        comment: true,
-        reply: true,
-        createdAt: true,
-        store: { select: { name: true, slug: true, logoUrl: true, brandColor: true } },
-      },
-    }),
   ]);
+  const counts = { favorites, reviewCount, orderCount };
+  const current = TABS.find((t) => t.key === tab)!;
 
+  return (
+    <div className="mx-auto max-w-[1040px] px-4 pb-12 sm:px-6">
+      <div className="md:grid md:grid-cols-[210px_minmax(0,1fr)] md:gap-10 lg:gap-14">
+        {/* menu lateral (desktop), como "Configurações" do app de referência */}
+        <aside className="hidden md:block">
+          <div className="sticky top-24 pt-10">
+            <h1 className="px-3 text-[22px] font-bold tracking-[-0.02em] text-ink">Perfil</h1>
+            <nav aria-label="Seções do perfil" className="mt-4 grid gap-1">
+              {TABS.map((t) => (
+                <NavItem
+                  key={t.key}
+                  href={href({ aba: t.key })}
+                  icon={t.icon}
+                  label={t.label}
+                  active={t.key === tab}
+                  count={t.key === "atividade" ? orderCount + reviewCount : undefined}
+                />
+              ))}
+            </nav>
+          </div>
+        </aside>
+
+        <main className="min-w-0">
+          {/* celular: título + abas em pílula */}
+          <div className="pt-5 md:hidden">
+            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink">Perfil</h1>
+            <Segmented
+              className="mt-3"
+              items={TABS.map((t) => ({ label: t.label, href: href({ aba: t.key }), active: t.key === tab }))}
+            />
+          </div>
+
+          {tab !== "voce" && (
+            <header className="mt-6 md:mt-10">
+              <h2 className="hidden text-[30px] font-bold leading-tight tracking-[-0.03em] text-ink md:block">{current.label}</h2>
+              <p className="text-[14px] text-fg-2 md:mt-1">{current.caption}</p>
+            </header>
+          )}
+
+          <div key={tab} className="mt-5 grid gap-4 md:mt-6">
+            {tab === "voce" && <YouTab user={user} counts={counts} />}
+            {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
+            {tab === "seguranca" && <SecurityTab user={user} />}
+            {tab === "app" && <AppTab user={user} />}
+          </div>
+
+          <Footer logout={tab !== "seguranca"} />
+        </main>
+      </div>
+    </div>
+  );
+}
+
+type Counts = { favorites: number; reviewCount: number; orderCount: number };
+
+/* ----------------------------------- você ---------------------------------- */
+
+function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
   const role = ROLE[user.role];
-  const isMerchant = user.role === "MERCHANT";
-  const isAdmin = user.role === "ADMIN";
+  const stats = [
+    { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
+    { n: counts.reviewCount, label: counts.reviewCount === 1 ? "avaliação" : "avaliações", href: href({ aba: "atividade", por: "avaliacoes" }) },
+    { n: counts.orderCount, label: counts.orderCount === 1 ? "pedido" : "pedidos", href: "/pedidos" },
+  ];
 
-  const shortcuts: { href: string; emoji: string; label: string }[] = [
+  // perfil completo: o que ajuda as lojas e a própria pessoa
+  const steps = [
+    { done: user.name.trim().split(/\s+/).length >= 2, todo: "colocar seu sobrenome" },
+    { done: Boolean(user.phone), todo: "adicionar seu WhatsApp" },
+    { done: counts.favorites > 0, todo: "favoritar uma loja" },
+    { done: counts.reviewCount > 0, todo: "avaliar uma loja" },
+  ];
+  const done = steps.filter((s) => s.done).length;
+  const missing = steps.filter((s) => !s.done).map((s) => s.todo);
+
+  const shortcuts = [
     { href: "/favoritos", emoji: "❤️", label: "Favoritos" },
     { href: "/cupons", emoji: "🎟️", label: "Cupons" },
     { href: "/pedidos", emoji: "🧾", label: "Pedidos" },
-    isAdmin
+    user.role === "ADMIN"
       ? { href: "/admin", emoji: "💼", label: "Admin" }
-      : isMerchant
+      : user.role === "MERCHANT"
         ? { href: "/painel", emoji: "🏪", label: "Minha loja" }
         : { href: "/cadastro/empresa", emoji: "🏪", label: "Minha loja" },
   ];
 
-  const stats = [
-    { n: favorites, label: favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
-    { n: reviewCount, label: reviewCount === 1 ? "avaliação" : "avaliações", href: "/perfil?secao=avaliacoes#avaliacoes" },
-    { n: orderCount, label: orderCount === 1 ? "pedido" : "pedidos", href: "/pedidos" },
-  ];
-
   return (
-    <div className="mx-auto max-w-[760px] px-4 pb-10 sm:px-6">
-      {/* cabeçalho: avatar, nome, e-mail, desde quando */}
-      <header className="flex items-center gap-4 pt-5 md:pt-10">
-        <Avatar name={user.name} className="size-[72px] text-[30px] font-bold md:size-20 md:text-[34px]" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h1 className="truncate text-[22px] font-bold leading-tight text-ink md:text-[26px]">{user.name}</h1>
-            {role && (
-              <span className={cn("rounded-[4px] px-1.5 py-[3px] text-[12px] font-semibold leading-none", role.cls)}>
-                {role.label}
-              </span>
-            )}
+    <>
+      {/* quem é você */}
+      <section className="rise relative overflow-hidden rounded-[26px] bg-card p-5 shadow-float sm:p-7 md:mt-4">
+        <div className="flex items-center gap-4 pr-20 sm:gap-5 sm:pr-24">
+          <Avatar name={user.name} className="size-[64px] text-[26px] font-bold sm:size-[76px] sm:text-[32px]" />
+          <div className="min-w-0">
+            <h2 className="truncate text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">{user.name}</h2>
+            <p className="truncate text-[14px] text-fg-2">{user.email}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {role && <TagPill className="h-6 px-2.5 text-[11.5px]">{role}</TagPill>}
+              <span className="text-[12.5px] text-fg-3">desde {date(user.createdAt, { month: "long", year: "numeric" })}</span>
+            </div>
           </div>
-          <p className="mt-0.5 truncate text-[14px] text-fg-2">{user.email}</p>
-          <p className="mt-0.5 text-[12.5px] text-fg-3">
-            No PedeRino desde {date(user.createdAt, { month: "long", year: "numeric" })}
-          </p>
         </div>
-      </header>
+        <Peek className="bottom-auto top-3 sm:top-5" />
 
-      {/* números */}
-      <div className="mt-6 grid grid-cols-3 divide-x divide-line rounded-[20px] bg-card py-3.5 shadow-float">
-        {stats.map((s) => (
-          <Link key={s.label} href={s.href} className="grid justify-items-center px-2 text-center transition-opacity active:opacity-70">
-            <b className="text-[20px] font-bold leading-tight text-ink tabular-nums">{s.n}</b>
-            <span className="text-[12.5px] text-fg-2">{s.label}</span>
-          </Link>
-        ))}
-      </div>
+        <dl className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5">
+          {stats.map((s) => (
+            <Link key={s.label} href={s.href} className="group grid gap-0.5 rounded-[14px] px-1 transition-opacity active:opacity-70">
+              <dd className="order-2 text-[13px] text-fg-2 group-hover:text-ink">{s.label}</dd>
+              <dt className="order-1 text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">{s.n}</dt>
+            </Link>
+          ))}
+        </dl>
+      </section>
+
+      <Card className="rise" title="Seu perfil" caption="Um perfil completo ajuda as lojas a te atender melhor.">
+        <Meter
+          label="Perfil completo"
+          value={`${Math.round((done / steps.length) * 100)}%`}
+          ratio={done / steps.length}
+          caption={missing.length ? `Falta ${missing.slice(0, 2).join(" e ")}.` : "Tudo certo por aqui. 🎉"}
+        />
+      </Card>
 
       {/* atalhos com ícones 3D */}
-      <nav aria-label="Atalhos" className="mt-4 grid grid-cols-4 gap-2 sm:gap-3">
+      <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
         {shortcuts.map((s) => (
           <Link
-            key={s.href}
+            key={s.label}
             href={s.href}
-            className="group flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[20px] bg-card px-1 shadow-float transition-[box-shadow,transform] duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[108px]"
+            className="group flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[22px] bg-card px-1 shadow-float transition-[box-shadow,transform] duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[112px]"
           >
             <Emoji char={s.emoji} className="text-[32px] drop-shadow-[0_6px_6px_rgb(0_0_0/.12)] transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110 sm:text-[38px]" />
             <span className="text-[12px] font-medium text-ink sm:text-[13px]">{s.label}</span>
@@ -186,89 +201,389 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
         ))}
       </nav>
 
-      {/* instalar o app (some se já estiver instalado ou o navegador não permitir) */}
-      <InstallCard dismissible={false} className="mt-4" />
+      <Card id="dados" title="Dados da conta" caption="Nome e WhatsApp que a loja vê quando você faz um pedido.">
+        <AccountForm name={user.name} email={user.email} phone={user.phone} />
+      </Card>
+    </>
+  );
+}
 
-      <Group title="Conta">
-        <PanelRow
-          id="dados"
-          icon={<UserRound />}
-          title="Dados da conta"
-          hint="Nome, e-mail e WhatsApp"
-          open={secao === "dados"}
-        >
-          <AccountForm name={user.name} email={user.email} phone={user.phone} />
-        </PanelRow>
-        <PanelRow id="senha" icon={<Lock />} title="Senha e segurança" hint="Altere sua senha de acesso" open={secao === "senha"}>
-          <PasswordForm />
-        </PanelRow>
-        <PanelRow
-          id="avaliacoes"
-          icon={<Star />}
-          title="Minhas avaliações"
-          hint={reviewCount ? `${reviewCount} ${reviewCount === 1 ? "avaliação" : "avaliações"} de lojas` : "Você ainda não avaliou lojas"}
-          open={secao === "avaliacoes"}
-        >
-          {reviews.length === 0 ? (
-            <p className="rounded-[14px] bg-sunken px-4 py-5 text-center text-[14px] text-fg-2">
-              Depois de comprar, conte como foi na página da loja — sua avaliação ajuda a cidade toda.
-            </p>
+/* --------------------------------- atividade -------------------------------- */
+
+const HOURS = new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: APP_TIME_ZONE });
+function partOfDay(h: number) {
+  if (h >= 5 && h < 11) return "de manhã";
+  if (h >= 11 && h < 14) return "na hora do almoço";
+  if (h >= 14 && h < 18) return "à tarde";
+  if (h >= 18 && h < 24) return "à noite";
+  return "de madrugada";
+}
+/** início do período (fora do componente: depende da hora atual) */
+function periodStart(p: Periodo) {
+  return p === "tudo" ? undefined : new Date(Date.now() - (p === "7d" ? 7 : 30) * 86_400_000);
+}
+function topOf(counts: Map<string, number>) {
+  let best: [string, number] | null = null;
+  for (const e of counts) if (!best || e[1] > best[1]) best = e;
+  return best;
+}
+
+async function ActivityTab({
+  user,
+  counts,
+  sp,
+}: {
+  user: CurrentUser;
+  counts: Counts;
+  sp: Record<string, string | string[] | undefined>;
+}) {
+  const por: Por = pick(sp.por, ["pedidos", "avaliacoes"] as const) ?? (counts.orderCount > 0 ? "pedidos" : "avaliacoes");
+  const periodo: Periodo = pick(sp.periodo, ["7d", "30d", "tudo"] as const) ?? "tudo";
+  const since = periodStart(periodo);
+  const when = since ? { createdAt: { gte: since } } : {};
+
+  const storeSel = { name: true, slug: true, logoUrl: true, brandColor: true, category: { select: { name: true } } } as const;
+  const [groups, favStores, orders, reviews, avg] = await Promise.all([
+    por === "pedidos"
+      ? db.order.groupBy({ by: ["storeId"], where: { userId: user.id, status: { not: "CANCELLED" }, ...when }, _count: { _all: true } })
+      : db.review.groupBy({ by: ["storeId"], where: { userId: user.id, ...when }, _count: { _all: true } }),
+    db.favorite.findMany({ where: { userId: user.id }, select: { store: { select: { category: { select: { name: true } } } } } }),
+    db.order.findMany({
+      where: { userId: user.id, status: { not: "CANCELLED" } },
+      orderBy: { createdAt: "desc" },
+      take: 300,
+      select: { createdAt: true, discount: true, store: { select: { category: { select: { name: true } } } } },
+    }),
+    db.review.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      select: { id: true, rating: true, comment: true, reply: true, createdAt: true, store: { select: storeSel } },
+    }),
+    db.review.aggregate({ where: { userId: user.id }, _avg: { rating: true } }),
+  ]);
+
+  // ranking de lojas
+  const sorted = groups.map((g) => ({ storeId: g.storeId, n: g._count._all })).sort((a, b) => b.n - a.n);
+  const total = sorted.reduce((s, g) => s + g.n, 0);
+  const top = sorted.slice(0, 5);
+  const stores = top.length
+    ? await db.store.findMany({ where: { id: { in: top.map((t) => t.storeId) } }, select: { id: true, ...storeSel } })
+    : [];
+  const byId = new Map(stores.map((s) => [s.id, s]));
+  const unit = por === "pedidos" ? (["pedido", "pedidos"] as const) : (["avaliação", "avaliações"] as const);
+
+  // o que a gente notou
+  const insights: { tag: string; title: string; caption: string }[] = [];
+  const cats = new Map<string, number>();
+  const bump = (name?: string) => name && cats.set(name, (cats.get(name) ?? 0) + 1);
+  favStores.forEach((f) => bump(f.store.category.name));
+  orders.forEach((o) => bump(o.store.category.name));
+  reviews.forEach((r) => bump(r.store.category.name));
+  const cat = topOf(cats);
+  if (cat && cat[1] >= 2) {
+    const from = [favStores.length && "favoritas", reviews.length && "avaliações", orders.length && "pedidos"].filter(Boolean) as string[];
+    insights.push({
+      tag: "Categoria",
+      title: `Você curte mais ${cat[0]}`,
+      caption: `contado nas suas ${from.length > 1 ? `${from.slice(0, -1).join(", ")} e ${from.at(-1)}` : from[0]}`,
+    });
+  }
+  if (orders.length >= 3) {
+    const hours = new Map<string, number>();
+    const parts = new Map<string, number>();
+    for (const o of orders) {
+      const h = Number(HOURS.format(o.createdAt));
+      hours.set(String(h), (hours.get(String(h)) ?? 0) + 1);
+      const p = partOfDay(h);
+      parts.set(p, (parts.get(p) ?? 0) + 1);
+    }
+    insights.push({
+      tag: "Horário",
+      title: `Você pede mais ${topOf(parts)![0]}`,
+      caption: `quase sempre por volta das ${topOf(hours)![0]}h · em ${plural(orders.length, "pedido", "pedidos")}`,
+    });
+  }
+  const saved = orders.reduce((s, o) => s + o.discount, 0);
+  if (saved > 0) {
+    const withCoupon = orders.filter((o) => o.discount > 0).length;
+    insights.push({ tag: "Cupons", title: `Você já economizou ${money(saved)}`, caption: `em ${plural(withCoupon, "pedido", "pedidos")} com cupom` });
+  }
+  if (counts.reviewCount >= 2 && avg._avg.rating) {
+    insights.push({
+      tag: "Avaliações",
+      title: `Sua nota média é ${avg._avg.rating.toFixed(1).replace(".", ",")}`,
+      caption: `em ${plural(counts.reviewCount, "avaliação", "avaliações")} · as lojas agradecem`,
+    });
+  }
+
+  type ReviewRow = (typeof reviews)[number];
+  const reviewItem = (r: ReviewRow) => (
+    <li key={r.id} className="px-1 py-3.5 first:pt-0">
+                <Link href={`/loja/${r.store.slug}#avaliacoes`} className="group flex items-center gap-3">
+                  <StoreLogo name={r.store.name} logoUrl={r.store.logoUrl} color={r.store.brandColor} size={36} />
+                  <span className="grid min-w-0 flex-1 leading-tight">
+                    <b className="truncate text-[14.5px] font-semibold text-ink group-hover:underline">{r.store.name}</b>
+                    <span className="text-[12.5px] text-fg-3">{relative(r.createdAt)}</span>
+                  </span>
+                  <span className="flex shrink-0 gap-px" aria-label={`${r.rating} de 5 estrelas`}>
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <Star key={i} className={cn("size-4", i <= r.rating ? "fill-amber text-amber" : "fill-raised text-raised")} strokeWidth={0} />
+                    ))}
+                  </span>
+                </Link>
+                {r.comment && <p className="mt-2 pl-12 text-[14px] leading-relaxed text-fg">{r.comment}</p>}
+                {r.reply && (
+                  <p className="ml-12 mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
+                    <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
+                  </p>
+                )}
+              </li>
+  );
+
+  const periods: { key: Periodo; label: string }[] = [
+    { key: "7d", label: "7 dias" },
+    { key: "30d", label: "Mês" },
+    { key: "tudo", label: "Tudo" },
+  ];
+
+  return (
+    <>
+      <Card
+        className="rise"
+        title="Onde você mais compra"
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Segmented
+              size="sm"
+              items={[
+                { label: "Pedidos", href: href({ aba: "atividade", por: "pedidos", periodo }), active: por === "pedidos" },
+                { label: "Avaliações", href: href({ aba: "atividade", por: "avaliacoes", periodo }), active: por === "avaliacoes" },
+              ]}
+            />
+            <Segmented
+              size="sm"
+              items={periods.map((p) => ({ label: p.label, href: href({ aba: "atividade", por, periodo: p.key }), active: p.key === periodo }))}
+            />
+          </div>
+        }
+      >
+        {top.length ? (
+          <ul className="-mx-2 grid gap-0.5 rounded-[20px] bg-white/60 p-1.5 ring-1 ring-line">
+            {top.map((t, i) => {
+              const s = byId.get(t.storeId);
+              if (!s) return null;
+              return (
+                <UsageRow
+                  key={t.storeId}
+                  href={`/loja/${s.slug}`}
+                  leading={<StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={34} />}
+                  name={s.name}
+                  sub={s.category.name}
+                  count={plural(t.n, unit[0], unit[1])}
+                  ratio={total ? t.n / total : 0}
+                  bar={t.n / top[0].n}
+                  d={i}
+                />
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[14px] text-fg-2">
+            {por === "pedidos" ? "Nenhum pedido" : "Nenhuma avaliação"} {periodo === "tudo" ? "ainda" : "nesse período"}.{" "}
+            {periodo !== "tudo" ? (
+              <Link href={href({ aba: "atividade", por })} className="font-medium text-ink underline">
+                Ver tudo
+              </Link>
+            ) : (
+              <Link href="/" className="font-medium text-ink underline">
+                Explorar lojas
+              </Link>
+            )}
+          </p>
+        )}
+        <p className="mt-3 text-[12.5px] leading-snug text-fg-3">
+          Contado {por === "pedidos" ? "nos seus pedidos feitos pelo app" : "nas suas avaliações"}
+          {since ? (periodo === "7d" ? " dos últimos 7 dias" : " dos últimos 30 dias") : ""}. Toque numa loja para abrir.
+        </p>
+      </Card>
+
+      <Card className="rise overflow-hidden" title="O que a gente notou">
+        <ul className="grid max-w-[440px] gap-5 pb-20 sm:pb-6">
+          {insights.length ? (
+            insights.map((it, i) => <Insight key={it.tag} tag={it.tag} title={it.title} caption={it.caption} d={i} />)
           ) : (
-            <ul className="grid gap-3">
-              {reviews.map((r) => (
-                <li key={r.id} className="rounded-[10px] border border-line-2 p-3.5">
-                  <Link href={`/loja/${r.store.slug}#avaliacoes`} className="flex items-center gap-2.5">
-                    <StoreLogo name={r.store.name} logoUrl={r.store.logoUrl} color={r.store.brandColor} size={32} />
-                    <span className="grid min-w-0 flex-1 leading-tight">
-                      <b className="truncate text-[14px] font-medium text-ink">{r.store.name}</b>
-                      <span className="text-[12px] text-fg-3">{relative(r.createdAt)}</span>
-                    </span>
-                    <span className="flex shrink-0 gap-px" aria-label={`${r.rating} de 5 estrelas`}>
-                      {[1, 2, 3, 4, 5].map((i) => (
-                        <Star
-                          key={i}
-                          className={cn("size-4", i <= r.rating ? "fill-amber text-amber" : "fill-raised text-raised")}
-                          strokeWidth={0}
-                        />
-                      ))}
-                    </span>
-                  </Link>
-                  {r.comment && <p className="mt-2 text-[14px] leading-relaxed text-fg">{r.comment}</p>}
-                  {r.reply && (
-                    <p className="mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
-                      <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <Insight tag="Em breve" title="Ainda estamos te conhecendo" caption="favorite lojas, avalie e faça pedidos: a gente conta aqui o que notar" />
           )}
-        </PanelRow>
-      </Group>
+        </ul>
+        <Peek />
+      </Card>
 
-      {(isMerchant || isAdmin) && (
-        <Group title="Negócios">
-          {isMerchant && <LinkRow href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
-          {isAdmin && <LinkRow href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
-        </Group>
-      )}
+      <Card id="avaliacoes" title="Minhas avaliações" caption={counts.reviewCount ? plural(counts.reviewCount, "avaliação", "avaliações") : undefined}>
+        {reviews.length === 0 ? (
+          <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[14px] text-fg-2">
+            Depois de comprar, conte como foi na página da loja. Sua avaliação ajuda a cidade toda.
+          </p>
+        ) : (
+          <>
+            <ul className="-mx-1 divide-y divide-line">{reviews.slice(0, REVIEWS_SHOWN).map(reviewItem)}</ul>
+            {reviews.length > REVIEWS_SHOWN && (
+              <details className="group -mx-1 border-t border-line">
+                <summary className="flex h-11 cursor-pointer list-none items-center justify-center gap-1.5 text-[13.5px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">Ver todas as {plural(reviews.length, "avaliação", "avaliações")}</span>
+                  <span className="hidden group-open:inline">Mostrar menos</span>
+                </summary>
+                <ul className="divide-y divide-line border-t border-line">{reviews.slice(REVIEWS_SHOWN).map(reviewItem)}</ul>
+              </details>
+            )}
+          </>
+        )}
+      </Card>
+    </>
+  );
+}
 
-      <Group title="App">
-        <LinkRow href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
-      </Group>
+/* --------------------------------- segurança -------------------------------- */
 
-      <Group title="Sessão">
-        <form action={logout}>
-          <button type="submit" className={rowBase}>
-            <RowIcon tone="coral">
-              <LogOut />
-            </RowIcon>
-            <RowText title="Sair da conta" hint={user.email} danger />
-          </button>
-        </form>
-      </Group>
+function SecurityTab({ user }: { user: CurrentUser }) {
+  return (
+    <>
+      <Card id="senha" className="rise" title="Senha" caption="Ao trocar, os outros aparelhos conectados saem da conta.">
+        <PasswordForm />
+      </Card>
+      <Card className="rise" title="Sessão">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex min-w-0 items-center gap-3 text-[14px] text-fg-2">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
+              <ShieldCheck className="size-[19px]" />
+            </span>
+            <span className="min-w-0">
+              Conectado como <b className="block truncate font-semibold text-ink">{user.email}</b>
+            </span>
+          </p>
+          <LogoutButton variant="outline" />
+        </div>
+      </Card>
+    </>
+  );
+}
 
-      <p className="mt-8 text-center text-[12px] text-fg-3">PedeRino · o comércio de Rinópolis num só lugar</p>
+/* ------------------------------------ app ----------------------------------- */
+
+function AppTab({ user }: { user: CurrentUser }) {
+  return (
+    <>
+      <InstallCard dismissible={false} />
+      <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float">
+        <div className="divide-y divide-line">
+          <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
+          {user.role === "MERCHANT" && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
+          {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
+          {user.role === "CUSTOMER" && (
+            <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra toda Rinópolis" />
+          )}
+          <RowLink href="/termos" icon={<FileText />} title="Termos de uso" />
+          <RowLink href="/privacidade" icon={<ShieldCheck />} title="Privacidade" />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ---------------------------------- comum ---------------------------------- */
+
+function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
+  return (
+    <form action={logout}>
+      <button
+        type="submit"
+        className={cn(
+          "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition-colors",
+          variant === "outline" ? "border border-line-2 text-coral hover:bg-coral-soft" : "text-fg hover:bg-hover hover:text-ink",
+        )}
+      >
+        <LogOut className="size-4" /> Sair da conta
+      </button>
+    </form>
+  );
+}
+
+function Footer({ logout: showLogout }: { logout: boolean }) {
+  return (
+    <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
+      <p className="hidden text-[12px] text-fg-3 sm:block">PedeRino · o comércio de Rinópolis num só lugar</p>
+      <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
+        {showLogout && <LogoutButton />}
+        <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-transform active:scale-[.97]">
+          Pronto
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------------- visitante -------------------------------- */
+
+function GuestProfile() {
+  const perks = [
+    { tag: "Favoritas", title: "Guarde as lojas que você mais gosta", caption: "e ache todas num toque" },
+    { tag: "Pedidos", title: "Acompanhe cada pedido ao vivo", caption: "do envio até chegar na sua casa" },
+    { tag: "Cupons", title: "Use os cupons das lojas da cidade", caption: "desconto, frete grátis e brindes" },
+    { tag: "Avaliações", title: "Conte como foi e ajude a cidade", caption: "sua nota aparece na página da loja" },
+  ];
+  return (
+    <div className="mx-auto grid max-w-[620px] gap-4 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
+      <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Perfil</h1>
+
+      <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
+        <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
+        <span className="bob relative">
+          <Mascot priority className="w-[128px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
+        </span>
+        <h2 className="relative mt-4 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">Você ainda não entrou</h2>
+        <p className="relative mx-auto mt-1.5 max-w-[340px] text-[14.5px] leading-snug text-fg-2">
+          Entre para salvar suas lojas favoritas, avaliar e acompanhar seus pedidos.
+        </p>
+        <div className="relative mt-6 grid gap-2.5 sm:grid-cols-2">
+          <Link
+            href="/entrar?next=%2Fperfil"
+            className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.97]"
+          >
+            Entrar
+          </Link>
+          <Link
+            href="/cadastro?next=%2Fperfil"
+            className="inline-flex h-12 items-center justify-center rounded-full bg-sunken text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
+          >
+            Criar conta grátis
+          </Link>
+        </div>
+      </section>
+
+      <Card className="rise overflow-hidden" title="Com sua conta você pode">
+        <ul className="grid max-w-[420px] gap-5 pb-20 sm:pb-2">
+          {perks.map((p, i) => (
+            <Insight key={p.tag} tag={p.tag} title={p.title} caption={p.caption} d={i + 1} />
+          ))}
+        </ul>
+        <Peek />
+      </Card>
+
+      <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
+        <div>
+          <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
+        </div>
+      </div>
+
+      <p className="mt-2 text-center text-[12px] text-fg-3">
+        <Link href="/termos" className="hover:text-ink hover:underline">
+          Termos de uso
+        </Link>{" "}
+        ·{" "}
+        <Link href="/privacidade" className="hover:text-ink hover:underline">
+          Privacidade
+        </Link>
+      </p>
     </div>
   );
 }
