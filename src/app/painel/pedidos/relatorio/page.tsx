@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bike, Clock, MessageCircle, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
+import { Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { date, money, number, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PERIODS, getOrderInsights, resolvePeriod, type OrderInsights } from "@/lib/queries/merchant";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { ButtonLink } from "@/components/ui/button";
-import { EmptyState, PageHeader } from "@/components/ui/misc";
-import { ChipLinks, Progress } from "@/components/painel/ui";
-import { Kpi, delta } from "@/components/painel/kpi";
-import { OrdersTabs } from "@/components/painel/orders-tabs";
+import { Progress } from "@/components/painel/ui";
+import { delta } from "@/components/painel/kpi";
+import { SURFACE, SectionHead, Segmented, StatCell } from "@/components/painel/surface";
+import { OrdersHeader } from "@/components/painel/orders-tabs";
 
 export const metadata: Metadata = { title: "Relatório de pedidos" };
 
@@ -26,38 +24,40 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   const hrefFor = (key: string) => (key === "30" ? "/painel/pedidos/relatorio" : `/painel/pedidos/relatorio?periodo=${key}`);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <PageHeader
-        eyebrow="Vendas"
-        emoji="📊"
-        title="Relatório de pedidos"
-        description="Quanto entrou pelo app, o que mais sai e os horários de pico. Pedidos cancelados não entram na conta."
-      />
-      <OrdersTabs active="relatorio" />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+      <OrdersHeader active="relatorio" />
 
-      <ChipLinks
-        className="-mx-4 px-4 sm:mx-0 sm:px-0"
-        items={PERIODS.map((p) => ({ label: p.label, href: hrefFor(p.key), active: p.key === period.key }))}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
+          Resumo <span className="text-[14px] font-medium text-fg-3">{periodText}</span>
+        </h2>
+        <Segmented
+          fill
+          label="Período"
+          className="sm:w-[340px] sm:shrink-0"
+          items={PERIODS.map((p) => ({ label: p.label, href: hrefFor(p.key), active: p.key === period.key }))}
+        />
+      </div>
 
       {data.sent === 0 ? (
-        <Card>
-          <EmptyState
-            icon={<ReceiptText />}
-            title={`Nenhum pedido ${periodText}`}
-            description="Quando um cliente fizer um pedido no seu cardápio, os números aparecem aqui. Fotos nos produtos e um cupom de boas-vindas ajudam muito."
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <ButtonLink href="/painel/produtos" size="sm">
-                  Revisar cardápio
-                </ButtonLink>
-                <ButtonLink href="/painel/cupons/novo" size="sm" variant="ghost">
-                  Criar cupom
-                </ButtonLink>
-              </div>
-            }
-          />
-        </Card>
+        <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
+          <span className="grid size-14 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+            <ReceiptText className="size-6" />
+          </span>
+          <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Nenhum pedido {periodText}</p>
+          <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
+            Quando um cliente fizer um pedido no seu cardápio, os números aparecem aqui. Fotos nos produtos e um cupom de
+            boas-vindas ajudam muito.
+          </p>
+          <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
+            <Link href="/painel/produtos" className={btn("dark")}>
+              Revisar cardápio
+            </Link>
+            <Link href="/painel/cupons/novo" className={btn("line")}>
+              Criar cupom
+            </Link>
+          </div>
+        </section>
       ) : (
         <Insights data={data} periodText={periodText} slug={store.slug} />
       )}
@@ -65,48 +65,47 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   );
 }
 
+function btn(kind: "dark" | "line") {
+  return cn(
+    "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 text-[15px] font-semibold transition-[opacity,background-color,transform] active:scale-[.98]",
+    kind === "dark" ? "bg-ink text-white hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
+  );
+}
+
 function Insights({ data, periodText, slug }: { data: OrderInsights; periodText: string; slug: string }) {
   const coverage = data.sent ? data.valued / data.sent : 0;
   return (
     <>
-      <div className="stagger grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4" aria-label="Indicadores">
-        <Kpi
-          emoji="🛍️"
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float xl:grid-cols-4" aria-label="Indicadores">
+        <StatCell
           label="Pedidos enviados"
           value={number(data.sent)}
           delta={data.sentPrev != null ? delta(data.sent, data.sentPrev) : null}
         />
-        <Kpi
-          emoji="💰"
+        <StatCell
           label="Valor em pedidos"
           value={data.valued ? money(data.revenue) : "—"}
           delta={data.valued && data.revenuePrev != null ? delta(data.revenue, data.revenuePrev) : null}
-          caption={data.valued ? `de ${number(data.valued)} ${data.valued === 1 ? "pedido" : "pedidos"} com valor` : "Sem valores ainda"}
+          caption={data.valued ? undefined : "Sem valores ainda"}
         />
-        <Kpi
-          emoji="🧾"
-          label="Ticket médio"
-          value={data.valued ? money(data.avgTicket) : "—"}
-          caption={data.valued ? "valor médio por pedido" : " "}
-        />
-        <Kpi
-          emoji="📦"
+        <StatCell label="Ticket médio" value={data.valued ? money(data.avgTicket) : "—"} caption={data.valued ? "valor médio por pedido" : undefined} />
+        <StatCell
           label="Itens por pedido"
           value={data.valued ? data.avgItems.toFixed(1).replace(".", ",") : "—"}
-          caption={data.valued ? `${number(Math.round(data.avgItems * data.valued))} itens no total` : " "}
+          caption={data.valued ? `${number(Math.round(data.avgItems * data.valued))} itens no total` : undefined}
         />
       </div>
 
       {data.valued < data.sent && (
-        <p className="-mt-3 text-[12.5px] leading-relaxed text-fg-3">
+        <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-fg-3">
           Valores e itens vêm dos pedidos de clientes com conta no PedeRino ({percent(coverage)} dos pedidos {periodText}).
           Os pedidos feitos sem login também entram no total de pedidos, nos horários e no ranking de produtos.
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <TopProducts data={data} />
-        <div className="grid content-start gap-4">
+        <div className="grid content-start gap-5">
           <PeakHours byHour={data.byHour} byWeekday={data.byWeekday} />
           <Fulfillment data={data} />
         </div>
@@ -122,21 +121,17 @@ function Insights({ data, periodText, slug }: { data: OrderInsights; periodText:
 function TopProducts({ data }: { data: OrderInsights }) {
   const max = Math.max(1, ...data.top.map((t) => t.orders || t.qty));
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Mais pedidos</CardTitle>
-          <p className="mt-1 text-[13px] text-fg-3">É esse ranking que aparece como “Mais pedidos” na sua loja.</p>
-        </div>
-        <ButtonLink href="/painel/produtos" variant="ghost" size="sm">
-          Produtos
-        </ButtonLink>
-      </CardHeader>
-      <CardBody>
+    <section className={cn(SURFACE, "p-5 sm:p-6")}>
+      <SectionHead
+        title="Mais pedidos"
+        caption="É esse ranking que aparece como “Mais pedidos” na sua loja."
+        more={{ href: "/painel/produtos", label: "Produtos" }}
+      />
+      <div className="mt-5">
         {data.top.length === 0 ? (
           <p className="text-[13.5px] text-fg-3">Os produtos aparecem aqui conforme os pedidos chegam.</p>
         ) : (
-          <ol className="grid gap-3.5">
+          <ol className="grid gap-4">
             {data.top.map((t, i) => {
               const main = t.orders || t.qty;
               return (
@@ -144,18 +139,18 @@ function TopProducts({ data }: { data: OrderInsights }) {
                   <span
                     className={cn(
                       "row-span-2 grid size-7 place-items-center rounded-full text-[12.5px] font-bold tabular-nums",
-                      i < 3 ? "bg-coral text-white" : "bg-sunken text-fg-2",
+                      i < 3 ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2",
                     )}
                   >
                     {i + 1}
                   </span>
-                  <span className={cn("truncate text-[14px] font-medium", t.exists ? "text-ink" : "text-fg-3 line-through")}>
+                  <span className={cn("truncate text-[14.5px] font-semibold", t.exists ? "text-ink" : "text-fg-3 line-through")}>
                     {t.name}
                   </span>
                   <span className="text-right text-[13px] tabular-nums text-fg-2">
                     <b className="font-semibold text-ink">{number(main)}</b> {t.orders ? (main === 1 ? "pedido" : "pedidos") : "un."}
                   </span>
-                  <Progress value={main / max} className="col-start-2" color={i < 3 ? "var(--color-coral)" : "var(--color-fg-3)"} />
+                  <Progress value={main / max} className="col-start-2" color={i < 3 ? "var(--color-ink)" : "var(--color-fg-3)"} />
                   <span className="text-right text-[11.5px] tabular-nums text-fg-3">
                     {t.qty ? `${number(t.qty)} un. · ${money(t.revenue)}` : " "}
                   </span>
@@ -164,8 +159,8 @@ function TopProducts({ data }: { data: OrderInsights }) {
             })}
           </ol>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -177,19 +172,20 @@ function PeakHours({ byHour, byWeekday }: { byHour: number[]; byWeekday: number[
   const maxD = Math.max(1, ...byWeekday);
   const peakDay = byWeekday.indexOf(Math.max(...byWeekday));
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle className="flex items-center gap-2">
-            <Clock className="size-4 text-fg-3" /> Horários de pico
-          </CardTitle>
-          <p className="mt-1 text-[13px] text-fg-3">
+    <section className={cn(SURFACE, "grid gap-5 p-5 sm:p-6")}>
+      <SectionHead
+        title={
+          <span className="flex items-center gap-2">
+            <Clock className="size-[18px] text-fg-3" /> Horários de pico
+          </span>
+        }
+        caption={
+          <>
             Mais pedidos às <b className="font-semibold text-ink">{peakHour}h</b>, e{" "}
             <b className="font-semibold text-ink">{WEEKDAYS_LONG[peakDay]}</b> é o dia mais forte.
-          </p>
-        </div>
-      </CardHeader>
-      <CardBody className="grid gap-5">
+          </>
+        }
+      />
         <div>
           <div className="flex h-[96px] items-end gap-[3px]" role="img" aria-label={`Pedidos por hora; pico às ${peakHour}h`}>
             {byHour.map((n, h) => (
@@ -198,7 +194,7 @@ function PeakHours({ byHour, byWeekday }: { byHour: number[]; byWeekday: number[
                 title={`${h}h: ${n} ${n === 1 ? "pedido" : "pedidos"}`}
                 className={cn(
                   "grow-bar min-h-[3px] flex-1 rounded-t-[3px] transition-colors",
-                  h === peakHour ? "bg-coral" : n ? "bg-coral/35 hover:bg-coral/60" : "bg-sunken",
+                  h === peakHour ? "bg-ink" : n ? "bg-ink/25 hover:bg-ink/45" : "bg-sunken",
                 )}
                 style={{ height: `${Math.max(3, (n / maxH) * 100)}%`, "--d": h } as React.CSSProperties}
               />
@@ -215,9 +211,9 @@ function PeakHours({ byHour, byWeekday }: { byHour: number[]; byWeekday: number[
         <div className="grid grid-cols-7 gap-1.5">
           {WEEKDAYS.map((d, i) => (
             <div key={d} className="grid justify-items-center gap-1.5" title={`${WEEKDAYS_LONG[i]}: ${byWeekday[i]}`}>
-              <div className="flex h-12 w-full items-end overflow-hidden rounded-[6px] bg-sunken">
+              <div className="flex h-12 w-full items-end overflow-hidden rounded-[10px] bg-sunken">
                 <div
-                  className={cn("grow-bar w-full rounded-[6px]", i === peakDay ? "bg-coral" : "bg-coral/35")}
+                  className={cn("grow-bar w-full rounded-[10px]", i === peakDay ? "bg-ink" : "bg-ink/25")}
                   style={{ height: `${(byWeekday[i] / maxD) * 100}%`, "--d": i } as React.CSSProperties}
                 />
               </div>
@@ -225,8 +221,7 @@ function PeakHours({ byHour, byWeekday }: { byHour: number[]; byWeekday: number[
             </div>
           ))}
         </div>
-      </CardBody>
-    </Card>
+    </section>
   );
 }
 
@@ -236,29 +231,28 @@ function Fulfillment({ data }: { data: OrderInsights }) {
   const known = data.delivery + data.pickup;
   if (!data.valued) return null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Como os clientes pedem</CardTitle>
-      </CardHeader>
-      <CardBody className="grid gap-4">
+    <section className={cn(SURFACE, "grid gap-5 p-5 sm:p-6")}>
+      <SectionHead title="Como os clientes pedem" />
         {known > 0 && (
           <div className="grid gap-2">
-            <div className="flex h-3 overflow-hidden rounded-full bg-sunken">
-              <div className="h-full bg-coral" style={{ width: `${(data.delivery / known) * 100}%` }} />
-              <div className="h-full bg-lavender" style={{ width: `${(data.pickup / known) * 100}%` }} />
+            <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-sunken">
+              <div className="h-full rounded-full bg-ink" style={{ width: `${(data.delivery / known) * 100}%` }} />
+              <div className="h-full rounded-full bg-fg-3/50" style={{ width: `${(data.pickup / known) * 100}%` }} />
             </div>
             <div className="flex flex-wrap justify-between gap-2 text-[13px]">
               <span className="inline-flex items-center gap-1.5 text-fg-2">
-                <Bike className="size-4 text-coral" /> Entrega <b className="font-semibold text-ink">{percent(data.delivery / known)}</b>
+                <span className="size-2.5 rounded-full bg-ink" aria-hidden /> <Bike className="size-4" /> Entrega <b className="font-semibold text-ink">{percent(data.delivery / known)}</b>
               </span>
               <span className="inline-flex items-center gap-1.5 text-fg-2">
-                <StoreIcon className="size-4 text-lavender" /> Retirada <b className="font-semibold text-ink">{percent(data.pickup / known)}</b>
+                <span className="size-2.5 rounded-full bg-fg-3/50" aria-hidden /> <StoreIcon className="size-4" /> Retirada <b className="font-semibold text-ink">{percent(data.pickup / known)}</b>
               </span>
             </div>
           </div>
         )}
-        <div className="flex items-center gap-3 rounded-xl bg-sunken/70 px-3.5 py-3">
-          <TicketPercent className="size-5 shrink-0 text-mint" />
+        <div className="flex items-center gap-3 rounded-[20px] bg-sunken/70 p-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+            <TicketPercent className="size-[18px]" />
+          </span>
           <p className="min-w-0 flex-1 text-[13px] text-fg-2">
             <b className="font-semibold text-ink">{percent(data.withCoupon / data.valued)}</b> dos pedidos usaram cupom
             {data.coupons.length > 0 && (
@@ -267,19 +261,21 @@ function Fulfillment({ data }: { data: OrderInsights }) {
                 {data.coupons.map((c, i) => (
                   <span key={c.code}>
                     {i > 0 && ", "}
-                    <b className="font-semibold text-[#2e7d4f]">{c.code}</b> ({c.count})
+                    <b className="font-mono font-semibold text-ink">{c.code}</b> ({c.count})
                   </span>
                 ))}
               </>
             )}
             .
           </p>
-          <Link href="/painel/cupons" className="shrink-0 text-[13px] font-semibold text-coral hover:underline">
+          <Link
+            href="/painel/cupons"
+            className="inline-flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+          >
             Cupons
           </Link>
         </div>
-      </CardBody>
-    </Card>
+    </section>
   );
 }
 
@@ -288,25 +284,19 @@ function Fulfillment({ data }: { data: OrderInsights }) {
 function RecentOrders({ data, slug }: { data: OrderInsights; slug: string }) {
   if (!data.recent.length) return null;
   return (
-    <Card className="overflow-hidden">
-      <CardHeader>
-        <div>
-          <CardTitle>Últimos pedidos</CardTitle>
-          <p className="mt-1 text-[13px] text-fg-3">
-            Os 20 mais recentes no período. Os dados do cliente ficam no quadro de pedidos e no histórico.
-          </p>
-        </div>
-        <ButtonLink href={`/loja/${slug}`} variant="ghost" size="sm" target="_blank">
-          Ver cardápio
-        </ButtonLink>
-      </CardHeader>
-      <ul className="divide-y divide-line border-t border-line">
+    <section className={cn(SURFACE, "px-5 pt-5 sm:px-6 sm:pt-6")}>
+      <SectionHead
+        title="Últimos pedidos"
+        caption="Os 20 mais recentes no período. Os dados do cliente ficam no quadro de pedidos e no histórico."
+        more={{ href: `/loja/${slug}`, label: "Ver cardápio", external: true }}
+      />
+      <ul className="mt-3 divide-y divide-line">
         {data.recent.map((o) => {
           const shown = o.items.slice(0, 3);
           const more = o.items.length - shown.length;
           return (
-            <li key={o.id} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
-              <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2">
+            <li key={o.id} className="flex items-center gap-3.5 py-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink">
                 {o.mode === "DELIVERY" ? <Bike className="size-[18px]" /> : o.mode === "PICKUP" ? <StoreIcon className="size-[18px]" /> : <ShoppingBag className="size-[18px]" />}
               </span>
               <div className="min-w-0 flex-1">
@@ -326,19 +316,19 @@ function RecentOrders({ data, slug }: { data: OrderInsights; slug: string }) {
                   {o.couponCode && (
                     <>
                       {" · "}
-                      <span className="font-medium text-[#2e7d4f]">{o.couponCode}</span>
+                      <span className="font-mono font-medium text-ink">{o.couponCode}</span>
                     </>
                   )}
                 </p>
               </div>
               <div className="shrink-0 text-right">
-                <b className="text-[14.5px] font-semibold tabular-nums text-ink">{money(o.total)}</b>
+                <b className="text-[15.5px] font-semibold tabular-nums text-ink">{money(o.total)}</b>
                 {o.deliveryPending && <span className="block text-[11.5px] text-fg-3">+ entrega</span>}
               </div>
             </li>
           );
         })}
       </ul>
-    </Card>
+    </section>
   );
 }
