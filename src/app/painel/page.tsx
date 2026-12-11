@@ -257,7 +257,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-[15px] font-semibold text-ink">{c.label}</span>
-                          {i === 0 && s.views > 0 && <TagPill className="h-6 px-2.5 text-[11.5px]">Top</TagPill>}
+                          {i === 0 && s.views > 0 && <TagPill size="sm">Top</TagPill>}
                         </span>
                         <span className="shrink-0 text-[15px] font-semibold text-ink tabular-nums">{number(s.views)}</span>
                       </div>

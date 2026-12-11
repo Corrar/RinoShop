@@ -161,7 +161,7 @@ function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
             <h2 className="truncate text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">{user.name}</h2>
             <p className="truncate text-[14px] text-fg-2">{user.email}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {role && <TagPill className="h-6 px-2.5 text-[11.5px]">{role}</TagPill>}
+              {role && <TagPill size="sm">{role}</TagPill>}
               <span className="text-[12.5px] text-fg-3">desde {date(user.createdAt, { month: "long", year: "numeric" })}</span>
             </div>
           </div>

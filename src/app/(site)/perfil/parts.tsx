@@ -40,11 +40,24 @@ export function Card({
 }
 
 /** Pílula com contorno ("Horário", "Categoria"…) */
-export function TagPill({ children, className }: { children: ReactNode; className?: string }) {
+export function TagPill({
+  children,
+  className,
+  size = "md",
+  muted,
+}: {
+  children: ReactNode;
+  className?: string;
+  size?: "sm" | "md" | "lg";
+  /** contorno e texto cinza (ex.: "Esgotado") */
+  muted?: boolean;
+}) {
   return (
     <span
       className={cn(
-        "inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-full border-[1.5px] font-semibold",
+        size === "sm" ? "h-6 px-2.5 text-[11.5px]" : size === "lg" ? "h-8 px-3.5 text-[13px]" : "h-7 px-3 text-[12.5px]",
+        muted ? "border-line-2 text-fg-2" : "border-ink text-ink",
         className,
       )}
     >

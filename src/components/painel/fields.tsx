@@ -301,7 +301,7 @@ export function FormSection({
   return (
     <section
       id={id}
-      className={cn("scroll-mt-32 rounded-[20px] bg-card shadow-float p-5 sm:p-6", className)}
+      className={cn("scroll-mt-32 rounded-[28px] bg-card shadow-float p-5 sm:p-6", className)}
     >
       <div className={cn("mb-5", emoji && "flex items-center gap-3.5")}>
         {emoji && (
@@ -310,7 +310,7 @@ export function FormSection({
           </span>
         )}
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+          <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
           {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{description}</p>}
         </div>
       </div>
@@ -362,35 +362,49 @@ export function OptionCard({
   checked,
   onChange,
   emoji,
+  icon,
   title,
   text,
 }: {
   name: string;
   checked: boolean;
   onChange: (v: boolean) => void;
-  emoji: string;
+  /** ilustração 3D; prefira `icon` (traço) nas telas novas */
+  emoji?: string;
+  icon?: ReactNode;
   title: string;
   text: string;
 }) {
   return (
     <label
       className={cn(
-        "relative flex cursor-pointer flex-col gap-2 rounded-2xl border-2 p-3.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-coral/30",
-        checked ? "border-coral bg-coral-soft" : "border-line-2 bg-white hover:border-fg-3/40",
+        "relative flex cursor-pointer flex-col gap-2.5 rounded-[20px] border-[1.5px] p-4 transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-ink/10",
+        checked ? "border-ink bg-card" : "border-line-2 bg-card hover:border-fg-3",
       )}
     >
       <input type="checkbox" name={name} checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span className="grid size-11 place-items-center rounded-full bg-white">
-        <Emoji char={emoji} className="text-[26px]" />
-      </span>
+      {icon ? (
+        <span
+          className={cn(
+            "grid size-10 place-items-center rounded-full border-[1.5px] [&_svg]:size-[18px]",
+            checked ? "border-ink text-ink" : "border-line-2 text-fg-2",
+          )}
+        >
+          {icon}
+        </span>
+      ) : emoji ? (
+        <span className="grid size-11 place-items-center rounded-full bg-sunken">
+          <Emoji char={emoji} className="text-[26px]" />
+        </span>
+      ) : null}
       <span className="grid gap-0.5">
-        <b className={cn("text-[15px] font-semibold", checked ? "text-coral" : "text-ink")}>{title}</b>
+        <b className="text-[15px] font-semibold text-ink">{title}</b>
         <span className="text-[12.5px] leading-snug text-fg-2">{text}</span>
       </span>
       <span
         className={cn(
           "absolute right-3 top-3 grid size-6 place-items-center rounded-full border-2 transition-colors",
-          checked ? "border-coral bg-coral text-white" : "border-line-2 bg-white text-transparent",
+          checked ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-transparent",
         )}
         aria-hidden
       >

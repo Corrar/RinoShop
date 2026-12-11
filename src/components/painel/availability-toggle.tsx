@@ -14,6 +14,7 @@ export function AvailabilityToggle({
   name,
   onLabel = "À venda",
   offLabel = "Esgotado",
+  compact,
 }: {
   available: boolean;
   /** recebe o estado desejado (true = ligado) */
@@ -21,6 +22,8 @@ export function AvailabilityToggle({
   name: string;
   onLabel?: string;
   offLabel?: string;
+  /** só a chave, sem o texto ao lado (o texto fica para leitores de tela) */
+  compact?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [on, setOn] = useOptimistic(available);
@@ -38,7 +41,10 @@ export function AvailabilityToggle({
           await runAction(() => action(next));
         })
       }
-      className="inline-flex h-9 items-center gap-2 rounded-full pl-1 pr-2 text-[13px] font-semibold transition-colors hover:bg-hover disabled:opacity-70"
+      className={cn(
+        "inline-flex h-9 items-center gap-2 rounded-full text-[13px] font-semibold transition-colors hover:bg-hover disabled:opacity-70",
+        compact ? "px-1" : "pl-1 pr-2",
+      )}
     >
       <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", on ? "bg-mint" : "bg-black/15")}>
         <span
@@ -48,7 +54,7 @@ export function AvailabilityToggle({
           )}
         />
       </span>
-      <span className={on ? "text-[#2e7d4f]" : "text-fg-2"}>{on ? onLabel : offLabel}</span>
+      <span className={cn(compact ? "sr-only" : on ? "text-[#2e7d4f]" : "text-fg-2")}>{on ? onLabel : offLabel}</span>
     </button>
   );
 }

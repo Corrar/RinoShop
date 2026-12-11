@@ -23,7 +23,6 @@ export default async function ImportarProdutosPage() {
       </Link>
       <PageHeader
         eyebrow="Produtos"
-        emoji="📋"
         title="Importar planilha"
         description="Copie as colunas do Excel ou do Google Planilhas e cole aqui. Os produtos entram de uma vez; as fotos você coloca depois."
       />
