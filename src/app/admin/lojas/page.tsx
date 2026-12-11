@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheck, ChevronRight, Filter, Store } from "lucide-react";
+import { BadgeCheck, ChevronRight, Filter, Plus, Store } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Input, Select } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { ActionButton } from "@/components/admin/action-form";
 import { StatusBadge, qs, sp } from "@/components/admin/bits";
@@ -48,6 +48,11 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
         eyebrow="Operação"
         emoji="🏪" title="Lojas"
         description="Aprove novos cadastros, suspenda quem descumprir as regras e acompanhe quanto cada loja movimenta."
+        actions={
+          <ButtonLink href="/admin/lojas/nova" variant="coral">
+            <Plus className="size-4" /> Cadastrar loja
+          </ButtonLink>
+        }
       />
 
       <UnderlineTabs

@@ -14,6 +14,8 @@ import { ROLES, type Role } from "@/lib/constants";
 import { date } from "@/lib/format";
 import { cn, initials } from "@/lib/utils";
 import { setUserActive, setUserRole } from "./actions";
+import { accessLinkFor } from "../lojas/nova/actions";
+import { AccessLinkButton } from "@/components/admin/access-link-button";
 
 export const metadata: Metadata = { title: "Usuários" };
 
@@ -103,6 +105,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                             Salvar papel
                           </ConfirmSubmit>
                         </ActionForm>
+                        {u.active && <AccessLinkButton userId={u.id} action={accessLinkFor} variant="secondary" label="Gerar link de acesso" />}
                         {u.active ? (
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
                             Desativar conta
@@ -179,9 +182,12 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                       {self ? (
                         <span className="text-[12px] text-fg-3">—</span>
                       ) : u.active ? (
-                        <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
-                          Desativar
-                        </ActionButton>
+                        <div className="flex justify-end gap-1">
+                          <AccessLinkButton userId={u.id} action={accessLinkFor} />
+                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
+                            Desativar
+                          </ActionButton>
+                        </div>
                       ) : (
                         <ActionButton action={setUserActive} fields={{ id: u.id, active: "true" }} variant="secondary">
                           Reativar

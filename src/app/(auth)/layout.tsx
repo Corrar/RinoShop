@@ -8,7 +8,7 @@ import { activeCouponWhere } from "@/lib/queries/public";
 const PERKS = [
   { emoji: "❤️", title: "Lojas favoritas", text: "Salve quem você mais pede e volte em um toque." },
   { emoji: "🎟️", title: "Cupons da cidade", text: "Descontos e entrega grátis das lojas de Rinópolis." },
-  { emoji: "🏪", title: "Direto com a loja", text: "Pedido pronto no WhatsApp, sem taxa de app." },
+  { emoji: "🏪", title: "Direto com a loja", text: "Peça pelo app e acompanhe, sem taxa de app." },
   { emoji: "⭐", title: "Avalie quem te atendeu", text: "Sua nota ajuda a cidade a escolher melhor." },
 ];
 
