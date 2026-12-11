@@ -25,7 +25,7 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo({ href = "/", className, suffix }: { href?: string; className?: string; suffix?: string }) {
   return (
     <Link href={href} className={cn("inline-flex items-center gap-2", className)} aria-label="PedeRino — início">
-      <Mascot calm sizes="40px" className="-my-1 w-[33px] shrink-0" />
+      <Mascot sizes="40px" className="-my-1 w-[33px] shrink-0" />
       <span className="text-[20px] font-bold leading-none tracking-[-0.035em] text-ink">
         pederino
         {suffix && <span className="ml-1.5 text-[11px] font-semibold not-italic tracking-normal text-fg-2">{suffix}</span>}
