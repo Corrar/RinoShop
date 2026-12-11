@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
-import { Mascot } from "@/components/brand/mascot";
 
 /**
  * Topo das telas de entrar/cadastrar, no estilo das telas de configurações do app
@@ -11,7 +10,7 @@ import { Mascot } from "@/components/brand/mascot";
  */
 export function AuthHero({ eyebrow, title, text, tags }: { eyebrow: string; title: string; text: string; tags?: string[] }) {
   return (
-    <div className="mb-5 pr-[92px] sm:pr-[110px]">
+    <div className="mb-5">
       <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-coral">{eyebrow}</p>
       <h1 className="mt-1.5 text-[30px] font-bold leading-[1.08] tracking-[-0.03em] text-ink sm:text-[34px]">{title}</h1>
       <p className="mt-2 text-[14.5px] leading-snug text-fg-2">{text}</p>
@@ -31,13 +30,10 @@ export function AuthHero({ eyebrow, title, text, tags }: { eyebrow: string; titl
   );
 }
 
-/** Cartão claro do formulário, com o mascote espiando por cima da borda */
+/** Cartão claro do formulário */
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <div className="relative rounded-[28px] bg-card p-5 shadow-float sm:p-6">
-      <span aria-hidden className="pointer-events-none absolute -top-[66px] right-4 sm:-top-[76px] sm:right-6">
-        <Mascot priority className="w-[86px] drop-shadow-[0_10px_10px_rgb(120_40_10/.16)] sm:w-[100px]" />
-      </span>
       {children}
     </div>
   );
