@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, House, LayoutGrid, Megaphone, Plus, QrCode, Search, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, House, LayoutGrid, Plus, QrCode, Search, Sparkles, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AD_TYPES, PROMOTION_STATUS_LABEL, type PromotionStatus } from "@/lib/constants";
 import { date, money, number, percent } from "@/lib/format";
-import { readableOn } from "@/lib/utils";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
-import { EmptyState, PageHeader } from "@/components/ui/misc";
+import { cn, readableOn } from "@/lib/utils";
+import { BigHeader, SURFACE, StatCell } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { SavedToast } from "@/components/painel/limit-meter";
 import { getAdRemainingSlots } from "@/lib/queries/merchant";
@@ -16,16 +14,7 @@ import { cancelPromotion } from "./actions";
 
 export const metadata: Metadata = { title: "Destaques" };
 
-const SHORT: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short", year: "2-digit" };
-
-const STATUS_TONE: Record<PromotionStatus, BadgeTone> = {
-  PENDING_PAYMENT: "amber",
-  PENDING_REVIEW: "sky",
-  ACTIVE: "mint",
-  REJECTED: "danger",
-  EXPIRED: "neutral",
-  CANCELLED: "neutral",
-};
+const SHORT: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short" };
 
 const ICONS: Record<string, typeof House> = {
   HOME_HERO: House,
@@ -60,161 +49,214 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
     (acc, p) => ({ impressions: acc.impressions + p.impressions, clicks: acc.clicks + p.clicks }),
     { impressions: 0, clicks: 0 },
   );
+  const minPrice = adProducts.length ? Math.min(...adProducts.map((a) => a.pricePerDay)) : 0;
 
   return (
-    <div className="grid gap-8">
-      <PageHeader
-        eyebrow="Crescer" emoji="📣"
-        title="Destaques pagos"
-        description="Apareça primeiro para quem está procurando — na página inicial, na sua categoria ou no topo da busca. Pague só pelos dias que quiser."
-        actions={
-          <ButtonLink href="/painel/destaques/novo" variant="coral" size="lg">
-            <Plus className="size-4" /> Novo destaque
-          </ButtonLink>
-        }
-      />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+      <BigHeader
+        eyebrow="Crescer"
+        title="Destaques"
+        description="Apareça primeiro para quem está procurando: na página inicial, na sua categoria ou no topo da busca. Pague só pelos dias que quiser."
+      >
+        <Link
+          href="/painel/destaques/novo"
+          className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] max-lg:w-full sm:max-lg:w-fit"
+        >
+          <Plus className="size-[18px]" /> Novo destaque
+        </Link>
+      </BigHeader>
+
       {sp.pago === "1" && (
-        <SavedToast message="Pagamento confirmado! Seu destaque foi enviado para análise e entra no ar na data escolhida." />
+        <SavedToast message="Pagamento confirmado! Seu destaque foi para análise e entra no ar na data escolhida." />
       )}
 
+      {promotions.length > 0 ? (
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float sm:grid-cols-4" aria-label="Resumo dos destaques">
+          <StatCell label="No ar agora" value={number(live.length)} caption={`de ${number(promotions.length)} no total`} />
+          <StatCell label="Visualizações" value={number(totals.impressions)} caption="somando todos" />
+          <StatCell label="Cliques" value={number(totals.clicks)} caption="visitas à sua loja" />
+          <StatCell
+            label="Taxa de clique"
+            value={totals.impressions ? percent(totals.clicks / totals.impressions) : "—"}
+            caption="cliques ÷ visualizações"
+          />
+        </div>
+      ) : (
+        <FirstPromo minPrice={minPrice} />
+      )}
+
+      {/* lugares */}
       <section className="grid gap-3">
-        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Onde você pode aparecer</h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="px-1">
+          <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Onde você pode aparecer</h2>
+          <p className="mt-0.5 text-[14px] text-fg-2">Toque num lugar para montar o anúncio e ver a prévia.</p>
+        </div>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {adProducts.map((a, i) => {
             const Icon = ICONS[a.type] ?? Sparkles;
+            const free = slots[i] > 0;
             return (
-              <Link
-                key={a.id}
-                href={`/painel/destaques/novo?tipo=${a.type}`}
-                className="group grid content-start gap-3 rounded-[20px] bg-card shadow-float p-5 transition-all duration-200 hover:border-coral/40 hover:shadow-mat"
-              >
-                <span className="grid size-10 place-items-center rounded-full bg-coral-soft text-coral transition-colors group-hover:bg-coral group-hover:text-white">
-                  <Icon className="size-5" />
-                </span>
-                <div>
-                  <p className="text-[15.5px] font-semibold text-ink">{a.name}</p>
-                  <p className="mt-1 line-clamp-3 text-[12.5px] leading-relaxed text-fg-2">{a.description}</p>
-                </div>
-                <div className="mt-auto flex flex-wrap items-end justify-between gap-2 border-t border-line pt-3">
-                  <span className="whitespace-nowrap">
-                    <b className="text-xl font-bold tracking-tight text-ink">{money(a.pricePerDay)}</b>
-                    <span className="text-xs text-fg-2">/dia</span>
+              <li key={a.id}>
+                <Link
+                  href={`/painel/destaques/novo?tipo=${a.type}`}
+                  className={cn(SURFACE, "group flex h-full flex-col p-5 transition-transform active:scale-[.99]")}
+                >
+                  <span className="flex items-start justify-between">
+                    <span className="grid size-11 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+                      <Icon className="size-[18px]" />
+                    </span>
+                    <ArrowUpRight className="size-5 text-fg-3 transition-[color,transform] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink" />
                   </span>
-                  <span
-                    className={
-                      slots[i] > 0
-                        ? "rounded-full bg-mint-soft px-2 py-0.5 text-[11.5px] font-semibold text-[#2e7d4f]"
-                        : "rounded-full bg-[#FFF5D9] px-2 py-0.5 text-[11.5px] font-semibold text-[#946200]"
-                    }
-                  >
-                    {slots[i] > 0 ? `${slots[i]}/${a.maxActive} vagas hoje` : "Lotado hoje"}
+                  <b className="mt-3 text-[16px] font-semibold sm:mt-5 leading-tight tracking-[-0.01em] text-ink">{a.name}</b>
+                  <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-fg-2 sm:line-clamp-3">{a.description}</span>
+                  <span className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-4 sm:pt-5">
+                    <span className="whitespace-nowrap">
+                      <b className="text-[24px] font-bold tracking-[-0.03em] text-ink tabular-nums">{money(a.pricePerDay)}</b>
+                      <span className="text-[13px] text-fg-3"> /dia</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-2.5 text-[11.5px] font-semibold",
+                        free ? "border-ink text-ink" : "border-line-2 text-fg-3",
+                      )}
+                    >
+                      <span className={cn("size-1.5 rounded-full", free ? "bg-mint" : "bg-amber")} aria-hidden />
+                      {free ? `${slots[i]} de ${a.maxActive} vagas hoje` : "Lotado hoje"}
+                    </span>
                   </span>
-                </div>
-              </Link>
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </section>
 
-      <section className="grid gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Seus destaques</h2>
-          {promotions.length > 0 && (
-            <p className="text-[12.5px] text-fg-2">
-              {live.length} no ar · {number(totals.impressions)} visualizações · {number(totals.clicks)} cliques no total
-            </p>
-          )}
-        </div>
-        {promotions.length === 0 ? (
-          <EmptyState
-            icon={<Megaphone />}
-            title="Você ainda não fez nenhum destaque"
-            description="Um banner na página inicial custa a partir de poucos reais por dia e é a primeira coisa que todo mundo vê."
-            action={
-              <ButtonLink href="/painel/destaques/novo?tipo=HOME_HERO" size="lg">
-                Criar meu primeiro destaque <ArrowRight className="size-4" />
-              </ButtonLink>
-            }
-          />
-        ) : (
-          <ul className="grid gap-3">
+      {/* histórico */}
+      {promotions.length > 0 && (
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          <h2 className="flex items-baseline gap-2 px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
+            Seus destaques
+            <span className="text-[14px] font-medium tabular-nums text-fg-3">{promotions.length}</span>
+          </h2>
+          <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
             {promotions.map((p) => {
               const status = p.status as PromotionStatus;
               const scheduled = status === "ACTIVE" && p.startsAt > now;
+              const isLive = status === "ACTIVE" && !scheduled && p.endsAt > now;
               const pendingTx = p.transactions[0];
               const ctr = p.impressions ? p.clicks / p.impressions : 0;
+              const fg = readableOn(p.bgColor) === "#0B0B0B" ? "#1A1A1A" : "#FFFFFF";
               return (
-                <li
-                  key={p.id}
-                  className="grid gap-4 rounded-[20px] bg-card shadow-float p-4 sm:grid-cols-[160px_1fr_auto] sm:items-center"
-                >
+                <li key={p.id} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 py-4 sm:grid-cols-[148px_minmax(0,1fr)_auto] sm:gap-x-5">
                   <div
-                    className="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-xl px-3 text-center sm:aspect-[16/10]"
-                    style={{ background: p.bgColor, color: readableOn(p.bgColor) === "#0B0B0B" ? "#1A1A1A" : "#FFFFFF" }}
+                    className="relative grid aspect-square place-items-center overflow-hidden rounded-[16px] px-2 text-center sm:aspect-[16/10] sm:rounded-[18px] sm:px-3"
+                    style={{ background: p.bgColor, color: fg }}
                   >
                     <span className="absolute -right-6 -top-8 size-20 rounded-full bg-white/15" aria-hidden />
                     {p.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.imageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-70" />
                     )}
-                    <span className="relative line-clamp-3 text-[15px] font-extrabold leading-tight tracking-tight">
-                      {p.title}
-                    </span>
+                    <span className="relative line-clamp-3 text-[11.5px] font-extrabold leading-tight tracking-tight sm:text-[15px]">{p.title}</span>
                   </div>
-                  <div className="min-w-0">
+
+                  <div className="grid min-w-0 gap-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone={scheduled ? "lavender" : STATUS_TONE[status] ?? "neutral"}>
-                        {scheduled ? "Agendado" : PROMOTION_STATUS_LABEL[status] ?? p.status}
-                      </Badge>
-                      <span className="text-[12.5px] text-fg-2">{p.adProduct.name}</span>
+                      <StatusPill
+                        tone={isLive ? "live" : scheduled || status === "PENDING_REVIEW" ? "wait" : status === "PENDING_PAYMENT" ? "pay" : "off"}
+                        label={scheduled ? "Agendado" : (PROMOTION_STATUS_LABEL[status] ?? p.status)}
+                      />
+                      <span className="truncate text-[13px] text-fg-3 max-sm:hidden">{p.adProduct.name}</span>
                     </div>
-                    <p className="mt-1.5 truncate font-semibold text-ink">{p.title}</p>
-                    <p className="text-[12.5px] text-fg-2">
-                      {date(p.startsAt, SHORT)} – {date(new Date(p.endsAt.getTime() - 1), SHORT)} · {p.days} dias · {money(p.amount)}
+                    <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{p.title}</p>
+                    <p className="text-[12.5px] text-fg-2 sm:text-[13px]">
+                      {date(p.startsAt, SHORT)} – {date(new Date(p.endsAt.getTime() - 1), SHORT)} · {p.days}{" "}
+                      {p.days === 1 ? "dia" : "dias"} · {money(p.amount)}
                     </p>
                     {status === "REJECTED" && p.rejectReason && (
-                      <p className="mt-1 text-[12.5px] text-danger">Motivo: {p.rejectReason}</p>
+                      <p className="text-[13px] font-medium text-danger">Motivo: {p.rejectReason}</p>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    {status === "PENDING_PAYMENT" ? (
-                      <>
-                        <ActionButton
-                          action={cancelPromotion.bind(null, p.id)}
-                          confirm="Cancelar este destaque? O código PIX deixa de valer."
-                          variant="ghost"
+
+                  {status === "PENDING_PAYMENT" ? (
+                    <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
+                      <ActionButton
+                        action={cancelPromotion.bind(null, p.id)}
+                        confirm="Cancelar este destaque? O código PIX deixa de valer."
+                        variant="ghost"
+                        size="md"
+                      >
+                        <X className="size-4" /> Cancelar
+                      </ActionButton>
+                      {pendingTx && (
+                        <Link
+                          href={`/painel/pagamento/${pendingTx.id}`}
+                          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90"
                         >
-                          <X className="size-3.5" /> Cancelar
-                        </ActionButton>
-                        {pendingTx && (
-                          <ButtonLink href={`/painel/pagamento/${pendingTx.id}`} variant="coral" size="sm">
-                            <QrCode className="size-3.5" /> Pagar agora
-                          </ButtonLink>
-                        )}
-                      </>
-                    ) : (
-                      <dl className="grid w-full grid-cols-3 divide-x divide-line rounded-xl border border-line text-center sm:w-auto">
-                        <Metric label="Vistas" value={number(p.impressions)} />
-                        <Metric label="Cliques" value={number(p.clicks)} />
-                        <Metric label="CTR" value={percent(ctr)} />
-                      </dl>
-                    )}
-                  </div>
+                          <QrCode className="size-4" /> Pagar agora
+                        </Link>
+                      )}
+                    </div>
+                  ) : (
+                    <dl className="col-span-2 grid grid-cols-3 gap-px overflow-hidden rounded-[18px] bg-line text-center sm:col-span-1 sm:w-[252px]">
+                      <Metric label="Vistas" value={number(p.impressions)} />
+                      <Metric label="Cliques" value={number(p.clicks)} />
+                      <Metric label="Taxa" value={percent(ctr)} />
+                    </dl>
+                  )}
                 </li>
               );
             })}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
     </div>
+  );
+}
+
+function FirstPromo({ minPrice }: { minPrice: number }) {
+  return (
+    <div className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]"
+      />
+      <p className="text-[13px] font-semibold text-[#ff8a70]">Primeiro destaque</p>
+      <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Seja a primeira loja que a cidade vê</h2>
+      <p className="mt-2 max-w-md text-[15px] leading-relaxed text-white/65">
+        Um banner na página inicial é a primeira coisa que todo mundo vê ao abrir o app
+        {minPrice ? `, a partir de ${money(minPrice)} por dia` : ""}. Você escolhe os dias e paga com PIX.
+      </p>
+      <Link
+        href="/painel/destaques/novo?tipo=HOME_HERO"
+        className="mt-5 inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-full bg-white px-6 text-[15px] font-semibold text-ink transition-transform active:scale-[.98] sm:w-auto"
+      >
+        Montar meu destaque <ArrowUpRight className="size-[18px]" />
+      </Link>
+    </div>
+  );
+}
+
+function StatusPill({ tone, label }: { tone: "live" | "wait" | "pay" | "off"; label: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-2.5 text-[11.5px] font-semibold",
+        tone === "off" ? "border-line-2 text-fg-3" : tone === "pay" ? "border-ink bg-ink text-white" : "border-ink text-ink",
+      )}
+    >
+      {tone === "live" && <span className="live-pulse" aria-hidden />}
+      {tone === "wait" && <span className="size-1.5 rounded-full bg-amber" aria-hidden />}
+      {label}
+    </span>
   );
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="px-4 py-2">
+    <div className="bg-sunken/70 px-3 py-2.5">
       <dt className="text-[11.5px] font-medium text-fg-2">{label}</dt>
-      <dd className="text-lg font-bold tracking-tight text-ink tabular-nums">{value}</dd>
+      <dd className="mt-0.5 text-[17px] font-bold tracking-[-0.02em] text-ink tabular-nums">{value}</dd>
     </div>
   );
 }
