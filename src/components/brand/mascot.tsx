@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { cn } from "@/lib/utils";
 import body from "../../../public/brand/rino-body.png";
+import shadow from "../../../public/brand/rino-shadow.png";
 
 /*
  * Rino, o mascote do PedeRino, vivo: o corpo é a foto (sem as pupilas) e os olhos são
@@ -101,10 +102,13 @@ export function Mascot({
       onPointerEnter={poke}
       onPointerDown={poke}
     >
-      {/* sombra de contato: macia e transparente, funciona em fundo claro ou escuro */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-[6%] -bottom-[3.5%] h-[9%] rounded-[50%] bg-[radial-gradient(closest-side,rgb(40_18_8/.34),rgb(40_18_8/.12)_60%,transparent)]"
+      {/* sombra do chão tirada da arte original (caixa do viewBox: x −30…436, y 300…420) */}
+      <Image
+        src={shadow}
+        alt=""
+        sizes={sizes}
+        draggable={false}
+        className="pointer-events-none absolute left-[-7.389%] top-[78.947%] h-[31.579%] w-[114.778%] max-w-none"
       />
       <Image
         src={body}
