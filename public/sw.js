@@ -19,6 +19,7 @@ async function precacheOffline() {
   const urls = new Set();
   for (const m of html.matchAll(/(?:href|src)="(\/_next\/static\/[^"?#]+)"/g)) urls.add(m[1]);
   urls.add("/icons/icon-192.png");
+  urls.add("/icons/logo-mark.png");
   urls.add("/emoji/1f6f5.webp");
   const assets = await caches.open(ASSETS);
   await Promise.all([...urls].map((u) => assets.add(u).catch(() => {})));
