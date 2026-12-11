@@ -403,6 +403,18 @@
   animation-delay: calc(var(--d, 0) * 22ms);
 }
 
+/* barras horizontais (uso, ranking) crescem da esquerda, em cascata (--d) */
+@keyframes rs-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.grow-x {
+  transform-origin: left;
+  animation: rs-grow-x 800ms var(--ease-out-quint) both;
+  animation-delay: calc(120ms + var(--d, 0) * 60ms);
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 220ms;
@@ -421,7 +433,8 @@
   .map-ring,
   .bump,
   .fade-in,
-  .grow-bar {
+  .grow-bar,
+  .grow-x {
     animation: none !important;
   }
   .press:active,

@@ -1,0 +1,190 @@
+import Link from "next/link";
+import type { CSSProperties, ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { LogoMark } from "@/components/brand/logo";
+
+/* Peças do perfil no estilo das telas de configurações do app de referência:
+   cartões claros e grandes, títulos fortes, legenda cinza baixinha, pílulas
+   com contorno, barras finas de uso e o mascote espiando no canto. */
+
+export function Card({
+  title,
+  caption,
+  action,
+  className,
+  children,
+  id,
+}: {
+  title?: ReactNode;
+  caption?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+  id?: string;
+}) {
+  return (
+    <section id={id} className={cn("relative scroll-mt-24 rounded-[26px] bg-card p-5 shadow-float sm:p-6", className)}>
+      {(title || action) && (
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            {title && <h2 className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[20px]">{title}</h2>}
+            {caption && <p className="mt-1 text-[13.5px] leading-snug text-fg-2">{caption}</p>}
+          </div>
+          {action}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** Pílula com contorno ("Horário", "Categoria"…) */
+export function TagPill({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Uma descoberta: pílula + frase forte + de onde veio */
+export function Insight({ tag, title, caption, d = 0 }: { tag: string; title: ReactNode; caption?: ReactNode; d?: number }) {
+  return (
+    <li className="rise grid grid-cols-[96px_1fr] items-start gap-x-3 sm:grid-cols-[108px_1fr] sm:gap-x-4" style={{ "--d": d } as CSSProperties}>
+      <TagPill className="mt-px justify-self-start">{tag}</TagPill>
+      <div className="min-w-0">
+        <p className="text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink sm:text-[17px]">{title}</p>
+        {caption && <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{caption}</p>}
+      </div>
+    </li>
+  );
+}
+
+/** Mascote espiando no canto do cartão (decorativo) */
+export function Peek({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("pointer-events-none absolute bottom-4 right-5 sm:bottom-5 sm:right-7", className)}>
+      <span className="bob">
+        <LogoMark className="size-[58px] drop-shadow-[0_10px_12px_rgb(233_69_47/.28)] sm:size-[66px]" />
+      </span>
+    </span>
+  );
+}
+
+/** "Janela de 5 horas ····· 8%": rótulo, valor, barra grossa e legenda */
+export function Meter({ label, value, ratio, caption }: { label: ReactNode; value: ReactNode; ratio: number; caption?: ReactNode }) {
+  const w = Math.max(0, Math.min(1, ratio));
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[15px] font-semibold text-ink">{label}</span>
+        <span className="text-[15px] font-semibold tabular-nums text-ink">{value}</span>
+      </div>
+      <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-sunken">
+        <div className="grow-x h-full rounded-full bg-ink" style={{ width: `${Math.max(w * 100, w > 0 ? 3 : 0)}%` }} />
+      </div>
+      {caption && <p className="mt-2 text-[13px] text-fg-2">{caption}</p>}
+    </div>
+  );
+}
+
+/** Linha de uso: ícone · nome · detalhe ····· contagem | % — com barra */
+export function UsageRow({
+  href,
+  leading,
+  name,
+  sub,
+  count,
+  ratio,
+  bar = ratio,
+  d,
+}: {
+  href: string;
+  leading: ReactNode;
+  name: string;
+  sub?: string;
+  count: string;
+  /** fatia do total (o número em %) */
+  ratio: number;
+  /** comprimento da barra (relativo à primeira da lista) */
+  bar?: number;
+  d: number;
+}) {
+  return (
+    <li>
+      <Link href={href} className="group grid grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-sunken/60">
+        {leading}
+        <span className="min-w-0">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate text-[14px]">
+              <b className="font-semibold text-ink group-hover:underline">{name}</b>
+              {sub && <span className="hidden text-fg-2 sm:inline"> · {sub}</span>}
+            </span>
+            <span className="shrink-0 text-[12.5px] tabular-nums text-fg-2">{count}</span>
+          </span>
+          <span className="mt-1.5 block h-[5px] overflow-hidden rounded-full bg-sunken">
+            <span
+              className="grow-x block h-full rounded-full bg-ink"
+              style={{ width: `${Math.max(bar * 100, 4)}%`, "--d": d } as CSSProperties}
+            />
+          </span>
+        </span>
+        <b className="w-12 text-right text-[15px] font-bold tabular-nums text-ink">{Math.round(ratio * 100)}%</b>
+      </Link>
+    </li>
+  );
+}
+
+/** Linha de lista que leva a outra página (ícone redondo, título, dica, seta) */
+export function RowLink({ href, icon, title, hint }: { href: string; icon: ReactNode; title: string; hint?: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-[64px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-sunken/60 active:bg-sunken"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-[19px]">{icon}</span>
+      <span className="grid min-w-0 flex-1 leading-tight">
+        <span className="text-[15px] font-semibold text-ink">{title}</span>
+        {hint && <span className="mt-0.5 truncate text-[13px] text-fg-2">{hint}</span>}
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-fg-3" />
+    </Link>
+  );
+}
+
+/** Item do menu lateral (desktop) */
+export function NavItem({
+  href,
+  icon,
+  label,
+  count,
+  active,
+}: {
+  href: string;
+  icon: ReactNode;
+  label: string;
+  count?: number;
+  active?: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14.5px] transition-colors [&_svg]:size-[17px]",
+        active ? "bg-card font-medium text-ink shadow-float" : "text-fg hover:bg-hover",
+      )}
+    >
+      <span className={active ? "text-ink" : "text-fg-2"}>{icon}</span>
+      <span className="flex-1">{label}</span>
+      {count != null && count > 0 && <span className="text-[12px] tabular-nums text-fg-2">{count}</span>}
+    </Link>
+  );
+}

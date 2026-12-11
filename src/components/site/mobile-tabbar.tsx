@@ -45,7 +45,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
     },
     {
       key: "profile",
-      href: user ? "/perfil" : "/entrar",
+      href: "/perfil",
       label: "Perfil",
       match: (p) => p.startsWith("/perfil") || p.startsWith("/favoritos") || p.startsWith("/entrar") || p.startsWith("/cadastro"),
       icon: (on) =>
