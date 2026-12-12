@@ -5,13 +5,15 @@
 // migration 0_init: nesse caso ela é marcada como aplicada uma única vez (baseline),
 // sem rodar nada, e as seguintes são aplicadas normalmente.
 //
-// Deploy de Preview na Vercel não mexe no banco: só produção aplica migrations.
+// Preview (Vercel ou Render) não mexe no banco: só produção aplica migrations
+// (regra em migrate-guard.mjs, com testes).
 import { spawnSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
+import { migrationGuard } from "./migrate-guard.mjs";
 
-const env = process.env.VERCEL_ENV;
-if (env && env !== "production") {
-  console.log(`[migrate] deploy de ${env}: migrations não são aplicadas fora de produção.`);
+const guard = migrationGuard(process.env);
+if (!guard.ok) {
+  console.log(`[migrate] ${guard.reason}: migrations não são aplicadas fora de produção.`);
   process.exit(0);
 }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
 import { getCurrentUser } from "@/lib/auth";
 import { z } from "zod";
@@ -25,10 +26,8 @@ export async function cancelMyOrder(orderId: string, token: string | null): Prom
 
 /* ------------------------- aviso no celular (Web Push) ------------------------- */
 
-const subSchema = z.object({
-  endpoint: z.string().url().max(1000).startsWith("https://"),
-  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
-});
+// só serviços de push dos navegadores (evita o servidor chamar endereços arbitrários)
+const subSchema = pushSubscriptionSchema;
 const validId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 40;
 const validToken = (t: unknown) => t == null || (typeof t === "string" && t.length <= 64);
 

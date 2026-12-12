@@ -220,7 +220,7 @@ describe("modelo do pedido", () => {
 });
 
 describe("aviso ao cliente (push)", () => {
-  // endereço que recusa a conexão na hora: o envio falha sem sair da máquina
+  // endereço local: nunca é chamado (não é serviço de push), o teste não sai da máquina
   const sub = (n: number) => ({ endpoint: `https://127.0.0.1:9/push/${n}`, p256dh: "B".repeat(87), auth: "A".repeat(22) });
 
   it("só quem tem o link inscreve; pedido encerrado apaga as inscrições", async () => {
@@ -231,9 +231,11 @@ describe("aviso ao cliente (push)", () => {
     expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(1);
 
     await advanceOrder(store.id, o.id, "NEW");
-    await notifyOrderStatus(o.id); // envio falha (endereço fechado), inscrição continua
-    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(1);
+    // endereço fora dos serviços de push: o servidor não chama e descarta a inscrição (anti-SSRF)
+    await notifyOrderStatus(o.id);
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(0);
 
+    await watchOrder(o.id, o.token, null, sub(3));
     await cancelOrderByStore(store.id, o.id, "Acabou o açaí");
     await notifyOrderStatus(o.id);
     expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(0);
