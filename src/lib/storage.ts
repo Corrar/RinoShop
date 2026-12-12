@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { put } from "@vercel/blob";
+import sharp from "sharp";
 import { db } from "./db";
 
 // Arquivos enviados (logos, capas, produtos, banners):
@@ -27,6 +28,28 @@ export const ALLOWED_TYPES: Record<string, string> = {
 
 export class UploadError extends Error {}
 
+/** lado maior das fotos guardadas (capa em tela cheia no desktop ainda fica nítida) */
+export const MAX_IMAGE_SIDE = 1600;
+
+/**
+ * Reduz e converte a foto para WebP antes de guardar: foto de celular de 4 MB vira
+ * ~150 KB, e os metadados (EXIF com localização GPS do aparelho) são descartados.
+ * GIF fica como veio (pode ser animado). Se a imagem não abrir, recusa o envio.
+ */
+async function optimizeImage(bytes: Uint8Array, type: string): Promise<{ bytes: Uint8Array; type: string }> {
+  if (type === "image/gif") return { bytes, type };
+  try {
+    const out = await sharp(bytes, { limitInputPixels: 50_000_000 })
+      .rotate() // aplica a orientação do EXIF antes de descartá-lo
+      .resize({ width: MAX_IMAGE_SIDE, height: MAX_IMAGE_SIDE, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer();
+    return { bytes: new Uint8Array(out), type: "image/webp" };
+  } catch {
+    throw new UploadError("Não conseguimos abrir esta imagem. Tente outra foto.");
+  }
+}
+
 /** Descobre o formato real pelos primeiros bytes (não confia na extensão nem no tipo do navegador). */
 export function sniffImageType(b: Uint8Array): string | null {
   if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
@@ -44,10 +67,11 @@ export function sniffImageType(b: Uint8Array): string | null {
 export async function saveUpload(file: File): Promise<string> {
   if (file.size === 0) throw new UploadError("O arquivo está vazio.");
   if (file.size > MAX_UPLOAD_BYTES) throw new UploadError("Imagem muito grande (máx. 5 MB).");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const type = sniffImageType(bytes);
-  const ext = type ? ALLOWED_TYPES[type] : undefined;
-  if (!type || !ext) throw new UploadError("Formato não suportado. Use PNG, JPG, WEBP ou GIF.");
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const sniffed = sniffImageType(raw);
+  if (!sniffed || !ALLOWED_TYPES[sniffed]) throw new UploadError("Formato não suportado. Use PNG, JPG, WEBP ou GIF.");
+  const { bytes, type } = await optimizeImage(raw, sniffed);
+  const ext = ALLOWED_TYPES[type];
   const name = `${randomUUID()}.${ext}`;
   const mode = driver();
   if (mode === "db") {

@@ -1,7 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { hashPassword, requireAdmin } from "@/lib/auth";

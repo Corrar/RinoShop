@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";

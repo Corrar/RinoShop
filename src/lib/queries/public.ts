@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
+import { memo } from "@/lib/public-cache";
 import { openState } from "@/lib/hours";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { trackEvent } from "@/lib/analytics";
@@ -266,7 +267,9 @@ export const getCategoryTop = (categoryId: string) => promotedStores("CATEGORY_T
 
 export type CategoryWithCount = CategoryLite & { id: string; count: number };
 
-export const getCategories = cache(async (): Promise<CategoryWithCount[]> => {
+export const getCategories = cache((): Promise<CategoryWithCount[]> => memo("categories", loadCategories));
+
+async function loadCategories(): Promise<CategoryWithCount[]> {
   const visible = await visibleStoreWhere();
   const cats = await db.category.findMany({
     where: { active: true },
@@ -274,12 +277,20 @@ export const getCategories = cache(async (): Promise<CategoryWithCount[]> => {
     select: { id: true, slug: true, name: true, color: true, icon: true, _count: { select: { stores: { where: visible } } } },
   });
   return cats.map(({ _count, ...c }) => ({ ...c, count: _count.stores }));
-});
+}
 
 /* ---------------------------------- lojas ---------------------------------- */
 
-/** Todas as lojas visíveis em formato de card (o volume de uma cidade é pequeno) */
-export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> => {
+/**
+ * Todas as lojas visíveis em formato de card (o volume de uma cidade é pequeno).
+ * Sem filtro, vem do cache curto em memória: não altere o array nem os objetos devolvidos.
+ */
+export const getAllStoreCards = cache(
+  (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> =>
+    where ? loadStoreCards(where) : memo("store-cards", () => loadStoreCards()),
+);
+
+async function loadStoreCards(where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> {
   const now = new Date();
   const visible = await visibleStoreWhere();
   const rows = await db.store.findMany({
@@ -289,7 +300,7 @@ export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Pr
     take: 500,
   });
   return rows.map((r) => toStoreCard(r, now));
-});
+}
 
 export type StoreSort = "relevancia" | "avaliacao" | "nome" | "rapida" | "taxa";
 

@@ -4,6 +4,7 @@ import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
+import { UploadedImage } from "@/components/ui/uploaded-image";
 
 /* Peças visuais do cardápio (sem estado; servem a server e client components) */
 
@@ -29,7 +30,7 @@ export function ProductArt({
   return (
     <div className={cn("relative overflow-hidden bg-sunken [container-type:size]", className)}>
       {imageUrl ? (
-        <img src={imageUrl} alt={name} loading="lazy" className="absolute inset-0 size-full object-cover" />
+        <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" />
       ) : (
         <span role="img" aria-label={name} className="absolute inset-0 grid place-items-center">
           <span

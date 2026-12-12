@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { getCurrentUser } from "@/lib/auth";
 import { OrderError, cancelOrderByCustomer } from "@/lib/orders";
 import { clientIp, rateLimit } from "@/lib/rate-limit";

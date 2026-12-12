@@ -7,7 +7,18 @@ import { cn } from "@/lib/utils";
  * desktop). Tem 1em de lado, então segue o font-size de quem o envolve;
  * sem arte 3D disponível, cai no emoji do sistema.
  */
-export function Emoji({ char, label, className }: { char: string; label?: string; className?: string }) {
+export function Emoji({
+  char,
+  label,
+  className,
+  eager = false,
+}: {
+  char: string;
+  label?: string;
+  className?: string;
+  /** carrega já (topo da página); o padrão é sob demanda, sem pré-carregar dezenas de arquivos */
+  eager?: boolean;
+}) {
   const key = emojiAssetKey(char);
   if (!key) {
     return (
@@ -23,6 +34,7 @@ export function Emoji({ char, label, className }: { char: string; label?: string
       aria-hidden={label ? undefined : true}
       draggable={false}
       decoding="async"
+      loading={eager ? undefined : "lazy"}
       className={cn("inline-block size-[1em] max-w-none select-none object-contain align-[-0.125em]", className)}
     />
   )

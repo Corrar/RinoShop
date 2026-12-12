@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { after } from "next/server";
 import { ensureStoreGeo } from "@/lib/geo";
 import { z } from "zod";
