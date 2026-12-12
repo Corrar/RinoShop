@@ -107,7 +107,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3 sm:px-7 sm:pt-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[13px] text-fg-2">{p.section || "Cardápio"}</div>
+              <div className="text-[13px] text-fg-2">{p.section || (store.kind === "food" ? "Cardápio" : "Catálogo")}</div>
               <h2 id={titleId} className="mt-0.5 text-[20px] font-semibold leading-snug text-ink sm:text-[22px]">
                 {p.name}
               </h2>
@@ -210,7 +210,15 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
                 )}
               >
-                <span className="truncate">{missing && tried ? `Escolha: ${missing.name}` : closedByHours(store) ? "Guardar na sacola" : "Adicionar"}</span>
+                <span className="truncate">{missing && tried ? (
+                    `Escolha: ${missing.name}`
+                  ) : closedByHours(store) ? (
+                    <>
+                      Guardar<span className="max-sm:hidden"> na sacola</span>
+                    </>
+                  ) : (
+                    "Adicionar"
+                  )}</span>
                 <span className="tabular-nums">{money(total)}</span>
               </button>
             </div>

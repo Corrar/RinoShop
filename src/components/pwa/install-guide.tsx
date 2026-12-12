@@ -154,9 +154,20 @@ export function InstallGuide() {
             <Lead>No Chrome ou no Edge do computador, o PedeRino vira um app de janela própria.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
-                Clique em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no ícone{" "}
-                <MonitorDown className="inline size-[18px] align-[-3px]" aria-label="instalar" /> no canto direito da barra de
-                endereço.
+                {s.canPrompt ? (
+                  <>
+                    Clique em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no ícone{" "}
+                    <MonitorDown className="inline size-[18px] align-[-3px]" aria-label="instalar" /> no canto direito da barra
+                    de endereço.
+                  </>
+                ) : (
+                  // sem o convite do navegador (Firefox, Safari ou Chrome ainda carregando): só o caminho pelo menu
+                  <>
+                    No Chrome ou no Edge, abra o menu <b className="font-semibold">⋮</b> e escolha{" "}
+                    <b className="font-semibold">Instalar PedeRino</b> (às vezes dentro de “Transmitir, salvar e compartilhar”).
+                    No Safari do Mac, use <b className="font-semibold">Arquivo › Adicionar ao Dock</b>.
+                  </>
+                )}
               </Step>
               <Step n={2}>
                 Confirme em <b className="font-semibold">Instalar</b>.

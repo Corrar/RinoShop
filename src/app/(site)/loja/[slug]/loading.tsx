@@ -8,7 +8,7 @@ function Bone({ className }: { className?: string }) {
 
 export default function StoreLoading() {
   return (
-    <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6" aria-busy="true" aria-label="Carregando loja">
+    <div className="skel-late mx-auto max-w-[1200px] px-4 pb-8 sm:px-6" aria-busy="true" aria-label="Carregando loja">
       {/* capa */}
       <div className="relative -mx-4 h-[148px] animate-pulse bg-raised sm:-mx-6 sm:h-[200px] md:mx-0 md:mt-5 md:rounded-[12px] lg:h-[220px]">
         <div className="absolute inset-x-0 top-0 flex justify-between p-3 sm:p-4">

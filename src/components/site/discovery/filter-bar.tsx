@@ -5,6 +5,10 @@ import { cn } from "@/lib/utils";
 import { pill } from "../bits";
 import { SORT_OPTIONS, activeFilterCount, type DiscoveryFilters, type ToggleKey } from "./filters";
 import { SortMenu } from "./sort-menu";
+import type { StoreKind } from "@/lib/verticals";
+
+/** filtros de entrega não fazem sentido numa lista só de serviços (salão, consultório…) */
+const DELIVERY_KEYS: ToggleKey[] = ["retirada", "gratis", "entrega"];
 
 /** ordem dos chips (como no iFood: "Pra retirar" e "Entrega Grátis" primeiro) */
 const ORDER: ToggleKey[] = ["retirada", "gratis", "aberto", "cupom", "verificadas", "entrega"];
@@ -37,6 +41,7 @@ export function FilterBar({
   children,
   /** força exibir um filtro mesmo desligado (ex.: "Faz entrega" vinda da intenção da busca) */
   forceOn,
+  kind,
 }: {
   filters: DiscoveryFilters;
   hrefFor: (patch: Partial<DiscoveryFilters>) => string;
@@ -47,9 +52,13 @@ export function FilterBar({
   className?: string;
   children?: ReactNode;
   forceOn?: Partial<Record<ToggleKey, boolean>>;
+  /** tipo das lojas listadas (página de categoria) */
+  kind?: StoreKind;
 }) {
   const active = activeFilterCount(filters);
-  const keys = ORDER.filter((k) => k !== "entrega" || filters.entrega || forceOn?.entrega);
+  const keys = ORDER.filter((k) => k !== "entrega" || filters.entrega || forceOn?.entrega).filter(
+    (k) => kind !== "service" || !DELIVERY_KEYS.includes(k) || filters[k],
+  );
   return (
     <div
       className={cn(

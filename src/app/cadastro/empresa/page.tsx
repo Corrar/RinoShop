@@ -128,6 +128,41 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         )}
 
         {!store && (
+          <section className="rounded-[28px] bg-card px-5 py-6 shadow-float sm:px-8 sm:py-7" aria-labelledby="biz-next">
+            <h2 id="biz-next" className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">
+              Depois do cadastro
+            </h2>
+            <ol className="mt-4 grid gap-3 text-[14px] leading-snug text-fg-2">
+              {[
+                ["Você monta a loja", "Fotos, produtos, horários e formas de entrega, direto no painel."],
+                settings.requireApproval
+                  ? ["A equipe confere", "A loja aparece no app depois que a equipe do PedeRino conferir os dados. O status fica no seu painel."]
+                  : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
+                ["Selo de verificada", "É dado pela equipe do PedeRino depois de conferir a loja; não depende de plano nem de pagamento."],
+              ].map(([t, d], i) => (
+                <li key={t} className="flex gap-3">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-semibold text-ink">{i + 1}</span>
+                  <span>
+                    <b className="block font-semibold text-ink">{t}</b> {d}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-5 text-[12.5px] leading-snug text-fg-2">
+              Ao cadastrar sua loja você concorda com os{" "}
+              <Link href="/termos" className="font-medium text-ink underline underline-offset-2">
+                termos de uso
+              </Link>{" "}
+              e a{" "}
+              <Link href="/privacidade" className="font-medium text-ink underline underline-offset-2">
+                política de privacidade
+              </Link>
+              .
+            </p>
+          </section>
+        )}
+
+        {!store && (
           <section className="rounded-[28px] bg-card px-5 pb-6 pt-6 shadow-float sm:px-8 sm:pb-8 sm:pt-7" aria-labelledby="biz-perks">
             <h2 id="biz-perks" className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">
               O que sua loja ganha
