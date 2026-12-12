@@ -4,6 +4,11 @@ import "./globals.css";
 import { siteUrl } from "@/lib/site";
 import { Toaster } from "@/components/ui/toast";
 import { PwaRegister } from "@/components/pwa/pwa";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
+
+/** Visitas e velocidade real (Core Web Vitals): só na Vercel, onde o painel mostra os dados */
+const onVercel = process.env.VERCEL === "1";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
 const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin"], weight: ["400", "500"] });
@@ -24,8 +29,6 @@ export const viewport: Viewport = {
   themeColor: "#F4F4F2",
   width: "device-width",
   initialScale: 1,
-  // como um app: a tela não amplia por gesto nem ao focar um campo
-  maximumScale: 1,
   viewportFit: "cover",
 };
 
@@ -36,6 +39,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <Toaster />
         <PwaRegister />
+        {onVercel && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
       </body>
     </html>
   );

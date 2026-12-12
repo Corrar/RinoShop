@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { FavoriteButton } from "@/components/site/favorite-button";
-import { deliveryTime } from "@/components/site/cart/cart-ui";
+import { deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 
 const round =
   "grid size-10 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-[transform,background-color] duration-200 hover:bg-sunken active:scale-90";
@@ -55,14 +55,18 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
   );
 }
 
-/** Nome da loja clicável (abre "Informações da loja"), com a setinha do iFood */
+/** Nome da loja (h1) clicável: abre "Informações da loja". O botão fica dentro do título
+ *  para o leitor de tela anunciar o nome da loja como título da página. */
 export function InfoTitle({ children }: { children: ReactNode }) {
   const { openInfo } = useStorePage();
   return (
-    <button type="button" onClick={openInfo} className="group mt-2.5 flex max-w-full items-center gap-1 text-left" aria-label="Ver informações da loja">
-      {children}
-      <ChevronRight className="size-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 sm:size-6" strokeWidth={2.2} />
-    </button>
+    <h1 className="mt-2.5 text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[28px]">
+      <button type="button" onClick={openInfo} className="group flex max-w-full flex-wrap items-center gap-x-1.5 rounded-[10px] text-left">
+        {children}
+        <span className="sr-only">: ver informações da loja</span>
+        <ChevronRight className="-ml-0.5 size-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 sm:size-6" strokeWidth={2.2} />
+      </button>
+    </h1>
   );
 }
 
@@ -94,9 +98,21 @@ export function ClosedNotice({ className }: { className?: string }) {
  * oferece os dois) e as linhas de tempo/taxa e horário. Tocar abre "Informações".
  */
 export function InfoPills({ className }: { className?: string }) {
-  const { store, openInfo, modes, mode, setMode } = useStorePage();
+  const { store, openInfo, modes, mode, setMode, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
   const time = deliveryTime(store)?.replace("–", "-");
-  const fee = store.deliveryFee == null ? "taxa a combinar" : store.deliveryFee === 0 ? null : money(store.deliveryFee);
+  // loja com taxa por bairro: a taxa do bairro salvo, ou a faixa de preços
+  const zoned = store.deliveryZones.length > 0;
+  const known = !zoned || (Boolean(neighborhood) && deliveryServed);
+  const shownFee = known ? quoteFee : null;
+  const fee = !known
+    ? neighborhood && !deliveryServed
+      ? `não entrega em ${neighborhood}`
+      : feeRangeText(feeRange)
+    : shownFee == null
+      ? "taxa a combinar"
+      : shownFee === 0
+        ? null
+        : `${money(shownFee)}${zoned ? ` em ${neighborhood}` : ""}`;
   const pickup = mode === "PICKUP" || (!store.deliveryAvailable && store.pickupAvailable);
   const row =
     "flex w-full items-center gap-3 px-3.5 py-3 text-left text-[14px] transition-colors hover:bg-sunken first:rounded-t-[10px] last:rounded-b-[10px]";
@@ -144,8 +160,8 @@ export function InfoPills({ className }: { className?: string }) {
               <>
                 <span className="font-medium text-ink">Padrão</span>
                 {time && <span className="text-fg-2"> • Hoje, {time}</span>}
-                {store.deliveryFee === 0 ? (
-                  <span className="font-medium text-mint"> • Grátis</span>
+                {known && shownFee === 0 ? (
+                  <span className="font-medium text-mint"> • Grátis{zoned ? ` em ${neighborhood}` : ""}</span>
                 ) : (
                   fee && <span className="text-fg-2"> • {fee}</span>
                 )}

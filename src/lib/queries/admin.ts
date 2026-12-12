@@ -6,7 +6,7 @@
  * `scripts/finance-check.ts` consiga rodá-lo com `npx tsx` e conferir os
  * totais do dashboard contra somas brutas do Prisma.
  */
-import type { Prisma } from "@prisma/client";
+import { Role, StoreStatus, type Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { AD_TYPES, EXPENSE_CATEGORIES, ROLES, STORE_STATUS, TRANSACTION_TYPES } from "@/lib/constants";
 import {
@@ -89,11 +89,12 @@ export async function getAdminSettings() {
 // ---------------------------------------------------------------------------
 
 export async function getAdminBadges() {
-  const [pendingStores, pendingPromos] = await Promise.all([
+  const [pendingStores, pendingPromos, recentErrors] = await Promise.all([
     db.store.count({ where: { status: "PENDING" } }),
     db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
+    db.errorLog.count({ where: { lastAt: { gte: new Date(Date.now() - 86_400_000) } } }),
   ]);
-  return { pendingStores, pendingPromos };
+  return { pendingStores, pendingPromos, recentErrors };
 }
 
 // ---------------------------------------------------------------------------
@@ -350,12 +351,14 @@ export async function getDre(now: Date = new Date()) {
 export type StoreFilters = { q?: string; status?: string; categoria?: string; verificada?: string; plano?: string };
 
 export async function listStores(f: StoreFilters) {
-  const and: Prisma.StoreWhereInput[] = [];
+  // loja excluída (exclusão lógica) não aparece na lista
+  const and: Prisma.StoreWhereInput[] = [{ deletedAt: null }];
   if (f.q?.trim()) {
     const q = f.q.trim();
     and.push({ OR: [{ name: { contains: q, mode: "insensitive" } }, { owner: { email: { contains: q, mode: "insensitive" } } }, { owner: { name: { contains: q, mode: "insensitive" } } }] });
   }
-  if (f.status) and.push({ status: f.status });
+  // valor fora da lista (link editado à mão) é ignorado: enum inválido derrubaria a consulta
+  if (f.status && Object.hasOwn(StoreStatus, f.status)) and.push({ status: f.status as StoreStatus });
   if (f.categoria) and.push({ categoryId: f.categoria });
   if (f.verificada === "1") and.push({ verified: true });
   if (f.verificada === "0") and.push({ verified: false });
@@ -373,7 +376,7 @@ export async function listStores(f: StoreFilters) {
         subscription: { include: { plan: { select: { name: true, priceMonthly: true } } } },
       },
     }),
-    db.store.groupBy({ by: ["status"], _count: true }),
+    db.store.groupBy({ by: ["status"], where: { deletedAt: null }, _count: true }),
   ]);
   const ids = stores.map((s) => s.id);
   const [revenue, views] = await Promise.all([
@@ -522,7 +525,7 @@ export async function listCategories() {
 export async function listUsers(f: { q?: string; papel?: string; status?: string }) {
   const and: Prisma.UserWhereInput[] = [];
   if (f.q?.trim()) and.push({ OR: [{ name: { contains: f.q.trim(), mode: "insensitive" } }, { email: { contains: f.q.trim(), mode: "insensitive" } }] });
-  if (f.papel) and.push({ role: f.papel });
+  if (f.papel && Object.hasOwn(Role, f.papel)) and.push({ role: f.papel as Role });
   if (f.status === "ativo") and.push({ active: true });
   if (f.status === "inativo") and.push({ active: false });
   const [users, roles] = await Promise.all([
@@ -615,4 +618,15 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
     zero: zero.map(toTerm),
     daily: [...perDay.entries()].map(([day, v]) => ({ day, label: `${day.slice(8, 10)}/${day.slice(5, 7)}`, ...v })),
   };
+}
+
+/** Erros registrados (/admin/erros) */
+export async function getErrorLog() {
+  const since = new Date(Date.now() - 86_400_000);
+  const [rows, last24, total] = await Promise.all([
+    db.errorLog.findMany({ orderBy: { lastAt: "desc" }, take: 100 }),
+    db.errorLog.count({ where: { lastAt: { gte: since } } }),
+    db.errorLog.aggregate({ _sum: { count: true } }),
+  ]);
+  return { rows, last24, occurrences: total._sum.count ?? 0 };
 }

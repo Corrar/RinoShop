@@ -1,0 +1,347 @@
+/**
+ * Pedidos contra o banco (precisa de DATABASE_URL com o seed: `npm run db:reset`).
+ * Usa a loja "acai-tropical" e devolve tudo como estava no fim.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import {
+  advanceOrder,
+  cancelOrderByCustomer,
+  cancelOrderByStore,
+  createAppOrder,
+  getTrackedOrder,
+  hashOrderToken,
+  priceOrder,
+  watchOrder,
+} from "@/lib/orders";
+import { notifyOrderStatus, orderStatusPush } from "@/lib/push";
+
+const NAME = "Teste Vitest";
+const allDay = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["00:00", "23:59"]]])));
+
+let store: { id: string; openingHours: string; acceptingOrders: boolean; pickupAvailable: boolean };
+let product: { id: string; price: number; promoPrice: number | null };
+let other: { id: string };
+const coupons: string[] = [];
+
+async function newCoupon(data: { maxUses?: number | null; oncePerCustomer?: boolean; discountValue?: number }) {
+  const c = await db.coupon.create({
+    data: {
+      storeId: store.id,
+      code: `VT${randomUUID().slice(0, 6).toUpperCase()}`,
+      title: "Teste",
+      discountType: "FIXED",
+      discountValue: data.discountValue ?? 100,
+      maxUses: data.maxUses ?? null,
+      oncePerCustomer: data.oncePerCustomer ?? true,
+    },
+  });
+  coupons.push(c.id);
+  return c;
+}
+
+function place(phone: string, coupon: string | null = null, userId: string | null = null) {
+  return createAppOrder(
+    {
+      idemKey: randomUUID(),
+      storeId: store.id,
+      lines: [{ productId: product.id, qty: 2, note: "" }],
+      mode: "PICKUP",
+      coupon,
+      customer: { name: NAME, phone, address: "", reference: "" },
+      payment: "PIX",
+      changeFor: null,
+    },
+    userId,
+  );
+}
+
+beforeAll(async () => {
+  store = await db.store.findFirstOrThrow({
+    where: { slug: "acai-tropical" },
+    select: { id: true, openingHours: true, acceptingOrders: true, pickupAvailable: true },
+  });
+  product = await db.product.findFirstOrThrow({
+    where: { storeId: store.id, available: true },
+    select: { id: true, price: true, promoPrice: true },
+  });
+  other = await db.store.findFirstOrThrow({ where: { id: { not: store.id } }, select: { id: true } });
+  await db.store.update({ where: { id: store.id }, data: { openingHours: allDay, acceptingOrders: true, pickupAvailable: true } });
+});
+
+afterAll(async () => {
+  await db.order.deleteMany({ where: { customerName: NAME } });
+  await db.coupon.deleteMany({ where: { id: { in: coupons } } });
+  await db.store.update({
+    where: { id: store.id },
+    data: { openingHours: store.openingHours, acceptingOrders: store.acceptingOrders, pickupAvailable: store.pickupAvailable },
+  });
+  await db.$disconnect();
+});
+
+describe("priceOrder", () => {
+  it("usa o preço do catálogo (o navegador não manda preço)", async () => {
+    const p = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 3, note: "" }], mode: "PICKUP", coupon: null });
+    const unit = product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price;
+    expect(p.items[0].unitPrice).toBe(unit);
+    expect(p.subtotal).toBe(unit * 3);
+    expect(p.total).toBe(unit * 3);
+  });
+
+  it("produto de outra loja não entra no pedido", async () => {
+    const foreign = await db.product.findFirstOrThrow({ where: { storeId: other.id }, select: { id: true } });
+    await expect(
+      priceOrder({ storeId: store.id, lines: [{ productId: foreign.id, qty: 1, note: "" }], mode: "PICKUP", coupon: null }),
+    ).rejects.toThrow(/Nenhum item/);
+  });
+
+  it("cupom que não existe marca couponGone (o pedido é recusado)", async () => {
+    const p = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "" }], mode: "PICKUP", coupon: "NAOEXISTE" });
+    expect(p.couponGone).toBe(true);
+    await expect(place("18990000050", "NAOEXISTE")).rejects.toThrow(/não está mais disponível/);
+  });
+});
+
+describe("cupom", () => {
+  it("gasta 1 uso no pedido e grava o cupom no pedido", async () => {
+    const c = await newCoupon({ maxUses: 5 });
+    const o = await place("18990000001", c.code);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+    expect(await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { couponId: true, discount: true } })).toEqual({
+      couponId: c.id,
+      discount: 100,
+    });
+  });
+
+  it("uso único por cliente: o mesmo WhatsApp não usa de novo", async () => {
+    const c = await newCoupon({ maxUses: 5 });
+    await place("18990000002", c.code);
+    await expect(place("18990000002", c.code)).rejects.toThrow(/já usou/);
+    await expect(place("18990000003", c.code)).resolves.toBeTruthy();
+  });
+
+  it("5 pedidos ao mesmo tempo num cupom de 1 uso: só 1 entra", async () => {
+    const c = await newCoupon({ maxUses: 1, oncePerCustomer: false });
+    const res = await Promise.allSettled([1, 2, 3, 4, 5].map((i) => place(`1899000010${i}`, c.code)));
+    expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+  });
+
+  it("cancelar devolve o uso", async () => {
+    const c = await newCoupon({ maxUses: 1 });
+    const o = await place("18990000004", c.code);
+    await cancelOrderByCustomer(o.id, o.token, null);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(0);
+    await expect(place("18990000004", c.code)).resolves.toBeTruthy();
+  });
+});
+
+describe("loja fechada", () => {
+  it("fora do horário recusa; sem horário cadastrado aceita", async () => {
+    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+    const h = (n: number) => `${String((now.getHours() + n) % 24).padStart(2, "0")}:00`;
+    await db.store.update({ where: { id: store.id }, data: { openingHours: JSON.stringify({ [String(now.getDay())]: [[h(2), h(3)]] }) } });
+    await expect(place("18990000009")).rejects.toThrow(/fechada/);
+    await db.store.update({ where: { id: store.id }, data: { openingHours: "{}" } });
+    await expect(place("18990000009")).resolves.toBeTruthy();
+    await db.store.update({ where: { id: store.id }, data: { openingHours: allDay } });
+  });
+
+  it("loja com pedidos pausados recusa", async () => {
+    await db.store.update({ where: { id: store.id }, data: { acceptingOrders: false } });
+    await expect(place("18990000010")).rejects.toThrow(/pausou/);
+    await db.store.update({ where: { id: store.id }, data: { acceptingOrders: true } });
+  });
+});
+
+describe("permissões do pedido", () => {
+  it("outra loja não mexe no pedido", async () => {
+    const o = await place("18990000020");
+    await expect(advanceOrder(other.id, o.id, "NEW")).rejects.toThrow();
+    await expect(cancelOrderByStore(other.id, o.id, "teste")).rejects.toThrow();
+    expect(await advanceOrder(store.id, o.id, "NEW")).toBe("ACCEPTED");
+  });
+
+  it("dois cliques no mesmo passo não pulam etapa", async () => {
+    const o = await place("18990000021");
+    const r = await Promise.allSettled([advanceOrder(store.id, o.id, "NEW"), advanceOrder(store.id, o.id, "NEW")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).status).toBe("ACCEPTED");
+  });
+
+  it("cliente sem o token certo não cancela; depois de aceito, não cancela mais", async () => {
+    const o = await place("18990000022");
+    await expect(cancelOrderByCustomer(o.id, "token-errado", null)).rejects.toThrow(/não encontrado/);
+    await expect(cancelOrderByCustomer(o.id, null, "outro-usuario")).rejects.toThrow(/não encontrado/);
+    await advanceOrder(store.id, o.id, "NEW");
+    await expect(cancelOrderByCustomer(o.id, o.token, null)).rejects.toThrow(/já aceitou/);
+  });
+
+  it("mesmo idemKey não cria pedido duplicado", async () => {
+    const input = {
+      idemKey: randomUUID(),
+      storeId: store.id,
+      lines: [{ productId: product.id, qty: 1, note: "" }],
+      mode: "PICKUP" as const,
+      coupon: null,
+      customer: { name: NAME, phone: "18990000030", address: "", reference: "" },
+      payment: "PIX" as const,
+      changeFor: null,
+    };
+    const [a, b] = [await createAppOrder(input, null), await createAppOrder(input, null)];
+    expect(b.id).toBe(a.id);
+    expect(b.token).toBe(a.token); // o reenvio recebe o mesmo link
+  });
+});
+
+describe("modelo do pedido", () => {
+  it("grava os itens em OrderItem e só o hash do token", async () => {
+    const o = await place("18990000040");
+    const saved = await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { tokenHash: true, lines: true } });
+    expect(saved.tokenHash).toBe(hashOrderToken(o.token));
+    expect(saved.tokenHash).not.toContain(o.token);
+    expect(saved.lines).toHaveLength(1);
+    expect(saved.lines[0]).toMatchObject({ productId: product.id, qty: 2 });
+  });
+
+  it("o link do pedido abre com o token e não abre com o hash", async () => {
+    const o = await place("18990000041");
+    expect(await getTrackedOrder(o.id, o.token, null)).toMatchObject({ id: o.id });
+    expect(await getTrackedOrder(o.id, hashOrderToken(o.token), null)).toBeNull();
+    expect(await getTrackedOrder(o.id, null, null)).toBeNull();
+  });
+
+  it("apagar de vez uma loja com pedidos é bloqueado (pedidos não somem em cascata)", async () => {
+    await place("18990000042");
+    await expect(db.store.delete({ where: { id: store.id } })).rejects.toThrow();
+    expect(await db.store.count({ where: { id: store.id } })).toBe(1);
+  });
+});
+
+describe("aviso ao cliente (push)", () => {
+  // endereço que recusa a conexão na hora: o envio falha sem sair da máquina
+  const sub = (n: number) => ({ endpoint: `https://127.0.0.1:9/push/${n}`, p256dh: "B".repeat(87), auth: "A".repeat(22) });
+
+  it("só quem tem o link inscreve; pedido encerrado apaga as inscrições", async () => {
+    const o = await place("18990000070");
+    await expect(watchOrder(o.id, "errado", null, sub(1))).rejects.toThrow(/não encontrado/);
+    await watchOrder(o.id, o.token, null, sub(1));
+    await watchOrder(o.id, o.token, null, sub(1)); // repetir não duplica
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(1);
+
+    await advanceOrder(store.id, o.id, "NEW");
+    await notifyOrderStatus(o.id); // envio falha (endereço fechado), inscrição continua
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(1);
+
+    await cancelOrderByStore(store.id, o.id, "Acabou o açaí");
+    await notifyOrderStatus(o.id);
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(0);
+    await expect(watchOrder(o.id, o.token, null, sub(2))).rejects.toThrow(/já terminou/);
+  });
+
+  it("texto do aviso por status", () => {
+    const base = { mode: "DELIVERY", storeName: "Açaí", etaMinutes: 30, cancelledBy: null, cancelReason: null };
+    expect(orderStatusPush({ ...base, status: "ACCEPTED" })?.body).toMatch(/30 min/);
+    expect(orderStatusPush({ ...base, status: "READY" })?.title).toMatch(/saiu para entrega/);
+    expect(orderStatusPush({ ...base, mode: "PICKUP", status: "READY" })?.title).toMatch(/pronto/);
+    expect(orderStatusPush({ ...base, status: "CANCELLED", cancelledBy: "CUSTOMER" })).toBeNull();
+    expect(orderStatusPush({ ...base, status: "NEW" })).toBeNull();
+  });
+});
+
+describe("taxa por bairro", () => {
+  it("cobra a taxa do bairro e recusa bairro fora da área", async () => {
+    const before = await db.store.findUniqueOrThrow({
+      where: { id: store.id },
+      select: { deliveryAvailable: true, deliveryFee: true, deliveryZones: true, deliveryZonesOnly: true },
+    });
+    await db.store.update({
+      where: { id: store.id },
+      data: { deliveryAvailable: true, deliveryFee: 700, deliveryZones: [{ neighborhood: "Vila Nova", fee: 300 }], deliveryZonesOnly: false },
+    });
+    try {
+      const lines = [{ productId: product.id, qty: 1, note: "" }];
+      const zone = await priceOrder({ storeId: store.id, lines, mode: "DELIVERY", coupon: null, neighborhood: "vila nova" });
+      expect(zone.deliveryCharged).toBe(300);
+      const other = await priceOrder({ storeId: store.id, lines, mode: "DELIVERY", coupon: null, neighborhood: "Centro" });
+      expect(other.deliveryCharged).toBe(700);
+
+      await db.store.update({ where: { id: store.id }, data: { deliveryZonesOnly: true } });
+      const order = (neighborhood: string) =>
+        createAppOrder(
+          {
+            idemKey: randomUUID(),
+            storeId: store.id,
+            lines,
+            mode: "DELIVERY",
+            coupon: null,
+            neighborhood,
+            customer: { name: NAME, phone: "18990000080", address: "Rua das Flores, 10 — " + neighborhood, reference: "" },
+            payment: "PIX",
+            changeFor: null,
+          },
+          null,
+        );
+      await expect(order("Centro")).rejects.toThrow(/não entrega no bairro Centro/);
+      const ok = await order("Vila Nova");
+      expect(await db.order.findUniqueOrThrow({ where: { id: ok.id }, select: { neighborhood: true, deliveryCharged: true } })).toEqual({
+        neighborhood: "Vila Nova",
+        deliveryCharged: 300,
+      });
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { ...before, deliveryZones: before.deliveryZones ?? [] } });
+    }
+  });
+});
+
+describe("adicionais", () => {
+  it("soma o preço das opções no servidor, grava a escolha e recusa escolha inválida", async () => {
+    const before = await db.product.findUniqueOrThrow({ where: { id: product.id }, select: { options: true } });
+    await db.product.update({
+      where: { id: product.id },
+      data: {
+        options: [
+          { id: "tam", name: "Tamanho", min: 1, max: 1, choices: [{ id: "p", name: "P", price: 0 }, { id: "g", name: "G", price: 500 }] },
+          { id: "extra", name: "Adicionais", min: 0, max: 2, choices: [{ id: "leite", name: "Leite em pó", price: 250 }, { id: "nutella", name: "Nutella", price: 600 }] },
+        ],
+      },
+    });
+    try {
+      const unit = product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price;
+      const lines = [{ productId: product.id, qty: 2, note: "", options: ["g", "nutella"] }];
+      const p = await priceOrder({ storeId: store.id, lines, mode: "PICKUP", coupon: null });
+      expect(p.items[0].unitPrice).toBe(unit + 1100);
+      expect(p.subtotal).toBe((unit + 1100) * 2);
+
+      await expect(
+        priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "" }], mode: "PICKUP", coupon: null }),
+      ).rejects.toThrow(/opções de .* mudaram/);
+      await expect(
+        priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "", options: ["p", "inventado"] }], mode: "PICKUP", coupon: null }),
+      ).rejects.toThrow(/opções de .* mudaram/);
+
+      const o = await createAppOrder(
+        {
+          idemKey: randomUUID(),
+          storeId: store.id,
+          lines,
+          mode: "PICKUP",
+          coupon: null,
+          customer: { name: NAME, phone: "18990000090", address: "", reference: "" },
+          payment: "PIX",
+          changeFor: null,
+        },
+        null,
+      );
+      const saved = await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { total: true, lines: true } });
+      expect(saved.total).toBe((unit + 1100) * 2);
+      expect(saved.lines[0].options).toEqual([
+        { id: "g", group: "Tamanho", name: "G", price: 500 },
+        { id: "nutella", group: "Adicionais", name: "Nutella", price: 600 },
+      ]);
+    } finally {
+      await db.product.update({ where: { id: product.id }, data: { options: before.options ?? [] } });
+    }
+  });
+});

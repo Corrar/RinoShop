@@ -5,8 +5,11 @@ import { toast as toastAll } from "@/components/ui/toast";
 import {
   addLine,
   computeTotals,
+  deliveryFeeRange,
+  deliveryQuote,
   findCoupon,
   resolveLines,
+  resolveOptions,
   setLineNote,
   setLineQty,
   type CartLine,
@@ -23,13 +26,14 @@ import {
   type StoredCart,
 } from "./cart-storage";
 import { useLocalStore } from "./local-store";
+import { addressStore } from "../address-store";
 
 /* ==========================================================================
    Estado da página da loja: sacola (localStorage por loja), dados do cliente,
    e quais sheets estão abertos (produto, sacola, informações).
    ========================================================================== */
 
-type ItemInput = { productId: string; qty: number; note: string };
+type ItemInput = { productId: string; qty: number; note: string; options?: string[] };
 type Conflict = {
   items: ItemInput[];
   /** "Pedir de novo": a sacola desta loja é trocada pelos itens do pedido */
@@ -55,9 +59,17 @@ type Ctx = {
   mode: FulfillmentMode | null;
   coupon: StoreCoupon | null;
   totals: CartTotals;
+  /** bairro do endereço salvo no aparelho */
+  neighborhood: string;
+  /** false = a loja não entrega no bairro escolhido */
+  deliveryServed: boolean;
+  /** taxa para o bairro salvo (ou a taxa única da loja) */
+  quoteFee: number | null;
+  /** menor/maior taxa (loja que cobra por bairro) */
+  feeRange: { min: number | null; max: number | null };
   customer: CustomerPrefs;
   setCustomer: (patch: Partial<CustomerPrefs>) => void;
-  add: (productId: string, qty: number, note?: string) => boolean;
+  add: (productId: string, qty: number, note?: string, options?: string[]) => boolean;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
   clear: () => void;
@@ -123,9 +135,17 @@ export function StorePageProvider({
   }, [store.deliveryAvailable, store.pickupAvailable]);
   const mode = cart?.mode && modes.includes(cart.mode) ? cart.mode : (modes[0] ?? null);
   const coupon = findCoupon(coupons, cart?.coupon);
+  const address = useLocalStore(addressStore);
+  const neighborhood = address.neighborhood;
+  const rules = useMemo(
+    () => ({ deliveryFee: store.deliveryFee, deliveryZones: store.deliveryZones, deliveryZonesOnly: store.deliveryZonesOnly }),
+    [store.deliveryFee, store.deliveryZones, store.deliveryZonesOnly],
+  );
+  const quote = useMemo(() => deliveryQuote(rules, neighborhood), [rules, neighborhood]);
+  const feeRange = useMemo(() => deliveryFeeRange(rules), [rules]);
   const totals = useMemo(
-    () => computeTotals({ lines, mode, deliveryFee: store.deliveryFee, coupon }),
-    [lines, mode, store.deliveryFee, coupon],
+    () => computeTotals({ lines, mode, deliveryFee: quote.fee, coupon }),
+    [lines, mode, quote.fee, coupon],
   );
 
   const write = useCallback(
@@ -166,23 +186,24 @@ export function StorePageProvider({
   /* ---------- itens/cupom que saíram do cardápio: limpa e avisa ---------- */
   useEffect(() => {
     if (!cart) return;
-    const stale = cart.lines.filter((l) => {
+    const valid = (l: StoredLine) => {
       const p = productsById.get(l.productId);
-      return !p || !p.available;
-    });
+      return Boolean(p?.available) && resolveOptions(p!.options, l.options).ok;
+    };
+    const stale = cart.lines.filter((l) => !valid(l));
     const couponGone = Boolean(cart.coupon) && !findCoupon(coupons, cart.coupon);
     if (!stale.length && !couponGone) return;
     write((c) => ({
       ...c,
-      lines: c.lines.filter((l) => productsById.get(l.productId)?.available),
+      lines: c.lines.filter(valid),
       coupon: couponGone ? null : c.coupon,
     }));
     const msgs: string[] = [];
     if (stale.length)
       msgs.push(
         stale.length === 1
-          ? "1 item saiu da sacola porque não está mais disponível."
-          : `${stale.length} itens saíram da sacola porque não estão mais disponíveis.`,
+          ? "1 item saiu da sacola porque não está mais disponível como antes."
+          : `${stale.length} itens saíram da sacola porque não estão mais disponíveis como antes.`,
       );
     if (couponGone) msgs.push(`O cupom ${cart.coupon} não vale mais e foi removido.`);
     toastAll(msgs.join(" "));
@@ -193,8 +214,8 @@ export function StorePageProvider({
   const [conflict, setConflict] = useState<Conflict | null>(null);
 
   const doAdd = useCallback(
-    (productId: string, qty: number, note = "") => {
-      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note) }));
+    (productId: string, qty: number, note = "", options: string[] = []) => {
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options) }));
       setBump((b) => b + 1);
       const p = productsById.get(productId);
       toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola");
@@ -209,7 +230,7 @@ export function StorePageProvider({
     (items: ItemInput[]) => {
       write((c) => ({
         ...c,
-        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note), []),
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options), []),
         coupon: null,
       }));
       setBump((b) => b + 1);
@@ -229,14 +250,14 @@ export function StorePageProvider({
   }, [store.id]);
 
   const add = useCallback(
-    (productId: string, qty: number, note = "") => {
+    (productId: string, qty: number, note = "", options: string[] = []) => {
       if (!enabled) return false;
       const other = otherCart();
       if (other) {
-        setConflict({ items: [{ productId, qty, note }], reorder: false, ...other });
+        setConflict({ items: [{ productId, qty, note, options }], reorder: false, ...other });
         return false;
       }
-      doAdd(productId, qty, note);
+      doAdd(productId, qty, note, options);
       return true;
     },
     [enabled, otherCart, doAdd],
@@ -250,7 +271,7 @@ export function StorePageProvider({
       cartStore(c.otherStoreId).remove();
       activeCartStore.remove();
       if (c.reorder) doReorder(c.items);
-      else for (const it of c.items) doAdd(it.productId, it.qty, it.note);
+      else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options);
     },
     [conflict, doAdd, doReorder],
   );
@@ -334,6 +355,10 @@ export function StorePageProvider({
     mode,
     coupon,
     totals,
+    neighborhood,
+    deliveryServed: quote.served,
+    quoteFee: quote.fee,
+    feeRange,
     customer,
     setCustomer,
     add,

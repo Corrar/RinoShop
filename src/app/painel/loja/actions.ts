@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { after } from "next/server";
 import { ensureStoreGeo } from "@/lib/geo";
 import { z } from "zod";
@@ -8,6 +8,16 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
+import { parseZones } from "@/lib/cart";
+
+const safeJson = (v: FormDataEntryValue | null): unknown => {
+  if (typeof v !== "string" || v.length > 20_000) return [];
+  try {
+    return JSON.parse(v);
+  } catch {
+    return [];
+  }
+};
 
 const schema = z
   .object({
@@ -55,6 +65,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   if (!category) return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] } };
 
   const deliveryAvailable = checked(fd, "deliveryAvailable");
+  const zones = parseZones(safeJson(fd.get("deliveryZones")));
   const pickupAvailable = checked(fd, "pickupAvailable");
   const tags = v.tags
     .split(",")
@@ -87,6 +98,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       deliveryAvailable,
       pickupAvailable,
       deliveryFee: deliveryAvailable ? v.deliveryFee : null,
+      deliveryZones: deliveryAvailable ? zones : [],
+      deliveryZonesOnly: deliveryAvailable && zones.length > 0 && checked(fd, "deliveryZonesOnly"),
       deliveryTimeMin: deliveryAvailable ? v.deliveryTimeMin : null,
       deliveryTimeMax: deliveryAvailable ? v.deliveryTimeMax : null,
       priceLevel: v.priceLevel,

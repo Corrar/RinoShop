@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Gift, Pencil } from "lucide-react";
-import { NOTE_MAX, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
+import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ItemArt } from "@/components/site/item-art";
@@ -20,6 +20,13 @@ export function deliveryTime(s: Pick<StoreBasics, "deliveryTimeMin" | "deliveryT
 export function deliveryFeeText(fee: number | null) {
   if (fee == null) return "Taxa a combinar";
   return fee === 0 ? "Entrega grátis" : money(fee);
+}
+
+/** Taxa de loja que cobra por bairro: "R$ 3,00 a R$ 8,00" (sem bairro escolhido) */
+export function feeRangeText(range: { min: number | null; max: number | null }) {
+  if (range.min == null || range.max == null) return "Taxa conforme o bairro";
+  if (range.min === range.max) return deliveryFeeText(range.min);
+  return `${range.min === 0 ? "Grátis" : money(range.min)} a ${money(range.max)}`;
 }
 
 export function TotalsList({
@@ -117,6 +124,9 @@ export function CartLineRow({
             {money(line.lineTotal)}
           </span>
         </div>
+        {line.chosen.length > 0 && (
+          <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug text-fg-2">{optionsText(line.chosen)}</p>
+        )}
         {line.unitPrice < line.listPrice && !compact && (
           <p className="text-[12.5px] text-fg-2 tabular-nums">
             {line.qty} × <span className="text-mint">{money(line.unitPrice)}</span>
@@ -138,7 +148,7 @@ export function CartLineRow({
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Ex.: sem cebola"
               aria-label={`Observação de ${line.name}`}
-              className="h-9 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3 text-[13.5px] outline-none focus:border-fg-3"
+              className="h-9 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3 text-[13.5px] outline-none focus:ring-[1.5px] focus:ring-ink"
             />
             <button type="submit" className="h-9 shrink-0 rounded-full bg-coral px-3.5 text-[13px] font-semibold text-white">
               Salvar

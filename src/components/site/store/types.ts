@@ -1,3 +1,4 @@
+import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
 
@@ -17,6 +18,8 @@ export type MenuProduct = {
   topRank: number | null;
   /** ilustração quando não há foto (productEmoji) */
   emoji: string;
+  /** adicionais e variações */
+  options: OptionGroup[];
 };
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };
@@ -40,6 +43,11 @@ export type StoreBasics = {
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;
+  /** taxa por bairro (vazio = taxa única) */
+  deliveryZones: DeliveryZone[];
+  deliveryZonesOnly: boolean;
+  /** bairros da cidade para o endereço de entrega */
+  cityNeighborhoods: string[];
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
 };

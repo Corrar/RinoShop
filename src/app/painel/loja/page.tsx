@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { getCityNeighborhoods } from "@/lib/settings";
+import { parseZones } from "@/lib/cart";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { BigHeader } from "@/components/painel/surface";
@@ -10,27 +12,23 @@ import { updateStore } from "./actions";
 
 export const metadata: Metadata = { title: "Como sua loja aparece" };
 
-const DEFAULT_BAIRROS = ["Centro", "Jardim Bela Vista", "Vila Nova", "Jardim São Paulo", "Jardim América", "Zona Rural"];
 
 export default async function LojaPage() {
   const { store } = await requireMerchant();
   const now = new Date();
-  const [categories, hoods, coupon] = await Promise.all([
+  const [categories, neighborhoods, coupon] = await Promise.all([
     db.category.findMany({
       where: { OR: [{ active: true }, { id: store.categoryId }] },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, icon: true, keywords: true },
     }),
-    db.store.findMany({ distinct: ["neighborhood"], select: { neighborhood: true } }),
+    getCityNeighborhoods(),
     db.coupon.findFirst({
       where: { storeId: store.id, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       orderBy: { createdAt: "desc" },
       select: { discountType: true, discountValue: true },
     }),
   ]);
-  const neighborhoods = [...new Set([...DEFAULT_BAIRROS, ...hoods.map((h) => h.neighborhood)])].sort((a, b) =>
-    a.localeCompare(b, "pt-BR"),
-  );
 
   return (
     <div className="grid gap-6 sm:gap-8">
@@ -70,6 +68,8 @@ export default async function LojaPage() {
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
           deliveryFee: store.deliveryFee,
+          deliveryZones: parseZones(store.deliveryZones),
+          deliveryZonesOnly: store.deliveryZonesOnly,
           deliveryTimeMin: store.deliveryTimeMin,
           deliveryTimeMax: store.deliveryTimeMax,
           priceLevel: store.priceLevel,

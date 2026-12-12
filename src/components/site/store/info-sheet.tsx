@@ -6,7 +6,8 @@ import type { EventSource } from "@/lib/constants";
 import { WEEKDAYS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
-import { deliveryFeeText, deliveryTime } from "@/components/site/cart/cart-ui";
+import { deliveryFeeText, deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
+import { deliveryFeeRange } from "@/lib/cart";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { copyText } from "@/components/site/copy-code-button";
 import { track, type TrackPayload } from "@/components/site/track";
@@ -48,9 +49,16 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           {store.deliveryAvailable ? (
             <InfoTile
               icon={<Bike className="size-[18px]" />}
-              tone={store.deliveryFee === 0 ? "mint" : "default"}
+              tone={!store.deliveryZones.length && store.deliveryFee === 0 ? "mint" : "default"}
               title="Entrega"
-              text={[deliveryTime(store), deliveryFeeText(store.deliveryFee)].filter(Boolean).join(" · ")}
+              text={[
+                deliveryTime(store),
+                store.deliveryZones.length
+                  ? `${feeRangeText(deliveryFeeRange(store))}, conforme o bairro`
+                  : deliveryFeeText(store.deliveryFee),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             />
           ) : (
             <InfoTile icon={<Bike className="size-[18px]" />} tone="muted" title="Sem entrega" text="Atendimento no local" />

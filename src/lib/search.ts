@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { visibleStoreWhere } from "./billing";
 import { rateLimit } from "./rate-limit";
 import { normalize, splitTags } from "./utils";
+import { onPublicCacheClear } from "./public-cache";
 import {
   activeCouponWhere,
   couponHasUses,
@@ -347,6 +348,9 @@ function collectWords(text: string, words: Map<string, number>, display: Map<str
   }
 }
 
+/** produtos por loja que entram no índice em memória */
+const MAX_INDEXED_PRODUCTS = 600;
+
 async function buildIndex(): Promise<SearchIndex> {
   const now = new Date();
   const visible = await visibleStoreWhere();
@@ -363,6 +367,8 @@ async function buildIndex(): Promise<SearchIndex> {
           where: { available: true },
           select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true },
           orderBy: { sortOrder: "asc" },
+          // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
+          take: MAX_INDEXED_PRODUCTS,
         },
         coupons: { where: activeCouponWhere(now), select: { title: true, code: true, maxUses: true, uses: true } },
       },
@@ -528,6 +534,8 @@ export function invalidateSearchIndex() {
   const slot = G.__rsSearchIndex;
   if (slot) slot.at = 0;
 }
+// toda alteração do painel/admin (revalidatePath) refaz o índice na próxima busca
+onPublicCacheClear(invalidateSearchIndex);
 
 /* ------------------------------------------------------------------------ */
 /* Consulta                                                                  */

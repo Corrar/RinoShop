@@ -19,7 +19,7 @@ model User {
   email        String   @unique
   passwordHash String
   phone        String?
-  role         String   @default("CUSTOMER") // CUSTOMER | MERCHANT | ADMIN
+  role         Role     @default(CUSTOMER)
   active       Boolean  @default(true)
   // muda quando a senha é trocada, o papel é rebaixado ou a conta é desativada: derruba sessões antigas
   sessionVersion Int    @default(0)
@@ -72,11 +72,15 @@ model Store {
   state             String   @default("SP")
   openingHours      String   @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
   tags              String   @default("") // separadas por vírgula
-  status            String   @default("ACTIVE") // PENDING | ACTIVE | SUSPENDED
+  status            StoreStatus @default(ACTIVE)
   verified          Boolean  @default(false)
   deliveryAvailable Boolean  @default(false)
   pickupAvailable   Boolean  @default(true)
   deliveryFee       Int? // centavos
+  /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
+  deliveryZones     Json     @default("[]")
+  /// true = só entrega nos bairros de deliveryZones
+  deliveryZonesOnly Boolean  @default(false)
   deliveryTimeMin   Int?
   deliveryTimeMax   Int?
   priceLevel        Int      @default(2) // 1..4
@@ -90,6 +94,8 @@ model Store {
   geocodedAt        DateTime? // última tentativa (evita repetir a busca a cada visita)
   /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
   orderSeq          Int      @default(0)
+  /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
+  deletedAt         DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -124,11 +130,14 @@ model Product {
   featured    Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
   requiresPrescription Boolean @default(false)
+  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]
+  options     Json     @default("[]")
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
 
   @@index([storeId])
 }
@@ -311,6 +320,8 @@ model Settings {
   supportEmail    String   @default("")
   supportPhone    String   @default("")
   requireApproval Boolean  @default(false) // novas lojas entram como PENDING?
+  /// bairros da cidade, um por linha (vazio = usa os bairros das lojas)
+  neighborhoods   String   @default("")
   updatedAt       DateTime @updatedAt
 }
 
@@ -364,12 +375,13 @@ model Order {
   channel         String    @default("WHATSAPP") // APP | WHATSAPP
   /// número sequencial na loja (#12); só pedidos APP
   number          Int?
-  status          String    @default("NEW") // NEW | ACCEPTED | READY | COMPLETED | CANCELLED
-  /// segredo do link de acompanhamento (/pedido/[id]?t=…)
-  token           String?   @unique
+  status          OrderStatus @default(NEW)
+  /// SHA-256 do segredo do link de acompanhamento (/pedido/[id]?t=…); o segredo puro não é salvo
+  tokenHash       String?   @unique
   /// chave gerada no aparelho a cada envio: dois toques não viram dois pedidos
   idemKey         String?   @unique
-  /// [{ productId, name, qty, unitPrice, note }]
+  /// cópia dos itens como foram enviados [{ productId, name, qty, unitPrice, note }]
+  /// (as mesmas linhas ficam em OrderItem, para relatórios e consultas)
   items           Json
   itemCount       Int
   subtotal        Int // centavos
@@ -382,6 +394,8 @@ model Order {
   customerName    String    @default("")
   customerPhone   String    @default("")
   address         String    @default("")
+  /// bairro de entrega (da lista da cidade), para a taxa e relatórios
+  neighborhood    String    @default("")
   reference       String    @default("")
   payment         String? // PIX | CARD | CASH
   changeFor       Int? // troco para (centavos)
@@ -397,14 +411,38 @@ model Order {
   updatedAt       DateTime  @default(now()) @updatedAt
 
   user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  coupon Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
+  store  Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  coupon Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  lines  OrderItem[]
+  /// aparelhos do cliente que pediram aviso de mudança de status
+  watches OrderWatch[]
 
   @@unique([storeId, number])
   @@index([couponId, customerPhone])
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
   @@index([storeId, channel, status])
+}
+
+/// Linha de um pedido (preço e nome como estavam na hora do pedido)
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  /// null quando o produto foi apagado depois
+  productId String?
+  name      String
+  qty       Int
+  unitPrice Int // centavos (já com os adicionais)
+  note      String  @default("")
+  /// adicionais/variações escolhidos [{ id, group, name, price }]
+  options   Json    @default("[]")
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 /// Links de uso único: convite de lojista (criar senha) e redefinição de senha.
@@ -450,8 +488,64 @@ model PushSubscription {
 }
 
 // Segredos gerados pela própria plataforma (ex.: chaves VAPID do push), nunca enviados ao navegador
+/// Aviso (Web Push) para o cliente quando o pedido muda de status. Vale para pedido
+/// com ou sem conta; some quando o pedido termina (entregue ou cancelado).
+model OrderWatch {
+  id        String   @id @default(cuid())
+  orderId   String
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, endpoint])
+}
+
+/// Erros do servidor e das telas, agrupados (o mesmo erro só soma no contador).
+/// Mostrados em /admin/erros; ficam 30 dias.
+model ErrorLog {
+  id          String   @id @default(cuid())
+  /// hash de origem + mensagem + rota: identifica "o mesmo erro"
+  fingerprint String   @unique
+  source      String // SERVER | CLIENT
+  message     String
+  digest      String?
+  path        String   @default("")
+  routePath   String   @default("")
+  routeType   String   @default("")
+  stack       String   @default("")
+  count       Int      @default(1)
+  firstAt     DateTime @default(now())
+  lastAt      DateTime @default(now())
+
+  @@index([lastAt])
+}
+
 model AppSecret {
   id        String   @id
   value     String
   createdAt DateTime @default(now())
+}
+
+enum Role {
+  CUSTOMER
+  MERCHANT
+  ADMIN
+}
+
+enum OrderStatus {
+  NEW
+  ACCEPTED
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum StoreStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DELETED
 }

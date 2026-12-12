@@ -107,10 +107,8 @@ export function StoreHeader({
         <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:items-start md:gap-10">
           <div className="min-w-0">
             <InfoTitle>
-              <h1 className="flex flex-wrap items-center gap-x-1.5 text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[28px]">
-                {store.name}
-                {store.verified && <VerifiedMark className="size-5 sm:size-6" />}
-              </h1>
+              {store.name}
+              {store.verified && <VerifiedMark className="size-5 sm:size-6" />}
             </InfoTitle>
 
             <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">

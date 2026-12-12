@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   if (!user || (user.role !== "MERCHANT" && user.role !== "ADMIN"))
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const store = await db.store.findFirst({
-    where: { ownerId: user.id },
+    where: { ownerId: user.id, deletedAt: null },
     orderBy: { createdAt: "asc" },
     select: { id: true, acceptingOrders: true },
   });

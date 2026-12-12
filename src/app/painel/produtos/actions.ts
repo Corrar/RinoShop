@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
@@ -10,6 +10,13 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas";
 import { parseProductSheet } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
+import { parseOptionGroups } from "@/lib/cart";
+import type { Prisma } from "@prisma/client";
+
+/** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
+async function lockStore(tx: Prisma.TransactionClient, storeId: string) {
+  await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+}
 
 const schema = z
   .object({
@@ -26,6 +33,16 @@ const schema = z
     if (v.promoPrice != null && v.promoPrice >= v.price)
       ctx.addIssue({ code: "custom", path: ["promoPrice"], message: "O preço promocional precisa ser menor que o preço normal." });
   });
+
+/** Grupos de opções (JSON do editor). O servidor limpa e limita tudo de novo. */
+function readOptions(v: FormDataEntryValue | null) {
+  if (typeof v !== "string" || !v || v.length > 20_000) return [];
+  try {
+    return parseOptionGroups(JSON.parse(v));
+  } catch {
+    return [];
+  }
+}
 
 /** Garante que o produto pertence à loja do usuário logado */
 async function ownedProduct(id: string) {
@@ -61,6 +78,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .slice(0, 10)
       .join(","),
     sortOrder: v.sortOrder,
+    options: readOptions(fd.get("options")),
     available: checked(fd, "available"),
     requiresPrescription: checked(fd, "requiresPrescription"),
     // remédio de receita nunca vira destaque (Anvisa)
@@ -73,15 +91,20 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     await db.product.update({ where: { id: product.id }, data });
   } else {
     const limits = await getStoreLimits(store.id);
-    if (limits.maxProducts != null) {
-      const count = await db.product.count({ where: { storeId: store.id } });
-      if (count >= limits.maxProducts)
-        return {
-          ok: false,
-          message: `Seu plano permite até ${limits.maxProducts} produtos. Faça um upgrade em Plano para cadastrar mais.`,
-        };
-    }
-    await db.product.create({ data: { ...data, storeId: store.id } });
+    // contagem e criação na mesma transação, com a loja travada: dois envios ao mesmo
+    // tempo (ou duas abas) não passam do limite do plano
+    const created = await db.$transaction(async (tx) => {
+      await lockStore(tx, store.id);
+      if (limits.maxProducts != null && (await tx.product.count({ where: { storeId: store.id } })) >= limits.maxProducts)
+        return false;
+      await tx.product.create({ data: { ...data, storeId: store.id } });
+      return true;
+    });
+    if (!created)
+      return {
+        ok: false,
+        message: `Seu plano permite até ${limits.maxProducts} produtos. Faça um upgrade em Plano para cadastrar mais.`,
+      };
   }
   revalidate(store.slug);
   redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
@@ -120,48 +143,52 @@ export async function importProducts(text: string, defaultSection: string): Prom
   const { rows } = parseProductSheet(text, section);
   if (!rows.length) return { ok: false, message: "Nenhum produto válido encontrado. Confira o nome e o preço de cada linha." };
 
-  const existing = await db.product.findMany({ where: { storeId: store.id }, select: { id: true, name: true, sortOrder: true } });
-  const byName = new Map(existing.map((p) => [normalize(p.name), p]));
-  const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
-  let toCreate = rows.filter((r) => !byName.has(normalize(r.name)));
-
   const limits = await getStoreLimits(store.id);
-  let cut = 0;
-  if (limits.maxProducts != null) {
-    const room = Math.max(0, limits.maxProducts - existing.length);
-    cut = Math.max(0, toCreate.length - room);
-    toCreate = toCreate.slice(0, room);
-  }
-  const base = existing.reduce((m, p) => Math.max(m, p.sortOrder), 0);
-
-  await db.$transaction([
-    ...toUpdate.map((r) =>
-      db.product.update({
-        where: { id: byName.get(normalize(r.name))!.id },
-        data: { price: r.price, promoPrice: r.promoPrice, ...(r.description ? { description: r.description } : {}) },
-      }),
-    ),
-    db.product.createMany({
-      data: toCreate.map((r, i) => ({
-        storeId: store.id,
-        name: r.name,
-        price: r.price,
-        promoPrice: r.promoPrice,
-        description: r.description,
-        section: r.section,
-        sortOrder: Math.min(9999, base + (i + 1) * 10),
-      })),
-    }),
-  ]);
+  // leitura, limite e gravação na mesma transação com a loja travada (sem passar do plano
+  // se a importação rodar duas vezes ao mesmo tempo)
+  const { created, updated, cut } = await db.$transaction(
+    async (tx) => {
+      await lockStore(tx, store.id);
+      const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { id: true, name: true, sortOrder: true } });
+      const byName = new Map(existing.map((p) => [normalize(p.name), p]));
+      const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
+      let toCreate = rows.filter((r) => !byName.has(normalize(r.name)));
+      let cut = 0;
+      if (limits.maxProducts != null) {
+        const room = Math.max(0, limits.maxProducts - existing.length);
+        cut = Math.max(0, toCreate.length - room);
+        toCreate = toCreate.slice(0, room);
+      }
+      const base = existing.reduce((m, p) => Math.max(m, p.sortOrder), 0);
+      for (const r of toUpdate)
+        await tx.product.update({
+          where: { id: byName.get(normalize(r.name))!.id },
+          data: { price: r.price, promoPrice: r.promoPrice, ...(r.description ? { description: r.description } : {}) },
+        });
+      await tx.product.createMany({
+        data: toCreate.map((r, i) => ({
+          storeId: store.id,
+          name: r.name,
+          price: r.price,
+          promoPrice: r.promoPrice,
+          description: r.description,
+          section: r.section,
+          sortOrder: Math.min(9999, base + (i + 1) * 10),
+        })),
+      });
+      return { created: toCreate.length, updated: toUpdate.length, cut };
+    },
+    { timeout: 30_000 },
+  );
   revalidate(store.slug);
   const parts = [
-    toCreate.length && `${toCreate.length} produto(s) novo(s)`,
-    toUpdate.length && `${toUpdate.length} atualizado(s)`,
+    created && `${created} produto(s) novo(s)`,
+    updated && `${updated} atualizado(s)`,
   ].filter(Boolean);
   return {
     ok: true,
-    created: toCreate.length,
-    updated: toUpdate.length,
+    created,
+    updated,
     message:
       `Pronto: ${parts.join(" e ") || "nada mudou"}.` +
       (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${limits.maxProducts} produtos).` : ""),

@@ -32,6 +32,19 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Otimizador de imagens só para os nossos arquivos (uploads e imagens importadas no código).
+  // Links de outros sites não passam por aqui: o servidor não vira proxy de imagem aberto.
+  images: {
+    localPatterns: [
+      { pathname: "/api/uploads/**", search: "" },
+      { pathname: "/_next/static/media/**", search: "" },
+    ],
+    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/uploads/**", search: "" }],
+    qualities: [75],
+    formats: ["image/webp"],
+    // uploads têm nome único (uuid) e nunca mudam
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+  },
   // imagens de compartilhamento leem fontes e emojis do disco
   outputFileTracingIncludes: {
     "/opengraph-image": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],

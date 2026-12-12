@@ -22,6 +22,8 @@ import {
 import {
   buildOrderMessage,
   couponHeadline,
+  deliveryQuote,
+  hoodKey,
   validateCheckout,
   type CheckoutErrors,
   type FulfillmentMode,
@@ -34,9 +36,11 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { track } from "@/components/site/track";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
-import { CartLineRow, TotalsList, deliveryFeeText, deliveryTime } from "./cart-ui";
+import { CartLineRow, TotalsList, deliveryFeeText, deliveryTime, feeRangeText } from "./cart-ui";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
+import { useLocalStore } from "./local-store";
+import { addressStore, EMPTY_ADDRESS, saveAddress, type AddressParts } from "../address-store";
 
 /* ==========================================================================
    Sacola: itens, entrega/retirada, cupom, dados, pagamento, totais e
@@ -62,6 +66,11 @@ const PAYMENTS: { id: PaymentMethod; label: string; icon: typeof QrCode }[] = [
 function CartBody({ titleId }: { titleId: string }) {
   const ctx = useStorePage();
   const { store, lines, totals, mode, modes, customer, setCustomer, productsById, closeCart } = ctx;
+  const saved = useLocalStore(addressStore);
+  // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
+  const parts: AddressParts =
+    saved.street || saved.neighborhood ? saved : { ...EMPTY_ADDRESS, street: customer.address, reference: customer.reference };
+  const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v });
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
   const [placed, setPlaced] = useState<Placed | null>(null);
@@ -77,7 +86,14 @@ function CartBody({ titleId }: { titleId: string }) {
       mode,
       name: customer.name,
       phone: customer.phone,
-      address: customer.address,
+      address: parts.street.trim() ? customer.address : "",
+      // bairro fora da lista da cidade conta como "não escolhido"
+      neighborhood:
+        !store.cityNeighborhoods.length || store.cityNeighborhoods.some((n) => hoodKey(n) === hoodKey(parts.neighborhood))
+          ? parts.neighborhood
+          : "",
+      neighborhoods: store.cityNeighborhoods,
+      served: ctx.deliveryServed,
       payment: customer.payment,
       changeFor: customer.payment === "CASH" ? customer.changeFor : null,
       total: totals.total,
@@ -90,7 +106,7 @@ function CartBody({ titleId }: { titleId: string }) {
     if (sending) return;
     setTried(true);
     const errs = checkout();
-    const first = (["items", "mode", "name", "phone", "address", "payment", "changeFor"] as const).find((k) => errs[k]);
+    const first = (["items", "mode", "name", "phone", "address", "neighborhood", "payment", "changeFor"] as const).find((k) => errs[k]);
     if (first) {
       const el = bodyRef.current?.querySelector<HTMLElement>(`[data-field="${first}"]`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -113,9 +129,10 @@ function CartBody({ titleId }: { titleId: string }) {
       const res = await placeOrder({
         idemKey: idemKey.current,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] })),
         mode,
         coupon: ctx.cart?.coupon ?? null,
+        neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
         payment: customer.payment,
         changeFor: draft.changeFor,
@@ -269,21 +286,33 @@ function CartBody({ titleId }: { titleId: string }) {
             />
             {mode === "DELIVERY" && (
               <>
-                <TextField
-                  field="address"
-                  label="Endereço de entrega"
-                  value={customer.address}
-                  onChange={(v) => setCustomer({ address: v })}
-                  placeholder="Rua, número e bairro"
-                  autoComplete="street-address"
-                  error={errors.address}
-                  maxLength={200}
-                />
+                <div className="grid grid-cols-[minmax(0,1fr)_96px] items-start gap-2.5">
+                  <TextField
+                    field="address"
+                    label="Rua"
+                    value={parts.street}
+                    onChange={(v) => setPart("street", v)}
+                    placeholder="Ex.: Rua Tiradentes"
+                    autoComplete="address-line1"
+                    error={errors.address}
+                    maxLength={120}
+                  />
+                  <TextField
+                    field="number"
+                    label="Número"
+                    value={parts.number}
+                    onChange={(v) => setPart("number", v)}
+                    placeholder="s/n"
+                    inputMode="numeric"
+                    maxLength={12}
+                  />
+                </div>
+                <NeighborhoodField value={parts.neighborhood} onChange={(v) => setPart("neighborhood", v)} error={errors.neighborhood} />
                 <TextField
                   field="reference"
                   label="Complemento / referência (opcional)"
-                  value={customer.reference}
-                  onChange={(v) => setCustomer({ reference: v })}
+                  value={parts.reference}
+                  onChange={(v) => setPart("reference", v)}
                   placeholder="Ex.: casa azul, próximo à praça"
                   maxLength={140}
                 />
@@ -340,7 +369,7 @@ function CartBody({ titleId }: { titleId: string }) {
                     }}
                     placeholder="100,00"
                     aria-invalid={Boolean(errors.changeFor)}
-                    className="h-11 w-full rounded-[18px] bg-card shadow-float pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:border-fg-3 aria-[invalid=true]:border-danger"
+                    className="h-11 w-full rounded-[18px] bg-card shadow-float pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:ring-[1.5px] focus:ring-ink aria-[invalid=true]:border-danger"
                   />
                 </div>
                 <button
@@ -425,11 +454,15 @@ function Block({
 }
 
 function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: boolean; onSelect: () => void }) {
-  const { store } = useStorePage();
+  const { store, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
   const delivery = m === "DELIVERY";
   const Icon = delivery ? Bike : StoreIcon;
+  const zoned = store.deliveryZones.length > 0;
+  const fee = !zoned ? store.deliveryFee : neighborhood && deliveryServed ? quoteFee : undefined;
+  const feeText =
+    fee !== undefined ? deliveryFeeText(fee) : neighborhood ? `Não entrega em ${neighborhood}` : feeRangeText(feeRange);
   const sub = delivery
-    ? [deliveryTime(store), deliveryFeeText(store.deliveryFee)].filter(Boolean).join(" · ")
+    ? [deliveryTime(store), feeText].filter(Boolean).join(" · ")
     : store.address
       ? store.address
       : "Sem taxa, no balcão";
@@ -449,7 +482,7 @@ function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: boolean
       </span>
       <span className="grid min-w-0 leading-tight">
         <b className="text-[14px] font-semibold text-ink">{delivery ? "Entrega" : "Retirada"}</b>
-        <span className={cn("mt-0.5 line-clamp-2 pr-4 text-[12px] leading-snug", delivery && store.deliveryFee === 0 ? "text-mint" : "text-fg-2")}>
+        <span className={cn("mt-0.5 line-clamp-2 pr-4 text-[12px] leading-snug", delivery && fee === 0 ? "text-mint" : "text-fg-2")}>
           {sub}
         </span>
       </span>
@@ -536,7 +569,7 @@ function CouponBlock() {
               placeholder="Código do cupom"
               aria-label="Código do cupom"
               autoCapitalize="characters"
-              className="h-11 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:border-fg-3"
+              className="h-11 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
             />
             <button
               type="submit"
@@ -598,9 +631,57 @@ function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
-        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         {...props}
       />
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
+/** Bairro da entrega: lista da cidade (com a taxa de cada um quando a loja cobra por bairro) */
+function NeighborhoodField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  const { store } = useStorePage();
+  const id = useId();
+  const list = store.cityNeighborhoods;
+  const zoned = store.deliveryZones.length > 0;
+  const rules = { deliveryFee: store.deliveryFee, deliveryZones: store.deliveryZones, deliveryZonesOnly: store.deliveryZonesOnly };
+  // o bairro salvo pode ter vindo do GPS com outra grafia ("vila nova")
+  const match = list.find((n) => hoodKey(n) === hoodKey(value));
+  const label = (n: string) => {
+    if (!zoned) return n;
+    const q = deliveryQuote(rules, n);
+    return !q.served ? `${n} · não entrega` : q.fee == null ? n : `${n} · ${q.fee === 0 ? "grátis" : money(q.fee)}`;
+  };
+  if (!list.length)
+    return (
+      <TextField field="neighborhood" label="Bairro" value={value} onChange={onChange} placeholder="Ex.: Centro" error={error} maxLength={60} />
+    );
+  return (
+    <div data-field="neighborhood" className="grid gap-1.5">
+      <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
+        Bairro
+      </label>
+      <select
+        id={id}
+        value={match ?? ""}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={Boolean(error)}
+        className="h-12 w-full min-w-0 appearance-none rounded-[14px] border border-line-2 bg-card bg-[right_14px_center] bg-no-repeat px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236f6d69' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+        }}
+      >
+        <option value="" disabled>
+          {value && !match ? `${value} (escolha da lista)` : "Escolha o bairro"}
+        </option>
+        {list.map((n) => (
+          <option key={n} value={n}>
+            {label(n)}
+          </option>
+        ))}
+      </select>
       {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );

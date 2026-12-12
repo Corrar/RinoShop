@@ -140,7 +140,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 defaultValue={q}
                 placeholder="Buscar no catálogo"
                 aria-label="Buscar produto"
-                className="h-12 w-full rounded-full bg-card pl-11 pr-11 text-[15px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-4 focus:ring-ink/[.06]"
+                className="h-12 w-full rounded-full bg-card pl-11 pr-11 text-[15px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
               />
               {q && (
                 <Link

@@ -1,12 +1,13 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
 import { OrderError, advanceOrder, cancelOrderByStore } from "@/lib/orders";
-import { sendPushToUser } from "@/lib/push";
+import { after } from "next/server";
+import { notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
 type Result = { ok: boolean; message: string; status?: string };
@@ -24,6 +25,7 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   if (!p.success) return { ok: false, message: "Pedido inválido." };
   try {
     const status = await advanceOrder(store.id, p.data.orderId, p.data.from, p.data.eta ?? null);
+    after(() => notifyOrderStatus(p.data.orderId));
     revalidatePath("/painel", "layout");
     return { ok: true, message: "Pedido atualizado.", status };
   } catch (e) {
@@ -43,6 +45,7 @@ export async function cancelOrderAction(raw: unknown): Promise<Result> {
   if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? "Motivo inválido." };
   try {
     await cancelOrderByStore(store.id, p.data.orderId, p.data.reason);
+    after(() => notifyOrderStatus(p.data.orderId));
     revalidatePath("/painel", "layout");
     return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED" };
   } catch (e) {

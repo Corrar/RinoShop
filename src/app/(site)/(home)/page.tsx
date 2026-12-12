@@ -12,7 +12,7 @@ import { ProductTile, TopTenCover } from "@/components/site/discovery/product-ti
 import { TagTabs } from "@/components/site/discovery/tag-tabs";
 import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
 import { FilterBar } from "@/components/site/discovery/filter-bar";
-import { StoreList } from "@/components/site/discovery/store-list";
+import { LIST_STEP, StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
 import {
   NO_FILTERS,
@@ -42,6 +42,8 @@ export default async function HomePage(props: PageProps<"/">) {
     toStoreFilters(f),
   );
   const filtered = activeFilterCount(f) > 0 || Boolean(cat);
+  // a lista mostra 12 lojas por vez ("Ver mais lojas" pede mais 12)
+  const shown = Math.min(500, Math.max(LIST_STEP, Number.parseInt(one(sp, "lojas"), 10) || LIST_STEP));
   const href = (patch: Partial<DiscoveryFilters> & { cat?: string | null }) => {
     const qs = writeFilters(new URLSearchParams(), { ...f, ...patch });
     const c = "cat" in patch ? patch.cat : cat;
@@ -237,7 +239,18 @@ export default async function HomePage(props: PageProps<"/">) {
           }
         />
         {list.length > 0 ? (
-          <StoreList stores={list} from="HOME" favoriteIds={favoriteIds ?? []} />
+          <StoreList
+            stores={list}
+            from="HOME"
+            favoriteIds={favoriteIds ?? []}
+            limit={shown}
+            moreHref={(next) => {
+              const qs = writeFilters(new URLSearchParams(), f);
+              if (cat) qs.set("cat", cat);
+              qs.set("lojas", String(next));
+              return `/?${qs}#lojas`;
+            }}
+          />
         ) : (
           <IllustratedEmpty
             emoji="🏪"

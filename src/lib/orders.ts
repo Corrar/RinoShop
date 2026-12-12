@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -13,10 +13,15 @@ import {
   NOTE_MAX,
   cleanNote,
   computeTotals,
+  deliveryQuote,
+  parseZones,
   findCoupon,
   lineKey,
+  parseOptionGroups,
   resolveLines,
+  resolveOptions,
   type CartCoupon,
+  type ChosenOption,
   type CartProduct,
   type FulfillmentMode,
 } from "@/lib/cart";
@@ -34,16 +39,28 @@ export const orderInputSchema = z.object({
         productId: z.string().min(8).max(40),
         qty: z.number().int().min(1).max(MAX_QTY),
         note: z.string().max(NOTE_MAX).default(""),
+        /** ids das opções escolhidas (adicionais/variações) */
+        options: z.array(z.string().max(24)).max(80).optional(),
       }),
     )
     .min(1)
     .max(50),
   mode: z.enum(["DELIVERY", "PICKUP"]).nullable(),
   coupon: z.string().max(40).nullable(),
+  /** bairro de entrega (define a taxa quando a loja cobra por bairro) */
+  neighborhood: z.string().trim().max(60).optional(),
 });
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
-export type OrderItem = { productId: string; name: string; qty: number; unitPrice: number; note: string };
+export type OrderItem = {
+  productId: string;
+  name: string;
+  qty: number;
+  /** preço unitário já com os adicionais */
+  unitPrice: number;
+  note: string;
+  options: ChosenOption[];
+};
 
 export class OrderError extends Error {}
 
@@ -55,6 +72,8 @@ export async function priceOrder(input: OrderInput) {
     select: {
       id: true,
       deliveryFee: true,
+      deliveryZones: true,
+      deliveryZonesOnly: true,
       deliveryAvailable: true,
       pickupAvailable: true,
       acceptingOrders: true,
@@ -66,16 +85,23 @@ export async function priceOrder(input: OrderInput) {
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: { id: true, name: true, price: true, promoPrice: true, available: true },
+    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true },
   });
-  const byId = new Map<string, CartProduct>(products.map((p) => [p.id, p]));
+  const byId = new Map<string, CartProduct>(products.map((p) => [p.id, { ...p, options: parseOptionGroups(p.options) }]));
   const lines = resolveLines(
     input.lines.map((l) => {
       const note = cleanNote(l.note);
-      return { key: lineKey(l.productId, note), productId: l.productId, qty: l.qty, note };
+      const options = l.options ?? [];
+      return { key: lineKey(l.productId, note, options), productId: l.productId, qty: l.qty, note, options };
     }),
     byId,
   );
+  // opções que não batem mais com o cardápio: melhor avisar do que cobrar diferente
+  for (const l of input.lines) {
+    const p = byId.get(l.productId);
+    if (p?.available && !resolveOptions(p.options ?? [], l.options).ok)
+      throw new OrderError(`As opções de ${p.name} mudaram. Tire da sacola e escolha de novo.`);
+  }
   if (!lines.length) throw new OrderError("Nenhum item do pedido está disponível agora.");
 
   const mode: FulfillmentMode | null =
@@ -92,13 +118,19 @@ export async function priceOrder(input: OrderInput) {
     });
     coupon = findCoupon(coupons, input.coupon);
   }
-  const totals = computeTotals({ lines, mode, deliveryFee: store.deliveryFee, coupon });
+  const neighborhood = mode === "DELIVERY" ? (input.neighborhood ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  const quote = deliveryQuote(
+    { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
+    neighborhood,
+  );
+  const totals = computeTotals({ lines, mode, deliveryFee: quote.fee, coupon });
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
     name: l.name,
     qty: l.qty,
     unitPrice: l.unitPrice,
     note: l.note,
+    options: l.chosen,
   }));
   return {
     storeId: store.id,
@@ -111,11 +143,28 @@ export async function priceOrder(input: OrderInput) {
     deliveryCharged: totals.deliveryCharged,
     total: totals.total,
     mode,
+    neighborhood,
+    /** false = a loja só entrega em alguns bairros e este não está na lista */
+    served: mode !== "DELIVERY" || quote.served,
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
     couponGone: Boolean(input.coupon) && !coupon,
   };
+}
+
+/** Opções gravadas no pedido (pedidos antigos não têm) */
+function readChosen(raw: unknown): ChosenOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
+    .filter((x) => typeof x.name === "string")
+    .map((x) => ({
+      id: typeof x.id === "string" ? x.id : "",
+      group: typeof x.group === "string" ? x.group : "",
+      name: String(x.name),
+      price: typeof x.price === "number" ? x.price : 0,
+    }));
 }
 
 /** Lê os itens gravados (JSON) com segurança */
@@ -132,6 +181,7 @@ export function readOrderItems(raw: unknown): OrderItem[] {
       qty: typeof o.qty === "number" ? o.qty : 1,
       unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
       note: typeof o.note === "string" ? o.note : "",
+      options: readChosen(o.options),
     });
   }
   return out;
@@ -166,7 +216,14 @@ export const checkoutSchema = orderInputSchema.extend({
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
-const newToken = () => randomBytes(18).toString("base64url");
+/**
+ * Segredo do link de acompanhamento. Sai do idemKey (gerado no aparelho a cada envio)
+ * assinado com o AUTH_SECRET: o mesmo envio repetido recebe o mesmo link, e o banco
+ * guarda só o hash (vazar o banco não entrega os links).
+ */
+export const orderToken = (idemKey: string) =>
+  createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`order-link:${idemKey}`).digest("base64url").slice(0, 24);
+export const hashOrderToken = (raw: string) => createHash("sha256").update(raw).digest("hex");
 
 export type PlacedOrder = { id: string; number: number; token: string; total: number; status: string };
 
@@ -178,11 +235,13 @@ export type PlacedOrder = { id: string; number: number; token: string; total: nu
 export async function createAppOrder(input: CheckoutInput, userId: string | null): Promise<PlacedOrder> {
   const existing = await db.order.findUnique({
     where: { idemKey: input.idemKey },
-    select: { id: true, number: true, token: true, total: true, status: true, userId: true },
+    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
   });
   if (existing) {
-    if (existing.userId !== userId || !existing.token || !existing.number) throw new OrderError("Pedido inválido.");
-    return { id: existing.id, number: existing.number, token: existing.token, total: existing.total, status: existing.status };
+    const token = orderToken(input.idemKey);
+    if (existing.userId !== userId || !existing.number || !tokenMatches(existing.tokenHash, token))
+      throw new OrderError("Pedido inválido.");
+    return { id: existing.id, number: existing.number, token, total: existing.total, status: existing.status };
   }
 
   const priced = await priceOrder(input);
@@ -193,6 +252,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
+  if (!priced.served)
+    throw new OrderError(
+      priced.neighborhood
+        ? `A loja não entrega no bairro ${priced.neighborhood}. Escolha retirada ou outro endereço.`
+        : "Escolha o bairro da entrega.",
+    );
   const changeFor =
     input.payment === "CASH" && input.changeFor && input.changeFor > 0
       ? input.changeFor < priced.total
@@ -202,11 +267,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, ...data } = priced;
+  void _s;
   void _a;
   void _h;
   void _g;
-  const token = newToken();
+  const token = orderToken(input.idemKey);
   try {
     return await db.$transaction(async (tx) => {
       if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
@@ -222,7 +288,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           channel: "APP",
           number: seq.orderSeq,
           status: "NEW",
-          token,
+          tokenHash: hashOrderToken(token),
           idemKey: input.idemKey,
           customerName: input.customer.name,
           customerPhone: input.customer.phone,
@@ -230,6 +296,16 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
           payment: input.payment,
           changeFor,
+          lines: {
+            create: data.items.map((i) => ({
+              productId: i.productId,
+              name: i.name,
+              qty: i.qty,
+              unitPrice: i.unitPrice,
+              note: i.note,
+              options: i.options,
+            })),
+          },
         },
         select: { id: true, number: true, total: true, status: true },
       });
@@ -246,10 +322,10 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
     if ((e as { code?: string }).code === "P2002") {
       const again = await db.order.findUnique({
         where: { idemKey: input.idemKey },
-        select: { id: true, number: true, token: true, total: true, status: true, userId: true },
+        select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
       });
-      if (again?.token && again.number && again.userId === userId)
-        return { id: again.id, number: again.number, token: again.token, total: again.total, status: again.status };
+      if (again?.number && again.userId === userId && tokenMatches(again.tokenHash, token))
+        return { id: again.id, number: again.number, token, total: again.total, status: again.status };
     }
     throw e;
   }
@@ -297,18 +373,18 @@ async function releaseCoupon(orderId: string) {
   if (o?.couponId) await db.coupon.updateMany({ where: { id: o.couponId, uses: { gt: 0 } }, data: { uses: { decrement: 1 } } });
 }
 
-/** Compara o token do link sem vazar tempo de comparação */
-export function tokenMatches(expected: string | null, given: string | null | undefined) {
-  if (!expected || !given) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(given);
+/** Confere o token do link contra o hash salvo, sem vazar tempo de comparação */
+export function tokenMatches(expectedHash: string | null, given: string | null | undefined) {
+  if (!expectedHash || !given || given.length > 200) return false;
+  const a = Buffer.from(expectedHash);
+  const b = Buffer.from(hashOrderToken(given));
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
 const trackingSelect = {
   id: true,
   userId: true,
-  token: true,
+  tokenHash: true,
   number: true,
   status: true,
   channel: true,
@@ -347,14 +423,42 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   if (typeof id !== "string" || id.length > 40) return null;
   const o = await db.order.findUnique({ where: { id }, select: trackingSelect });
   if (!o || o.channel !== "APP") return null;
-  const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.token, token);
+  const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token);
   if (!allowed) return null;
-  const { token: _t, userId: _u, ...rest } = o;
+  const { tokenHash: _t, userId: _u, ...rest } = o;
   void _t;
   void _u;
   return { ...rest, items: readOrderItems(o.items) };
 }
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
+
+/** Cliente pede aviso no celular quando o pedido mudar (só enquanto está em andamento) */
+export async function watchOrder(
+  orderId: string,
+  token: string | null,
+  viewerId: string | null,
+  sub: { endpoint: string; p256dh: string; auth: string },
+) {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, status: true, channel: true } });
+  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
+    throw new OrderError("Pedido não encontrado.");
+  if (!OPEN_ORDER_STATUS.includes(o.status)) throw new OrderError("Este pedido já terminou.");
+  await db.orderWatch.upsert({
+    where: { orderId_endpoint: { orderId: o.id, endpoint: sub.endpoint } },
+    update: { p256dh: sub.p256dh, auth: sub.auth },
+    create: { orderId: o.id, ...sub },
+  });
+  // poucos aparelhos por pedido: mantém os 5 mais recentes
+  const extra = await db.orderWatch.findMany({ where: { orderId: o.id }, orderBy: { createdAt: "desc" }, skip: 5, select: { id: true } });
+  if (extra.length) await db.orderWatch.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
+}
+
+/** Este aparelho já pediu aviso deste pedido? */
+export const isWatchingOrder = (orderId: string, endpoint: string) =>
+  db.orderWatch.count({ where: { orderId, endpoint } }).then((n) => n > 0);
+
+export const unwatchOrder = (orderId: string, endpoint: string) => db.orderWatch.deleteMany({ where: { orderId, endpoint } });
+
 
 /** Dados que mudam (para a tela de acompanhamento atualizar sozinha) */
 export function trackingSnapshot(o: TrackedOrder) {
@@ -410,8 +514,8 @@ export async function cancelOrderByStore(storeId: string, orderId: string, reaso
 
 /** Cliente só cancela enquanto a loja ainda não aceitou */
 export async function cancelOrderByCustomer(orderId: string, token: string | null, viewerId: string | null) {
-  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, token: true, status: true, channel: true } });
-  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.token, token)))
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, status: true, channel: true } });
+  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
   const res = await db.order.updateMany({
     where: { id: o.id, status: "NEW" },

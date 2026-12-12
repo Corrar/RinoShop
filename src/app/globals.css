@@ -18,15 +18,15 @@
   --color-line-2: rgb(30 28 24 / 0.12);
   /* texto */
   --color-fg: #2c2b29;
-  --color-fg-2: #807e7a;
+  --color-fg-2: #6f6d69;
   --color-fg-3: #a8a7a3;
   --color-muted: #686662; /* cinza dos títulos grandes */
   --color-ink: #121211;
 
   /* marca e acentos */
-  --color-coral: #e9452f; /* vermelho-coral = cor primária */
+  --color-coral: #c8371f; /* vermelho-coral = cor primária */
   --color-coral-soft: #fbe9e5;
-  --color-mint: #3f9a64; /* verde "Grátis" / cupom */
+  --color-mint: #2e7a4e; /* verde "Grátis" / cupom */
   --color-mint-soft: #e5f2ea;
   --color-amber: #f2b31b; /* estrela / destaque */
   --color-lavender: #7c4fd6;
@@ -116,7 +116,7 @@
     opacity: 0.6;
   }
   :focus-visible {
-    outline: 2px solid rgb(233 69 47 / 0.45);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 }
@@ -678,5 +678,15 @@
 @media (prefers-reduced-motion: reduce) {
   .live-pulse {
     animation: none;
+  }
+}
+
+/* Sem trava de zoom: o iPhone amplia a tela ao focar campo com letra menor que 16px.
+   Nos aparelhos de toque os campos de texto ficam com 16px para isso não acontecer. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
   }
 }

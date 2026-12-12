@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
+import { memo } from "@/lib/public-cache";
 import { openState } from "@/lib/hours";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { trackEvent } from "@/lib/analytics";
@@ -266,7 +267,9 @@ export const getCategoryTop = (categoryId: string) => promotedStores("CATEGORY_T
 
 export type CategoryWithCount = CategoryLite & { id: string; count: number };
 
-export const getCategories = cache(async (): Promise<CategoryWithCount[]> => {
+export const getCategories = cache((): Promise<CategoryWithCount[]> => memo("categories", loadCategories));
+
+async function loadCategories(): Promise<CategoryWithCount[]> {
   const visible = await visibleStoreWhere();
   const cats = await db.category.findMany({
     where: { active: true },
@@ -274,12 +277,20 @@ export const getCategories = cache(async (): Promise<CategoryWithCount[]> => {
     select: { id: true, slug: true, name: true, color: true, icon: true, _count: { select: { stores: { where: visible } } } },
   });
   return cats.map(({ _count, ...c }) => ({ ...c, count: _count.stores }));
-});
+}
 
 /* ---------------------------------- lojas ---------------------------------- */
 
-/** Todas as lojas visíveis em formato de card (o volume de uma cidade é pequeno) */
-export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> => {
+/**
+ * Todas as lojas visíveis em formato de card (o volume de uma cidade é pequeno).
+ * Sem filtro, vem do cache curto em memória: não altere o array nem os objetos devolvidos.
+ */
+export const getAllStoreCards = cache(
+  (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> =>
+    where ? loadStoreCards(where) : memo("store-cards", () => loadStoreCards()),
+);
+
+async function loadStoreCards(where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> {
   const now = new Date();
   const visible = await visibleStoreWhere();
   const rows = await db.store.findMany({
@@ -289,7 +300,7 @@ export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Pr
     take: 500,
   });
   return rows.map((r) => toStoreCard(r, now));
-});
+}
 
 export type StoreSort = "relevancia" | "avaliacao" | "nome" | "rapida" | "taxa";
 
@@ -371,14 +382,17 @@ export function storeQuality(s: StoreCardData) {
 }
 
 export async function getHomeData() {
+  const dealsP = getDailyDeals(14);
+  // o "Top 10" não repete o que já aparece em "Ofertas do dia"
+  const topP = dealsP.then((d) => getTopProducts(10, new Set(d.map((x) => x.id))));
   const [slides, featured, categories, stores, coupons, deals, top] = await Promise.all([
     getHeroSlides(),
     getFeaturedStores(),
     getCategories(),
     getAllStoreCards(),
     getActiveCoupons(12),
-    getDailyDeals(14),
-    getTopProducts(10),
+    dealsP,
+    topP,
   ]);
   const byQuality = [...stores].sort((a, b) => storeQuality(b) - storeQuality(a));
   const openNow = byQuality.filter((s) => s.open);
@@ -524,7 +538,11 @@ export const TOP_DAYS = 30;
  * Enquanto a cidade ainda tem poucos pedidos, completa com os destaques e as
  * promoções das lojas (no máx. 2 por loja). `ranked` diz quantos vieram de pedidos reais.
  */
-export async function getTopProducts(take = 10): Promise<{ items: (ProductTileData & { orders: number })[]; ranked: number }> {
+export async function getTopProducts(
+  take = 10,
+  /** produtos já mostrados em outra vitrine: não entram no preenchimento (os pedidos reais ficam) */
+  exclude: ReadonlySet<string> = new Set(),
+): Promise<{ items: (ProductTileData & { orders: number })[]; ranked: number }> {
   const now = new Date();
   const since = new Date(now.getTime() - TOP_DAYS * 86_400_000);
   const visible = await visibleStoreWhere();
@@ -555,7 +573,7 @@ export async function getTopProducts(take = 10): Promise<{ items: (ProductTileDa
     .sort((a, b) => b.orders - a.orders || Number(b.store.open) - Number(a.store.open));
   const seen = new Set(ranked.map((r) => r.id));
   const fill = fillRows
-    .filter((r) => !seen.has(r.id))
+    .filter((r) => !seen.has(r.id) && !exclude.has(r.id))
     .map((r) => ({ tile: { ...toTile(r, now), orders: 0 }, featured: r.featured }))
     .sort(
       (a, b) =>

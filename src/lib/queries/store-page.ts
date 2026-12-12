@@ -24,6 +24,7 @@ export const getStoreMenu = cache(async (storeId: string) => {
       tags: true,
       available: true,
       featured: true,
+      options: true,
     },
   });
 });

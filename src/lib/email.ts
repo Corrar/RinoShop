@@ -33,7 +33,7 @@ export function buttonEmail(opts: { title: string; intro: string; button: string
 <div style="background:#fbfbfa;border-radius:20px;padding:28px">
 <h1 style="font-size:20px;margin:0 0 12px;color:#121211">${esc(opts.title)}</h1>
 <p style="font-size:15px;line-height:1.55;margin:0 0 24px">${esc(opts.intro)}</p>
-<a href="${esc(opts.url)}" style="display:inline-block;background:#e9452f;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px">${esc(opts.button)}</a>
+<a href="${esc(opts.url)}" style="display:inline-block;background:#c8371f;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px">${esc(opts.button)}</a>
 <p style="font-size:13px;line-height:1.5;color:#807e7a;margin:24px 0 0">${esc(opts.outro)}</p>
 </div></div></body></html>`;
   const text = `${opts.title}\n\n${opts.intro}\n\n${opts.button}: ${opts.url}\n\n${opts.outro}`;

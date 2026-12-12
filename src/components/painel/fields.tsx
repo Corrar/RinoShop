@@ -190,7 +190,7 @@ export function TagInput({
   return (
     <div className="grid gap-2">
       <input type="hidden" name={name} value={value.join(",")} />
-      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] border border-line-2 bg-card p-1.5 focus-within:border-fg-3 focus-within:ring-4 focus-within:ring-ink/[.06]">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] border border-line-2 bg-card p-1.5 focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/[.06]">
         {value.map((t) => (
           <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full bg-sunken pl-3 pr-1 text-[13px] font-medium text-ink">
             {t}

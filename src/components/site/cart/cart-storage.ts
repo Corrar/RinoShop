@@ -37,7 +37,18 @@ function parseCart(v: unknown): StoredCart | null {
   const lines: StoredLine[] = Array.isArray(v.lines)
     ? v.lines
         .filter(isObj)
-        .map((l) => ({ key: str(l.key, 400), productId: str(l.productId, 40), qty: clampQty(Number(l.qty)), note: cleanNote(str(l.note)) }))
+        .map((l) => {
+          const options = Array.isArray(l.options)
+            ? l.options.filter((o): o is string => typeof o === "string" && o.length <= 24).slice(0, 80)
+            : [];
+          return {
+            key: str(l.key, 600),
+            productId: str(l.productId, 40),
+            qty: clampQty(Number(l.qty)),
+            note: cleanNote(str(l.note)),
+            ...(options.length ? { options } : {}),
+          };
+        })
         .filter((l) => l.key && l.productId && l.qty > 0)
     : [];
   return {

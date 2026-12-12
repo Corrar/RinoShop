@@ -16,6 +16,79 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   CASH: "Dinheiro",
 };
 
+/* ----------------------- opções do produto (adicionais) ----------------------- */
+
+/** Uma opção: "Bacon" +R$ 4,00, "Ao ponto" (sem custo), "Grande" +R$ 10,00 */
+export type OptionChoice = { id: string; name: string; price: number };
+/**
+ * Grupo de opções: escolha entre `min` e `max` itens.
+ * min 1 / max 1 = escolha obrigatória (ponto da carne, tamanho); min 0 = adicionais.
+ */
+export type OptionGroup = { id: string; name: string; min: number; max: number; choices: OptionChoice[] };
+/** O que foi escolhido, como fica gravado no pedido */
+export type ChosenOption = { id: string; group: string; name: string; price: number };
+
+export const MAX_OPTION_GROUPS = 8;
+export const MAX_OPTION_CHOICES = 20;
+export const MAX_OPTION_PRICE = 500_00;
+const OPTION_ID = /^[A-Za-z0-9_-]{1,24}$/;
+
+/** Grupos de opções vindos do banco/formulário: limpos e com limites coerentes */
+export function parseOptionGroups(v: unknown): OptionGroup[] {
+  if (!Array.isArray(v)) return [];
+  const ids = new Set<string>();
+  const out: OptionGroup[] = [];
+  for (const g of v) {
+    if (!g || typeof g !== "object") continue;
+    const o = g as Record<string, unknown>;
+    const id = typeof o.id === "string" && OPTION_ID.test(o.id) && !ids.has(o.id) ? o.id : null;
+    const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+    if (!id || !name) continue;
+    const choices: OptionChoice[] = [];
+    for (const c of Array.isArray(o.choices) ? o.choices : []) {
+      if (!c || typeof c !== "object") continue;
+      const co = c as Record<string, unknown>;
+      const cid = typeof co.id === "string" && OPTION_ID.test(co.id) && !ids.has(co.id) && co.id !== id ? co.id : null;
+      const cname = typeof co.name === "string" ? co.name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+      const price = Number(co.price ?? 0);
+      if (!cid || !cname || !Number.isInteger(price) || price < 0 || price > MAX_OPTION_PRICE) continue;
+      ids.add(cid);
+      choices.push({ id: cid, name: cname, price });
+      if (choices.length >= MAX_OPTION_CHOICES) break;
+    }
+    if (!choices.length) continue;
+    ids.add(id);
+    const max = Math.max(1, Math.min(choices.length, Math.floor(Number(o.max) || 1)));
+    const min = Math.max(0, Math.min(max, Math.floor(Number(o.min) || 0)));
+    out.push({ id, name, min, max, choices });
+    if (out.length >= MAX_OPTION_GROUPS) break;
+  }
+  return out;
+}
+
+/**
+ * Confere as opções escolhidas contra os grupos do produto. `ok` falso quando falta
+ * escolha obrigatória, passa do máximo ou tem opção que não existe mais.
+ */
+export function resolveOptions(groups: OptionGroup[], picked: readonly string[] = []) {
+  const want = new Set(picked);
+  const chosen: ChosenOption[] = [];
+  let ok = true;
+  for (const g of groups) {
+    const sel = g.choices.filter((c) => want.has(c.id));
+    if (sel.length < g.min || sel.length > g.max) ok = false;
+    for (const c of sel) {
+      chosen.push({ id: c.id, group: g.name, name: c.name, price: c.price });
+      want.delete(c.id);
+    }
+  }
+  if (want.size) ok = false;
+  return { ok, chosen, extra: chosen.reduce((s, c) => s + c.price, 0), ids: chosen.map((c) => c.id) };
+}
+
+/** "Ao ponto, Bacon, Cheddar" */
+export const optionsText = (chosen: readonly Pick<ChosenOption, "name">[]) => chosen.map((c) => c.name).join(", ");
+
 /** Produto mínimo necessário para precificar uma linha */
 export type CartProduct = {
   id: string;
@@ -23,13 +96,22 @@ export type CartProduct = {
   price: number;
   promoPrice: number | null;
   available: boolean;
+  /** grupos de opções (vazio/ausente = produto sem opções) */
+  options?: OptionGroup[];
 };
 
 /** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
-export type StoredLine = { key: string; productId: string; qty: number; note: string };
+export type StoredLine = { key: string; productId: string; qty: number; note: string; options?: string[] };
 
 /** Linha resolvida contra o catálogo atual */
-export type CartLine = StoredLine & { name: string; unitPrice: number; listPrice: number; lineTotal: number };
+export type CartLine = StoredLine & {
+  name: string;
+  unitPrice: number;
+  listPrice: number;
+  lineTotal: number;
+  /** opções escolhidas (com nome e preço atuais) */
+  chosen: ChosenOption[];
+};
 
 export type CartCoupon = {
   id: string;
@@ -57,22 +139,25 @@ export function cleanNote(note: string | null | undefined): string {
   return (note ?? "").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
 }
 
-/** Mesmo produto + mesma observação = mesma linha (somam as quantidades) */
-export function lineKey(productId: string, note: string): string {
+/** Mesmo produto + mesmas opções + mesma observação = mesma linha (somam as quantidades) */
+export function lineKey(productId: string, note: string, options: readonly string[] = []): string {
   const n = normalize(cleanNote(note));
-  return n ? `${productId}::${n}` : productId;
+  // a ordem das escolhas não muda o item: "bacon,ao ponto" = "ao ponto,bacon"
+  const base = options.length ? `${productId}|${[...options].sort().join(",")}` : productId;
+  return n ? `${base}::${n}` : base;
 }
 
 export const clampQty = (q: number) => Math.max(0, Math.min(MAX_QTY, Math.floor(Number.isFinite(q) ? q : 0)));
 
 /** Adiciona (ou soma) uma linha. Retorna NOVA lista. */
-export function addLine(lines: StoredLine[], productId: string, qty: number, note = ""): StoredLine[] {
+export function addLine(lines: StoredLine[], productId: string, qty: number, note = "", options: readonly string[] = []): StoredLine[] {
   const n = cleanNote(note);
-  const key = lineKey(productId, n);
+  const opts = options.slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
+  const key = lineKey(productId, n, opts);
   const q = clampQty(qty);
   if (q <= 0) return lines;
   const i = lines.findIndex((l) => l.key === key);
-  if (i === -1) return [...lines, { key, productId, qty: q, note: n }];
+  if (i === -1) return [...lines, { key, productId, qty: q, note: n, ...(opts.length ? { options: [...opts] } : {}) }];
   return lines.map((l, k) => (k === i ? { ...l, qty: clampQty(l.qty + q) } : l));
 }
 
@@ -87,7 +172,7 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
   if (!line) return lines;
   const rest = lines.filter((l) => l.key !== key);
   const n = cleanNote(note);
-  const newKey = lineKey(line.productId, n);
+  const newKey = lineKey(line.productId, n, line.options);
   const at = lines.findIndex((l) => l.key === key);
   const dup = rest.findIndex((l) => l.key === newKey);
   if (dup !== -1) return rest.map((l, k) => (k === dup ? { ...l, qty: clampQty(l.qty + line.qty) } : l));
@@ -103,8 +188,11 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const p = products.get(l.productId);
     const qty = clampQty(l.qty);
     if (!p || !p.available || qty <= 0) continue;
-    const u = unitPrice(p);
-    out.push({ ...l, qty, name: p.name, unitPrice: u, listPrice: p.price, lineTotal: u * qty });
+    // opções mudaram no cardápio (escolha sumiu, virou obrigatória…): a linha sai
+    const opt = resolveOptions(p.options ?? [], l.options);
+    if (!opt.ok) continue;
+    const u = unitPrice(p) + opt.extra;
+    out.push({ ...l, qty, name: p.name, unitPrice: u, listPrice: p.price + opt.extra, lineTotal: u * qty, chosen: opt.chosen });
   }
   return out;
 }
@@ -206,6 +294,66 @@ export type CartTotals = {
   coupon: CouponResult | null;
 };
 
+/* ------------------------------ taxa por bairro ------------------------------ */
+
+export type DeliveryZone = { neighborhood: string; fee: number };
+export type DeliveryRules = { deliveryFee: number | null; deliveryZones: DeliveryZone[]; deliveryZonesOnly: boolean };
+
+export const MAX_ZONES = 80;
+export const MAX_ZONE_FEE = 500_00;
+
+/** "Jardim  São José" ≡ "jardim sao jose" */
+export const hoodKey = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Lista de taxas por bairro vinda do banco/formulário: limpa, sem repetidos */
+export function parseZones(v: unknown): DeliveryZone[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: DeliveryZone[] = [];
+  for (const z of v) {
+    if (!z || typeof z !== "object") continue;
+    const o = z as Record<string, unknown>;
+    const neighborhood = typeof o.neighborhood === "string" ? o.neighborhood.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+    const fee = Number(o.fee);
+    const key = hoodKey(neighborhood);
+    if (!key || seen.has(key) || !Number.isInteger(fee) || fee < 0 || fee > MAX_ZONE_FEE) continue;
+    seen.add(key);
+    out.push({ neighborhood, fee });
+    if (out.length >= MAX_ZONES) break;
+  }
+  return out;
+}
+
+export type DeliveryQuote = {
+  /** taxa para este bairro (null = a combinar / bairro ainda não escolhido) */
+  fee: number | null;
+  /** false = a loja não entrega neste bairro */
+  served: boolean;
+};
+
+/** Taxa de entrega para o bairro escolhido */
+export function deliveryQuote(rules: DeliveryRules, neighborhood: string): DeliveryQuote {
+  const key = hoodKey(neighborhood);
+  const zone = key ? rules.deliveryZones.find((z) => hoodKey(z.neighborhood) === key) : undefined;
+  if (zone) return { fee: zone.fee, served: true };
+  if (rules.deliveryZonesOnly) return { fee: null, served: !key };
+  return { fee: rules.deliveryFee, served: true };
+}
+
+/** Menor e maior taxa possível (para "Entrega R$ 3 a R$ 8" na loja) */
+export function deliveryFeeRange(rules: DeliveryRules): { min: number | null; max: number | null } {
+  const fees = rules.deliveryZones.map((z) => z.fee);
+  if (!rules.deliveryZonesOnly && rules.deliveryFee != null) fees.push(rules.deliveryFee);
+  if (!fees.length) return { min: rules.deliveryZonesOnly ? null : rules.deliveryFee, max: rules.deliveryZonesOnly ? null : rules.deliveryFee };
+  return { min: Math.min(...fees), max: Math.max(...fees) };
+}
+
 export function computeTotals(input: {
   lines: CartLine[];
   mode: FulfillmentMode | null;
@@ -257,7 +405,12 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   const o: OrderMessageInput = {
     ...input,
     storeName: plain(input.storeName),
-    lines: input.lines.map((l) => ({ ...l, name: plain(l.name), note: plain(l.note ?? "") })),
+    lines: input.lines.map((l) => ({
+      ...l,
+      name: plain(l.name),
+      note: plain(l.note ?? ""),
+      chosen: (l.chosen ?? []).map((c) => ({ ...c, name: plain(c.name) })),
+    })),
     customer: {
       ...input.customer,
       name: plain(input.customer.name),
@@ -273,6 +426,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("*Itens*");
   for (const l of o.lines) {
     out.push(`${l.qty}x ${l.name} — ${brl(l.lineTotal)}`);
+    if (l.chosen?.length) out.push(`   ${optionsText(l.chosen)}`);
     if (l.note) out.push(`   _Obs.: ${l.note}_`);
   }
   out.push("");
@@ -323,7 +477,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
 
 /* --------------------------- validação do checkout --------------------------- */
 
-export type CheckoutErrors = Partial<Record<"name" | "phone" | "address" | "mode" | "payment" | "changeFor" | "items", string>>;
+export type CheckoutErrors = Partial<Record<"name" | "phone" | "address" | "neighborhood" | "mode" | "payment" | "changeFor" | "items", string>>;
 
 export function validateCheckout(o: {
   lines: CartLine[];
@@ -333,6 +487,11 @@ export function validateCheckout(o: {
   /** WhatsApp do cliente (pedido pelo app); omitido = não valida */
   phone?: string;
   address: string;
+  /** bairro escolhido; `neighborhoods` = lista da cidade (vazia = não exige) */
+  neighborhood?: string;
+  neighborhoods?: string[];
+  /** false = a loja não entrega no bairro escolhido */
+  served?: boolean;
   payment: PaymentMethod | null;
   changeFor: number | null;
   total: number;
@@ -347,6 +506,8 @@ export function validateCheckout(o: {
     if (d.length < 10 || d.length > 11) e.phone = "Informe seu WhatsApp com DDD.";
   }
   if (o.mode === "DELIVERY" && o.address.trim().length < 5) e.address = "Informe o endereço de entrega.";
+  if (o.mode === "DELIVERY" && o.neighborhoods?.length && !o.neighborhood?.trim()) e.neighborhood = "Escolha o bairro.";
+  else if (o.mode === "DELIVERY" && o.served === false) e.neighborhood = "A loja não entrega nesse bairro. Escolha retirada ou outro endereço.";
   if (!o.payment) e.payment = "Escolha a forma de pagamento.";
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)
     e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;

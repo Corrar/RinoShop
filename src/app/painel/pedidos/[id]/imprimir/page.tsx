@@ -41,6 +41,11 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
                 </span>
                 <span className="shrink-0">{money(it.qty * it.unitPrice)}</span>
               </div>
+              {it.options.map((o) => (
+                <p key={o.id || o.name} className="pl-4">
+                  + {o.name}
+                </p>
+              ))}
               {it.note && <p className="pl-4 font-bold">OBS: {it.note}</p>}
             </li>
           ))}

@@ -105,7 +105,7 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-// Push do servidor (pedido novo com a tela bloqueada ou o painel fechado)
+// Push do servidor: pedido novo (lojista) ou mudança de status do pedido (cliente)
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -119,7 +119,8 @@ self.addEventListener("push", (event) => {
       body: data.body || "Abra o painel para ver.",
       tag: data.tag || "rinoshop-order",
       renotify: true,
-      requireInteraction: true,
+      // aviso do lojista fica na tela até ele ver; o do cliente some como um aviso comum
+      requireInteraction: !data.quiet,
       vibrate: [200, 100, 200, 100, 400],
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
@@ -131,14 +132,15 @@ self.addEventListener("push", (event) => {
 // O navegador trocou a inscrição sozinho: o painel inscreve de novo na próxima abertura
 self.addEventListener("pushsubscriptionchange", () => {});
 
-// Toque na notificação de pedido novo: foca uma aba do painel ou abre uma
+// Toque na notificação: foca uma aba da mesma área (painel ou o pedido) ou abre uma
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/painel/pedidos";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const area = new URL(url, self.location.origin).pathname.startsWith("/painel") ? "/painel" : new URL(url, self.location.origin).pathname;
       for (const c of list) {
-        if (new URL(c.url).pathname.startsWith("/painel") && "focus" in c) {
+        if (new URL(c.url).pathname.startsWith(area) && "focus" in c) {
           c.navigate(url).catch(() => {});
           return c.focus();
         }

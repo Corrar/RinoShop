@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { cn, initials, readableOn } from "@/lib/utils";
 import { EmojiArt } from "./illustration";
+import { UploadedImage } from "@/components/ui/uploaded-image";
 
 /** Logo da loja: imagem ou iniciais sobre a cor da marca */
 export function StoreLogo({
@@ -19,9 +20,10 @@ export function StoreLogo({
   const style = { width: size, height: size, borderRadius: "9999px" };
   if (logoUrl) {
     return (
-      <img
+      <UploadedImage
         src={logoUrl}
         alt={name}
+        size={size}
         style={style}
         className={cn("shrink-0 bg-white object-cover ring-1 ring-line-2", className)}
       />
@@ -68,7 +70,7 @@ export function StoreCover({
       }
     >
       {coverUrl ? (
-        <img src={coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+        <UploadedImage src={coverUrl} alt="" sizes="(min-width: 1024px) 900px, 100vw" className="object-cover" />
       ) : (
         <div
           className="absolute inset-0 opacity-25"

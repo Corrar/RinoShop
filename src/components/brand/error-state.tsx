@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Emoji } from "./emoji";
+import { reportClientError } from "@/lib/report-error";
 
 /**
  * Tela de erro amigável (usada pelos error.tsx). Nunca mostra detalhes técnicos —
@@ -26,6 +27,7 @@ export function ErrorState({
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error);
   }, [error]);
 
   return (

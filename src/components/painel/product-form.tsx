@@ -14,6 +14,8 @@ import { productEmoji } from "@/lib/visuals";
 import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, TagInput, useActionForm, useHiddenInputValue } from "./fields";
 import { ActionButton } from "./confirm-button";
+import { ProductOptionsEditor } from "./product-options";
+import type { OptionGroup } from "@/lib/cart";
 
 export type ProductFormData = {
   id?: string;
@@ -28,6 +30,7 @@ export type ProductFormData = {
   featured: boolean;
   requiresPrescription: boolean;
   sortOrder: number;
+  options: OptionGroup[];
 };
 
 export function ProductForm({
@@ -148,6 +151,13 @@ export function ProductForm({
               <MoneyInput id="promoPrice" name="promoPrice" value={promo} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
+        </FormSection>
+
+        <FormSection
+          title="Opções e adicionais"
+          description="Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
+        >
+          <ProductOptionsEditor initial={product.options} />
         </FormSection>
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
