@@ -491,6 +491,26 @@ model OrderWatch {
   @@unique([orderId, endpoint])
 }
 
+/// Erros do servidor e das telas, agrupados (o mesmo erro só soma no contador).
+/// Mostrados em /admin/erros; ficam 30 dias.
+model ErrorLog {
+  id          String   @id @default(cuid())
+  /// hash de origem + mensagem + rota: identifica "o mesmo erro"
+  fingerprint String   @unique
+  source      String // SERVER | CLIENT
+  message     String
+  digest      String?
+  path        String   @default("")
+  routePath   String   @default("")
+  routeType   String   @default("")
+  stack       String   @default("")
+  count       Int      @default(1)
+  firstAt     DateTime @default(now())
+  lastAt      DateTime @default(now())
+
+  @@index([lastAt])
+}
+
 model AppSecret {
   id        String   @id
   value     String

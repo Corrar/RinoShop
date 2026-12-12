@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Bug,
   CreditCard,
   LayoutGrid,
   Megaphone,
@@ -76,7 +77,13 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     },
     { title: "Monetização", items: [{ href: "/admin/planos", label: "Planos", icon: <CreditCard /> }] },
     { title: "Insights", items: [{ href: "/admin/buscas", label: "Buscas", icon: <Search /> }] },
-    { title: "Sistema", items: [{ href: "/admin/configuracoes", label: "Configurações", icon: <Settings /> }] },
+    {
+      title: "Sistema",
+      items: [
+        { href: "/admin/configuracoes", label: "Configurações", icon: <Settings /> },
+        { href: "/admin/erros", label: "Erros", icon: <Bug />, badge: badges.recentErrors || undefined },
+      ],
+    },
   ];
 
   return (

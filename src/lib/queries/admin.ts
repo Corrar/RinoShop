@@ -89,11 +89,12 @@ export async function getAdminSettings() {
 // ---------------------------------------------------------------------------
 
 export async function getAdminBadges() {
-  const [pendingStores, pendingPromos] = await Promise.all([
+  const [pendingStores, pendingPromos, recentErrors] = await Promise.all([
     db.store.count({ where: { status: "PENDING" } }),
     db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
+    db.errorLog.count({ where: { lastAt: { gte: new Date(Date.now() - 86_400_000) } } }),
   ]);
-  return { pendingStores, pendingPromos };
+  return { pendingStores, pendingPromos, recentErrors };
 }
 
 // ---------------------------------------------------------------------------
@@ -617,4 +618,15 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
     zero: zero.map(toTerm),
     daily: [...perDay.entries()].map(([day, v]) => ({ day, label: `${day.slice(8, 10)}/${day.slice(5, 7)}`, ...v })),
   };
+}
+
+/** Erros registrados (/admin/erros) */
+export async function getErrorLog() {
+  const since = new Date(Date.now() - 86_400_000);
+  const [rows, last24, total] = await Promise.all([
+    db.errorLog.findMany({ orderBy: { lastAt: "desc" }, take: 100 }),
+    db.errorLog.count({ where: { lastAt: { gte: since } } }),
+    db.errorLog.aggregate({ _sum: { count: true } }),
+  ]);
+  return { rows, last24, occurrences: total._sum.count ?? 0 };
 }
