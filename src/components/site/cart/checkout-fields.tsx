@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { track } from "@/components/site/track";
 import { useStorePage } from "./cart-context";
+import { pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "./cart-ui";
 
 /* Blocos do checkout na sacola: seção, entrega/retirada, cupom, campos e bairro */
@@ -50,7 +51,7 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
     ? [deliveryTime(store), feeText].filter(Boolean).join(" · ")
     : store.address
       ? store.address
-      : "Sem taxa, no balcão";
+      : pickupHint(store.kind);
   return (
     <button
       type="button"
@@ -66,7 +67,7 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
         <Icon className="size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
-        <b className="text-[14px] font-semibold text-ink">{delivery ? "Entrega" : "Retirada"}</b>
+        <b className="text-[14px] font-semibold text-ink">{delivery ? "Entrega" : pickupLabel(store.kind)}</b>
         <span className={cn("mt-0.5 line-clamp-2 pr-4 text-[12px] leading-snug", delivery && fee === 0 ? "text-mint" : "text-fg-2")}>
           {sub}
         </span>

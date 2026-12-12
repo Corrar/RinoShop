@@ -32,7 +32,8 @@ export function FavoriteButton({
       const res = await runAction(() => toggleFavorite(storeId, source));
       if (!res) return; // falhou: o aviso já apareceu e o coração volta ao estado real
       if (res.needLogin) {
-        router.push(`/entrar?next=${encodeURIComponent(pathname)}`);
+        // explica na tela de entrar por que a conta é pedida
+        router.push(`/entrar?next=${encodeURIComponent(pathname)}&motivo=favorito`);
         return;
       }
       router.refresh();

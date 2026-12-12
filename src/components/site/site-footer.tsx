@@ -43,7 +43,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
                       <Icon className="size-[17px]" />
                     </span>
                     <span className="min-w-0">
-                      <b className="block font-semibold text-white">{title}</b>
+                      <b className="block font-semibold text-white">{title}</b>{" "}
                       <span className="block text-[12.5px] text-white/55">{text}</span>
                     </span>
                   </li>
@@ -79,7 +79,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           <div>
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Categorias</h2>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-3">
-              {categories.slice(0, 12).map((c) => (
+              {categories.map((c) => (
                 <li key={c.slug}>
                   <Link href={`/categoria/${c.slug}`} className={link}>
                     {c.name}
@@ -130,14 +130,14 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
         </div>
         <div className="flex flex-col gap-1 border-t border-line py-6 text-[12.5px] text-fg-3 sm:flex-row sm:justify-between">
-          <span>© {new Date().getFullYear()} PedeRino · Rinópolis, SP</span>
+          <span>© {new Date().getFullYear()} PedeRino · Rinópolis, SP</span>{" "}
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             <Link href="/termos" className="hover:text-fg-2">
               Termos de uso
-            </Link>
+            </Link>{" "}
             <Link href="/privacidade" className="hover:text-fg-2">
               Privacidade
-            </Link>
+            </Link>{" "}
             <span>Feito com carinho para o comércio local.</span>
           </span>
         </div>

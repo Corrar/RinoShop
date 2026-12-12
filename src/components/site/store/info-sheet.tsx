@@ -6,6 +6,7 @@ import type { EventSource } from "@/lib/constants";
 import { WEEKDAYS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
+import { pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 import { deliveryFeeRange } from "@/lib/cart";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
@@ -64,7 +65,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             <InfoTile icon={<Bike className="size-[18px]" />} tone="muted" title="Sem entrega" text="Atendimento no local" />
           )}
           {store.pickupAvailable && (
-            <InfoTile icon={<StoreIcon className="size-[18px]" />} title="Retirada" text="Sem taxa, no balcão da loja" />
+            <InfoTile icon={<StoreIcon className="size-[18px]" />} title={pickupLabel(store.kind)} text={pickupHint(store.kind)} />
           )}
           <InfoTile
             icon={<CreditCard className="size-[18px]" />}

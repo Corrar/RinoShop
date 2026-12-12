@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Heart, Plus, ReceiptText, Search, Smartphone, TicketPercent, UserRound } from "lucide-react";
+import { Heart, House, Plus, ReceiptText, Search, Smartphone, TicketPercent, UserRound } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Emoji } from "@/components/brand/emoji";
 import { useInstallState } from "@/components/pwa/pwa";
@@ -23,13 +23,13 @@ const row = "flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] tra
 
 /**
  * Barra lateral do site no desktop (lg+), no desenho do fivebot: marca e atalhos
- * no topo, navegação curta, "Início" com a pilha de categorias e a lista das
- * categorias (emoji + nome), e o usuário no rodapé.
+ * no topo, navegação curta, "Início" e a lista das categorias (emoji + nome),
+ * e o usuário no rodapé. A lista rola com barra fina e um degradê embaixo,
+ * para ficar claro que há mais categorias abaixo do "Entrar".
  */
 export function SiteSidebar({ user, categories }: { user: SiteUser; categories: SideCategory[] }) {
   const pathname = usePathname();
   const { standalone } = useInstallState();
-  const stack = categories.slice(0, 5);
 
   return (
     <aside
@@ -50,7 +50,8 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
         </div>
       </div>
 
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="thin-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-8">
         <nav aria-label="Navegação principal" className="grid gap-px">
           {NAV.map((n) => {
             const on = pathname.startsWith(n.href);
@@ -68,7 +69,7 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
           })}
         </nav>
 
-        {/* "Início" = a "sala" principal, com a pilha das categorias */}
+        {/* "Início" = a "sala" principal */}
         <div className="mt-5 flex items-center gap-1">
           <Link
             href="/"
@@ -79,13 +80,7 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
               pathname === "/" ? "bg-raised text-ink" : "text-fg hover:bg-hover hover:text-ink",
             )}
           >
-            <span aria-hidden className="flex shrink-0 text-[17px] leading-none">
-              {stack.map((c, i) => (
-                <span key={c.slug} className={cn("relative", i > 0 && "-ml-[5px]")} style={{ zIndex: stack.length - i }}>
-                  <Emoji char={categoryEmoji(c)} />
-                </span>
-              ))}
-            </span>
+            <House className="size-[17px] shrink-0 text-fg-2" strokeWidth={1.8} />
             <span className="truncate">Início</span>
           </Link>
           <Link
@@ -120,6 +115,8 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
             );
           })}
         </nav>
+      </div>
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-side to-transparent" />
       </div>
 
       <SidebarUser user={user} />

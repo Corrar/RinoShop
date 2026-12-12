@@ -394,7 +394,8 @@ export async function getHomeData() {
     getFeaturedStores(),
     getCategories(),
     getAllStoreCards(),
-    getActiveCoupons(12),
+    // todos os cupons: o total do "N cupons" bate com /cupons; a vitrine mostra 12
+    getActiveCoupons(200),
     getTopProducts(10),
   ]);
   const byQuality = [...stores].sort((a, b) => storeQuality(b) - storeQuality(a));
@@ -411,7 +412,7 @@ export async function getHomeData() {
     /** todas as lojas visíveis, já ordenadas por qualidade (lista principal) */
     stores: byQuality,
     categories: categories.filter((c) => c.count > 0),
-    coupons,
+    coupons: coupons.slice(0, 12),
     counts: { stores: stores.length, open: openNow.length, delivery: delivery.length, coupons: coupons.length },
     openNow: openNow.slice(0, 12),
     topRated: topRated.slice(0, 12),

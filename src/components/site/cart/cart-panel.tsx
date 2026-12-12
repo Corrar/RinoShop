@@ -1,6 +1,7 @@
 "use client";
 
 import { closedByHours } from "@/lib/hours";
+import { notePlaceholder } from "@/lib/verticals";
 import type { ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
 import { money } from "@/lib/format";
@@ -37,6 +38,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
           <ul className="no-scrollbar min-h-0 flex-1 divide-y divide-line overflow-y-auto px-5">
             {lines.map((l) => (
               <CartLineRow
+                notePlaceholder={notePlaceholder(store.kind, true)}
                 key={l.key}
                 line={l}
                 product={productsById.get(l.productId)}

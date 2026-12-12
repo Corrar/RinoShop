@@ -146,6 +146,11 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+  /* barra fina e discreta: mostra que a lista continua (ex.: categorias da lateral) */
+  .thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent;
+  }
   /* fundo "aurora" igual à abertura do fivebot */
   .aurora {
     position: absolute;
@@ -588,12 +593,8 @@
   animation-duration: 220ms;
   animation-timing-function: var(--ease-out-quint);
 }
-/* troca de página (template do site): a antiga some rápido, a nova sobe de leve */
-@keyframes rs-vt-out {
-  to {
-    opacity: 0;
-  }
-}
+/* troca de página (template do site): a antiga sai na hora (sem "fantasma" das duas
+   sobrepostas) e a nova sobe de leve */
 @keyframes rs-vt-in {
   from {
     opacity: 0;
@@ -601,10 +602,11 @@
   }
 }
 ::view-transition-old(.page-exit) {
-  animation: rs-vt-out 120ms ease-in both;
+  animation: none;
+  opacity: 0;
 }
 ::view-transition-new(.page-enter) {
-  animation: rs-vt-in 300ms var(--ease-out-quint) 60ms both;
+  animation: rs-vt-in 240ms var(--ease-out-quint) both;
 }
 ::view-transition-group(.page-enter),
 ::view-transition-group(.page-exit) {

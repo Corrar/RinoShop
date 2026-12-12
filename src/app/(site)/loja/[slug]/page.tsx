@@ -15,6 +15,7 @@ import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStor
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
+import { FOOD_CATEGORIES, storeKind } from "@/lib/verticals";
 import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
@@ -30,7 +31,6 @@ import { ipFromHeaders } from "@/lib/rate-limit";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
 
-const FOOD = new Set(["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias"]);
 
 export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
@@ -163,6 +163,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     cityNeighborhoods: store.deliveryAvailable ? await getCityNeighborhoods() : [],
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
+    kind: storeKind(store.category.slug),
   };
 
   const contacts: StoreContacts = {
@@ -231,7 +232,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const coverEmoji = categoryEmoji(store.category);
   const extraEmojis = [...new Set(products.map((p) => p.emoji))].filter((e) => e !== coverEmoji).slice(0, 2);
 
-  const menuTitle = FOOD.has(store.category.slug) ? "Cardápio" : "Catálogo";
+  const menuTitle = FOOD_CATEGORIES.has(store.category.slug) ? "Cardápio" : "Catálogo";
   const loginHref = `/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`;
 
   const contactCard = (

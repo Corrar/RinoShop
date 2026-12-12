@@ -1,4 +1,5 @@
 import "server-only";
+import { isPushEndpoint } from "./push-endpoint";
 import webpush, { WebPushError } from "web-push";
 import { db } from "./db";
 import { orderNumber } from "./constants";
@@ -65,6 +66,11 @@ async function deliver(targets: Target[], payload: PushPayload) {
   const dead: string[] = [];
   await Promise.all(
     targets.map(async (s) => {
+      // inscrição gravada antes da lista de serviços: não envia e descarta
+      if (!isPushEndpoint(s.endpoint)) {
+        dead.push(s.id);
+        return;
+      }
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
           vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },

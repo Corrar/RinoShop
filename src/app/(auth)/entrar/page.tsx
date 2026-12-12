@@ -13,14 +13,27 @@ export default async function LoginPage(props: PageProps<"/entrar">) {
   const user = await getCurrentUser();
   if (user) redirect(destination(user.role, next ?? null));
 
-  const signupHref = next ? `/cadastro?next=${encodeURIComponent(next)}` : "/cadastro";
+  // veio do coração de uma loja: diz por que pedimos a conta
+  const fav = sp.motivo === "favorito";
+  const params = new URLSearchParams();
+  if (next) params.set("next", next);
+  if (fav) params.set("motivo", "favorito");
+  const signupHref = params.size ? `/cadastro?${params}` : "/cadastro";
   return (
     <>
-      <AuthHero
-        eyebrow="Que bom te ver"
-        title="Entre na sua conta"
-        text="Suas lojas favoritas, pedidos e cupons da cidade te esperando."
-      />
+      {fav ? (
+        <AuthHero
+          eyebrow="Salvar nos favoritos"
+          title="Entre para guardar essa loja"
+          text="Os favoritos ficam na sua conta: assim você acha suas lojas em qualquer aparelho. Depois de entrar, voltamos para onde você estava."
+        />
+      ) : (
+        <AuthHero
+          eyebrow="Que bom te ver"
+          title="Entre na sua conta"
+          text="Suas lojas favoritas, pedidos e cupons da cidade te esperando."
+        />
+      )}
       <AuthCard>
         <LoginForm next={next} />
       </AuthCard>

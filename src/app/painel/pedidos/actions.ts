@@ -1,5 +1,6 @@
 "use server";
 
+import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
@@ -69,10 +70,8 @@ export async function setAcceptingOrders(accepting: boolean): Promise<Result> {
 
 /* ------------------------------ avisos no celular ------------------------------ */
 
-const subSchema = z.object({
-  endpoint: z.string().url().max(1000).startsWith("https://"),
-  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
-});
+// só serviços de push dos navegadores (evita o servidor chamar endereços arbitrários)
+const subSchema = pushSubscriptionSchema;
 
 /** Guarda a inscrição de push deste aparelho (pedido novo avisa mesmo com a tela bloqueada) */
 export async function savePushSubscription(raw: unknown, userAgent = ""): Promise<Result> {

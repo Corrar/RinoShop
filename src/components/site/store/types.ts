@@ -1,3 +1,4 @@
+import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
@@ -52,6 +53,8 @@ export type StoreBasics = {
   cityNeighborhoods: string[];
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
+  /** tipo de loja (comida, moda, serviço…) para textos e rótulos */
+  kind: StoreKind;
 };
 
 export type StoreContacts = {
