@@ -97,7 +97,7 @@ function PlanNote({ plan }: { plan: { headline: string; detail: string } }) {
 /* campos do cadastro no estilo das telas de conta: rótulo forte, caixa cinza sem borda */
 const wInput =
   "h-[52px] w-full min-w-0 rounded-[16px] border border-transparent bg-sunken px-4 text-[16px] text-ink outline-none " +
-  "placeholder:text-fg-3 transition-[background-color,border-color,box-shadow] focus:border-line-2 focus:bg-card focus:ring-4 focus:ring-ink/[.06] " +
+  "placeholder:text-fg-3 transition-[background-color,border-color,box-shadow] focus:border-ink focus:bg-card focus:ring-4 focus:ring-ink/[.06] " +
   "aria-[invalid=true]:border-danger";
 
 function WInput({ className, ...props }: React.ComponentProps<"input">) {

@@ -340,7 +340,7 @@ function CartBody({ titleId }: { titleId: string }) {
                     }}
                     placeholder="100,00"
                     aria-invalid={Boolean(errors.changeFor)}
-                    className="h-11 w-full rounded-[18px] bg-card shadow-float pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:border-fg-3 aria-[invalid=true]:border-danger"
+                    className="h-11 w-full rounded-[18px] bg-card shadow-float pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:ring-[1.5px] focus:ring-ink aria-[invalid=true]:border-danger"
                   />
                 </div>
                 <button
@@ -536,7 +536,7 @@ function CouponBlock() {
               placeholder="Código do cupom"
               aria-label="Código do cupom"
               autoCapitalize="characters"
-              className="h-11 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:border-fg-3"
+              className="h-11 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
             />
             <button
               type="submit"
@@ -598,7 +598,7 @@ function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
-        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         {...props}
       />
       {error && <p className="text-xs text-danger">{error}</p>}

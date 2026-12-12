@@ -242,7 +242,7 @@ function Input({
         {...props}
         className={cn(
           "h-11 w-full min-w-0 rounded-[14px] border border-transparent bg-card px-3.5 text-[15px] text-ink outline-none placeholder:text-fg-3",
-          "focus:border-line-2 focus:ring-4 focus:ring-ink/[.06] disabled:opacity-60",
+          "focus:border-ink focus:ring-4 focus:ring-ink/[.06] disabled:opacity-60",
           className,
         )}
       />

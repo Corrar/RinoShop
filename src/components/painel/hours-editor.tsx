@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const timeClass =
-  "h-10 w-full min-w-0 rounded-[12px] border border-line-2 bg-card px-2 text-[14px] tabular-nums text-ink outline-none focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06] [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
+  "h-10 w-full min-w-0 rounded-[12px] border border-line-2 bg-card px-2 text-[14px] tabular-nums text-ink outline-none focus:border-ink focus:ring-4 focus:ring-ink/[.06] [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
 
 export function HoursEditor({
   name,

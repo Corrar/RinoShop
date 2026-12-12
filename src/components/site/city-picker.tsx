@@ -172,7 +172,7 @@ function CityPanel({
       <AddressSection onSaved={onClose} />
 
       <h3 className="-mb-1 shrink-0 px-1 text-[13px] font-semibold text-fg-2">Cidade</h3>
-      <label className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink">
+      <label className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink focus-within:ring-[1.5px] focus-within:ring-ink">
         <Search className="size-4 shrink-0" />
         <input
           value={q}

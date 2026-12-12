@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 const control =
   "w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink " +
-  "placeholder:text-fg-3 outline-none transition-[border-color,box-shadow] focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06] " +
+  "placeholder:text-fg-3 outline-none transition-[border-color,box-shadow] focus:border-ink focus:ring-4 focus:ring-ink/[.06] " +
   "aria-[invalid=true]:border-danger disabled:opacity-50";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {

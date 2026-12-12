@@ -55,14 +55,18 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
   );
 }
 
-/** Nome da loja clicável (abre "Informações da loja"), com a setinha do iFood */
+/** Nome da loja (h1) clicável: abre "Informações da loja". O botão fica dentro do título
+ *  para o leitor de tela anunciar o nome da loja como título da página. */
 export function InfoTitle({ children }: { children: ReactNode }) {
   const { openInfo } = useStorePage();
   return (
-    <button type="button" onClick={openInfo} className="group mt-2.5 flex max-w-full items-center gap-1 text-left" aria-label="Ver informações da loja">
-      {children}
-      <ChevronRight className="size-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 sm:size-6" strokeWidth={2.2} />
-    </button>
+    <h1 className="mt-2.5 text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[28px]">
+      <button type="button" onClick={openInfo} className="group flex max-w-full flex-wrap items-center gap-x-1.5 rounded-[10px] text-left">
+        {children}
+        <span className="sr-only">: ver informações da loja</span>
+        <ChevronRight className="-ml-0.5 size-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 sm:size-6" strokeWidth={2.2} />
+      </button>
+    </h1>
   );
 }
 

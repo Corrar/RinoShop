@@ -118,7 +118,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 maxLength={NOTE_MAX}
                 rows={2}
                 placeholder="Ex.: sem cebola, maionese à parte…"
-                className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-fg-3 sm:mx-7 sm:w-[calc(100%-3.5rem)]"
+                className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]"
               />
             </div>
           )}

@@ -83,7 +83,7 @@ export function ProductImport({
               rows={12}
               spellCheck={false}
               placeholder={EXAMPLE}
-              className="w-full resize-y rounded-[14px] border border-line-2 bg-card p-3 font-mono text-[12.5px] leading-relaxed text-ink outline-none placeholder:text-fg-3 focus:border-fg-3 focus:ring-4 focus:ring-ink/[.06]"
+              className="w-full resize-y rounded-[14px] border border-line-2 bg-card p-3 font-mono text-[12.5px] leading-relaxed text-ink outline-none placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06]"
             />
           </Field>
           <div className="flex flex-wrap items-center gap-2">

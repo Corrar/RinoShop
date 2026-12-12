@@ -19,7 +19,7 @@ const safeReset = safeAction(resetPassword);
 /* Campos no estilo do app de referência: fundo cinza suave, ícone à esquerda,
    rótulo forte em cima e, quando opcional, uma pílula com contorno. */
 const authInput =
-  "h-[52px] rounded-[16px] border-transparent bg-sunken pl-11 text-[15.5px] focus:border-line-2 focus:bg-card " +
+  "h-[52px] rounded-[16px] border-transparent bg-sunken pl-11 text-[15.5px] focus:border-ink focus:bg-card " +
   "aria-[invalid=true]:bg-danger/[.06]";
 
 function AuthField({

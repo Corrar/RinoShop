@@ -221,7 +221,7 @@ export function SearchBox({
           go(active >= 0 ? items[active] : undefined);
         }}
         className={cn(
-          "group/search relative flex items-center rounded-full bg-card shadow-float transition-[box-shadow] duration-200",
+          "group/search relative flex items-center rounded-full bg-card shadow-float transition-[box-shadow] duration-200 focus-within:ring-[1.5px] focus-within:ring-ink",
           hero ? "h-14 pl-2 pr-2 sm:h-16" : "h-12 pl-1.5 pr-1.5",
           open && "shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
         )}

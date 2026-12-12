@@ -31,7 +31,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
           defaultValue={q}
           placeholder="#0042, Maria ou 99876…"
           aria-label="Buscar pedido"
-          className="h-12 w-full rounded-full bg-card pl-11 pr-11 text-[15px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-4 focus:ring-ink/[.06]"
+          className="h-12 w-full rounded-full bg-card pl-11 pr-11 text-[15px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
         />
         {q && (
           <Link

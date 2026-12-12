@@ -269,7 +269,7 @@ export function StoreMenu({ title }: { title: string }) {
               placeholder={`Buscar em ${store.name}`}
               aria-label="Buscar no cardápio"
               enterKeyHint="search"
-              className="h-10 w-full min-w-0 rounded-full bg-card pl-9 pr-8 text-[14px] text-ink shadow-float outline-none transition-shadow placeholder:text-fg-2 focus:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] [&::-webkit-search-cancel-button]:hidden"
+              className="h-10 w-full min-w-0 rounded-full bg-card pl-9 pr-8 text-[14px] text-ink shadow-float outline-none transition-shadow placeholder:text-fg-2 focus:shadow-[0_0_0_1.5px_var(--color-ink),var(--shadow-float)] [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
