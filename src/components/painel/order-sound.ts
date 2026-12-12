@@ -130,3 +130,14 @@ export async function subscribePush(publicKey: string): Promise<PushSubscription
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   return sub.toJSON();
 }
+
+/** Endpoint da inscrição de push que este aparelho já tem (sem pedir permissão) */
+export async function currentPushEndpoint(): Promise<string | null> {
+  if (!pushSupported() || Notification.permission !== "granted") return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}

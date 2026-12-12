@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bike, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
-import { cancelMyOrder } from "@/app/(site)/pedido/[id]/actions";
+import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
+import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
+import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -62,7 +63,17 @@ const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinhei
 const OPEN = ["NEW", "ACCEPTED", "READY"];
 const time = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit" }) : null);
 
-export function OrderTracker({ order, initial, token }: { order: OrderView; initial: Snapshot; token: string | null }) {
+export function OrderTracker({
+  order,
+  initial,
+  token,
+  pushKey,
+}: {
+  order: OrderView;
+  initial: Snapshot;
+  token: string | null;
+  pushKey: string | null;
+}) {
   const [snap, setSnap] = useState(initial);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -214,6 +225,7 @@ export function OrderTracker({ order, initial, token }: { order: OrderView; init
               <Phone className="size-4" /> Ligar
             </a>
           )}
+          {open && pushKey && <PushToggle orderId={order.id} token={token} pushKey={pushKey} />}
           {snap.status === "NEW" && (
             <button
               type="button"
@@ -306,5 +318,78 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
       <dt className={cn(strong ? "font-semibold text-ink" : "text-fg-2")}>{label}</dt>
       <dd className={cn("tabular-nums", strong ? "text-[15.5px] font-semibold text-ink" : tone === "mint" ? "text-mint" : "text-fg")}>{value}</dd>
     </div>
+  );
+}
+
+/** "Avisar no celular": push quando a loja aceitar, despachar ou cancelar */
+function PushToggle({ orderId, token, pushKey }: { orderId: string; token: string | null; pushKey: string }) {
+  const [state, setState] = useState<"hidden" | "off" | "on" | "busy">("hidden");
+
+  useEffect(() => {
+    let alive = true;
+    if (!pushSupported() && !iosNeedsInstall()) return;
+    void (async () => {
+      const endpoint = await currentPushEndpoint();
+      const on = endpoint ? await amIWatching(orderId, endpoint).catch(() => false) : false;
+      if (alive) setState(on ? "on" : "off");
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [orderId]);
+
+  if (state === "hidden") return null;
+  const on = state === "on";
+
+  const toggle = async () => {
+    if (iosNeedsInstall()) {
+      toast("No iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o PedeRino por lá para receber avisos.");
+      return;
+    }
+    setState("busy");
+    try {
+      if (on) {
+        const endpoint = await currentPushEndpoint();
+        if (endpoint) await unwatchMyOrder(orderId, endpoint);
+        setState("off");
+        toast.success("Avisos deste pedido desligados.");
+        return;
+      }
+      const perm = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+      if (perm !== "granted") {
+        toast.error("Avisos bloqueados no navegador. Libere as notificações do site para ativar.");
+        setState("off");
+        return;
+      }
+      const sub = await subscribePush(pushKey);
+      if (!sub) {
+        toast.error("Este aparelho não aceitou os avisos. A página continua se atualizando sozinha.");
+        setState("off");
+        return;
+      }
+      const r = await watchMyOrder(orderId, token, sub);
+      if (r.ok) toast.success(r.message);
+      else toast.error(r.message);
+      setState(r.ok ? "on" : "off");
+    } catch {
+      toast.error("Não deu para ativar os avisos agora.");
+      setState(on ? "on" : "off");
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={state === "busy"}
+      aria-pressed={on}
+      className={cn(
+        "press inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold disabled:opacity-60",
+        on ? "bg-mint-soft text-mint hover:bg-mint-soft/80" : "bg-sunken text-ink hover:bg-raised",
+      )}
+    >
+      {on ? <BellRing className="size-4" /> : <Bell className="size-4" />}
+      {on ? "Avisos ligados" : "Avisar no celular"}
+    </button>
   );
 }

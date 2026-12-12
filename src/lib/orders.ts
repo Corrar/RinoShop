@@ -171,7 +171,7 @@ export type CheckoutInput = z.infer<typeof checkoutSchema>;
  * assinado com o AUTH_SECRET: o mesmo envio repetido recebe o mesmo link, e o banco
  * guarda só o hash (vazar o banco não entrega os links).
  */
-const orderToken = (idemKey: string) =>
+export const orderToken = (idemKey: string) =>
   createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`order-link:${idemKey}`).digest("base64url").slice(0, 24);
 export const hashOrderToken = (raw: string) => createHash("sha256").update(raw).digest("hex");
 
@@ -373,6 +373,34 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   return { ...rest, items: readOrderItems(o.items) };
 }
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
+
+/** Cliente pede aviso no celular quando o pedido mudar (só enquanto está em andamento) */
+export async function watchOrder(
+  orderId: string,
+  token: string | null,
+  viewerId: string | null,
+  sub: { endpoint: string; p256dh: string; auth: string },
+) {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, status: true, channel: true } });
+  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
+    throw new OrderError("Pedido não encontrado.");
+  if (!OPEN_ORDER_STATUS.includes(o.status)) throw new OrderError("Este pedido já terminou.");
+  await db.orderWatch.upsert({
+    where: { orderId_endpoint: { orderId: o.id, endpoint: sub.endpoint } },
+    update: { p256dh: sub.p256dh, auth: sub.auth },
+    create: { orderId: o.id, ...sub },
+  });
+  // poucos aparelhos por pedido: mantém os 5 mais recentes
+  const extra = await db.orderWatch.findMany({ where: { orderId: o.id }, orderBy: { createdAt: "desc" }, skip: 5, select: { id: true } });
+  if (extra.length) await db.orderWatch.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
+}
+
+/** Este aparelho já pediu aviso deste pedido? */
+export const isWatchingOrder = (orderId: string, endpoint: string) =>
+  db.orderWatch.count({ where: { orderId, endpoint } }).then((n) => n > 0);
+
+export const unwatchOrder = (orderId: string, endpoint: string) => db.orderWatch.deleteMany({ where: { orderId, endpoint } });
+
 
 /** Dados que mudam (para a tela de acompanhamento atualizar sozinha) */
 export function trackingSnapshot(o: TrackedOrder) {

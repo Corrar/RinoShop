@@ -13,7 +13,9 @@ import {
   getTrackedOrder,
   hashOrderToken,
   priceOrder,
+  watchOrder,
 } from "@/lib/orders";
+import { notifyOrderStatus, orderStatusPush } from "@/lib/push";
 
 const NAME = "Teste Vitest";
 const allDay = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["00:00", "23:59"]]])));
@@ -214,5 +216,36 @@ describe("modelo do pedido", () => {
     await place("18990000042");
     await expect(db.store.delete({ where: { id: store.id } })).rejects.toThrow();
     expect(await db.store.count({ where: { id: store.id } })).toBe(1);
+  });
+});
+
+describe("aviso ao cliente (push)", () => {
+  // endereço que recusa a conexão na hora: o envio falha sem sair da máquina
+  const sub = (n: number) => ({ endpoint: `https://127.0.0.1:9/push/${n}`, p256dh: "B".repeat(87), auth: "A".repeat(22) });
+
+  it("só quem tem o link inscreve; pedido encerrado apaga as inscrições", async () => {
+    const o = await place("18990000070");
+    await expect(watchOrder(o.id, "errado", null, sub(1))).rejects.toThrow(/não encontrado/);
+    await watchOrder(o.id, o.token, null, sub(1));
+    await watchOrder(o.id, o.token, null, sub(1)); // repetir não duplica
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(1);
+
+    await advanceOrder(store.id, o.id, "NEW");
+    await notifyOrderStatus(o.id); // envio falha (endereço fechado), inscrição continua
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(1);
+
+    await cancelOrderByStore(store.id, o.id, "Acabou o açaí");
+    await notifyOrderStatus(o.id);
+    expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(0);
+    await expect(watchOrder(o.id, o.token, null, sub(2))).rejects.toThrow(/já terminou/);
+  });
+
+  it("texto do aviso por status", () => {
+    const base = { mode: "DELIVERY", storeName: "Açaí", etaMinutes: 30, cancelledBy: null, cancelReason: null };
+    expect(orderStatusPush({ ...base, status: "ACCEPTED" })?.body).toMatch(/30 min/);
+    expect(orderStatusPush({ ...base, status: "READY" })?.title).toMatch(/saiu para entrega/);
+    expect(orderStatusPush({ ...base, mode: "PICKUP", status: "READY" })?.title).toMatch(/pronto/);
+    expect(orderStatusPush({ ...base, status: "CANCELLED", cancelledBy: "CUSTOMER" })).toBeNull();
+    expect(orderStatusPush({ ...base, status: "NEW" })).toBeNull();
   });
 });

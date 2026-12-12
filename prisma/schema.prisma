@@ -405,6 +405,8 @@ model Order {
   store  Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
   coupon Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
   lines  OrderItem[]
+  /// aparelhos do cliente que pediram aviso de mudança de status
+  watches OrderWatch[]
 
   @@unique([storeId, number])
   @@index([couponId, customerPhone])
@@ -474,6 +476,21 @@ model PushSubscription {
 }
 
 // Segredos gerados pela própria plataforma (ex.: chaves VAPID do push), nunca enviados ao navegador
+/// Aviso (Web Push) para o cliente quando o pedido muda de status. Vale para pedido
+/// com ou sem conta; some quando o pedido termina (entregue ou cancelado).
+model OrderWatch {
+  id        String   @id @default(cuid())
+  orderId   String
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, endpoint])
+}
+
 model AppSecret {
   id        String   @id
   value     String

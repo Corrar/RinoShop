@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
+import { pushPublicKey } from "@/lib/push";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
 
@@ -13,11 +14,13 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const user = await getCurrentUser();
   const order = await getTrackedOrder(id, token, user?.id ?? null);
   if (!order) notFound();
+  const pushKey = ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
 
   return (
     <div className="mx-auto max-w-[720px] px-4 pb-10 pt-4 sm:px-6 md:pt-8">
       <OrderTracker
         token={token}
+        pushKey={pushKey}
         initial={trackingSnapshot(order)}
         order={{
           id: order.id,

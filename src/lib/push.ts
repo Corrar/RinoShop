@@ -2,6 +2,7 @@ import "server-only";
 import webpush, { WebPushError } from "web-push";
 import { db } from "./db";
 import { orderNumber } from "./constants";
+import { orderToken } from "./orders";
 import { money } from "./format";
 import { siteUrl } from "./site";
 
@@ -52,19 +53,18 @@ function vapidSubject() {
   return render?.startsWith("https://") ? render : "https://pederino.onrender.com";
 }
 
-export type PushPayload = { title: string; body: string; url?: string; tag?: string };
+export type PushPayload = { title: string; body: string; url?: string; tag?: string; quiet?: boolean };
+type Target = { id: string; endpoint: string; p256dh: string; auth: string };
 
-/** Envia para todos os aparelhos do usuário; remove inscrições que expiraram */
-export async function sendPushToUser(userId: string, payload: PushPayload) {
-  const subs = await db.pushSubscription.findMany({ where: { userId } });
-  if (!subs.length) return { sent: 0, removed: 0 };
+/** Entrega a mensagem em cada aparelho; devolve quantos receberam e os que venceram */
+async function deliver(targets: Target[], payload: PushPayload) {
   const keys = await vapidKeys();
   const subject = vapidSubject();
   const body = JSON.stringify(payload);
   let sent = 0;
   const dead: string[] = [];
   await Promise.all(
-    subs.map(async (s) => {
+    targets.map(async (s) => {
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
           vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
@@ -80,9 +80,87 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
       }
     }),
   );
+  return { sent, dead };
+}
+
+/** Envia para todos os aparelhos do usuário; remove inscrições que expiraram */
+export async function sendPushToUser(userId: string, payload: PushPayload) {
+  const subs = await db.pushSubscription.findMany({ where: { userId } });
+  if (!subs.length) return { sent: 0, removed: 0 };
+  const { sent, dead } = await deliver(subs, payload);
   if (dead.length) await db.pushSubscription.deleteMany({ where: { id: { in: dead } } });
   if (sent) await db.pushSubscription.updateMany({ where: { userId, id: { notIn: dead } }, data: { lastUsedAt: new Date() } });
   return { sent, removed: dead.length };
+}
+
+/** Texto do aviso ao cliente para cada status (null = não avisa) */
+export function orderStatusPush(o: {
+  status: string;
+  mode: string | null;
+  storeName: string;
+  etaMinutes: number | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+}): { title: string; body: string } | null {
+  const delivery = o.mode === "DELIVERY";
+  switch (o.status) {
+    case "ACCEPTED":
+      return {
+        title: `${o.storeName} aceitou seu pedido`,
+        body: o.etaMinutes ? `Já está sendo preparado. Previsão: cerca de ${o.etaMinutes} min.` : "Já está sendo preparado.",
+      };
+    case "READY":
+      return delivery
+        ? { title: "Seu pedido saiu para entrega", body: `${o.storeName} já mandou o seu pedido. Fique de olho na porta!` }
+        : { title: "Seu pedido está pronto", body: `Pode retirar na ${o.storeName}.` };
+    case "COMPLETED":
+      return { title: delivery ? "Pedido entregue" : "Pedido retirado", body: `Bom apetite! Conte como foi a ${o.storeName}.` };
+    case "CANCELLED":
+      if (o.cancelledBy === "CUSTOMER") return null;
+      return { title: `${o.storeName} cancelou o pedido`, body: o.cancelReason || "Toque para ver os detalhes." };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Pedido mudou de status: avisa os aparelhos do cliente que pediram aviso.
+ * O link leva o segredo do acompanhamento (refeito a partir da chave do pedido),
+ * então funciona mesmo para quem pediu sem conta. Pedido encerrado apaga as inscrições.
+ */
+export async function notifyOrderStatus(orderId: string) {
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        mode: true,
+        idemKey: true,
+        etaMinutes: true,
+        cancelledBy: true,
+        cancelReason: true,
+        store: { select: { name: true } },
+        watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
+      },
+    });
+    if (!o || !o.watches.length) return;
+    const msg = orderStatusPush({ ...o, storeName: o.store.name });
+    if (msg) {
+      const token = o.idemKey ? orderToken(o.idemKey) : null;
+      const { dead } = await deliver(o.watches, {
+        ...msg,
+        url: `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`,
+        tag: `order-${o.id}`,
+        quiet: true,
+      });
+      if (dead.length) await db.orderWatch.deleteMany({ where: { id: { in: dead } } });
+    }
+    if (o.status === "COMPLETED" || o.status === "CANCELLED") await db.orderWatch.deleteMany({ where: { orderId: o.id } });
+  } catch (e) {
+    console.error("push: status do pedido", e);
+  }
 }
 
 /** Pedido novo: avisa o dono da loja (não deixa erro de push afetar o pedido) */

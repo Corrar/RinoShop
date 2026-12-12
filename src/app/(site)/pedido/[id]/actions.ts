@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "@/lib/public-cache";
 import { getCurrentUser } from "@/lib/auth";
-import { OrderError, cancelOrderByCustomer } from "@/lib/orders";
+import { z } from "zod";
+import { OrderError, cancelOrderByCustomer, isWatchingOrder, unwatchOrder, watchOrder } from "@/lib/orders";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export async function cancelMyOrder(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
@@ -20,4 +21,41 @@ export async function cancelMyOrder(orderId: string, token: string | null): Prom
   revalidatePath("/pedidos");
   revalidatePath(`/pedido/${orderId}`);
   return { ok: true, message: "Pedido cancelado. A loja foi avisada no painel." };
+}
+
+/* ------------------------- aviso no celular (Web Push) ------------------------- */
+
+const subSchema = z.object({
+  endpoint: z.string().url().max(1000).startsWith("https://"),
+  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+});
+const validId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 40;
+const validToken = (t: unknown) => t == null || (typeof t === "string" && t.length <= 64);
+
+/** Avisa este aparelho quando a loja aceitar, despachar ou cancelar o pedido */
+export async function watchMyOrder(orderId: string, token: string | null, raw: unknown): Promise<{ ok: boolean; message: string }> {
+  if (!validId(orderId) || !validToken(token)) return { ok: false, message: "Pedido inválido." };
+  const p = subSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Não deu para ativar os avisos neste aparelho." };
+  const user = await getCurrentUser();
+  const limit = await rateLimit(`order-watch:${user?.id ?? await clientIp()}`, 30, 60 * 60);
+  if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
+  try {
+    await watchOrder(orderId, token, user?.id ?? null, { endpoint: p.data.endpoint, ...p.data.keys });
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+  return { ok: true, message: "Pronto! Avisamos aqui quando o pedido andar." };
+}
+
+export async function unwatchMyOrder(orderId: string, endpoint: string): Promise<{ ok: boolean }> {
+  if (!validId(orderId) || typeof endpoint !== "string" || endpoint.length > 1000) return { ok: false };
+  await unwatchOrder(orderId, endpoint);
+  return { ok: true };
+}
+
+export async function amIWatching(orderId: string, endpoint: string): Promise<boolean> {
+  if (!validId(orderId) || typeof endpoint !== "string" || endpoint.length > 1000) return false;
+  return isWatchingOrder(orderId, endpoint);
 }
