@@ -27,6 +27,7 @@ export type ProductFormData = {
   section: string;
   tags: string;
   available: boolean;
+  stock: number | null;
   featured: boolean;
   requiresPrescription: boolean;
   sortOrder: number;
@@ -151,6 +152,25 @@ export function ProductForm({
               <MoneyInput id="promoPrice" name="promoPrice" value={promo} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
+          <Field
+            label="Estoque (opcional)"
+            htmlFor="stock"
+            error={err("stock")}
+            hint="Em branco: sem controle. Com número, cada pedido baixa; em 0 aparece esgotado e pedido cancelado devolve."
+          >
+            <Input
+              id="stock"
+              name="stock"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={99999}
+              step={1}
+              placeholder="Sem controle"
+              defaultValue={product.stock ?? ""}
+              className="sm:max-w-[200px]"
+            />
+          </Field>
         </FormSection>
 
         <FormSection

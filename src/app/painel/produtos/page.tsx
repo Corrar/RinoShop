@@ -276,10 +276,15 @@ function ProductRow({ product: p, emoji }: { product: Product; emoji: string }) 
               <b className="font-semibold text-ink">{money(p.price)}</b>
             )}
           </span>
-          {(p.featured || !p.available) && (
+          {(p.featured || !p.available || p.stock != null) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
               {p.featured && <TagPill size="sm">Destaque</TagPill>}
               {!p.available && <TagPill size="sm" muted>Esgotado</TagPill>}
+              {p.stock != null && p.stock > 0 && (
+                <TagPill size="sm" muted={p.stock > 5}>
+                  {p.stock === 1 ? "1 em estoque" : `${p.stock} em estoque`}
+                </TagPill>
+              )}
             </span>
           )}
         </span>

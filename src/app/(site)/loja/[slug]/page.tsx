@@ -210,6 +210,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     imageUrl: p.imageUrl,
     section: p.section,
     available: p.available,
+    stock: p.stock,
     featured: p.featured,
     topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
     emoji: productEmoji(p, store.category),

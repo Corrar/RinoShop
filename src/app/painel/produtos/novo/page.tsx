@@ -53,6 +53,7 @@ export default async function NovoProdutoPage() {
             section: sections[0]?.section ?? "Destaques",
             tags: "",
             available: true,
+            stock: null,
             featured: false,
             requiresPrescription: false,
             sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,

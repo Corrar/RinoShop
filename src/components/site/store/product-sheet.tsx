@@ -41,6 +41,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
   const total = (unitPrice(p) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
+  // estoque controlado: não deixa pôr na sacola mais do que a loja tem
+  const left = p.stock == null ? null : Math.max(0, p.stock - inCart);
+  const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
     const price = money(p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price);
@@ -71,7 +74,11 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (add(p.id, qty, note, opts.ids)) {
+    if (left === 0) {
+      toast(`Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
+      return;
+    }
+    if (add(p.id, Math.min(qty, maxQty), note, opts.ids)) {
       flyToCart(artRef.current);
       closeProduct();
     }
@@ -118,6 +125,11 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           </div>
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
           <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-3" />
+          {p.available && p.stock != null && p.stock <= 5 && (
+            <p className="mt-2 text-[13px] font-semibold text-coral">
+              {p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}
+            </p>
+          )}
           {inCart > 0 && (
             <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12.5px] font-medium text-coral">
               <ShoppingBag className="size-3.5" /> Você já tem {inCart} na sacola
@@ -183,7 +195,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </button>
           ) : enabled ? (
             <div className="flex items-center gap-3">
-              <QtyStepper value={qty} onChange={(v) => setQty(Math.max(1, Math.min(99, v)))} />
+              <QtyStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={(v) => setQty(Math.max(1, Math.min(maxQty, v)))} />
               <button
                 type="button"
                 data-autofocus
