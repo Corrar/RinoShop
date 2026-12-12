@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
@@ -162,13 +163,13 @@ function CartBody({ titleId }: { titleId: string }) {
             <i className="absolute -right-1 -top-1 grid size-7 place-items-center rounded-full bg-coral text-[13px] font-bold text-white">0</i>
           </span>
           <p className="text-[18px] font-semibold text-ink">Sua sacola está vazia</p>
-          <p className="max-w-[280px] text-[14px] text-fg-2">Escolha algo gostoso no cardápio e toque em “Adicionar”.</p>
+          <p className="max-w-[280px] text-[14px] text-fg-2">{emptyBagHint(store.kind)}</p>
           <button
             type="button"
             onClick={closeCart}
             className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-coral text-white transition-colors hover:brightness-95"
           >
-            Ver cardápio
+            Ver {catalogWord(store.kind)}
           </button>
         </div>
       </>
@@ -223,6 +224,17 @@ function CartBody({ titleId }: { titleId: string }) {
           </button>
         </Block>
 
+        {/* loja fechada: a sacola fica guardada e o checkout só aparece quando ela abrir */}
+        {closed ? (
+          <div className="mt-6 rounded-[18px] bg-card p-4 shadow-float">
+            <p className="text-[15px] font-semibold text-ink">Sua sacola está guardada</p>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-fg-2">
+              Os itens ficam salvos neste aparelho. Quando a {store.name} abrir ({store.openLabel.toLowerCase()}), volte aqui para
+              escolher entrega, cupom e pagamento e enviar o pedido.
+            </p>
+          </div>
+        ) : (
+          <>
         {/* ENTREGA / RETIRADA */}
         <Block title="Como você quer receber?" field="mode" error={errors.mode}>
           {modes.length ? (
@@ -370,16 +382,20 @@ function CartBody({ titleId }: { titleId: string }) {
             </div>
           )}
         </Block>
+          </>
+        )}
 
         {/* TOTAIS */}
         <div className="mt-6 rounded-[14px] bg-sunken p-4">
           <TotalsList totals={totals} mode={mode} />
         </div>
+        {!closed && (
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg-2">
           O pedido chega na hora no painel da {store.name} e você acompanha cada etapa por aqui. Ao enviar, você concorda
           com os <Link href="/termos" className="underline">termos de uso</Link> e a{" "}
           <Link href="/privacidade" className="underline">política de privacidade</Link>.
         </p>
+        )}
       </div>
 
       {/* ENVIAR */}
@@ -387,10 +403,12 @@ function CartBody({ titleId }: { titleId: string }) {
         <button
           type="button"
           onClick={send}
-          disabled={sending}
+          disabled={sending || closed}
           aria-busy={sending}
           className={cn(
-            "flex h-[52px] w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors active:scale-[.99] disabled:cursor-wait",
+            "flex h-[52px] w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors active:scale-[.99]",
+            sending && "cursor-wait",
+            closed && "cursor-not-allowed active:scale-100",
             paused || closed ? "bg-raised text-fg-2" : "bg-coral text-white hover:brightness-95",
           )}
         >

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Heart, House, Plus, ReceiptText, Search, Smartphone, TicketPercent, UserRound } from "lucide-react";
+import { ChevronDown, Heart, House, Plus, ReceiptText, Search, Smartphone, TicketPercent, UserRound } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Emoji } from "@/components/brand/emoji";
 import { useInstallState } from "@/components/pwa/pwa";
@@ -27,9 +27,17 @@ const row = "flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] tra
  * e o usuário no rodapé. A lista rola com barra fina e um degradê embaixo,
  * para ficar claro que há mais categorias abaixo do "Entrar".
  */
+// cabem sem rolar numa tela de notebook; o resto abre em "Mais categorias"
+const FIRST = 9;
+
 export function SiteSidebar({ user, categories }: { user: SiteUser; categories: SideCategory[] }) {
   const pathname = usePathname();
   const { standalone } = useInstallState();
+  const [more, setMore] = useState(false);
+  const hiddenActive = categories.slice(FIRST).some((c) => pathname === `/categoria/${c.slug}`);
+  const expanded = more || hiddenActive;
+  const shown = expanded ? categories : categories.slice(0, FIRST);
+  const rest = categories.length - FIRST;
 
   return (
     <aside
@@ -93,8 +101,8 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
           </Link>
         </div>
 
-        <nav aria-label="Categorias" className="mt-2 grid gap-px">
-          {categories.map((c) => {
+        <nav aria-label="Categorias" id="side-categorias" className="mt-2 grid gap-px">
+          {shown.map((c) => {
             const href = `/categoria/${c.slug}`;
             const on = pathname === href;
             return (
@@ -114,6 +122,18 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
               </Link>
             );
           })}
+          {rest > 0 && !hiddenActive && (
+            <button
+              type="button"
+              onClick={() => setMore((v) => !v)}
+              aria-expanded={expanded}
+              aria-controls="side-categorias"
+              className="flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+            >
+              <ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} strokeWidth={2} />
+              {expanded ? "Menos categorias" : `Mais ${rest} categorias`}
+            </button>
+          )}
         </nav>
       </div>
         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-side to-transparent" />

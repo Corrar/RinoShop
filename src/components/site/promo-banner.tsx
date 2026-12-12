@@ -163,7 +163,7 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
 
       <span className="flex min-w-0 max-w-[62%] flex-col justify-center px-4 py-3.5 sm:max-w-[58%] sm:px-6">
         {b.subtitle && (
-          <span className="mb-1 truncate text-[11px] font-semibold uppercase tracking-[.04em] text-white/85 sm:text-[12px]">
+          <span className="mb-1 line-clamp-2 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:text-[12px]">
             {b.subtitle}
           </span>
         )}

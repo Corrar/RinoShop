@@ -15,11 +15,13 @@ export function SectionTabs({
   active,
   onSelect,
   className,
+  label = "Seções do cardápio",
 }: {
   sections: SectionTab[];
   active: string | null;
   onSelect: (id: string) => void;
   className?: string;
+  label?: string;
 }) {
   const navRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +36,7 @@ export function SectionTabs({
   return (
     <nav
       ref={navRef}
-      aria-label="Seções do cardápio"
+      aria-label={label}
       className={cn("no-scrollbar relative flex min-w-0 gap-1 overflow-x-auto scroll-smooth", className)}
     >
       {sections.map((s) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, SearchX, X } from "lucide-react";
@@ -247,7 +248,7 @@ export function StoreMenu({ title }: { title: string }) {
                 setSearchOpen(true);
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
-              aria-label="Buscar no cardápio"
+              aria-label={`Buscar no ${catalogWord(store.kind)}`}
               className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-fg-2 shadow-float transition-colors hover:text-ink sm:hidden"
             >
               <Search className="size-5" />
@@ -267,7 +268,7 @@ export function StoreMenu({ title }: { title: string }) {
               onChange={(e) => onQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && closeSearch()}
               placeholder={`Buscar em ${store.name}`}
-              aria-label="Buscar no cardápio"
+              aria-label={`Buscar no ${catalogWord(store.kind)}`}
               enterKeyHint="search"
               className="h-10 w-full min-w-0 rounded-full bg-card pl-9 pr-8 text-[14px] text-ink shadow-float outline-none transition-shadow placeholder:text-fg-2 focus:shadow-[0_0_0_1.5px_var(--color-ink),var(--shadow-float)] [&::-webkit-search-cancel-button]:hidden"
             />
@@ -296,6 +297,7 @@ export function StoreMenu({ title }: { title: string }) {
               sections={tabs}
               active={active}
               onSelect={goTo}
+              label={`Seções do ${catalogWord(store.kind)}`}
               className={cn("flex-1", searchActive && "max-sm:hidden")}
             />
           )}
@@ -356,13 +358,13 @@ export function StoreMenu({ title }: { title: string }) {
             <SearchX className="size-7" />
           </span>
           <p className="mt-2 text-[18px] font-semibold text-ink">Nada com “{query.trim()}” aqui</p>
-          <p className="max-w-xs text-[14px] text-fg-2">Confira a grafia ou veja o cardápio completo.</p>
+          <p className="max-w-xs text-[14px] text-fg-2">Confira a grafia ou veja o {catalogWord(store.kind)} completo.</p>
           <button
             type="button"
             onClick={closeSearch}
             className="mt-3 h-11 rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-colors hover:brightness-95"
           >
-            Ver cardápio completo
+            Ver {catalogWord(store.kind)} completo
           </button>
         </div>
       )}
