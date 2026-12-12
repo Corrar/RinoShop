@@ -199,3 +199,43 @@ export function NavItem({
     </Link>
   );
 }
+
+/** Cartão de estado vazio com o Rino no centro, título forte e até dois botões (escuro e claro) */
+export function MascotHero({
+  title,
+  text,
+  primary,
+  secondary,
+}: {
+  title: ReactNode;
+  text: ReactNode;
+  primary: { href: string; label: string };
+  secondary?: { href: string; label: string };
+}) {
+  return (
+    <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
+      <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
+      <span className="relative inline-block">
+        <Mascot priority className="w-[128px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
+      </span>
+      <h2 className="relative mt-4 text-balance text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">{title}</h2>
+      <p className="relative mx-auto mt-1.5 max-w-[360px] text-pretty text-[14.5px] leading-snug text-fg-2">{text}</p>
+      <div className={cn("relative mx-auto mt-6 grid gap-2.5", secondary ? "max-w-[440px] sm:grid-cols-2" : "max-w-[260px]")}>
+        <Link
+          href={primary.href}
+          className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.97]"
+        >
+          {primary.label}
+        </Link>
+        {secondary && (
+          <Link
+            href={secondary.href}
+            className="inline-flex h-12 items-center justify-center rounded-full bg-sunken text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
+          >
+            {secondary.label}
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}
