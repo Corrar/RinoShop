@@ -1,15 +1,16 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
 import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { changePassword, updateAccount, type ProfileState } from "./actions";
+import { changePassword, deleteAccount, updateAccount, type ProfileState } from "./actions";
 import { safeAction } from "@/lib/safe-action";
 
 const safeUpdateAccount = safeAction(updateAccount);
 const safeChangePassword = safeAction(changePassword);
+const safeDeleteAccount = safeAction(deleteAccount);
 
 /** (18) 99999-0000 */
 function formatPhone(digits: string | null) {
@@ -92,6 +93,54 @@ export function PasswordForm() {
       <SubmitButton variant="coral" className="w-full sm:w-auto sm:justify-self-start sm:px-6" pendingText="Alterando…">
         Alterar senha
       </SubmitButton>
+    </form>
+  );
+}
+
+/** LGPD: excluir a própria conta (senha + digitar EXCLUIR) */
+export function DeleteAccountForm() {
+  const [state, action] = useActionState<ProfileState, FormData>(safeDeleteAccount, null);
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex h-10 items-center gap-2 rounded-full border border-line-2 px-4 text-[14px] font-medium text-danger transition-colors hover:bg-coral-soft"
+      >
+        <Trash2 className="size-4" /> Quero excluir minha conta
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="grid gap-4" noValidate>
+      <FormMessage state={state} />
+      <Field label="Sua senha" htmlFor="del-password" error={state?.errors?.password}>
+        <PasswordInput id="del-password" name="password" autoComplete="current-password" invalid={Boolean(state?.errors?.password)} />
+      </Field>
+      <Field label="Digite EXCLUIR para confirmar" htmlFor="del-confirm" error={state?.errors?.confirm}>
+        <Input
+          id="del-confirm"
+          name="confirm"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          required
+          aria-invalid={Boolean(state?.errors?.confirm) || undefined}
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <SubmitButton variant="danger" className="w-full sm:w-auto sm:px-6" pendingText="Excluindo…">
+          Excluir minha conta
+        </SubmitButton>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="inline-flex h-11 w-full items-center justify-center rounded-full px-5 text-[14px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink sm:w-auto"
+        >
+          Cancelar
+        </button>
+      </div>
     </form>
   );
 }
