@@ -17,8 +17,11 @@ import {
   parseZones,
   findCoupon,
   lineKey,
+  parseOptionGroups,
   resolveLines,
+  resolveOptions,
   type CartCoupon,
+  type ChosenOption,
   type CartProduct,
   type FulfillmentMode,
 } from "@/lib/cart";
@@ -36,6 +39,8 @@ export const orderInputSchema = z.object({
         productId: z.string().min(8).max(40),
         qty: z.number().int().min(1).max(MAX_QTY),
         note: z.string().max(NOTE_MAX).default(""),
+        /** ids das opções escolhidas (adicionais/variações) */
+        options: z.array(z.string().max(24)).max(80).optional(),
       }),
     )
     .min(1)
@@ -47,7 +52,15 @@ export const orderInputSchema = z.object({
 });
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
-export type OrderItem = { productId: string; name: string; qty: number; unitPrice: number; note: string };
+export type OrderItem = {
+  productId: string;
+  name: string;
+  qty: number;
+  /** preço unitário já com os adicionais */
+  unitPrice: number;
+  note: string;
+  options: ChosenOption[];
+};
 
 export class OrderError extends Error {}
 
@@ -72,16 +85,23 @@ export async function priceOrder(input: OrderInput) {
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: { id: true, name: true, price: true, promoPrice: true, available: true },
+    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true },
   });
-  const byId = new Map<string, CartProduct>(products.map((p) => [p.id, p]));
+  const byId = new Map<string, CartProduct>(products.map((p) => [p.id, { ...p, options: parseOptionGroups(p.options) }]));
   const lines = resolveLines(
     input.lines.map((l) => {
       const note = cleanNote(l.note);
-      return { key: lineKey(l.productId, note), productId: l.productId, qty: l.qty, note };
+      const options = l.options ?? [];
+      return { key: lineKey(l.productId, note, options), productId: l.productId, qty: l.qty, note, options };
     }),
     byId,
   );
+  // opções que não batem mais com o cardápio: melhor avisar do que cobrar diferente
+  for (const l of input.lines) {
+    const p = byId.get(l.productId);
+    if (p?.available && !resolveOptions(p.options ?? [], l.options).ok)
+      throw new OrderError(`As opções de ${p.name} mudaram. Tire da sacola e escolha de novo.`);
+  }
   if (!lines.length) throw new OrderError("Nenhum item do pedido está disponível agora.");
 
   const mode: FulfillmentMode | null =
@@ -110,6 +130,7 @@ export async function priceOrder(input: OrderInput) {
     qty: l.qty,
     unitPrice: l.unitPrice,
     note: l.note,
+    options: l.chosen,
   }));
   return {
     storeId: store.id,
@@ -132,6 +153,20 @@ export async function priceOrder(input: OrderInput) {
   };
 }
 
+/** Opções gravadas no pedido (pedidos antigos não têm) */
+function readChosen(raw: unknown): ChosenOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
+    .filter((x) => typeof x.name === "string")
+    .map((x) => ({
+      id: typeof x.id === "string" ? x.id : "",
+      group: typeof x.group === "string" ? x.group : "",
+      name: String(x.name),
+      price: typeof x.price === "number" ? x.price : 0,
+    }));
+}
+
 /** Lê os itens gravados (JSON) com segurança */
 export function readOrderItems(raw: unknown): OrderItem[] {
   if (!Array.isArray(raw)) return [];
@@ -146,6 +181,7 @@ export function readOrderItems(raw: unknown): OrderItem[] {
       qty: typeof o.qty === "number" ? o.qty : 1,
       unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
       note: typeof o.note === "string" ? o.note : "",
+      options: readChosen(o.options),
     });
   }
   return out;
@@ -267,6 +303,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
               qty: i.qty,
               unitPrice: i.unitPrice,
               note: i.note,
+              options: i.options,
             })),
           },
         },

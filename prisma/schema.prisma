@@ -130,6 +130,8 @@ model Product {
   featured    Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
   requiresPrescription Boolean @default(false)
+  /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]
+  options     Json     @default("[]")
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -431,8 +433,10 @@ model OrderItem {
   productId String?
   name      String
   qty       Int
-  unitPrice Int // centavos
+  unitPrice Int // centavos (já com os adicionais)
   note      String  @default("")
+  /// adicionais/variações escolhidos [{ id, group, name, price }]
+  options   Json    @default("[]")
 
   order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)

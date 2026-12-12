@@ -294,3 +294,54 @@ describe("taxa por bairro", () => {
     }
   });
 });
+
+describe("adicionais", () => {
+  it("soma o preço das opções no servidor, grava a escolha e recusa escolha inválida", async () => {
+    const before = await db.product.findUniqueOrThrow({ where: { id: product.id }, select: { options: true } });
+    await db.product.update({
+      where: { id: product.id },
+      data: {
+        options: [
+          { id: "tam", name: "Tamanho", min: 1, max: 1, choices: [{ id: "p", name: "P", price: 0 }, { id: "g", name: "G", price: 500 }] },
+          { id: "extra", name: "Adicionais", min: 0, max: 2, choices: [{ id: "leite", name: "Leite em pó", price: 250 }, { id: "nutella", name: "Nutella", price: 600 }] },
+        ],
+      },
+    });
+    try {
+      const unit = product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price;
+      const lines = [{ productId: product.id, qty: 2, note: "", options: ["g", "nutella"] }];
+      const p = await priceOrder({ storeId: store.id, lines, mode: "PICKUP", coupon: null });
+      expect(p.items[0].unitPrice).toBe(unit + 1100);
+      expect(p.subtotal).toBe((unit + 1100) * 2);
+
+      await expect(
+        priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "" }], mode: "PICKUP", coupon: null }),
+      ).rejects.toThrow(/opções de .* mudaram/);
+      await expect(
+        priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "", options: ["p", "inventado"] }], mode: "PICKUP", coupon: null }),
+      ).rejects.toThrow(/opções de .* mudaram/);
+
+      const o = await createAppOrder(
+        {
+          idemKey: randomUUID(),
+          storeId: store.id,
+          lines,
+          mode: "PICKUP",
+          coupon: null,
+          customer: { name: NAME, phone: "18990000090", address: "", reference: "" },
+          payment: "PIX",
+          changeFor: null,
+        },
+        null,
+      );
+      const saved = await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { total: true, lines: true } });
+      expect(saved.total).toBe((unit + 1100) * 2);
+      expect(saved.lines[0].options).toEqual([
+        { id: "g", group: "Tamanho", name: "G", price: 500 },
+        { id: "nutella", group: "Adicionais", name: "Nutella", price: 600 },
+      ]);
+    } finally {
+      await db.product.update({ where: { id: product.id }, data: { options: before.options ?? [] } });
+    }
+  });
+});

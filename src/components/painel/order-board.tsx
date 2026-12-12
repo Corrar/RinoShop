@@ -574,6 +574,7 @@ function OrderCard({
           {shown.map((it, i) => (
             <li key={i} className="truncate">
               <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
+              {it.options.length > 0 && <span className="text-fg-2"> ({it.options.map((o) => o.name).join(", ")})</span>}
               {it.note && <span className="text-fg-3"> · {it.note}</span>}
             </li>
           ))}
@@ -756,6 +757,13 @@ function OrderDialog({
                   <b className="w-7 shrink-0 font-bold tabular-nums text-ink">{it.qty}×</b>
                   <span className="min-w-0 flex-1">
                     <span className="text-ink">{it.name}</span>
+                    {it.options.map((o) => (
+                      <span key={o.id || o.name} className="block text-[12.5px] text-fg-2">
+                        {o.group ? `${o.group}: ` : ""}
+                        <b className="font-semibold text-ink">{o.name}</b>
+                        {o.price > 0 && ` (+${money(o.price)})`}
+                      </span>
+                    ))}
                     {it.note && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {it.note}</span>}
                   </span>
                   <span className="tabular-nums text-fg-2">{money(it.qty * it.unitPrice)}</span>

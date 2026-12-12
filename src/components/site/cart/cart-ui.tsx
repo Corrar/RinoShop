@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Gift, Pencil } from "lucide-react";
-import { NOTE_MAX, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
+import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ItemArt } from "@/components/site/item-art";
@@ -124,6 +124,9 @@ export function CartLineRow({
             {money(line.lineTotal)}
           </span>
         </div>
+        {line.chosen.length > 0 && (
+          <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug text-fg-2">{optionsText(line.chosen)}</p>
+        )}
         {line.unitPrice < line.listPrice && !compact && (
           <p className="text-[12.5px] text-fg-2 tabular-nums">
             {line.qty} × <span className="text-mint">{money(line.unitPrice)}</span>

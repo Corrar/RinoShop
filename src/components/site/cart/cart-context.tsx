@@ -9,6 +9,7 @@ import {
   deliveryQuote,
   findCoupon,
   resolveLines,
+  resolveOptions,
   setLineNote,
   setLineQty,
   type CartLine,
@@ -32,7 +33,7 @@ import { addressStore } from "../address-store";
    e quais sheets estão abertos (produto, sacola, informações).
    ========================================================================== */
 
-type ItemInput = { productId: string; qty: number; note: string };
+type ItemInput = { productId: string; qty: number; note: string; options?: string[] };
 type Conflict = {
   items: ItemInput[];
   /** "Pedir de novo": a sacola desta loja é trocada pelos itens do pedido */
@@ -68,7 +69,7 @@ type Ctx = {
   feeRange: { min: number | null; max: number | null };
   customer: CustomerPrefs;
   setCustomer: (patch: Partial<CustomerPrefs>) => void;
-  add: (productId: string, qty: number, note?: string) => boolean;
+  add: (productId: string, qty: number, note?: string, options?: string[]) => boolean;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
   clear: () => void;
@@ -185,23 +186,24 @@ export function StorePageProvider({
   /* ---------- itens/cupom que saíram do cardápio: limpa e avisa ---------- */
   useEffect(() => {
     if (!cart) return;
-    const stale = cart.lines.filter((l) => {
+    const valid = (l: StoredLine) => {
       const p = productsById.get(l.productId);
-      return !p || !p.available;
-    });
+      return Boolean(p?.available) && resolveOptions(p!.options, l.options).ok;
+    };
+    const stale = cart.lines.filter((l) => !valid(l));
     const couponGone = Boolean(cart.coupon) && !findCoupon(coupons, cart.coupon);
     if (!stale.length && !couponGone) return;
     write((c) => ({
       ...c,
-      lines: c.lines.filter((l) => productsById.get(l.productId)?.available),
+      lines: c.lines.filter(valid),
       coupon: couponGone ? null : c.coupon,
     }));
     const msgs: string[] = [];
     if (stale.length)
       msgs.push(
         stale.length === 1
-          ? "1 item saiu da sacola porque não está mais disponível."
-          : `${stale.length} itens saíram da sacola porque não estão mais disponíveis.`,
+          ? "1 item saiu da sacola porque não está mais disponível como antes."
+          : `${stale.length} itens saíram da sacola porque não estão mais disponíveis como antes.`,
       );
     if (couponGone) msgs.push(`O cupom ${cart.coupon} não vale mais e foi removido.`);
     toastAll(msgs.join(" "));
@@ -212,8 +214,8 @@ export function StorePageProvider({
   const [conflict, setConflict] = useState<Conflict | null>(null);
 
   const doAdd = useCallback(
-    (productId: string, qty: number, note = "") => {
-      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note) }));
+    (productId: string, qty: number, note = "", options: string[] = []) => {
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options) }));
       setBump((b) => b + 1);
       const p = productsById.get(productId);
       toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola");
@@ -228,7 +230,7 @@ export function StorePageProvider({
     (items: ItemInput[]) => {
       write((c) => ({
         ...c,
-        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note), []),
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options), []),
         coupon: null,
       }));
       setBump((b) => b + 1);
@@ -248,14 +250,14 @@ export function StorePageProvider({
   }, [store.id]);
 
   const add = useCallback(
-    (productId: string, qty: number, note = "") => {
+    (productId: string, qty: number, note = "", options: string[] = []) => {
       if (!enabled) return false;
       const other = otherCart();
       if (other) {
-        setConflict({ items: [{ productId, qty, note }], reorder: false, ...other });
+        setConflict({ items: [{ productId, qty, note, options }], reorder: false, ...other });
         return false;
       }
-      doAdd(productId, qty, note);
+      doAdd(productId, qty, note, options);
       return true;
     },
     [enabled, otherCart, doAdd],
@@ -269,7 +271,7 @@ export function StorePageProvider({
       cartStore(c.otherStoreId).remove();
       activeCartStore.remove();
       if (c.reorder) doReorder(c.items);
-      else for (const it of c.items) doAdd(it.productId, it.qty, it.note);
+      else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options);
     },
     [conflict, doAdd, doReorder],
   );

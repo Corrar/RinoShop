@@ -9,7 +9,7 @@ import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { CITY_CENTER } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
-import { parseZones } from "@/lib/cart";
+import { parseOptionGroups, parseZones } from "@/lib/cart";
 import { getCityNeighborhoods } from "@/lib/settings";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
@@ -115,7 +115,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const reorder: ReorderInput | null = pastOrder
     ? {
         orderId: pastOrder.id,
-        lines: readOrderItems(pastOrder.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note })),
+        lines: readOrderItems(pastOrder.items).map((i) => ({
+          productId: i.productId,
+          qty: i.qty,
+          note: i.note,
+          options: i.options.map((o) => o.id).filter(Boolean),
+        })),
       }
     : null;
   const reviews = ownOld ? [...store.reviews, ownOld] : store.reviews;
@@ -204,6 +209,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     featured: p.featured,
     topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
     emoji: productEmoji(p, store.category),
+    options: parseOptionGroups(p.options),
   }));
 
   const coupons: StoreCoupon[] = store.coupons.map((c) => ({

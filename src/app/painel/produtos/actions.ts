@@ -10,6 +10,7 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas";
 import { parseProductSheet } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
+import { parseOptionGroups } from "@/lib/cart";
 import type { Prisma } from "@prisma/client";
 
 /** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
@@ -32,6 +33,16 @@ const schema = z
     if (v.promoPrice != null && v.promoPrice >= v.price)
       ctx.addIssue({ code: "custom", path: ["promoPrice"], message: "O preço promocional precisa ser menor que o preço normal." });
   });
+
+/** Grupos de opções (JSON do editor). O servidor limpa e limita tudo de novo. */
+function readOptions(v: FormDataEntryValue | null) {
+  if (typeof v !== "string" || !v || v.length > 20_000) return [];
+  try {
+    return parseOptionGroups(JSON.parse(v));
+  } catch {
+    return [];
+  }
+}
 
 /** Garante que o produto pertence à loja do usuário logado */
 async function ownedProduct(id: string) {
@@ -67,6 +78,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .slice(0, 10)
       .join(","),
     sortOrder: v.sortOrder,
+    options: readOptions(fd.get("options")),
     available: checked(fd, "available"),
     requiresPrescription: checked(fd, "requiresPrescription"),
     // remédio de receita nunca vira destaque (Anvisa)

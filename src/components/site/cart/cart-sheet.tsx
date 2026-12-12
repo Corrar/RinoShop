@@ -129,7 +129,7 @@ function CartBody({ titleId }: { titleId: string }) {
       const res = await placeOrder({
         idemKey: idemKey.current,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] })),
         mode,
         coupon: ctx.cart?.coupon ?? null,
         neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",

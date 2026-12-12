@@ -56,6 +56,7 @@ export default async function NovoProdutoPage() {
             featured: false,
             requiresPrescription: false,
             sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,
+            options: [],
           }}
         />
       )}

@@ -4,6 +4,7 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
+import { parseOptionGroups } from "@/lib/cart";
 import { deleteProduct, saveProduct } from "../actions";
 
 export const metadata: Metadata = { title: "Editar produto" };
@@ -27,7 +28,7 @@ export default async function EditarProdutoPage({ params }: PageProps<"/painel/p
         deleteAction={deleteProduct.bind(null, product.id)}
         sections={sections.map((s) => s.section)}
         category={store.category}
-        product={product}
+        product={{ ...product, options: parseOptionGroups(product.options) }}
       />
     </div>
   );

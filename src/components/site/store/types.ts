@@ -1,4 +1,4 @@
-import type { DeliveryZone } from "@/lib/cart";
+import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
 
@@ -18,6 +18,8 @@ export type MenuProduct = {
   topRank: number | null;
   /** ilustração quando não há foto (productEmoji) */
   emoji: string;
+  /** adicionais e variações */
+  options: OptionGroup[];
 };
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };

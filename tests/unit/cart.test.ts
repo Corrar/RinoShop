@@ -8,11 +8,14 @@ import {
   evaluateCoupon,
   findCoupon,
   lineKey,
+  parseOptionGroups,
   parseZones,
+  resolveOptions,
   resolveLines,
   setLineQty,
   validateCheckout,
   type CartCoupon,
+  type OptionGroup,
   type CartProduct,
 } from "@/lib/cart";
 
@@ -186,5 +189,66 @@ describe("taxa por bairro", () => {
     expect(validateCheckout({ ...base, neighborhood: "", neighborhoods: ["Centro"] }).neighborhood).toMatch(/bairro/);
     expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"] }).neighborhood).toBeUndefined();
     expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"], served: false }).neighborhood).toMatch(/não entrega/);
+  });
+});
+
+describe("adicionais e variações", () => {
+  const groups: OptionGroup[] = parseOptionGroups([
+    { id: "ponto", name: "Ponto da carne", min: 1, max: 1, choices: [
+      { id: "mal", name: "Mal passado", price: 0 },
+      { id: "bem", name: "Bem passado", price: 0 },
+    ] },
+    { id: "adic", name: "Adicionais", min: 0, max: 2, choices: [
+      { id: "bacon", name: "Bacon", price: 400 },
+      { id: "cheddar", name: "Cheddar", price: 300 },
+      { id: "ovo", name: "Ovo", price: 200 },
+    ] },
+  ]);
+  const withOpts = new Map<string, CartProduct>([
+    ["burger", { id: "burger", name: "Burger", price: 2000, promoPrice: null, available: true, options: groups }],
+  ]);
+
+  it("limpa grupos: sem nome, sem opções, ids repetidos, preço inválido e limites fora do lugar", () => {
+    const g = parseOptionGroups([
+      { id: "a", name: "  Tamanho  ", min: 5, max: 9, choices: [
+        { id: "p", name: "P", price: 0 },
+        { id: "p", name: "P de novo", price: 0 },
+        { id: "g", name: "G", price: -1 },
+        { id: "m", name: "M", price: 150 },
+      ] },
+      { id: "b", name: "", choices: [{ id: "x", name: "X", price: 0 }] },
+      { id: "c", name: "Vazio", choices: [] },
+      { id: "bad id!", name: "Id ruim", choices: [{ id: "y", name: "Y", price: 0 }] },
+      "lixo",
+    ]);
+    expect(g).toEqual([{ id: "a", name: "Tamanho", min: 2, max: 2, choices: [{ id: "p", name: "P", price: 0 }, { id: "m", name: "M", price: 150 }] }]);
+    expect(parseOptionGroups("nada")).toEqual([]);
+  });
+
+  it("confere mínimo, máximo e opção que não existe", () => {
+    expect(resolveOptions(groups, ["mal"]).ok).toBe(true);
+    expect(resolveOptions(groups, []).ok).toBe(false); // falta o ponto
+    expect(resolveOptions(groups, ["mal", "bem"]).ok).toBe(false); // passou do máximo
+    expect(resolveOptions(groups, ["mal", "bacon", "cheddar", "ovo"]).ok).toBe(false);
+    expect(resolveOptions(groups, ["mal", "sumiu"]).ok).toBe(false);
+    const r = resolveOptions(groups, ["cheddar", "mal", "bacon"]);
+    expect(r).toMatchObject({ ok: true, extra: 700, ids: ["mal", "bacon", "cheddar"] });
+    expect(r.chosen[0]).toEqual({ id: "mal", group: "Ponto da carne", name: "Mal passado", price: 0 });
+  });
+
+  it("opções diferentes viram linhas diferentes e o preço soma os adicionais", () => {
+    let lines = addLine([], "burger", 1, "", ["mal", "bacon"]);
+    lines = addLine(lines, "burger", 1, "", ["bacon", "mal"]); // mesma escolha, outra ordem
+    lines = addLine(lines, "burger", 1, "", ["bem"]);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ key: lineKey("burger", "", ["mal", "bacon"]), qty: 2 });
+    const resolved = resolveLines(lines, withOpts);
+    expect(resolved.map((l) => l.unitPrice)).toEqual([2400, 2000]);
+    expect(resolved[0].chosen.map((c) => c.name)).toEqual(["Mal passado", "Bacon"]);
+  });
+
+  it("linha com escolha que deixou de valer sai da sacola", () => {
+    const lines = addLine(addLine([], "burger", 1, "", []), "burger", 1, "", ["mal", "sumiu"]);
+    expect(resolveLines(lines, withOpts)).toEqual([]);
   });
 });

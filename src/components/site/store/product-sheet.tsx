@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
-import { Moon, Share2, ShoppingBag } from "lucide-react";
-import { NOTE_MAX, unitPrice } from "@/lib/cart";
+import { useId, useRef, useState } from "react";
+import { Check, Moon, Share2, ShoppingBag } from "lucide-react";
+import { NOTE_MAX, resolveOptions, unitPrice, type OptionGroup } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -31,8 +31,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast } = useStorePage();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [tried, setTried] = useState(false);
+  const groupsRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
-  const total = unitPrice(p) * qty;
+  const opts = resolveOptions(p.options, Object.values(picked).flat());
+  const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
+  const total = (unitPrice(p) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
 
   async function share() {
@@ -48,8 +53,23 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
     else if (r === "failed") toast("Não deu para compartilhar agora.", "info");
   }
 
+  function toggle(g: OptionGroup, choiceId: string) {
+    setPicked((prev) => {
+      const cur = prev[g.id] ?? [];
+      if (g.max === 1) return { ...prev, [g.id]: cur[0] === choiceId && g.min === 0 ? [] : [choiceId] };
+      if (cur.includes(choiceId)) return { ...prev, [g.id]: cur.filter((c) => c !== choiceId) };
+      if (cur.length >= g.max) return prev;
+      return { ...prev, [g.id]: [...cur, choiceId] };
+    });
+  }
+
   function submit() {
-    if (add(p.id, qty, note)) closeProduct();
+    if (missing || !opts.ok) {
+      setTried(true);
+      groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (add(p.id, qty, note, opts.ids)) closeProduct();
   }
 
   return (
@@ -97,6 +117,21 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12.5px] font-medium text-coral">
               <ShoppingBag className="size-3.5" /> Você já tem {inCart} na sacola
             </p>
+          )}
+
+          {p.available && p.options.length > 0 && (
+            <div ref={groupsRef} className="-mx-5 mt-6 grid gap-5 sm:-mx-7">
+              {p.options.map((g) => (
+                <OptionGroupBlock
+                  key={g.id}
+                  group={g}
+                  selected={picked[g.id] ?? []}
+                  onToggle={(c) => toggle(g, c)}
+                  disabled={!enabled}
+                  error={tried && (picked[g.id]?.length ?? 0) < g.min}
+                />
+              ))}
+            </div>
           )}
 
           {enabled && p.available && (
@@ -153,7 +188,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
                 )}
               >
-                <span>Adicionar</span>
+                <span className="truncate">{missing && tried ? `Escolha: ${missing.name}` : "Adicionar"}</span>
                 <span className="tabular-nums">{money(total)}</span>
               </button>
             </div>
@@ -175,5 +210,84 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         </div>
       </div>
     </div>
+  );
+}
+
+/** Um grupo de opções: escolha única (bolinha) ou várias (caixinha), com o preço de cada uma */
+function OptionGroupBlock({
+  group: g,
+  selected,
+  onToggle,
+  disabled,
+  error,
+}: {
+  group: OptionGroup;
+  selected: string[];
+  onToggle: (choiceId: string) => void;
+  disabled: boolean;
+  error: boolean;
+}) {
+  const single = g.max === 1;
+  const full = !single && selected.length >= g.max;
+  const rule =
+    g.min > 0 && g.min === g.max
+      ? g.min === 1
+        ? "Escolha 1"
+        : `Escolha ${g.min}`
+      : g.min > 0
+        ? `Escolha de ${g.min} a ${g.max}`
+        : single
+          ? "Opcional"
+          : `Até ${g.max}`;
+  return (
+    <fieldset data-group={g.id} className="min-w-0">
+      <legend className="flex w-full items-center justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+        <span className="min-w-0">
+          <span className="block text-[15px] font-semibold text-ink">{g.name}</span>
+          <span className="block text-[12.5px] text-fg-2">
+            {rule}
+            {!single && selected.length > 0 && ` · ${selected.length} de ${g.max}`}
+          </span>
+        </span>
+        {g.min > 0 && (
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-[.04em]",
+              selected.length >= g.min ? "bg-mint-soft text-mint" : error ? "bg-coral text-white" : "bg-ink text-white",
+            )}
+          >
+            {selected.length >= g.min ? <Check className="size-3.5" strokeWidth={3} /> : "Obrigatório"}
+          </span>
+        )}
+      </legend>
+      <ul className="divide-y divide-line px-5 sm:px-7">
+        {g.choices.map((c) => {
+          const on = selected.includes(c.id);
+          const blocked = disabled || (full && !on);
+          return (
+            <li key={c.id}>
+              <label className={cn("flex cursor-pointer items-center gap-3 py-3", blocked && "cursor-not-allowed opacity-50")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14.5px] text-ink">{c.name}</span>
+                  {c.price > 0 && <span className="block text-[13px] tabular-nums text-fg-2">+ {money(c.price)}</span>}
+                </span>
+                <input
+                  type={single ? "radio" : "checkbox"}
+                  name={`opt-${g.id}`}
+                  checked={on}
+                  disabled={blocked}
+                  onChange={() => onToggle(c.id)}
+                  onClick={() => {
+                    // rádio opcional: tocar de novo desmarca
+                    if (single && on && g.min === 0) onToggle(c.id);
+                  }}
+                  className={cn("size-5 shrink-0 accent-coral", single ? "rounded-full" : "rounded-[5px]")}
+                />
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
   );
 }
