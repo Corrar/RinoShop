@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Star, Store, Trash2 } from "lucide-react";
+import { FileText, Star, Store, Trash2 } from "lucide-react";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { ItemArt } from "@/components/site/item-art";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -26,6 +26,7 @@ export type ProductFormData = {
   tags: string;
   available: boolean;
   featured: boolean;
+  requiresPrescription: boolean;
   sortOrder: number;
 };
 
@@ -52,7 +53,9 @@ export function ProductForm({
   const [description, setDescription] = useState(product.description);
   const [section, setSection] = useState(product.section);
   const [available, setAvailable] = useState(product.available);
-  const [featured, setFeatured] = useState(product.featured);
+  const [featured, setFeatured] = useState(product.featured && !product.requiresPrescription);
+  const [rx, setRx] = useState(product.requiresPrescription);
+  const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
   const image = useHiddenInputValue(ref, "imageUrl", product.imageUrl ?? "");
 
   const priceCents = price ? parseMoney(price) || 0 : 0;
@@ -202,11 +205,24 @@ export function ProductForm({
             <OptionCard
               name="featured"
               checked={featured}
-              onChange={setFeatured}
+              onChange={(v) => setFeatured(v && !rx)}
               icon={<Star />}
               title="Destaque"
-              text="Aparece primeiro na sua página."
+              text={rx ? "Remédio com receita não pode ser destaque." : "Aparece primeiro na sua página."}
             />
+            {pharmacy && (
+              <OptionCard
+                name="requiresPrescription"
+                checked={rx}
+                onChange={(v) => {
+                  setRx(v);
+                  if (v) setFeatured(false);
+                }}
+                icon={<FileText />}
+                title="Venda sob prescrição"
+                text="Fica só no seu cardápio: sai de ofertas, Top 10 e destaques (regra da Anvisa)."
+              />
+            )}
           </div>
         </FormSection>
       </div>

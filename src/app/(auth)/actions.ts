@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, destroySession, hashPassword, maybeBootstrapAdmin, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
 import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
 import { destination, safeNext } from "./safe-next";
@@ -44,7 +44,6 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
   await resetRateLimit(emailKey);
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
-  user.role = await maybeBootstrapAdmin(user);
 
   await createSession(user);
   redirect(destination(user.role, safeNext(formData.get("next"))));

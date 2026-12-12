@@ -7,6 +7,7 @@ import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants
 import { onlyDigits } from "@/lib/utils";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
+import { openState, parseHours } from "@/lib/hours";
 import {
   MAX_QTY,
   NOTE_MAX,
@@ -51,7 +52,14 @@ export async function priceOrder(input: OrderInput) {
   const visible = await visibleStoreWhere();
   const store = await db.store.findFirst({
     where: { AND: [visible, { id: input.storeId }] },
-    select: { id: true, deliveryFee: true, deliveryAvailable: true, pickupAvailable: true, acceptingOrders: true },
+    select: {
+      id: true,
+      deliveryFee: true,
+      deliveryAvailable: true,
+      pickupAvailable: true,
+      acceptingOrders: true,
+      openingHours: true,
+    },
   });
   if (!store) throw new OrderError("Esta loja não está mais disponível no app.");
 
@@ -95,6 +103,7 @@ export async function priceOrder(input: OrderInput) {
   return {
     storeId: store.id,
     acceptingOrders: store.acceptingOrders,
+    openingHours: store.openingHours,
     items,
     itemCount: totals.count,
     subtotal: totals.subtotal,
@@ -103,6 +112,9 @@ export async function priceOrder(input: OrderInput) {
     total: totals.total,
     mode,
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
+    couponId: totals.coupon?.valid && coupon ? coupon.id : null,
+    /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
+    couponGone: Boolean(input.coupon) && !coupon,
   };
 }
 
@@ -175,6 +187,11 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
 
   const priced = await priceOrder(input);
   if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+  const closed = storeClosedMessage(priced.openingHours);
+  if (closed) throw new OrderError(closed);
+  // nunca cobra sem o desconto que o cliente viu na sacola
+  if (priced.couponGone)
+    throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
   const changeFor =
     input.payment === "CASH" && input.changeFor && input.changeFor > 0
@@ -185,11 +202,14 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, ...data } = priced;
   void _a;
+  void _h;
+  void _g;
   const token = newToken();
   try {
     return await db.$transaction(async (tx) => {
+      if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
       const seq = await tx.store.update({
         where: { id: priced.storeId },
         data: { orderSeq: { increment: 1 } },
@@ -233,6 +253,48 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
     }
     throw e;
   }
+}
+
+/**
+ * Fora do horário cadastrado a loja não recebe pedido. Loja sem horário cadastrado
+ * continua valendo só a chave "Recebendo pedidos" do painel.
+ */
+export function storeClosedMessage(openingHours: string, at = new Date()): string | null {
+  if (Object.keys(parseHours(openingHours)).length === 0) return null;
+  const state = openState(openingHours, at);
+  if (state.open) return null;
+  const when = state.label.startsWith("Abre") ? ` ${state.label.replace(/^Abre/, "Ela abre")}.` : "";
+  return `A loja está fechada agora.${when} Seu carrinho fica guardado.`;
+}
+
+/**
+ * Gasta uma unidade do cupom dentro da transação do pedido. Recusa se esgotou no meio do
+ * caminho ou se este cliente (conta ou WhatsApp) já usou um cupom de uso único.
+ */
+async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, userId: string | null, phone: string) {
+  const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true } });
+  if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
+  if (coupon.oncePerCustomer) {
+    const used = await tx.order.count({
+      where: {
+        couponId,
+        status: { not: "CANCELLED" },
+        OR: [{ customerPhone: phone }, ...(userId ? [{ userId }] : [])],
+      },
+    });
+    if (used > 0) throw new OrderError("Você já usou este cupom. Tire o cupom e envie de novo.");
+  }
+  const res = await tx.coupon.updateMany({
+    where: { id: couponId, OR: [{ maxUses: null }, { uses: { lt: tx.coupon.fields.maxUses } }] },
+    data: { uses: { increment: 1 } },
+  });
+  if (res.count === 0) throw new OrderError("Este cupom acabou de esgotar. Tire o cupom e envie de novo.");
+}
+
+/** Pedido cancelado devolve a unidade do cupom */
+async function releaseCoupon(orderId: string) {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { couponId: true } });
+  if (o?.couponId) await db.coupon.updateMany({ where: { id: o.couponId, uses: { gt: 0 } }, data: { uses: { decrement: 1 } } });
 }
 
 /** Compara o token do link sem vazar tempo de comparação */
@@ -343,6 +405,7 @@ export async function cancelOrderByStore(storeId: string, orderId: string, reaso
     data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "STORE", cancelReason: reason },
   });
   if (!res.count) throw new OrderError("Este pedido já foi finalizado.");
+  await releaseCoupon(orderId);
 }
 
 /** Cliente só cancela enquanto a loja ainda não aceitou */
@@ -355,6 +418,7 @@ export async function cancelOrderByCustomer(orderId: string, token: string | nul
     data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" },
   });
   if (!res.count) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
+  await releaseCoupon(o.id);
 }
 
 /* -------------------------------- quadro da loja -------------------------------- */

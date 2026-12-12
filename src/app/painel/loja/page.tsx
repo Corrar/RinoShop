@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageHeader } from "@/components/ui/misc";
+import Link from "next/link";
+import { ExternalLink } from "lucide-react";
+import { BigHeader } from "@/components/painel/surface";
 import { StoreForm } from "@/components/painel/store-form";
 import { couponBenefit } from "@/components/painel/coupon-utils";
 import { updateStore } from "./actions";
@@ -31,12 +33,20 @@ export default async function LojaPage() {
   );
 
   return (
-    <div className="grid gap-8">
-      <PageHeader
-        eyebrow="Sua vitrine" emoji="🏪"
+    <div className="grid gap-6 sm:gap-8">
+      <BigHeader
+        eyebrow="Sua vitrine"
         title="Como sua loja aparece"
-        description="Tudo o que o cliente vê no PedeRino: nome, fotos, contatos, entrega e horários. A prévia ao lado mostra o resultado na hora."
-      />
+        description="Tudo o que o cliente vê no PedeRino: nome, fotos, contatos, entrega e horários. A prévia mostra o resultado na hora."
+      >
+        <Link
+          href={`/loja/${store.slug}`}
+          target="_blank"
+          className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full border-[1.5px] border-ink px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white max-lg:hidden"
+        >
+          Ver minha loja <ExternalLink className="size-4" />
+        </Link>
+      </BigHeader>
       <StoreForm
         action={updateStore}
         categories={categories}

@@ -4,7 +4,7 @@
  *   em cache para abrir mais rápido.
  * - Páginas e dados NUNCA vão para o cache (podem ter dados da conta).
  */
-const VERSION = "rs-v2";
+const VERSION = "rs-v3";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline";
@@ -104,6 +104,32 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Push do servidor (pedido novo com a tela bloqueada ou o painel fechado)
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Pedido novo no PedeRino";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "Abra o painel para ver.",
+      tag: data.tag || "rinoshop-order",
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [200, 100, 200, 100, 400],
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: data.url || "/painel/pedidos" },
+    }),
+  );
+});
+
+// O navegador trocou a inscrição sozinho: o painel inscreve de novo na próxima abertura
+self.addEventListener("pushsubscriptionchange", () => {});
 
 // Toque na notificação de pedido novo: foca uma aba do painel ou abre uma
 self.addEventListener("notificationclick", (event) => {

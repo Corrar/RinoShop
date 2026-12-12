@@ -1,0 +1,27 @@
+"use client";
+
+import { useActionState } from "react";
+import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/misc";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { safeAction } from "@/lib/safe-action";
+import type { AuthState } from "../actions";
+import { claimFirstAdmin } from "./actions";
+import { PasswordInput } from "../auth-forms";
+
+const safeClaim = safeAction(claimFirstAdmin);
+
+export function ClaimAdminForm() {
+  const [state, action] = useActionState<AuthState, FormData>(safeClaim, null);
+  return (
+    <form action={action} className="grid gap-4" noValidate>
+      <FormMessage state={state} />
+      <Field label="Código de ativação" htmlFor="token" error={state?.errors?.token} hint="O valor de ADMIN_SETUP_TOKEN no Render.">
+        <PasswordInput id="token" name="token" autoComplete="off" invalid={Boolean(state?.errors?.token)} />
+      </Field>
+      <SubmitButton size="lg" className="w-full" pendingText="Conferindo…">
+        Virar administrador
+      </SubmitButton>
+    </form>
+  );
+}

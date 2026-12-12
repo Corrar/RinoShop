@@ -77,7 +77,7 @@ const LEVELS = [
   { label: "Senha forte", bar: "w-full bg-mint", tone: "text-mint" },
 ];
 
-function PasswordInput({
+export function PasswordInput({
   id,
   name,
   autoComplete,

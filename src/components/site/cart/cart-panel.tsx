@@ -1,5 +1,6 @@
 "use client";
 
+import { closedByHours } from "@/lib/hours";
 import type { ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
 import { money } from "@/lib/format";
@@ -29,7 +30,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
             <ShoppingBag className="size-7 text-fg-3" strokeWidth={2} />
           </span>
           <p className="text-[16px] font-semibold text-ink">Sua sacola está vazia</p>
-          <p className="max-w-[230px] text-[13.5px] text-fg-2">Toque num item do cardápio para adicionar. O pedido vai direto pro WhatsApp da loja.</p>
+          <p className="max-w-[230px] text-[13.5px] text-fg-2">Toque num item do cardápio para adicionar. O pedido chega na hora no painel da loja.</p>
         </div>
       ) : (
         <>
@@ -46,10 +47,10 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
             ))}
           </ul>
           <div className="border-t border-line px-5 pb-5 pt-4">
-            {!store.open && (
+            {closedByHours(store) && (
               <p className="mb-3 flex items-start gap-2 text-[12px] leading-snug text-fg-2">
                 <Moon className="mt-px size-3.5 shrink-0 text-lavender" />
-                Loja fechada agora — o pedido será respondido quando abrir.
+                Loja fechada agora. {store.openLabel}.
               </p>
             )}
             <TotalsList totals={totals} mode={mode} compact />

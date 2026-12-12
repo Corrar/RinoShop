@@ -955,7 +955,7 @@ const MIN_POPULAR_PEOPLE = Number(process.env.MIN_POPULAR_PEOPLE ?? 2);
 /** Hash do IP com o segredo do app: identifica o visitante sem guardar o IP (LGPD). */
 function visitorHash(ip: string) {
   return createHash("sha256")
-    .update(`${process.env.AUTH_SECRET ?? process.env.DATABASE_URL ?? "rinoshop"}|${ip}`)
+    .update(`${process.env.AUTH_SECRET}|${ip}`)
     .digest("hex")
     .slice(0, 24);
 }

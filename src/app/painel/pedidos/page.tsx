@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { getOrderBoard } from "@/lib/orders";
+import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OrderBoard } from "@/components/painel/order-board";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = { title: "Pedidos" };
 
 export default async function PainelPedidosPage() {
   const { store } = await requireMerchant();
-  const orders = await getOrderBoard(store.id);
+  const [orders, pushKey] = await Promise.all([getOrderBoard(store.id), pushPublicKey()]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -18,6 +19,7 @@ export default async function PainelPedidosPage() {
         acceptingOrders={store.acceptingOrders}
         storeName={store.name}
         storeOpen={store.status === "ACTIVE"}
+        pushKey={pushKey}
       />
     </div>
   );

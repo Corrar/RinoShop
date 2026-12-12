@@ -7,27 +7,6 @@ import { db } from "./db";
 import type { Role } from "./constants";
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
 
-/**
- * E-mails autorizados a virar o PRIMEIRO admin (variável ADMIN_EMAILS, separados por
- * vírgula). Evita senha de admin fixa em produção. A promoção só acontece no login e só
- * enquanto não existe nenhum admin ativo — depois disso, admins são nomeados pelo painel.
- */
-export function isBootstrapAdmin(email: string) {
-  const list = (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return list.includes(email.trim().toLowerCase());
-}
-
-/** Promove a conta a admin apenas se ela estiver em ADMIN_EMAILS e ainda não houver admin ativo. */
-export async function maybeBootstrapAdmin(user: { id: string; email: string; role: string }) {
-  if (user.role === "ADMIN" || !isBootstrapAdmin(user.email)) return user.role;
-  const admins = await db.user.count({ where: { role: "ADMIN", active: true } });
-  if (admins > 0) return user.role;
-  return (await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } })).role;
-}
-
 /** Senhas novas: 8 a 72 caracteres (o bcrypt ignora o que passa de 72 bytes). */
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 72;

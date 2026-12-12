@@ -62,7 +62,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .join(","),
     sortOrder: v.sortOrder,
     available: checked(fd, "available"),
-    featured: checked(fd, "featured"),
+    requiresPrescription: checked(fd, "requiresPrescription"),
+    // remédio de receita nunca vira destaque (Anvisa)
+    featured: checked(fd, "featured") && !checked(fd, "requiresPrescription"),
   };
 
   if (id) {
