@@ -22,6 +22,13 @@ export function deliveryFeeText(fee: number | null) {
   return fee === 0 ? "Entrega grátis" : money(fee);
 }
 
+/** Taxa de loja que cobra por bairro: "R$ 3,00 a R$ 8,00" (sem bairro escolhido) */
+export function feeRangeText(range: { min: number | null; max: number | null }) {
+  if (range.min == null || range.max == null) return "Taxa conforme o bairro";
+  if (range.min === range.max) return deliveryFeeText(range.min);
+  return `${range.min === 0 ? "Grátis" : money(range.min)} a ${money(range.max)}`;
+}
+
 export function TotalsList({
   totals,
   mode,

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { onlyDigits } from "@/lib/utils";
+import { parseNeighborhoods } from "@/lib/settings";
 import type { ActionState } from "@/components/admin/action-state";
 import { formObject, invalid, ok } from "../_lib/action-utils";
 
@@ -17,6 +18,11 @@ const schema = z.object({
     .trim()
     .transform((v) => onlyDigits(v))
     .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone com DDD (10 a 13 dígitos)"),
+  neighborhoods: z
+    .string()
+    .max(4000)
+    .default("")
+    .transform((v) => parseNeighborhoods(v).join("\n")),
 });
 
 export async function saveSettings(_prev: ActionState, fd: FormData): Promise<ActionState> {

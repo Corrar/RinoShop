@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { FavoriteButton } from "@/components/site/favorite-button";
-import { deliveryTime } from "@/components/site/cart/cart-ui";
+import { deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 
 const round =
   "grid size-10 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-[transform,background-color] duration-200 hover:bg-sunken active:scale-90";
@@ -98,9 +98,21 @@ export function ClosedNotice({ className }: { className?: string }) {
  * oferece os dois) e as linhas de tempo/taxa e horário. Tocar abre "Informações".
  */
 export function InfoPills({ className }: { className?: string }) {
-  const { store, openInfo, modes, mode, setMode } = useStorePage();
+  const { store, openInfo, modes, mode, setMode, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
   const time = deliveryTime(store)?.replace("–", "-");
-  const fee = store.deliveryFee == null ? "taxa a combinar" : store.deliveryFee === 0 ? null : money(store.deliveryFee);
+  // loja com taxa por bairro: a taxa do bairro salvo, ou a faixa de preços
+  const zoned = store.deliveryZones.length > 0;
+  const known = !zoned || (Boolean(neighborhood) && deliveryServed);
+  const shownFee = known ? quoteFee : null;
+  const fee = !known
+    ? neighborhood && !deliveryServed
+      ? `não entrega em ${neighborhood}`
+      : feeRangeText(feeRange)
+    : shownFee == null
+      ? "taxa a combinar"
+      : shownFee === 0
+        ? null
+        : `${money(shownFee)}${zoned ? ` em ${neighborhood}` : ""}`;
   const pickup = mode === "PICKUP" || (!store.deliveryAvailable && store.pickupAvailable);
   const row =
     "flex w-full items-center gap-3 px-3.5 py-3 text-left text-[14px] transition-colors hover:bg-sunken first:rounded-t-[10px] last:rounded-b-[10px]";
@@ -148,8 +160,8 @@ export function InfoPills({ className }: { className?: string }) {
               <>
                 <span className="font-medium text-ink">Padrão</span>
                 {time && <span className="text-fg-2"> • Hoje, {time}</span>}
-                {store.deliveryFee === 0 ? (
-                  <span className="font-medium text-mint"> • Grátis</span>
+                {known && shownFee === 0 ? (
+                  <span className="font-medium text-mint"> • Grátis{zoned ? ` em ${neighborhood}` : ""}</span>
                 ) : (
                   fee && <span className="text-fg-2"> • {fee}</span>
                 )}

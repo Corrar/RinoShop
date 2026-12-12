@@ -36,6 +36,8 @@ import {
   useHiddenInputValue,
 } from "./fields";
 import { HoursEditor } from "./hours-editor";
+import { DeliveryZonesEditor } from "./delivery-zones";
+import type { DeliveryZone } from "@/lib/cart";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
 import { StoreQuality, type QualityItem } from "./store-quality";
 
@@ -58,6 +60,8 @@ export type StoreFormData = {
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;
+  deliveryZones: DeliveryZone[];
+  deliveryZonesOnly: boolean;
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
   priceLevel: number;
@@ -111,6 +115,8 @@ export function StoreForm({
   const [delivery, setDelivery] = useState(store.deliveryAvailable);
   const [pickup, setPickup] = useState(store.pickupAvailable);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
+  const [zones, setZones] = useState(store.deliveryZones);
+  const [zonesOnly, setZonesOnly] = useState(store.deliveryZonesOnly);
   const [tMin, setTMin] = useState(store.deliveryTimeMin ? String(store.deliveryTimeMin) : "");
   const [tMax, setTMax] = useState(store.deliveryTimeMax ? String(store.deliveryTimeMax) : "");
   const [priceLevel, setPriceLevel] = useState(store.priceLevel);
@@ -165,7 +171,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, color, neighborhood, delivery, pickup, fee, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -463,6 +469,16 @@ export function StoreForm({
                     placeholder="50"
                   />
                 </Field>
+                <DeliveryZonesEditor
+                  neighborhoods={neighborhoods}
+                  zones={zones}
+                  only={zonesOnly}
+                  defaultFee={fee}
+                  onChange={(z, o) => {
+                    setZones(z);
+                    setZonesOnly(o);
+                  }}
+                />
               </div>
             )}
           </div>

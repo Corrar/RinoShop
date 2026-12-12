@@ -1,3 +1,4 @@
+import type { DeliveryZone } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
 
@@ -40,6 +41,11 @@ export type StoreBasics = {
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;
+  /** taxa por bairro (vazio = taxa única) */
+  deliveryZones: DeliveryZone[];
+  deliveryZonesOnly: boolean;
+  /** bairros da cidade para o endereço de entrega */
+  cityNeighborhoods: string[];
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
 };

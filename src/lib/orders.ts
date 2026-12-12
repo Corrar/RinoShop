@@ -13,6 +13,8 @@ import {
   NOTE_MAX,
   cleanNote,
   computeTotals,
+  deliveryQuote,
+  parseZones,
   findCoupon,
   lineKey,
   resolveLines,
@@ -40,6 +42,8 @@ export const orderInputSchema = z.object({
     .max(50),
   mode: z.enum(["DELIVERY", "PICKUP"]).nullable(),
   coupon: z.string().max(40).nullable(),
+  /** bairro de entrega (define a taxa quando a loja cobra por bairro) */
+  neighborhood: z.string().trim().max(60).optional(),
 });
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
@@ -55,6 +59,8 @@ export async function priceOrder(input: OrderInput) {
     select: {
       id: true,
       deliveryFee: true,
+      deliveryZones: true,
+      deliveryZonesOnly: true,
       deliveryAvailable: true,
       pickupAvailable: true,
       acceptingOrders: true,
@@ -92,7 +98,12 @@ export async function priceOrder(input: OrderInput) {
     });
     coupon = findCoupon(coupons, input.coupon);
   }
-  const totals = computeTotals({ lines, mode, deliveryFee: store.deliveryFee, coupon });
+  const neighborhood = mode === "DELIVERY" ? (input.neighborhood ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  const quote = deliveryQuote(
+    { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
+    neighborhood,
+  );
+  const totals = computeTotals({ lines, mode, deliveryFee: quote.fee, coupon });
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
     name: l.name,
@@ -111,6 +122,9 @@ export async function priceOrder(input: OrderInput) {
     deliveryCharged: totals.deliveryCharged,
     total: totals.total,
     mode,
+    neighborhood,
+    /** false = a loja só entrega em alguns bairros e este não está na lista */
+    served: mode !== "DELIVERY" || quote.served,
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
@@ -202,6 +216,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
+  if (!priced.served)
+    throw new OrderError(
+      priced.neighborhood
+        ? `A loja não entrega no bairro ${priced.neighborhood}. Escolha retirada ou outro endereço.`
+        : "Escolha o bairro da entrega.",
+    );
   const changeFor =
     input.payment === "CASH" && input.changeFor && input.changeFor > 0
       ? input.changeFor < priced.total
@@ -211,7 +231,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, ...data } = priced;
+  void _s;
   void _a;
   void _h;
   void _g;

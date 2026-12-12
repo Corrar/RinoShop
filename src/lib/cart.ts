@@ -206,6 +206,66 @@ export type CartTotals = {
   coupon: CouponResult | null;
 };
 
+/* ------------------------------ taxa por bairro ------------------------------ */
+
+export type DeliveryZone = { neighborhood: string; fee: number };
+export type DeliveryRules = { deliveryFee: number | null; deliveryZones: DeliveryZone[]; deliveryZonesOnly: boolean };
+
+export const MAX_ZONES = 80;
+export const MAX_ZONE_FEE = 500_00;
+
+/** "Jardim  São José" ≡ "jardim sao jose" */
+export const hoodKey = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Lista de taxas por bairro vinda do banco/formulário: limpa, sem repetidos */
+export function parseZones(v: unknown): DeliveryZone[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: DeliveryZone[] = [];
+  for (const z of v) {
+    if (!z || typeof z !== "object") continue;
+    const o = z as Record<string, unknown>;
+    const neighborhood = typeof o.neighborhood === "string" ? o.neighborhood.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+    const fee = Number(o.fee);
+    const key = hoodKey(neighborhood);
+    if (!key || seen.has(key) || !Number.isInteger(fee) || fee < 0 || fee > MAX_ZONE_FEE) continue;
+    seen.add(key);
+    out.push({ neighborhood, fee });
+    if (out.length >= MAX_ZONES) break;
+  }
+  return out;
+}
+
+export type DeliveryQuote = {
+  /** taxa para este bairro (null = a combinar / bairro ainda não escolhido) */
+  fee: number | null;
+  /** false = a loja não entrega neste bairro */
+  served: boolean;
+};
+
+/** Taxa de entrega para o bairro escolhido */
+export function deliveryQuote(rules: DeliveryRules, neighborhood: string): DeliveryQuote {
+  const key = hoodKey(neighborhood);
+  const zone = key ? rules.deliveryZones.find((z) => hoodKey(z.neighborhood) === key) : undefined;
+  if (zone) return { fee: zone.fee, served: true };
+  if (rules.deliveryZonesOnly) return { fee: null, served: !key };
+  return { fee: rules.deliveryFee, served: true };
+}
+
+/** Menor e maior taxa possível (para "Entrega R$ 3 a R$ 8" na loja) */
+export function deliveryFeeRange(rules: DeliveryRules): { min: number | null; max: number | null } {
+  const fees = rules.deliveryZones.map((z) => z.fee);
+  if (!rules.deliveryZonesOnly && rules.deliveryFee != null) fees.push(rules.deliveryFee);
+  if (!fees.length) return { min: rules.deliveryZonesOnly ? null : rules.deliveryFee, max: rules.deliveryZonesOnly ? null : rules.deliveryFee };
+  return { min: Math.min(...fees), max: Math.max(...fees) };
+}
+
 export function computeTotals(input: {
   lines: CartLine[];
   mode: FulfillmentMode | null;
@@ -323,7 +383,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
 
 /* --------------------------- validação do checkout --------------------------- */
 
-export type CheckoutErrors = Partial<Record<"name" | "phone" | "address" | "mode" | "payment" | "changeFor" | "items", string>>;
+export type CheckoutErrors = Partial<Record<"name" | "phone" | "address" | "neighborhood" | "mode" | "payment" | "changeFor" | "items", string>>;
 
 export function validateCheckout(o: {
   lines: CartLine[];
@@ -333,6 +393,11 @@ export function validateCheckout(o: {
   /** WhatsApp do cliente (pedido pelo app); omitido = não valida */
   phone?: string;
   address: string;
+  /** bairro escolhido; `neighborhoods` = lista da cidade (vazia = não exige) */
+  neighborhood?: string;
+  neighborhoods?: string[];
+  /** false = a loja não entrega no bairro escolhido */
+  served?: boolean;
   payment: PaymentMethod | null;
   changeFor: number | null;
   total: number;
@@ -347,6 +412,8 @@ export function validateCheckout(o: {
     if (d.length < 10 || d.length > 11) e.phone = "Informe seu WhatsApp com DDD.";
   }
   if (o.mode === "DELIVERY" && o.address.trim().length < 5) e.address = "Informe o endereço de entrega.";
+  if (o.mode === "DELIVERY" && o.neighborhoods?.length && !o.neighborhood?.trim()) e.neighborhood = "Escolha o bairro.";
+  else if (o.mode === "DELIVERY" && o.served === false) e.neighborhood = "A loja não entrega nesse bairro. Escolha retirada ou outro endereço.";
   if (!o.payment) e.payment = "Escolha a forma de pagamento.";
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)
     e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;

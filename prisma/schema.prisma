@@ -77,6 +77,10 @@ model Store {
   deliveryAvailable Boolean  @default(false)
   pickupAvailable   Boolean  @default(true)
   deliveryFee       Int? // centavos
+  /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
+  deliveryZones     Json     @default("[]")
+  /// true = só entrega nos bairros de deliveryZones
+  deliveryZonesOnly Boolean  @default(false)
   deliveryTimeMin   Int?
   deliveryTimeMax   Int?
   priceLevel        Int      @default(2) // 1..4
@@ -314,6 +318,8 @@ model Settings {
   supportEmail    String   @default("")
   supportPhone    String   @default("")
   requireApproval Boolean  @default(false) // novas lojas entram como PENDING?
+  /// bairros da cidade, um por linha (vazio = usa os bairros das lojas)
+  neighborhoods   String   @default("")
   updatedAt       DateTime @updatedAt
 }
 
@@ -386,6 +392,8 @@ model Order {
   customerName    String    @default("")
   customerPhone   String    @default("")
   address         String    @default("")
+  /// bairro de entrega (da lista da cidade), para a taxa e relatórios
+  neighborhood    String    @default("")
   reference       String    @default("")
   payment         String? // PIX | CARD | CASH
   changeFor       Int? // troco para (centavos)

@@ -249,3 +249,48 @@ describe("aviso ao cliente (push)", () => {
     expect(orderStatusPush({ ...base, status: "NEW" })).toBeNull();
   });
 });
+
+describe("taxa por bairro", () => {
+  it("cobra a taxa do bairro e recusa bairro fora da área", async () => {
+    const before = await db.store.findUniqueOrThrow({
+      where: { id: store.id },
+      select: { deliveryAvailable: true, deliveryFee: true, deliveryZones: true, deliveryZonesOnly: true },
+    });
+    await db.store.update({
+      where: { id: store.id },
+      data: { deliveryAvailable: true, deliveryFee: 700, deliveryZones: [{ neighborhood: "Vila Nova", fee: 300 }], deliveryZonesOnly: false },
+    });
+    try {
+      const lines = [{ productId: product.id, qty: 1, note: "" }];
+      const zone = await priceOrder({ storeId: store.id, lines, mode: "DELIVERY", coupon: null, neighborhood: "vila nova" });
+      expect(zone.deliveryCharged).toBe(300);
+      const other = await priceOrder({ storeId: store.id, lines, mode: "DELIVERY", coupon: null, neighborhood: "Centro" });
+      expect(other.deliveryCharged).toBe(700);
+
+      await db.store.update({ where: { id: store.id }, data: { deliveryZonesOnly: true } });
+      const order = (neighborhood: string) =>
+        createAppOrder(
+          {
+            idemKey: randomUUID(),
+            storeId: store.id,
+            lines,
+            mode: "DELIVERY",
+            coupon: null,
+            neighborhood,
+            customer: { name: NAME, phone: "18990000080", address: "Rua das Flores, 10 — " + neighborhood, reference: "" },
+            payment: "PIX",
+            changeFor: null,
+          },
+          null,
+        );
+      await expect(order("Centro")).rejects.toThrow(/não entrega no bairro Centro/);
+      const ok = await order("Vila Nova");
+      expect(await db.order.findUniqueOrThrow({ where: { id: ok.id }, select: { neighborhood: true, deliveryCharged: true } })).toEqual({
+        neighborhood: "Vila Nova",
+        deliveryCharged: 300,
+      });
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { ...before, deliveryZones: before.deliveryZones ?? [] } });
+    }
+  });
+});

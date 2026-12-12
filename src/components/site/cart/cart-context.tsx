@@ -5,6 +5,8 @@ import { toast as toastAll } from "@/components/ui/toast";
 import {
   addLine,
   computeTotals,
+  deliveryFeeRange,
+  deliveryQuote,
   findCoupon,
   resolveLines,
   setLineNote,
@@ -23,6 +25,7 @@ import {
   type StoredCart,
 } from "./cart-storage";
 import { useLocalStore } from "./local-store";
+import { addressStore } from "../address-store";
 
 /* ==========================================================================
    Estado da página da loja: sacola (localStorage por loja), dados do cliente,
@@ -55,6 +58,14 @@ type Ctx = {
   mode: FulfillmentMode | null;
   coupon: StoreCoupon | null;
   totals: CartTotals;
+  /** bairro do endereço salvo no aparelho */
+  neighborhood: string;
+  /** false = a loja não entrega no bairro escolhido */
+  deliveryServed: boolean;
+  /** taxa para o bairro salvo (ou a taxa única da loja) */
+  quoteFee: number | null;
+  /** menor/maior taxa (loja que cobra por bairro) */
+  feeRange: { min: number | null; max: number | null };
   customer: CustomerPrefs;
   setCustomer: (patch: Partial<CustomerPrefs>) => void;
   add: (productId: string, qty: number, note?: string) => boolean;
@@ -123,9 +134,17 @@ export function StorePageProvider({
   }, [store.deliveryAvailable, store.pickupAvailable]);
   const mode = cart?.mode && modes.includes(cart.mode) ? cart.mode : (modes[0] ?? null);
   const coupon = findCoupon(coupons, cart?.coupon);
+  const address = useLocalStore(addressStore);
+  const neighborhood = address.neighborhood;
+  const rules = useMemo(
+    () => ({ deliveryFee: store.deliveryFee, deliveryZones: store.deliveryZones, deliveryZonesOnly: store.deliveryZonesOnly }),
+    [store.deliveryFee, store.deliveryZones, store.deliveryZonesOnly],
+  );
+  const quote = useMemo(() => deliveryQuote(rules, neighborhood), [rules, neighborhood]);
+  const feeRange = useMemo(() => deliveryFeeRange(rules), [rules]);
   const totals = useMemo(
-    () => computeTotals({ lines, mode, deliveryFee: store.deliveryFee, coupon }),
-    [lines, mode, store.deliveryFee, coupon],
+    () => computeTotals({ lines, mode, deliveryFee: quote.fee, coupon }),
+    [lines, mode, quote.fee, coupon],
   );
 
   const write = useCallback(
@@ -334,6 +353,10 @@ export function StorePageProvider({
     mode,
     coupon,
     totals,
+    neighborhood,
+    deliveryServed: quote.served,
+    quoteFee: quote.fee,
+    feeRange,
     customer,
     setCustomer,
     add,

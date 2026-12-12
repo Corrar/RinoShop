@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CreditCard, Mail, Phone, QrCode, Store } from "lucide-react";
+import { ArrowRight, CreditCard, Mail, MapPinned, Phone, QrCode, Store } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/misc";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
 import { getAdminSettings } from "@/lib/queries/admin";
@@ -43,6 +43,12 @@ export default async function SettingsPage() {
                   <Input name="supportPhone" inputMode="tel" defaultValue={s.supportPhone} placeholder="18999999999" />
                 </Field>
               </div>
+              <Field
+                label={<span className="inline-flex items-center gap-1.5"><MapPinned className="size-3.5" /> Bairros da cidade</span>}
+                hint="Um por linha. É a lista que o cliente escolhe no endereço de entrega e onde cada loja define a taxa por bairro. Vazio: usamos os bairros das lojas cadastradas."
+              >
+                <Textarea name="neighborhoods" defaultValue={s.neighborhoods} rows={7} placeholder={"Centro\nVila Nova\nJardim Alvorada"} />
+              </Field>
               <div>
                 <ConfirmSubmit variant="primary" size="md">
                   Salvar configurações

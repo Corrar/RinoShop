@@ -9,6 +9,8 @@ import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { CITY_CENTER } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
+import { parseZones } from "@/lib/cart";
+import { getCityNeighborhoods } from "@/lib/settings";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
@@ -147,6 +149,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryAvailable: store.deliveryAvailable,
     pickupAvailable: store.pickupAvailable,
     deliveryFee: store.deliveryFee,
+    deliveryZones: parseZones(store.deliveryZones),
+    deliveryZonesOnly: store.deliveryZonesOnly,
+    cityNeighborhoods: store.deliveryAvailable ? await getCityNeighborhoods() : [],
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
   };

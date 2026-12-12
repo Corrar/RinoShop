@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
+import { getCityNeighborhoods, getSettings } from "@/lib/settings";
 import { money } from "@/lib/format";
 import { Logo } from "@/components/brand/logo";
 import { categoryEmoji } from "@/lib/visuals";
@@ -16,7 +16,6 @@ export const metadata: Metadata = {
   description: "Coloque sua loja no PedeRino e seja encontrado por toda Rinópolis.",
 };
 
-const DEFAULT_BAIRROS = ["Centro", "Jardim Bela Vista", "Vila Nova", "Jardim São Paulo", "Jardim América", "Zona Rural"];
 
 const PERKS = [
   { tag: "WhatsApp", title: "Pedidos direto no seu número", caption: "sem taxa por pedido" },
@@ -38,20 +37,17 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   if (store && sp.etapa !== "visual") redirect("/painel");
 
   const settings = await getSettings();
-  const [categoryRows, hoods, plan, liveStores] = await Promise.all([
+  const [categoryRows, neighborhoods, plan, liveStores] = await Promise.all([
     db.category.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, slug: true, name: true, icon: true, color: true },
     }),
-    db.store.findMany({ distinct: ["neighborhood"], select: { neighborhood: true } }),
+    getCityNeighborhoods(),
     settings.defaultPlanId ? db.plan.findUnique({ where: { id: settings.defaultPlanId } }) : null,
     db.store.count({ where: { status: "ACTIVE" } }),
   ]);
   const categories = categoryRows.map(({ slug, ...c }) => ({ ...c, emoji: categoryEmoji({ slug, icon: c.icon }) }));
-  const neighborhoods = [...new Set([...DEFAULT_BAIRROS, ...hoods.map((h) => h.neighborhood)])].sort((a, b) =>
-    a.localeCompare(b, "pt-BR"),
-  );
 
   const planNote = settings.billingEnabled
     ? {

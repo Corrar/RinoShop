@@ -3,9 +3,12 @@ import {
   addLine,
   clampQty,
   computeTotals,
+  deliveryFeeRange,
+  deliveryQuote,
   evaluateCoupon,
   findCoupon,
   lineKey,
+  parseZones,
   resolveLines,
   setLineQty,
   validateCheckout,
@@ -144,5 +147,44 @@ describe("validateCheckout", () => {
   it("troco menor que o total é recusado", () => {
     expect(validateCheckout({ ...base, payment: "CASH", changeFor: 5000 }).changeFor).toBeTruthy();
     expect(validateCheckout({ ...base, payment: "CASH", changeFor: 10_000 }).changeFor).toBeUndefined();
+  });
+});
+
+describe("taxa por bairro", () => {
+  const zones = parseZones([
+    { neighborhood: "Vila Nova", fee: 500 },
+    { neighborhood: "vila  nova", fee: 900 }, // repetido: fica o primeiro
+    { neighborhood: "Centro", fee: 0 },
+    { neighborhood: "", fee: 300 },
+    { neighborhood: "Longe", fee: -1 },
+    { neighborhood: "Caro", fee: 999_999 },
+  ]);
+
+  it("limpa a lista (sem repetidos, sem taxa inválida)", () => {
+    expect(zones).toEqual([
+      { neighborhood: "Vila Nova", fee: 500 },
+      { neighborhood: "Centro", fee: 0 },
+    ]);
+  });
+
+  it("bairro da lista usa a taxa dele; acento e maiúscula não importam", () => {
+    const rules = { deliveryFee: 700, deliveryZones: zones, deliveryZonesOnly: false };
+    expect(deliveryQuote(rules, "VILA NOVA")).toEqual({ fee: 500, served: true });
+    expect(deliveryQuote(rules, "Jardim São José")).toEqual({ fee: 700, served: true });
+    expect(deliveryFeeRange(rules)).toEqual({ min: 0, max: 700 });
+  });
+
+  it("só nos bairros da lista: outro bairro não é atendido", () => {
+    const rules = { deliveryFee: 700, deliveryZones: zones, deliveryZonesOnly: true };
+    expect(deliveryQuote(rules, "Jardim São José")).toEqual({ fee: null, served: false });
+    expect(deliveryQuote(rules, "")).toEqual({ fee: null, served: true });
+    expect(deliveryFeeRange(rules)).toEqual({ min: 0, max: 500 });
+  });
+
+  it("checkout pede o bairro quando a cidade tem lista", () => {
+    const base = { lines: [], modes: ["DELIVERY" as const], mode: "DELIVERY" as const, name: "Ana", address: "Rua A, 1", payment: "PIX" as const, changeFor: null, total: 0 };
+    expect(validateCheckout({ ...base, neighborhood: "", neighborhoods: ["Centro"] }).neighborhood).toMatch(/bairro/);
+    expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"] }).neighborhood).toBeUndefined();
+    expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"], served: false }).neighborhood).toMatch(/não entrega/);
   });
 });
