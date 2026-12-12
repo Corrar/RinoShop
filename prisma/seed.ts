@@ -3,7 +3,7 @@
    - admin@rinoshop.app → ADMIN · lojista@rinoshop.app → MERCHANT · cliente@rinoshop.app → CUSTOMER
    Produção (`tsx prisma/seed.ts --if-empty`, roda no build da Vercel): só popula
    um banco VAZIO, não cria o admin de demonstração e usa senhas aleatórias nas
-   contas demo. O admin real entra via ADMIN_EMAILS (ver src/lib/auth.ts).
+   contas demo. O admin real é ativado em /ativar-admin (ADMIN_SETUP_TOKEN) ou com scripts/create-admin.ts.
 */
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -65,7 +65,7 @@ const categories = [
   { slug: "presentes", name: "Presentes e Utilidades", icon: "Gift", color: "#FBD38D", keywords: "presente,papelaria,bazar,utilidades,brinquedo,festa,artigos,variedades" },
 ];
 
-type SeedProduct = [name: string, price: number, section: string, desc?: string, promo?: number];
+type SeedProduct = [name: string, price: number, section: string, desc?: string, promo?: number, rx?: boolean];
 type SeedStore = {
   name: string; cat: string; tagline: string; desc: string; color: string; hood: string; address: string;
   hours: H; tags: string; delivery?: boolean; fee?: number; time?: [number, number]; price?: number; verified?: boolean;
@@ -98,7 +98,7 @@ const stores: SeedStore[] = [
     products: [["Dipirona 500mg 10cp", 690, "Medicamentos"], ["Fralda Infantil G 30un", 5490, "Infantil", undefined, 4790], ["Protetor Solar FPS 50", 6990, "Dermocosméticos"], ["Vitamina C 1g 30cp", 3290, "Vitaminas"], ["Aferição de Pressão", 0, "Serviços", "Grátis"]],
     coupons: [{ code: "SAUDE10", title: "10% OFF em perfumaria", type: "PERCENT", value: 10, days: 30 }] },
   { name: "Farmácia Popular Rinópolis", cat: "farmacias", tagline: "Genéricos com o menor preço", desc: "Programa Farmácia Popular, genéricos e manipulação.", color: "#4299E1", hood: "Vila Nova", address: "Av. Brasil, 455", hours: farmacia, tags: "farmácia popular,genérico,manipulação,remédio", delivery: true, fee: 300, time: [30, 50], price: 1,
-    products: [["Losartana 50mg", 990, "Medicamentos"], ["Soro Fisiológico 500ml", 790, "Primeiros socorros"]] },
+    products: [["Losartana 50mg", 990, "Medicamentos", undefined, undefined, true], ["Soro Fisiológico 500ml", 790, "Primeiros socorros"]] },
   { name: "Boutique Flor de Lis", cat: "moda", tagline: "Moda feminina com curadoria", desc: "Vestidos, conjuntos, jeans e acessórios. Novidades toda semana e condicional para clientes.", color: "#DE48AD", hood: "Centro", address: "Rua XV de Novembro, 310", hours: comercial, tags: "roupa feminina,vestido,jeans,blusa,conjunto,acessórios,moda", price: 3, verified: true, instagram: "flordelisboutique",
     products: [["Vestido Midi Floral", 18990, "Vestidos", undefined, 14990], ["Calça Jeans Wide Leg", 15990, "Jeans"], ["Conjunto Alfaiataria", 24990, "Conjuntos"], ["Blusa de Linho", 8990, "Blusas"]],
     coupons: [{ code: "FLOR15", title: "15% OFF na primeira compra", type: "PERCENT", value: 15, days: 30 }] },
@@ -209,7 +209,7 @@ async function main() {
     : await db.user.create({ data: { name: "Admin PedeRino", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
   if (BASE_ONLY) {
     await seedBase();
-    console.log("✅ base criada. Entre com um e-mail de ADMIN_EMAILS para virar administrador.");
+    console.log("✅ base criada. Ative o administrador em /ativar-admin (ADMIN_SETUP_TOKEN).");
     return;
   }
   const customer = await db.user.create({ data: { name: "Ana Souza", email: "cliente@rinoshop.app", passwordHash, role: "CUSTOMER", phone: "18999990000" } });
@@ -233,7 +233,7 @@ async function main() {
         instagram: s.instagram ?? null, deliveryAvailable: Boolean(s.delivery), pickupAvailable: true, deliveryFee: s.fee ?? null,
         deliveryTimeMin: s.time?.[0] ?? null, deliveryTimeMax: s.time?.[1] ?? null, priceLevel: s.price ?? 2, verified: Boolean(s.verified),
         status: i === stores.length - 1 ? "PENDING" : "ACTIVE", createdAt: daysAgo(int(5, 200)),
-        products: { create: s.products.map(([name, price, section, description, promo], k) => ({ name, price, section, description: description ?? "", promoPrice: promo ?? null, featured: k < 2, sortOrder: k })) },
+        products: { create: s.products.map(([name, price, section, description, promo, rx], k) => ({ name, price, section, description: description ?? "", promoPrice: promo ?? null, requiresPrescription: rx ?? false, featured: k < 2 && !rx, sortOrder: k })) },
         coupons: { create: (s.coupons ?? []).map((c) => ({ code: c.code, title: c.title, discountType: c.type, discountValue: c.value, minOrder: c.min ?? null, startsAt: daysAgo(3), endsAt: daysAhead(c.days ?? 15), maxUses: 200, uses: int(3, 60) })) },
         subscription: { create: { planId: plans[0].id, status: "FREE" } },
       },
@@ -341,7 +341,7 @@ async function main() {
   logs.push({ query: "academia", normalized: "academia", resultsCount: 0, createdAt: daysAgo(2) });
   await db.searchLog.createMany({ data: logs });
 
-  console.log(`✅ pronto: ${created.length} lojas, ${categories.length} categorias, ${events.length} eventos. Admin: ${admin?.email ?? "via ADMIN_EMAILS"}`);
+  console.log(`✅ pronto: ${created.length} lojas, ${categories.length} categorias, ${events.length} eventos. Admin: ${admin?.email ?? "via /ativar-admin"}`);
 }
 
 main()

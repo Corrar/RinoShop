@@ -1,5 +1,6 @@
 "use client";
 
+import { closedByHours } from "@/lib/hours";
 import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
@@ -83,6 +84,7 @@ function CartBody({ titleId }: { titleId: string }) {
     });
   const errors: CheckoutErrors = tried ? checkout() : {};
   const paused = !store.acceptingOrders;
+  const closed = closedByHours(store);
 
   async function send() {
     if (sending) return;
@@ -97,6 +99,10 @@ function CartBody({ titleId }: { titleId: string }) {
     }
     if (paused) {
       toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+      return;
+    }
+    if (closed) {
+      toast.error(`A loja está fechada agora. ${store.openLabel}. Seu carrinho fica guardado.`);
       return;
     }
     if (!idemKey.current) idemKey.current = newKey();
@@ -137,7 +143,7 @@ function CartBody({ titleId }: { titleId: string }) {
         customer: { name: customer.name, address: customer.address, reference: customer.reference },
         payment: draft.payment,
         changeFor: draft.changeFor,
-        storeClosed: !store.open,
+        storeClosed: closed,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}` },
       });
       setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message) });
@@ -178,12 +184,12 @@ function CartBody({ titleId }: { titleId: string }) {
     <>
       <SheetHeader title="Sua sacola" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
       <div ref={bodyRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
-        {!store.open && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[8px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
+        {closed && (
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
             <span>
-              <b className="font-semibold text-ink">Loja fechada agora</b> — o pedido será respondido quando abrir.{" "}
-              <span className="text-fg-2">{store.openLabel}.</span>
+              <b className="font-semibold text-ink">Loja fechada agora.</b> {store.openLabel}. Monte a sacola e envie quando ela
+              abrir: o carrinho fica guardado.
             </span>
           </p>
         )}

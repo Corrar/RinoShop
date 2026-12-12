@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Clock, Copy, Pause, Power, Trash2 } from "lucide-react";
+import { ChevronRight, Clock, Copy, Pause, Power, Trash2, UserCheck } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { StubValue, couponTone, endsSoon, expiresLabel } from "@/components/site/coupon-stub";
@@ -28,6 +28,7 @@ export type CouponFormData = {
   startsAt: string; // YYYY-MM-DD
   endsAt: string;
   maxUses: number | null;
+  oncePerCustomer: boolean;
   active: boolean;
   uses?: number;
 };
@@ -83,6 +84,7 @@ export function CouponForm({
   const [startsAt, setStartsAt] = useState(coupon.startsAt);
   const [endsAt, setEndsAt] = useState(coupon.endsAt);
   const [active, setActive] = useState(coupon.active);
+  const [oncePerCustomer, setOncePerCustomer] = useState(coupon.oncePerCustomer);
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null);
 
   const numeric = type === "FIXED" ? parseMoney(value) || 0 : Number.parseInt(value || "0", 10) || 0;
@@ -379,7 +381,7 @@ export function CouponForm({
             })}
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field label="Quantidade (opcional)" htmlFor="maxUses" error={err("maxUses")} hint="Quantas pessoas podem pegar o cupom. Esgotou, ele sai do app. Em branco = sem limite.">
+            <Field label="Quantidade (opcional)" htmlFor="maxUses" error={err("maxUses")} hint="Quantos pedidos podem usar o cupom. Esgotou, ele sai do app. Em branco = sem limite.">
               <Input id="maxUses" name="maxUses" inputMode="numeric" defaultValue={coupon.maxUses ?? ""} placeholder="Sem limite" />
             </Field>
             <OptionCard
@@ -389,6 +391,14 @@ export function CouponForm({
               icon={<Power />}
               title="Cupom ligado"
               text="Desmarque para pausar sem apagar."
+            />
+            <OptionCard
+              name="oncePerCustomer"
+              checked={oncePerCustomer}
+              onChange={setOncePerCustomer}
+              icon={<UserCheck />}
+              title="Uma vez por cliente"
+              text="Cada conta ou WhatsApp usa só uma vez."
             />
           </div>
         </FormSection>

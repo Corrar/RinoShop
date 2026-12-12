@@ -12,16 +12,21 @@ Cada passo diz onde fica a opção no app.
 | Imagens | Postgres (tabela `Upload`, `UPLOAD_STORAGE=db`) | O disco do Render é apagado a cada deploy |
 | Saúde | `GET /api/health` | `{"ok":true,"db":"up"}`: use num monitor (UptimeRobot etc.) |
 
-A cada deploy o build roda `prisma db push` (não apaga dados) e, só com o banco vazio, o seed
-de produção: categorias, planos, produtos de destaque e configurações. **Nenhuma loja ou conta de
-demonstração** é criada (a não ser com `SEED_DEMO=1`).
+A cada deploy o build aplica as **migrations** revisadas de `prisma/migrations` (nunca `db push`,
+nunca seed). O banco de produção já tem a base (categorias, planos e configurações) e **nenhuma
+loja ou conta de demonstração**.
 
 ### Antes de abrir para as lojas
 1. **Plano do Render**: o gratuito "dorme" depois de 15 min sem acesso e leva ~1 min para
    acordar: o primeiro cliente do dia espera esse minuto com a tela em branco e pode desistir.
    Para o piloto, use o **Starter**.
-2. **`ADMIN_EMAILS`** (Render → Environment): coloque o seu e-mail. Entre (ou crie conta) com
-   ele em `/entrar`: você vira o administrador. Funciona só enquanto não houver admin ativo.
+2. **Primeiro administrador**:
+   1. No Render → Environment, crie `ADMIN_SETUP_TOKEN` com um código longo (24+ caracteres,
+      por exemplo de um gerador de senhas) e espere o deploy.
+   2. Crie sua conta em `/cadastro` (ou entre em `/entrar`).
+   3. Abra `/ativar-admin`, cole o código e toque em **Virar administrador**.
+   4. Só funciona enquanto não houver admin. Depois, se quiser, apague a variável.
+   - `ADMIN_EMAILS` não é mais usado: cadastrar um e-mail não dá acesso a nada sem o código.
 3. **Configurações** (`/admin/configuracoes`): chave PIX, WhatsApp e e-mail de suporte. O
    WhatsApp de suporte aparece em "Esqueci minha senha" quando o e-mail não está configurado.
 4. *(Opcional)* **E-mail**: crie uma conta no Resend, verifique o domínio e defina
@@ -69,7 +74,7 @@ No painel do lojista (`/painel`):
 ## 5. Checklist do piloto
 
 - [ ] Render no plano Starter e `/api/health` monitorado
-- [ ] `ADMIN_EMAILS` definido e admin criado
+- [ ] `ADMIN_SETUP_TOKEN` definido e admin ativado em `/ativar-admin`
 - [ ] PIX e WhatsApp de suporte em Configurações
 - [ ] 5 lojas cadastradas, cada lojista entrou e criou senha
 - [ ] Cada loja com horários, entrega e pelo menos 10 produtos com preço

@@ -31,9 +31,14 @@ const toMin = (hhmm: string) => {
 
 export type OpenState = { open: boolean; label: string };
 
+export const NO_HOURS_LABEL = "Horário não informado";
+
+/** Fechada pelo horário cadastrado (loja sem horário não conta como fechada para pedidos) */
+export const closedByHours = (s: { open: boolean; openLabel: string }) => !s.open && s.openLabel !== NO_HOURS_LABEL;
+
 export function openState(raw: string | null | undefined, at = new Date()): OpenState {
   const hours = parseHours(raw);
-  if (Object.keys(hours).length === 0) return { open: false, label: "Horário não informado" };
+  if (Object.keys(hours).length === 0) return { open: false, label: NO_HOURS_LABEL };
   const { day, minutes } = nowInRinopolis(at);
   const today = hours[String(day)] ?? [];
   // turno de ontem que atravessou a meia-noite (ex.: sex 18:00–02:00, agora é sáb 01:00)

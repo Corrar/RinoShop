@@ -94,6 +94,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
   const active = checked(fd, "active");
+  const oncePerCustomer = checked(fd, "oncePerCustomer");
 
   const existing = id ? await db.coupon.findFirst({ where: { id, storeId: store.id } }) : null;
   if (id && !existing) return { ok: false, message: "Cupom não encontrado." };
@@ -125,6 +126,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
     startsAt: dayStart(v.startsAt),
     endsAt,
     maxUses: v.maxUses,
+    oncePerCustomer,
     active,
   };
   try {

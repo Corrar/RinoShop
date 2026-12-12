@@ -122,6 +122,8 @@ model Product {
   tags        String   @default("")
   available   Boolean  @default(true)
   featured    Boolean  @default(false)
+  /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
+  requiresPrescription Boolean @default(false)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -143,12 +145,16 @@ model Coupon {
   startsAt      DateTime  @default(now())
   endsAt        DateTime?
   maxUses       Int?
+  /// pedidos que usaram o cupom (cancelado devolve a unidade)
   uses          Int       @default(0)
+  /// cada cliente (conta ou WhatsApp) usa uma vez só
+  oncePerCustomer Boolean @default(true)
   active        Boolean   @default(true)
   createdAt     DateTime  @default(now())
 
   store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   promotions Promotion[]
+  orders     Order[]
 
   @@unique([storeId, code])
   @@index([storeId])
@@ -372,6 +378,7 @@ model Order {
   total           Int
   mode            String? // DELIVERY | PICKUP
   couponCode      String?
+  couponId        String?
   customerName    String    @default("")
   customerPhone   String    @default("")
   address         String    @default("")
@@ -391,8 +398,10 @@ model Order {
 
   user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  coupon Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
 
   @@unique([storeId, number])
+  @@index([couponId, customerPhone])
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
   @@index([storeId, channel, status])

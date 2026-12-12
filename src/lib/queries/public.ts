@@ -505,7 +505,8 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
   const now = new Date();
   const visible = await visibleStoreWhere();
   const rows = await db.product.findMany({
-    where: { available: true, promoPrice: { not: null }, store: visible },
+    // remédio de receita não entra em oferta, ranking ou banner (Anvisa)
+    where: { available: true, requiresPrescription: false, promoPrice: { not: null }, store: visible },
     select: tileSelect,
     take: 200,
   });
@@ -537,10 +538,13 @@ export async function getTopProducts(take = 10): Promise<{ items: (ProductTileDa
   const orders = new Map(groups.map((g) => [g.refId as string, g._count._all]));
   const [orderedRows, fillRows] = await Promise.all([
     orders.size
-      ? db.product.findMany({ where: { id: { in: [...orders.keys()] }, available: true, store: visible }, select: tileSelect })
+      ? db.product.findMany({
+          where: { id: { in: [...orders.keys()] }, available: true, requiresPrescription: false, store: visible },
+          select: tileSelect,
+        })
       : Promise.resolve([] as TileRow[]),
     db.product.findMany({
-      where: { available: true, store: visible, OR: [{ featured: true }, { promoPrice: { not: null } }] },
+      where: { available: true, requiresPrescription: false, store: visible, OR: [{ featured: true }, { promoPrice: { not: null } }] },
       select: { ...tileSelect, featured: true },
       orderBy: [{ featured: "desc" }, { sortOrder: "asc" }],
       take: 120,

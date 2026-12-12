@@ -92,11 +92,7 @@ export async function POST(request: NextRequest) {
   if (type === "COUPON_COPY" && refId) {
     const coupon = await db.coupon.findFirst({ where: { id: refId, storeId }, select: { id: true } });
     if (!coupon) return NextResponse.json({ ok: false, error: "Cupom não encontrado" }, { status: 404 });
-    // cada pessoa "pega" uma unidade; quando esgota, o cupom sai do app
-    await db.coupon.updateMany({
-      where: { id: coupon.id, OR: [{ maxUses: null }, { uses: { lt: db.coupon.fields.maxUses } }] },
-      data: { uses: { increment: 1 } },
-    });
+    // só registra o interesse: a unidade do cupom é gasta no pedido (src/lib/orders.ts)
   }
 
   await trackEvent(storeId, type, source, refId);
