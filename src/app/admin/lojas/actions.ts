@@ -88,10 +88,26 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   await requireAdmin();
   const p = idSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true } });
-  if (!store) return fail("Loja não encontrada.");
-  // transações ficam no livro-caixa (storeId vira null); produtos, cupons etc. saem em cascata
-  await db.store.delete({ where: { id: store.id } });
+  const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true, slug: true, status: true } });
+  if (!store || store.status === "DELETED") return fail("Loja não encontrada.");
+  // Exclusão lógica: a loja some do app, do painel e das listas, mas pedidos, avaliações e
+  // o livro-caixa continuam inteiros. O endereço (slug) fica livre para outra loja.
+  const now = new Date();
+  await db.$transaction([
+    db.order.updateMany({
+      where: { storeId: store.id, status: { in: ["NEW", "ACCEPTED", "READY"] } },
+      data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "STORE", cancelReason: "A loja saiu do PedeRino." },
+    }),
+    db.store.update({
+      where: { id: store.id },
+      data: {
+        status: "DELETED",
+        deletedAt: now,
+        acceptingOrders: false,
+        slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
+      },
+    }),
+  ]);
   revalidateStore();
   revalidatePath("/admin");
   redirect("/admin/lojas");

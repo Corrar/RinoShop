@@ -315,8 +315,8 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
             </CardHeader>
             <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-3">
               <p>
-                Excluir apaga a loja, produtos, cupons, avaliações e destaques. As transações continuam no livro-caixa,
-                sem vínculo com a loja. Não dá para desfazer.
+                Excluir tira a loja do app, do painel do lojista e das listas, e cancela os pedidos em aberto. Pedidos,
+                avaliações e o livro-caixa continuam guardados. O endereço da loja fica livre para outra.
               </p>
               <ActionButton
                 action={deleteStore}
@@ -324,7 +324,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 variant="danger"
                 size="md"
                 confirm={`Excluir ${s.name}?`}
-                confirmLabel="Excluir de vez"
+                confirmLabel="Excluir loja"
               >
                 Excluir loja
               </ActionButton>

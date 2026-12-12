@@ -46,7 +46,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
 
   const existing = await db.user.findUnique({
     where: { email: d.email },
-    select: { id: true, role: true, stores: { select: { id: true }, take: 1 } },
+    select: { id: true, role: true, stores: { where: { deletedAt: null }, select: { id: true }, take: 1 } },
   });
   if (existing?.stores.length)
     return { ok: false, message: "Este e-mail já é dono de uma loja.", errors: { email: ["Já tem loja cadastrada."] } };
@@ -134,7 +134,7 @@ export async function accessLinkFor(userId: string): Promise<InviteState> {
   await requireAdmin();
   const user = await db.user.findUnique({
     where: { id: z.string().min(1).parse(userId) },
-    select: { id: true, name: true, phone: true, active: true, stores: { select: { id: true, name: true }, take: 1 } },
+    select: { id: true, name: true, phone: true, active: true, stores: { where: { deletedAt: null }, select: { id: true, name: true }, take: 1 } },
   });
   if (!user) return { ok: false, message: "Usuário não encontrado." };
   if (!user.active) return { ok: false, message: "Reative a conta antes de gerar o link." };

@@ -30,7 +30,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   const user = await getCurrentUser();
   const store = user
     ? await db.store.findFirst({
-        where: { ownerId: user.id },
+        where: { ownerId: user.id, deletedAt: null },
         orderBy: { createdAt: "asc" },
         include: { category: true },
       })

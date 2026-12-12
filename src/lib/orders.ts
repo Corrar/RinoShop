@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -166,7 +166,14 @@ export const checkoutSchema = orderInputSchema.extend({
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
-const newToken = () => randomBytes(18).toString("base64url");
+/**
+ * Segredo do link de acompanhamento. Sai do idemKey (gerado no aparelho a cada envio)
+ * assinado com o AUTH_SECRET: o mesmo envio repetido recebe o mesmo link, e o banco
+ * guarda só o hash (vazar o banco não entrega os links).
+ */
+const orderToken = (idemKey: string) =>
+  createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`order-link:${idemKey}`).digest("base64url").slice(0, 24);
+export const hashOrderToken = (raw: string) => createHash("sha256").update(raw).digest("hex");
 
 export type PlacedOrder = { id: string; number: number; token: string; total: number; status: string };
 
@@ -178,11 +185,13 @@ export type PlacedOrder = { id: string; number: number; token: string; total: nu
 export async function createAppOrder(input: CheckoutInput, userId: string | null): Promise<PlacedOrder> {
   const existing = await db.order.findUnique({
     where: { idemKey: input.idemKey },
-    select: { id: true, number: true, token: true, total: true, status: true, userId: true },
+    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
   });
   if (existing) {
-    if (existing.userId !== userId || !existing.token || !existing.number) throw new OrderError("Pedido inválido.");
-    return { id: existing.id, number: existing.number, token: existing.token, total: existing.total, status: existing.status };
+    const token = orderToken(input.idemKey);
+    if (existing.userId !== userId || !existing.number || !tokenMatches(existing.tokenHash, token))
+      throw new OrderError("Pedido inválido.");
+    return { id: existing.id, number: existing.number, token, total: existing.total, status: existing.status };
   }
 
   const priced = await priceOrder(input);
@@ -206,7 +215,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _a;
   void _h;
   void _g;
-  const token = newToken();
+  const token = orderToken(input.idemKey);
   try {
     return await db.$transaction(async (tx) => {
       if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
@@ -222,7 +231,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           channel: "APP",
           number: seq.orderSeq,
           status: "NEW",
-          token,
+          tokenHash: hashOrderToken(token),
           idemKey: input.idemKey,
           customerName: input.customer.name,
           customerPhone: input.customer.phone,
@@ -230,6 +239,15 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
           payment: input.payment,
           changeFor,
+          lines: {
+            create: data.items.map((i) => ({
+              productId: i.productId,
+              name: i.name,
+              qty: i.qty,
+              unitPrice: i.unitPrice,
+              note: i.note,
+            })),
+          },
         },
         select: { id: true, number: true, total: true, status: true },
       });
@@ -246,10 +264,10 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
     if ((e as { code?: string }).code === "P2002") {
       const again = await db.order.findUnique({
         where: { idemKey: input.idemKey },
-        select: { id: true, number: true, token: true, total: true, status: true, userId: true },
+        select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
       });
-      if (again?.token && again.number && again.userId === userId)
-        return { id: again.id, number: again.number, token: again.token, total: again.total, status: again.status };
+      if (again?.number && again.userId === userId && tokenMatches(again.tokenHash, token))
+        return { id: again.id, number: again.number, token, total: again.total, status: again.status };
     }
     throw e;
   }
@@ -297,18 +315,18 @@ async function releaseCoupon(orderId: string) {
   if (o?.couponId) await db.coupon.updateMany({ where: { id: o.couponId, uses: { gt: 0 } }, data: { uses: { decrement: 1 } } });
 }
 
-/** Compara o token do link sem vazar tempo de comparação */
-export function tokenMatches(expected: string | null, given: string | null | undefined) {
-  if (!expected || !given) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(given);
+/** Confere o token do link contra o hash salvo, sem vazar tempo de comparação */
+export function tokenMatches(expectedHash: string | null, given: string | null | undefined) {
+  if (!expectedHash || !given || given.length > 200) return false;
+  const a = Buffer.from(expectedHash);
+  const b = Buffer.from(hashOrderToken(given));
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
 const trackingSelect = {
   id: true,
   userId: true,
-  token: true,
+  tokenHash: true,
   number: true,
   status: true,
   channel: true,
@@ -347,9 +365,9 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   if (typeof id !== "string" || id.length > 40) return null;
   const o = await db.order.findUnique({ where: { id }, select: trackingSelect });
   if (!o || o.channel !== "APP") return null;
-  const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.token, token);
+  const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token);
   if (!allowed) return null;
-  const { token: _t, userId: _u, ...rest } = o;
+  const { tokenHash: _t, userId: _u, ...rest } = o;
   void _t;
   void _u;
   return { ...rest, items: readOrderItems(o.items) };
@@ -410,8 +428,8 @@ export async function cancelOrderByStore(storeId: string, orderId: string, reaso
 
 /** Cliente só cancela enquanto a loja ainda não aceitou */
 export async function cancelOrderByCustomer(orderId: string, token: string | null, viewerId: string | null) {
-  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, token: true, status: true, channel: true } });
-  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.token, token)))
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, status: true, channel: true } });
+  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
   const res = await db.order.updateMany({
     where: { id: o.id, status: "NEW" },

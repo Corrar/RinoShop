@@ -10,6 +10,8 @@ import {
   cancelOrderByCustomer,
   cancelOrderByStore,
   createAppOrder,
+  getTrackedOrder,
+  hashOrderToken,
   priceOrder,
 } from "@/lib/orders";
 
@@ -187,5 +189,30 @@ describe("permissões do pedido", () => {
     };
     const [a, b] = [await createAppOrder(input, null), await createAppOrder(input, null)];
     expect(b.id).toBe(a.id);
+    expect(b.token).toBe(a.token); // o reenvio recebe o mesmo link
+  });
+});
+
+describe("modelo do pedido", () => {
+  it("grava os itens em OrderItem e só o hash do token", async () => {
+    const o = await place("18990000040");
+    const saved = await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { tokenHash: true, lines: true } });
+    expect(saved.tokenHash).toBe(hashOrderToken(o.token));
+    expect(saved.tokenHash).not.toContain(o.token);
+    expect(saved.lines).toHaveLength(1);
+    expect(saved.lines[0]).toMatchObject({ productId: product.id, qty: 2 });
+  });
+
+  it("o link do pedido abre com o token e não abre com o hash", async () => {
+    const o = await place("18990000041");
+    expect(await getTrackedOrder(o.id, o.token, null)).toMatchObject({ id: o.id });
+    expect(await getTrackedOrder(o.id, hashOrderToken(o.token), null)).toBeNull();
+    expect(await getTrackedOrder(o.id, null, null)).toBeNull();
+  });
+
+  it("apagar de vez uma loja com pedidos é bloqueado (pedidos não somem em cascata)", async () => {
+    await place("18990000042");
+    await expect(db.store.delete({ where: { id: store.id } })).rejects.toThrow();
+    expect(await db.store.count({ where: { id: store.id } })).toBe(1);
   });
 });

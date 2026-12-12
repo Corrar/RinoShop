@@ -47,7 +47,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
   const current = await getCurrentUser();
 
   if (current) {
-    const existing = await db.store.findFirst({ where: { ownerId: current.id }, select: { id: true } });
+    const existing = await db.store.findFirst({ where: { ownerId: current.id, deletedAt: null }, select: { id: true } });
     if (existing) redirect("/painel");
   }
 
@@ -104,7 +104,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
 
         // dois envios ao mesmo tempo da mesma conta: um espera o outro e não cria loja dupla
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`;
-        const already = await tx.store.findFirst({ where: { ownerId: user.id }, select: { id: true } });
+        const already = await tx.store.findFirst({ where: { ownerId: user.id, deletedAt: null }, select: { id: true } });
         if (already) return user;
 
         await tx.store.create({

@@ -80,7 +80,7 @@ export const requireAdmin = () => requireUser(["ADMIN"], "/admin");
 export async function requireMerchant() {
   const user = await requireUser(["MERCHANT", "ADMIN"], "/painel");
   const store = await db.store.findFirst({
-    where: { ownerId: user.id },
+    where: { ownerId: user.id, deletedAt: null },
     orderBy: { createdAt: "asc" },
     include: { category: true, subscription: { include: { plan: true } } },
   });

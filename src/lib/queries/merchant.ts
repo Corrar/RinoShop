@@ -290,7 +290,7 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
   const range = since ? { createdAt: { gte: since } } : {};
   const prevRange = since && days ? { createdAt: { gte: new Date(since.getTime() - days * DAY), lt: since } } : null;
 
-  const live = { storeId, status: { not: "CANCELLED" } };
+  const live = { storeId, status: { not: "CANCELLED" as const } };
   const [sentEvents, sentPrev, orders, prevAgg, productGroups, appPrev] = await Promise.all([
     db.storeEvent.findMany({
       where: { storeId, type: "WHATSAPP_CLICK", refId: "cart", ...range },
@@ -395,7 +395,7 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
     sentPrev: sentPrev == null ? null : sentPrev + (appPrev ?? 0),
     valued,
     revenue,
-    revenuePrev: prevAgg ? (prevAgg._sum.total ?? 0) : null,
+    revenuePrev: prevAgg ? (prevAgg._sum?.total ?? 0) : null,
     avgTicket: valued ? Math.round(revenue / valued) : 0,
     avgItems: valued ? items / valued : 0,
     delivery,

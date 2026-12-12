@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { authSecretProblem, signSession, verifySession } from "@/lib/session";
-import { tokenMatches } from "@/lib/orders";
+import { hashOrderToken, tokenMatches } from "@/lib/orders";
 
 beforeAll(() => {
   process.env.AUTH_SECRET = "segredo-de-teste-com-mais-de-32-caracteres-ok";
@@ -30,11 +30,13 @@ describe("sessão", () => {
 });
 
 describe("token do link do pedido", () => {
-  it("só confere o token exato", () => {
-    expect(tokenMatches("abc123", "abc123")).toBe(true);
-    expect(tokenMatches("abc123", "abc124")).toBe(false);
-    expect(tokenMatches("abc123", "abc12")).toBe(false);
+  it("confere o token do link contra o hash salvo", () => {
+    const saved = hashOrderToken("abc123");
+    expect(saved).toMatch(/^[0-9a-f]{64}$/);
+    expect(tokenMatches(saved, "abc123")).toBe(true);
+    expect(tokenMatches(saved, "abc124")).toBe(false);
+    expect(tokenMatches(saved, saved)).toBe(false); // o hash vazado não abre o pedido
     expect(tokenMatches(null, "abc")).toBe(false);
-    expect(tokenMatches("abc", undefined)).toBe(false);
+    expect(tokenMatches(saved, undefined)).toBe(false);
   });
 });
