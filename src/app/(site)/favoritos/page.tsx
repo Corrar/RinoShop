@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Sparkles, TicketPercent } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getActiveCoupons, getAllStoreCards, getFavoriteStores, type StoreCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
@@ -116,7 +117,7 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
                     </span>
                     {s.couponCount > 0 && (
                       <span className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/.18)]">
-                        <Emoji char="🎟️" className="text-[14px]" />
+                        <TicketPercent aria-label="Tem cupom" className="size-3.5 text-mint" />
                       </span>
                     )}
                   </span>
@@ -132,7 +133,7 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
           {favCoupons.length > 0 && (
             <section className="mt-7">
               <h2 className="flex items-center gap-2 text-[18px] font-semibold text-ink">
-                <Emoji char="🎟️" className="text-[22px]" />
+                <TicketPercent aria-hidden className="size-5 text-mint" />
                 Cupons das suas favoritas
               </h2>
               <p className="mb-3 text-[13px] text-fg-2">
@@ -190,7 +191,7 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
           {suggestions.length > 0 && (
             <section className="mt-10">
               <h2 className="flex items-center gap-2 text-[18px] font-semibold text-ink">
-                <Emoji char="✨" className="text-[20px]" />
+                <Sparkles aria-hidden className="size-5 text-coral" />
                 Você também pode gostar
               </h2>
               <p className="mb-1 text-[13px] text-fg-2">Parecidas com as suas favoritas · toque no coração para salvar</p>

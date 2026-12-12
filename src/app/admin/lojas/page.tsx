@@ -120,6 +120,11 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                     <b className="flex items-center gap-1 text-[14px] font-semibold text-ink">
                       <span className="truncate">{s.name}</span>
                       {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
+                      {!s.logoUrl && (
+                        <span className="shrink-0 rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
+                          sem logo
+                        </span>
+                      )}
                     </b>
                     <small className="truncate text-[12px] text-fg-2">
                       {s.category.name} · {s.subscription?.plan.name ?? "Sem plano"}
@@ -164,6 +169,11 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                         <b className="flex items-center gap-1 truncate font-semibold">
                           {s.name}
                           {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
+                      {!s.logoUrl && (
+                        <span className="shrink-0 rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
+                          sem logo
+                        </span>
+                      )}
                         </b>
                         <small className="truncate text-[12px] text-fg-3">{s.owner.email}</small>
                       </span>

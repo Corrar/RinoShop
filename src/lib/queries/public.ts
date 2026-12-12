@@ -382,17 +382,14 @@ export function storeQuality(s: StoreCardData) {
 }
 
 export async function getHomeData() {
-  const dealsP = getDailyDeals(14);
-  // o "Top 10" não repete o que já aparece em "Ofertas do dia"
-  const topP = dealsP.then((d) => getTopProducts(10, new Set(d.map((x) => x.id))));
-  const [slides, featured, categories, stores, coupons, deals, top] = await Promise.all([
+  // home enxuta: o "Top 10" já completa com as promoções das lojas (sem "Ofertas do dia" à parte)
+  const [slides, featured, categories, stores, coupons, top] = await Promise.all([
     getHeroSlides(),
     getFeaturedStores(),
     getCategories(),
     getAllStoreCards(),
     getActiveCoupons(12),
-    dealsP,
-    topP,
+    getTopProducts(10),
   ]);
   const byQuality = [...stores].sort((a, b) => storeQuality(b) - storeQuality(a));
   const openNow = byQuality.filter((s) => s.open);
@@ -404,7 +401,6 @@ export async function getHomeData() {
   return {
     slides,
     featured,
-    deals,
     top,
     /** todas as lojas visíveis, já ordenadas por qualidade (lista principal) */
     stores: byQuality,
