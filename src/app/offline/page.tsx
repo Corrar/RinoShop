@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { LogoMark } from "@/components/brand/logo";
 import { Emoji } from "@/components/brand/emoji";
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
 };
 
 /** Tela mostrada pelo service worker quando a internet cai (fica guardada no aparelho) */
-export default function OfflinePage() {
+export default async function OfflinePage() {
+  // dinâmica: o HTML precisa do nonce da CSP desta resposta
+  await connection();
   return (
     <main className="grid min-h-dvh place-items-center bg-card px-6 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       <div className="fade-in grid max-w-sm justify-items-center text-center">

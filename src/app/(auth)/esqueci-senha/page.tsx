@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthCard, AuthHero } from "../auth-hero";
@@ -5,7 +6,9 @@ import { ForgotPasswordForm } from "../auth-forms";
 
 export const metadata: Metadata = { title: "Esqueci minha senha", robots: { index: false } };
 
-export default function ForgotPasswordPage() {
+export default async function ForgotPasswordPage() {
+  // dinâmica: o HTML precisa do nonce da CSP desta resposta
+  await connection();
   return (
     <>
       <AuthHero

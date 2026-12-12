@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { onlyDigits } from "@/lib/utils";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
+import { isOwnImage } from "@/lib/images";
 
 /** Texto opcional: "" vira null */
 export const optionalText = (max: number) =>
@@ -25,13 +26,13 @@ export const optionalPhone = z
 
 export const requiredPhone = optionalPhone.refine((d) => Boolean(d), "Informe um número com DDD.");
 
-/** URL de imagem enviada pelo ImageInput (upload local) ou externa https */
+/** URL de imagem enviada pelo ImageInput: só o nosso storage (nada de link de outro site) */
 export const imageUrl = z
   .string()
   .trim()
   .optional()
   .transform((v) => (v ? v : null))
-  .refine((v) => !v || v.startsWith("/api/uploads/") || /^https:\/\//.test(v), "Imagem inválida.");
+  .refine((v) => !v || isOwnImage(v), "Envie a imagem pelo botão de foto.");
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 

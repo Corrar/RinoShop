@@ -1,11 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import Image from "next/image";
+import { isOptimizable } from "@/lib/images";
 import { cn } from "@/lib/utils";
 
-/** Só os nossos uploads passam pelo otimizador (links colados de outros sites ficam como estão). */
-const OWN_UPLOAD = /^\/api\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp)$/;
-const BLOB_UPLOAD = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp)$/;
-export const isOptimizable = (src: string) => OWN_UPLOAD.test(src) || BLOB_UPLOAD.test(src);
+export { isOptimizable };
 
 /**
  * Foto enviada pelo lojista. Com `fill` ocupa o pai (que precisa ser relative);

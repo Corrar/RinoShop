@@ -26,6 +26,7 @@ import { StoreHeader } from "@/components/site/store/store-header";
 import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
 import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoData } from "@/components/site/store/types";
+import { ipFromHeaders } from "@/lib/rate-limit";
 
 const FOOD = new Set(["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias"]);
 
@@ -127,7 +128,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
 
   // VIEW registrado no servidor, uma vez por visita
   const viewer = {
-    ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local",
+    ip: ipFromHeaders(h),
     ua: h.get("user-agent") ?? "",
     prefetch: Boolean(h.get("next-router-prefetch")) || h.get("purpose") === "prefetch",
     visitor: user?.id ?? null,

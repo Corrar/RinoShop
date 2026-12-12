@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { buildCsp } from "@/lib/csp";
+import { isOwnImage } from "@/lib/images";
+import { imageUrl } from "@/components/painel/schemas";
+
+describe("CSP", () => {
+  it("scripts só com nonce, sem unsafe-inline; imagens só de origens conhecidas", () => {
+    const csp = buildCsp("abc123", false);
+    const script = csp.split("; ").find((d) => d.startsWith("script-src"))!;
+    expect(script).toContain("'nonce-abc123'");
+    expect(script).not.toContain("unsafe-inline");
+    expect(script).not.toContain("unsafe-eval");
+    const img = csp.split("; ").find((d) => d.startsWith("img-src"))!;
+    expect(img).not.toMatch(/ https: |https:$/);
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe("imagens aceitas", () => {
+  const id = "0b7c8a2e-1111-4222-8333-123456789abc";
+  it("só o nosso storage", () => {
+    expect(isOwnImage(`/api/uploads/${id}.webp`)).toBe(true);
+    expect(isOwnImage(`https://abc123.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(true);
+    expect(isOwnImage("https://evil.example.com/x.png")).toBe(false);
+    expect(isOwnImage(`/api/uploads/../${id}.webp`)).toBe(false);
+    expect(isOwnImage("javascript:alert(1)")).toBe(false);
+  });
+
+  it("o formulário recusa link de outro site e aceita vazio", () => {
+    expect(imageUrl.safeParse("https://evil.example.com/x.png").success).toBe(false);
+    expect(imageUrl.safeParse("").data).toBeNull();
+    expect(imageUrl.safeParse(`/api/uploads/${id}.jpg`).data).toBe(`/api/uploads/${id}.jpg`);
+  });
+});
