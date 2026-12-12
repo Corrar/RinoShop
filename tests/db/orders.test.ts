@@ -1,0 +1,191 @@
+/**
+ * Pedidos contra o banco (precisa de DATABASE_URL com o seed: `npm run db:reset`).
+ * Usa a loja "acai-tropical" e devolve tudo como estava no fim.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import {
+  advanceOrder,
+  cancelOrderByCustomer,
+  cancelOrderByStore,
+  createAppOrder,
+  priceOrder,
+} from "@/lib/orders";
+
+const NAME = "Teste Vitest";
+const allDay = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["00:00", "23:59"]]])));
+
+let store: { id: string; openingHours: string; acceptingOrders: boolean; pickupAvailable: boolean };
+let product: { id: string; price: number; promoPrice: number | null };
+let other: { id: string };
+const coupons: string[] = [];
+
+async function newCoupon(data: { maxUses?: number | null; oncePerCustomer?: boolean; discountValue?: number }) {
+  const c = await db.coupon.create({
+    data: {
+      storeId: store.id,
+      code: `VT${randomUUID().slice(0, 6).toUpperCase()}`,
+      title: "Teste",
+      discountType: "FIXED",
+      discountValue: data.discountValue ?? 100,
+      maxUses: data.maxUses ?? null,
+      oncePerCustomer: data.oncePerCustomer ?? true,
+    },
+  });
+  coupons.push(c.id);
+  return c;
+}
+
+function place(phone: string, coupon: string | null = null, userId: string | null = null) {
+  return createAppOrder(
+    {
+      idemKey: randomUUID(),
+      storeId: store.id,
+      lines: [{ productId: product.id, qty: 2, note: "" }],
+      mode: "PICKUP",
+      coupon,
+      customer: { name: NAME, phone, address: "", reference: "" },
+      payment: "PIX",
+      changeFor: null,
+    },
+    userId,
+  );
+}
+
+beforeAll(async () => {
+  store = await db.store.findFirstOrThrow({
+    where: { slug: "acai-tropical" },
+    select: { id: true, openingHours: true, acceptingOrders: true, pickupAvailable: true },
+  });
+  product = await db.product.findFirstOrThrow({
+    where: { storeId: store.id, available: true },
+    select: { id: true, price: true, promoPrice: true },
+  });
+  other = await db.store.findFirstOrThrow({ where: { id: { not: store.id } }, select: { id: true } });
+  await db.store.update({ where: { id: store.id }, data: { openingHours: allDay, acceptingOrders: true, pickupAvailable: true } });
+});
+
+afterAll(async () => {
+  await db.order.deleteMany({ where: { customerName: NAME } });
+  await db.coupon.deleteMany({ where: { id: { in: coupons } } });
+  await db.store.update({
+    where: { id: store.id },
+    data: { openingHours: store.openingHours, acceptingOrders: store.acceptingOrders, pickupAvailable: store.pickupAvailable },
+  });
+  await db.$disconnect();
+});
+
+describe("priceOrder", () => {
+  it("usa o preço do catálogo (o navegador não manda preço)", async () => {
+    const p = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 3, note: "" }], mode: "PICKUP", coupon: null });
+    const unit = product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price;
+    expect(p.items[0].unitPrice).toBe(unit);
+    expect(p.subtotal).toBe(unit * 3);
+    expect(p.total).toBe(unit * 3);
+  });
+
+  it("produto de outra loja não entra no pedido", async () => {
+    const foreign = await db.product.findFirstOrThrow({ where: { storeId: other.id }, select: { id: true } });
+    await expect(
+      priceOrder({ storeId: store.id, lines: [{ productId: foreign.id, qty: 1, note: "" }], mode: "PICKUP", coupon: null }),
+    ).rejects.toThrow(/Nenhum item/);
+  });
+
+  it("cupom que não existe marca couponGone (o pedido é recusado)", async () => {
+    const p = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "" }], mode: "PICKUP", coupon: "NAOEXISTE" });
+    expect(p.couponGone).toBe(true);
+    await expect(place("18990000050", "NAOEXISTE")).rejects.toThrow(/não está mais disponível/);
+  });
+});
+
+describe("cupom", () => {
+  it("gasta 1 uso no pedido e grava o cupom no pedido", async () => {
+    const c = await newCoupon({ maxUses: 5 });
+    const o = await place("18990000001", c.code);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+    expect(await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { couponId: true, discount: true } })).toEqual({
+      couponId: c.id,
+      discount: 100,
+    });
+  });
+
+  it("uso único por cliente: o mesmo WhatsApp não usa de novo", async () => {
+    const c = await newCoupon({ maxUses: 5 });
+    await place("18990000002", c.code);
+    await expect(place("18990000002", c.code)).rejects.toThrow(/já usou/);
+    await expect(place("18990000003", c.code)).resolves.toBeTruthy();
+  });
+
+  it("5 pedidos ao mesmo tempo num cupom de 1 uso: só 1 entra", async () => {
+    const c = await newCoupon({ maxUses: 1, oncePerCustomer: false });
+    const res = await Promise.allSettled([1, 2, 3, 4, 5].map((i) => place(`1899000010${i}`, c.code)));
+    expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+  });
+
+  it("cancelar devolve o uso", async () => {
+    const c = await newCoupon({ maxUses: 1 });
+    const o = await place("18990000004", c.code);
+    await cancelOrderByCustomer(o.id, o.token, null);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(0);
+    await expect(place("18990000004", c.code)).resolves.toBeTruthy();
+  });
+});
+
+describe("loja fechada", () => {
+  it("fora do horário recusa; sem horário cadastrado aceita", async () => {
+    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+    const h = (n: number) => `${String((now.getHours() + n) % 24).padStart(2, "0")}:00`;
+    await db.store.update({ where: { id: store.id }, data: { openingHours: JSON.stringify({ [String(now.getDay())]: [[h(2), h(3)]] }) } });
+    await expect(place("18990000009")).rejects.toThrow(/fechada/);
+    await db.store.update({ where: { id: store.id }, data: { openingHours: "{}" } });
+    await expect(place("18990000009")).resolves.toBeTruthy();
+    await db.store.update({ where: { id: store.id }, data: { openingHours: allDay } });
+  });
+
+  it("loja com pedidos pausados recusa", async () => {
+    await db.store.update({ where: { id: store.id }, data: { acceptingOrders: false } });
+    await expect(place("18990000010")).rejects.toThrow(/pausou/);
+    await db.store.update({ where: { id: store.id }, data: { acceptingOrders: true } });
+  });
+});
+
+describe("permissões do pedido", () => {
+  it("outra loja não mexe no pedido", async () => {
+    const o = await place("18990000020");
+    await expect(advanceOrder(other.id, o.id, "NEW")).rejects.toThrow();
+    await expect(cancelOrderByStore(other.id, o.id, "teste")).rejects.toThrow();
+    expect(await advanceOrder(store.id, o.id, "NEW")).toBe("ACCEPTED");
+  });
+
+  it("dois cliques no mesmo passo não pulam etapa", async () => {
+    const o = await place("18990000021");
+    const r = await Promise.allSettled([advanceOrder(store.id, o.id, "NEW"), advanceOrder(store.id, o.id, "NEW")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).status).toBe("ACCEPTED");
+  });
+
+  it("cliente sem o token certo não cancela; depois de aceito, não cancela mais", async () => {
+    const o = await place("18990000022");
+    await expect(cancelOrderByCustomer(o.id, "token-errado", null)).rejects.toThrow(/não encontrado/);
+    await expect(cancelOrderByCustomer(o.id, null, "outro-usuario")).rejects.toThrow(/não encontrado/);
+    await advanceOrder(store.id, o.id, "NEW");
+    await expect(cancelOrderByCustomer(o.id, o.token, null)).rejects.toThrow(/já aceitou/);
+  });
+
+  it("mesmo idemKey não cria pedido duplicado", async () => {
+    const input = {
+      idemKey: randomUUID(),
+      storeId: store.id,
+      lines: [{ productId: product.id, qty: 1, note: "" }],
+      mode: "PICKUP" as const,
+      coupon: null,
+      customer: { name: NAME, phone: "18990000030", address: "", reference: "" },
+      payment: "PIX" as const,
+      changeFor: null,
+    };
+    const [a, b] = [await createAppOrder(input, null), await createAppOrder(input, null)];
+    expect(b.id).toBe(a.id);
+  });
+});

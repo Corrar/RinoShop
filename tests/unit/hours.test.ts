@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { closedByHours, NO_HOURS_LABEL, openState } from "@/lib/hours";
+import { storeClosedMessage } from "@/lib/orders";
+
+/** horário de Rinópolis (UTC-3) */
+const at = (iso: string) => new Date(`${iso}-03:00`);
+// 14/12/2026 é segunda-feira (1)
+const MON = "2026-12-14";
+const hours = JSON.stringify({
+  "1": [["08:00", "12:00"], ["14:00", "18:00"]],
+  "2": [["08:00", "18:00"]],
+  "5": [["18:00", "02:00"]],
+});
+
+describe("openState", () => {
+  it("aberta dentro do turno", () => {
+    expect(openState(hours, at(`${MON}T09:30`))).toEqual({ open: true, label: "Aberto até 12:00" });
+  });
+
+  it("no intervalo do almoço diz quando reabre", () => {
+    expect(openState(hours, at(`${MON}T13:00`))).toEqual({ open: false, label: "Abre hoje às 14:00" });
+  });
+
+  it("fechou: próximo dia com horário", () => {
+    expect(openState(hours, at(`${MON}T19:00`))).toEqual({ open: false, label: "Abre amanhã às 08:00" });
+  });
+
+  it("turno que vira a madrugada (sex 18:00–02:00)", () => {
+    expect(openState(hours, at("2026-12-18T23:00")).open).toBe(true); // sexta
+    expect(openState(hours, at("2026-12-19T01:30")).open).toBe(true); // sábado de madrugada
+    expect(openState(hours, at("2026-12-19T02:30")).open).toBe(false);
+  });
+
+  it("o fim do turno já é fechado", () => {
+    expect(openState(hours, at(`${MON}T18:00`)).open).toBe(false);
+  });
+
+  it("sem horário cadastrado", () => {
+    expect(openState("{}", at(`${MON}T10:00`))).toEqual({ open: false, label: NO_HOURS_LABEL });
+    expect(openState(null)).toEqual({ open: false, label: NO_HOURS_LABEL });
+    expect(closedByHours({ open: false, openLabel: NO_HOURS_LABEL })).toBe(false);
+    expect(closedByHours({ open: false, openLabel: "Abre hoje às 14:00" })).toBe(true);
+  });
+});
+
+describe("storeClosedMessage (bloqueio de pedido)", () => {
+  it("aberta: sem bloqueio", () => {
+    expect(storeClosedMessage(hours, at(`${MON}T10:00`))).toBeNull();
+  });
+
+  it("fechada: diz quando abre", () => {
+    expect(storeClosedMessage(hours, at(`${MON}T13:00`))).toBe(
+      "A loja está fechada agora. Ela abre hoje às 14:00. Seu carrinho fica guardado.",
+    );
+  });
+
+  it("sem horário cadastrado não bloqueia", () => {
+    expect(storeClosedMessage("{}", at(`${MON}T03:00`))).toBeNull();
+  });
+});

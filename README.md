@@ -44,12 +44,20 @@ Mercado Pago / Asaas / Stripe via `PAYMENT_PROVIDER`.
 | `npm run dev` | servidor de desenvolvimento |
 | `npm run build && npm start` | produção |
 | `npm run typecheck` | checagem de tipos |
+| `npm test` | testes automáticos (Vitest): sacola, cupons, horário, sessão e pedidos no banco (precisa do seed) |
 | `npm run lint` | ESLint |
 | `npm run db:migrate` | cria uma migration nova depois de mudar o `schema.prisma` (revise o SQL antes de subir) |
 | `npm run db:deploy` | aplica as migrations pendentes (é o que o build de produção roda) |
 | `npm run db:reset` | **apaga** o banco local, recria pelas migrations e roda o seed |
 | `npx tsx scripts/create-admin.ts email "Nome"` | cria ou promove um administrador e imprime o link para ele criar a senha |
 | `npx tsx scripts/import-check.ts` | testes da importação de planilha (também `search-`, `cart-` e `finance-check`) |
+
+## Testes e CI
+
+`npm test` roda os testes de `tests/`: os de `tests/unit` não usam banco; os de `tests/db`
+usam o banco do `.env` com o seed (`npm run db:reset`) e desfazem o que criam.
+A cada PR e push na `main`, o GitHub Actions (`.github/workflows/ci.yml`) sobe um Postgres,
+aplica as migrations, roda o seed, o lint, a checagem de tipos, os testes e o build.
 
 ## Deploy (Render + Neon)
 Produção roda no **Render** com banco **Neon**. O script `render-build` gera o Prisma Client, aplica
