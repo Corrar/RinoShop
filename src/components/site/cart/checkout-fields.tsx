@@ -1,0 +1,273 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import { Bike, Check, Store as StoreIcon, TicketPercent, X } from "lucide-react";
+import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
+import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { track } from "@/components/site/track";
+import { useStorePage } from "./cart-context";
+import { deliveryFeeText, deliveryTime, feeRangeText } from "./cart-ui";
+
+/* Blocos do checkout na sacola: seção, entrega/retirada, cupom, campos e bairro */
+
+export function Block({
+  title,
+  field,
+  error,
+  hint,
+  children,
+}: {
+  title?: string;
+  field?: string;
+  error?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section data-field={field} className="mt-6 first:mt-4">
+      {title && (
+        <div className="mb-3">
+          <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
+          {hint && <p className="text-[13px] text-fg-2">{hint}</p>}
+        </div>
+      )}
+      {children}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+    </section>
+  );
+}
+
+export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: boolean; onSelect: () => void }) {
+  const { store, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
+  const delivery = m === "DELIVERY";
+  const Icon = delivery ? Bike : StoreIcon;
+  const zoned = store.deliveryZones.length > 0;
+  const fee = !zoned ? store.deliveryFee : neighborhood && deliveryServed ? quoteFee : undefined;
+  const feeText =
+    fee !== undefined ? deliveryFeeText(fee) : neighborhood ? `Não entrega em ${neighborhood}` : feeRangeText(feeRange);
+  const sub = delivery
+    ? [deliveryTime(store), feeText].filter(Boolean).join(" · ")
+    : store.address
+      ? store.address
+      : "Sem taxa, no balcão";
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      onClick={onSelect}
+      className={cn(
+        "relative flex min-w-0 items-start gap-2.5 rounded-[8px] border p-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[.98]",
+        active ? "border-coral bg-coral-soft" : "border-line-2 bg-card hover:border-fg-3/60",
+      )}
+    >
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", active ? "bg-coral text-white" : "bg-sunken text-fg-2")}>
+        <Icon className="size-[18px]" />
+      </span>
+      <span className="grid min-w-0 leading-tight">
+        <b className="text-[14px] font-semibold text-ink">{delivery ? "Entrega" : "Retirada"}</b>
+        <span className={cn("mt-0.5 line-clamp-2 pr-4 text-[12px] leading-snug", delivery && fee === 0 ? "text-mint" : "text-fg-2")}>
+          {sub}
+        </span>
+      </span>
+      <i
+        className={cn(
+          "absolute right-3 top-3 grid size-4 place-items-center rounded-full border-[1.5px]",
+          active ? "border-coral bg-coral" : "border-line-2",
+        )}
+      >
+        {active && <Check className="size-2.5 text-white" strokeWidth={4} />}
+      </i>
+    </button>
+  );
+}
+
+export function CouponBlock() {
+  const { coupons, coupon, totals, applyCoupon, removeCoupon, store } = useStorePage();
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const r = totals.coupon;
+
+  function apply(c: string, couponId?: string) {
+    const res = applyCoupon(c);
+    setMsg(res.ok ? null : res.message);
+    if (res.ok) {
+      setCode("");
+      if (couponId) track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: couponId });
+    }
+  }
+
+  return (
+    <Block title="Cupom de desconto">
+      {coupon ? (
+        <div
+          className={cn(
+            "flex items-center gap-3 rounded-[8px] border p-3",
+            r?.valid ? "border-mint bg-mint-soft" : "border-amber bg-[#FFF5D6]",
+          )}
+        >
+          <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r?.valid ? "bg-mint text-white" : "bg-amber text-ink")}>
+            <TicketPercent className="size-[18px]" />
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="text-[14px] font-semibold text-ink">
+              <span className="tracking-[.03em]">{coupon.code}</span>
+              <span className="text-fg-2"> · {couponHeadline(coupon)}</span>
+            </p>
+            <p className={cn("mt-0.5 text-[12px]", r?.valid ? "text-mint" : "text-[#8A6200]")}>
+              {r?.valid
+                ? r.discount > 0
+                  ? `Você economiza ${money(r.discount)}`
+                  : r.deliveryDiscount > 0
+                    ? "Entrega grátis aplicada"
+                    : r.gift
+                      ? `Brinde: ${r.gift}`
+                      : "Cupom aplicado"
+                : r?.reason}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={removeCoupon}
+            aria-label="Remover cupom"
+            className="grid size-8 shrink-0 place-items-center rounded-full text-coral hover:bg-coral-soft"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (code.trim()) apply(code);
+            }}
+          >
+            <input
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase().slice(0, 30));
+                setMsg(null);
+              }}
+              placeholder="Código do cupom"
+              aria-label="Código do cupom"
+              autoCapitalize="characters"
+              className="h-11 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3.5 text-[14px] uppercase tracking-[.03em] text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink"
+            />
+            <button
+              type="submit"
+              disabled={!code.trim()}
+              className="h-11 shrink-0 rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-[background-color,color,transform] hover:bg-ink/90 active:scale-[.97] disabled:bg-sunken disabled:text-fg-3 disabled:active:scale-100"
+            >
+              Aplicar
+            </button>
+          </form>
+          {msg && <p className="mt-2 text-xs text-danger">{msg}</p>}
+          {coupons.length > 0 && (
+            <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5">
+              {coupons.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => apply(c.code, c.id)}
+                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-mint-soft pl-2.5 pr-3 text-[13px] text-mint transition-colors hover:bg-[#d9efe1]"
+                >
+                  <TicketPercent className="size-4" />
+                  <b className="font-semibold">{c.code}</b>
+                  <span className="text-fg-2">{couponHeadline(c)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Block>
+  );
+}
+
+export function TextField({
+  field,
+  label,
+  value,
+  onChange,
+  error,
+  ...props
+}: {
+  field: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  placeholder?: string;
+  autoComplete?: string;
+  maxLength?: number;
+  inputMode?: "text" | "tel" | "email" | "numeric" | "decimal";
+}) {
+  const id = useId();
+  return (
+    <div data-field={field} className="grid gap-1.5">
+      <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
+        {label}
+      </label>
+      <input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={Boolean(error)}
+        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        {...props}
+      />
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
+/** Bairro da entrega: lista da cidade (com a taxa de cada um quando a loja cobra por bairro) */
+export function NeighborhoodField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  const { store } = useStorePage();
+  const id = useId();
+  const list = store.cityNeighborhoods;
+  const zoned = store.deliveryZones.length > 0;
+  const rules = { deliveryFee: store.deliveryFee, deliveryZones: store.deliveryZones, deliveryZonesOnly: store.deliveryZonesOnly };
+  // o bairro salvo pode ter vindo do GPS com outra grafia ("vila nova")
+  const match = list.find((n) => hoodKey(n) === hoodKey(value));
+  const label = (n: string) => {
+    if (!zoned) return n;
+    const q = deliveryQuote(rules, n);
+    return !q.served ? `${n} · não entrega` : q.fee == null ? n : `${n} · ${q.fee === 0 ? "grátis" : money(q.fee)}`;
+  };
+  if (!list.length)
+    return (
+      <TextField field="neighborhood" label="Bairro" value={value} onChange={onChange} placeholder="Ex.: Centro" error={error} maxLength={60} />
+    );
+  return (
+    <div data-field="neighborhood" className="grid gap-1.5">
+      <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
+        Bairro
+      </label>
+      <select
+        id={id}
+        value={match ?? ""}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={Boolean(error)}
+        className="h-12 w-full min-w-0 appearance-none rounded-[14px] border border-line-2 bg-card bg-[right_14px_center] bg-no-repeat px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236f6d69' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+        }}
+      >
+        <option value="" disabled>
+          {value && !match ? `${value} (escolha da lista)` : "Escolha o bairro"}
+        </option>
+        {list.map((n) => (
+          <option key={n} value={n}>
+            {label(n)}
+          </option>
+        ))}
+      </select>
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </div>
+  );
+}

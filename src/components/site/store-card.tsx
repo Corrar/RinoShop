@@ -253,7 +253,8 @@ export function StoreListRow({
             {(store.couponCount > 0 || sponsored || store.isNew) && (
               <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <CouponPill store={store} />
-                {store.isNew && !sponsored && (
+                {/* uma etiqueta por vez: cupom vale mais que "novidade" */}
+                {store.isNew && !sponsored && !store.couponCount && (
                   <span className="text-[12.5px] font-medium leading-none text-lavender">
                     Novidade
                   </span>

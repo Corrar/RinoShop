@@ -46,8 +46,10 @@ export default async function PrivacyPage() {
       </p>
       <h2>Seus direitos</h2>
       <p>
-        Você pode pedir acesso, correção ou exclusão dos seus dados, e tirar pedidos do seu histórico em Meus pedidos. Para
-        exercer esses direitos, fale com {contact}.
+        Você pode corrigir seus dados em Perfil, tirar pedidos do seu histórico em Meus pedidos e excluir a conta você
+        mesmo em Perfil › Segurança. Ao excluir, apagamos cadastro, favoritas, avaliações e avisos no celular; os pedidos
+        ficam no histórico da loja (obrigação fiscal e financeira), mas sem seu nome, telefone, endereço e observações.
+        Para pedir acesso aos dados ou tirar outra dúvida, fale com {contact}.
       </p>
     </LegalPage>
   );

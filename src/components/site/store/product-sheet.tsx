@@ -9,6 +9,7 @@ import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
+import { flyToCart } from "@/components/site/cart/fly-to-cart";
 import type { MenuProduct } from "./types";
 
 /** Sheet do produto: arte grande, descrição, observação, quantidade e "Adicionar · R$" */
@@ -34,11 +35,15 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [tried, setTried] = useState(false);
   const groupsRef = useRef<HTMLDivElement>(null);
+  const artRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
   const total = (unitPrice(p) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
+  // estoque controlado: não deixa pôr na sacola mais do que a loja tem
+  const left = p.stock == null ? null : Math.max(0, p.stock - inCart);
+  const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
     const price = money(p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price);
@@ -69,7 +74,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (add(p.id, qty, note, opts.ids)) closeProduct();
+    if (left === 0) {
+      toast(`Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
+      return;
+    }
+    if (add(p.id, Math.min(qty, maxQty), note, opts.ids)) {
+      flyToCart(artRef.current);
+      closeProduct();
+    }
   }
 
   return (
@@ -77,7 +89,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       {/* arte */}
       {/* no desktop a arte preenche a coluna por posição absoluta: com altura
           "100%" o contêiner de tamanho ficava sem altura e o emoji sumia */}
-      <div className="relative shrink-0 sm:min-h-[440px]">
+      <div ref={artRef} className="relative shrink-0 sm:min-h-[440px]">
         <ProductArt
           name={p.name}
           imageUrl={p.imageUrl}
@@ -113,6 +125,11 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           </div>
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
           <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-3" />
+          {p.available && p.stock != null && p.stock <= 5 && (
+            <p className="mt-2 text-[13px] font-semibold text-coral">
+              {p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}
+            </p>
+          )}
           {inCart > 0 && (
             <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12.5px] font-medium text-coral">
               <ShoppingBag className="size-3.5" /> Você já tem {inCart} na sacola
@@ -178,7 +195,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </button>
           ) : enabled ? (
             <div className="flex items-center gap-3">
-              <QtyStepper value={qty} onChange={(v) => setQty(Math.max(1, Math.min(99, v)))} />
+              <QtyStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={(v) => setQty(Math.max(1, Math.min(maxQty, v)))} />
               <button
                 type="button"
                 data-autofocus

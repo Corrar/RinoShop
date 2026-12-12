@@ -28,6 +28,11 @@ const schema = z
     section: z.string().trim().max(40, "Use no máximo 40 caracteres.").transform((v) => v || "Destaques"),
     tags: z.string().max(400),
     sortOrder: z.coerce.number().int().min(0).max(9999).catch(0),
+    // em branco = sem controle de estoque
+    stock: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      z.coerce.number({ error: "Use um número inteiro." }).int("Use um número inteiro.").min(0, "Não pode ser negativo.").max(99_999, "Número muito alto.").nullable(),
+    ),
   })
   .superRefine((v, ctx) => {
     if (v.promoPrice != null && v.promoPrice >= v.price)
@@ -79,7 +84,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .join(","),
     sortOrder: v.sortOrder,
     options: readOptions(fd.get("options")),
-    available: checked(fd, "available"),
+    stock: v.stock,
+    // estoque zerado não vende, mesmo com "À venda" marcado
+    available: checked(fd, "available") && v.stock !== 0,
     requiresPrescription: checked(fd, "requiresPrescription"),
     // remédio de receita nunca vira destaque (Anvisa)
     featured: checked(fd, "featured") && !checked(fd, "requiresPrescription"),
@@ -116,6 +123,8 @@ export async function toggleProductAvailable(id: string, next?: boolean) {
   if (!product) return { ok: false, message: "Produto não encontrado. Atualize a página." };
   const available = typeof next === "boolean" ? next : !product.available;
   if (available === product.available) return { ok: true };
+  if (available && product.stock === 0)
+    return { ok: false, message: "O estoque está zerado. Abra o produto e informe a quantidade para voltar à venda." };
   await db.product.update({ where: { id: product.id }, data: { available } });
   revalidate(store.slug);
   return { ok: true };

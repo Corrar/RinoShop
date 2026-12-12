@@ -107,7 +107,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
               );
             }}
             className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1 rounded-[6px] px-3 text-[13px] font-semibold transition-colors",
+              "inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,color,transform] active:scale-[.97]",
               applied ? "bg-mint-soft text-mint" : "bg-coral text-white hover:brightness-95",
             )}
           >

@@ -52,3 +52,14 @@ jobs:
         run: npm test
       - name: Build
         run: npx next build
+
+  secrets:
+    # o repositório é público: nenhum segredo pode entrar no histórico
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Varredura de segredos (gitleaks, histórico inteiro)
+        run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner --exit-code 1 .

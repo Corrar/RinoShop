@@ -588,6 +588,28 @@
   animation-duration: 220ms;
   animation-timing-function: var(--ease-out-quint);
 }
+/* troca de página (template do site): a antiga some rápido, a nova sobe de leve */
+@keyframes rs-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rs-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+::view-transition-old(.page-exit) {
+  animation: rs-vt-out 120ms ease-in both;
+}
+::view-transition-new(.page-enter) {
+  animation: rs-vt-in 300ms var(--ease-out-quint) 60ms both;
+}
+::view-transition-group(.page-enter),
+::view-transition-group(.page-exit) {
+  animation-duration: 0s;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .page-in,
@@ -688,5 +710,16 @@
   select,
   textarea {
     font-size: max(16px, 1em) !important;
+  }
+}
+
+/* carrossel da home: o pontinho ativo enche no tempo do avanço automático */
+.hero-progress {
+  transform-origin: left;
+  animation: rs-grow-x var(--hero-ms, 5500ms) linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-progress {
+    animation: none;
   }
 }

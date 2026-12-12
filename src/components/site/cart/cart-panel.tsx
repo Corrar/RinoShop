@@ -18,7 +18,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
           <div className="text-[13px] text-fg-2">Seu pedido em</div>
           <h2 className="truncate text-[17px] font-semibold text-ink">{store.name}</h2>
         </div>
-        <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-coral-soft px-2.5 text-[12.5px] font-semibold text-coral">
+        <span data-cart-target className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-coral-soft px-2.5 text-[12.5px] font-semibold text-coral">
           <ShoppingBag className="size-3.5" />
           {totals.count}
         </span>

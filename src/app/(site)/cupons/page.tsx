@@ -5,7 +5,7 @@ import { CouponCard, CouponSpotlight, endsSoon } from "@/components/site/coupon-
 import { CategoryChips } from "@/components/site/category-grid";
 import { pill } from "@/components/site/bits";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
-import { Emoji } from "@/components/brand/emoji";
+import { BadgePercent, Bike, Copy, Gift, Hourglass, Percent, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -15,16 +15,16 @@ export const metadata: Metadata = {
 
 /** Filtros por tipo, em pílulas logo abaixo do título */
 const TYPES = [
-  { key: "desconto", emoji: "🏷️", label: "Descontos", test: (c: CouponCardData) => c.discountType === "PERCENT" || c.discountType === "FIXED" },
-  { key: "frete", emoji: "🛵", label: "Frete grátis", test: (c: CouponCardData) => c.discountType === "FREE_DELIVERY" },
-  { key: "brinde", emoji: "🎁", label: "Brindes", test: (c: CouponCardData) => c.discountType === "GIFT" },
-  { key: "logo", emoji: "⏳", label: "Acabam logo", test: (c: CouponCardData) => endsSoon(c.endsAt) },
+  { key: "desconto", Icon: Percent, label: "Descontos", test: (c: CouponCardData) => c.discountType === "PERCENT" || c.discountType === "FIXED" },
+  { key: "frete", Icon: Bike, label: "Frete grátis", test: (c: CouponCardData) => c.discountType === "FREE_DELIVERY" },
+  { key: "brinde", Icon: Gift, label: "Brindes", test: (c: CouponCardData) => c.discountType === "GIFT" },
+  { key: "logo", Icon: Hourglass, label: "Acabam logo", test: (c: CouponCardData) => endsSoon(c.endsAt) },
 ] as const;
 
 const STEPS = [
-  ["📋", "Copie o código", "Toque no cupom para copiar."],
-  ["🛍️", "Monte o pedido", "Na página da loja, pela sacola."],
-  ["💸", "Cole e economize", "O desconto entra na hora."],
+  [Copy, "Copie o código", "Toque no cupom para copiar."],
+  [ShoppingBag, "Monte o pedido", "Na página da loja, pela sacola."],
+  [BadgePercent, "Cole e economize", "O desconto entra na hora."],
 ] as const;
 
 /** Maior desconto: % vale pelo número; R$ vale ~ como % de um pedido de R$ 100 */
@@ -63,18 +63,11 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
-      {/* TOPO: ilustrações 3D + título grande em cinza com a palavra-chave em preto */}
+      {/* TOPO: título grande em cinza com a palavra-chave em preto */}
       <section className="rise pt-5 text-center md:pt-10 lg:pt-12" aria-labelledby="cupons-title">
-        <div aria-hidden className="flex items-end justify-center gap-3 text-[46px] sm:gap-5 md:text-[60px]">
-          {["🏷️", "🎟️", "💸", "🎁"].map((e, i) => (
-            <span key={e} className="bob" style={{ "--i": i } as React.CSSProperties}>
-              <Emoji char={e} className={i === 1 ? "text-[1.25em]" : undefined} />
-            </span>
-          ))}
-        </div>
         <h1
           id="cupons-title"
-          className="mx-auto mt-4 max-w-[14ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[18ch] md:mt-6 md:text-[52px]"
+          className="mx-auto max-w-[14ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[18ch] md:mt-6 md:text-[52px]"
         >
           Cupons para <span className="text-ink">economizar</span> na cidade.
         </h1>
@@ -105,9 +98,9 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
                   href={href({ tipo: on ? null : t.key })}
                   scroll={false}
                   aria-pressed={on}
-                  className={cn(pill(on), "h-10 pl-2.5 pr-4 last:max-sm:mr-auto")}
+                  className={cn(pill(on), "h-10 pl-3.5 pr-4 last:max-sm:mr-auto")}
                 >
-                  <Emoji char={t.emoji} className="text-[20px] leading-none" />
+                  <t.Icon aria-hidden className="size-[18px] text-coral" />
                   {t.label}
                   <span className="text-[12.5px] tabular-nums text-fg-3">{n}</span>
                 </Link>
@@ -124,10 +117,10 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           <div className="flex flex-col rounded-[30px] bg-sunken p-5 sm:p-6">
             <p className="eyebrow">Como usar</p>
             <ol className="mt-4 grid flex-1 content-center gap-2.5">
-              {STEPS.map(([emoji, title, hint], i) => (
+              {STEPS.map(([StepIcon, title, hint], i) => (
                 <li key={title} className="flex items-center gap-3.5 rounded-[22px] bg-card/70 p-3 pr-4">
                   <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-card shadow-float">
-                    <Emoji char={emoji} className="text-[26px]" />
+                    <StepIcon aria-hidden className="size-[22px] text-ink" strokeWidth={1.75} />
                     <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-white">{i + 1}</span>
                   </span>
                   <span className="grid min-w-0 leading-tight">
@@ -191,10 +184,10 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
       {/* sem destaque (filtrado ou poucos cupons): o passo a passo vai para o fim, discreto */}
       {!spotlight && grid.length > 0 && (
         <ol className="mt-8 grid gap-2 rounded-[26px] bg-sunken p-3 sm:grid-cols-3">
-          {STEPS.map(([emoji, title, hint], i) => (
+          {STEPS.map(([StepIcon, title, hint], i) => (
             <li key={title} className="flex items-center gap-3 rounded-[20px] p-2">
               <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-card">
-                <Emoji char={emoji} className="text-[23px]" />
+                <StepIcon aria-hidden className="size-5 text-ink" strokeWidth={1.75} />
                 <span className="absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full bg-ink text-[10px] font-bold text-white">{i + 1}</span>
               </span>
               <span className="grid min-w-0 leading-tight">

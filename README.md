@@ -35,8 +35,9 @@ npm run dev             # http://localhost:3000
    ativo, deixam de aparecer no app.
 3. O admin lança **despesas** e acompanha **lucro líquido, margem, MRR e DRE** em `/admin`.
 
-Pagamentos usam um provedor **simulado (PIX)** em `src/lib/payments.ts`, pronto para trocar por
-Mercado Pago / Asaas / Stripe via `PAYMENT_PROVIDER`.
+Pagamentos (destaques e planos) usam **PIX manual** em produção: QR Code com a chave do admin e
+conferência em Financeiro. Em desenvolvimento, `PAYMENT_PROVIDER=mock` confirma na hora. Ainda não
+há gateway com confirmação automática; `src/lib/payments.ts` explica como plugar um.
 
 ## Scripts
 | Comando | O que faz |

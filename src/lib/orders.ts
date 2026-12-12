@@ -276,6 +276,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   try {
     return await db.$transaction(async (tx) => {
       if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
+      await reserveStock(tx, priced.storeId, data.items);
       const seq = await tx.store.update({
         where: { id: priced.storeId },
         data: { orderSeq: { increment: 1 } },
@@ -365,6 +366,44 @@ async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, use
     data: { uses: { increment: 1 } },
   });
   if (res.count === 0) throw new OrderError("Este cupom acabou de esgotar. Tire o cupom e envie de novo.");
+}
+
+/**
+ * Baixa o estoque dos produtos com controle (stock != null) dentro da transação do
+ * pedido. A condição "stock >= qty" no próprio UPDATE evita vender a mesma última
+ * unidade para dois clientes; chegando a 0 o produto sai de venda.
+ */
+async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items: { productId: string; qty: number; name: string }[]) {
+  const need = new Map<string, { qty: number; name: string }>();
+  for (const i of items) {
+    const cur = need.get(i.productId);
+    need.set(i.productId, { qty: (cur?.qty ?? 0) + i.qty, name: i.name });
+  }
+  for (const [productId, { qty, name }] of need) {
+    const done = await tx.$executeRaw`
+      UPDATE "Product" SET "stock" = "stock" - ${qty}, "available" = ("stock" - ${qty}) > 0, "updatedAt" = now()
+      WHERE "id" = ${productId} AND "storeId" = ${storeId} AND "stock" IS NOT NULL AND "stock" >= ${qty}`;
+    if (done) continue;
+    const p = await tx.product.findUnique({ where: { id: productId }, select: { stock: true } });
+    if (p?.stock == null) continue; // sem controle de estoque
+    throw new OrderError(
+      p.stock <= 0
+        ? `${name} acabou de esgotar. Tire da sacola e envie de novo.`
+        : `Só ${p.stock === 1 ? "resta 1 unidade" : `restam ${p.stock} unidades`} de ${name}. Ajuste a quantidade na sacola.`,
+    );
+  }
+}
+
+/** Pedido cancelado devolve o estoque (e volta à venda o que tinha esgotado por isso) */
+async function releaseStock(orderId: string) {
+  const lines = await db.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
+  const back = new Map<string, number>();
+  for (const l of lines) back.set(l.productId!, (back.get(l.productId!) ?? 0) + l.qty);
+  for (const [productId, qty] of back)
+    await db.$executeRaw`
+      UPDATE "Product" SET "available" = CASE WHEN "stock" <= 0 THEN true ELSE "available" END,
+        "stock" = "stock" + ${qty}, "updatedAt" = now()
+      WHERE "id" = ${productId} AND "stock" IS NOT NULL`;
 }
 
 /** Pedido cancelado devolve a unidade do cupom */
@@ -510,6 +549,7 @@ export async function cancelOrderByStore(storeId: string, orderId: string, reaso
   });
   if (!res.count) throw new OrderError("Este pedido já foi finalizado.");
   await releaseCoupon(orderId);
+  await releaseStock(orderId);
 }
 
 /** Cliente só cancela enquanto a loja ainda não aceitou */
@@ -523,6 +563,7 @@ export async function cancelOrderByCustomer(orderId: string, token: string | nul
   });
   if (!res.count) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
   await releaseCoupon(o.id);
+  await releaseStock(o.id);
 }
 
 /* -------------------------------- quadro da loja -------------------------------- */

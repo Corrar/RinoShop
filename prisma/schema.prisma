@@ -127,6 +127,8 @@ model Product {
   section     String   @default("Destaques") // seção no cardápio/catálogo
   tags        String   @default("")
   available   Boolean  @default(true)
+  /// estoque simples: null = sem controle; pedido baixa, cancelamento devolve, 0 = esgotado
+  stock       Int?
   featured    Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
   requiresPrescription Boolean @default(false)

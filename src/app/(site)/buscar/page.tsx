@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
 import { headers } from "next/headers";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Flame, Search, X } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import {
   applyStoreFilters,
@@ -16,7 +16,6 @@ import { clientIp } from "@/lib/rate-limit";
 import { logSearch, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { CategoryArt, CategoryTiles } from "@/components/site/category-grid";
-import { Emoji } from "@/components/brand/emoji";
 import { StoreRow } from "@/components/site/store-card";
 import { SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
@@ -413,9 +412,9 @@ function TrendingChips({ popular, className }: { popular: { query: string; norma
           className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-sunken px-3.5 text-[14px] text-fg transition-[background-color,transform] duration-200 hover:bg-raised active:scale-[.96] motion-reduce:active:scale-100"
         >
           {i < 3 ? (
-            <Emoji char="🔥" className="text-[16px]" />
+            <Flame aria-hidden className="size-4 text-coral" />
           ) : (
-            <Emoji char="🔍" className="text-[15px] opacity-80" />
+            <Search aria-hidden className="size-4 text-fg-3" />
           )}
           {s.query}
         </Link>

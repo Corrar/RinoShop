@@ -1,0 +1,156 @@
+import { parseHours } from "./hours";
+import { onlyDigits } from "./utils";
+
+const FOOD = new Set(["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias"]);
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+type SeoProduct = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  promoPrice: number | null;
+  imageUrl: string | null;
+  section: string;
+  requiresPrescription: boolean;
+};
+
+export type SeoStore = {
+  slug: string;
+  name: string;
+  tagline: string;
+  description: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  address: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  openingHours: string;
+  priceLevel: number;
+  ratingAvg: number;
+  ratingCount: number;
+  latitude: number | null;
+  longitude: number | null;
+  category: { slug: string; name: string };
+  products: SeoProduct[];
+};
+
+const abs = (base: string, url: string | null) => (!url ? undefined : url.startsWith("http") ? url : `${base}${url}`);
+const reais = (cents: number) => (cents / 100).toFixed(2);
+
+/**
+ * Dados estruturados (schema.org) da loja: Restaurant/Pharmacy/Store com endereço,
+ * horários, nota e cardápio (Menu → MenuSection → MenuItem → Offer).
+ * Remédio de receita fica fora (regra da Anvisa sobre propaganda).
+ */
+export function storeJsonLd(store: SeoStore, base: string) {
+  const url = `${base}/loja/${store.slug}`;
+  const food = FOOD.has(store.category.slug);
+  const type = food ? "Restaurant" : store.category.slug === "farmacias" ? "Pharmacy" : "Store";
+  const phone = onlyDigits(store.whatsapp || store.phone);
+
+  const hours = parseHours(store.openingHours);
+  const openingHoursSpecification = Object.entries(hours).flatMap(([d, slots]) =>
+    (slots ?? []).map(([opens, closes]) => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: DAYS[Number(d)],
+      opens,
+      closes,
+    })),
+  );
+
+  const sections = new Map<string, SeoProduct[]>();
+  for (const p of store.products) {
+    if (p.requiresPrescription) continue;
+    const list = sections.get(p.section) ?? [];
+    list.push(p);
+    sections.set(p.section, list);
+  }
+  const menuItem = (p: SeoProduct) => {
+    const price = p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price;
+    return {
+      "@type": food ? "MenuItem" : "Product",
+      name: p.name,
+      ...(p.description ? { description: p.description.slice(0, 300) } : {}),
+      ...(p.imageUrl ? { image: abs(base, p.imageUrl) } : {}),
+      offers: {
+        "@type": "Offer",
+        price: reais(price),
+        priceCurrency: "BRL",
+        availability: "https://schema.org/InStock",
+        url: `${url}?produto=${p.id}`,
+      },
+    };
+  };
+
+  const catalog = food
+    ? {
+        hasMenu: {
+          "@type": "Menu",
+          name: "Cardápio",
+          url,
+          hasMenuSection: [...sections].slice(0, 30).map(([name, items]) => ({
+            "@type": "MenuSection",
+            name,
+            hasMenuItem: items.slice(0, 60).map(menuItem),
+          })),
+        },
+        servesCuisine: store.category.name,
+      }
+    : {
+        hasOfferCatalog: {
+          "@type": "OfferCatalog",
+          name: "Catálogo",
+          itemListElement: [...sections].slice(0, 30).map(([name, items]) => ({
+            "@type": "OfferCatalog",
+            name,
+            itemListElement: items.slice(0, 60).map((p) => {
+              const { offers, ...product } = menuItem(p);
+              return { ...offers, itemOffered: product };
+            }),
+          })),
+        },
+      };
+
+  return {
+    "@context": "https://schema.org",
+    "@type": type,
+    "@id": `${url}#loja`,
+    name: store.name,
+    url,
+    description: (store.tagline || store.description || `${store.category.name} em ${store.city}`).slice(0, 300),
+    ...(abs(base, store.coverUrl || store.logoUrl) ? { image: abs(base, store.coverUrl || store.logoUrl) } : {}),
+    ...(store.logoUrl ? { logo: abs(base, store.logoUrl) } : {}),
+    ...(phone ? { telephone: `+55${phone}` } : {}),
+    priceRange: "$".repeat(Math.min(4, Math.max(1, store.priceLevel))),
+    address: {
+      "@type": "PostalAddress",
+      ...(store.address ? { streetAddress: store.address } : {}),
+      addressLocality: store.city,
+      addressRegion: store.state,
+      addressCountry: "BR",
+    },
+    ...(store.latitude != null && store.longitude != null
+      ? { geo: { "@type": "GeoCoordinates", latitude: store.latitude, longitude: store.longitude } }
+      : {}),
+    ...(openingHoursSpecification.length ? { openingHoursSpecification } : {}),
+    ...(store.ratingCount > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: store.ratingAvg.toFixed(1),
+            reviewCount: store.ratingCount,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
+    ...catalog,
+  };
+}
+
+/** JSON para <script type="application/ld+json">: sem "<" cru (não fecha a tag) */
+export const jsonLdText = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");

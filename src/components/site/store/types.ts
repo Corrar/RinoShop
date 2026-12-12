@@ -13,6 +13,8 @@ export type MenuProduct = {
   imageUrl: string | null;
   section: string;
   available: boolean;
+  /** estoque com controle (null = sem controle) */
+  stock: number | null;
   featured: boolean;
   /** posição entre os mais pedidos da loja (1 = mais pedido); null = fora do ranking */
   topRank: number | null;

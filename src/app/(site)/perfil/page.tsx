@@ -13,7 +13,7 @@ import { Mascot } from "@/components/brand/mascot";
 import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
-import { AccountForm, PasswordForm } from "./profile-forms";
+import { AccountForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 
 export const metadata: Metadata = { title: "Perfil" };
@@ -25,7 +25,7 @@ type Periodo = "7d" | "30d" | "tudo";
 const TABS: { key: Tab; label: string; icon: ReactNode; caption: string }[] = [
   { key: "voce", label: "Você", icon: <UserRound />, caption: "" },
   { key: "atividade", label: "Atividade", icon: <BarChart3 />, caption: "Onde você mais compra e o que a gente notou." },
-  { key: "seguranca", label: "Segurança", icon: <Lock />, caption: "Senha e acesso à sua conta." },
+  { key: "seguranca", label: "Segurança", icon: <Lock />, caption: "Senha, acesso e exclusão da conta." },
   { key: "app", label: "App", icon: <Smartphone />, caption: "Instale o PedeRino e ache os atalhos do seu negócio." },
 ];
 /** links antigos (?secao=…) continuam abrindo a aba certa */
@@ -463,6 +463,24 @@ function SecurityTab({ user }: { user: CurrentUser }) {
           </p>
           <LogoutButton variant="outline" />
         </div>
+      </Card>
+      <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do PedeRino. Não dá para desfazer.">
+        {user.role === "CUSTOMER" ? (
+          <div className="grid gap-4">
+            <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
+              <li>· Apagamos seu cadastro, favoritas, avaliações e os avisos no celular.</li>
+              <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço e observações.</li>
+              <li>· Pedidos em andamento precisam terminar antes.</li>
+            </ul>
+            <DeleteAccountForm />
+          </div>
+        ) : (
+          <p className="text-[13.5px] leading-relaxed text-fg-2">
+            {user.role === "ADMIN"
+              ? "Conta de administrador não se exclui por aqui: peça a outro admin para desativá-la em Usuários."
+              : "Sua conta tem uma loja. Para encerrar, fale com o suporte do PedeRino: a loja e os pedidos dela precisam ser fechados antes."}
+          </p>
+        )}
       </Card>
     </>
   );

@@ -3,7 +3,10 @@
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { createSession, destroySession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
+import { OPEN_ORDER_STATUS } from "@/lib/constants";
+import { recalcStoreRating } from "@/lib/ratings";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits } from "@/lib/utils";
 
@@ -68,4 +71,85 @@ export async function changePassword(_prev: ProfileState, formData: FormData): P
   }
   await setPasswordAndRotateSession(user.id, parsed.data.next);
   return { ok: true, message: "Senha alterada. Outros aparelhos conectados foram desconectados." };
+}
+
+/** nome que fica no histórico da loja depois que o cliente apaga a conta */
+const REMOVED_CUSTOMER = "Cliente removido";
+
+/**
+ * LGPD: o cliente apaga a própria conta. Pedidos continuam no histórico da loja
+ * (relatórios, financeiro), mas sem nome, telefone, endereço, observações nem
+ * link de acompanhamento. Avaliações, favoritos, aparelhos de aviso e sessões
+ * vão embora. Conta de lojista com loja e de admin não se apaga por aqui.
+ */
+export async function deleteAccount(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, message: "Sua sessão expirou. Entre de novo." };
+  if (user.role === "ADMIN") {
+    return { ok: false, message: "Conta de administrador não pode ser excluída por aqui. Peça a outro admin para desativá-la." };
+  }
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "").trim().toUpperCase();
+  if (confirm !== "EXCLUIR") {
+    return { ok: false, message: "Confira os campos destacados.", errors: { confirm: ["Digite EXCLUIR para confirmar"] } };
+  }
+  if (!password) return { ok: false, message: "Confira os campos destacados.", errors: { password: ["Informe sua senha"] } };
+
+  const limit = await rateLimit(`delete-account:${user.id}`, 5, 15 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
+  const row = await db.user.findUnique({
+    where: { id: user.id },
+    select: { passwordHash: true, _count: { select: { stores: true } } },
+  });
+  if (!row || !(await verifyPassword(password, row.passwordHash))) {
+    return { ok: false, message: "Senha incorreta.", errors: { password: ["Senha incorreta"] } };
+  }
+  if (row._count.stores > 0) {
+    return {
+      ok: false,
+      message: "Sua conta tem loja cadastrada. Para encerrar, fale com o suporte do PedeRino: a loja e os pedidos dela precisam ser fechados antes.",
+    };
+  }
+  const open = await db.order.count({ where: { userId: user.id, status: { in: OPEN_ORDER_STATUS } } });
+  if (open > 0) {
+    return {
+      ok: false,
+      message: `Você tem ${open === 1 ? "um pedido" : `${open} pedidos`} em andamento. A loja ainda precisa do seu endereço e telefone: espere concluir e tente de novo.`,
+    };
+  }
+
+  const reviewed = await db.review.findMany({ where: { userId: user.id }, select: { storeId: true } });
+  const anonymized = await db.$transaction(async (tx) => {
+    const orders = await tx.order.findMany({ where: { userId: user.id }, select: { id: true } });
+    const ids = orders.map((o) => o.id);
+    if (ids.length) {
+      await tx.orderWatch.deleteMany({ where: { orderId: { in: ids } } });
+      await tx.orderItem.updateMany({ where: { orderId: { in: ids } }, data: { note: "" } });
+      // a cópia dos itens no pedido também leva as observações
+      await tx.$executeRaw`
+        UPDATE "Order" SET "items" = COALESCE((SELECT jsonb_agg(e - 'note') FROM jsonb_array_elements("items") e), '[]'::jsonb)
+        WHERE "userId" = ${user.id} AND jsonb_typeof("items") = 'array'`;
+      await tx.order.updateMany({
+        where: { id: { in: ids } },
+        data: {
+          userId: null,
+          customerName: REMOVED_CUSTOMER,
+          customerPhone: "",
+          address: "",
+          reference: "",
+          tokenHash: null,
+          idemKey: null,
+        },
+      });
+    }
+    // favoritos, avaliações, sessões de recuperação e aparelhos de aviso caem em cascata
+    await tx.user.delete({ where: { id: user.id } });
+    for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
+    return ids.length;
+  });
+
+  await destroySession();
+  console.log(JSON.stringify({ event: "account_deleted", role: user.role, orders: anonymized, reviews: reviewed.length }));
+  revalidatePath("/", "layout");
+  redirect("/?conta=excluida");
 }

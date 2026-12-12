@@ -1,0 +1,227 @@
+import { normalize } from "./utils";
+
+/* Texto da busca: palavras vazias, radicais, erros de digitação, sinônimos e intenções ("aberto", "barato"…) */
+
+export const STOPWORDS = new Set(
+  (
+    "a o as os um uma uns umas de da do das dos d e em no na nos nas num numa ao aos à às " +
+    "para pra pro pros pras por pelo pela pelos pelas com sem que qual quais onde quem como " +
+    "eu me mim meu minha meus minhas voce vc seu sua tem ter tenha ha quero queria preciso procuro procurando " +
+    "busco buscar achar encontrar comprar compra loja lojas perto proximo proxima aqui ai la " +
+    "rinopolis cidade bairro melhor melhores bom boa bons boas mais muito muita algum alguma alguem " +
+    "ou se ja so tambem isso esse essa este esta the of and lugar lugares local"
+  ).split(" "),
+);
+
+/** Palavras que terminam em "s" mas não são plural */
+export const NO_STEM = new Set(
+  "jeans tenis lapis onibus oculos pires gratis simples ananas virus bonus atlas gas pes mes tres seis lens cuscuz arroz".split(" "),
+);
+
+/** plural → singular (heurística PT-BR, aplicada igualmente ao índice e à consulta) */
+export function stem(w: string): string {
+  if (w.length <= 3 || NO_STEM.has(w) || /\d/.test(w)) return w;
+  if (w.endsWith("oes") || w.endsWith("aes")) return w.slice(0, -3) + "ao";
+  if (w.endsWith("ais")) return w.slice(0, -3) + "al";
+  if (w.endsWith("eis") && w.length > 4) return w.slice(0, -3) + "el";
+  if (w.endsWith("ois")) return w.slice(0, -3) + "ol";
+  if (w.endsWith("ns")) return w.slice(0, -2) + "m";
+  if (w.endsWith("res") || w.endsWith("zes")) return w.slice(0, -2);
+  if (w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) return w.slice(0, -1);
+  return w;
+}
+
+/** Expressões compostas reescritas da mesma forma no índice e na consulta */
+export const PHRASES: [RegExp, string][] = [
+  [/\bcachorros? quentes?\b/g, "hotdog lanche"],
+  [/\bhot dogs?\b/g, "hotdog"],
+  [/\bpet ?shops?\b/g, "petshop"],
+  [/\blava ?jatos?\b/g, "lavajato"],
+  [/\bself ?services?\b/g, "selfservice"],
+  [/\bdelivery\b/g, "entrega"],
+  [/\bmilk ?shakes?\b/g, "milkshake"],
+  [/\bsmart ?phones?\b/g, "smartphone"],
+];
+
+/** Tokens normalizados (sem acento, minúsculos). "x-tudo"/"x tudo" → "xtudo". */
+export function tokenize(text: string): string[] {
+  let s = normalize(text);
+  for (const [re, rep] of PHRASES) s = s.replace(re, rep);
+  const words = s.split(" ").filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (w === "x" && words[i + 1] && /^[a-z]/.test(words[i + 1])) {
+      out.push("x" + words[++i]);
+      continue;
+    }
+    out.push(w);
+  }
+  return out;
+}
+
+/** Distância Damerau-Levenshtein (OSA) com corte: retorna max+1 se passar do limite */
+export function damerauLevenshtein(a: string, b: string, max = Infinity): number {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > max) return max + 1;
+  if (la === 0) return lb;
+  if (lb === 0) return la;
+  let pp = new Array<number>(lb + 1).fill(0);
+  let prev = Array.from({ length: lb + 1 }, (_, j) => j);
+  let cur = new Array<number>(lb + 1).fill(0);
+  for (let i = 1; i <= la; i++) {
+    cur[0] = i;
+    let rowMin = i;
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
+      cur[j] = v;
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > max) return max + 1;
+    [pp, prev, cur] = [prev, cur, pp];
+  }
+  return prev[lb];
+}
+
+/** Erros tolerados conforme o tamanho da palavra */
+export const maxTypos = (len: number) => (len <= 3 ? 0 : len <= 7 ? 1 : 2);
+
+/** Qualidade (0..1) do casamento de um termo da consulta com um token do índice */
+export function termQuality(t: string, d: string): number {
+  if (t === d) return 1;
+  // digitação em andamento: "farm" → "farmacia"
+  if (t.length >= 2 && d.startsWith(t)) return t.length >= 3 ? 0.6 + 0.32 * (t.length / d.length) : 0.45;
+  // variação/derivado: "pizzaria" ↔ "pizza", "hamburgueria" ↔ "hamburguer"
+  if (d.length >= 4 && t.startsWith(d) && t.length - d.length <= 4) return 0.72;
+  const max = maxTypos(t.length);
+  if (max > 0 && Math.abs(t.length - d.length) <= max) {
+    const dist = damerauLevenshtein(t, d, max);
+    // erros na 1ª letra são raros (exceto troca das duas primeiras)
+    const sameStart = t[0] === d[0] || (t[0] === d[1] && t[1] === d[0]);
+    if (dist <= max && sameStart) return dist === 1 ? 0.74 : 0.5;
+  }
+  // erro dentro de um prefixo: "farmc" → "farmacia"
+  if (t.length >= 5 && d.length > t.length + 1 && t[0] === d[0]) {
+    if (damerauLevenshtein(t, d.slice(0, t.length), 1) <= 1) return 0.48;
+  }
+  return 0;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Sinônimos e intenção                                                      */
+/* ------------------------------------------------------------------------ */
+
+export const RAW_SYNONYMS: Record<string, string> = {
+  remedio: "farmacia drogaria medicamento generico",
+  medicamento: "farmacia drogaria remedio",
+  farmacia: "drogaria remedio",
+  drogaria: "farmacia",
+  xtudo: "lanche hamburguer burger",
+  xburguer: "lanche hamburguer burger",
+  xsalada: "lanche hamburguer burger",
+  xbacon: "lanche hamburguer burger",
+  xis: "lanche hamburguer",
+  hamburguer: "burger hamburgueria lanche smash",
+  hamburger: "hamburguer burger lanche",
+  burger: "hamburguer lanche",
+  lanche: "lanchonete hamburguer pastel salgado",
+  hotdog: "lanche",
+  pizza: "pizzaria esfiha",
+  pizzaria: "pizza",
+  esfiha: "pizzaria",
+  tenis: "calcado sapato",
+  sapato: "calcado tenis",
+  calcado: "tenis sapato chinelo",
+  chinelo: "calcado",
+  roupa: "moda vestuario boutique",
+  vestido: "moda roupa",
+  camiseta: "moda roupa",
+  cabelo: "salao beleza cabeleireiro barbearia",
+  cabeleireiro: "salao cabelo",
+  salao: "beleza cabelo",
+  corte: "cabelo barbearia salao",
+  barba: "barbearia",
+  unha: "manicure beleza",
+  manicure: "unha beleza",
+  celular: "smartphone eletronico assistencia",
+  conserto: "assistencia reparo manutencao",
+  reparo: "conserto assistencia manutencao",
+  computador: "informatica notebook",
+  racao: "pet petshop agropecuaria",
+  cachorro: "pet cao petshop",
+  cao: "cachorro pet",
+  gato: "pet petshop",
+  veterinario: "pet veterinaria",
+  acai: "sorvete cupuacu",
+  sorvete: "acai sorveteria",
+  doce: "confeitaria bolo",
+  bolo: "confeitaria padaria",
+  mercado: "supermercado mercearia",
+  supermercado: "mercado",
+  pao: "padaria",
+  cafe: "padaria cafeteria",
+  carne: "acougue",
+  churrasco: "espetinho carne acougue carvao",
+  cerveja: "bebida bar",
+  bebida: "cerveja refrigerante",
+  comida: "restaurante marmita lanche",
+  almoco: "restaurante marmita marmitex selfservice",
+  janta: "restaurante pizza lanche",
+  jantar: "restaurante pizza lanche",
+  marmita: "marmitex restaurante",
+  marmitex: "marmita restaurante",
+  dentista: "odontologia clinica",
+  oculos: "otica",
+  medico: "clinica saude",
+  mecanico: "oficina mecanica automotivo",
+  oficina: "mecanica automotivo",
+  carro: "automotivo oficina lavajato",
+  moto: "automotivo oficina",
+  pneu: "borracharia automotivo",
+  presente: "bazar presentes",
+  caderno: "papelaria",
+  escolar: "papelaria",
+  impressao: "grafica",
+  eletricista: "servico eletrica",
+  encanador: "hidraulica servico",
+  construcao: "cimento tinta",
+  movel: "moveis decoracao",
+  sofa: "moveis",
+  colchao: "moveis",
+  semente: "agro agropecuaria",
+};
+
+/** chave(stem) → alternativas(stem) */
+export const SYNONYMS = new Map<string, string[]>(
+  Object.entries(RAW_SYNONYMS).map(([k, v]) => [stem(k), [...new Set(v.split(" ").map(stem))]]),
+);
+
+export type SearchIntents = { open: boolean; delivery: boolean; cheap: boolean; coupon: boolean };
+
+export const INTENT_PATTERNS: [keyof SearchIntents, RegExp][] = [
+  ["open", /\b(abert[oa]s?|funcionando|abre)( (agora|ja|hoje|now))?\b|\bagora\b|\b24 ?h(oras)?\b/g],
+  ["delivery", /\b(com |que )?(entrega|entregas|entregam|entregar|tele ?entrega|disk|disque)( (em casa|gratis|rapida))?\b/g],
+  ["cheap", /\b(barat[oa]s?|baratinh[oa]s?|em conta|preco baixo|economic[oa]s?|promocao|promocoes|oferta|ofertas)\b/g],
+  ["coupon", /\b(cupom|cupons|cupon|desconto|descontos)\b/g],
+];
+
+/** Extrai intenções do texto e devolve o restante para a busca textual */
+export function parseIntents(text: string): { rest: string; intents: SearchIntents } {
+  let s = normalize(text);
+  for (const [re, rep] of PHRASES) s = s.replace(re, rep);
+  const intents: SearchIntents = { open: false, delivery: false, cheap: false, coupon: false };
+  for (const [key, re] of INTENT_PATTERNS) {
+    s = s.replace(re, () => {
+      intents[key] = true;
+      return " ";
+    });
+  }
+  return { rest: s.replace(/\s+/g, " ").trim(), intents };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Índice                                                                    */
+/* ------------------------------------------------------------------------ */

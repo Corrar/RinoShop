@@ -1,27 +1,13 @@
 import type { NextConfig } from "next";
+import { API_CSP } from "./src/lib/csp";
 
 const isDev = process.env.NODE_ENV !== "production";
 
 /**
- * Política de conteúdo: só carrega scripts/estilos do próprio site; imagens podem vir
- * de https (Vercel Blob, logos) e data/blob (prévia de upload). Nada pode embutir o
- * site em iframe (clickjacking) nem enviar formulários para fora.
+ * A CSP das páginas é montada por requisição em src/proxy.ts (com nonce). Aqui fica
+ * só a das respostas que não são página (API, arquivos), que não executam nada.
  */
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join("; ");
-
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -65,6 +51,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
       {
         // service worker: sempre a versão mais nova, só pode agir no próprio site
         source: "/sw.js",
