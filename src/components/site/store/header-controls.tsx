@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { closedByHours } from "@/lib/hours";
+import { pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { FavoriteButton } from "@/components/site/favorite-button";
@@ -136,7 +138,7 @@ export function InfoPills({ className }: { className?: string }) {
                 )}
               >
                 {m === "DELIVERY" ? <Bike className="size-4" strokeWidth={1.9} /> : <StoreIcon className="size-4" strokeWidth={1.9} />}
-                {m === "DELIVERY" ? "Entrega" : "Retirada"}
+                {m === "DELIVERY" ? "Entrega" : pickupLabel(store.kind)}
               </button>
             );
           })}
@@ -152,14 +154,18 @@ export function InfoPills({ className }: { className?: string }) {
           <span className="min-w-0 flex-1 truncate text-fg">
             {pickup ? (
               <>
-                <span className="font-medium text-ink">Retirada</span>
+                <span className="font-medium text-ink">{pickupLabel(store.kind)}</span>
                 <span className="text-fg-2"> • {store.neighborhood}</span>
                 <span className="font-medium text-mint"> • sem taxa</span>
               </>
             ) : store.deliveryAvailable ? (
               <>
                 <span className="font-medium text-ink">Padrão</span>
-                {time && <span className="text-fg-2"> • Hoje, {time}</span>}
+                {closedByHours(store) ? (
+                  <span className="text-fg-2"> • {store.openLabel}</span>
+                ) : (
+                  time && <span className="text-fg-2"> • Hoje, {time}</span>
+                )}
                 {known && shownFee === 0 ? (
                   <span className="font-medium text-mint"> • Grátis{zoned ? ` em ${neighborhood}` : ""}</span>
                 ) : (

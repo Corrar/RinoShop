@@ -6,6 +6,8 @@ import { NOTE_MAX, resolveOptions, unitPrice, type OptionGroup } from "@/lib/car
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
+import { closedByHours } from "@/lib/hours";
+import { notePlaceholder } from "@/lib/verticals";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
@@ -169,16 +171,19 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))}
                 maxLength={NOTE_MAX}
                 rows={2}
-                placeholder="Ex.: sem cebola, maionese à parte…"
+                placeholder={notePlaceholder(store.kind)}
                 className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]"
               />
             </div>
           )}
 
-          {enabled && !store.open && p.available && (
+          {enabled && closedByHours(store) && p.available && (
             <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
-              Loja fechada agora — você pode montar a sacola e enviar; o pedido será respondido quando abrir.
+              <span>
+                <b className="font-semibold text-ink">Loja fechada agora.</b> Você pode guardar na sacola; o pedido só
+                pode ser enviado quando ela abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
+              </span>
             </p>
           )}
         </div>
@@ -205,7 +210,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
                 )}
               >
-                <span className="truncate">{missing && tried ? `Escolha: ${missing.name}` : "Adicionar"}</span>
+                <span className="truncate">{missing && tried ? `Escolha: ${missing.name}` : closedByHours(store) ? "Guardar na sacola" : "Adicionar"}</span>
                 <span className="tabular-nums">{money(total)}</span>
               </button>
             </div>

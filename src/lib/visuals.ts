@@ -17,7 +17,7 @@ const PRODUCT_RULES: [RegExp, string][] = [
   [/cerveja|chopp/, "🍺"],
   [/acai|cupuacu|copo da felicidade/, "🍇"],
   [/sorvete|gelato/, "🍦"],
-  [/bolo/, "🎂"],
+  [/\bbolos?\b/, "🎂"],
   [/pudim/, "🍮"],
   [/brigadeiro|chocolate|docinho/, "🍫"],
   [/pao de queijo/, "🧀"],
@@ -116,7 +116,10 @@ export function productEmoji(
   product: { name: string; section?: string | null; tags?: string | null },
   category?: { slug: string; icon?: string | null } | null,
 ): string {
-  const text = normalize(`${product.name} ${product.section ?? ""} ${product.tags ?? ""}`);
-  for (const [re, emoji] of PRODUCT_RULES) if (re.test(text)) return emoji;
+  // o nome manda: "Lasanha" na seção "Pizzas" continua sendo lasanha; seção e tags só desempatam
+  const name = normalize(product.name);
+  for (const [re, emoji] of PRODUCT_RULES) if (re.test(name)) return emoji;
+  const extra = normalize(`${product.section ?? ""} ${product.tags ?? ""}`);
+  for (const [re, emoji] of PRODUCT_RULES) if (re.test(extra)) return emoji;
   return category ? categoryEmoji(category) : "🛍️";
 }

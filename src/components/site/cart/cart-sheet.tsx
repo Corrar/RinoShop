@@ -1,6 +1,7 @@
 "use client";
 
 import { closedByHours } from "@/lib/hours";
+import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
@@ -203,6 +204,7 @@ function CartBody({ titleId }: { titleId: string }) {
           <ul className="divide-y divide-line">
             {lines.map((l) => (
               <CartLineRow
+                notePlaceholder={notePlaceholder(store.kind, true)}
                 key={l.key}
                 line={l}
                 product={productsById.get(l.productId)}
@@ -389,12 +391,12 @@ function CartBody({ titleId }: { titleId: string }) {
           aria-busy={sending}
           className={cn(
             "flex h-[52px] w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors active:scale-[.99] disabled:cursor-wait",
-            paused ? "bg-raised text-fg-2" : "bg-coral text-white hover:brightness-95",
+            paused || closed ? "bg-raised text-fg-2" : "bg-coral text-white hover:brightness-95",
           )}
         >
           <span className="inline-flex items-center gap-2">
             {sending ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />}
-            {sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : "Fazer pedido"}
+            {sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : "Fazer pedido"}
           </span>
           <span className="tabular-nums">{money(totals.total)}</span>
         </button>

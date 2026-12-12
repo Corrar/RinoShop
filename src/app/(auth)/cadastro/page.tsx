@@ -12,13 +12,21 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
   const next = safeNext(sp.next) ?? undefined;
   if (await getCurrentUser()) redirect(next ?? "/");
 
-  const loginHref = next ? `/entrar?next=${encodeURIComponent(next)}` : "/entrar";
+  const fav = sp.motivo === "favorito";
+  const params = new URLSearchParams();
+  if (next) params.set("next", next);
+  if (fav) params.set("motivo", "favorito");
+  const loginHref = params.size ? `/entrar?${params}` : "/entrar";
   return (
     <>
       <AuthHero
         eyebrow="Grátis e rapidinho"
-        title="Crie sua conta"
-        text="Leva menos de um minuto e já dá para pedir, salvar lojas e usar cupons."
+        title={fav ? "Crie sua conta e salve a loja" : "Crie sua conta"}
+        text={
+          fav
+            ? "Leva menos de um minuto. Com a conta, seus favoritos ficam guardados e você volta direto para a loja."
+            : "Leva menos de um minuto e já dá para pedir, salvar lojas e usar cupons."
+        }
         tags={["Grátis", "Sem cartão", "Sem spam"]}
       />
 

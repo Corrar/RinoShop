@@ -101,6 +101,7 @@ export function CartLineRow({
   onQty,
   onNote,
   compact = false,
+  notePlaceholder = "Ex.: sem cebola",
 }: {
   line: CartLine;
   product?: MenuProduct;
@@ -109,6 +110,8 @@ export function CartLineRow({
   onQty: (qty: number) => void;
   onNote?: (note: string) => void;
   compact?: boolean;
+  /** exemplo do campo de observação (muda com o tipo de loja) */
+  notePlaceholder?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(line.note);
@@ -146,7 +149,7 @@ export function CartLineRow({
               value={draft}
               maxLength={NOTE_MAX}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Ex.: sem cebola"
+              placeholder={notePlaceholder}
               aria-label={`Observação de ${line.name}`}
               className="h-9 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3 text-[13.5px] outline-none focus:ring-[1.5px] focus:ring-ink"
             />
