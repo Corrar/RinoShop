@@ -690,3 +690,14 @@
     font-size: max(16px, 1em) !important;
   }
 }
+
+/* carrossel da home: o pontinho ativo enche no tempo do avanço automático */
+.hero-progress {
+  transform-origin: left;
+  animation: rs-grow-x var(--hero-ms, 5500ms) linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-progress {
+    animation: none;
+  }
+}

@@ -574,7 +574,7 @@ function CouponBlock() {
             <button
               type="submit"
               disabled={!code.trim()}
-              className="h-11 shrink-0 rounded-[8px] px-5 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft disabled:text-fg-3 disabled:hover:bg-transparent"
+              className="h-11 shrink-0 rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-[background-color,color,transform] hover:bg-ink/90 active:scale-[.97] disabled:bg-sunken disabled:text-fg-3 disabled:active:scale-100"
             >
               Aplicar
             </button>
@@ -587,7 +587,7 @@ function CouponBlock() {
                   key={c.id}
                   type="button"
                   onClick={() => apply(c.code, c.id)}
-                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[6px] bg-mint-soft pl-2.5 pr-3 text-[13px] text-mint transition-colors hover:bg-[#d9efe1]"
+                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-mint-soft pl-2.5 pr-3 text-[13px] text-mint transition-colors hover:bg-[#d9efe1]"
                 >
                   <TicketPercent className="size-4" />
                   <b className="font-semibold">{c.code}</b>

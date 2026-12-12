@@ -27,6 +27,8 @@ import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
 import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoData } from "@/components/site/store/types";
 import { ipFromHeaders } from "@/lib/rate-limit";
+import { jsonLdText, storeJsonLd } from "@/lib/seo";
+import { siteUrl } from "@/lib/site";
 
 const FOOD = new Set(["restaurantes", "lanches", "pizzarias", "acai-e-doces", "padarias"]);
 
@@ -57,6 +59,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   return {
     title: `${store.name} — ${store.category.name} em Rinópolis`,
     description: description.slice(0, 160),
+    alternates: { canonical: `/loja/${store.slug}` },
     openGraph: {
       title: store.name,
       description: description.slice(0, 160),
@@ -259,6 +262,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       tags={splitTags(store.tags)}
       reorder={reorder}
     >
+      {/* dados estruturados (Google: horário, nota, cardápio com preços) */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(storeJsonLd(store, siteUrl())) }} />
       <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
         <StoreHeader
           store={store}

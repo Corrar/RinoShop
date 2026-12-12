@@ -26,6 +26,10 @@ import {
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
 import { InstallCard } from "@/components/pwa/install-card";
+import type { Metadata } from "next";
+
+// filtros (?cat=, ?ordem=…) são a mesma página: o Google indexa só a raiz
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage(props: PageProps<"/">) {
   const sp = await props.searchParams;

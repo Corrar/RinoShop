@@ -33,6 +33,7 @@ export function HeroCarousel({
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const reduced = useSyncExternalStore(
     subscribeReduced,
     () => window.matchMedia(REDUCED_MQ).matches,
@@ -82,18 +83,26 @@ export function HeroCarousel({
     };
   }, []);
 
+  // aba oculta pausa (e ao voltar o tempo recomeça do zero, junto com a barrinha)
+  useEffect(() => {
+    const onVis = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  const running = !paused && !hidden && !reduced && banners.length > 1;
+
   // avanço automático (pausa com hover/toque/foco/aba oculta/movimento reduzido)
   useEffect(() => {
-    if (paused || reduced || banners.length < 2) return;
+    if (!running) return;
     const t = setTimeout(() => {
-      if (document.hidden) return;
       const el = trackRef.current;
       if (!el) return;
       const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
       scrollTo(atEnd ? 0 : (index + 1) % banners.length);
     }, AUTO_MS);
     return () => clearTimeout(t);
-  }, [paused, reduced, index, banners.length, scrollTo]);
+  }, [running, index, banners.length, scrollTo]);
 
   // impressões dos anúncios: slide ≥60% visível
   useEffect(() => {
@@ -164,10 +173,20 @@ export function HeroCarousel({
                   aria-label={`Ir para o destaque ${i + 1}`}
                   onClick={() => scrollTo(i)}
                   className={cn(
-                    "h-1.5 rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
-                    on ? "w-5 bg-ink" : "w-1.5 bg-line-2 hover:bg-fg-3",
+                    "relative h-1.5 overflow-hidden rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
+                    on ? (running ? "w-7 bg-line-2" : "w-7 bg-ink") : "w-1.5 bg-line-2 hover:bg-fg-3",
                   )}
-                />
+                >
+                  {/* tempo até o próximo destaque; recomeça a cada troca ou ao retomar */}
+                  {on && running && (
+                    <span
+                      key={`${index}-${b.id}`}
+                      aria-hidden
+                      className="hero-progress absolute inset-0 rounded-full bg-ink"
+                      style={{ "--hero-ms": `${AUTO_MS}ms` } as React.CSSProperties}
+                    />
+                  )}
+                </button>
               );
             })}
           </div>
