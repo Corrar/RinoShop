@@ -1,25 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Sparkles, TicketPercent } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import type { CSSProperties, ReactNode } from "react";
+import { TicketPercent } from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
 import { getActiveCoupons, getAllStoreCards, getFavoriteStores, type StoreCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
 import { Rail } from "@/components/site/bits";
 import { CouponCard } from "@/components/site/coupon-card";
-import { StoreAvatar, storeHref } from "@/components/site/store-card";
-import { StoreList } from "@/components/site/discovery/store-list";
-import { chipClass } from "@/components/site/discovery/filter-bar";
-import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
-import { Emoji } from "@/components/brand/emoji";
+import { StoreAvatar, StoreListRow, storeHref } from "@/components/site/store-card";
+import { Segmented } from "@/components/ui/segmented";
+import { MascotHero } from "@/app/(site)/perfil/parts";
 
 export const metadata: Metadata = { title: "Meus favoritos" };
 
+/* Favoritos no estilo das telas de configurações do app de referência (o mesmo do Perfil e
+   dos Pedidos): título forte, acesso rápido num cartão, abas em pílula, lojas numa lista
+   agrupada em cartão branco e o Rino nos estados vazios. */
+
 const FILTERS = {
   todas: { label: "Todas", test: () => true },
-  abertas: { label: "Abertas agora", test: (s: StoreCardData) => s.open },
+  abertas: { label: "Abertas", test: (s: StoreCardData) => s.open },
   cupom: { label: "Com cupom", test: (s: StoreCardData) => s.couponCount > 0 },
-  gratis: { label: "Entrega Grátis", test: (s: StoreCardData) => s.deliveryAvailable && s.deliveryFee === 0 },
-  retirada: { label: "Pra retirar", test: (s: StoreCardData) => s.pickupAvailable },
+  gratis: { label: "Frete grátis", test: (s: StoreCardData) => s.deliveryAvailable && s.deliveryFee === 0 },
+  retirada: { label: "Retirada", test: (s: StoreCardData) => s.pickupAvailable },
 } as const;
 type FilterKey = keyof typeof FILTERS;
 
@@ -39,8 +42,14 @@ function suggest(all: StoreCardData[], saved: StoreCardData[], take = 6) {
     .slice(0, take);
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/* ---------------------------------- página --------------------------------- */
+
 export default async function FavoritesPage(props: PageProps<"/favoritos">) {
-  const user = await requireUser(undefined, "/favoritos");
+  const user = await getCurrentUser();
+  if (!user) return <GuestFavorites />;
+
   const sp = await props.searchParams;
   const raw = typeof sp.filtro === "string" ? sp.filtro : "todas";
   const filtro: FilterKey = raw in FILTERS ? (raw as FilterKey) : "todas";
@@ -49,7 +58,7 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
   const ids = stores.map((s) => s.id);
   const saved = new Set(ids);
   const favCoupons = coupons.filter((c) => saved.has(c.store.id));
-  const suggestions = suggest(all, stores, stores.length ? 6 : 9);
+  const suggestions = suggest(all, stores, stores.length ? 5 : 8);
   const quick = [...stores].sort((a, b) => Number(b.open) - Number(a.open));
   const visible = stores.filter(FILTERS[filtro].test);
   const openCount = stores.filter((s) => s.open).length;
@@ -57,149 +66,181 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
     (Object.keys(FILTERS) as FilterKey[]).map((k) => [k, stores.filter(FILTERS[k].test).length]),
   ) as Record<FilterKey, number>;
 
+  if (stores.length === 0) {
+    return (
+      <Page caption="Suas lojas preferidas, sempre à mão">
+        <MascotHero
+          title="Nenhum favorito ainda"
+          text="Toque no coração das lojas que você mais usa para achar todas aqui e pedir de novo num instante."
+          primary={{ href: "/", label: "Explorar lojas" }}
+        />
+        {suggestions.length > 0 && (
+          <StoreGroup label="Pra começar sua lista" caption="As mais bem avaliadas de Rinópolis · toque no coração para salvar" d={1}>
+            {suggestions.map((s) => (
+              <StoreRowItem key={s.id} store={s} favorite={false} />
+            ))}
+          </StoreGroup>
+        )}
+      </Page>
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-[1200px] px-4 pb-6 sm:px-6">
-      <header className="flex items-center gap-3 pt-4 md:pt-8">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-coral-soft md:size-14">
-          <Emoji char="❤️" className="text-[26px] drop-shadow-[0_4px_6px_rgb(234_29_44/.25)] md:text-[30px]" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-[22px] font-semibold leading-tight text-ink md:text-[28px]">Favoritos</h1>
-          <p className="mt-0.5 text-[14px] text-fg-2">
-            {stores.length
-              ? `${stores.length} ${stores.length === 1 ? "loja salva" : "lojas salvas"} · ${openCount} ${openCount === 1 ? "aberta" : "abertas"} agora`
-              : "Suas lojas preferidas, sempre à mão"}
-          </p>
-        </div>
-      </header>
-
-      {stores.length === 0 ? (
-        <>
-          <IllustratedEmpty
-            className="mt-2"
-            emoji="❤️"
-            side={["🍔", "💊"]}
-            title="Nenhum favorito ainda"
-            description="Toque no coração das lojas que você mais usa para encontrá-las rapidinho — e pedir de novo em um toque."
-            action={
-              <Link href="/" className={pillButton("coral")}>
-                Explorar lojas
-              </Link>
-            }
-          />
-          {suggestions.length > 0 && (
-            <section className="mt-2">
-              <h2 className="text-[18px] font-semibold text-ink">Pra começar sua lista</h2>
-              <p className="mb-1 text-[13px] text-fg-2">As lojas mais bem avaliadas de Rinópolis</p>
-              <StoreList stores={suggestions} from="FAVORITES" favoriteIds={ids} />
-            </section>
-          )}
-        </>
-      ) : (
-        <>
-          {/* acesso rápido: logos redondos com o status, abertas primeiro */}
-          <section className="mt-5" aria-label="Acesso rápido">
-            <Rail className="gap-4 pt-1.5 sm:gap-5">
-              {quick.map((s) => (
-                <Link
-                  key={s.id}
-                  href={storeHref(s.slug, "FAVORITES")}
-                  className="group grid w-[72px] shrink-0 snap-start justify-items-center gap-1.5 text-center"
+    <Page caption={`${plural(stores.length, "loja salva", "lojas salvas")} · ${plural(openCount, "aberta", "abertas")} agora`}>
+      {/* acesso rápido: logos redondos com o status, abertas primeiro */}
+      <section aria-label="Acesso rápido" className="rise overflow-hidden rounded-[26px] bg-card py-4 shadow-float">
+        <Rail className="!mx-0 gap-3 !scroll-px-4 !px-4 sm:gap-4 sm:!scroll-px-5 sm:!px-5">
+          {quick.map((s) => (
+            <Link
+              key={s.id}
+              href={storeHref(s.slug, "FAVORITES")}
+              className="group grid w-[68px] shrink-0 snap-start justify-items-center gap-1.5 text-center"
+            >
+              <span className="relative">
+                <span
+                  className={cn(
+                    "block rounded-full p-[3px] ring-2 transition-transform duration-200 group-active:scale-95",
+                    s.open ? "ring-mint" : "ring-line-2",
+                  )}
                 >
-                  <span className="relative">
-                    <span
-                      className={cn(
-                        "block rounded-full p-[3px] ring-2 transition-transform duration-200 group-active:scale-95",
-                        s.open ? "ring-coral" : "ring-line-2",
-                      )}
-                    >
-                      <StoreAvatar store={s} size={60} dim={!s.open} />
-                    </span>
-                    {s.couponCount > 0 && (
-                      <span className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/.18)]">
-                        <TicketPercent aria-label="Tem cupom" className="size-3.5 text-mint" />
-                      </span>
-                    )}
+                  <StoreAvatar store={s} size={56} dim={!s.open} />
+                </span>
+                {s.couponCount > 0 && (
+                  <span className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-card shadow-[0_2px_6px_rgb(0_0_0/.18)]">
+                    <TicketPercent aria-label="Tem cupom" className="size-3.5 text-mint" />
                   </span>
-                  <span className="line-clamp-2 text-[12px] leading-tight text-ink">{s.name}</span>
-                  <span className={cn("-mt-1 text-[11px]", s.open ? "text-mint" : "text-fg-3")}>
-                    {s.open ? "Aberta" : "Fechada"}
-                  </span>
-                </Link>
-              ))}
-            </Rail>
-          </section>
+                )}
+              </span>
+              <span className="line-clamp-2 text-[12px] font-medium leading-tight text-ink">{s.name}</span>
+              <span className={cn("-mt-1 text-[11px]", s.open ? "font-semibold text-mint" : "text-fg-3")}>
+                {s.open ? "Aberta" : "Fechada"}
+              </span>
+            </Link>
+          ))}
+        </Rail>
+      </section>
 
-          {favCoupons.length > 0 && (
-            <section className="mt-7">
-              <h2 className="flex items-center gap-2 text-[18px] font-semibold text-ink">
-                <TicketPercent aria-hidden className="size-5 text-mint" />
-                Cupons das suas favoritas
-              </h2>
-              <p className="mb-3 text-[13px] text-fg-2">
-                {favCoupons.length} {favCoupons.length === 1 ? "cupom ativo" : "cupons ativos"} pra usar agora
-              </p>
-              <Rail>
-                {favCoupons.map((c) => (
-                  <CouponCard key={c.id} coupon={c} source="FAVORITES" className="w-[326px] shrink-0 snap-start sm:w-[340px]" />
-                ))}
-              </Rail>
-            </section>
-          )}
-
-          <h2 className="mt-7 text-[18px] font-semibold text-ink">
-            Suas lojas <span className="text-[14px] font-normal text-fg-3">({stores.length})</span>
-          </h2>
-          <div className="sticky top-[var(--site-header-h,0px)] z-30 -mx-4 bg-bg px-4 py-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
-            <div className="no-scrollbar -mr-4 flex gap-2 overflow-x-auto pr-4 sm:mr-0 sm:pr-0">
-              {(Object.keys(FILTERS) as FilterKey[])
-                .filter((k) => k === "todas" || counts[k] > 0)
-                .map((k) => {
-                  const on = filtro === k;
-                  return (
-                    <Link
-                      key={k}
-                      href={k === "todas" ? "/favoritos" : `/favoritos?filtro=${k}`}
-                      scroll={false}
-                      aria-pressed={on}
-                      className={chipClass(on)}
-                    >
-                      {FILTERS[k].label}
-                      <span className={cn("text-[12.5px]", on ? "text-coral/80" : "text-fg-3")}>{counts[k]}</span>
-                    </Link>
-                  );
-                })}
-            </div>
-          </div>
-
-          {visible.length > 0 ? (
-            <StoreList stores={visible} from="FAVORITES" favoriteIds={ids} />
-          ) : (
-            <IllustratedEmpty
-              emoji="🔍"
-              side={["❤️", "✨"]}
-              title="Nenhuma favorita com esse filtro"
-              description="Tente outro filtro ou veja todas as suas lojas salvas."
-              action={
-                <Link href="/favoritos" scroll={false} className={pillButton("light")}>
-                  Ver todas
-                </Link>
-              }
-            />
-          )}
-
-          {suggestions.length > 0 && (
-            <section className="mt-10">
-              <h2 className="flex items-center gap-2 text-[18px] font-semibold text-ink">
-                <Sparkles aria-hidden className="size-5 text-coral" />
-                Você também pode gostar
-              </h2>
-              <p className="mb-1 text-[13px] text-fg-2">Parecidas com as suas favoritas · toque no coração para salvar</p>
-              <StoreList stores={suggestions} from="FAVORITES" favoriteIds={ids} />
-            </section>
-          )}
-        </>
+      {favCoupons.length > 0 && (
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-labelledby="cupons-fav">
+          <Label id="cupons-fav" caption={`${plural(favCoupons.length, "cupom ativo", "cupons ativos")} para usar agora`}>
+            Cupons das suas favoritas
+          </Label>
+          <Rail>
+            {favCoupons.map((c) => (
+              <CouponCard key={c.id} coupon={c} source="FAVORITES" className="w-[300px] shrink-0 snap-start sm:w-[320px]" />
+            ))}
+          </Rail>
+        </section>
       )}
+
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-labelledby="suas-lojas">
+        <Label id="suas-lojas">Suas lojas</Label>
+        <div className="sticky top-[var(--site-header-h,0px)] z-30 -mx-4 bg-bg/90 px-4 py-1.5 backdrop-blur-md sm:-mx-6 sm:px-6">
+          <Segmented
+            items={(Object.keys(FILTERS) as FilterKey[])
+              .filter((k) => k === "todas" || counts[k] > 0)
+              .map((k) => ({
+                label: FILTERS[k].label,
+                href: k === "todas" ? "/favoritos" : `/favoritos?filtro=${k}`,
+                active: filtro === k,
+                count: counts[k],
+              }))}
+          />
+        </div>
+        {visible.length > 0 ? (
+          <ul className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
+            {visible.map((s) => (
+              <StoreRowItem key={s.id} store={s} favorite />
+            ))}
+          </ul>
+        ) : (
+          <div className="rise rounded-[26px] bg-card px-5 py-8 text-center shadow-float">
+            <p className="text-[16px] font-semibold text-ink">Nenhuma favorita com esse filtro</p>
+            <p className="mt-1 text-[13.5px] text-fg-2">Tente outro filtro ou veja todas as suas lojas salvas.</p>
+            <Link
+              href="/favoritos"
+              scroll={false}
+              className="mt-4 inline-flex h-10 items-center rounded-full bg-sunken px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-raised"
+            >
+              Ver todas
+            </Link>
+          </div>
+        )}
+      </section>
+
+      {suggestions.length > 0 && (
+        <StoreGroup label="Você também pode gostar" caption="Parecidas com as suas favoritas · toque no coração para salvar" d={2}>
+          {suggestions.map((s) => (
+            <StoreRowItem key={s.id} store={s} favorite={false} />
+          ))}
+        </StoreGroup>
+      )}
+    </Page>
+  );
+}
+
+async function GuestFavorites() {
+  const top = suggest(await getAllStoreCards(), [], 6);
+  return (
+    <Page caption="Suas lojas preferidas, sempre à mão">
+      <MascotHero
+        title="Entre para salvar suas favoritas"
+        text="Com a conta, o coração das lojas guarda cada uma aqui, em qualquer aparelho, com os cupons delas sempre à vista."
+        primary={{ href: "/entrar?next=%2Ffavoritos", label: "Entrar" }}
+        secondary={{ href: "/cadastro?next=%2Ffavoritos", label: "Criar conta grátis" }}
+      />
+      {top.length > 0 && (
+        <StoreGroup label="As mais bem avaliadas" caption="Lojas de Rinópolis que o pessoal mais elogia" d={1}>
+          {top.map((s) => (
+            <StoreRowItem key={s.id} store={s} favorite={false} />
+          ))}
+        </StoreGroup>
+      )}
+    </Page>
+  );
+}
+
+/* --------------------------------- moldura --------------------------------- */
+
+function Page({ caption, children }: { caption: string; children: ReactNode }) {
+  return (
+    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
+      <header className="px-1">
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Favoritos</h1>
+        <p className="mt-1 text-[14px] text-fg-2">{caption}</p>
+      </header>
+      {children}
     </div>
+  );
+}
+
+function Label({ children, caption, id }: { children: ReactNode; caption?: string; id?: string }) {
+  return (
+    <div className="px-1">
+      <h2 id={id} className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[20px]">
+        {children}
+      </h2>
+      {caption && <p className="mt-0.5 text-[13.5px] text-fg-2">{caption}</p>}
+    </div>
+  );
+}
+
+function StoreGroup({ label, caption, d, children }: { label: string; caption?: string; d: number; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-label={label}>
+      <Label caption={caption}>{label}</Label>
+      <ul className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": d } as CSSProperties}>
+        {children}
+      </ul>
+    </section>
+  );
+}
+
+/** Linha da lista agrupada: a mesma linha de loja do resto do site, com o coração à direita */
+function StoreRowItem({ store, favorite }: { store: StoreCardData; favorite: boolean }) {
+  return (
+    <li className="px-4 py-1 transition-colors hover:bg-sunken/40 sm:px-5">
+      <StoreListRow store={store} from="FAVORITES" favorite={favorite} />
+    </li>
   );
 }

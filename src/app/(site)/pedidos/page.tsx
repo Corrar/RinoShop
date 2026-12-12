@@ -10,11 +10,10 @@ import { localDayKey } from "@/lib/dates";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
-import { Mascot } from "@/components/brand/mascot";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
 import { LocalOrders } from "@/components/site/local-orders";
-import { Card, Insight, RowLink, TagPill } from "@/app/(site)/perfil/parts";
+import { Card, Insight, MascotHero, RowLink, TagPill } from "@/app/(site)/perfil/parts";
 
 export const metadata: Metadata = { title: "Meus pedidos", robots: { index: false } };
 
@@ -172,7 +171,7 @@ function GuestOrders() {
 
 function Page({ caption, children }: { caption: string; children: ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-[680px] gap-5 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
+    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
       <header className="px-1">
         <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Pedidos</h1>
         <p className="mt-1 text-[14px] text-fg-2">{caption}</p>
@@ -363,30 +362,12 @@ function RateStrip({ slug, name }: { slug: string; name: string }) {
 
 function EmptyHero({ title, text, signIn }: { title: string; text: string; signIn?: boolean }) {
   return (
-    <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
-      <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
-      <span className="relative inline-block">
-        <Mascot priority className="w-[128px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
-      </span>
-      <h2 className="relative mt-4 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">{title}</h2>
-      <p className="relative mx-auto mt-1.5 max-w-[360px] text-pretty text-[14.5px] leading-snug text-fg-2">{text}</p>
-      <div className={cn("relative mx-auto mt-6 grid gap-2.5", signIn ? "max-w-[440px] sm:grid-cols-2" : "max-w-[260px]")}>
-        <Link
-          href="/"
-          className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.97]"
-        >
-          Explorar lojas
-        </Link>
-        {signIn && (
-          <Link
-            href="/entrar?next=%2Fpedidos"
-            className="inline-flex h-12 items-center justify-center rounded-full bg-sunken text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
-          >
-            Entrar
-          </Link>
-        )}
-      </div>
-    </section>
+    <MascotHero
+      title={title}
+      text={text}
+      primary={{ href: "/", label: "Explorar lojas" }}
+      secondary={signIn ? { href: "/entrar?next=%2Fpedidos", label: "Entrar" } : undefined}
+    />
   );
 }
 
