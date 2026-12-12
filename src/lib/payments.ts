@@ -18,21 +18,17 @@ import { dayStart, localDayKey } from "./dates";
  *   PAYMENT_PROVIDER=mock         (padrão em desenvolvimento) — "Já paguei" confirma na
  *                                 hora. Bloqueado em produção, a não ser com
  *                                 ALLOW_MOCK_PAYMENTS=1. Nome desconhecido cai no manual.
- *   PAYMENT_PROVIDER=mercadopago  — POST /v1/payments com payment_method_id "pix"
- *                                 (MERCADOPAGO_ACCESS_TOKEN). O copia-e-cola vem em
- *                                 point_of_interaction.transaction_data.qr_code e o QR
- *                                 em qr_code_base64. Status por GET /v1/payments/{id}.
- *   PAYMENT_PROVIDER=asaas        — POST /v3/payments (billingType "PIX") + GET
- *                                 /v3/payments/{id}/pixQrCode (ASAAS_API_KEY).
- *   PAYMENT_PROVIDER=stripe       — PaymentIntent com payment_method_types ["pix"]
- *                                 (STRIPE_SECRET_KEY); next_action.pix_display_qr_code.
  *
- * Para plugar um gateway real: implemente `PaymentProvider` (createCharge/getCharge/
- * getChargeStatus), registre-o em `getPaymentProvider()` e crie uma rota de webhook
- * (ex.: src/app/api/pagamentos/webhook/route.ts) que valida a assinatura do gateway,
- * encontra a Transaction por `externalId` e chama `settleTransaction(id)`. O botão
- * "Já paguei" continua funcionando: ele consulta `getChargeStatus` e só libera
- * quando o gateway disser PAID. `confirmCharge` existe apenas no mock/sandbox.
+ * Só esses dois existem hoje: qualquer outro valor cai no manual (nunca num modo
+ * que confirma sozinho). Não há gateway nem webhook de PIX automático ainda.
+ *
+ * Para plugar um gateway (Mercado Pago, Asaas, Efí…): implemente `PaymentProvider`
+ * (createCharge/getCharge/getChargeStatus), registre-o em `getPaymentProvider()` e
+ * crie uma rota de webhook (ex.: src/app/api/pagamentos/webhook/route.ts) que valida
+ * a assinatura do gateway, encontra a Transaction por `externalId` e chama
+ * `settleTransaction(id)`. O botão "Já paguei" continua valendo: consulta
+ * `getChargeStatus` e só libera quando o gateway disser PAID. `confirmCharge` existe
+ * apenas no mock.
  */
 
 export type ChargeStatus = "PENDING" | "PAID" | "EXPIRED" | "FAILED";
@@ -202,8 +198,6 @@ export function getPaymentProvider(): PaymentProvider {
   if (provider) return provider;
   const requested = (process.env.PAYMENT_PROVIDER ?? (mockAllowed() ? "mock" : "manual")).toLowerCase();
   switch (requested) {
-    // case "mercadopago": provider = createMercadoPagoProvider(); break;
-    // case "asaas": provider = createAsaasProvider(); break;
     case "mock":
       if (mockAllowed()) {
         provider = createStaticPixProvider("mock");

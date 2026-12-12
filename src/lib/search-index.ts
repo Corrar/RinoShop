@@ -1,0 +1,294 @@
+import { db } from "./db";
+import { visibleStoreWhere } from "./billing";
+import { normalize, splitTags } from "./utils";
+import { onPublicCacheClear } from "./public-cache";
+import { activeCouponWhere, couponHasUses, storeCardSelect, type CategoryLite, type StoreCardRow } from "./queries/public";
+import { STOPWORDS, stem, tokenize, RAW_SYNONYMS } from "./search-text";
+
+/* Índice da busca em memória: lojas, produtos e categorias, refeito a cada minuto ou quando algo muda */
+
+export type Field = { w: number; label: FieldLabel; tokens: string[] };
+export type FieldLabel = "name" | "tags" | "category" | "keywords" | "product" | "productMeta" | "tagline" | "coupon" | "hood" | "desc";
+
+export const W: Record<FieldLabel, number> = {
+  name: 10,
+  tags: 6,
+  category: 6,
+  keywords: 4,
+  product: 4.5,
+  productMeta: 2.5,
+  tagline: 3,
+  coupon: 2.5,
+  hood: 2,
+  desc: 1.5,
+};
+
+export type ProductDoc = {
+  id: string;
+  name: string;
+  section: string;
+  price: number;
+  promoPrice: number | null;
+  fields: Field[];
+};
+
+export type StoreDoc = {
+  row: StoreCardRow;
+  categoryId: string;
+  tags: string[];
+  tagTokens: string[][];
+  nameNorm: string;
+  tagsNorm: string;
+  hasPromo: boolean;
+  fields: Field[];
+  products: ProductDoc[];
+};
+
+export type CategoryDoc = CategoryLite & { id: string; count: number; fields: Field[] };
+
+export type PopularSearch = { query: string; normalized: string; count: number };
+
+export type SearchIndex = {
+  builtAt: number;
+  stores: StoreDoc[];
+  categories: CategoryDoc[];
+  /** stems presentes no índice */
+  vocab: string[];
+  vocabSet: Set<string>;
+  /** palavra normalizada → frequência (para "Você quis dizer") */
+  words: Map<string, number>;
+  /** palavra normalizada → forma bonita com acento ("acai" → "açaí") */
+  display: Map<string, string>;
+  /** storeId → promotionId (SEARCH_TOP ativo) */
+  sponsored: Map<string, string>;
+  popular: PopularSearch[];
+};
+
+/**
+ * Tokens (stems) únicos + compostos de palavras vizinhas ("pet shop" → "petshop").
+ * Aceita várias frases (ex.: lista de tags) — compostos não cruzam frases.
+ */
+export function fieldTokens(text: string | string[]): string[] {
+  const out = new Set<string>();
+  for (const phrase of Array.isArray(text) ? text : [text]) {
+    const words = tokenize(phrase).filter((w) => !STOPWORDS.has(w));
+    for (let i = 0; i < words.length; i++) {
+      out.add(stem(words[i]));
+      if (i + 1 < words.length && words[i].length + words[i + 1].length >= 5) out.add(stem(words[i] + words[i + 1]));
+    }
+  }
+  return [...out];
+}
+
+export const mkField = (label: FieldLabel, text: string | string[], w = W[label]): Field => ({
+  w,
+  label,
+  tokens: fieldTokens(text),
+});
+
+export function collectWords(text: string, words: Map<string, number>, display: Map<string, string>) {
+  for (const raw of text.split(/[\s,;/()+\-–—.!?:]+/)) {
+    const lower = raw.toLowerCase().trim();
+    if (lower.length < 3 || /\d/.test(lower)) continue;
+    const n = normalize(lower);
+    if (!n || n.includes(" ") || STOPWORDS.has(n)) continue;
+    words.set(n, (words.get(n) ?? 0) + 1);
+    if (!display.has(n) || (display.get(n) === n && lower !== n)) display.set(n, lower);
+  }
+}
+
+/** produtos por loja que entram no índice em memória */
+export const MAX_INDEXED_PRODUCTS = 600;
+
+export async function buildIndex(): Promise<SearchIndex> {
+  const now = new Date();
+  const visible = await visibleStoreWhere();
+  const [rows, categories, promos, popular] = await Promise.all([
+    db.store.findMany({
+      where: visible,
+      select: {
+        ...storeCardSelect(now),
+        categoryId: true,
+        description: true,
+        tags: true,
+        category: { select: { slug: true, name: true, color: true, icon: true, keywords: true } },
+        products: {
+          where: { available: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true },
+          orderBy: { sortOrder: "asc" },
+          // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
+          take: MAX_INDEXED_PRODUCTS,
+        },
+        coupons: { where: activeCouponWhere(now), select: { title: true, code: true, maxUses: true, uses: true } },
+      },
+    }),
+    db.category.findMany({
+      where: { active: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        color: true,
+        icon: true,
+        keywords: true,
+        _count: { select: { stores: { where: visible } } },
+      },
+      orderBy: { sortOrder: "asc" },
+    }),
+    db.promotion.findMany({
+      where: {
+        status: "ACTIVE",
+        startsAt: { lte: now },
+        endsAt: { gte: now },
+        adProduct: { type: "SEARCH_TOP", active: true },
+        store: visible,
+      },
+      select: { id: true, storeId: true },
+      orderBy: { startsAt: "asc" },
+    }),
+    // conta VISITANTES distintos por termo (uma pessoa repetindo a busca não sobe o termo)
+    db.$queryRaw<{ normalized: string; people: bigint }[]>`
+      SELECT "normalized", COUNT(DISTINCT COALESCE("visitor", "userId", "id")) AS people
+      FROM "SearchLog"
+      WHERE "createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)} AND "resultsCount" > 0 AND length("normalized") BETWEEN 2 AND 40
+      GROUP BY "normalized"
+      HAVING COUNT(DISTINCT COALESCE("visitor", "userId", "id")) >= ${MIN_POPULAR_PEOPLE}
+      ORDER BY people DESC
+      LIMIT 16`,
+  ]);
+
+  const words = new Map<string, number>();
+  const display = new Map<string, string>();
+  const vocabSet = new Set<string>();
+  const addVocab = (fields: Field[]) => fields.forEach((f) => f.tokens.forEach((t) => vocabSet.add(t)));
+
+  const stores: StoreDoc[] = rows.map((full) => {
+    // separa os campos de card (StoreCardRow) dos campos usados só na indexação
+    const { products: rawProducts, coupons: rawCoupons, description, tags: rawTags, categoryId, ...cardRow } = full;
+    const r = { ...full, products: rawProducts, coupons: rawCoupons, description, tags: rawTags };
+    const tags = splitTags(r.tags);
+    const keywords = splitTags(r.category.keywords);
+    const coupons = r.coupons.filter(couponHasUses);
+    const products: ProductDoc[] = r.products.map((p) => {
+      const fields = [
+        mkField("name", p.name),
+        mkField("tags", splitTags(p.tags)),
+        mkField("productMeta", p.section, 4),
+        mkField("desc", p.description, 1.2),
+      ];
+      addVocab(fields);
+      collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
+      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, fields };
+    });
+    const fields: Field[] = [
+      mkField("name", r.name),
+      mkField("tags", tags),
+      mkField("category", r.category.name),
+      mkField("keywords", keywords),
+      { w: W.product, label: "product", tokens: [...new Set(products.flatMap((p) => p.fields[0].tokens))] },
+      {
+        w: W.productMeta,
+        label: "productMeta",
+        tokens: [...new Set(products.flatMap((p) => [...p.fields[1].tokens, ...p.fields[2].tokens]))],
+      },
+      mkField("tagline", r.tagline),
+      mkField("coupon", coupons.map((c) => c.title)),
+      mkField("hood", r.neighborhood),
+      mkField("desc", r.description),
+    ];
+    addVocab(fields);
+    collectWords(`${r.name} ${r.tags} ${r.category.name} ${r.category.keywords} ${r.tagline} ${r.neighborhood}`, words, display);
+    collectWords(r.description, words, display);
+    return {
+      row: { ...cardRow, category: { slug: r.category.slug, name: r.category.name, color: r.category.color, icon: r.category.icon } },
+      categoryId,
+      tags,
+      tagTokens: tags.map((t) => fieldTokens(t)),
+      nameNorm: normalize(r.name),
+      tagsNorm: normalize(tags.join(" | ")),
+      hasPromo: r.products.some((p) => p.promoPrice != null && p.promoPrice < p.price),
+      fields,
+      products,
+    };
+  });
+
+  const cats: CategoryDoc[] = categories.map((c) => {
+    const fields = [mkField("name", c.name), mkField("keywords", splitTags(c.keywords), 7)];
+    addVocab(fields);
+    collectWords(`${c.name} ${c.keywords}`, words, display);
+    return { id: c.id, slug: c.slug, name: c.name, color: c.color, icon: c.icon, count: c._count.stores, fields };
+  });
+
+  for (const k of Object.keys(RAW_SYNONYMS)) if (!words.has(k)) words.set(k, 1);
+
+  const sponsored = new Map<string, string>();
+  for (const p of promos) if (!sponsored.has(p.storeId)) sponsored.set(p.storeId, p.id);
+
+  return {
+    builtAt: Date.now(),
+    stores,
+    categories: cats,
+    vocab: [...vocabSet],
+    vocabSet,
+    words,
+    display,
+    sponsored,
+    // só termos que ainda acham alguma coisa no catálogo de hoje
+    popular: popular
+      .filter((p) => p.normalized.split(" ").some((w) => vocabSet.has(w)))
+      .map((p) => ({
+        normalized: p.normalized,
+        query: prettify(p.normalized, display),
+        count: Number(p.people),
+      })),
+  };
+}
+
+/** "acai" → "açaí" usando as formas acentuadas vistas no índice */
+export function prettify(normalized: string, display: Map<string, string>) {
+  return normalized
+    .split(" ")
+    .map((w) => display.get(w) ?? w)
+    .join(" ");
+}
+
+/* --------------------------- cache com TTL curto -------------------------- */
+
+export const TTL_MS = 60_000;
+export type CacheSlot = { at: number; promise: Promise<SearchIndex>; last?: SearchIndex };
+export const G = globalThis as unknown as { __rsSearchIndex?: CacheSlot };
+
+/** Índice em memória (60 s). Expirado: devolve o anterior e reconstrói em segundo plano. */
+export async function getSearchIndex(): Promise<SearchIndex> {
+  const slot = G.__rsSearchIndex;
+  if (slot && Date.now() - slot.at < TTL_MS) return slot.promise;
+  const promise = buildIndex();
+  const next: CacheSlot = { at: Date.now(), promise, last: slot?.last };
+  G.__rsSearchIndex = next;
+  promise.then(
+    (idx) => {
+      next.last = idx;
+    },
+    (err) => {
+      console.error("search index", err);
+      if (G.__rsSearchIndex === next) G.__rsSearchIndex = slot?.last ? { at: Date.now() - TTL_MS + 5_000, promise: Promise.resolve(slot.last), last: slot.last } : undefined;
+    },
+  );
+  if (slot?.last) return slot.last;
+  return promise;
+}
+
+/** Força reconstrução na próxima busca (ex.: após editar uma loja) */
+export function invalidateSearchIndex() {
+  const slot = G.__rsSearchIndex;
+  if (slot) slot.at = 0;
+}
+// toda alteração do painel/admin (revalidatePath) refaz o índice na próxima busca
+onPublicCacheClear(invalidateSearchIndex);
+
+/* ------------------------------------------------------------------------ */
+/* Consulta                                                                  */
+/* ------------------------------------------------------------------------ */
+
+/** Pessoas diferentes que precisam ter buscado o termo para ele virar "popular" */
+export const MIN_POPULAR_PEOPLE = Number(process.env.MIN_POPULAR_PEOPLE ?? 2);
