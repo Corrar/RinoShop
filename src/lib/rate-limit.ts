@@ -31,6 +31,27 @@ export async function rateLimit(key: string, limit: number, windowSec: number): 
   }
 }
 
+/**
+ * Limite em memória (por instância), para rotas de leitura chamadas a cada tecla, como a
+ * busca: não grava no banco a cada pedido. Para login e cadastro use `rateLimit`.
+ */
+type Window = { count: number; resetAt: number };
+const gm = globalThis as unknown as { __memLimits?: Map<string, Window> };
+const memLimits = (gm.__memLimits ??= new Map());
+
+export function memoryRateLimit(key: string, limit: number, windowSec: number): RateLimitResult {
+  const now = Date.now();
+  let w = memLimits.get(key);
+  if (!w || w.resetAt <= now) {
+    w = { count: 0, resetAt: now + windowSec * 1000 };
+    memLimits.set(key, w);
+  }
+  w.count++;
+  // faxina: não deixa o mapa crescer sem fim
+  if (memLimits.size > 20_000) for (const [k, v] of memLimits) if (v.resetAt <= now) memLimits.delete(k);
+  return { ok: w.count <= limit, remaining: Math.max(0, limit - w.count), retryAfterSec: Math.max(1, Math.ceil((w.resetAt - now) / 1000)) };
+}
+
 /** Zera o contador (ex.: login certo depois de errar a senha). */
 export async function resetRateLimit(key: string) {
   await db.rateLimit.delete({ where: { key } }).catch(() => {});

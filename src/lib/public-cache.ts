@@ -26,8 +26,16 @@ export function memo<T>(key: string, fn: () => Promise<T>, ttlMs = TTL_MS): Prom
   return value;
 }
 
+// outros caches (ex.: índice da busca) se inscrevem para serem limpos junto
+const gl = globalThis as unknown as { __publicCacheListeners?: Set<() => void> };
+const listeners = (gl.__publicCacheListeners ??= new Set());
+export function onPublicCacheClear(fn: () => void) {
+  listeners.add(fn);
+}
+
 export function clearPublicCache() {
   store.clear();
+  for (const fn of listeners) fn();
 }
 
 /** Igual ao do Next, e também limpa o cache em memória dos dados públicos */

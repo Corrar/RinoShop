@@ -1,9 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { suggest } from "@/lib/search";
+import { clientIp, memoryRateLimit } from "@/lib/rate-limit";
 
 /** Autocomplete do cabeçalho: lojas, categorias, produtos e buscas populares */
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get("q") ?? "";
+  // o autocompletar chama a cada tecla: 120 por minuto por IP
+  const limit = memoryRateLimit(`api-suggest:${await clientIp(request.headers)}`, 120, 60);
+  if (!limit.ok)
+    return NextResponse.json(
+      { query: q, queries: [], categories: [], stores: [], products: [] },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
   try {
     const data = await suggest(q);
     return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=15" } });
