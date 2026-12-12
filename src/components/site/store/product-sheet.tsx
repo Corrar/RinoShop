@@ -9,6 +9,7 @@ import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
+import { flyToCart } from "@/components/site/cart/fly-to-cart";
 import type { MenuProduct } from "./types";
 
 /** Sheet do produto: arte grande, descrição, observação, quantidade e "Adicionar · R$" */
@@ -34,6 +35,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [tried, setTried] = useState(false);
   const groupsRef = useRef<HTMLDivElement>(null);
+  const artRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
@@ -69,7 +71,10 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (add(p.id, qty, note, opts.ids)) closeProduct();
+    if (add(p.id, qty, note, opts.ids)) {
+      flyToCart(artRef.current);
+      closeProduct();
+    }
   }
 
   return (
@@ -77,7 +82,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       {/* arte */}
       {/* no desktop a arte preenche a coluna por posição absoluta: com altura
           "100%" o contêiner de tamanho ficava sem altura e o emoji sumia */}
-      <div className="relative shrink-0 sm:min-h-[440px]">
+      <div ref={artRef} className="relative shrink-0 sm:min-h-[440px]">
         <ProductArt
           name={p.name}
           imageUrl={p.imageUrl}
