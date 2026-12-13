@@ -206,6 +206,7 @@ function CartBody({ titleId }: { titleId: string }) {
             {lines.map((l) => (
               <CartLineRow
                 notePlaceholder={notePlaceholder(store.kind, true)}
+                single={store.kind === "service"}
                 key={l.key}
                 line={l}
                 product={productsById.get(l.productId)}

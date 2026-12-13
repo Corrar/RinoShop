@@ -322,7 +322,12 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     categories.sort((a, b) => b.score - a.score);
   }
 
-  productHits.sort((a, b) => b.score - a.score);
+  // busca pelo nome de uma loja ("pizzaria quente"): os itens são só dessa(s) loja(s);
+  // senão "pizzaria" casa com "pizza" e a lista mostra itens de outra pizzaria
+  const phrase = raws.join(" ");
+  const named = n >= 2 ? new Set(scored.filter((s) => s.doc.nameNorm.includes(phrase)).map((s) => s.card.id)) : null;
+  const itemHits = named?.size ? productHits.filter((p) => named.has(p.store.id)) : productHits;
+  itemHits.sort((a, b) => b.score - a.score);
 
   return {
     query,
@@ -330,7 +335,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     terms: raws,
     intents,
     stores,
-    products: productHits.slice(0, 12),
+    products: itemHits.slice(0, 12),
     categories: categories.slice(0, 4),
     total: list.length,
     didYouMean: null,

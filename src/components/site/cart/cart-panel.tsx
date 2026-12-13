@@ -6,6 +6,8 @@ import { notePlaceholder } from "@/lib/verticals";
 import type { ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { TagPill } from "@/app/(site)/perfil/parts";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, TotalsList } from "./cart-ui";
 
@@ -13,6 +15,10 @@ import { CartLineRow, TotalsList } from "./cart-ui";
 export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   const { enabled, lines, totals, mode, store, setQty, openCart, productsById } = useStorePage();
   if (!enabled) return <>{fallback}</>;
+  // fechada ou pausada: o botão não abre um checkout que não pode ser enviado
+  const closed = closedByHours(store);
+  const paused = !store.acceptingOrders;
+  const blocked = closed || paused;
   return (
     <div className="sticky top-[calc(var(--rs-header,72px)+16px)] flex max-h-[calc(100dvh-var(--rs-header,72px)-32px)] flex-col overflow-hidden rounded-[18px] bg-card shadow-float">
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 pb-3.5 pt-4">
@@ -40,6 +46,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
             {lines.map((l) => (
               <CartLineRow
                 notePlaceholder={notePlaceholder(store.kind, true)}
+                single={store.kind === "service"}
                 key={l.key}
                 line={l}
                 product={productsById.get(l.productId)}
@@ -50,20 +57,33 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
             ))}
           </ul>
           <div className="border-t border-line px-5 pb-5 pt-4">
-            {closedByHours(store) && (
-              <p className="mb-3 flex items-start gap-2 text-[12px] leading-snug text-fg-2">
-                <Moon className="mt-px size-3.5 shrink-0 text-lavender" />
-                Loja fechada agora. {store.openLabel}.
-              </p>
+            {blocked && (
+              // aviso no estilo dos cartões do perfil: pílula, horário em destaque e legenda
+              <div className="mb-4 rounded-[18px] bg-sunken/70 px-3.5 pb-3 pt-3">
+                <TagPill size="sm" className="gap-1.5">
+                  <Moon className="size-3.5" strokeWidth={2.2} />
+                  {closed ? "Fechada agora" : "Pedidos pausados"}
+                </TagPill>
+                <p className="mt-2 text-[16px] font-bold tracking-[-0.02em] text-ink">
+                  {closed ? store.openLabel : "Volta a receber pelo app em breve"}
+                </p>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">Sua sacola fica guardada. Você finaliza o pedido quando a loja {closed ? "abrir" : "voltar"}.</p>
+              </div>
             )}
             <TotalsList totals={totals} mode={mode} compact />
             <button
               type="button"
-              onClick={openCart}
-              className="mt-4 flex h-12 w-full items-center justify-between rounded-full bg-coral px-4 text-[15px] font-semibold text-white transition-colors hover:brightness-95 active:scale-[.99]"
+              onClick={blocked ? undefined : openCart}
+              disabled={blocked}
+              className={cn(
+                "mt-4 flex h-12 w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors",
+                blocked
+                  ? "cursor-not-allowed border-[1.5px] border-line-2 text-fg-2"
+                  : "bg-coral text-white hover:brightness-95 active:scale-[.99]",
+              )}
             >
-              <span>Finalizar pedido</span>
-              <span className="tabular-nums">{money(totals.total)}</span>
+              <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : "Finalizar pedido"}</span>
+              <span className="shrink-0 tabular-nums">{money(totals.total)}</span>
             </button>
           </div>
         </>

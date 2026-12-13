@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Gift, Pencil } from "lucide-react";
+import { Gift, Pencil, Trash2 } from "lucide-react";
 import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -102,6 +102,7 @@ export function CartLineRow({
   onNote,
   compact = false,
   notePlaceholder = "Ex.: sem cebola",
+  single = false,
 }: {
   line: CartLine;
   product?: MenuProduct;
@@ -112,6 +113,8 @@ export function CartLineRow({
   compact?: boolean;
   /** exemplo do campo de observação (muda com o tipo de loja) */
   notePlaceholder?: string;
+  /** serviço: um por pedido, então só "Remover" no lugar da quantidade */
+  single?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(line.note);
@@ -161,7 +164,19 @@ export function CartLineRow({
           <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-fg-2">“{line.note}”</p>
         ) : null}
         <div className={cn("flex items-center justify-between gap-2", compact ? "mt-1.5" : "mt-2")}>
-          <QtyStepper value={line.qty} onChange={onQty} size="sm" removable label={`Quantidade de ${line.name}`} />
+          {single && line.qty === 1 ? (
+            <button
+              type="button"
+              onClick={() => onQty(0)}
+              aria-label={`Remover ${line.name}`}
+              className="-ml-2 inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+            >
+              <Trash2 className="size-3.5" />
+              Remover
+            </button>
+          ) : (
+            <QtyStepper value={line.qty} onChange={onQty} size="sm" removable label={`Quantidade de ${line.name}`} />
+          )}
           {onNote && !editing && (
             <button
               type="button"
