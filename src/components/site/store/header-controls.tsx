@@ -7,7 +7,7 @@ import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as Stor
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { closedByHours } from "@/lib/hours";
-import { pickupLabel } from "@/lib/verticals";
+import { catalogWord, pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { FavoriteButton } from "@/components/site/favorite-button";
@@ -88,7 +88,7 @@ export function ClosedNotice({ className }: { className?: string }) {
       </span>
       <span className="min-w-0 flex-1">
         <b className="block text-[14px] font-semibold text-ink">Loja fechada no momento</b>
-        <span className="block truncate text-[13px] text-fg-2">{when} · veja o cardápio</span>
+        <span className="block truncate text-[13px] text-fg-2">{when} · veja o {catalogWord(store.kind)}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-fg-3" />
     </button>

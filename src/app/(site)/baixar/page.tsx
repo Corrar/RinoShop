@@ -110,6 +110,7 @@ export default async function DownloadPage() {
               />
             </div>
           </div>
+          <p className="mt-2 pb-3 text-center text-[11.5px] text-fg-2">Tela ilustrativa: números e lojas mudam ao vivo no app.</p>
         </div>
       </section>
 

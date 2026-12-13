@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clock, Copy, Tag } from "lucide-react";
+import { Check, Clock, Copy, Tag, X } from "lucide-react";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -38,7 +38,7 @@ export function CouponStrip() {
 }
 
 function CouponTicket({ c }: { c: StoreCoupon }) {
-  const { store, enabled, coupon, applyCoupon, toast, totals } = useStorePage();
+  const { store, enabled, coupon, applyCoupon, removeCoupon, toast, totals } = useStorePage();
   const [copied, setCopied] = useState(false);
   const applied = coupon?.id === c.id;
   const ends = c.endsAt ? new Date(c.endsAt) : null;
@@ -92,9 +92,16 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
         {enabled && (
           <button
             type="button"
-            disabled={applied}
-            aria-label={applied ? `Cupom ${c.code} aplicado` : `Aplicar ${c.code} na sacola`}
+            aria-pressed={applied}
+            aria-label={applied ? `Cupom ${c.code} aplicado. Toque para remover da sacola` : `Aplicar ${c.code} na sacola`}
+            title={applied ? "Você aplicou este cupom. Toque para remover." : undefined}
             onClick={() => {
+              // o cupom só entra por toque do cliente e fica salvo com a sacola; tocar de novo remove
+              if (applied) {
+                removeCoupon();
+                toast(`${c.code} removido da sacola`, "info");
+                return;
+              }
               const res = applyCoupon(c.code);
               track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
               toast(
@@ -108,12 +115,13 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
             }}
             className={cn(
               "inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,color,transform] active:scale-[.97]",
-              applied ? "bg-mint-soft text-mint" : "bg-coral text-white hover:brightness-95",
+              applied ? "bg-mint-soft text-mint hover:bg-[#d9efe1]" : "bg-coral text-white hover:brightness-95",
             )}
           >
             {applied ? (
               <>
                 <Check className="size-4" /> Aplicado
+                <X aria-hidden className="-mr-1 size-3.5 opacity-70" />
               </>
             ) : (
               "Aplicar"

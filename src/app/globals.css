@@ -18,8 +18,8 @@
   --color-line-2: rgb(30 28 24 / 0.12);
   /* texto */
   --color-fg: #2c2b29;
-  --color-fg-2: #6f6d69;
-  --color-fg-3: #a8a7a3;
+  --color-fg-2: #646260; /* 5,5:1 no fundo, 4,9:1 no cinza (AA) */
+  --color-fg-3: #827f7b; /* dicas, ícones e placeholders: ≥3:1 (antes 2,2:1) */
   --color-muted: #686662; /* cinza dos títulos grandes */
   --color-ink: #121211;
 
@@ -558,6 +558,16 @@
 }
 .fade-in {
   animation: rs-fade var(--motion-slow) ease-out both;
+}
+
+/* esqueleto de carregamento: só aparece se a página demorar (evita piscar) */
+@keyframes rs-skel-late {
+  from {
+    opacity: 0;
+  }
+}
+.skel-late {
+  animation: rs-skel-late 200ms ease-out 300ms both;
 }
 
 /* troca de rota pelo View Transitions (navegadores com suporte) */

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { AuthCard, AuthHero, BusinessCard, SwitchRow } from "../auth-hero";
@@ -32,8 +33,16 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
 
       <AuthCard>
         <SignupForm next={next} />
-        <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-3">
-          Ao criar a conta você concorda em usar o PedeRino com respeito aos lojistas e à comunidade.
+        <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-2">
+          Ao criar a conta você concorda com os{" "}
+          <Link href="/termos" className="font-medium text-ink underline underline-offset-2">
+            termos de uso
+          </Link>{" "}
+          e a{" "}
+          <Link href="/privacidade" className="font-medium text-ink underline underline-offset-2">
+            política de privacidade
+          </Link>
+          .
         </p>
       </AuthCard>
       <SwitchRow text="Já tem conta?" cta="Entrar" href={loginHref} />

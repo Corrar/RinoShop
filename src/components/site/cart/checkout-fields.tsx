@@ -137,7 +137,13 @@ export function CouponBlock() {
             <X className="size-4" />
           </button>
         </div>
-      ) : (
+      ) : null}
+      {coupon && (
+        <p className="mt-2 text-[12px] leading-snug text-fg-2">
+          Você aplicou este cupom nesta loja. Ele fica salvo com a sacola até você remover.
+        </p>
+      )}
+      {coupon ? null : (
         <>
           <form
             className="flex gap-2"

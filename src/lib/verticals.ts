@@ -39,3 +39,15 @@ export function pickupLabel(kind: StoreKind): string {
 export function pickupHint(kind: StoreKind): string {
   return kind === "service" ? "Atendimento no endereço da loja" : "Sem taxa, no balcão da loja";
 }
+
+/** "cardápio" só para comida; o resto tem catálogo */
+export function catalogWord(kind: StoreKind): "cardápio" | "catálogo" {
+  return kind === "food" ? "cardápio" : "catálogo";
+}
+
+/** Convite da sacola vazia */
+export function emptyBagHint(kind: StoreKind): string {
+  if (kind === "food") return "Escolha algo gostoso no cardápio e toque em “Adicionar”.";
+  if (kind === "service") return "Escolha um serviço no catálogo e toque em “Adicionar”.";
+  return "Escolha um produto no catálogo e toque em “Adicionar”.";
+}

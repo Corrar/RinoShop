@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogWord } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import type { ReactNode } from "react";
@@ -31,7 +32,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
             <ShoppingBag className="size-7 text-fg-3" strokeWidth={2} />
           </span>
           <p className="text-[16px] font-semibold text-ink">Sua sacola está vazia</p>
-          <p className="max-w-[230px] text-[13.5px] text-fg-2">Toque num item do cardápio para adicionar. O pedido chega na hora no painel da loja.</p>
+          <p className="max-w-[230px] text-[13.5px] text-fg-2">Toque num item do {catalogWord(store.kind)} para adicionar. O pedido chega na hora no painel da loja.</p>
         </div>
       ) : (
         <>

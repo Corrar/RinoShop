@@ -5,13 +5,15 @@ import { cn } from "@/lib/utils";
 
 const CSS = `
 @keyframes rs-shimmer { 0% { background-position: 120% 0 } 100% { background-position: -120% 0 } }
+@keyframes rs-skel-in { from { opacity: 0 } }
+/* só aparece se a página demorar: navegação rápida não pisca o esqueleto */
 .rs-skel {
   background-color: var(--color-sunken);
   background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .75) 50%, transparent 70%);
   background-size: 220% 100%;
-  animation: rs-shimmer 1.35s ease-in-out infinite;
+  animation: rs-skel-in 200ms ease-out 300ms both, rs-shimmer 1.35s ease-in-out infinite;
 }
-@media (prefers-reduced-motion: reduce) { .rs-skel { animation: none } }
+@media (prefers-reduced-motion: reduce) { .rs-skel { animation: rs-skel-in 1ms linear 300ms both } }
 `;
 
 export function SkeletonStyles() {

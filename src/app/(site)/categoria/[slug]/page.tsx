@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { storeKind } from "@/lib/verticals";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -240,6 +241,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           hrefFor={(patch) => href(patch)}
           count={stores.length}
           clearHref={filtered ? href({ ...NO_FILTERS, tag: null }) : undefined}
+          kind={storeKind(cat.slug)}
         />
         {stores.length === 0 ? (
           <IllustratedEmpty
