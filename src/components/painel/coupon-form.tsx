@@ -301,7 +301,7 @@ export function CouponForm({
 
         <FormSection
           title="Como o cliente vê"
-          description="O código é o que o cliente copia e mostra no balcão ou manda no WhatsApp."
+          description="O código é o que o cliente copia e mostra no balcão ou manda no WhatsApp. O desconto vale para o pedido todo: não prometa no título desconto num item só (ex.: “na marmitex”)."
         >
           <div className="grid items-start gap-4 sm:grid-cols-[220px_1fr]">
             <Field label="Código" htmlFor="code" error={err("code")} hint="Sem espaços. Ex.: BEMVINDO10">

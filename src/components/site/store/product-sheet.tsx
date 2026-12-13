@@ -44,7 +44,10 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const total = (unitPrice(p) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
-  const left = p.stock == null ? null : Math.max(0, p.stock - inCart);
+  // serviço (corte, visita técnica…) é um por pedido: sem seletor de quantidade
+  const single = store.kind === "service";
+  const cap = single ? Math.min(1, p.stock ?? 1) : p.stock;
+  const left = cap == null ? null : Math.max(0, cap - inCart);
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
@@ -77,7 +80,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       return;
     }
     if (left === 0) {
-      toast(`Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
+      toast(single ? `${p.name} já está na sua sacola.` : `Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
       return;
     }
     if (add(p.id, Math.min(qty, maxQty), note, opts.ids)) {
@@ -200,7 +203,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </button>
           ) : enabled ? (
             <div className="flex items-center gap-3">
-              <QtyStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={(v) => setQty(Math.max(1, Math.min(maxQty, v)))} />
+              {!single && (
+                <QtyStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={(v) => setQty(Math.max(1, Math.min(maxQty, v)))} />
+              )}
               <button
                 type="button"
                 data-autofocus
@@ -212,6 +217,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               >
                 <span className="truncate">{missing && tried ? (
                     `Escolha: ${missing.name}`
+                  ) : single && left === 0 ? (
+                    "Já está na sacola"
                   ) : closedByHours(store) ? (
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>

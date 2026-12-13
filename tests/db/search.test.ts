@@ -22,6 +22,15 @@ describe("busca", () => {
     expect(typo.stores[0]?.category.slug).toBe("pizzarias");
   });
 
+  it("busca pelo nome de uma loja não mostra itens de outra loja", async () => {
+    const r = await search("pizzaria quente");
+    expect(r.stores[0]?.name).toBe("Pizzaria Quente");
+    // a Pizzaria Quente não tem cardápio: as pizzas da Forno a Lenha não entram como itens
+    expect(r.products.filter((p) => p.store.name !== "Pizzaria Quente")).toHaveLength(0);
+    // busca genérica continua trazendo itens de todas
+    expect((await search("pizza calabresa")).products.length).toBeGreaterThan(0);
+  });
+
   it("depois de uma alteração (revalidatePath), o índice é refeito e acha o produto novo", async () => {
     product = await db.product.findFirstOrThrow({ where: { available: true, store: { slug: "burguer-do-ze" } }, select: { id: true, name: true } });
     expect((await search(WORD)).products).toHaveLength(0);

@@ -81,6 +81,8 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   const tags = popularTags(ranked, 12);
   const filtered = activeFilterCount(f) > 0 || Boolean(tag);
   const emoji = categoryEmoji(cat);
+  // "Celulares e Eletrônicos" cortava o placeholder em celular de 360px: fica "Buscar em Celulares"
+  const shortName = cat.name.length > 12 ? cat.name.split(" e ")[0] : cat.name;
   // a categoria atual vem primeiro, para o chip ativo ficar à vista no celular
   const visibleCats = [
     ...categories.filter((c) => c.slug === slug),
@@ -88,6 +90,16 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   ];
   const others = categories.filter((c) => c.slug !== slug && c.count > 0);
   const openCount = all.filter((s) => s.open).length;
+  // lista vazia com filtro: diz qual filtro esvaziou (e não só "nenhuma loja" sob "3 lojas")
+  const withoutOpen = f.aberto ? applyStoreFilters(ranked, toStoreFilters({ ...f, aberto: false }, { tag })).length : 0;
+  const allClosed = stores.length === 0 && withoutOpen > 0;
+  // a próxima a abrir: hoje antes de amanhã; no mesmo dia, pelo horário ("HH:MM" ordena como texto)
+  const nextRank = (l: string) => (l.startsWith("Abre hoje") ? 0 : l.startsWith("Abre amanhã") ? 1 : 2);
+  const nextStore = allClosed
+    ? ranked
+        .filter((s) => s.openLabel.startsWith("Abre "))
+        .sort((a, b) => nextRank(a.openLabel) - nextRank(b.openLabel) || a.openLabel.localeCompare(b.openLabel))[0]
+    : undefined;
 
   // banners: anúncios HOME_HERO de lojas da categoria + destaques automáticos (cupons, entrega grátis)
   const freeCount = all.filter((s) => s.deliveryAvailable && s.deliveryFee === 0).length;
@@ -100,7 +112,8 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           {
             id: "cupons",
             href: href({ cupom: true }, "#lojas"),
-            title: bestPct > 0 ? `Cupons em ${cat.name} com ${bestPct}% OFF` : `Cupons de desconto em ${cat.name}`,
+            // título curto (a página já é da categoria) para o "15% OFF" caber no banner
+            title: bestPct > 0 ? `Cupons com ${bestPct}% OFF` : `Cupons de desconto em ${cat.name}`,
             subtitle: `${withCoupon} ${withCoupon === 1 ? "loja com cupom" : "lojas com cupom"}`,
             bg: cat.color,
             emoji: "🎟️",
@@ -137,7 +150,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
         <Link href="/" aria-label="Voltar" className="-ml-2 grid size-10 shrink-0 place-items-center rounded-full text-coral active:bg-sunken">
           <ChevronLeft className="size-6" strokeWidth={2} />
         </Link>
-        <SearchBox scope={{ slug, name: cat.name }} placeholder={`Buscar em ${cat.name}`} className="min-w-0 flex-1" />
+        <SearchBox scope={{ slug, name: cat.name }} placeholder={`Buscar em ${shortName}`} className="min-w-0 flex-1" />
       </div>
 
       {/* título (desktop) */}
@@ -247,16 +260,30 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           <IllustratedEmpty
             emoji={emoji}
             side={["🔎", "🌙"]}
-            title={all.length ? "Nenhuma loja com esses filtros" : "Ainda não há lojas nesta categoria"}
+            title={
+              allClosed
+                ? withoutOpen === 1
+                  ? `A loja ${withoutOpen < all.length ? "com esses filtros" : `de ${cat.name.toLowerCase()}`} está fechada agora`
+                  : `As ${withoutOpen} lojas ${withoutOpen < all.length ? "com esses filtros" : `de ${cat.name.toLowerCase()}`} estão fechadas agora`
+                : all.length
+                  ? `Nenhuma das ${all.length} lojas tem esses filtros`
+                  : "Ainda não há lojas nesta categoria"
+            }
             description={
-              all.length
-                ? "Tente remover algum filtro para ver mais opções."
-                : "Conhece algum comércio dessa área? Convide para entrar no PedeRino."
+              allClosed
+                ? `${nextStore ? `${nextStore.name} ${nextStore.openLabel.replace(/^Abre/, "abre")}. ` : ""}Dá para ver as lojas e o catálogo mesmo fechadas.`
+                : all.length
+                  ? "Tente remover algum filtro para ver mais opções."
+                  : "Conhece algum comércio dessa área? Convide para entrar no PedeRino."
             }
             action={
-              all.length ? (
+              allClosed ? (
+                <Link href={href({ aberto: false }, "#lojas")} scroll={false} className={pillButton("light")}>
+                  Ver {withoutOpen === 1 ? "a loja" : `as ${withoutOpen} lojas`}
+                </Link>
+              ) : all.length ? (
                 <Link href={`/categoria/${slug}`} scroll={false} className={pillButton("light")}>
-                  Limpar filtros
+                  Limpar filtros ({all.length} {all.length === 1 ? "loja" : "lojas"})
                 </Link>
               ) : (
                 <Link href="/cadastro/empresa" className={pillButton("coral")}>

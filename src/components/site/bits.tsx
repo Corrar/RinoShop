@@ -139,19 +139,8 @@ export function deliveryParts(s: {
   return { time, fee, free };
 }
 
-/** Trilho horizontal com scroll-snap que "sangra" até a borda no celular */
-export function Rail({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={cn(
-        "stagger no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
-}
+/** Trilho horizontal: mora em rail.tsx (é client, por causa das setas do desktop) */
+export { Rail } from "./rail";
 
 /** Preço com promoção (promo em verde negrito + cheio riscado) */
 export function Price({ price, promoPrice, className }: { price: number; promoPrice?: number | null; className?: string }) {

@@ -60,7 +60,7 @@ export function openState(raw: string | null | undefined, at = new Date()): Open
     const d = (day + i) % 7;
     const slots = hours[String(d)];
     if (slots?.length) {
-      const name = i === 1 ? "amanhã" : ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d];
+      const name = i === 1 ? "amanhã" : ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d];
       return { open: false, label: `Abre ${name} às ${slots[0][0]}` };
     }
   }

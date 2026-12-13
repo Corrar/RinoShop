@@ -25,6 +25,11 @@ describe("openState", () => {
     expect(openState(hours, at(`${MON}T19:00`))).toEqual({ open: false, label: "Abre amanhã às 08:00" });
   });
 
+  it("mais de um dia sem turno: diz o dia por extenso", () => {
+    // terça 19:00 → próxima é sexta (não "sex")
+    expect(openState(hours, at("2026-12-15T19:00"))).toEqual({ open: false, label: "Abre sexta às 18:00" });
+  });
+
   it("turno que vira a madrugada (sex 18:00–02:00)", () => {
     expect(openState(hours, at("2026-12-18T23:00")).open).toBe(true); // sexta
     expect(openState(hours, at("2026-12-19T01:30")).open).toBe(true); // sábado de madrugada

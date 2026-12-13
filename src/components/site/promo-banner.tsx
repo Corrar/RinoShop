@@ -163,14 +163,15 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
 
       <span className="flex min-w-0 max-w-[62%] flex-col justify-center px-4 py-3.5 sm:max-w-[58%] sm:px-6">
         {b.subtitle && (
-          <span className="mb-1 line-clamp-2 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:text-[12px]">
+          <span className="mb-1 line-clamp-2 shrink-0 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:text-[12px]">
             {b.subtitle}
           </span>
         )}
         {big ? (
           <>
             {lead && (
-              <span className="line-clamp-2 text-[19px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[24px]">
+              // shrink-0: com line-clamp o item flex podia encolher e cortar a 2ª linha no meio
+              <span className="line-clamp-2 shrink-0 text-[19px] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[24px]">
                 {lead}
               </span>
             )}
@@ -198,11 +199,11 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
             )}
           </>
         ) : (
-          <span className="line-clamp-3 text-[24px] font-extrabold leading-[1.02] tracking-[-0.03em] sm:text-[30px]">{lead}</span>
+          <span className="line-clamp-3 shrink-0 text-[24px] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[30px]">{lead}</span>
         )}
         {b.cta && (
           <span
-            className="mt-2.5 inline-flex h-7 items-center self-start rounded-[6px] bg-white px-3 text-[12px] font-bold sm:h-8 sm:text-[13px]"
+            className="mt-2.5 inline-flex h-7 shrink-0 items-center self-start rounded-[6px] bg-white px-3 text-[12px] font-bold sm:h-8 sm:text-[13px]"
             style={{ color: bg }}
           >
             {b.cta.toLowerCase()}
