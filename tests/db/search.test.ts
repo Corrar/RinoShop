@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { getSearchIndex, search } from "@/lib/search";
 import { clearPublicCache } from "@/lib/public-cache";
@@ -6,7 +6,18 @@ import { clearPublicCache } from "@/lib/public-cache";
 const WORD = "zabumbaburguer";
 let product: { id: string; name: string } | null = null;
 
+// pizzaria sem cardápio (como a "Pizzaria Quente" publicada): o seed não tem uma, o teste cria
+const BRASA = "pizzaria-brasa-teste-busca";
+beforeAll(async () => {
+  const forno = await db.store.findUniqueOrThrow({ where: { slug: "pizzaria-forno-a-lenha" }, select: { ownerId: true, categoryId: true } });
+  await db.store.deleteMany({ where: { slug: BRASA } });
+  await db.store.create({ data: { slug: BRASA, name: "Pizzaria Brasa", ownerId: forno.ownerId, categoryId: forno.categoryId } });
+  clearPublicCache();
+});
+
 afterAll(async () => {
+  await db.store.deleteMany({ where: { slug: BRASA } });
+  clearPublicCache();
   if (product) await db.product.update({ where: { id: product.id }, data: { name: product.name } });
   await db.$disconnect();
 });
@@ -22,11 +33,12 @@ describe("busca", () => {
     expect(typo.stores[0]?.category.slug).toBe("pizzarias");
   });
 
-  it("busca pelo nome de uma loja não mostra itens de outra loja", async () => {
-    const r = await search("pizzaria quente");
-    expect(r.stores[0]?.name).toBe("Pizzaria Quente");
-    // a Pizzaria Quente não tem cardápio: as pizzas da Forno a Lenha não entram como itens
-    expect(r.products.filter((p) => p.store.name !== "Pizzaria Quente")).toHaveLength(0);
+  it("busca pelo nome de uma loja: ela vem primeiro e não mostra itens de outra loja", async () => {
+    await getSearchIndex(); // a primeira chamada pode servir o índice antigo enquanto refaz
+    const r = await search("pizzaria brasa");
+    expect(r.stores[0]?.name).toBe("Pizzaria Brasa");
+    // ela não tem cardápio: as pizzas da Forno a Lenha não entram como itens
+    expect(r.products.filter((p) => p.store.name !== "Pizzaria Brasa")).toHaveLength(0);
     // busca genérica continua trazendo itens de todas
     expect((await search("pizza calabresa")).products.length).toBeGreaterThan(0);
   });
