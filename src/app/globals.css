@@ -19,7 +19,7 @@
   /* texto */
   --color-fg: #2c2b29;
   --color-fg-2: #646260; /* 5,5:1 no fundo, 4,9:1 no cinza (AA) */
-  --color-fg-3: #827f7b; /* dicas, ícones e placeholders: ≥3:1 (antes 2,2:1) */
+  --color-fg-3: #6f6c68; /* dicas, ícones e placeholders: 4,7:1 no fundo, 5:1 nos cartões (AA para texto) */
   --color-muted: #686662; /* cinza dos títulos grandes */
   --color-ink: #121211;
 

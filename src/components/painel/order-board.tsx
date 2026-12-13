@@ -27,8 +27,11 @@ const COLUMNS: { key: Column; title: string; short: string; empty: string; tone:
   { key: "ACCEPTED", title: "Em preparo", short: "Em preparo", empty: "Nada em preparo.", tone: "bg-amber", icon: <ChefHat /> },
   { key: "READY", title: "Prontos / a caminho", short: "Prontos", empty: "Nada pronto ou em entrega.", tone: "bg-mint", icon: <Bike /> },
 ];
-const POLL_VISIBLE = 6000;
-const POLL_HIDDEN = 12000;
+// cada ciclo é leve: o servidor só manda a lista quando algo mudou (versão)
+const POLL_VISIBLE = 8000;
+const POLL_HIDDEN = 15000;
+// com aviso na tela bloqueada (push) ligado, a aba escondida pode esperar mais
+const POLL_HIDDEN_PUSH = 30000;
 const REPEAT_MS = 25000;
 
 export function OrderBoard({
@@ -59,16 +62,24 @@ export function OrderBoard({
   const [push, setPush] = useState<"off" | "on" | "ios">("off");
   const seen = useRef(new Set(initial.map((o) => o.id)));
   const lastChime = useRef(0);
+  const version = useRef<string | null>(null);
+  const pushOn = useRef(false);
+  useEffect(() => {
+    pushOn.current = push === "on";
+  }, [push]);
 
   const newOrders = orders.filter((o) => o.status === "NEW");
 
   /* ------------------------------ atualização ------------------------------ */
   const refresh = useCallback(async () => {
     try {
-      const r = await fetch("/api/painel/pedidos", { cache: "no-store" });
+      const q = version.current ? `?v=${encodeURIComponent(version.current)}` : "";
+      const r = await fetch(`/api/painel/pedidos${q}`, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
-      const data = (await r.json()) as { orders: BoardOrder[]; acceptingOrders: boolean };
+      const data = (await r.json()) as { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean };
       setOffline(false);
+      version.current = data.version ?? null;
+      if (data.unchanged) return;
       setOrders(data.orders);
       setAccepting(data.acceptingOrders);
       const fresh = data.orders.filter((o) => o.status === "NEW" && !seen.current.has(o.id));
@@ -93,7 +104,8 @@ export function OrderBoard({
     let stop = false;
     const loop = async () => {
       await refresh();
-      if (!stop) timer = window.setTimeout(loop, document.visibilityState === "visible" ? POLL_VISIBLE : POLL_HIDDEN);
+      const hidden = document.visibilityState !== "visible";
+      if (!stop) timer = window.setTimeout(loop, !hidden ? POLL_VISIBLE : pushOn.current ? POLL_HIDDEN_PUSH : POLL_HIDDEN);
     };
     timer = window.setTimeout(loop, POLL_VISIBLE);
     const onVis = () => {
@@ -162,6 +174,7 @@ export function OrderBoard({
     const res = await advanceOrderAction({ orderId: o.id, from: o.status, eta: eta ?? null });
     if (!res.ok) {
       toast.error(res.message);
+      version.current = null; // busca a lista inteira de novo
       void refresh();
       return false;
     }

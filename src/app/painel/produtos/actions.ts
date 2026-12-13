@@ -73,7 +73,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     name: v.name,
     description: v.description,
     price: v.price,
-    promoPrice: v.promoPrice,
+    // remédio de receita não pode ter promoção (Anvisa)
+    promoPrice: checked(fd, "requiresPrescription") ? null : v.promoPrice,
     imageUrl: v.imageUrl,
     section: v.section,
     tags: v.tags
@@ -158,7 +159,7 @@ export async function importProducts(text: string, defaultSection: string): Prom
   const { created, updated, cut } = await db.$transaction(
     async (tx) => {
       await lockStore(tx, store.id);
-      const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { id: true, name: true, sortOrder: true } });
+      const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { id: true, name: true, sortOrder: true, requiresPrescription: true } });
       const byName = new Map(existing.map((p) => [normalize(p.name), p]));
       const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
       let toCreate = rows.filter((r) => !byName.has(normalize(r.name)));
@@ -169,11 +170,14 @@ export async function importProducts(text: string, defaultSection: string): Prom
         toCreate = toCreate.slice(0, room);
       }
       const base = existing.reduce((m, p) => Math.max(m, p.sortOrder), 0);
-      for (const r of toUpdate)
+      for (const r of toUpdate) {
+        const cur = byName.get(normalize(r.name))!;
         await tx.product.update({
-          where: { id: byName.get(normalize(r.name))!.id },
-          data: { price: r.price, promoPrice: r.promoPrice, ...(r.description ? { description: r.description } : {}) },
+          where: { id: cur.id },
+          // remédio de receita não pode ter promoção (Anvisa)
+          data: { price: r.price, promoPrice: cur.requiresPrescription ? null : r.promoPrice, ...(r.description ? { description: r.description } : {}) },
         });
+      }
       await tx.product.createMany({
         data: toCreate.map((r, i) => ({
           storeId: store.id,

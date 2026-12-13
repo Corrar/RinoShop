@@ -43,7 +43,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const pid = typeof sp.produto === "string" ? sp.produto : null;
   const product = pid ? store.products.find((p) => p.id === pid) : undefined;
   if (product) {
-    const price = money(product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price);
+    const price = money(!product.requiresPrescription && product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price);
     const title = `${product.name} · ${price} — ${store.name}`;
     const text = (product.description || `${product.name} na ${store.name}, em Rinópolis.`).slice(0, 160);
     const image = { url: `/og/produto/${product.id}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
@@ -196,9 +196,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     neighborhood: store.neighborhood,
   };
 
-  // "Mais pedidos": os 5 itens disponíveis mais pedidos (pelo menos 2 pedidos cada)
+  // "Mais pedidos": os 5 itens disponíveis mais pedidos (pelo menos 2 pedidos cada).
+  // Remédio de receita fica fora de vitrine, promoção e destaque (Anvisa).
   const topIds = menu
-    .filter((p) => p.available && (orderCounts.get(p.id) ?? 0) >= 2)
+    .filter((p) => p.available && !p.requiresPrescription && (orderCounts.get(p.id) ?? 0) >= 2)
     .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
     .slice(0, 5)
     .map((p) => p.id);
@@ -207,12 +208,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     name: p.name,
     description: p.description,
     price: p.price,
-    promoPrice: p.promoPrice,
+    promoPrice: p.requiresPrescription ? null : p.promoPrice,
     imageUrl: p.imageUrl,
     section: p.section,
     available: p.available,
     stock: p.stock,
-    featured: p.featured,
+    featured: p.featured && !p.requiresPrescription,
     topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
     emoji: productEmoji(p, store.category),
     options: parseOptionGroups(p.options),

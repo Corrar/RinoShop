@@ -26,6 +26,7 @@ export const getStoreMenu = cache(async (storeId: string) => {
       featured: true,
       stock: true,
       options: true,
+      requiresPrescription: true,
     },
   });
 });

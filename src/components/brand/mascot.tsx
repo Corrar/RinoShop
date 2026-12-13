@@ -70,6 +70,9 @@ export function Mascot({
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [react, setReact] = useState(false);
+  // os olhos (SVG) só aparecem com o corpo já carregado: com o servidor frio a foto
+  // demora e ficavam só os olhos boiando na tela
+  const [ready, setReady] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const frame = useRef(0);
   useEffect(
@@ -116,9 +119,14 @@ export function Mascot({
         priority={priority}
         sizes={sizes}
         draggable={false}
+        onLoad={() => setReady(true)}
         className="pointer-events-none absolute inset-0 size-full object-contain"
       />
-      <svg viewBox={`0 0 ${W} ${H}`} className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className={cn("pointer-events-none absolute inset-0 size-full transition-opacity duration-200", !ready && "opacity-0")}
+        aria-hidden
+      >
         <defs>
           <pattern id={`${uid}-fur`} patternUnits="userSpaceOnUse" width="100" height="90">
             <image href="/brand/rino-fur.jpg" width="100" height="90" preserveAspectRatio="none" />

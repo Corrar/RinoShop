@@ -45,6 +45,26 @@ describe("busca", () => {
     expect((await search("pizza calabresa")).products.length).toBeGreaterThan(0);
   });
 
+  it("remédio de receita não aparece como item (nem com promoção gravada), mas a farmácia sim", async () => {
+    const rx = await db.product.findFirstOrThrow({
+      where: { requiresPrescription: true, name: { startsWith: "Losartana" } },
+      select: { id: true, price: true, promoPrice: true, store: { select: { name: true } } },
+    });
+    await db.product.update({ where: { id: rx.id }, data: { promoPrice: rx.price - 100 } });
+    try {
+      clearPublicCache();
+      await getSearchIndex();
+      await getSearchIndex();
+      const r = await search("losartana");
+      expect(r.products.map((p) => p.id)).not.toContain(rx.id);
+      expect(r.stores.flatMap((s) => s.matchedProducts).map((p) => p.id)).not.toContain(rx.id);
+      expect(r.stores.map((s) => s.name)).toContain(rx.store.name);
+    } finally {
+      await db.product.update({ where: { id: rx.id }, data: { promoPrice: rx.promoPrice } });
+      clearPublicCache();
+    }
+  });
+
   it("depois de uma alteração (revalidatePath), o índice é refeito e acha o produto novo", async () => {
     product = await db.product.findFirstOrThrow({ where: { available: true, store: { slug: "burguer-do-ze" } }, select: { id: true, name: true } });
     expect((await search(WORD)).products).toHaveLength(0);
