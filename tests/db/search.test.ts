@@ -39,6 +39,8 @@ describe("busca", () => {
     expect(r.stores[0]?.name).toBe("Pizzaria Brasa");
     // ela não tem cardápio: as pizzas da Forno a Lenha não entram como itens
     expect(r.products.filter((p) => p.store.name !== "Pizzaria Brasa")).toHaveLength(0);
+    // nem pelas lojas relacionadas (a página de busca junta os itens delas na aba "Itens")
+    expect(r.stores.filter((s) => s.name !== "Pizzaria Brasa").flatMap((s) => s.matchedProducts)).toHaveLength(0);
     // busca genérica continua trazendo itens de todas
     expect((await search("pizza calabresa")).products.length).toBeGreaterThan(0);
   });
