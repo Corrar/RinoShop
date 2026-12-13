@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { TagPill } from "@/app/(site)/perfil/parts";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, TotalsList } from "./cart-ui";
 
@@ -57,12 +58,17 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
           </ul>
           <div className="border-t border-line px-5 pb-5 pt-4">
             {blocked && (
-              <p className="mb-3 flex items-start gap-2 text-[12px] leading-snug text-fg-2">
-                <Moon className="mt-px size-3.5 shrink-0 text-lavender" />
-                {closed
-                  ? `Loja fechada agora. ${store.openLabel}. Sua sacola fica guardada até lá.`
-                  : "A loja pausou os pedidos pelo app agora. Sua sacola fica guardada."}
-              </p>
+              // aviso no estilo dos cartões do perfil: pílula, horário em destaque e legenda
+              <div className="mb-4 rounded-[18px] bg-sunken/70 px-3.5 pb-3 pt-3">
+                <TagPill size="sm" className="gap-1.5">
+                  <Moon className="size-3.5" strokeWidth={2.2} />
+                  {closed ? "Fechada agora" : "Pedidos pausados"}
+                </TagPill>
+                <p className="mt-2 text-[16px] font-bold tracking-[-0.02em] text-ink">
+                  {closed ? store.openLabel : "Volta a receber pelo app em breve"}
+                </p>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">Sua sacola fica guardada. Você finaliza o pedido quando a loja {closed ? "abrir" : "voltar"}.</p>
+              </div>
             )}
             <TotalsList totals={totals} mode={mode} compact />
             <button
@@ -70,11 +76,13 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
               onClick={blocked ? undefined : openCart}
               disabled={blocked}
               className={cn(
-                "mt-4 flex h-12 w-full items-center justify-between gap-3 rounded-full px-4 text-[15px] font-semibold transition-colors",
-                blocked ? "cursor-not-allowed bg-raised text-fg-2" : "bg-coral text-white hover:brightness-95 active:scale-[.99]",
+                "mt-4 flex h-12 w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors",
+                blocked
+                  ? "cursor-not-allowed border-[1.5px] border-line-2 text-fg-2"
+                  : "bg-coral text-white hover:brightness-95 active:scale-[.99]",
               )}
             >
-              <span className="truncate">{closed ? store.openLabel : paused ? "Pedidos pausados" : "Finalizar pedido"}</span>
+              <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : "Finalizar pedido"}</span>
               <span className="shrink-0 tabular-nums">{money(totals.total)}</span>
             </button>
           </div>
