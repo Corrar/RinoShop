@@ -269,6 +269,12 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     productHits.push(...prods.map((p) => ({ ...p, score: p.score + rel * 0.08 })));
   }
 
+  // busca pelo nome de uma loja ("pizzaria quente"): os itens são só dessa(s) loja(s);
+  // senão "pizzaria" casa com "pizza" e a lista (e as lojas relacionadas) mostram itens de outra pizzaria
+  const namePhrase = raws.join(" ");
+  const named = n >= 2 ? new Set(scored.filter((s) => s.doc.nameNorm.includes(namePhrase)).map((s) => s.card.id)) : null;
+  const itemsFrom = (id: string) => !named?.size || named.has(id);
+
   // com resultados que cobrem todos os termos, os parciais viram "relacionados"
   let list = scored;
   const fullCount = n >= 2 ? scored.filter((s) => s.coverage === 1).length : 0;
@@ -298,7 +304,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
       promotionId: sponsored ? (idx.sponsored.get(s.card.id) ?? null) : null,
       nameParts: highlightParts(s.card.name, s.hitStems),
       matchedTags: s.doc.tags.filter((_, i) => s.doc.tagTokens[i].some((t) => s.hitStems.has(t))).slice(0, 3),
-      matchedProducts: s.products.slice(0, 3),
+      matchedProducts: itemsFrom(s.card.id) ? s.products.slice(0, 3) : [],
       reason: s.reason,
       related: fullCount > 0 && s.coverage < 1,
     };
@@ -322,11 +328,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     categories.sort((a, b) => b.score - a.score);
   }
 
-  // busca pelo nome de uma loja ("pizzaria quente"): os itens são só dessa(s) loja(s);
-  // senão "pizzaria" casa com "pizza" e a lista mostra itens de outra pizzaria
-  const phrase = raws.join(" ");
-  const named = n >= 2 ? new Set(scored.filter((s) => s.doc.nameNorm.includes(phrase)).map((s) => s.card.id)) : null;
-  const itemHits = named?.size ? productHits.filter((p) => named.has(p.store.id)) : productHits;
+  const itemHits = productHits.filter((p) => itemsFrom(p.store.id));
   itemHits.sort((a, b) => b.score - a.score);
 
   return {
