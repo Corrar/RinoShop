@@ -64,7 +64,7 @@ export function ProductForm({
 
   const priceCents = price ? parseMoney(price) || 0 : 0;
   const promoCents = promo ? parseMoney(promo) || 0 : 0;
-  const hasPromo = promoCents > 0 && promoCents < priceCents;
+  const hasPromo = !rx && promoCents > 0 && promoCents < priceCents;
   const emoji = productEmoji({ name, section, tags: tags.join(",") }, category);
 
   return (
@@ -147,9 +147,16 @@ export function ProductForm({
               label="Preço promocional (opcional)"
               htmlFor="promoPrice"
               error={err("promoPrice")}
-              hint={hasPromo ? `${Math.round((1 - promoCents / priceCents) * 100)}% de desconto — o preço normal aparece riscado.` : "O preço normal aparece riscado."}
+              hint={
+                rx
+                  ? "Remédio com receita não pode ter promoção (regra da Anvisa)."
+                  : hasPromo
+                    ? `${Math.round((1 - promoCents / priceCents) * 100)}% de desconto — o preço normal aparece riscado.`
+                    : "O preço normal aparece riscado."
+              }
             >
-              <MoneyInput id="promoPrice" name="promoPrice" value={promo} onChange={(e) => setPromo(e.target.value)} />
+              {/* desabilitado não vai no formulário: o servidor grava sem promoção */}
+              <MoneyInput id="promoPrice" name="promoPrice" value={rx ? "" : promo} disabled={rx} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
           <Field
@@ -250,7 +257,7 @@ export function ProductForm({
                 }}
                 icon={<FileText />}
                 title="Venda sob prescrição"
-                text="Fica só no seu cardápio: sai de ofertas, Top 10 e destaques (regra da Anvisa)."
+                text="Fica só no seu cardápio, sem promoção: sai de ofertas, Top 10, destaques e da busca de itens (regra da Anvisa)."
               />
             )}
           </div>

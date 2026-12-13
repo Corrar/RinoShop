@@ -19,6 +19,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       description: true,
       price: true,
       promoPrice: true,
+      requiresPrescription: true,
       imageUrl: true,
       section: true,
       tags: true,
@@ -40,7 +41,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
     p.imageUrl ? Promise.resolve(null) : emojiPng(productEmoji(p, p.store.category), 280),
     remotePng(p.store.logoUrl, 64, 64),
   ]);
-  const promo = p.promoPrice != null && p.promoPrice < p.price;
+  const promo = !p.requiresPrescription && p.promoPrice != null && p.promoPrice < p.price;
   const name = clip(p.name, 48);
 
   return ogResponse(

@@ -85,9 +85,15 @@ export async function priceOrder(input: OrderInput) {
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true },
+    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true, requiresPrescription: true },
   });
-  const byId = new Map<string, CartProduct>(products.map((p) => [p.id, { ...p, options: parseOptionGroups(p.options) }]));
+  // remédio de receita é cobrado pelo preço normal, mesmo com promoção antiga gravada
+  const byId = new Map<string, CartProduct>(
+    products.map(({ requiresPrescription, ...p }) => [
+      p.id,
+      { ...p, promoPrice: requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options) },
+    ]),
+  );
   const lines = resolveLines(
     input.lines.map((l) => {
       const note = cleanNote(l.note);

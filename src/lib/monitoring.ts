@@ -19,6 +19,41 @@ export type ErrorReport = {
 };
 
 const RETENTION_DAYS = 30;
+/** avisa o admin quando um erro aparece pela 1ª vez e quando ele chega a 10 e 100 vezes */
+const ALERT_AT = new Set([1, 10, 100]);
+const ALERT_GAP_MS = 10 * 60_000;
+const g = globalThis as unknown as { __lastErrorAlert?: number };
+
+/**
+ * Aviso do erro para os admins: push no celular (quem ativou avisos no app) e e-mail
+ * (se o Resend estiver configurado). No máximo um a cada 10 min por servidor, para uma
+ * avalanche de erros não virar avalanche de avisos. Falhar aqui nunca gera outro erro.
+ */
+async function alertAdmins(r: { source: string; message: string; path: string; count: number }) {
+  const now = Date.now();
+  if (now - (g.__lastErrorAlert ?? 0) < ALERT_GAP_MS) return;
+  g.__lastErrorAlert = now;
+  try {
+    // import tardio: push/email puxam módulos que também registram erros
+    const [{ sendPushToUser }, { sendEmail, emailEnabled }, { siteUrl }] = await Promise.all([
+      import("./push"),
+      import("./email"),
+      import("./site"),
+    ]);
+    const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
+    const title = r.count === 1 ? "Erro novo no PedeRino" : `Erro repetido ${r.count} vezes`;
+    const body = `${r.source === "CLIENT" ? "Navegador" : "Servidor"} · ${r.path || "sem página"} · ${r.message.slice(0, 120)}`;
+    const url = `${siteUrl()}/admin/erros`;
+    await Promise.allSettled(
+      admins.flatMap((a) => [
+        sendPushToUser(a.id, { title, body, url: "/admin/erros", tag: "app-error" }),
+        emailEnabled() ? sendEmail(a.email, title, `<p>${body.replace(/[&<>"']/g, "")}</p><p><a href="${url}">Ver em Admin › Erros</a></p>`, `${body}\n\n${url}`) : null,
+      ]),
+    );
+  } catch (e) {
+    console.error("monitoring: aviso não enviado", e instanceof Error ? e.message : e);
+  }
+}
 
 /** Tira a query (?t=segredo do pedido, ?next=…) e limita o tamanho */
 export const cleanPath = (p: string | undefined) => (p ?? "").split(/[?#]/)[0].slice(0, 300);
@@ -53,11 +88,13 @@ export async function recordError(r: ErrorReport) {
   try {
     const fingerprint = errorFingerprint(r);
     const now = new Date();
-    await db.errorLog.upsert({
+    const row = await db.errorLog.upsert({
       where: { fingerprint },
       update: { count: { increment: 1 }, lastAt: now, message, digest: data.digest, path, stack: data.stack || undefined },
       create: { fingerprint, ...data },
+      select: { count: true },
     });
+    if (ALERT_AT.has(row.count)) await alertAdmins({ source: data.source, message, path, count: row.count });
     if (Math.random() < 0.02) {
       await db.errorLog.deleteMany({ where: { lastAt: { lt: new Date(now.getTime() - RETENTION_DAYS * 86_400_000) } } });
     }

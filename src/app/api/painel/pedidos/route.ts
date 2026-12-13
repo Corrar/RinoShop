@@ -6,6 +6,8 @@ import { countNewOrders, getOrderBoard } from "@/lib/orders";
 /**
  * Quadro de pedidos da loja de quem está logado. `?count=1` devolve só quantos
  * pedidos novos existem (o alerta do painel consulta isso em todas as páginas).
+ * `?v=<versão>`: o quadro manda a versão que já tem; se nada mudou, a resposta é só
+ * `{ unchanged: true }` (uma consulta pequena em vez da lista inteira a cada ciclo).
  */
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -18,12 +20,27 @@ export async function GET(request: Request) {
   });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
   const headers = { "Cache-Control": "private, no-store" };
+  const params = new URL(request.url).searchParams;
+  const agg = await db.order.aggregate({
+    where: { storeId: store.id, channel: "APP" },
+    _max: { updatedAt: true },
+    _count: { _all: true },
+  });
+  // muda com qualquer pedido novo/alterado, com pausar pedidos e a cada hora (pedidos
+  // antigos saem do quadro depois de 12 h)
+  const version = [
+    agg._max.updatedAt?.getTime() ?? 0,
+    agg._count._all,
+    store.acceptingOrders ? 1 : 0,
+    Math.floor(Date.now() / 3_600_000),
+  ].join(".");
+  if (params.get("v") === version) return NextResponse.json({ unchanged: true, version }, { headers });
   const newest = await db.order.findFirst({
     where: { storeId: store.id, channel: "APP", status: "NEW" },
     orderBy: { createdAt: "desc" },
     select: { id: true, number: true },
   });
-  if (new URL(request.url).searchParams.get("count")) {
+  if (params.get("count")) {
     return NextResponse.json(
       { newCount: await countNewOrders(store.id), newest, acceptingOrders: store.acceptingOrders },
       { headers },
@@ -31,7 +48,7 @@ export async function GET(request: Request) {
   }
   const orders = await getOrderBoard(store.id);
   return NextResponse.json(
-    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, acceptingOrders: store.acceptingOrders, at: Date.now() },
+    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, acceptingOrders: store.acceptingOrders, version, at: Date.now() },
     { headers },
   );
 }

@@ -207,6 +207,8 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     // produtos da loja
     const prods: ProductHit[] = [];
     for (const p of doc.products) {
+      // remédio de receita não vira vitrine (Anvisa): a loja ainda aparece, o item não
+      if (p.rx) continue;
       let pSum = 0;
       let pMatched = 0;
       let strong = false;

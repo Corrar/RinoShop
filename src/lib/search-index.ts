@@ -29,6 +29,8 @@ export type ProductDoc = {
   section: string;
   price: number;
   promoPrice: number | null;
+  /** remédio de receita: ajuda a achar a loja, mas não aparece como item na busca */
+  rx: boolean;
   fields: Field[];
 };
 
@@ -114,7 +116,7 @@ export async function buildIndex(): Promise<SearchIndex> {
         category: { select: { slug: true, name: true, color: true, icon: true, keywords: true } },
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, requiresPrescription: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -178,7 +180,7 @@ export async function buildIndex(): Promise<SearchIndex> {
       ];
       addVocab(fields);
       collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
-      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, fields };
+      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, rx: p.requiresPrescription, fields };
     });
     const fields: Field[] = [
       mkField("name", r.name),
@@ -206,7 +208,7 @@ export async function buildIndex(): Promise<SearchIndex> {
       tagTokens: tags.map((t) => fieldTokens(t)),
       nameNorm: normalize(r.name),
       tagsNorm: normalize(tags.join(" | ")),
-      hasPromo: r.products.some((p) => p.promoPrice != null && p.promoPrice < p.price),
+      hasPromo: r.products.some((p) => !p.requiresPrescription && p.promoPrice != null && p.promoPrice < p.price),
       fields,
       products,
     };
