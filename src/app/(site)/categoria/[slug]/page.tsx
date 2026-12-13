@@ -26,7 +26,6 @@ import { SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
 import { StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
-import { ClosedNowCard } from "@/components/site/discovery/closed-now";
 import {
   NO_FILTERS,
   activeFilterCount,
@@ -91,10 +90,16 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   ];
   const others = categories.filter((c) => c.slug !== slug && c.count > 0);
   const openCount = all.filter((s) => s.open).length;
-  // lista vazia só por "Aberto agora": mostra o quadro de quando cada loja abre
-  const closedList = f.aberto && stores.length === 0 ? applyStoreFilters(ranked, toStoreFilters({ ...f, aberto: false }, { tag })) : [];
-  const allClosed = closedList.length > 0;
-  const otherFilters = activeFilterCount({ ...f, aberto: false }) > 0 || Boolean(tag);
+  // lista vazia com filtro: diz qual filtro esvaziou (e não só "nenhuma loja" sob "3 lojas")
+  const withoutOpen = f.aberto ? applyStoreFilters(ranked, toStoreFilters({ ...f, aberto: false }, { tag })).length : 0;
+  const allClosed = stores.length === 0 && withoutOpen > 0;
+  // a próxima a abrir: hoje antes de amanhã; no mesmo dia, pelo horário ("HH:MM" ordena como texto)
+  const nextRank = (l: string) => (l.startsWith("Abre hoje") ? 0 : l.startsWith("Abre amanhã") ? 1 : 2);
+  const nextStore = allClosed
+    ? ranked
+        .filter((s) => s.openLabel.startsWith("Abre "))
+        .sort((a, b) => nextRank(a.openLabel) - nextRank(b.openLabel) || a.openLabel.localeCompare(b.openLabel))[0]
+    : undefined;
 
   // banners: anúncios HOME_HERO de lojas da categoria + destaques automáticos (cupons, entrega grátis)
   const freeCount = all.filter((s) => s.deliveryAvailable && s.deliveryFee === 0).length;
@@ -251,25 +256,32 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           clearHref={filtered ? href({ ...NO_FILTERS, tag: null }) : undefined}
           kind={storeKind(cat.slug)}
         />
-        {allClosed ? (
-          <ClosedNowCard
-            stores={closedList}
-            heading={otherFilters ? "lojas com esses filtros" : `lojas de ${cat.name.toLowerCase()}`}
-            seeAllHref={href({ aberto: false }, "#lojas")}
-            clearHref={otherFilters ? href({ ...NO_FILTERS, tag: null }, "#lojas") : undefined}
-          />
-        ) : stores.length === 0 ? (
+        {stores.length === 0 ? (
           <IllustratedEmpty
             emoji={emoji}
             side={["🔎", "🌙"]}
-            title={all.length ? `Nenhuma das ${all.length} lojas tem esses filtros` : "Ainda não há lojas nesta categoria"}
+            title={
+              allClosed
+                ? withoutOpen === 1
+                  ? `A loja ${withoutOpen < all.length ? "com esses filtros" : `de ${cat.name.toLowerCase()}`} está fechada agora`
+                  : `As ${withoutOpen} lojas ${withoutOpen < all.length ? "com esses filtros" : `de ${cat.name.toLowerCase()}`} estão fechadas agora`
+                : all.length
+                  ? `Nenhuma das ${all.length} lojas tem esses filtros`
+                  : "Ainda não há lojas nesta categoria"
+            }
             description={
-              all.length
-                ? "Tente remover algum filtro para ver mais opções."
-                : "Conhece algum comércio dessa área? Convide para entrar no PedeRino."
+              allClosed
+                ? `${nextStore ? `${nextStore.name} ${nextStore.openLabel.replace(/^Abre/, "abre")}. ` : ""}Dá para ver as lojas e o catálogo mesmo fechadas.`
+                : all.length
+                  ? "Tente remover algum filtro para ver mais opções."
+                  : "Conhece algum comércio dessa área? Convide para entrar no PedeRino."
             }
             action={
-              all.length ? (
+              allClosed ? (
+                <Link href={href({ aberto: false }, "#lojas")} scroll={false} className={pillButton("light")}>
+                  Ver {withoutOpen === 1 ? "a loja" : `as ${withoutOpen} lojas`}
+                </Link>
+              ) : all.length ? (
                 <Link href={`/categoria/${slug}`} scroll={false} className={pillButton("light")}>
                   Limpar filtros ({all.length} {all.length === 1 ? "loja" : "lojas"})
                 </Link>
