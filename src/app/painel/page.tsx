@@ -138,7 +138,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     return q ? `/painel?${q}` : "/painel";
   };
 
-  const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no PedeRino";
+  const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no Vitraa";
   const firstName = user.name.split(" ")[0];
 
   const today = date(now, { weekday: "long", day: "numeric", month: "long" });
@@ -512,7 +512,7 @@ function PromoBanner({ fromPrice }: { fromPrice: number | null }) {
       className="group relative isolate block overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-5 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99] sm:px-8 sm:py-7"
     >
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
-      <p className="text-[13px] font-semibold text-[#ff8a70]">Destaques PedeRino</p>
+      <p className="text-[13px] font-semibold text-[#ff8a70]">Destaques Vitraa</p>
       <span className="mt-1 flex items-end justify-between gap-4">
         <span className="grid min-w-0 gap-1.5">
           <b className="text-[22px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[28px]">Apareça no topo pra toda Rinópolis</b>
@@ -536,7 +536,7 @@ function WelcomeCard({ name, slug, pending }: { name: string; slug: string; pend
         <Check className="size-4" strokeWidth={2.6} />
         {pending ? "Cadastro recebido" : "Sua loja está no ar"}
       </p>
-      <h2 className="mt-1.5 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Bem-vindo ao PedeRino, {name}</h2>
+      <h2 className="mt-1.5 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Bem-vindo ao Vitraa, {name}</h2>
       <p className="mt-2.5 max-w-xl text-[15px] leading-relaxed text-white/65">
         {pending
           ? "Sua loja passa por uma conferência rápida e logo aparece para toda Rinópolis. "

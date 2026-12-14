@@ -35,7 +35,7 @@ export default async function LojaPage() {
       <BigHeader
         eyebrow="Sua vitrine"
         title="Como sua loja aparece"
-        description="Tudo o que o cliente vê no PedeRino: nome, fotos, contatos, entrega e horários. A prévia mostra o resultado na hora."
+        description="Tudo o que o cliente vê no Vitraa: nome, fotos, contatos, entrega e horários. A prévia mostra o resultado na hora."
       >
         <Link
           href={`/loja/${store.slug}`}

@@ -15,13 +15,13 @@ const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["lati
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "PedeRino — tudo de Rinópolis num só lugar", template: "%s · PedeRino" },
+  title: { default: "Vitraa — tudo de Rinópolis num só lugar", template: "%s · Vitraa" },
   description:
     "Lojas, restaurantes, farmácias, serviços e cupons de Rinópolis reunidos em um só app. Encontre o que a cidade oferece em segundos.",
-  applicationName: "PedeRino",
-  appleWebApp: { capable: true, title: "PedeRino", statusBarStyle: "default" },
+  applicationName: "Vitraa",
+  appleWebApp: { capable: true, title: "Vitraa", statusBarStyle: "default" },
   formatDetection: { telephone: false },
-  openGraph: { type: "website", siteName: "PedeRino", locale: "pt_BR" },
+  openGraph: { type: "website", siteName: "Vitraa", locale: "pt_BR" },
   twitter: { card: "summary_large_image" },
 };
 

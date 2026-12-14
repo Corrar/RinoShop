@@ -26,7 +26,7 @@ async function nominatim(params: Record<string, string>): Promise<LatLng | null 
   const qs = new URLSearchParams({ format: "json", limit: "1", countrycodes: "br", ...params });
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${qs}`, {
-      headers: { "User-Agent": "PedeRino/1.0 (marketplace local)", "Accept-Language": "pt-BR" },
+      headers: { "User-Agent": "Vitraa/1.0 (marketplace local)", "Accept-Language": "pt-BR" },
       signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });
@@ -147,7 +147,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<ReverseA
   const qs = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1" });
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${qs}`, {
-      headers: { "User-Agent": "PedeRino/1.0 (marketplace local)", "Accept-Language": "pt-BR" },
+      headers: { "User-Agent": "Vitraa/1.0 (marketplace local)", "Accept-Language": "pt-BR" },
       signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });

@@ -1,4 +1,4 @@
-// PedeRino — hub comercial de Rinópolis
+// Vitraa — hub comercial de Rinópolis
 // PostgreSQL (Neon em produção). DATABASE_URL = conexão com pooler (app),
 // DIRECT_URL = conexão direta (usada pelo `prisma db push` no build).
 // Campos de status/tipo são "String"; valores permitidos em src/lib/constants.ts.
@@ -314,7 +314,7 @@ model Expense {
 // Configurações globais (linha única id = "global")
 model Settings {
   id              String   @id @default("global")
-  platformName    String   @default("PedeRino")
+  platformName    String   @default("Vitraa")
   billingEnabled  Boolean  @default(false) // false = lojas cadastram grátis
   trialDays       Int      @default(30)
   defaultPlanId   String?

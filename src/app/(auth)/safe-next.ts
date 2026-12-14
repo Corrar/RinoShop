@@ -6,7 +6,7 @@ export function safeNext(raw: unknown): string | null {
   if (/[\\\u0000-\u001f\u007f]/.test(v)) return null;
   if (!v.startsWith("/") || v.startsWith("//")) return null;
   // confere de verdade: o destino tem que continuar no mesmo site
-  const base = "http://pederino.local";
+  const base = "http://vitraa.local";
   let url: URL;
   try {
     url = new URL(v, base);

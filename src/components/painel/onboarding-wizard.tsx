@@ -261,7 +261,7 @@ export function OnboardingWizard({
                 </WField>
               </div>
               <p className="text-[13px] text-fg-2">
-                Já tem conta no PedeRino?{" "}
+                Já tem conta no Vitraa?{" "}
                 <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-coral underline-offset-4 hover:underline">
                   Entre
                 </Link>{" "}

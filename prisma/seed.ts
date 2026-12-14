@@ -1,4 +1,4 @@
-/* Seed de demonstração do PedeRino
+/* Seed de demonstração do Vitraa
    Local (`npm run db:seed`): APAGA tudo e recria. Contas (senha rinoshop123):
    - admin@rinoshop.app → ADMIN · lojista@rinoshop.app → MERCHANT · cliente@rinoshop.app → CUSTOMER
    Produção (`tsx prisma/seed.ts --if-empty`, roda no build da Vercel): só popula
@@ -160,7 +160,7 @@ async function seedBase() {
 
   console.log("💳 planos e produtos de mídia…");
   const plans = await Promise.all([
-    db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no PedeRino.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
+    db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no Vitraa.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
       features: JSON.stringify(["Página da loja", "Até 15 produtos", "1 cupom ativo", "Botão de WhatsApp"]) } }),
     db.plan.create({ data: { slug: "essencial", name: "Essencial", description: "Para lojas que querem vender mais todo mês.", priceMonthly: 4990, maxProducts: 100, maxCoupons: 5, sortOrder: 1, highlighted: true,
       features: JSON.stringify(["Tudo do Grátis", "Até 100 produtos", "5 cupons ativos", "Métricas completas", "Selo de loja verificada"]) } }),
@@ -206,7 +206,7 @@ async function main() {
   console.log("👤 usuários…");
   const admin = PRODUCTION || BASE_ONLY
     ? null
-    : await db.user.create({ data: { name: "Admin PedeRino", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
+    : await db.user.create({ data: { name: "Admin Vitraa", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
   if (BASE_ONLY) {
     await seedBase();
     console.log("✅ base criada. Ative o administrador em /ativar-admin (ADMIN_SETUP_TOKEN).");

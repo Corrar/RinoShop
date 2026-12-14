@@ -26,7 +26,7 @@ const TABS: { key: Tab; label: string; icon: ReactNode; caption: string }[] = [
   { key: "voce", label: "Você", icon: <UserRound />, caption: "" },
   { key: "atividade", label: "Atividade", icon: <BarChart3 />, caption: "Onde você mais compra e o que a gente notou." },
   { key: "seguranca", label: "Segurança", icon: <Lock />, caption: "Senha, acesso e exclusão da conta." },
-  { key: "app", label: "App", icon: <Smartphone />, caption: "Instale o PedeRino e ache os atalhos do seu negócio." },
+  { key: "app", label: "App", icon: <Smartphone />, caption: "Instale o Vitraa e ache os atalhos do seu negócio." },
 ];
 /** links antigos (?secao=…) continuam abrindo a aba certa */
 const LEGACY: Record<string, Tab> = { dados: "voce", senha: "seguranca", avaliacoes: "atividade" };
@@ -464,7 +464,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
           <LogoutButton variant="outline" />
         </div>
       </Card>
-      <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do PedeRino. Não dá para desfazer.">
+      <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do Vitraa. Não dá para desfazer.">
         {user.role === "CUSTOMER" ? (
           <div className="grid gap-4">
             <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
@@ -478,7 +478,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
           <p className="text-[13.5px] leading-relaxed text-fg-2">
             {user.role === "ADMIN"
               ? "Conta de administrador não se exclui por aqui: peça a outro admin para desativá-la em Usuários."
-              : "Sua conta tem uma loja. Para encerrar, fale com o suporte do PedeRino: a loja e os pedidos dela precisam ser fechados antes."}
+              : "Sua conta tem uma loja. Para encerrar, fale com o suporte do Vitraa: a loja e os pedidos dela precisam ser fechados antes."}
           </p>
         )}
       </Card>
@@ -529,7 +529,7 @@ function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
 function Footer({ logout: showLogout }: { logout: boolean }) {
   return (
     <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
-      <p className="hidden text-[12px] text-fg-3 sm:block">PedeRino · o comércio de Rinópolis num só lugar</p>
+      <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio de Rinópolis num só lugar</p>
       <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
         {showLogout && <LogoutButton />}
         <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-transform active:scale-[.97]">

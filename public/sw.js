@@ -113,7 +113,7 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "Pedido novo no PedeRino";
+  const title = data.title || "Pedido novo no Vitraa";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "Abra o painel para ver.",

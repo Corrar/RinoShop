@@ -255,7 +255,7 @@ export function SearchBox({
           autoComplete="off"
           spellCheck={false}
           placeholder={placeholder}
-          aria-label={scope ? `Buscar em ${scope.name}` : "Buscar no PedeRino"}
+          aria-label={scope ? `Buscar em ${scope.name}` : "Buscar no Vitraa"}
           role="combobox"
           aria-expanded={showPanel}
           aria-controls={listId}

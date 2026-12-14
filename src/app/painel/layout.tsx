@@ -24,7 +24,7 @@ import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
 
 export const metadata: Metadata = {
-  title: { default: "Painel da loja", template: "%s · Painel PedeRino" },
+  title: { default: "Painel da loja", template: "%s · Painel Vitraa" },
   robots: { index: false },
 };
 

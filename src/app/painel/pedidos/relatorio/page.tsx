@@ -98,7 +98,7 @@ function Insights({ data, periodText, slug }: { data: OrderInsights; periodText:
 
       {data.valued < data.sent && (
         <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-fg-3">
-          Valores e itens vêm dos pedidos de clientes com conta no PedeRino ({percent(coverage)} dos pedidos {periodText}).
+          Valores e itens vêm dos pedidos de clientes com conta no Vitraa ({percent(coverage)} dos pedidos {periodText}).
           Os pedidos feitos sem login também entram no total de pedidos, nos horários e no ranking de produtos.
         </p>
       )}

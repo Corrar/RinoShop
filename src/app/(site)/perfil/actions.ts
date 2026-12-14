@@ -107,7 +107,7 @@ export async function deleteAccount(_prev: ProfileState, formData: FormData): Pr
   if (row._count.stores > 0) {
     return {
       ok: false,
-      message: "Sua conta tem loja cadastrada. Para encerrar, fale com o suporte do PedeRino: a loja e os pedidos dela precisam ser fechados antes.",
+      message: "Sua conta tem loja cadastrada. Para encerrar, fale com o suporte do Vitraa: a loja e os pedidos dela precisam ser fechados antes.",
     };
   }
   const open = await db.order.count({ where: { userId: user.id, status: { in: OPEN_ORDER_STATUS } } });

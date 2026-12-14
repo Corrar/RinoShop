@@ -25,7 +25,7 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
     const r = await shareLink({
       storeId: store.id,
       title: store.name,
-      text: `${store.name} no PedeRino`,
+      text: `${store.name} no Vitraa`,
       path: `/loja/${store.slug}`,
     });
     if (r === "copied") toast("Link da loja copiado", "info");

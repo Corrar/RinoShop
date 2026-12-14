@@ -7,7 +7,7 @@ import body from "../../../public/brand/rino-body.png";
 import shadow from "../../../public/brand/rino-shadow.png";
 
 /*
- * Rino, o mascote do PedeRino, vivo: o corpo é a foto (sem as pupilas) e os olhos são
+ * Rino, o mascote do Vitraa, vivo: o corpo é a foto (sem as pupilas) e os olhos são
  * desenhados por cima no mesmo sistema de coordenadas da imagem (viewBox 406×380; o PNG
  * está em 2×, 812×760, para ficar nítido em telas de alta densidade). O corpo fica
  * parado: só os olhos vivem (piscam, olham para os lados, pupilas reagem ao toque).

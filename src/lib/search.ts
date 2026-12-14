@@ -13,7 +13,7 @@ export { getSearchIndex, STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos
 export type { PopularSearch, SearchIndex, SearchIntents };
 
 /* ==========================================================================
-   Busca inteligente do PedeRino
+   Busca inteligente do Vitraa
    --------------------------------------------------------------------------
    - normalização sem acento/caixa, tokenização, stopwords PT-BR
    - plural→singular ("pizzarias"→"pizzaria", "rações"→"racao", "pães"→"pao")

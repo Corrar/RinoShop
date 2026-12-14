@@ -67,7 +67,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <aside className="relative hidden self-start rounded-[32px] bg-card p-9 shadow-float lg:sticky lg:top-8 lg:block" aria-label="Por que criar uma conta">
           <div className="flex items-start justify-between gap-6">
             <div className="max-w-[340px]">
-              <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-coral">PedeRino · Rinópolis, SP</p>
+              <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-coral">Vitraa · Rinópolis, SP</p>
               <h2 className="mt-2 text-[32px] font-bold leading-[1.08] tracking-[-0.03em] text-ink">Rinópolis inteira num só app</h2>
               <p className="mt-2.5 text-[15px] leading-snug text-fg-2">Lojas, restaurantes, farmácias e serviços com horários atualizados.</p>
             </div>
