@@ -498,6 +498,12 @@ export const getStorePage = cache(async (slug: string) => {
 
 export type StorePageData = NonNullable<Awaited<ReturnType<typeof getStorePage>>>;
 
+/** Só confere se a loja está no ar (consulta leve, para o 404 sair antes do esqueleto da página) */
+export const storeIsVisible = cache(async (slug: string) => {
+  const visible = await visibleStoreWhere();
+  return Boolean(await db.store.findFirst({ where: { AND: [visible, { slug }] }, select: { id: true } }));
+});
+
 /** Lojas parecidas (mesma categoria) para o rodapé da página da loja */
 export async function getSimilarStores(storeId: string, categorySlug: string, take = 8) {
   const stores = await getAllStoreCards();
