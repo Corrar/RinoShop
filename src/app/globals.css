@@ -89,6 +89,11 @@
     text-size-adjust: 100%;
     overflow-x: clip;
     overscroll-behavior-x: none;
+    /* rolagem continua funcionando (roda, toque, teclado); só a barra vertical some */
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
   }
   body {
     overflow-x: clip;
