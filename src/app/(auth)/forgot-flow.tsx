@@ -64,7 +64,7 @@ export function ForgotPasswordFlow() {
               className="h-12"
             />
           </Field>
-          <SubmitButton size="lg" className="w-full" pendingText="Enviando…">
+          <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Enviando…">
             Enviar link
           </SubmitButton>
         </form>
@@ -116,7 +116,7 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
       <form action={action} className="grid gap-2 rise [--d:4]">
         <input type="hidden" name="email" value={email} />
         <input type="hidden" name="resend" value="1" />
-        <SubmitButton variant="secondary" size="lg" className="w-full tabular-nums" disabled={left > 0} pendingText="Reenviando…">
+        <SubmitButton variant="outline" size="lg" className="h-[52px] w-full tabular-nums" disabled={left > 0} pendingText="Reenviando…">
           <RotateCw className="size-4" />
           {left > 0 ? `Reenviar em 0:${String(left).padStart(2, "0")}` : "Reenviar link"}
         </SubmitButton>

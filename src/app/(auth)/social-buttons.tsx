@@ -16,7 +16,7 @@ export function SocialButtons({ next }: { next?: string }) {
       {providers.includes("apple") && (
         <a
           href={href("apple")}
-          className="press flex h-12 items-center justify-center gap-2.5 rounded-full bg-black text-[15.5px] font-semibold text-white transition-opacity hover:opacity-90"
+          className="press flex h-[52px] items-center justify-center gap-2.5 rounded-full bg-black text-[15.5px] font-semibold text-white transition-opacity hover:opacity-90"
         >
           <AppleLogo className="size-[19px] -translate-y-px" />
           Continuar com a Apple
@@ -25,13 +25,13 @@ export function SocialButtons({ next }: { next?: string }) {
       {providers.includes("google") && (
         <a
           href={href("google")}
-          className="press flex h-12 items-center justify-center gap-2.5 rounded-full border-[1.5px] border-[#dadce0] bg-white text-[15.5px] font-semibold text-[#1f1f1f] transition-colors hover:bg-[#f8f9fa]"
+          className="press flex h-[52px] items-center justify-center gap-2.5 rounded-full border-[1.5px] border-[#dadce0] bg-white text-[15.5px] font-semibold text-[#1f1f1f] transition-colors hover:bg-[#f8f9fa]"
         >
           <GoogleLogo className="size-[18px]" />
           Continuar com o Google
         </a>
       )}
-      <div className="my-1.5 flex items-center gap-3 text-[12.5px] font-medium text-fg-3" aria-hidden="true">
+      <div className="my-3 flex items-center gap-3 text-[12.5px] font-medium text-fg-3" aria-hidden="true">
         <span className="h-px flex-1 bg-line-2" />
         ou com e-mail
         <span className="h-px flex-1 bg-line-2" />

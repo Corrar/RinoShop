@@ -1,20 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 /**
- * Topo das telas de entrar/cadastrar, no estilo das telas de configurações do app
- * de referência: título forte, legenda cinza e pílulas com contorno. O mascote fica
- * espiando por cima do cartão do formulário (AuthCard).
+ * Topo das telas de entrar/cadastrar: chamada laranja pequena, título preto forte e
+ * legenda cinza. Minimalista, sem cartões: o formulário fica direto no fundo branco.
  */
 export function AuthHero({ eyebrow, title, text, tags }: { eyebrow: string; title: string; text: string; tags?: string[] }) {
   return (
-    <div className="mb-5">
-      <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-coral">{eyebrow}</p>
-      <h1 className="mt-1.5 text-[30px] font-bold leading-[1.08] tracking-[-0.03em] text-ink sm:text-[34px]">{title}</h1>
-      <p className="mt-2 text-[14.5px] leading-snug text-fg-2">{text}</p>
+    <div className="mb-7">
+      <p className="text-[12.5px] font-semibold uppercase tracking-[.1em] text-coral">{eyebrow}</p>
+      <h1 className="mt-2 text-[32px] font-bold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[36px]">{title}</h1>
+      <p className="mt-2.5 text-[15px] leading-snug text-fg-2">{text}</p>
       {tags && tags.length > 0 && (
-        <ul className="mt-3.5 flex flex-wrap gap-1.5">
+        <ul className="mt-4 flex flex-wrap gap-1.5">
           {tags.map((t) => (
             <li
               key={t}
@@ -29,59 +28,48 @@ export function AuthHero({ eyebrow, title, text, tags }: { eyebrow: string; titl
   );
 }
 
-/** Cartão claro do formulário */
+/** Área do formulário (sem fundo próprio: fica direto na folha branca) */
 export function AuthCard({ children }: { children: ReactNode }) {
-  return (
-    <div className="relative rounded-[28px] bg-card p-5 shadow-float sm:p-6">
-      {children}
-    </div>
-  );
+  return <div className="relative">{children}</div>;
 }
 
 /** "Ou" entre a ação principal e a secundária */
 export function OrDivider({ label }: { label: string }) {
   return (
     <div className="my-6 flex items-center gap-3 text-[13px] text-fg-3">
-      <span className="h-px flex-1 bg-line" />
+      <span className="h-px flex-1 bg-line-2" />
       {label}
-      <span className="h-px flex-1 bg-line" />
+      <span className="h-px flex-1 bg-line-2" />
     </div>
   );
 }
 
-/** Linha clara com ação à direita ("Já tem conta? Entrar") */
+/** "Já tem conta? Entrar": uma linha de texto com o link em laranja */
 export function SwitchRow({ text, cta, href }: { text: string; cta: string; href: string }) {
   return (
-    <Link
-      href={href}
-      className="group mt-3 flex h-14 items-center justify-between gap-3 rounded-[20px] bg-card pl-5 pr-2 shadow-float transition-colors hover:bg-white"
-    >
-      <span className="text-[14.5px] text-fg-2">{text}</span>
-      <span className="inline-flex h-10 items-center gap-1 rounded-full bg-sunken pl-4 pr-3 text-[14px] font-semibold text-ink transition-colors group-hover:bg-raised">
+    <p className="mt-7 text-center text-[14.5px] text-fg-2">
+      {text}{" "}
+      <Link href={href} className="group inline-flex items-center gap-0.5 font-semibold text-coral hover:underline hover:underline-offset-4">
         {cta}
-        <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-      </span>
-    </Link>
+        <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+    </p>
   );
 }
 
-/** Atalho pra quem tem loja: cadastro de empresa */
+/** Atalho pra quem tem loja: linha discreta no fim do formulário */
 export function BusinessCard({ text }: { text: string }) {
   return (
     <Link
       href="/cadastro/empresa"
-      className="group relative mt-8 block overflow-hidden rounded-[26px] bg-ink px-5 pb-5 pt-[18px] text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99]"
+      className="group mt-10 flex items-center justify-between gap-4 border-t border-line-2 pt-5"
     >
-      <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.38),transparent)]" />
-      <p className="relative text-[13px] font-semibold text-[#ff8a70]">Vitraa para negócios</p>
-      <span className="relative mt-1 flex items-end justify-between gap-4">
-        <span className="grid min-w-0 gap-1">
-          <b className="text-[18px] font-semibold leading-tight tracking-[-0.02em]">Tem uma loja ou empresa?</b>
-          <span className="text-[13.5px] leading-snug text-white/60">{text}</span>
-        </span>
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-ink transition-transform group-hover:translate-x-0.5">
-          <ArrowRight className="size-[18px]" strokeWidth={2.2} />
-        </span>
+      <span className="grid min-w-0 gap-0.5">
+        <b className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">Tem uma loja ou empresa?</b>
+        <span className="text-[13.5px] leading-snug text-fg-2">{text}</span>
+      </span>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white transition-transform group-hover:translate-x-0.5">
+        <ArrowRight className="size-[18px]" strokeWidth={2.2} />
       </span>
     </Link>
   );
