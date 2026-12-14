@@ -55,22 +55,23 @@ export function AppShell({
     <nav className="grid gap-5">
       {groups.map((g, gi) => (
         <div key={gi} className="grid gap-0.5">
-          {g.title && <div className="mb-1 px-3 text-[12px] font-medium text-fg-3">{g.title}</div>}
+          {g.title && <div className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[.09em] text-fg-3">{g.title}</div>}
           {g.items.map((it) => {
             const active = isActive(it);
             return (
               <Link
                 key={it.href}
                 href={it.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group flex h-9 items-center gap-2.5 rounded-[10px] px-3 text-[14px] transition-colors [&_svg]:size-[17px] [&_svg]:shrink-0",
-                  active ? "bg-raised font-medium text-ink" : "text-fg hover:bg-hover hover:text-ink",
+                  "group flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14px] transition-colors [&_svg]:size-[18px] [&_svg]:shrink-0",
+                  active ? "bg-card font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)]" : "text-fg hover:bg-hover hover:text-ink",
                 )}
               >
-                <span className={cn(active ? "text-ink" : "text-fg-2 group-hover:text-fg")}>{it.icon}</span>
+                <span className={cn(active ? "text-brand" : "text-fg-2 group-hover:text-ink")}>{it.icon}</span>
                 <span className="truncate">{it.label}</span>
                 {it.badge != null && it.badge !== 0 && (
-                  <span className="ml-auto rounded-full bg-coral px-1.5 py-px font-mono text-[10px] font-medium text-white">
+                  <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums leading-none text-white">
                     {it.badge}
                   </span>
                 )}
@@ -99,11 +100,11 @@ export function AppShell({
       {/* gaveta mobile */}
       {open && (
         <div className="fixed inset-0 z-30 lg:hidden" onClick={() => setOpen(false)}>
-          <div className="absolute inset-0 bg-black/40" />
+          <div className="drawer-scrim absolute inset-0 bg-black/40" />
           <aside
             onClick={(e) => e.stopPropagation()}
             className={cn(
-              "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pt-20 animate-fade-up",
+              "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pt-20 shadow-[8px_0_24px_rgb(0_0_0/.08)] drawer-in",
               tabs ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-4",
             )}
           >
@@ -160,7 +161,7 @@ export function AppShell({
                   <span className="relative">
                     {it.icon}
                     {it.badge != null && it.badge !== 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-bg bg-coral px-1 text-[9px] font-bold leading-none text-white">
+                      <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-bg bg-brand px-1 text-[9px] font-bold leading-none text-white">
                         {it.badge}
                       </span>
                     )}
@@ -188,19 +189,40 @@ export function AppShell({
   );
 }
 
-/** Rodapé com o usuário (como "Ana · Perfil e configurações") */
-export function ShellUser({ name, subtitle, href }: { name: string; subtitle: string; href?: string }) {
+/** Rodapé com o usuário (nome + atalho da conta) e, opcional, uma ação à direita (ex.: sair) */
+export function ShellUser({
+  name,
+  subtitle,
+  href,
+  trailing,
+}: {
+  name: string;
+  subtitle: string;
+  href?: string;
+  trailing?: ReactNode;
+}) {
   const content = (
-    <div className="flex items-center gap-2.5 rounded-[10px] px-2 py-2 transition-colors hover:bg-hover">
-      <span className="relative grid size-8 place-items-center rounded-full bg-raised text-[13px] font-semibold text-ink">
+    <>
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-semibold text-white">
         {name.slice(0, 1).toUpperCase()}
-        <i className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-side bg-[#C9772B]" />
       </span>
       <span className="grid min-w-0 leading-tight">
         <b className="truncate text-[13px] font-semibold text-ink">{name}</b>
         <small className="truncate text-[11.5px] text-fg-2">{subtitle}</small>
       </span>
+    </>
+  );
+  const box = "flex min-w-0 flex-1 items-center gap-2.5 rounded-[12px] px-2 py-2 transition-colors";
+  return (
+    <div className="flex items-center gap-1">
+      {href ? (
+        <Link href={href} className={cn(box, "hover:bg-hover")}>
+          {content}
+        </Link>
+      ) : (
+        <div className={box}>{content}</div>
+      )}
+      {trailing}
     </div>
   );
-  return href ? <Link href={href}>{content}</Link> : content;
 }

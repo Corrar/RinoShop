@@ -629,6 +629,25 @@
   animation: rs-fade var(--motion-slow) ease-out both;
 }
 
+/* gaveta do painel no celular: desliza da esquerda, fundo escurece */
+@keyframes rs-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.drawer-in {
+  animation: rs-drawer-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.drawer-scrim {
+  animation: rs-fade 0.2s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-in,
+  .drawer-scrim {
+    animation: none;
+  }
+}
+
 /* esqueleto de carregamento: só aparece se a página demorar (evita piscar) */
 @keyframes rs-skel-late {
   from {
