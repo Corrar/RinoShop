@@ -98,9 +98,10 @@ export function StatCell({
   delta?: { up: boolean; text: string } | null;
 }) {
   return (
-    <div className="min-w-0 bg-card p-4 sm:p-5">
+    <div className="@container min-w-0 bg-card p-4 sm:p-5">
       <p className="truncate text-[13px] font-medium text-fg-2">{label}</p>
-      <p className="mt-2 truncate text-[28px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums sm:text-[32px]">{value}</p>
+      {/* o número encolhe com o cartão (cqi) em vez de cortar "R$ 1.234,…" no celular pequeno */}
+      <p className="mt-2 truncate text-[min(28px,13.5cqi)] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums sm:text-[min(32px,13.5cqi)]">{value}</p>
       <p className="mt-2 flex min-w-0 items-center gap-1 text-[12px] text-fg-3">
         {delta ? (
           <>

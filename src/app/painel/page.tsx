@@ -47,7 +47,8 @@ import {
   type ChannelStats,
 } from "@/lib/queries/merchant";
 
-export const metadata: Metadata = { title: "Visão geral" };
+// mesmo segmento do layout: o template do painel não se aplica a esta página
+export const metadata: Metadata = { title: { absolute: "Visão geral · Painel Vitraa" } };
 
 const VIEWS = [
   { key: "canal", label: "Por canal" },
@@ -440,7 +441,7 @@ function StoreHero({
       <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0">
         <Link
           href="/painel/loja"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60 [&_svg]:size-4"
+          className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-ink px-3 text-[14px] min-[380px]:px-5 font-semibold text-ink transition-colors hover:bg-sunken/60 [&_svg]:size-4"
         >
           <PencilLine />
           Editar loja

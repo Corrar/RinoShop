@@ -33,7 +33,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
       where: { storeId: store.id },
       include: {
         adProduct: true,
-        transactions: { where: { status: "PENDING" }, select: { id: true }, take: 1 },
+        transactions: { where: { status: "PENDING" }, select: { id: true, claimedAt: true }, take: 1 },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -144,6 +144,8 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
               const scheduled = status === "ACTIVE" && p.startsAt > now;
               const isLive = status === "ACTIVE" && !scheduled && p.endsAt > now;
               const pendingTx = p.transactions[0];
+              // lojista já avisou "Já paguei": aguarda a conferência, não pede para pagar de novo
+              const claimed = status === "PENDING_PAYMENT" && Boolean(pendingTx?.claimedAt);
               const ctr = p.impressions ? p.clicks / p.impressions : 0;
               const fg = readableOn(p.bgColor) === "#0B0B0B" ? "#1A1A1A" : "#FFFFFF";
               return (
@@ -163,8 +165,8 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                   <div className="grid min-w-0 gap-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusPill
-                        tone={isLive ? "live" : scheduled || status === "PENDING_REVIEW" ? "wait" : status === "PENDING_PAYMENT" ? "pay" : "off"}
-                        label={scheduled ? "Agendado" : (PROMOTION_STATUS_LABEL[status] ?? p.status)}
+                        tone={isLive ? "live" : scheduled || claimed || status === "PENDING_REVIEW" ? "wait" : status === "PENDING_PAYMENT" ? "pay" : "off"}
+                        label={scheduled ? "Agendado" : claimed ? "Pagamento em conferência" : (PROMOTION_STATUS_LABEL[status] ?? p.status)}
                       />
                       <span className="truncate text-[13px] text-fg-3 max-sm:hidden">{p.adProduct.name}</span>
                     </div>
@@ -191,9 +193,12 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                       {pendingTx && (
                         <Link
                           href={`/painel/pagamento/${pendingTx.id}`}
-                          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90"
+                          className={cn(
+                            "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold transition-opacity hover:opacity-90",
+                            claimed ? "bg-sunken text-ink" : "bg-ink text-white",
+                          )}
                         >
-                          <QrCode className="size-4" /> Pagar agora
+                          <QrCode className="size-4" /> {claimed ? "Ver pagamento" : "Pagar agora"}
                         </Link>
                       )}
                     </div>

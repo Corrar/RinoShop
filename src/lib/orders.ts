@@ -670,7 +670,9 @@ export async function getBoardOrder(storeId: string, orderId: string) {
 /** Busca no histórico de pedidos da loja (por número, nome ou telefone) */
 export async function searchStoreOrders(storeId: string, q: string, take = 50) {
   const term = q.trim().replace(/^#/, "");
-  const digits = onlyDigits(term);
+  let digits = onlyDigits(term);
+  // "+55 18 99111-2222": o telefone fica gravado sem o 55 do país
+  if (/^\s*\+?55/.test(term) && digits.length >= 12) digits = digits.slice(2);
   const where: Prisma.OrderWhereInput = { storeId, channel: "APP" };
   if (term) {
     where.OR = [
