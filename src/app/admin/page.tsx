@@ -1,39 +1,37 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Store,
-} from "lucide-react";
-import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/misc";
-import { Badge } from "@/components/ui/badge";
+import type { CSSProperties, ReactNode } from "react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { Wordmark } from "@/components/brand/logo";
+import { Emoji } from "@/components/brand/emoji";
 import { CashflowChart, ChartLegend } from "@/components/admin/charts";
-import { Delta, Kpi, Meter, SectionTitle, kpiMoney, sp } from "@/components/admin/bits";
+import { fmtChange, kpiMoney, sp } from "@/components/admin/bits";
+import { Card, Meter, TagPill } from "@/app/(site)/perfil/parts";
+import { PALETTE } from "@/components/painel/ui";
 import { getOverview } from "@/lib/queries/admin";
 import { requireAdmin } from "@/lib/auth";
-import { Emoji } from "@/components/brand/emoji";
 import { PERIOD_KEYS, PERIOD_LABEL, compare } from "@/lib/finance";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
 import { money, number, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ChipLinks, PALETTE } from "@/components/painel/ui";
 
 // página do mesmo segmento do layout: o template do admin não se aplica a ela
 export const metadata: Metadata = { title: { absolute: "Caixa · Admin Vitraa" } };
 
-const AD_COLORS: Record<string, string> = {
-  HOME_HERO: PALETTE.amber,
-  HOME_FEATURED: PALETTE.lavender,
-  CATEGORY_TOP: PALETTE.sky,
-  SEARCH_TOP: PALETTE.pink,
-};
+const d = (n: number) => ({ "--d": n }) as CSSProperties;
 
+/**
+ * Caixa do Vitraa no jeito de um relatório: capa vermelha com o lucro em número
+ * grande e fino, faixa de números separados por filetes, uma frase que resume o
+ * período, origens da receita com o percentual em destaque e listas calmas com
+ * barras finas. Fundo cinza quente, cartões brancos, cor só onde importa.
+ */
 export default async function AdminCashPage({ searchParams }: PageProps<"/admin">) {
   const params = await searchParams;
   const [o, user] = await Promise.all([getOverview(sp(params.periodo)), requireAdmin()]);
   const { summary: s, kpis, period } = o;
-  const compareHint = period.compareLabel ?? "desde o início";
+  const vs = period.compareLabel;
 
   const source = (k: string) => o.bySource.find((b) => b.key === k) ?? { count: 0, amount: 0, share: 0 };
   const ad = source("AD");
@@ -41,9 +39,9 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
   const other = source("OTHER");
 
   const maxAdType = Math.max(1, ...o.byAdType.map((b) => b.amount));
-  const maxSeries = o.series.some((p) => p.revenue > 0 || p.expenses > 0);
-
+  const hasSeries = o.series.some((p) => p.revenue > 0 || p.expenses > 0);
   const firstName = user.name.split(" ")[0];
+
   const actions = [
     o.pendingStoreCount > 0 && {
       href: o.pendingStoreCount === 1 && o.pendingStores[0] ? `/admin/lojas/${o.pendingStores[0].id}` : "/admin/lojas?status=PENDING",
@@ -66,222 +64,253 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
   ].filter(Boolean) as { href: string; emoji: string; title: string; caption: string }[];
 
   const origins = [
-    { key: "AD", emoji: "📣", label: "Destaques e anúncios", hint: "Banners, vitrines e topo de busca", color: PALETTE.coral, b: ad, delta: o.previous ? compare(ad.amount, o.previous.adGross).change : undefined },
-    { key: "SUBSCRIPTION", emoji: "💎", label: "Assinaturas", hint: o.mrr ? `MRR ${money(o.mrr)}` : "Planos grátis no lançamento", color: PALETTE.lavender, b: subs, delta: undefined },
-    { key: "OTHER", emoji: "🧾", label: "Outros", hint: "Receitas avulsas e manuais", color: PALETTE.sky, b: other, delta: undefined },
+    { key: "AD", label: "Destaques e anúncios", hint: "Banners, vitrines e topo de busca", b: ad, delta: o.previous ? compare(ad.amount, o.previous.adGross).change : undefined },
+    { key: "SUBSCRIPTION", label: "Assinaturas", hint: o.mrr ? `MRR de ${money(o.mrr)}` : "Planos grátis no lançamento", b: subs, delta: undefined },
+    { key: "OTHER", label: "Outros", hint: "Receitas avulsas e manuais", b: other, delta: undefined },
   ];
 
+  // a frase do período, como a citação do relatório
+  const lead = [...origins].sort((a, b) => b.b.amount - a.b.amount)[0];
+  const quote =
+    s.gross > 0
+      ? {
+          text: `${percent(lead.b.share)} da receita veio de ${lead.label.toLowerCase()}.`,
+          caption:
+            kpis.gross.change != null && vs
+              ? `Receita bruta ${kpis.gross.change >= 0 ? "subiu" : "caiu"} ${fmtChange(kpis.gross.change).replace(/^[+−]/, "")} ${vs.replace(/^vs\. /, "em relação ao ")}.`
+              : `${number(s.paidCount)} pagamento${s.paidCount === 1 ? "" : "s"} no período.`,
+        }
+      : {
+          text: "Ainda não entrou receita neste período.",
+          caption: "O caixa começa a se mexer na primeira venda de destaque ou assinatura.",
+        };
+
+  // composição da receita na capa: lucro, taxas e despesas, em fatias da receita bruta
+  const slice = (v: number) => (s.gross > 0 ? Math.max(0, Math.min(1, v / s.gross)) : 0);
+
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:gap-6">
+      {/* cabeçalho: saudação editorial + seletor de período segmentado */}
+      <header className="rise flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" style={d(0)}>
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[28px]">
-            Olá, {firstName}
-            <Emoji char="👋" className="text-[24px] sm:text-[30px]" />
+          <p className="text-[13px] font-semibold text-brand">Caixa · {period.label}</p>
+          <h1 className="mt-1.5 text-balance text-[30px] font-light leading-[1.05] tracking-[-0.04em] text-ink sm:text-[40px]">
+            {firstName}, aqui vai como foi {periodPhrase(period.key)}.
           </h1>
-          <p className="mt-1 text-[14px] text-fg-2">
-            Caixa do Vitraa · {period.label.toLowerCase()}
-            {period.compareLabel ? `, ${period.compareLabel}` : ""}
-          </p>
         </div>
-        <ChipLinks
-          className="-mx-4 px-4 sm:mx-0 sm:shrink-0 sm:px-0"
-          items={PERIOD_KEYS.map((k) => ({
-            label: PERIOD_LABEL[k],
-            href: k === "mes" ? "/admin" : `/admin?periodo=${k}`,
-            active: period.key === k,
-          }))}
-        />
+        <nav aria-label="Período" className="no-scrollbar -mx-4 flex overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="flex shrink-0 rounded-full bg-sunken p-1">
+            {PERIOD_KEYS.map((k) => {
+              const active = period.key === k;
+              return (
+                <Link
+                  key={k}
+                  href={k === "mes" ? "/admin" : `/admin?periodo=${k}`}
+                  scroll={false}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+                    active ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
+                  )}
+                >
+                  {PERIOD_LABEL[k]}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </header>
 
-      {/* pendências primeiro, como a fila de tarefas do portal */}
-      {actions.length > 0 ? (
-        <section aria-labelledby="pra-fazer">
-          <h2 id="pra-fazer" className="mb-2.5 flex items-center gap-2 text-[16px] font-semibold text-ink">
-            Pra fazer agora
-            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1.5 text-[11px] font-bold text-white">{actions.length}</span>
-          </h2>
-          <div className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {actions.map((a) => (
-              <Link
-                key={a.href}
-                href={a.href}
-                className="group flex items-center gap-3 rounded-2xl border border-coral/25 bg-white p-3.5 transition-[border-color,box-shadow] hover:border-coral/50 hover:shadow-mat"
-              >
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft">
-                  <Emoji char={a.emoji} className="text-[24px]" />
-                </span>
-                <span className="grid min-w-0 flex-1 leading-tight">
-                  <b className="text-[14px] font-semibold text-ink">{a.title}</b>
-                  {a.caption && <small className="mt-0.5 truncate text-[12.5px] text-fg-2">{a.caption}</small>}
-                </span>
-                <ArrowRight className="size-4 shrink-0 text-coral transition-transform group-hover:translate-x-0.5" />
-              </Link>
-            ))}
+      {/* capa + pendências e leitura do período */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-5">
+        <div className="rise relative isolate flex flex-col overflow-hidden rounded-[28px] bg-brand p-6 text-white sm:p-8" style={d(1)}>
+          <span
+            aria-hidden
+            className="absolute inset-0 -z-10 opacity-60"
+            style={{ background: "radial-gradient(90% 80% at 100% 0%, rgb(255 255 255 / .16), transparent 60%)" }}
+          />
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 text-[13px] font-semibold">
+              <Wordmark className="h-[15px] text-white" />
+              <span className="text-white/85">caixa</span>
+            </span>
+            <span className="inline-flex h-7 items-center rounded-full border-[1.5px] border-white/70 px-3 text-[12.5px] font-semibold">
+              {period.label}
+            </span>
           </div>
-        </section>
-      ) : (
-        <p className="flex items-center gap-2.5 rounded-2xl bg-mint-soft px-4 py-3 text-[13.5px] font-medium text-[#2e7d4f]">
-          <Emoji char="✅" className="text-[20px]" />
-          Tudo em dia: nenhuma loja, destaque ou pagamento esperando você.
-        </p>
-      )}
 
-      {/* Lucro + KPIs principais */}
-      <section className="grid grid-cols-1 gap-3 lg:grid-cols-[1.15fr_1fr]">
-        <div
-          className="relative isolate overflow-hidden rounded-2xl p-5 text-white sm:p-7"
-          style={{ background: "linear-gradient(135deg, #EA1D2C 0%, #B3121F 100%)" }}
-        >
-          <span
-            aria-hidden
-            className="absolute inset-0 -z-10 opacity-50"
-            style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / .14) 1.4px, transparent 1.6px)", backgroundSize: "18px 18px" }}
-          />
-          <span
-            aria-hidden
-            className="absolute -right-10 -top-10 -z-10 size-[150px] rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10)] sm:-right-8 sm:-top-8 sm:size-[190px]"
-          />
-          <Emoji char="💰" className="absolute right-3 top-3 -z-10 rotate-[-8deg] text-[64px] drop-shadow-[0_10px_12px_rgb(0_0_0/.25)] sm:right-6 sm:top-5 sm:text-[84px]" />
-
-          <div className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[.06em] text-white/85">Lucro líquido</div>
-          <div className="mt-2 max-w-[70%] text-[38px] font-extrabold leading-none tracking-[-0.025em] tabular-nums sm:text-[52px]">
+          <p className="mt-9 text-[14px] font-medium sm:mt-12">Lucro líquido</p>
+          <p className="mt-1 truncate text-[clamp(46px,7vw,84px)] font-light leading-[0.95] tracking-[-0.055em] tabular-nums">
             {money(s.profit)}
-          </div>
-          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-white/90 sm:pr-44">
-            <Delta change={kpis.profit.change} onColor className="bg-white/20 text-white" />
-            {s.margin != null && (
-              <span>
-                Margem de <b className="font-semibold text-white">{percent(s.margin)}</b>
-              </span>
-            )}
-            <span className="text-white/75">{compareHint}</span>
           </p>
-          <div className="mt-5 grid gap-2 rounded-xl bg-white/12 p-4 text-[13px] ring-1 ring-white/15 backdrop-blur-[2px]">
-            <HeroLine label="Receita bruta" value={money(s.gross)} />
-            <HeroLine label="(−) Taxas de gateway" value={`− ${money(s.fees)}`} muted />
-            <HeroLine label="(−) Despesas" value={`− ${money(s.expenses)}`} muted />
-            <div className="border-t border-white/20 pt-2">
-              <HeroLine label="(=) Lucro líquido" value={money(s.profit)} strong />
-            </div>
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[14px]">
+            {s.margin != null ? <span>Margem de {percent(s.margin)}</span> : <span>Sem receita para calcular margem</span>}
+            {vs && kpis.profit.change !== undefined && (
+              <>
+                <span aria-hidden className="text-white/60">·</span>
+                <span>
+                  {kpis.profit.change === null ? "novo" : Math.abs(kpis.profit.change) < 0.005 ? "estável" : fmtChange(kpis.profit.change)} {vs}
+                </span>
+              </>
+            )}
+          </p>
+
+          {/* faixa fina: quanto da receita virou lucro, taxa e despesa */}
+          <div className="mt-6 flex h-[5px] overflow-hidden rounded-full bg-white/25" aria-hidden>
+            <span className="grow-x h-full bg-white" style={{ width: `${slice(Math.max(0, s.profit)) * 100}%` }} />
+            <span className="h-full bg-white/60" style={{ width: `${slice(s.fees) * 100}%` }} />
+            <span className="h-full bg-white/40" style={{ width: `${slice(s.expenses) * 100}%` }} />
           </div>
+
+          <dl className="mt-auto grid grid-cols-3 divide-x divide-white/25 pt-7">
+            <CoverFigure label="Receita bruta" value={kpiMoney(s.gross)} />
+            <CoverFigure label="Taxas" value={kpiMoney(s.fees)} />
+            <CoverFigure label="Despesas" value={kpiMoney(s.expenses)} />
+          </dl>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          <Kpi
-            label="Receita bruta"
-            emoji="📈"
-            value={kpiMoney(s.gross)}
-            delta={<Delta change={kpis.gross.change} />}
-            hint={`${number(s.paidCount)} pagamentos`}
-          />
-          <Kpi
-            label="Taxas de gateway"
-            emoji="💳"
-            value={kpiMoney(s.fees)}
-            delta={<Delta change={kpis.fees.change} invert />}
-            hint={s.gross ? `${(s.fees / s.gross * 100).toFixed(1).replace(".", ",")}% da receita` : undefined}
-          />
-          <Kpi
-            label="Despesas"
-            emoji="🧾"
-            value={kpiMoney(s.expenses)}
-            delta={<Delta change={kpis.expenses.change} invert />}
-            hint={
-              <Link href="/admin/financeiro?tab=despesas" className="font-medium text-coral hover:underline">
-                ver lançamentos
-              </Link>
-            }
-          />
-          <Kpi
-            label="Margem"
-            emoji="🎯"
-            value={s.margin != null ? percent(s.margin) : "—"}
-            delta={<Delta change={undefined} pp={kpis.marginDeltaPp} />}
-            hint="lucro ÷ receita"
-          />
+        <div className="grid grid-cols-1 content-start gap-4 lg:gap-5">
+          <Card
+            className="rise"
+            title="Pra fazer"
+            action={actions.length > 0 ? <TagPill size="sm" className="border-brand text-brand">{actions.length}</TagPill> : undefined}
+          >
+            {actions.length > 0 ? (
+              <ul className="-mx-2 grid gap-0.5">
+                {actions.map((a) => (
+                  <li key={a.href}>
+                    <Link href={a.href} className="group flex items-center gap-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-sunken/70">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken">
+                        <Emoji char={a.emoji} className="text-[20px]" />
+                      </span>
+                      <span className="grid min-w-0 flex-1 leading-tight">
+                        <b className="text-[14.5px] font-semibold text-ink">{a.title}</b>
+                        {a.caption && <small className="mt-0.5 truncate text-[12.5px] text-fg-2">{a.caption}</small>}
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="flex items-start gap-2.5 text-[14px] leading-snug text-fg-2">
+                <span className="mt-[7px] size-2 shrink-0 rounded-full bg-mint" />
+                <span>
+                  <b className="font-semibold text-ink">Tudo em dia.</b> Nenhuma loja, destaque ou pagamento esperando você.
+                </span>
+              </p>
+            )}
+          </Card>
+
+          <figure className="rise rounded-[26px] bg-card p-6 shadow-float sm:p-7" style={d(2)}>
+            <span aria-hidden className="block h-7 font-serif text-[64px] leading-[0.9] text-brand">&ldquo;</span>
+            <blockquote className="mt-3 text-balance text-[23px] font-light leading-[1.18] tracking-[-0.03em] text-ink sm:text-[26px]">
+              {quote.text}
+            </blockquote>
+            <figcaption className="mt-3 text-[13px] leading-snug text-fg-2">{quote.caption}</figcaption>
+          </figure>
         </div>
       </section>
 
-      <section className="stagger grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <Kpi
-          label="MRR"
-          emoji="🔁"
-          value={money(o.mrr)}
-          hint={o.paidSubs ? `${o.paidSubs} assinaturas pagas` : "cobrança ainda gratuita"}
+      {/* faixa de números, separados por filetes */}
+      <section
+        aria-label="Indicadores"
+        className="rise grid grid-cols-2 gap-px overflow-hidden rounded-[26px] bg-line shadow-float md:grid-cols-3 2xl:grid-cols-6"
+        style={d(3)}
+      >
+        <Figure label="Receita bruta" value={kpiMoney(s.gross)} change={kpis.gross.change} hint={`${number(s.paidCount)} pagamentos`} />
+        <Figure
+          label="Margem"
+          value={s.margin != null ? percent(s.margin) : "—"}
+          pp={kpis.marginDeltaPp}
+          hint="lucro ÷ receita"
         />
-        <Kpi
+        <Figure label="MRR" value={kpiMoney(o.mrr)} hint={o.paidSubs ? `${o.paidSubs} assinaturas pagas` : "cobrança ainda gratuita"} />
+        <Figure
           label="Ticket médio"
-          emoji="🏷️"
-          value={s.avgAdTicket != null ? money(s.avgAdTicket) : "—"}
-          delta={s.avgAdTicket != null ? <Delta change={kpis.avgAdTicket.change} /> : undefined}
-          hint={`por destaque · ${number(s.adCount)} vendidos`}
+          value={s.avgAdTicket != null ? kpiMoney(s.avgAdTicket) : "—"}
+          change={s.avgAdTicket != null ? kpis.avgAdTicket.change : undefined}
+          hint={`${number(s.adCount)} destaques vendidos`}
         />
-        <Kpi
+        <Figure
           label="A receber"
-          emoji="📅"
-          value={money(o.receivable.amount)}
+          value={kpiMoney(o.receivable.amount)}
           hint={
-            <Link href="/admin/financeiro?status=PENDING&periodo=tudo" className="font-medium text-coral hover:underline">
+            <Link href="/admin/financeiro?status=PENDING&periodo=tudo" className="underline-offset-2 hover:text-ink hover:underline">
               {o.receivable.count} pendente{o.receivable.count === 1 ? "" : "s"}
             </Link>
           }
         />
-        <Kpi
-          label="Estornos"
-          emoji="📉"
-          value={money(s.refunded)}
-          hint={`${s.refundedCount} no período (já fora da receita)`}
-        />
+        <Figure label="Estornos" value={kpiMoney(s.refunded)} hint={`${s.refundedCount} no período`} />
       </section>
 
-      {/* Origem da receita */}
-      <section>
-        <SectionTitle
+      {/* origens + tipos de destaque */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+        <Card
+          className="rise"
+          title="De onde vem o dinheiro"
+          caption={vs ? `Participação na receita bruta, ${vs}` : "Participação na receita bruta"}
           action={
-            <Link href="/admin/financeiro" className="inline-flex items-center gap-1 text-[13px] font-semibold text-coral hover:underline">
-              Ver transações <ArrowRight className="size-3.5" />
+            <Link href="/admin/financeiro" className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink hover:underline">
+              Transações <ArrowRight className="size-3.5" />
             </Link>
           }
         >
-          De onde vem o dinheiro
-        </SectionTitle>
-        <Card className="overflow-hidden">
-          <ol className="divide-y divide-line">
-            {origins.map((r) => (
-              <li key={r.key} className="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken">
-                  <Emoji char={r.emoji} className="text-[24px]" />
+          <ol className="grid gap-5">
+            {origins.map((r, i) => (
+              <li key={r.key} className="grid grid-cols-[74px_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[124px_minmax(0,1fr)] sm:gap-x-4">
+                <span
+                  className={cn(
+                    "text-[27px] font-light leading-[0.9] tracking-[-0.05em] tabular-nums sm:text-[44px]",
+                    r.b.share > 0 ? "text-brand" : "text-fg-3",
+                  )}
+                >
+                  {Math.round(r.b.share * 100)}%
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="truncate text-[14.5px] font-semibold text-ink">{r.label}</span>
-                    <b className="shrink-0 text-[16px] font-bold text-ink tabular-nums sm:text-[18px]">{money(r.b.amount)}</b>
+                    <span className="truncate text-[15px] font-semibold text-ink">{r.label}</span>
+                    <span className="shrink-0 text-[14px] font-semibold tabular-nums text-ink">{money(r.b.amount)}</span>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <Meter value={r.b.share} color={r.color} className="flex-1" />
-                    <span className="w-10 shrink-0 text-right text-[12px] font-semibold text-fg-2 tabular-nums">{percent(r.b.share)}</span>
+                  <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-sunken">
+                    <div
+                      className="grow-x h-full rounded-full bg-brand"
+                      style={{ width: `${Math.max(r.b.share * 100, r.b.share > 0 ? 3 : 0)}%`, ...d(i) }}
+                    />
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-fg-3">
-                    <span>
-                      {number(r.b.count)} {r.b.count === 1 ? "pagamento" : "pagamentos"} · {r.hint}
-                    </span>
-                    {r.delta !== undefined && <Delta change={r.delta} />}
-                  </div>
+                  <p className="mt-1.5 text-[12.5px] text-fg-2">
+                    {number(r.b.count)} {r.b.count === 1 ? "pagamento" : "pagamentos"} · {r.hint}
+                    {r.delta !== undefined && r.delta !== null && Math.abs(r.delta) >= 0.005 && (
+                      <span className={r.delta > 0 ? "text-[#2e7d4f]" : "text-brand"}> · {fmtChange(r.delta)}</span>
+                    )}
+                  </p>
                 </div>
               </li>
             ))}
           </ol>
         </Card>
+
+        <Card className="rise" title="Receita por tipo de destaque" caption={period.label}>
+          <div className="grid gap-5">
+            {o.byAdType.map((b) => (
+              <Meter
+                key={b.key}
+                label={AD_TYPE_LABEL[b.key as AdType] ?? b.key}
+                value={money(b.amount)}
+                ratio={b.amount / maxAdType}
+                caption={`${b.count}× vendido · ${percent(b.share)} dos destaques`}
+              />
+            ))}
+          </div>
+        </Card>
       </section>
 
-      {/* Gráfico 12 meses */}
-      <Card>
-        <CardHeader className="flex-wrap">
-          <div>
-            <div className="eyebrow mb-1">Últimos 12 meses</div>
-            <CardTitle className="text-[18px]">Receita × despesas</CardTitle>
-          </div>
+      {/* gráfico */}
+      <Card
+        className="rise"
+        title="Receita × despesas"
+        caption="Últimos 12 meses"
+        action={
           <ChartLegend
             items={[
               { label: "Receita bruta", color: PALETTE.mint },
@@ -289,172 +318,178 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
               { label: "Lucro líquido", color: PALETTE.amber, line: true },
             ]}
           />
-        </CardHeader>
-        <CardBody className="pt-4">
-          {maxSeries ? (
-            <CashflowChart data={o.series} />
-          ) : (
-            <EmptyState title="Sem movimento ainda" description="Assim que entrarem receitas ou despesas, o gráfico aparece aqui." />
-          )}
-        </CardBody>
+        }
+      >
+        {hasSeries ? (
+          <CashflowChart data={o.series} />
+        ) : (
+          <div className="grid place-items-center rounded-[20px] bg-sunken/60 px-6 py-14 text-center">
+            <p className="text-[17px] font-light tracking-[-0.02em] text-ink">Sem movimento ainda</p>
+            <p className="mt-1 max-w-[340px] text-[13px] text-fg-2">Assim que entrarem receitas ou despesas, o gráfico dos últimos 12 meses aparece aqui.</p>
+          </div>
+        )}
       </Card>
 
-      {/* Destaques por tipo + top lojas */}
-      <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div>
-              <div className="eyebrow mb-1">{period.label}</div>
-              <CardTitle>Receita por tipo de destaque</CardTitle>
-            </div>
-          </CardHeader>
-          <CardBody className="grid grid-cols-1 gap-4">
-            {o.byAdType.map((b) => (
-              <div key={b.key} className="grid grid-cols-1 gap-1.5">
-                <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <i className="size-2.5 shrink-0 rounded-[4px]" style={{ background: AD_COLORS[b.key] ?? PALETTE.bone }} />
-                    <span className="truncate text-fg">{AD_TYPE_LABEL[b.key as AdType] ?? b.key}</span>
-                  </span>
-                  <span className="shrink-0 font-semibold text-ink tabular-nums">
-                    {money(b.amount)}
-                    <span className="ml-2 text-[11.5px] font-normal text-fg-2 tabular-nums">
-                      {b.count}× · {percent(b.share)}
+      {/* lojas + plataforma */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+        <Card className="rise" title="Lojas que mais investiram" caption={period.label}>
+          {o.topStores.length === 0 ? (
+            <p className="rounded-[20px] bg-sunken/60 px-4 py-8 text-center text-[13.5px] text-fg-2">Nenhuma compra no período.</p>
+          ) : (
+            <ol className="-mx-2 grid gap-0.5">
+              {o.topStores.map((t, i) => (
+                <li key={t.key}>
+                  <Link
+                    href={`/admin/lojas/${t.key}`}
+                    className="group grid grid-cols-[28px_auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-sunken/70"
+                  >
+                    <span className={cn("text-[22px] font-light tabular-nums tracking-[-0.04em]", i === 0 ? "text-brand" : "text-fg-3")}>
+                      {i + 1}
                     </span>
-                  </span>
-                </div>
-                <Meter value={b.amount / maxAdType} color={AD_COLORS[b.key] ?? PALETTE.bone} />
-              </div>
-            ))}
-          </CardBody>
+                    <StoreLogo name={t.store?.name ?? "?"} logoUrl={t.store?.logoUrl} color={t.store?.brandColor} size={36} />
+                    <span className="grid min-w-0 leading-tight">
+                      <b className="truncate text-[14.5px] font-semibold text-ink group-hover:underline">{t.store?.name ?? "Loja removida"}</b>
+                      <small className="truncate text-[12.5px] text-fg-2">
+                        {t.store?.category.name} · {t.count} compra{t.count === 1 ? "" : "s"}
+                      </small>
+                    </span>
+                    <span className="text-right leading-tight">
+                      <b className="block text-[14.5px] font-semibold tabular-nums text-ink">{money(t.amount)}</b>
+                      <small className="text-[12px] tabular-nums text-fg-2">{percent(t.share)}</small>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          )}
         </Card>
 
-        <Card>
-          <CardHeader>
-            <div>
-              <div className="eyebrow mb-1">{period.label}</div>
-              <CardTitle>Lojas que mais investiram</CardTitle>
-            </div>
-          </CardHeader>
-          <CardBody>
-            {o.topStores.length === 0 ? (
-              <p className="py-6 text-center text-sm text-fg-3">Nenhuma compra no período.</p>
-            ) : (
-              <ol className="grid grid-cols-1 gap-1">
-                {o.topStores.map((t, i) => (
-                  <li key={t.key}>
-                    <Link
-                      href={`/admin/lojas/${t.key}`}
-                      className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-sunken"
-                    >
-                      <span
-                        className={cn(
-                          "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums",
-                          i === 0 ? "bg-coral text-white" : "bg-sunken text-fg-2",
-                        )}
-                      >
-                        {i + 1}
-                      </span>
-                      <StoreLogo name={t.store?.name ?? "?"} logoUrl={t.store?.logoUrl} color={t.store?.brandColor} size={36} />
-                      <span className="grid grid-cols-1 min-w-0 flex-1 leading-tight">
-                        <b className="truncate text-[14px] font-semibold text-ink">{t.store?.name ?? "Loja removida"}</b>
-                        <small className="truncate text-[12px] text-fg-2">
-                          {t.store?.category.name} · {t.count} compra{t.count === 1 ? "" : "s"}
-                        </small>
-                      </span>
-                      <span className="text-right">
-                        <b className="block text-[14px] font-semibold text-ink tabular-nums">{money(t.amount)}</b>
-                        <small className="text-[11.5px] text-fg-2 tabular-nums">{percent(t.share)} do total</small>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardBody>
-        </Card>
-      </section>
+        <Card className="rise" title="Plataforma" caption={`Lojas, pessoas e vagas · ${period.label.toLowerCase()}`}>
+          <dl className="grid grid-cols-3 divide-x divide-line rounded-[20px] bg-sunken/60 py-4">
+            <PlainFigure label="Lojas no ar" value={o.health.stores.ACTIVE ?? 0} />
+            <PlainFigure label="Pendentes" value={o.health.stores.PENDING ?? 0} accent={(o.health.stores.PENDING ?? 0) > 0} />
+            <PlainFigure label="Suspensas" value={o.health.stores.SUSPENDED ?? 0} />
+          </dl>
+          <dl className="mt-4 grid gap-2.5 text-[14px]">
+            <Row label="Consumidores" value={number(o.health.users.CUSTOMER ?? 0)} />
+            <Row label="Empresários" value={number(o.health.users.MERCHANT ?? 0)} />
+            <Row label="Administradores" value={number(o.health.users.ADMIN ?? 0)} />
+            <Row label="Novos usuários" value={`+${number(o.health.newUsers)}`} />
+            <Row label="Novas lojas" value={`+${number(o.health.newStores)}`} />
+          </dl>
 
-      {/* saúde + vagas */}
-      <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Saúde da plataforma</CardTitle>
-          </CardHeader>
-          <CardBody className="grid grid-cols-1 gap-4">
-            <div className="grid grid-cols-3 gap-2">
-              <Mini label="Ativas" value={o.health.stores.ACTIVE} tone="text-[#2e7d4f]" />
-              <Mini label="Pendentes" value={o.health.stores.PENDING} tone="text-[#946200]" />
-              <Mini label="Suspensas" value={o.health.stores.SUSPENDED} tone="text-coral" />
-            </div>
-            <div className="grid grid-cols-1 gap-2 text-[13.5px]">
-              <Row label="Consumidores" value={number(o.health.users.CUSTOMER)} />
-              <Row label="Empresários" value={number(o.health.users.MERCHANT)} />
-              <Row label="Administradores" value={number(o.health.users.ADMIN)} />
-              <div className="my-1 border-t border-line" />
-              <Row label={`Novos usuários · ${period.label.toLowerCase()}`} value={`+${number(o.health.newUsers)}`} />
-              <Row label={`Novas lojas · ${period.label.toLowerCase()}`} value={`+${number(o.health.newStores)}`} />
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Vagas de destaque</CardTitle>
-            <Badge tone="mint">
-              <Store className="size-3" /> {o.health.live} no ar
-            </Badge>
-          </CardHeader>
-          <CardBody className="grid grid-cols-1 gap-4">
-            {o.health.slots.map((sl) => (
-              <div key={sl.id} className="grid grid-cols-1 gap-1.5">
-                <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
+          <div className="mt-6 flex items-baseline justify-between gap-3">
+            <h3 className="text-[15px] font-semibold text-ink">Vagas de destaque</h3>
+            <span className="text-[12.5px] text-fg-2">{o.health.live} no ar</span>
+          </div>
+          <div className="mt-3 grid gap-3.5">
+            {o.health.slots.map((sl, i) => (
+              <div key={sl.id}>
+                <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
                   <span className="truncate text-fg">{sl.name}</span>
-                  <span className="shrink-0 tabular-nums text-[12px] text-fg-2">
+                  <span className="shrink-0 tabular-nums text-fg-2">
                     {sl.used}/{sl.max}
                   </span>
                 </div>
-                <Meter
-                  value={sl.occupancy}
-                  color={sl.occupancy >= 1 ? PALETTE.coral : sl.occupancy >= 0.6 ? PALETTE.amber : PALETTE.mint}
-                />
+                <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-sunken">
+                  <div
+                    className={cn("grow-x h-full rounded-full", sl.occupancy >= 1 ? "bg-brand" : "bg-ink")}
+                    style={{ width: `${Math.max(sl.occupancy * 100, sl.occupancy > 0 ? 3 : 0)}%`, ...d(i) }}
+                  />
+                </div>
               </div>
             ))}
-            <Link href="/admin/destaques" className="inline-flex items-center gap-1 text-[13px] font-semibold text-coral hover:underline">
-              Gerenciar destaques <ArrowRight className="size-3.5" />
-            </Link>
-          </CardBody>
+          </div>
+          <Link href="/admin/destaques" className="mt-5 inline-flex items-center gap-1 text-[13px] font-semibold text-ink hover:underline">
+            Gerenciar destaques <ArrowRight className="size-3.5" />
+          </Link>
         </Card>
       </section>
     </div>
   );
 }
 
-function HeroLine({ label, value, muted, strong }: { label: string; value: string; muted?: boolean; strong?: boolean }) {
+function periodPhrase(key: string) {
+  switch (key) {
+    case "mes":
+      return "o mês";
+    case "30d":
+      return "os últimos 30 dias";
+    case "90d":
+      return "os últimos 90 dias";
+    case "12m":
+      return "o último ano";
+    default:
+      return "o Vitraa até aqui";
+  }
+}
+
+function CoverFigure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className={cn(muted ? "text-white/75" : "text-white/95", strong && "font-semibold text-white")}>{label}</span>
-      <span className={cn("tabular-nums", strong ? "text-[15px] font-bold text-white" : "font-medium", muted ? "text-white/75" : "text-white")}>
-        {value}
-      </span>
+    <div className="min-w-0 px-2.5 first:pl-0 last:pr-0 sm:px-5">
+      <dt className="truncate text-[12.5px] font-medium">{label}</dt>
+      <dd className="mt-1 truncate text-[15px] font-light tracking-[-0.03em] tabular-nums min-[400px]:text-[17px] sm:text-[22px]">{value}</dd>
     </div>
   );
 }
 
-function Mini({ label, value, tone }: { label: string; value: number; tone: string }) {
+/** Um número da faixa: rótulo, valor grande e fino, variação e legenda */
+function Figure({
+  label,
+  value,
+  change,
+  pp,
+  hint,
+}: {
+  label: string;
+  value: string;
+  change?: number | null;
+  pp?: number | null;
+  hint?: ReactNode;
+}) {
+  let delta: ReactNode = null;
+  if (pp != null && Math.abs(pp) >= 0.05) {
+    delta = (
+      <span className={pp > 0 ? "text-[#2e7d4f]" : "text-brand"}>
+        {pp > 0 ? "+" : "−"}
+        {Math.abs(pp).toFixed(1).replace(".", ",")} p.p.
+      </span>
+    );
+  } else if (change === null) {
+    delta = <span className="text-[#2e7d4f]">novo</span>;
+  } else if (change != null && Math.abs(change) >= 0.005) {
+    delta = <span className={change > 0 ? "text-[#2e7d4f]" : "text-brand"}>{fmtChange(change)}</span>;
+  }
   return (
-    <Sunken className="px-3 py-2.5">
-      <div className={cn("text-2xl font-bold tracking-[-0.02em]", tone)}>{number(value)}</div>
-      <div className="text-[11.5px] font-medium text-fg-2">{label}</div>
-    </Sunken>
+    <div className="min-w-0 bg-card px-4 py-5 sm:px-5">
+      <p className="truncate text-[12.5px] font-medium text-fg-2">{label}</p>
+      <p className="mt-2.5 truncate text-[23px] font-light leading-none tracking-[-0.045em] text-ink tabular-nums min-[400px]:text-[26px] sm:text-[32px]">{value}</p>
+      <p className="mt-2.5 truncate text-[12.5px] text-fg-2">
+        {delta}
+        {delta && hint ? " · " : null}
+        {hint}
+      </p>
+    </div>
+  );
+}
+
+function PlainFigure({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
+  return (
+    <div className="px-4 text-center">
+      <dd className={cn("text-[30px] font-light leading-none tracking-[-0.045em] tabular-nums", accent ? "text-brand" : "text-ink")}>
+        {number(value)}
+      </dd>
+      <dt className="mt-1.5 text-[12px] font-medium text-fg-2">{label}</dt>
+    </div>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-fg-2">{label}</span>
-      <b className="font-semibold text-ink tabular-nums">{value}</b>
+    <div className="flex items-baseline gap-3">
+      <dt className="text-fg-2">{label}</dt>
+      <span aria-hidden className="h-px flex-1 translate-y-[-3px] border-b border-dotted border-line-2" />
+      <dd className="font-semibold tabular-nums text-ink">{value}</dd>
     </div>
   );
 }
