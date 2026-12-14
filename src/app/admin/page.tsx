@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { ArrowUp, Plus } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Emoji } from "@/components/brand/emoji";
-import { Mascot } from "@/components/brand/mascot";
 import { CashflowChart, ChartLegend } from "@/components/admin/charts";
 import { TeamChips } from "@/components/admin/team-chips";
+import { Attach, ChipBar, Composer, Feed, Line, Msg, Pill, Pills, SPEAKERS } from "@/components/admin/chat";
 import { fmtChange, sp } from "@/components/admin/bits";
 import { PALETTE } from "@/components/painel/ui";
 import { getOverview } from "@/lib/queries/admin";
@@ -19,16 +19,7 @@ import { cn } from "@/lib/utils";
 // página do mesmo segmento do layout: o template do admin não se aplica a ela
 export const metadata: Metadata = { title: { absolute: "Caixa · Admin Vitraa" } };
 
-/** O "time" do Caixa: cada um conta a sua parte, como numa sala de conversa */
-const TEAM = {
-  rino: { name: "Rino", color: "#B8461B", emoji: "" },
-  caixa: { name: "Caixa", color: "#2E7D4F", emoji: "💰" },
-  lojas: { name: "Lojas", color: "#6D3FC0", emoji: "🏪" },
-  destaques: { name: "Destaques", color: "#C0392B", emoji: "📣" },
-  financeiro: { name: "Financeiro", color: "#1F6FB2", emoji: "💳" },
-  analista: { name: "Analista", color: "#9A6200", emoji: "📊" },
-} as const;
-type Who = keyof typeof TEAM;
+const TEAM = SPEAKERS;
 const CHIPS = ["caixa", "lojas", "destaques", "financeiro", "analista"] as const;
 
 const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
@@ -73,17 +64,14 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
   return (
     <div className="mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1fr)]">
       {/* o time, como os chips no topo da sala */}
-      <nav
-        aria-label="Assuntos do caixa"
-        className="no-scrollbar sticky top-14 z-20 -mx-4 flex gap-1.5 overflow-x-auto bg-[linear-gradient(var(--color-bg)_78%,transparent)] px-4 pb-4 pt-2.5 sm:-mx-6 sm:justify-center sm:px-6 lg:top-0 lg:-mt-10 lg:pt-6"
-      >
+      <ChipBar label="Assuntos do caixa">
         <TeamChips
           items={CHIPS.map((k) => ({ id: k, label: TEAM[k].name, icon: <Emoji char={TEAM[k].emoji} eager className="text-[19px]" /> }))}
         />
-      </nav>
+      </ChipBar>
 
-      <ol className="mt-5 grid gap-6 pb-8 sm:mt-8 sm:gap-7">
-        <Msg who="rino" d={0}>
+      <Feed>
+        <Msg who={TEAM.rino} d={0}>
           <p>
             <b className="font-semibold">Oi, {firstName}.</b> Aqui vai o resumo de {periodName(period.key)}.{" "}
             {waiting > 0 ? `Tem ${plural(waiting, "coisa", "coisas")} esperando você aqui embaixo.` : "Nada esperando você por enquanto."}
@@ -109,7 +97,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           </nav>
         </Msg>
 
-        <Msg id="caixa" who="caixa" d={1}>
+        <Msg id="caixa" who={TEAM.caixa} d={1}>
           {s.gross > 0 || s.expenses > 0 ? (
             <p>
               <b className="font-semibold">
@@ -136,7 +124,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           </Pills>
         </Msg>
 
-        <Msg id="lojas" who="lojas" d={2}>
+        <Msg id="lojas" who={TEAM.lojas} d={2}>
           <p>
             {o.pendingStoreCount > 0 ? (
               <>
@@ -165,7 +153,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           </Pills>
         </Msg>
 
-        <Msg id="destaques" who="destaques" d={3}>
+        <Msg id="destaques" who={TEAM.destaques} d={3}>
           <p>
             {o.pendingPromoCount > 0 ? (
               <>
@@ -209,7 +197,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           </Pills>
         </Msg>
 
-        <Msg id="financeiro" who="financeiro" d={4}>
+        <Msg id="financeiro" who={TEAM.financeiro} d={4}>
           <p>
             {o.receivable.count > 0 ? (
               <>
@@ -235,7 +223,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
           </Pills>
         </Msg>
 
-        <Msg id="analista" who="analista" d={5}>
+        <Msg id="analista" who={TEAM.analista} d={5}>
           {s.gross > 0 ? (
             <p>
               <b className="font-semibold">
@@ -299,14 +287,10 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
             </div>
           </div>
         </li>
-      </ol>
+      </Feed>
 
       {/* a "caixa de mensagem": busca de lojas (fixa embaixo no computador; no celular fica no fim, longe das abas) */}
-      <form
-        action="/admin/lojas"
-        role="search"
-        className="z-20 flex h-14 items-center gap-2 rounded-full bg-card px-2 shadow-[0_10px_34px_-12px_rgb(30_28_24/.28),0_0_0_1px_rgb(30_28_24/.06)] lg:sticky lg:bottom-6 lg:mx-auto lg:w-full lg:max-w-[700px]"
-      >
+      <Composer action="/admin/lojas" role="search">
         <Link
           href="/admin/lojas/nova"
           title="Cadastrar loja"
@@ -333,7 +317,7 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
         >
           <ArrowUp className="size-[18px]" strokeWidth={2.4} />
         </button>
-      </form>
+      </Composer>
     </div>
   );
 }
@@ -352,62 +336,4 @@ function periodIn(key: string) {
   if (key === "90d") return "em 90 dias";
   if (key === "12m") return "em 12 meses";
   return "desde o início";
-}
-
-/** Uma fala: nome colorido em cima, avatar ao lado e o balão cinza */
-function Msg({ id, who, d, children }: { id?: string; who: Who; d: number; children: ReactNode }) {
-  const m = TEAM[who];
-  return (
-    <li
-      id={id}
-      className="rise grid scroll-mt-32 grid-cols-[28px_minmax(0,1fr)] gap-x-2.5 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-x-3.5 lg:scroll-mt-24"
-      style={{ "--d": d } as CSSProperties}
-    >
-      <p className="col-start-2 text-[12.5px] font-semibold" style={{ color: m.color }}>
-        {m.name}
-      </p>
-      <span aria-hidden className="col-start-1 row-start-2 mt-0.5 grid size-7 place-items-center self-start sm:size-[34px]">
-        {m.emoji ? <Emoji char={m.emoji} eager className="text-[23px] sm:text-[28px]" /> : <Mascot sizes="34px" className="w-7 sm:w-[34px]" />}
-      </span>
-      <div className="col-start-2 row-start-2 mt-1 w-fit max-w-full rounded-[18px] bg-sunken px-4 py-3 text-[15px] leading-[1.5] text-ink sm:max-w-[620px]">
-        {children}
-      </div>
-    </li>
-  );
-}
-
-/** Bloco claro dentro do balão (o "anexo" da fala) */
-function Attach({ children }: { children: ReactNode }) {
-  return <div className="mt-3 rounded-[14px] bg-card px-3.5 py-3 text-[13.5px] sm:min-w-[320px]">{children}</div>;
-}
-
-function Line({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-0.5">
-      <span className={cn(strong ? "font-semibold text-ink" : "text-fg-2")}>
-        {label}
-        {hint && <span className="text-fg-3"> · {hint}</span>}
-      </span>
-      <span className={cn("shrink-0 tabular-nums text-ink", strong && "font-semibold")}>{value}</span>
-    </div>
-  );
-}
-
-function Pills({ children }: { children: ReactNode }) {
-  return <div className="mt-3 flex flex-wrap gap-1.5">{children}</div>;
-}
-
-/** Botãozinho dentro do balão, como o "Abrir" de um anexo */
-function Pill({ href, children, primary }: { href: string; children: ReactNode; primary?: boolean }) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "inline-flex h-7 items-center rounded-full px-3 text-[12.5px] font-semibold transition-colors",
-        primary ? "bg-ink text-white hover:bg-black" : "bg-black/[.07] text-ink hover:bg-black/[.11]",
-      )}
-    >
-      {children}
-    </Link>
-  );
 }
