@@ -34,7 +34,7 @@ export function BetaBadge({ className }: { className?: string }) {
         aria-expanded={open}
         aria-controls={id}
         aria-label="Versão beta: o que isso quer dizer"
-        className={cn(betaPill, "h-[22px] px-2.5 text-[10.5px] transition-transform active:scale-95")}
+        className={cn(betaPill, "relative h-[22px] px-2.5 text-[10.5px] transition-transform before:absolute before:-inset-1.5 before:content-[''] active:scale-95")}
       >
         Beta
       </button>

@@ -161,10 +161,11 @@ export function HeroCarousel({
       {banners.length > 1 && (
         <div className="mt-2.5 flex items-center justify-center gap-4 lg:justify-between">
           <span className="hidden lg:block lg:w-[76px]" />
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Escolher destaque">
+          <div className="flex items-center" role="tablist" aria-label="Escolher destaque">
             {banners.map((b, i) => {
               const on = i === index;
               return (
+                // o botão tem 24px de altura para o dedo acertar; o tracinho visível fica dentro
                 <button
                   key={b.id}
                   type="button"
@@ -172,20 +173,24 @@ export function HeroCarousel({
                   aria-selected={on}
                   aria-label={`Ir para o destaque ${i + 1}`}
                   onClick={() => scrollTo(i)}
-                  className={cn(
-                    "relative h-1.5 overflow-hidden rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
-                    on ? (running ? "w-7 bg-line-2" : "w-7 bg-ink") : "w-1.5 bg-line-2 hover:bg-fg-3",
-                  )}
+                  className="group grid h-6 min-w-6 place-items-center px-[3px]"
                 >
-                  {/* tempo até o próximo destaque; recomeça a cada troca ou ao retomar */}
-                  {on && running && (
-                    <span
-                      key={`${index}-${b.id}`}
-                      aria-hidden
-                      className="hero-progress absolute inset-0 rounded-full bg-ink"
-                      style={{ "--hero-ms": `${AUTO_MS}ms` } as React.CSSProperties}
-                    />
-                  )}
+                  <span
+                    className={cn(
+                      "relative block h-1.5 overflow-hidden rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
+                      on ? (running ? "w-7 bg-line-2" : "w-7 bg-ink") : "w-1.5 bg-line-2 group-hover:bg-fg-3",
+                    )}
+                  >
+                    {/* tempo até o próximo destaque; recomeça a cada troca ou ao retomar */}
+                    {on && running && (
+                      <span
+                        key={`${index}-${b.id}`}
+                        aria-hidden
+                        className="hero-progress absolute inset-0 rounded-full bg-ink"
+                        style={{ "--hero-ms": `${AUTO_MS}ms` } as React.CSSProperties}
+                      />
+                    )}
+                  </span>
                 </button>
               );
             })}

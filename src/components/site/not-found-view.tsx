@@ -91,7 +91,7 @@ export async function NotFoundView({
           <ul className="flex flex-wrap gap-2">
             {categories.map((c) => (
               <li key={c.slug}>
-                <Link href={`/categoria/${c.slug}`} className="group rounded-full outline-offset-2">
+                <Link href={`/categoria/${c.slug}`} className="group inline-flex rounded-full outline-offset-2">
                   <TagPill size="lg" className="transition-colors group-hover:bg-ink group-hover:text-white">
                     {c.name}
                   </TagPill>

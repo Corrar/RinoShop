@@ -160,7 +160,7 @@ export function LoginForm({ next }: { next?: string }) {
           className={authInput}
         />
       </AuthField>
-      <Link href="/esqueci-senha" className="-mt-2 justify-self-end text-[13px] font-semibold text-coral hover:underline hover:underline-offset-4">
+      <Link href="/esqueci-senha" className="-mb-1.5 -mt-3.5 inline-flex min-h-8 items-center justify-self-end text-[13px] font-semibold text-coral hover:underline hover:underline-offset-4">
         Esqueci minha senha
       </Link>
       <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Entrando…">

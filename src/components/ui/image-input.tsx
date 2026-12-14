@@ -105,11 +105,11 @@ export function ImageInput({
         onChange={(e) => onFile(e.target.files?.[0])}
       />
       <div className="flex items-center gap-3 text-xs">
-        <button type="button" className="text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
+        <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
           {url ? "Trocar" : "Escolher arquivo"}
         </button>
         {url && (
-          <button type="button" className="inline-flex items-center gap-1 text-danger" onClick={() => setUrl("")}>
+          <button type="button" className="inline-flex min-h-8 items-center gap-1 text-danger" onClick={() => setUrl("")}>
             <Trash2 className="size-3" /> Remover
           </button>
         )}

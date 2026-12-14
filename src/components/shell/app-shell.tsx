@@ -97,23 +97,28 @@ export function AppShell({
         </button>
       </div>
 
-      {/* gaveta mobile */}
-      {open && (
-        <div className="fixed inset-0 z-30 lg:hidden" onClick={() => setOpen(false)}>
-          <div className="drawer-scrim absolute inset-0 bg-black/40" />
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            className={cn(
-              "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pt-20 shadow-[8px_0_24px_rgb(0_0_0/.08)] drawer-in",
-              tabs ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-4",
-            )}
-          >
-            {top}
-            {nav}
-            {footer && <div className="mt-auto">{footer}</div>}
-          </aside>
-        </div>
-      )}
+      {/* gaveta mobile: sempre montada, desliza para dentro e para fora (fechada fica inerte) */}
+      <div className={cn("fixed inset-0 z-30 lg:hidden", !open && "pointer-events-none")} inert={!open} aria-hidden={!open}>
+        <div
+          onClick={() => setOpen(false)}
+          className={cn(
+            "absolute inset-0 bg-black/40 transition-opacity duration-200 ease-out",
+            open ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <aside
+          className={cn(
+            "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pt-20 shadow-[8px_0_24px_rgb(0_0_0/.08)]",
+            "transition-transform duration-[260ms] ease-[cubic-bezier(.22,1,.36,1)]",
+            open ? "translate-x-0" : "-translate-x-full shadow-none",
+            tabs ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-4",
+          )}
+        >
+          {top}
+          {nav}
+          {footer && <div className="mt-auto">{footer}</div>}
+        </aside>
+      </div>
 
       <div className="flex min-h-dvh overflow-clip bg-bg">
         {/* sidebar desktop */}

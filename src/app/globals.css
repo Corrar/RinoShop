@@ -629,25 +629,6 @@
   animation: rs-fade var(--motion-slow) ease-out both;
 }
 
-/* gaveta do painel no celular: desliza da esquerda, fundo escurece */
-@keyframes rs-drawer-in {
-  from {
-    transform: translateX(-100%);
-  }
-}
-.drawer-in {
-  animation: rs-drawer-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.drawer-scrim {
-  animation: rs-fade 0.2s ease-out both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .drawer-in,
-  .drawer-scrim {
-    animation: none;
-  }
-}
-
 /* esqueleto de carregamento: só aparece se a página demorar (evita piscar) */
 @keyframes rs-skel-late {
   from {
@@ -1393,5 +1374,22 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   }
   .pilot-confetti {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   Rede de segurança do "reduzir movimento" (Ajustes > Acessibilidade do
+   celular): qualquer animação ou transição que tenha escapado das regras de
+   cada componente termina na hora. Os indicadores de carregamento continuam
+   girando, senão parecem travados.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
 import { changePassword, logout, updateProfile } from "./actions";
+import { logoutEverywhere } from "@/app/(auth)/actions";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
@@ -59,6 +60,11 @@ export default async function ContaPage() {
           <form action={logout}>
             <SubmitButton variant="danger" size="lg" className="w-full" pendingText="Saindo…">
               <LogOut className="size-4" /> Sair da conta
+            </SubmitButton>
+          </form>
+          <form action={logoutEverywhere} className="-mt-2 text-center">
+            <SubmitButton variant="ghost" size="sm" pendingText="Saindo de todos…">
+              Sair de todos os aparelhos
             </SubmitButton>
           </form>
         </div>
