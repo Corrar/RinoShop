@@ -1,32 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowRight, Check, MapPin } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
 import { Emoji } from "@/components/brand/emoji";
-import { WORDMARK_TAG_PATH } from "@/components/brand/wordmark-path";
-import { COUPON_TONES, StubValue } from "@/components/site/coupon-stub";
-import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-type Slide = { title: string; body: string; art: ReactNode };
+type Slide = { tag: string; title: string; body: string; art: ReactNode };
 
 const SLIDES: Slide[] = [
   {
-    title: "A vitrine de Rinópolis no seu bolso",
-    body: "Lojas, restaurantes, farmácias e serviços da cidade reunidos num só app.",
-    art: <ShopWindowArt />,
+    tag: "A cidade",
+    title: "Rinópolis inteira, num só lugar.",
+    body: "Lojas, restaurantes, farmácias e serviços, com horário e endereço à mão.",
+    art: <CityArt />,
   },
   {
-    title: "Cupons das lojas daqui",
-    body: "Descontos, frete grátis e brindes que o comércio da cidade cria para você.",
+    tag: "Cupons",
+    title: "Desconto de quem é daqui.",
+    body: "Cupons do comércio da cidade. O desconto entra na sacola na hora.",
     art: <CouponsArt />,
   },
   {
-    title: "Peça pelo WhatsApp, direto com a loja",
-    body: "Monte a sacola, envie o pedido e combine entrega ou retirada com quem vende.",
-    art: <ChatArt />,
+    tag: "Pedidos",
+    title: "Pediu, a loja já recebe.",
+    body: "Monte a sacola e envie pelo WhatsApp. Entrega ou retirada, direto com quem vende.",
+    art: <OrderArt />,
   },
 ];
 
@@ -34,9 +35,10 @@ const SLIDES: Slide[] = [
 const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
 /**
- * Boas-vindas do primeiro acesso (celular): três telas que deslizam com o dedo
- * (scroll-snap nativo), pontinhos, "Pular" e, no fim, "Começar a explorar".
- * No computador (só com ?intro=1) aparece como um cartão no meio da tela.
+ * Boas-vindas do primeiro acesso (celular), no mesmo desenho calmo do Perfil:
+ * fundo cinza quente, um cartão branco grande por tela, pílulas com contorno,
+ * barras finas de progresso no topo e títulos fortes. Desliza com o dedo
+ * (scroll-snap nativo). No computador (só com ?intro=1) vira um cartão central.
  */
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const track = useRef<HTMLDivElement>(null);
@@ -61,7 +63,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   function close() {
     if (leaving) return;
     setLeaving(true);
-    window.setTimeout(onDone, 260);
+    window.setTimeout(onDone, 280);
   }
 
   function go(i: number) {
@@ -94,24 +96,35 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       aria-label="Boas-vindas ao Vitraa"
       onKeyDown={onKeyDown}
       className={cn(
-        "onboard fixed inset-0 z-[120] bg-bg outline-none lg:grid lg:place-items-center lg:bg-ink/45",
+        "onboard fixed inset-0 z-[120] bg-bg outline-none lg:grid lg:place-items-center lg:bg-ink/40 lg:backdrop-blur-sm",
         leaving && "onboard-out",
       )}
     >
-      <div className="flex h-dvh w-full flex-col bg-bg lg:h-[min(780px,92dvh)] lg:w-[400px] lg:overflow-hidden lg:rounded-[30px] lg:shadow-pop">
-        <div className="flex h-14 shrink-0 items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
-          <Wordmark className="h-[19px] text-brand" />
-          <button
-            type="button"
-            onClick={close}
-            className={cn(
-              "-mr-2 rounded-full px-3 py-2 text-[14px] font-semibold text-fg-2 transition-opacity hover:text-ink",
-              last && "pointer-events-none opacity-0",
+      <div className="flex h-dvh w-full flex-col bg-bg lg:h-[min(800px,92dvh)] lg:w-[410px] lg:overflow-hidden lg:rounded-[34px] lg:shadow-pop">
+        {/* progresso em barras finas + marca e "Pular" */}
+        <div className="shrink-0 px-5 pt-[max(14px,env(safe-area-inset-top))]">
+          <div className="flex gap-1.5" aria-hidden>
+            {SLIDES.map((s, i) => (
+              <span key={s.tag} className="h-[3px] flex-1 overflow-hidden rounded-full bg-ink/10">
+                <span
+                  className="block h-full rounded-full bg-ink transition-[width] duration-500 ease-[var(--ease-out-quint)]"
+                  style={{ width: i <= index ? "100%" : "0%" }}
+                />
+              </span>
+            ))}
+          </div>
+          <div className="flex h-14 items-center justify-between">
+            <Wordmark className="h-[17px] text-brand" />
+            {last ? (
+              <Link href="/entrar" onClick={close} className={cn(TOP_PILL, "border-ink text-ink")}>
+                Entrar
+              </Link>
+            ) : (
+              <button type="button" onClick={close} className={cn(TOP_PILL, "border-line-2 text-fg-2 hover:border-ink hover:text-ink")}>
+                Pular
+              </button>
             )}
-            tabIndex={last ? -1 : undefined}
-          >
-            Pular
-          </button>
+          </div>
         </div>
 
         <div
@@ -121,176 +134,218 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         >
           {SLIDES.map((s, i) => (
             <section
-              key={s.title}
+              key={s.tag}
               aria-roledescription="tela"
-              aria-label={`${i + 1} de ${SLIDES.length}`}
+              aria-label={`${i + 1} de ${SLIDES.length}: ${s.title}`}
               aria-hidden={i !== index}
               data-active={i <= reach}
-              className="onboard-slide flex w-full shrink-0 snap-center snap-always flex-col"
+              className="onboard-slide flex w-full shrink-0 snap-center snap-always flex-col px-5"
             >
-              <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden">
-                <div aria-hidden className="onboard-glow absolute size-[300px] rounded-full bg-coral-soft" />
-                <div className="onboard-art relative">{s.art}</div>
+              {/* o cartão da tela: a ilustração mora dentro dele */}
+              <div className="relative min-h-[150px] flex-1 rounded-[30px] bg-card shadow-float">
+                <FitArt>{s.art}</FitArt>
               </div>
-              <div className="shrink-0 px-7 pb-2 pt-4 text-center">
-                <h2 className="mx-auto max-w-[330px] text-balance text-[26px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink">
-                  {s.title}
-                </h2>
-                <p className="mx-auto mt-3 max-w-[320px] text-pretty text-[15px] leading-relaxed text-fg-2">{s.body}</p>
+              <div className="shrink-0 px-1 pt-6 [@media(max-height:640px)]:pt-4">
+                <span className="inline-flex h-7 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink [@media(max-height:640px)]:hidden">
+                  {s.tag}
+                </span>
+                <h2 className="mt-3 text-balance text-[29px] font-bold leading-[1.06] tracking-[-0.035em] text-ink [@media(max-height:640px)]:mt-0 [@media(max-height:640px)]:text-[24px]">{s.title}</h2>
+                <p className="mt-2 max-w-[340px] text-pretty text-[15.5px] leading-[1.5] text-fg-2 [@media(max-height:640px)]:text-[14px]">{s.body}</p>
               </div>
             </section>
           ))}
         </div>
 
-        <div className="shrink-0 px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-4">
-          <div className="mb-5 flex justify-center gap-1.5">
-            {SLIDES.map((s, i) => (
-              <button
-                key={s.title}
-                type="button"
-                onClick={() => go(i)}
-                aria-label={`Ir para a tela ${i + 1}`}
-                aria-current={i === index ? "step" : undefined}
-                className="grid h-6 place-items-center px-0.5"
-              >
-                <span
-                  className={cn(
-                    "block h-2 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-out-quint)]",
-                    i === index ? "w-6 bg-brand" : "w-2 bg-ink/15",
-                  )}
-                />
-              </button>
-            ))}
-          </div>
+        <div className="shrink-0 px-5 pb-[max(18px,env(safe-area-inset-bottom))] pt-6 [@media(max-height:640px)]:pt-4">
           <button
             type="button"
             onClick={() => (last ? close() : go(index + 1))}
-            className={buttonClass("primary", "lg", "h-[54px] w-full text-[16px] font-semibold")}
+            className="group flex h-[56px] w-full items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-white transition-[transform,background-color] duration-150 hover:bg-black active:scale-[.985]"
           >
             {last ? "Começar a explorar" : "Continuar"}
+            <ArrowRight className="size-[18px] transition-transform duration-200 group-hover:translate-x-0.5" strokeWidth={2.4} />
           </button>
-          <div className={cn("mt-1 flex h-11 items-center justify-center", !last && "invisible")}>
-            <Link
-              href="/entrar"
-              onClick={close}
-              tabIndex={last ? undefined : -1}
-              className="rounded-full px-3 py-2 text-[14px] text-fg-2"
-            >
-              Já tem conta? <span className="font-semibold text-coral">Entrar</span>
-            </Link>
-          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/* ---------- Ilustrações (feitas com a própria interface, sem imagens extras) ---------- */
+const TOP_PILL =
+  "inline-flex h-8 items-center rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold transition-[color,border-color]";
 
-/** Etiqueta da marca (o pingo do "i") em vetor, recortada do logotipo */
-function BrandTag({ className }: { className?: string }) {
+/**
+ * Ilustração no meio do cartão, encolhida por igual quando o cartão é mais baixo
+ * (celulares pequenos): mede o cartão e a arte e aplica a escala que couber.
+ */
+function FitArt({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const art = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const b = box.current;
+    const a = art.current;
+    if (!b || !a) return;
+    const fit = () => {
+      // cresce um pouco em telas altas e encolhe nas baixas
+      const s = Math.min(1.1, (b.clientHeight - 40) / a.offsetHeight, (b.clientWidth - 36) / a.offsetWidth);
+      setScale(s > 0 ? s : 1);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    ro.observe(a);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <svg viewBox="76.4 0.4 40.2 36" aria-hidden className={className}>
-      <path d={WORDMARK_TAG_PATH} fill="currentColor" fillRule="evenodd" />
-    </svg>
+    <div ref={box} className="absolute inset-0 grid place-items-center overflow-hidden rounded-[30px]">
+      <div ref={art} className="w-[300px]" style={{ transform: `scale(${scale})` }}>
+        {children}
+      </div>
+    </div>
   );
 }
 
-const SHELF = [
-  { emoji: "👗", label: "Moda" },
-  { emoji: "🍕", label: "Comida" },
-  { emoji: "💊", label: "Farmácia" },
-  { emoji: "💐", label: "Flores" },
+/* ---------- Ilustrações: pedaços da própria interface, em miniatura ---------- */
+
+function Pill({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border-[1.5px] border-ink px-2.5 text-[11px] font-semibold text-ink",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+const STORES = [
+  { emoji: "👗", name: "Moda feminina", sub: "Centro · aberta agora", tag: "Moda" },
+  { emoji: "🍕", name: "Pizzaria", sub: "Entrega em 30–40 min", tag: "Comida" },
+  { emoji: "💊", name: "Farmácia", sub: "Plantão até 22h", tag: "Saúde" },
 ];
 
-function ShopWindowArt() {
+function CityArt() {
   return (
-    <div className="relative w-[252px]">
-      <div className="ob-item overflow-hidden rounded-[26px] bg-card shadow-pop" style={d(0)}>
-        {/* toldo listrado da vitrine */}
-        <div className="flex">
-          {Array.from({ length: 8 }, (_, i) => (
-            <span key={i} className={cn("h-9 flex-1 rounded-b-[14px]", i % 2 ? "bg-card" : "bg-brand")} />
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2.5 p-4 pt-3.5">
-          {SHELF.map((s, i) => (
-            <div key={s.label} className="ob-item flex flex-col items-center gap-1 rounded-2xl bg-bg py-3" style={d(140 + i * 70)}>
-              <Emoji char={s.emoji} eager className="text-[38px]" />
-              <span className="text-[11.5px] font-semibold text-fg-2">{s.label}</span>
-            </div>
-          ))}
-        </div>
+    <div>
+      <div className="ob-item flex items-center justify-between" style={d(0)}>
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+          <MapPin className="size-3.5 text-brand" strokeWidth={2.6} />
+          Rinópolis, SP
+        </span>
+        <span className="text-[11.5px] text-fg-2">lojas da cidade</span>
       </div>
-      <div className="ob-item absolute -right-5 -top-6" style={d(480)}>
-        <BrandTag className="ob-swing w-[62px] text-brand drop-shadow-[0_8px_10px_rgb(150_30_10/.25)]" />
+      {/* pílula segmentada, como nas abas do app */}
+      <div className="ob-item mt-3.5 flex rounded-full bg-sunken p-1 text-[12px] font-medium" style={d(80)}>
+        <span className="flex-1 rounded-full bg-white py-1.5 text-center text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]">Lojas</span>
+        <span className="flex-1 py-1.5 text-center text-fg-2">Comida</span>
+        <span className="flex-1 py-1.5 text-center text-fg-2">Serviços</span>
       </div>
+      <ul className="mt-2.5">
+        {STORES.map((s, i) => (
+          <li
+            key={s.name}
+            className="ob-item flex items-center gap-3 border-b border-line py-3 last:border-0"
+            style={d(180 + i * 90)}
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-bg text-[24px]">
+              <Emoji char={s.emoji} eager />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold text-ink">{s.name}</span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-fg-2">
+                <span className="size-1.5 rounded-full bg-mint" />
+                {s.sub}
+              </span>
+            </span>
+            <Pill className="border-line-2 text-fg-2">{s.tag}</Pill>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
-
-const STUBS = [
-  { type: "PERCENT", value: 15, title: "Na 1ª compra", rot: "-6deg", x: "-10px" },
-  { type: "FREE_DELIVERY", value: 0, title: "Acima de R$ 40", rot: "4deg", x: "14px" },
-  { type: "GIFT", value: 0, title: "Na retirada", rot: "-2deg", x: "-4px" },
-] as const;
 
 function CouponsArt() {
   return (
-    <div className="flex flex-col items-center gap-3">
-      {STUBS.map((s, i) => {
-        const tone = COUPON_TONES[s.type];
-        return (
-          <div key={s.type} style={{ transform: `translateX(${s.x}) rotate(${s.rot})` }}>
-            <div className="ob-item flex h-[74px] w-[236px] overflow-hidden rounded-2xl bg-card shadow-pop" style={d(i * 120)}>
-              <div className={cn("relative grid w-[88px] shrink-0 place-items-center", tone.bg, tone.text)}>
-                <StubValue type={s.type} value={s.value} />
-                {/* picote entre o canhoto e o cupom */}
-                <span className="absolute -right-[7px] -top-[7px] size-[14px] rounded-full bg-bg" />
-                <span className="absolute -bottom-[7px] -right-[7px] size-[14px] rounded-full bg-bg" />
-              </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1.5 border-l-2 border-dashed border-line-2 px-3.5">
-                <span className="truncate text-[12.5px] font-semibold text-ink">{s.title}</span>
-                <span className={cn("w-fit rounded-full px-2.5 py-1 text-[10.5px] font-bold", tone.bg, tone.text)}>Pegar cupom</span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
+    <div>
+      <div className="ob-item" style={d(0)}>
+        <p className="text-[12.5px] font-medium text-fg-2">Você já economizou</p>
+        <p className="mt-1 text-[40px] font-bold leading-none tracking-[-0.045em] tabular-nums text-ink">R$ 37,50</p>
+      </div>
+      {/* barra fina de uso */}
+      <div className="ob-item mt-5" style={d(120)}>
+        <div className="flex items-baseline justify-between text-[12.5px]">
+          <span className="font-semibold text-ink">Cupons usados</span>
+          <span className="font-semibold tabular-nums text-ink">4 de 6</span>
+        </div>
+        <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-sunken">
+          <div className="ob-bar h-full w-2/3 rounded-full bg-ink" />
+        </div>
+      </div>
+      <ul className="mt-5 space-y-2">
+        {[
+          { tag: "15% OFF", text: "Na primeira compra", cls: "border-coral text-coral" },
+          { tag: "Frete grátis", text: "Acima de R$ 40", cls: "border-mint text-mint" },
+        ].map((c, i) => (
+          <li key={c.tag} className="ob-item flex items-center gap-3 rounded-[16px] bg-bg px-3 py-2.5" style={d(240 + i * 100)}>
+            <Pill className={c.cls}>{c.tag}</Pill>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{c.text}</span>
+            <span className="text-[11.5px] font-semibold text-fg-2">Pegar</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-function ChatArt() {
+const STEPS = ["Enviado", "Confirmado", "A caminho"];
+
+function OrderArt() {
   return (
-    <div className="relative w-[256px] pb-5">
-      <div className="ob-item overflow-hidden rounded-[24px] bg-[#efeae2] shadow-pop" style={d(0)}>
-        <div className="flex items-center gap-2.5 bg-[#008069] px-3.5 py-3 text-white">
-          <span className="grid size-8 place-items-center rounded-full bg-white/20 text-[18px]">
-            <Emoji char="🏪" eager />
+    <div className="relative pt-[54px]">
+      {/* o Rino espia por cima do pedido */}
+      <div className="ob-item absolute right-2 top-0 w-[78px]" style={d(700)}>
+        <Mascot sizes="78px" className="w-full drop-shadow-[0_8px_8px_rgb(120_40_10/.14)]" />
+      </div>
+      <div className="ob-item relative rounded-[20px] bg-bg p-3.5" style={d(0)}>
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-full bg-white text-[18px] shadow-key">
+            <Emoji char="🍕" eager />
           </span>
-          <span className="leading-tight">
-            <span className="block text-[13px] font-semibold">Sua loja favorita</span>
-            <span className="block text-[11px] text-white/80">online</span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-[13px] font-semibold text-ink">Pizzaria</span>
+            <span className="flex items-center gap-1 text-[11px] text-fg-2">
+              <span className="size-1.5 rounded-full bg-[#25d366]" /> no WhatsApp
+            </span>
           </span>
+          <Pill>#0428</Pill>
         </div>
-        <div className="space-y-2 p-3 pb-4 text-[12px] leading-snug text-ink">
-          <div className="ob-item ml-auto w-fit max-w-[88%] rounded-xl rounded-tr-sm bg-[#d9fdd3] px-2.5 py-2 shadow-key" style={d(220)}>
-            <p className="font-semibold">Pedido pelo Vitraa</p>
-            <p>1× Pizza grande · R$ 49,90</p>
-            <p>Entrega: Rua Tiradentes, 88</p>
-            <p className="mt-0.5 text-right text-[10px] text-fg-3">
-              19:42 <span className="text-[#53bdeb]">✓✓</span>
-            </p>
+        <div className="mt-3 space-y-1.5 text-[12px] leading-snug">
+          <div className="ob-item ml-auto w-fit max-w-[90%] rounded-[14px] rounded-br-[5px] bg-ink px-3 py-2 text-white" style={d(200)}>
+            1× Pizza grande · R$ 49,90
+            <span className="block text-white/60">Entrega · Rua Tiradentes, 88</span>
           </div>
-          <div className="ob-item w-fit max-w-[80%] rounded-xl rounded-tl-sm bg-white px-2.5 py-2 shadow-key" style={d(620)}>
-            <p>Recebido! Sai em 30 min 🛵</p>
-            <p className="mt-0.5 text-right text-[10px] text-fg-3">19:43</p>
+          <div className="ob-item w-fit max-w-[85%] rounded-[14px] rounded-bl-[5px] bg-white px-3 py-2 text-ink shadow-key" style={d(520)}>
+            Recebido! Sai em 30 minutos.
           </div>
         </div>
       </div>
-      <div className="ob-item absolute -bottom-4 -left-14 w-[92px]" style={d(900)}>
-        <Mascot sizes="96px" className="w-full drop-shadow-[0_10px_10px_rgb(120_40_10/.18)]" />
+      {/* acompanhamento: três passos com barra */}
+      <div className="ob-item mt-4 px-1" style={d(340)}>
+        <div className="flex justify-between text-[11.5px] font-semibold">
+          {STEPS.map((s, i) => (
+            <span key={s} className={cn("flex items-center gap-1", i < 2 ? "text-ink" : "text-fg-3")}>
+              {i < 2 && <Check className="size-3" strokeWidth={3} />}
+              {s}
+            </span>
+          ))}
+        </div>
+        <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-sunken">
+          <div className="ob-bar h-full w-[62%] rounded-full bg-ink" />
+        </div>
       </div>
     </div>
   );

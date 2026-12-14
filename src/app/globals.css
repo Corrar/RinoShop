@@ -836,16 +836,14 @@ html[data-splash-out] .splash-logo {
 .onboard-slide[data-active="true"] .ob-item {
   animation: rs-ob-rise 560ms var(--ease-out-quint) var(--d, 0ms) both;
 }
-.onboard-slide[data-active="true"] .onboard-glow {
-  animation: rs-ob-glow 700ms var(--ease-out-quint) both;
+/* barras finas de uso enchem da esquerda, depois que a peça entrou */
+.onboard-slide[data-active="true"] .ob-bar {
+  transform-origin: left;
+  animation: rs-grow-x 900ms var(--ease-out-quint) calc(var(--d, 0ms) + 260ms) both;
 }
 /* debaixo da tela vermelha tudo espera; começa quando ela sai */
 html[data-splash]:not([data-splash-out]) .onboard * {
   animation-play-state: paused !important;
-}
-.ob-swing {
-  transform-origin: 25% 66%;
-  animation: rs-ob-swing 2.6s ease-in-out infinite alternate;
 }
 @keyframes rs-ob-rise {
   from {
@@ -853,26 +851,11 @@ html[data-splash]:not([data-splash-out]) .onboard * {
     transform: translateY(14px) scale(0.96);
   }
 }
-@keyframes rs-ob-glow {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-}
-@keyframes rs-ob-swing {
-  from {
-    transform: rotate(-7deg);
-  }
-  to {
-    transform: rotate(7deg);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .splash-word,
   .splash-tag,
-  .ob-swing,
   .onboard-slide .ob-item,
-  .onboard-slide .onboard-glow {
+  .onboard-slide .ob-bar {
     animation: none !important;
     opacity: 1 !important;
   }
