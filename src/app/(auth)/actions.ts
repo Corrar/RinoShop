@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, destroySession, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, getCurrentUser, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
 import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
 import { destination, safeNext } from "./safe-next";
@@ -100,4 +100,12 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
 export async function logout() {
   await destroySession();
   redirect("/");
+}
+
+/** Celular perdido ou emprestado: derruba a sessão em todos os aparelhos (inclusive este) */
+export async function logoutEverywhere() {
+  const user = await getCurrentUser();
+  if (user) await db.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+  await destroySession();
+  redirect("/entrar");
 }

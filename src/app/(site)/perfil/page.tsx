@@ -6,7 +6,7 @@ import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { APP_TIME_ZONE, date, money, relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { logout } from "@/app/(auth)/actions";
+import { logout, logoutEverywhere } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Emoji } from "@/components/brand/emoji";
 import { Mascot } from "@/components/brand/mascot";
@@ -469,6 +469,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
           </p>
           <LogoutButton variant="outline" />
         </div>
+        <EverywhereForm />
       </Card>
       <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do Vitraa. Não dá para desfazer.">
         {user.role === "CUSTOMER" ? (
@@ -527,6 +528,21 @@ function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
         )}
       >
         <LogOut className="size-4" /> Sair da conta
+      </button>
+    </form>
+  );
+}
+
+/** Celular perdido: derruba a conta em todos os aparelhos */
+function EverywhereForm() {
+  return (
+    <form action={logoutEverywhere} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+      <p className="min-w-0 text-[13px] text-fg-2">Perdeu o celular ou entrou em outro aparelho?</p>
+      <button
+        type="submit"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink underline-offset-4 transition-colors hover:bg-hover hover:underline"
+      >
+        Sair de todos os aparelhos
       </button>
     </form>
   );

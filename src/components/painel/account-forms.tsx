@@ -27,8 +27,8 @@ export function ProfileForm({
       <Field label="Seu nome" htmlFor="name" error={err("name")}>
         <Input id="name" name="name" defaultValue={user.name} autoComplete="name" required />
       </Field>
-      <Field label="E-mail de acesso" hint="Para trocar o e-mail, fale com o suporte.">
-        <Input value={user.email} disabled readOnly />
+      <Field label="E-mail de acesso" htmlFor="account-email" hint="Para trocar o e-mail, fale com o suporte.">
+        <Input id="account-email" value={user.email} disabled readOnly />
       </Field>
       <Field label="Celular" htmlFor="phone" error={err("phone")}>
         <Input id="phone" name="phone" inputMode="tel" defaultValue={formatPhone(user.phone)} placeholder="(18) 99876-5432" />

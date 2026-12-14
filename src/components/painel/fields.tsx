@@ -166,8 +166,11 @@ export function TagInput({
   placeholder = "Digite e aperte Enter",
   suggestions = [],
   max = 15,
+  label = "Adicionar etiqueta",
 }: {
   name: string;
+  /** nome do campo para leitores de tela (o input de digitar não tem <label> próprio) */
+  label?: string;
   value: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
@@ -220,6 +223,7 @@ export function TagInput({
             }
           }}
           onBlur={() => draft && add(draft)}
+          aria-label={label}
           placeholder={value.length >= max ? `Máximo de ${max}` : placeholder}
           disabled={value.length >= max}
           className="h-8 min-w-[140px] flex-1 bg-transparent px-2 text-[15px] text-ink outline-none placeholder:text-fg-3"

@@ -11,7 +11,8 @@ const PERKS = [
 ];
 
 export function SiteFooter({ categories }: { categories: { slug: string; name: string }[] }) {
-  const link = "text-fg-2 transition-colors hover:text-ink";
+  // 32px de altura: no celular os links em lista ficam fáceis de acertar com o dedo
+  const link = "inline-flex min-h-8 items-center text-fg-2 transition-colors hover:text-ink";
   return (
     <footer className="mt-10 bg-bg pb-24 md:pb-0">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
@@ -79,7 +80,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
           <div>
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Categorias</h2>
-            <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-3">
+            <ul className="grid grid-cols-2 gap-x-6 text-[14px] sm:grid-cols-3">
               {categories.map((c) => (
                 <li key={c.slug}>
                   <Link href={`/categoria/${c.slug}`} className={link}>
@@ -91,7 +92,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
           <div>
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Vitraa</h2>
-            <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-1">
+            <ul className="grid grid-cols-2 gap-x-6 text-[14px] sm:grid-cols-1">
               <li>
                 <Link href="/buscar" className={link}>
                   Buscar

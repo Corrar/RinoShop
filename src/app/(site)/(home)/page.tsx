@@ -121,9 +121,6 @@ export default async function HomePage(props: PageProps<"/">) {
         )}
       </section>
 
-      {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado) */}
-      <InstallCard className="mt-5 md:hidden" />
-
       {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
       <section className="rise mt-6 md:mt-10 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
         <CategoryTiles categories={data.categories} />
@@ -151,6 +148,11 @@ export default async function HomePage(props: PageProps<"/">) {
           </Rail>
         </section>
       )}
+
+      {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado).
+          Fica abaixo da primeira tela: o navegador só libera a instalação depois de
+          carregar, e o cartão surgindo no topo empurrava a página (layout shift). */}
+      <InstallCard className="mt-8 md:hidden" />
 
       {/* LOJAS EM DESTAQUE (só patrocinadas) */}
       {highlights.length > 0 && (
