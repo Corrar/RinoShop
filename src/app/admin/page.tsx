@@ -19,7 +19,8 @@ import { money, number, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ChipLinks, PALETTE } from "@/components/painel/ui";
 
-export const metadata: Metadata = { title: "Caixa" };
+// página do mesmo segmento do layout: o template do admin não se aplica a ela
+export const metadata: Metadata = { title: { absolute: "Caixa · Admin Vitraa" } };
 
 const AD_COLORS: Record<string, string> = {
   HOME_HERO: PALETTE.amber,

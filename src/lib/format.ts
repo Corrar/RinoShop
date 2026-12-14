@@ -77,3 +77,9 @@ export function toDateInput(d: Date | string | null | undefined) {
   if (Number.isNaN(x.getTime())) return "";
   return new Date(x.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
 }
+
+/** "18991234567" → "(18) 99123-4567"; o que não for telefone volta como veio */
+export function phone(digits: string | null | undefined) {
+  if (!digits) return digits ?? null;
+  return digits.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
+}

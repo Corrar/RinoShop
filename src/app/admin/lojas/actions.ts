@@ -20,7 +20,8 @@ export async function approveStore(_prev: ActionState, fd: FormData): Promise<Ac
   await requireAdmin();
   const p = idSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const store = await db.store.findUnique({ where: { id: p.data.id } });
+  // loja excluída não volta (o slug já foi liberado para outra loja)
+  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } } });
   if (!store) return fail("Loja não encontrada.");
   if (store.status !== "PENDING") return fail("Esta loja não está aguardando aprovação.");
   await db.store.update({ where: { id: store.id }, data: { status: "ACTIVE" } });
@@ -34,7 +35,8 @@ export async function setStoreStatus(_prev: ActionState, fd: FormData): Promise<
   await requireAdmin();
   const p = statusSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const store = await db.store.findUnique({ where: { id: p.data.id } });
+  // loja excluída não volta (o slug já foi liberado para outra loja)
+  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } } });
   if (!store) return fail("Loja não encontrada.");
   await db.store.update({ where: { id: store.id }, data: { status: p.data.status } });
   revalidateStore(store.id);
@@ -47,7 +49,7 @@ export async function setStoreVerified(_prev: ActionState, fd: FormData): Promis
   await requireAdmin();
   const p = verifySchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true } });
+  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } }, select: { id: true } });
   if (!store) return fail("Loja não encontrada.");
   await db.store.update({ where: { id: store.id }, data: { verified: p.data.verified === "true" } });
   revalidateStore(store.id);
@@ -61,7 +63,7 @@ const subSchema = z.object({
   currentPeriodEnd: z
     .string()
     .optional()
-    .transform((v) => (v ? new Date(`${v}T23:59:59`) : null))
+    .transform((v) => (v ? new Date(`${v}T23:59:59-03:00`) : null))
     .refine((d) => d == null || !Number.isNaN(d.getTime()), "Data inválida"),
 });
 
@@ -71,7 +73,7 @@ export async function updateStoreSubscription(_prev: ActionState, fd: FormData):
   const p = subSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
   const [store, plan] = await Promise.all([
-    db.store.findUnique({ where: { id: p.data.storeId }, select: { id: true } }),
+    db.store.findFirst({ where: { id: p.data.storeId, deletedAt: null, status: { not: "DELETED" } }, select: { id: true } }),
     db.plan.findUnique({ where: { id: p.data.planId } }),
   ]);
   if (!store) return fail("Loja não encontrada.");

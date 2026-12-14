@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Cupons ativos",
   description: "Todos os cupons de desconto ativos das lojas de Rinópolis, num só lugar.",
+  alternates: { canonical: "/cupons" },
 };
 
 /** Filtros por tipo, em pílulas logo abaixo do título */

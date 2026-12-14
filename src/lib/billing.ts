@@ -16,7 +16,7 @@ import { freePlanId } from "./payments";
 export async function visibleStoreWhere(): Promise<Prisma.StoreWhereInput> {
   const settings = await getSettings();
   // dono desativado/banido tira a loja do ar; categoria desativada também
-  const base: Prisma.StoreWhereInput = { status: "ACTIVE", owner: { active: true }, category: { active: true } };
+  const base: Prisma.StoreWhereInput = { status: "ACTIVE", deletedAt: null, owner: { active: true }, category: { active: true } };
   if (!settings.billingEnabled) return base;
   return {
     ...base,

@@ -48,6 +48,7 @@ export async function generateMetadata(props: PageProps<"/categoria/[slug]">): P
   return {
     title: `${cat.name} em Rinópolis`,
     description: `Encontre ${cat.name.toLowerCase()} em Rinópolis: horários, cupons, entrega e WhatsApp direto.`,
+    alternates: { canonical: `/categoria/${cat.slug}` },
   };
 }
 

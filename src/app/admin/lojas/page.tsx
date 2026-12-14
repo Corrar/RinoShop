@@ -121,7 +121,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       <span className="truncate">{s.name}</span>
                       {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
                       {!s.logoUrl && (
-                        <span className="shrink-0 rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
                           sem logo
                         </span>
                       )}
@@ -166,11 +166,11 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                     <Link href={`/admin/lojas/${s.id}`} className="flex min-w-[220px] items-center gap-3">
                       <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={36} />
                       <span className="grid grid-cols-1 min-w-0 leading-tight">
-                        <b className="flex items-center gap-1 truncate font-semibold">
-                          {s.name}
+                        <b className="flex min-w-0 items-center gap-1 font-semibold">
+                          <span className="truncate">{s.name}</span>
                           {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
                       {!s.logoUrl && (
-                        <span className="shrink-0 rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
                           sem logo
                         </span>
                       )}
