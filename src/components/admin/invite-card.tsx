@@ -9,11 +9,12 @@ import type { Invite } from "./invite-types";
 
 export function inviteMessage(i: Invite) {
   const first = i.name.split(" ")[0];
+  const pilot = i.pilotNumber ? `\n\nE tem mais: ela é a loja piloto nº ${i.pilotNumber} de 10, uma das primeiras empresas da cidade no app.` : "";
   if (i.existingAccount)
-    return `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉\n\nEntre com o e-mail e a senha que você já usa para montar o cardápio e receber pedidos:\n${i.url}`;
+    return `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉${pilot}\n\nEntre com o e-mail e a senha que você já usa para montar o cardápio e receber pedidos:\n${i.url}`;
   return i.reset
     ? `Oi, ${first}! Aqui está o link para criar uma nova senha no ${i.platform}:\n${i.url}\n\nEle vale por 2 horas e só funciona uma vez.`
-    : `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉\n\nCrie sua senha por este link e entre no painel para montar o cardápio e receber pedidos:\n${i.url}\n\nO link vale por 7 dias.`;
+    : `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉${pilot}\n\nCrie sua senha por este link e entre no painel para montar o cardápio e receber pedidos:\n${i.url}\n\nO link vale por 7 dias.`;
 }
 
 /** Link de convite/acesso com copiar e enviar no WhatsApp */

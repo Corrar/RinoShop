@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PilotCertificate } from "@/components/pilot/pilot";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -146,7 +147,20 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
-      {welcome && <WelcomeCard name={firstName} slug={store.slug} pending={store.status === "PENDING"} />}
+      {welcome &&
+        (store.pilotNumber ? (
+          <PilotCertificate
+            number={store.pilotNumber}
+            storeName={store.name}
+            ownerName={firstName}
+            since={store.createdAt}
+            pending={store.status === "PENDING"}
+          >
+            <WelcomeActions slug={store.slug} />
+          </PilotCertificate>
+        ) : (
+          <WelcomeCard name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
+        ))}
       <StoreStatusBanner status={store.status} billingEnabled={settings.billingEnabled} subscription={store.subscription} />
 
       {/* saudação + cartão da loja */}
@@ -544,7 +558,16 @@ function WelcomeCard({ name, slug, pending }: { name: string; slug: string; pend
           : "Toda Rinópolis já pode encontrar sua loja. "}
         Siga os primeiros passos abaixo para deixá-la completa e começar a receber contatos.
       </p>
-      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:flex">
+      <div className="mt-5">
+        <WelcomeActions slug={slug} />
+      </div>
+    </section>
+  );
+}
+
+function WelcomeActions({ slug }: { slug: string }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:flex">
         <Link
           href="/painel/loja"
           className="inline-flex h-12 items-center justify-center gap-1.5 rounded-full bg-white px-6 text-[15px] font-semibold text-ink transition-transform active:scale-[.98]"
@@ -559,7 +582,6 @@ function WelcomeCard({ name, slug, pending }: { name: string; slug: string; pend
         >
           Ver como ficou
         </Link>
-      </div>
-    </section>
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Rocket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Rocket, Sparkles, Ticket } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
+import { PilotTicket } from "@/components/pilot/pilot";
+import { PILOT_SEATS, pilotLabel } from "@/lib/pilot-shared";
 
 type Category = { id: string; name: string; icon: string; color: string; emoji: string };
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -138,12 +140,15 @@ export function OnboardingWizard({
   neighborhoods,
   plan,
   action,
+  pilotNumber = null,
 }: {
   loggedUser: { name: string; email: string } | null;
   categories: Category[];
   neighborhoods: string[];
   plan: { headline: string; detail: string };
   action: Action;
+  /** próxima vaga do projeto piloto (null = piloto fechado, cadastro normal) */
+  pilotNumber?: number | null;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
   const labels = loggedUser ? ["Seu negócio", "Visual"] : ["Sua conta", "Seu negócio", "Visual"];
@@ -221,6 +226,7 @@ export function OnboardingWizard({
         }}
         className="grid gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8"
       >
+        {pilotNumber != null && <PilotRibbon number={pilotNumber} />}
         <Steps labels={labels} current={step} />
 
         {/* CONTA */}
@@ -348,14 +354,34 @@ export function OnboardingWizard({
               Continuar <ArrowRight className="size-4" />
             </Button>
           ) : (
-            <PendingButton pending={pending} variant="coral" size="lg" pendingText="Criando sua loja…" className="min-w-0">
-              <Rocket className="size-4" /> Criar minha loja
+            <PendingButton
+              pending={pending}
+              variant="coral"
+              size="lg"
+              pendingText={pilotNumber != null ? "Garantindo sua vaga…" : "Criando sua loja…"}
+              className="min-w-0"
+            >
+              {pilotNumber != null ? (
+                <>
+                  <Ticket className="size-4" /> Garantir a vaga nº {pilotLabel(pilotNumber)}
+                </>
+              ) : (
+                <>
+                  <Rocket className="size-4" /> Criar minha loja
+                </>
+              )}
             </PendingButton>
           )}
         </div>
       </form>
 
       <aside className="hidden gap-3 lg:sticky lg:top-24 lg:grid">
+        {pilotNumber != null && (
+          <div className="mb-3 grid justify-items-center gap-3">
+            {/* o ingresso vai ganhando o nome da loja enquanto a pessoa digita */}
+            <PilotTicket number={pilotNumber} storeName={storeName.trim()} reserved className="max-w-[320px]" />
+          </div>
+        )}
         <span className="eyebrow">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
@@ -390,10 +416,13 @@ export function OnboardingLook({
   store,
   hasAccountStep,
   action,
+  pilotNumber = null,
 }: {
   store: LookStore;
   hasAccountStep: boolean;
   action: Action;
+  /** vaga do projeto piloto que a loja acabou de ganhar */
+  pilotNumber?: number | null;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
   const ref = useRef<HTMLFormElement>(null);
@@ -406,14 +435,28 @@ export function OnboardingLook({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <form ref={ref} onSubmit={onSubmit} className="grid gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8">
         <Steps labels={labels} current={labels.length - 1} />
-        <div className="flex items-start gap-3 rounded-[20px] bg-mint-soft p-4">
-          <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-[#2e7d4f] text-white">
-            <Check className="size-3.5" strokeWidth={3} />
-          </span>
-          <p className="text-[13.5px] leading-snug text-fg">
-            <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
-          </p>
-        </div>
+        {pilotNumber != null ? (
+          <div className="flex items-start gap-3 rounded-[20px] bg-coral-soft p-4">
+            <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-coral text-white">
+              <Sparkles className="size-3.5" strokeWidth={2.6} />
+            </span>
+            <p className="text-[13.5px] leading-snug text-fg">
+              <b className="font-semibold text-ink">
+                Vaga garantida! {store.name} é a empresa piloto nº {pilotNumber} de {PILOT_SEATS}.
+              </b>{" "}
+              Agora deixe a loja com a sua cara. Leva 1 minuto.
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-[20px] bg-mint-soft p-4">
+            <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-[#2e7d4f] text-white">
+              <Check className="size-3.5" strokeWidth={3} />
+            </span>
+            <p className="text-[13.5px] leading-snug text-fg">
+              <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
+            </p>
+          </div>
+        )}
         <StepTitle title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Como aparece”." />
         <WField label="Frase de destaque" htmlFor="tagline" error={err("tagline")} optional hint={`Resume sua loja em poucas palavras · ${tagline.length}/80`}>
           <WInput
@@ -443,6 +486,11 @@ export function OnboardingLook({
       </form>
       {/* no celular a prévia vem antes dos campos: cada mudança aparece na hora */}
       <aside className="-order-1 grid gap-2.5 lg:sticky lg:top-24 lg:order-none">
+        {pilotNumber != null && (
+          <div className="mb-4 hidden justify-items-center lg:grid">
+            <PilotTicket number={pilotNumber} storeName={store.name} className="max-w-[320px]" />
+          </div>
+        )}
         <span className="px-1 text-[13px] font-semibold text-fg-2">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
@@ -467,6 +515,24 @@ export function OnboardingLook({
           }}
         />
       </aside>
+    </div>
+  );
+}
+
+/** Faixa no topo do formulário: a pessoa sabe que está entrando no piloto */
+function PilotRibbon({ number }: { number: number }) {
+  return (
+    <div className="-mx-1 flex items-center gap-3 rounded-[20px] bg-ink px-4 py-3 text-white sm:mx-0">
+      <span className="grid size-10 shrink-0 place-items-center rounded-[13px] bg-coral text-[15px] font-bold tabular-nums">
+        {pilotLabel(number)}
+      </span>
+      <p className="min-w-0 text-[13.5px] leading-snug">
+        <b className="block font-semibold">Cadastro de empresa piloto</b>
+        <span className="text-white/65">
+          Você está entrando como empresa nº {number} de {PILOT_SEATS}.
+        </span>
+      </p>
+      <Sparkles className="ml-auto size-5 shrink-0 text-[#ff8a70]" aria-hidden />
     </div>
   );
 }

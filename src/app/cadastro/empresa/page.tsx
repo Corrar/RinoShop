@@ -9,6 +9,8 @@ import { Logo } from "@/components/brand/logo";
 import { categoryEmoji } from "@/lib/visuals";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
+import { PilotSeats, PilotTicket } from "@/components/pilot/pilot";
+import { getPilotSeats, PILOT_SEATS, pilotLabel, type PilotSeats as Seats } from "@/lib/pilot";
 import { registerBusiness, saveStoreLook } from "./actions";
 
 export const metadata: Metadata = {
@@ -37,7 +39,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   if (store && sp.etapa !== "visual") redirect("/painel");
 
   const settings = await getSettings();
-  const [categoryRows, neighborhoods, plan, liveStores] = await Promise.all([
+  const [categoryRows, neighborhoods, plan, liveStores, seats] = await Promise.all([
     db.category.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -46,7 +48,10 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
     getCityNeighborhoods(),
     settings.defaultPlanId ? db.plan.findUnique({ where: { id: settings.defaultPlanId } }) : null,
     db.store.count({ where: { status: "ACTIVE" } }),
+    getPilotSeats(),
   ]);
+  // projeto piloto: enquanto houver vaga, o cadastro vira a entrada de uma das 10 primeiras empresas
+  const pilotNext = store ? null : seats.next;
   const categories = categoryRows.map(({ slug, ...c }) => ({ ...c, emoji: categoryEmoji({ slug, icon: c.icon }) }));
 
   const planNote = settings.billingEnabled
@@ -81,7 +86,9 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         </div>
       </header>
       <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10">
-        {!store && (
+        {!store && pilotNext != null && <PilotHero seats={seats} next={pilotNext} pills={[planNote.pill, "Sem taxa por pedido", "Sem cartão"]} />}
+
+        {!store && pilotNext == null && (
           <section className="grid gap-3 px-1">
             <p className="text-[13px] font-semibold uppercase tracking-[.1em] text-coral">Vitraa para negócios</p>
             <h1 className="max-w-[640px] text-[34px] font-bold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[48px]">
@@ -105,6 +112,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
           <OnboardingLook
             action={saveStoreLook}
             hasAccountStep={sp.conta !== "0"}
+            pilotNumber={store.pilotNumber}
             store={{
               name: store.name,
               tagline: store.tagline,
@@ -124,6 +132,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             categories={categories}
             neighborhoods={neighborhoods}
             plan={planNote}
+            pilotNumber={pilotNext}
           />
         )}
 
@@ -183,5 +192,52 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         )}
       </div>
     </div>
+  );
+}
+
+/** Topo do cadastro enquanto o projeto piloto tem vaga: ingresso numerado e as 10 vagas */
+function PilotHero({ seats, next, pills }: { seats: Seats; next: number; pills: string[] }) {
+  return (
+    <section
+      aria-labelledby="pilot-title"
+      className="relative isolate overflow-hidden rounded-[32px] bg-ink px-5 pb-10 pt-7 text-white shadow-[0_30px_60px_-30px_rgb(0_0_0/.6)] sm:px-10 sm:pb-12 sm:pt-10"
+    >
+      <span aria-hidden className="pointer-events-none absolute -right-24 -top-32 -z-10 size-[420px] rounded-full bg-[radial-gradient(closest-side,rgb(235_59_37/.5),transparent)]" />
+      <span aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 -z-10 size-[380px] rounded-full bg-[radial-gradient(closest-side,rgb(255_209_102/.14),transparent)]" />
+      <div className="grid items-center gap-9 md:grid-cols-[minmax(0,1fr)_minmax(0,330px)] md:gap-12">
+        <div className="min-w-0">
+          <p className="inline-flex h-8 items-center gap-2 rounded-full bg-white/10 pl-2 pr-3.5 text-[12.5px] font-semibold uppercase tracking-[.1em] text-[#ff8a70]">
+            <span className="grid size-5 place-items-center rounded-full bg-coral text-[11px] text-white">{seats.left}</span>
+            Projeto piloto · {seats.left === 1 ? "última vaga" : `${seats.left} vagas`}
+          </p>
+          <h1 id="pilot-title" className="mt-4 max-w-[15ch] text-balance text-[36px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[54px]">
+            Seja uma das <span className="text-[#ff8a70]">{PILOT_SEATS} primeiras</span> empresas do Vitraa.
+          </h1>
+          <p className="mt-4 max-w-[46ch] text-[15.5px] leading-relaxed text-white/70 sm:text-[17px]">
+            O app do comércio de Rinópolis está começando, e as primeiras lojas entram com cadastro especial. A sua entra como{" "}
+            <b className="font-semibold text-white">empresa piloto nº {pilotLabel(next)}</b>, com selo na página para sempre.
+          </p>
+          <ul className="mt-5 flex flex-wrap gap-2" aria-label="Condições">
+            {pills.map((t) => (
+              <li key={t} className="inline-flex h-9 items-center rounded-full border-[1.5px] border-white/25 px-3.5 text-[13.5px] font-semibold text-white">
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex justify-center md:justify-end">
+          <PilotTicket number={next} reserved />
+        </div>
+      </div>
+      <div className="mt-10 grid gap-3 sm:mt-12">
+        <p className="flex items-baseline justify-between gap-3 text-[13px]">
+          <span className="font-semibold text-white">Vagas do piloto</span>
+          <span className="text-white/55">
+            {seats.taken === 0 ? "Nenhuma ocupada ainda: seja a primeira" : `${seats.taken} ${seats.taken === 1 ? "ocupada" : "ocupadas"} · ${seats.left} ${seats.left === 1 ? "livre" : "livres"}`}
+          </span>
+        </p>
+        <PilotSeats taken={seats.taken} mine={next} />
+      </div>
+    </section>
   );
 }

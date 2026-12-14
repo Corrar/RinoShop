@@ -11,6 +11,7 @@ import { pill } from "@/components/site/bits";
 import { safeAction } from "@/lib/safe-action";
 import { cn, whatsappLink } from "@/lib/utils";
 import { inviteMessage } from "./invite-card";
+import { PilotBadge } from "@/components/pilot/pilot";
 import type { Invite, InviteState } from "./invite-types";
 
 export type InviteCategory = { id: string; name: string; color: string; emoji: string };
@@ -422,6 +423,7 @@ function Done({ invite, message, category, onAgain }: { invite: Invite; message?
       <h1 id="nf-done" className="mt-6 max-w-[16ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted md:text-[48px]">
         <span className="text-ink">{invite.storeName}</span> já está no ar.
       </h1>
+      {invite.pilotNumber ? <PilotBadge number={invite.pilotNumber} className="mt-4" /> : null}
       <p className="mt-3 max-w-[46ch] text-[14.5px] text-fg-2 md:text-[15px]">
         {invite.existingAccount
           ? `Este e-mail já tinha conta: ${first} entra com a senha que já usa. Mande o link abaixo para abrir o login.`

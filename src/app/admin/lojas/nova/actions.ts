@@ -7,6 +7,7 @@ import { z } from "zod";
 import { hashPassword, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { claimPilotSeat } from "@/lib/pilot";
 import { defaultPlan, initialSubscription, uniqueSlug } from "@/lib/stores";
 import { createAuthLink } from "@/lib/tokens";
 import { buttonEmail, emailEnabled, sendEmail } from "@/lib/email";
@@ -53,7 +54,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
     return { ok: false, message: "Este e-mail já é dono de uma loja.", errors: { email: ["Já tem loja cadastrada."] } };
 
   const [settings, plan] = await Promise.all([getSettings(), defaultPlan()]);
-  let created: { userId: string; storeId: string } | null = null;
+  let created: { userId: string; storeId: string; pilotNumber: number | null } | null = null;
   for (let attempt = 0; attempt < 3 && !created; attempt++) {
     const slug = attempt === 0 ? await uniqueSlug(d.storeName) : `${slugify(d.storeName) || "loja"}-${randomBytes(2).toString("hex")}`;
     try {
@@ -74,9 +75,12 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
                 passwordHash: await hashPassword(randomBytes(24).toString("base64url")),
               },
             });
+        // loja cadastrada pela equipe também conta para as 10 vagas do projeto piloto
+        const pilotNumber = await claimPilotSeat(tx);
         const store = await tx.store.create({
           data: {
             slug,
+            pilotNumber,
             ownerId: user.id,
             categoryId: category.id,
             name: d.storeName,
@@ -90,7 +94,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
             ...(plan ? { subscription: { create: initialSubscription(plan.id, settings) } } : {}),
           },
         });
-        return { userId: user.id, storeId: store.id };
+        return { userId: user.id, storeId: store.id, pilotNumber: store.pilotNumber };
       });
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
@@ -145,6 +149,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
       storeName: d.storeName,
       storeId: created.storeId,
       platform: settings.platformName,
+      pilotNumber: created.pilotNumber,
     },
   };
 }

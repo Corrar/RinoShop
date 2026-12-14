@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
+import { PilotBadge } from "@/components/pilot/pilot";
 import { ChevronRight } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Dot, Rating } from "@/components/site/bits";
@@ -28,6 +29,8 @@ export function StoreHeader({
     coverUrl: string | null;
     brandColor: string;
     verified: boolean;
+    /** vaga do projeto piloto (1 a 10) */
+    pilotNumber?: number | null;
     ratingAvg: number;
     ratingCount: number;
     neighborhood: string;
@@ -110,6 +113,7 @@ export function StoreHeader({
               {store.name}
               {store.verified && <VerifiedMark className="size-5 sm:size-6" />}
             </InfoTitle>
+            {store.pilotNumber ? <PilotBadge number={store.pilotNumber} className="mt-2" /> : null}
 
             <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
               {store.ratingCount > 0 ? (
