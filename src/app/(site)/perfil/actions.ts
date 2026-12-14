@@ -4,6 +4,8 @@ import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { revokeApple } from "@/lib/oauth";
 import { createSession, destroySession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
 import { OPEN_ORDER_STATUS } from "@/lib/constants";
 import { recalcStoreRating } from "@/lib/ratings";
@@ -65,7 +67,8 @@ export async function changePassword(_prev: ProfileState, formData: FormData): P
   }
   const limit = await rateLimit(`password:${user.id}`, 6, 15 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
-  const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true, passwordSet: true } });
+  if (row && !row.passwordSet) return { ok: false, message: "Sua conta entra com Google ou Apple. Para criar uma senha, use o link que enviamos por e-mail." };
   if (!row || !(await verifyPassword(parsed.data.current, row.passwordHash))) {
     return { ok: false, message: "Senha atual incorreta.", errors: { current: ["Senha atual incorreta"] } };
   }
@@ -93,15 +96,22 @@ export async function deleteAccount(_prev: ProfileState, formData: FormData): Pr
   if (confirm !== "EXCLUIR") {
     return { ok: false, message: "Confira os campos destacados.", errors: { confirm: ["Digite EXCLUIR para confirmar"] } };
   }
-  if (!password) return { ok: false, message: "Confira os campos destacados.", errors: { password: ["Informe sua senha"] } };
 
   const limit = await rateLimit(`delete-account:${user.id}`, 5, 15 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
   const row = await db.user.findUnique({
     where: { id: user.id },
-    select: { passwordHash: true, _count: { select: { stores: true } } },
+    select: {
+      passwordHash: true,
+      passwordSet: true,
+      _count: { select: { stores: true } },
+      oauthAccounts: { where: { provider: "APPLE", refreshToken: { not: null } }, select: { refreshToken: true } },
+    },
   });
-  if (!row || !(await verifyPassword(password, row.passwordHash))) {
+  if (!row) return { ok: false, message: "Sua sessão expirou. Entre de novo." };
+  // conta só com Google/Apple não tem senha: a sessão e o "EXCLUIR" bastam
+  if (row.passwordSet && !password) return { ok: false, message: "Confira os campos destacados.", errors: { password: ["Informe sua senha"] } };
+  if (row.passwordSet && !(await verifyPassword(password, row.passwordHash))) {
     return { ok: false, message: "Senha incorreta.", errors: { password: ["Senha incorreta"] } };
   }
   if (row._count.stores > 0) {
@@ -148,6 +158,9 @@ export async function deleteAccount(_prev: ProfileState, formData: FormData): Pr
     return ids.length;
   });
 
+  // exigência da Apple: revogar o "Entrar com a Apple" de quem apagou a conta
+  const appleTokens = row.oauthAccounts.map((a) => a.refreshToken).filter((t): t is string => !!t);
+  if (appleTokens.length) after(() => Promise.all(appleTokens.map((t) => revokeApple(t))).then(() => undefined));
   await destroySession();
   console.log(JSON.stringify({ event: "account_deleted", role: user.role, orders: anonymized, reviews: reviewed.length }));
   revalidatePath("/", "layout");
