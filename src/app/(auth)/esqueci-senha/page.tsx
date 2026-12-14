@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Mail } from "lucide-react";
 import { AuthCard, AuthHero } from "../auth-hero";
-import { ForgotPasswordForm } from "../auth-forms";
+import { ForgotPasswordFlow } from "../forgot-flow";
 import { emailEnabled } from "@/lib/email";
 import { getSettings } from "@/lib/settings";
 import { buttonClass } from "@/components/ui/button";
@@ -21,41 +21,39 @@ export default async function ForgotPasswordPage() {
   const mail = s?.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
   return (
     <>
-      <AuthHero
-        eyebrow="Acontece"
-        title="Esqueceu a senha?"
-        text={
-          byEmail
-            ? "Informe o e-mail da sua conta e enviamos um link seguro para criar uma nova."
-            : "Fale com o suporte e mande o e-mail da sua conta. Você recebe um link seguro para criar uma nova senha."
-        }
-      />
-      <AuthCard>
-        {byEmail ? (
-          <ForgotPasswordForm />
-        ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-            {wa && (
-              <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("coral", "lg", "w-full")}>
-                <WhatsAppIcon className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Chamar o suporte no WhatsApp</span>
-                <span className="truncate min-[400px]:hidden">Suporte no WhatsApp</span>
-              </a>
-            )}
-            {mail && (
-              <a href={mail} className={buttonClass(wa ? "secondary" : "coral", "lg", "w-full")}>
-                <Mail className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Escrever para {s?.supportEmail}</span>
-                <span className="truncate min-[400px]:hidden">Mandar um e-mail</span>
-              </a>
-            )}
-            {!wa && !mail && (
-              <p className="text-[14px] leading-relaxed text-fg-2">
-                Peça ajuda para a loja onde você comprou ou tente de novo mais tarde: o suporte do app ainda está sendo configurado.
-              </p>
-            )}
-            <p className="text-[12.5px] leading-relaxed text-fg-3">O link vale por 2 horas e só funciona uma vez. Ninguém do suporte pede a sua senha.</p>
-          </div>
-        )}
-      </AuthCard>
+      {byEmail ? (
+        <ForgotPasswordFlow />
+      ) : (
+        <>
+          <AuthHero
+            eyebrow="Acontece"
+            title="Esqueceu a senha?"
+            text="Fale com o suporte e mande o e-mail da sua conta. Você recebe um link seguro para criar uma nova senha."
+          />
+          <AuthCard>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+              {wa && (
+                <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("coral", "lg", "w-full")}>
+                  <WhatsAppIcon className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Chamar o suporte no WhatsApp</span>
+                  <span className="truncate min-[400px]:hidden">Suporte no WhatsApp</span>
+                </a>
+              )}
+              {mail && (
+                <a href={mail} className={buttonClass(wa ? "secondary" : "coral", "lg", "w-full")}>
+                  <Mail className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Escrever para {s?.supportEmail}</span>
+                  <span className="truncate min-[400px]:hidden">Mandar um e-mail</span>
+                </a>
+              )}
+              {!wa && !mail && (
+                <p className="text-[14px] leading-relaxed text-fg-2">
+                  Peça ajuda para a loja onde você comprou ou tente de novo mais tarde: o suporte do app ainda está sendo configurado.
+                </p>
+              )}
+              <p className="text-[12.5px] leading-relaxed text-fg-3">O link vale por 2 horas e só funciona uma vez. Ninguém do suporte pede a sua senha.</p>
+            </div>
+          </AuthCard>
+        </>
+      )}
       <p className="mt-5 text-center text-[13.5px] text-fg-2">
         Lembrou?{" "}
         <Link href="/entrar" className="font-semibold text-coral hover:underline">

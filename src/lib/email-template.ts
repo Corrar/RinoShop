@@ -75,7 +75,7 @@ a{color:${C.coral}}
 <td style="vertical-align:middle"><img src="${base}/brand/email-avatar.png" width="44" height="44" alt="Vitraa" style="display:block;width:44px;height:44px;border:0;border-radius:50%;background:${C.red}"></td>
 <td style="vertical-align:middle;padding-left:12px;font-family:${SANS}">
 <div style="font-size:15px;line-height:20px;font-weight:700;color:${C.ink};letter-spacing:-0.01em">Vitraa</div>
-<div style="font-size:13px;line-height:18px;color:${C.muted}">${esc(site)}</div>
+<div style="font-size:13px;line-height:18px;color:${C.muted}"><a href="${base}" style="color:${C.muted};text-decoration:none">${esc(site)}</a></div>
 </td>
 </tr></table>
 </td></tr>
