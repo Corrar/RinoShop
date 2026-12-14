@@ -96,11 +96,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       aria-label="Boas-vindas ao Vitraa"
       onKeyDown={onKeyDown}
       className={cn(
-        "onboard fixed inset-0 z-[120] bg-bg outline-none lg:grid lg:place-items-center lg:bg-ink/40 lg:backdrop-blur-sm",
+        "onboard fixed inset-0 z-[120] bg-bg outline-none roomy:grid roomy:place-items-center roomy:bg-ink/40 roomy:backdrop-blur-sm",
         leaving && "onboard-out",
       )}
     >
-      <div className="flex h-dvh w-full flex-col bg-bg lg:h-[min(800px,92dvh)] lg:w-[410px] lg:overflow-hidden lg:rounded-[34px] lg:shadow-pop">
+      <div className="flex h-dvh w-full flex-col bg-bg roomy:h-[min(820px,92dvh)] roomy:w-[440px] roomy:overflow-hidden roomy:rounded-[34px] roomy:shadow-pop">
         {/* progresso em barras finas + marca e "Pular" */}
         <div className="shrink-0 px-5 pt-[max(14px,env(safe-area-inset-top))]">
           <div className="flex gap-1.5" aria-hidden>

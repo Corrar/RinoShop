@@ -225,8 +225,8 @@ export function LaunchFlow({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] bg-bg sm:grid sm:place-items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby="flow-title">
-      <div className="relative flex h-dvh w-full flex-col bg-card sm:h-[min(780px,calc(100dvh-48px))] sm:max-w-[468px] sm:overflow-hidden sm:rounded-[36px] sm:shadow-[0_30px_80px_-30px_rgb(30_28_24/.35),0_0_0_1px_rgb(30_28_24/.05)]">
+    <div className="fixed inset-0 z-[80] bg-bg roomy:grid roomy:place-items-center roomy:p-6" role="dialog" aria-modal="true" aria-labelledby="flow-title">
+      <div className="relative flex h-dvh w-full flex-col bg-card roomy:h-[min(780px,calc(100dvh-48px))] roomy:max-w-[468px] roomy:overflow-hidden roomy:rounded-[36px] roomy:shadow-[0_30px_80px_-30px_rgb(30_28_24/.35),0_0_0_1px_rgb(30_28_24/.05)]">
         {/* topo: voltar, progresso e fechar */}
         <header className="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-6 px-5 pt-[max(20px,env(safe-area-inset-top))]">
           {step === "done" ? (

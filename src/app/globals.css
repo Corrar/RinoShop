@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* "roomy": tela com espaço para um cartão flutuante (tablet e computador). Celular em pé (< 640px de
+   largura) e celular deitado (< 640px de altura) ficam de fora e usam a tela inteira. */
+@custom-variant roomy (@media (min-width: 640px) and (min-height: 640px));
+
 /* ==========================================================================
    Vitraa — design tokens
    Referência visual: fivebot (claro). Cinzas neutros levemente quentes, sem
