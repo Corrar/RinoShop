@@ -21,7 +21,7 @@ const authInput =
   "h-[52px] rounded-[14px] border-[1.5px] border-line-2 bg-white pl-11 text-[15.5px] hover:border-ink/30 " +
   "focus:border-ink focus:bg-white aria-[invalid=true]:border-danger";
 
-function AuthField({
+export function AuthField({
   id,
   label,
   icon: Icon,
@@ -61,7 +61,7 @@ function AuthField({
   );
 }
 
-function AuthInput({ className, ...props }: ComponentProps<"input">) {
+export function AuthInput({ className, ...props }: ComponentProps<"input">) {
   return <Input className={cn(authInput, className)} {...props} />;
 }
 

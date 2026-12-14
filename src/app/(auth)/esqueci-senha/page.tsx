@@ -1,8 +1,7 @@
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Mail } from "lucide-react";
-import { AuthCard, AuthHero } from "../auth-hero";
+import { AuthCard, AuthHero, SwitchRow } from "../auth-hero";
 import { ForgotPasswordFlow } from "../forgot-flow";
 import { emailEnabled } from "@/lib/email";
 import { getSettings } from "@/lib/settings";
@@ -16,9 +15,14 @@ export default async function ForgotPasswordPage() {
   // dinâmica: o HTML precisa do nonce da CSP desta resposta
   await connection();
   const byEmail = emailEnabled();
-  const s = byEmail ? null : await getSettings();
-  const wa = s ? whatsappLink(s.supportPhone, `Oi! Esqueci a senha da minha conta na ${s.platformName}. Meu e-mail de cadastro é: `) : null;
-  const mail = s?.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
+  const s = await getSettings();
+  const wa = whatsappLink(
+    s.supportPhone,
+    byEmail
+      ? `Oi! Não consigo acessar o e-mail da minha conta na ${s.platformName} para trocar a senha. Meu e-mail de cadastro é: `
+      : `Oi! Esqueci a senha da minha conta na ${s.platformName}. Meu e-mail de cadastro é: `,
+  );
+  const mail = s.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
   return (
     <>
       {byEmail ? (
@@ -54,12 +58,23 @@ export default async function ForgotPasswordPage() {
           </AuthCard>
         </>
       )}
-      <p className="mt-5 text-center text-[13.5px] text-fg-2">
-        Lembrou?{" "}
-        <Link href="/entrar" className="font-semibold text-coral hover:underline">
-          Voltar para entrar
-        </Link>
-      </p>
+      <SwitchRow text="Lembrou a senha?" cta="Voltar para entrar" href="/entrar" />
+      {byEmail && wa && (
+        <a
+          href={wa}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group mt-10 flex items-center justify-between gap-4 border-t border-line-2 pt-5"
+        >
+          <span className="grid min-w-0 gap-0.5">
+            <b className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">Sem acesso a esse e-mail?</b>
+            <span className="text-[13.5px] leading-snug text-fg-2">O suporte te ajuda pelo WhatsApp a recuperar a conta.</span>
+          </span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white transition-transform group-hover:translate-x-0.5">
+            <WhatsAppIcon className="size-[18px]" />
+          </span>
+        </a>
+      )}
     </>
   );
 }

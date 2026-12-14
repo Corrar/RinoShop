@@ -78,7 +78,7 @@ export function SketchLetter({ className }: { className?: string }) {
         </g>
 
         {/* selo de enviado */}
-        <circle cx="207" cy="66" r="14" fill="var(--color-mint)" className="sketch-fill" style={{ "--d": 6 } as React.CSSProperties} />
+        <circle cx="207" cy="66" r="14" fill={INK} className="sketch-fill" style={{ "--d": 6 } as React.CSSProperties} />
         <Stroke d="M190 63 C 190 53 198 48 205 49 C 214 50 219 57 218 65 C 217 74 210 79 203 78 C 195 77 190 71 191 61" delay={6} width={2.2} />
         <Stroke d="M198 65 L 203 70 L 212 59" delay={7} width={3} color="#fff" />
 

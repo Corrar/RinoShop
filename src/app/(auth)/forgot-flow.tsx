@@ -1,8 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Clock3, Inbox, RotateCw } from "lucide-react";
-import { Field, Input } from "@/components/ui/field";
+import { ArrowRight, ArrowUpRight, Clock3, Inbox, Mail, RotateCw } from "lucide-react";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonClass } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { safeAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { inboxFor } from "@/lib/inbox-link";
 import { AuthCard, AuthHero } from "./auth-hero";
+import { AuthField, AuthInput } from "./auth-forms";
 import { requestPasswordReset } from "./password-actions";
 import { SketchLetter, SketchUnderline } from "./sketch-letter";
 import type { AuthState } from "./actions";
@@ -48,10 +48,10 @@ export function ForgotPasswordFlow() {
     <>
       <AuthHero eyebrow="Acontece" title="Esqueceu a senha?" text="Informe o e-mail da sua conta e enviamos um link seguro para criar uma nova." />
       <AuthCard>
-        <form action={action} className="grid gap-4" noValidate>
+        <form action={action} className="grid gap-5" noValidate>
           <FormMessage state={state?.ok ? null : state} />
-          <Field label="E-mail da conta" htmlFor="email" error={state?.ok ? undefined : state?.errors?.email}>
-            <Input
+          <AuthField id="email" label="E-mail da conta" icon={Mail} error={state?.ok ? undefined : state?.errors?.email}>
+            <AuthInput
               id="email"
               name="email"
               defaultValue={state?.values?.email}
@@ -61,13 +61,14 @@ export function ForgotPasswordFlow() {
               placeholder="voce@email.com"
               required
               autoFocus={dismissed !== undefined}
-              className="h-12"
+              aria-invalid={!state?.ok && state?.errors?.email ? true : undefined}
             />
-          </Field>
+          </AuthField>
           <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Enviando…">
-            Enviar link
+            Enviar link <ArrowRight className="size-[18px]" />
           </SubmitButton>
         </form>
+        <Steps />
       </AuthCard>
     </>
   );
@@ -88,7 +89,7 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
 
   return (
     <div role="status" aria-live="polite" className="grid gap-5">
-      <div className="-mx-1 -mt-1 grid justify-items-center rounded-[22px] bg-[#f5f1e8] px-4 pt-4 pb-5 text-center sm:-mx-2 sm:-mt-2">
+      <div className="grid justify-items-center rounded-[22px] bg-[#f4f4f2] px-4 pt-4 pb-5 text-center">
         <SketchLetter key={state.sends} className="h-auto w-full max-w-[236px]" />
         <p ref={titleRef} tabIndex={-1} className="mt-2 text-[13px] font-medium text-fg-3 outline-none">
           {state.sends && state.sends > 1 ? "Enviamos de novo para" : "Enviamos para"}
@@ -103,12 +104,12 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
       </div>
 
       {inbox && (
-        <a href={inbox.href} target="_blank" rel="noopener noreferrer" className={buttonClass("coral", "lg", "w-full rise [--d:2]")}>
+        <a href={inbox.href} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "lg", "h-[52px] w-full text-[16px] font-semibold rise [--d:2]")}>
           {inbox.label} <ArrowUpRight className="size-[18px]" />
         </a>
       )}
 
-      <ul className="grid gap-px overflow-hidden rounded-[20px] bg-line rise [--d:3]">
+      <ul className="grid divide-y divide-line-2 rounded-[18px] border-[1.5px] border-line-2 rise [--d:3]">
         <Tip icon={Clock3} title="Vale por 2 horas" text="e só funciona uma vez. Depois, é só pedir outro." />
         <Tip icon={Inbox} title="Não chegou?" text="Pode levar 1 minuto. Olhe também no spam e em Promoções." />
       </ul>
@@ -128,13 +129,37 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
 
 function Tip({ icon: Icon, title, text }: { icon: typeof Clock3; title: string; text: string }) {
   return (
-    <li className={cn("flex items-start gap-3 bg-sunken px-4 py-3.5")}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-ink">
+    <li className={cn("flex items-start gap-3 px-4 py-3.5")}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
         <Icon className="size-4" strokeWidth={2} />
       </span>
-      <p className="text-[13.5px] leading-snug text-fg-2">
+      <p className="pt-1 text-[13.5px] leading-snug text-fg-2">
         <span className="font-semibold text-ink">{title}</span> {text}
       </p>
     </li>
+  );
+}
+
+const STEPS = ["Você pede o link aqui", "Abre o e-mail que mandamos", "Cria a senha nova"];
+
+/** Como funciona, em três passos: o primeiro (este) aparece cheio */
+function Steps() {
+  return (
+    <ol className="mt-8 grid grid-cols-3 gap-3 border-t border-line-2 pt-6" aria-label="Como funciona">
+      {STEPS.map((t, i) => (
+        <li key={t} className="relative grid content-start gap-2.5">
+          {i < STEPS.length - 1 && <span aria-hidden="true" className="absolute left-9 right-0 top-[13px] h-px bg-line-2" />}
+          <span
+            className={cn(
+              "grid size-7 place-items-center rounded-full text-[12.5px] font-semibold tabular-nums",
+              i === 0 ? "bg-ink text-white" : "border-[1.5px] border-ink/25 text-ink",
+            )}
+          >
+            {i + 1}
+          </span>
+          <span className="text-[12.5px] leading-snug text-fg-2">{t}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
