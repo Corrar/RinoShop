@@ -32,10 +32,13 @@ export function AppIntro() {
     const html = document.documentElement;
     const timers: number[] = [];
     const desk = window.matchMedia(DESK_QUERY).matches;
+    // tablet em pé (iPad Pro): a folha larga do computador fica pequena e sobra tela;
+    // o cartão alto do celular aproveita melhor
+    const deskSheet = desk && window.matchMedia("(orientation: landscape)").matches;
     // abre as boas-vindas (ainda debaixo da tela vermelha, se ela estiver no ar)
     if (html.hasAttribute("data-onboard")) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- decidido pelo script antes da pintura
-      setOnboarding(desk ? "desk" : "mobile");
+      setOnboarding(deskSheet ? "desk" : "mobile");
     }
     // ?intro=1 já cumpriu o papel: some da barra de endereço
     const url = new URL(window.location.href);

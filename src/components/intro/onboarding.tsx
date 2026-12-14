@@ -102,7 +102,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     >
       <div className="flex h-dvh w-full flex-col bg-bg roomy:h-[min(820px,92dvh)] roomy:w-[440px] roomy:overflow-hidden roomy:rounded-[34px] roomy:shadow-pop">
         {/* progresso em barras finas + marca e "Pular" */}
-        <div className="shrink-0 px-5 pt-[max(14px,env(safe-area-inset-top))]">
+        <div className="shrink-0 px-5 pt-[max(14px,env(safe-area-inset-top))] flat:px-[max(20px,env(safe-area-inset-left),env(safe-area-inset-right))] flat:pt-[max(10px,env(safe-area-inset-top))]">
           <div className="flex gap-1.5" aria-hidden>
             {SLIDES.map((s, i) => (
               <span key={s.tag} className="h-[3px] flex-1 overflow-hidden rounded-full bg-ink/10">
@@ -113,7 +113,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               </span>
             ))}
           </div>
-          <div className="flex h-14 items-center justify-between">
+          <div className="flex h-14 items-center justify-between flat:h-11">
             <Wordmark className="h-[17px] text-brand" />
             {last ? (
               <Link href="/entrar" onClick={close} className={cn(TOP_PILL, "border-ink text-ink")}>
@@ -139,13 +139,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               aria-label={`${i + 1} de ${SLIDES.length}: ${s.title}`}
               aria-hidden={i !== index}
               data-active={i <= reach}
-              className="onboard-slide flex w-full shrink-0 snap-center snap-always flex-col px-5"
+              className="onboard-slide flex w-full shrink-0 snap-center snap-always flex-col px-5 flat:flex-row flat:items-stretch flat:gap-6 flat:px-[max(20px,env(safe-area-inset-left),env(safe-area-inset-right))]"
             >
               {/* o cartão da tela: a ilustração mora dentro dele */}
-              <div className="relative min-h-[150px] flex-1 rounded-[30px] bg-card shadow-float">
+              <div className="relative min-h-[150px] flex-1 rounded-[30px] bg-card shadow-float flat:min-h-0 flat:flex-[1.15] flat:rounded-[26px]">
                 <FitArt>{s.art}</FitArt>
               </div>
-              <div className="shrink-0 px-1 pt-6 [@media(max-height:640px)]:pt-4">
+              <div className="shrink-0 px-1 pt-6 [@media(max-height:640px)]:pt-4 flat:flex flat:min-w-0 flat:flex-1 flat:flex-col flat:justify-center flat:pt-0">
                 <span className="inline-flex h-7 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink [@media(max-height:640px)]:hidden">
                   {s.tag}
                 </span>
@@ -156,11 +156,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           ))}
         </div>
 
-        <div className="shrink-0 px-5 pb-[max(18px,env(safe-area-inset-bottom))] pt-6 [@media(max-height:640px)]:pt-4">
+        <div className="shrink-0 px-5 pb-[max(18px,env(safe-area-inset-bottom))] pt-6 [@media(max-height:640px)]:pt-4 flat:flex flat:justify-end flat:px-[max(20px,env(safe-area-inset-left),env(safe-area-inset-right))] flat:pb-[max(12px,env(safe-area-inset-bottom))] flat:pt-3">
           <button
             type="button"
             onClick={() => (last ? close() : go(index + 1))}
-            className="group flex h-[56px] w-full items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-white transition-[transform,background-color] duration-150 hover:bg-black active:scale-[.985]"
+            className="group flex h-[56px] w-full items-center flat:h-12 flat:w-[calc((100%-24px)/2.15)] flat:text-[15px] justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-white transition-[transform,background-color] duration-150 hover:bg-black active:scale-[.985]"
           >
             {last ? "Começar a explorar" : "Continuar"}
             <ArrowRight className="size-[18px] transition-transform duration-200 group-hover:translate-x-0.5" strokeWidth={2.4} />
@@ -198,7 +198,12 @@ function FitArt({ children }: { children: ReactNode }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={box} className="absolute inset-0 grid place-items-center overflow-hidden rounded-[30px]">
+    <div
+      ref={box}
+      // trilhas presas ao tamanho do cartão: sem isso a linha do grid cresce até a altura da arte
+      // (sem escala) e a ilustração encolhida desce e é cortada embaixo em telas baixas
+      className="absolute inset-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden rounded-[30px] flat:rounded-[26px]"
+    >
       <div ref={art} className="w-[300px]" style={{ transform: `scale(${scale})` }}>
         {children}
       </div>

@@ -3,6 +3,12 @@
 /* "roomy": tela com espaço para um cartão flutuante (tablet e computador). Celular em pé (< 640px de
    largura) e celular deitado (< 640px de altura) ficam de fora e usam a tela inteira. */
 @custom-variant roomy (@media (min-width: 640px) and (min-height: 640px));
+/* celular deitado (ou janela baixa): pouca altura, então as telas viram duas colunas */
+@custom-variant flat (@media (orientation: landscape) and (max-height: 639px));
+/* computador com tela baixa (notebook 1366×600, navegador com barras) */
+@custom-variant short (@media (max-height: 700px));
+/* monitor grande: a folha de boas-vindas cresce junto */
+@custom-variant huge (@media (min-width: 1680px) and (min-height: 960px));
 
 /* ==========================================================================
    Vitraa — design tokens

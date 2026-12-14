@@ -102,11 +102,11 @@ export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
       aria-modal="true"
       aria-label="Boas-vindas ao Vitraa"
       onKeyDown={onKeyDown}
-      className={cn("onboard obd fixed inset-0 z-[120] grid place-items-center p-6 outline-none", leaving && "onboard-out")}
+      className={cn("onboard obd fixed inset-0 z-[120] grid place-items-center p-6 outline-none short:p-4", leaving && "onboard-out")}
     >
-      <div className="obd-sheet relative grid h-[min(660px,calc(100dvh-48px))] w-[min(1100px,100%)] grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] overflow-hidden rounded-[34px] bg-white">
+      <div className="obd-sheet relative grid h-[min(660px,calc(100dvh-48px))] w-[min(1100px,100%)] short:h-[calc(100dvh-32px)] short:rounded-[28px] huge:h-[min(760px,calc(100dvh-96px))] huge:w-[1260px] grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] overflow-hidden rounded-[34px] bg-white">
         {/* texto */}
-        <div className="flex min-h-0 flex-col px-12 pb-10 pt-9 xl:px-14">
+        <div className="flex min-h-0 flex-col px-12 pb-10 pt-9 xl:px-14 short:pb-6 short:pt-6 huge:px-16 huge:pb-12 huge:pt-11">
           <div className="flex items-center justify-between">
             <Wordmark className="h-[18px] text-brand" />
             <button
@@ -118,27 +118,27 @@ export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
             </button>
           </div>
 
-          <div key={step} className="my-auto py-6" aria-live="polite">
+          <div key={step} className="no-scrollbar my-auto min-h-0 overflow-y-auto py-6 short:py-3" aria-live="polite">
             <p className="obd-in text-[14px] font-semibold text-brand" style={d(0)}>
               {s.eyebrow}
             </p>
             <h2
-              className="obd-in mt-2.5 text-balance text-[clamp(38px,4.1vw,54px)] font-bold leading-[1.02] tracking-[-0.045em] text-ink"
+              className="obd-in mt-2.5 text-balance text-[clamp(38px,4.1vw,54px)] font-bold short:text-[clamp(32px,3.4vw,44px)] huge:text-[62px] leading-[1.02] tracking-[-0.045em] text-ink"
               style={d(60)}
             >
               {s.title}
             </h2>
-            <p className="obd-in mt-4 max-w-[420px] text-pretty text-[17.5px] leading-[1.5] text-fg-2" style={d(130)}>
+            <p className="obd-in mt-4 max-w-[420px] text-pretty text-[17.5px] leading-[1.5] text-fg-2 short:mt-3 short:text-[16px] huge:max-w-[480px] huge:text-[19px]" style={d(130)}>
               {s.body}
             </p>
             {s.features && (
-              <ul className="mt-8 grid max-w-[440px] gap-5 [@media(max-height:720px)]:mt-5 [@media(max-height:720px)]:gap-3.5">
+              <ul className="mt-8 grid max-w-[440px] gap-5 [@media(max-height:720px)]:mt-5 [@media(max-height:720px)]:gap-3.5 short:gap-3">
                 {s.features.map((f, i) => (
                   <li key={f.title} className="obd-in flex items-start gap-4" style={d(220 + i * 80)}>
-                    <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-brand/[.08]">{f.icon}</span>
+                    <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-brand/[.08] short:size-9 short:rounded-xl">{f.icon}</span>
                     <span className="min-w-0 pt-0.5">
                       <span className="block text-[16px] font-semibold tracking-[-0.01em] text-ink">{f.title}</span>
-                      <span className="mt-0.5 block text-[14px] leading-snug text-fg-2">{f.body}</span>
+                      <span className="mt-0.5 block text-[14px] leading-snug text-fg-2 [@media(max-height:620px)]:hidden">{f.body}</span>
                     </span>
                   </li>
                 ))}
