@@ -217,6 +217,16 @@ export function couponHeadline(c: Pick<CartCoupon, "discountType" | "discountVal
   return "Brinde";
 }
 
+/**
+ * Onde o desconto vale, dito sempre no cartão do cupom: o título é texto livre da loja
+ * (ex.: "R$ 5 OFF na marmitex"), mas o desconto vale para os itens do pedido todo.
+ */
+export function couponScope(discountType: string): string | null {
+  if (discountType === "PERCENT" || discountType === "FIXED") return "Vale no pedido todo";
+  if (discountType === "FREE_DELIVERY") return "Na taxa de entrega";
+  return null;
+}
+
 export type CouponResult = {
   code: string;
   valid: boolean;

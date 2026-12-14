@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Clock, Copy, Tag, X } from "lucide-react";
+import { couponScope } from "@/lib/cart";
 import { date, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -63,6 +64,12 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
           <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
             <span>{c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo"}</span>
+            {couponScope(c.discountType) && (
+              <>
+                <span aria-hidden>•</span>
+                <span>{couponScope(c.discountType)}</span>
+              </>
+            )}
             <span aria-hidden>•</span>
             <span className={cn("inline-flex items-center gap-1", soon && "font-medium text-coral")}>
               <Clock className="size-3" />

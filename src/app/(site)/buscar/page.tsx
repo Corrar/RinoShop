@@ -98,11 +98,12 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
     stores = [...stores.filter((s) => s.sponsored), ...sortStores(stores.filter((s) => !s.sponsored), p.ordem)];
   }
   const extraActive = p.gratis || p.retirada || p.verificadas;
-  const storeTotal = extraActive ? stores.length : result.total;
-
   const hasQuery = result.terms.length > 0;
   const primary = stores.filter((s) => !s.related);
   const related = stores.filter((s) => s.related);
+  // a contagem é só de quem casou com a busca inteira; "Também pode te interessar" fica à parte
+  const relatedTotal = extraActive ? related.length : result.relatedTotal;
+  const storeTotal = (extraActive ? stores.length : result.total) - relatedTotal;
 
   // produtos: resultados diretos + produtos que casaram dentro das lojas (sem repetir)
   const allowed = new Map(stores.map((s, i) => [s.id, i]));
@@ -210,6 +211,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             </h1>
             <p className="hidden text-[13px] text-fg-2 md:mt-1 md:block">
               {storeTotal === 1 ? "1 loja" : `${storeTotal} lojas`}
+              {relatedTotal > 0 && ` · ${relatedTotal} ${relatedTotal === 1 ? "relacionada" : "relacionadas"}`}
               {products.length > 0 && ` · ${products.length} ${products.length === 1 ? "item" : "itens"}`}
               {intentChips.length > 0 && ` · entendi: ${intentChips.join(", ")}`}
             </p>

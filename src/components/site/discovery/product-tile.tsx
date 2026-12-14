@@ -7,7 +7,7 @@ import type { ProductTileData } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
-import { Dot, OffPill, deliveryParts } from "../bits";
+import { OffPill, deliveryParts } from "../bits";
 import { ItemArt } from "../item-art";
 import { storeHref } from "../store-card";
 
@@ -73,23 +73,21 @@ export function ProductTile({
           <OffPill pct={item.offPct} />
         </span>
         <span className="mt-1 line-clamp-2 min-h-[2.6em] text-[13.5px] leading-[1.3] text-fg">{item.name}</span>
-        <span className="mt-auto flex min-w-0 items-center gap-1 pt-1 text-[12px] text-fg-3">
-          {rank != null && (
-            <StoreLogo
-              name={item.store.name}
-              logoUrl={item.store.logoUrl}
-              color={item.store.brandColor}
-              size={16}
-              className="!text-[7px]"
-            />
-          )}
-          <span className="truncate">{item.store.name}</span>
-          {d.time && (
-            <>
-              <Dot className="px-0" />
-              <span className="shrink-0">{d.time}</span>
-            </>
-          )}
+        {/* loja e tempo em linhas separadas: o nome da loja não fica cortado no cartão estreito */}
+        <span className="mt-auto flex min-w-0 flex-col pt-1.5 text-[12px] leading-[1.3] text-fg-3">
+          <span className="flex min-w-0 items-start gap-1">
+            {rank != null && (
+              <StoreLogo
+                name={item.store.name}
+                logoUrl={item.store.logoUrl}
+                color={item.store.brandColor}
+                size={16}
+                className="mt-px shrink-0 !text-[7px]"
+              />
+            )}
+            <span className="line-clamp-2">{item.store.name}</span>
+          </span>
+          {d.time && <span className="mt-0.5 tabular-nums">{d.time}</span>}
         </span>
       </Link>
       {/* "+" fica fora do link do cartão (nada de link dentro de link), sobre o canto da foto */}

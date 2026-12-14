@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { Bike, Check, Store as StoreIcon, TicketPercent, X } from "lucide-react";
+import { Bike, Check, Plus, Store as StoreIcon, TicketPercent, X } from "lucide-react";
 import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -119,7 +119,7 @@ export function CouponBlock() {
             <p className={cn("mt-0.5 text-[12px]", r?.valid ? "text-mint" : "text-[#8A6200]")}>
               {r?.valid
                 ? r.discount > 0
-                  ? `Você economiza ${money(r.discount)}`
+                  ? `Você economiza ${money(r.discount)} no pedido`
                   : r.deliveryDiscount > 0
                     ? "Entrega grátis aplicada"
                     : r.gift
@@ -173,20 +173,26 @@ export function CouponBlock() {
           </form>
           {msg && <p className="mt-2 text-xs text-danger">{msg}</p>}
           {coupons.length > 0 && (
-            <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5">
-              {coupons.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => apply(c.code, c.id)}
-                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-mint-soft pl-2.5 pr-3 text-[13px] text-mint transition-colors hover:bg-[#d9efe1]"
-                >
-                  <TicketPercent className="size-4" />
-                  <b className="font-semibold">{c.code}</b>
-                  <span className="text-fg-2">{couponHeadline(c)}</span>
-                </button>
-              ))}
-            </div>
+            <>
+              {/* sugestões, não aplicados: tracejado + "Usar" para não parecer cupom já valendo */}
+              <p className="mt-3 text-[12px] text-fg-2">Cupons desta loja · toque para usar</p>
+              <div className="no-scrollbar -mx-5 mt-1.5 flex gap-2 overflow-x-auto px-5">
+                {coupons.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => apply(c.code, c.id)}
+                    aria-label={`Usar o cupom ${c.code}: ${couponHeadline(c)}`}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-line-2 bg-card pl-2.5 pr-3 text-[13px] text-ink transition-colors hover:border-mint hover:bg-mint-soft"
+                  >
+                    <Plus className="size-4 text-mint" strokeWidth={2.4} />
+                    <span className="font-semibold">Usar</span>
+                    <b className="font-semibold tracking-[.03em] text-mint">{c.code}</b>
+                    <span className="text-fg-2">· {couponHeadline(c)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </>
       )}
