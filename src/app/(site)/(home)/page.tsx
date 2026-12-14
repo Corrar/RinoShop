@@ -41,7 +41,7 @@ export default async function HomePage(props: PageProps<"/">) {
   // abas "Explorar | Restaurantes | Lanches…" filtram a lista por categoria sem sair da home
   const cat = data.categories.some((c) => c.slug === catParam) ? catParam : null;
   const list = applyStoreFilters(
-    cat ? data.stores.filter((s) => s.category.slug === cat) : data.stores,
+    cat ? data.stores.filter((s) => s.category.slug === cat || s.extraCategorySlug === cat) : data.stores,
     toStoreFilters(f),
   );
   const filtered = activeFilterCount(f) > 0 || Boolean(cat);

@@ -18,7 +18,7 @@ export default async function LojaPage() {
   const now = new Date();
   const [categories, neighborhoods, coupon] = await Promise.all([
     db.category.findMany({
-      where: { OR: [{ active: true }, { id: store.categoryId }] },
+      where: { OR: [{ active: true }, { id: store.categoryId }, ...(store.extraCategoryId ? [{ id: store.extraCategoryId }] : [])] },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, icon: true, keywords: true },
     }),
@@ -55,6 +55,8 @@ export default async function LojaPage() {
           tagline: store.tagline,
           description: store.description,
           categoryId: store.categoryId,
+          extraCategoryId: store.extraCategoryId,
+          categoryOther: store.categoryOther,
           logoUrl: store.logoUrl,
           coverUrl: store.coverUrl,
           brandColor: store.brandColor,

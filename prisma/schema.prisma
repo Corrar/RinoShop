@@ -14,24 +14,24 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  phone        String?
-  role         Role     @default(CUSTOMER)
-  active       Boolean  @default(true)
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  passwordHash   String
+  phone          String?
+  role           Role     @default(CUSTOMER)
+  active         Boolean  @default(true)
   // muda quando a senha é trocada, o papel é rebaixado ou a conta é desativada: derruba sessões antigas
-  sessionVersion Int    @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  stores    Store[]
-  favorites Favorite[]
-  reviews   Review[]
-  searches  SearchLog[]
-  orders    Order[]
-  authTokens AuthToken[]
+  stores            Store[]
+  favorites         Favorite[]
+  reviews           Review[]
+  searches          SearchLog[]
+  orders            Order[]
+  authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
 }
 
@@ -45,100 +45,108 @@ model Category {
   active    Boolean @default(true)
   keywords  String  @default("") // sinônimos separados por vírgula p/ a busca
 
-  stores Store[]
+  stores      Store[] @relation("StoreCategory")
+  /// lojas que têm esta como segunda categoria
+  extraStores Store[] @relation("StoreExtraCategory")
 }
 
 model Store {
-  id                String   @id @default(cuid())
-  slug              String   @unique
+  id                String      @id @default(cuid())
+  slug              String      @unique
   ownerId           String
   categoryId        String
   name              String
   legalName         String?
   document          String? // CNPJ/CPF
-  tagline           String   @default("")
-  description       String   @default("")
+  tagline           String      @default("")
+  description       String      @default("")
   logoUrl           String?
   coverUrl          String?
-  brandColor        String   @default("#EE5641")
+  brandColor        String      @default("#EE5641")
   phone             String?
   whatsapp          String?
   instagram         String?
   website           String?
   email             String?
-  address           String   @default("")
-  neighborhood      String   @default("Centro")
-  city              String   @default("Rinópolis")
-  state             String   @default("SP")
-  openingHours      String   @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
-  tags              String   @default("") // separadas por vírgula
+  address           String      @default("")
+  neighborhood      String      @default("Centro")
+  city              String      @default("Rinópolis")
+  state             String      @default("SP")
+  openingHours      String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
+  tags              String      @default("") // separadas por vírgula
   status            StoreStatus @default(ACTIVE)
-  verified          Boolean  @default(false)
-  deliveryAvailable Boolean  @default(false)
-  pickupAvailable   Boolean  @default(true)
+  verified          Boolean     @default(false)
+  deliveryAvailable Boolean     @default(false)
+  pickupAvailable   Boolean     @default(true)
   deliveryFee       Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
-  deliveryZones     Json     @default("[]")
+  deliveryZones     Json        @default("[]")
   /// true = só entrega nos bairros de deliveryZones
-  deliveryZonesOnly Boolean  @default(false)
+  deliveryZonesOnly Boolean     @default(false)
   deliveryTimeMin   Int?
   deliveryTimeMax   Int?
-  priceLevel        Int      @default(2) // 1..4
-  ratingAvg         Float    @default(0)
-  ratingCount       Int      @default(0)
+  priceLevel        Int         @default(2) // 1..4
+  ratingAvg         Float       @default(0)
+  ratingCount       Int         @default(0)
   /// pausa manual dos pedidos pelo app (cozinha cheia, sem entregador…)
-  acceptingOrders   Boolean  @default(true)
+  acceptingOrders   Boolean     @default(true)
   // posição no mapa (geocodificada do endereço via OpenStreetMap; null = ainda não achada)
   latitude          Float?
   longitude         Float?
   geocodedAt        DateTime? // última tentativa (evita repetir a busca a cada visita)
   /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
-  orderSeq          Int      @default(0)
+  orderSeq          Int         @default(0)
   /// projeto piloto: vaga 1..10 das primeiras empresas cadastradas (null = fora do piloto)
-  pilotNumber       Int?     @unique
+  pilotNumber       Int?        @unique
+  /// segunda categoria (opcional): a loja também aparece nela
+  extraCategoryId   String?
+  /// "Outro" no cadastro: o tipo de negócio que a pessoa escreveu
+  categoryOther     String?
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
   deletedAt         DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
-  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  category     Category      @relation(fields: [categoryId], references: [id])
-  products     Product[]
-  coupons      Coupon[]
-  reviews      Review[]
-  favorites    Favorite[]
-  promotions   Promotion[]
-  subscription Subscription?
-  transactions Transaction[]
-  events       StoreEvent[]
-  orders       Order[]
+  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category      Category      @relation("StoreCategory", fields: [categoryId], references: [id])
+  extraCategory Category?     @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
+  products      Product[]
+  coupons       Coupon[]
+  reviews       Review[]
+  favorites     Favorite[]
+  promotions    Promotion[]
+  subscription  Subscription?
+  transactions  Transaction[]
+  events        StoreEvent[]
+  orders        Order[]
 
   @@index([categoryId])
+  @@index([extraCategoryId])
   @@index([ownerId])
   @@index([status])
 }
 
 model Product {
-  id          String   @id @default(cuid())
-  storeId     String
-  name        String
-  description String   @default("")
-  price       Int // centavos
-  promoPrice  Int? // centavos
-  imageUrl    String?
-  section     String   @default("Destaques") // seção no cardápio/catálogo
-  tags        String   @default("")
-  available   Boolean  @default(true)
+  id                   String   @id @default(cuid())
+  storeId              String
+  name                 String
+  description          String   @default("")
+  price                Int // centavos
+  promoPrice           Int? // centavos
+  imageUrl             String?
+  section              String   @default("Destaques") // seção no cardápio/catálogo
+  tags                 String   @default("")
+  available            Boolean  @default(true)
   /// estoque simples: null = sem controle; pedido baixa, cancelamento devolve, 0 = esgotado
-  stock       Int?
-  featured    Boolean  @default(false)
+  stock                Int?
+  featured             Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
-  requiresPrescription Boolean @default(false)
+  requiresPrescription Boolean  @default(false)
   /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]
-  options     Json     @default("[]")
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  options              Json     @default("[]")
+  sortOrder            Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]
@@ -147,23 +155,23 @@ model Product {
 }
 
 model Coupon {
-  id            String    @id @default(cuid())
-  storeId       String
-  code          String
-  title         String
-  description   String    @default("")
-  discountType  String    @default("PERCENT") // PERCENT | FIXED | FREE_DELIVERY | GIFT
-  discountValue Int       @default(0) // % (PERCENT) ou centavos (FIXED)
-  minOrder      Int? // centavos
-  startsAt      DateTime  @default(now())
-  endsAt        DateTime?
-  maxUses       Int?
+  id              String    @id @default(cuid())
+  storeId         String
+  code            String
+  title           String
+  description     String    @default("")
+  discountType    String    @default("PERCENT") // PERCENT | FIXED | FREE_DELIVERY | GIFT
+  discountValue   Int       @default(0) // % (PERCENT) ou centavos (FIXED)
+  minOrder        Int? // centavos
+  startsAt        DateTime  @default(now())
+  endsAt          DateTime?
+  maxUses         Int?
   /// pedidos que usaram o cupom (cancelado devolve a unidade)
-  uses          Int       @default(0)
+  uses            Int       @default(0)
   /// cada cliente (conta ou WhatsApp) usa uma vez só
-  oncePerCustomer Boolean @default(true)
-  active        Boolean   @default(true)
-  createdAt     DateTime  @default(now())
+  oncePerCustomer Boolean   @default(true)
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
 
   store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   promotions Promotion[]
@@ -174,13 +182,13 @@ model Coupon {
 }
 
 model Review {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   storeId   String
   userId    String
   rating    Int // 1..5
-  comment   String   @default("")
+  comment   String    @default("")
   reply     String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   editedAt  DateTime?
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -372,35 +380,35 @@ model RateLimit {
 /// (NEW → ACCEPTED → READY → COMPLETED, ou CANCELLED); WHATSAPP = registro antigo,
 /// só histórico de quem estava logado. Preços sempre recalculados no servidor.
 model Order {
-  id              String    @id @default(cuid())
+  id              String      @id @default(cuid())
   /// null = pedido sem conta (acompanhado pelo link com `token`)
   userId          String?
   storeId         String
-  channel         String    @default("WHATSAPP") // APP | WHATSAPP
+  channel         String      @default("WHATSAPP") // APP | WHATSAPP
   /// número sequencial na loja (#12); só pedidos APP
   number          Int?
   status          OrderStatus @default(NEW)
   /// SHA-256 do segredo do link de acompanhamento (/pedido/[id]?t=…); o segredo puro não é salvo
-  tokenHash       String?   @unique
+  tokenHash       String?     @unique
   /// chave gerada no aparelho a cada envio: dois toques não viram dois pedidos
-  idemKey         String?   @unique
+  idemKey         String?     @unique
   /// cópia dos itens como foram enviados [{ productId, name, qty, unitPrice, note }]
   /// (as mesmas linhas ficam em OrderItem, para relatórios e consultas)
   items           Json
   itemCount       Int
   subtotal        Int // centavos
-  discount        Int       @default(0)
+  discount        Int         @default(0)
   deliveryCharged Int? // null = a combinar
   total           Int
   mode            String? // DELIVERY | PICKUP
   couponCode      String?
   couponId        String?
-  customerName    String    @default("")
-  customerPhone   String    @default("")
-  address         String    @default("")
+  customerName    String      @default("")
+  customerPhone   String      @default("")
+  address         String      @default("")
   /// bairro de entrega (da lista da cidade), para a taxa e relatórios
-  neighborhood    String    @default("")
-  reference       String    @default("")
+  neighborhood    String      @default("")
+  reference       String      @default("")
   payment         String? // PIX | CARD | CASH
   changeFor       Int? // troco para (centavos)
   /// previsão informada pela loja ao aceitar (minutos)
@@ -411,14 +419,14 @@ model Order {
   cancelledAt     DateTime?
   cancelledBy     String? // STORE | CUSTOMER
   cancelReason    String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @default(now()) @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @default(now()) @updatedAt
 
-  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user    User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
-  store  Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  coupon Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  lines  OrderItem[]
+  store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  coupon  Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  lines   OrderItem[]
   /// aparelhos do cliente que pediram aviso de mudança de status
   watches OrderWatch[]
 

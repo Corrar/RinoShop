@@ -1,0 +1,65 @@
+/**
+ * Validação do cadastro de empresa no navegador: todos os campos do passo de uma vez,
+ * uma mensagem por campo. As mesmas regras valem no servidor (actions.ts, com zod).
+ */
+
+export const MAX_CATEGORIES = 2;
+export const OTHER_MAX = 40;
+
+export type AccountValues = { ownerName: string; email: string; password: string; ownerPhone: string };
+export type BusinessValues = {
+  storeName: string;
+  categoryIds: string[];
+  otherOn: boolean;
+  categoryOther: string;
+  whatsapp: string;
+  document: string;
+  address: string;
+  neighborhood: string;
+};
+export type FieldErrors = Partial<Record<string, string>>;
+
+/** ordem dos campos na tela: o foco vai para o primeiro com erro */
+export const ACCOUNT_FIELDS = ["ownerName", "email", "password", "ownerPhone"] as const;
+export const BUSINESS_FIELDS = ["storeName", "categories", "categoryOther", "whatsapp", "document", "address", "neighborhood"] as const;
+
+const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}$/;
+const digits = (v: string) => v.replace(/\D/g, "");
+
+export function checkAccount(v: AccountValues): FieldErrors {
+  const e: FieldErrors = {};
+  if (v.ownerName.trim().length < 3) e.ownerName = "Informe seu nome completo.";
+  if (!v.email.trim()) e.email = "Informe seu e-mail.";
+  else if (!EMAIL.test(v.email.trim())) e.email = "Este e-mail não parece certo. Confira, ex.: voce@email.com";
+  if (v.password.length < 8) e.password = "A senha precisa ter pelo menos 8 caracteres.";
+  else if (v.password.length > 72) e.password = "Use no máximo 72 caracteres.";
+  if (digits(v.ownerPhone).length < 10) e.ownerPhone = "Informe seu celular com DDD.";
+  return e;
+}
+
+export function checkBusiness(v: BusinessValues): FieldErrors {
+  const e: FieldErrors = {};
+  if (v.storeName.trim().length < 2) e.storeName = "Informe o nome da sua loja.";
+  const picked = v.categoryIds.length + (v.otherOn ? 1 : 0);
+  if (picked === 0) e.categories = "Escolha pelo menos uma categoria.";
+  else if (picked > MAX_CATEGORIES) e.categories = `Escolha no máximo ${MAX_CATEGORIES} categorias.`;
+  if (v.otherOn && v.categoryOther.trim().length < 2) e.categoryOther = "Conte em poucas palavras o que você vende.";
+  if (digits(v.whatsapp).length < 10) e.whatsapp = "Informe o WhatsApp da loja com DDD.";
+  const doc = digits(v.document);
+  if (doc && doc.length !== 11 && doc.length !== 14) e.document = "CPF tem 11 dígitos e CNPJ tem 14.";
+  if (v.address.trim().length < 3) e.address = "Informe a rua e o número.";
+  if (v.neighborhood.trim().length < 2) e.neighborhood = "Selecione o bairro.";
+  return e;
+}
+
+/** primeiro campo com erro, na ordem da tela */
+export function firstError(errors: FieldErrors, order: readonly string[]): string | null {
+  return order.find((k) => errors[k]) ?? null;
+}
+
+/** liga/desliga uma categoria respeitando o máximo (contando o "Outro") */
+export function toggleCategory(ids: string[], id: string, otherOn: boolean): string[] {
+  if (ids.includes(id)) return ids.filter((x) => x !== id);
+  if (ids.length + (otherOn ? 1 : 0) >= MAX_CATEGORIES) return ids;
+  return [...ids, id];
+}

@@ -69,7 +69,8 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   };
 
   const [all, top, categories, slides, user] = await Promise.all([
-    getAllStoreCards({ categoryId: cat.id }),
+    // loja com esta como segunda categoria também aparece aqui
+    getAllStoreCards({ OR: [{ categoryId: cat.id }, { extraCategoryId: cat.id }] }),
     getCategoryTop(cat.id),
     getCategories(),
     getHeroSlides(),

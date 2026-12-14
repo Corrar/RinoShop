@@ -47,6 +47,8 @@ export type StoreCardData = {
   isNew: boolean;
   createdAt: Date;
   category: CategoryLite;
+  /** segunda categoria (a loja também aparece no filtro dela) */
+  extraCategorySlug: string | null;
   couponCount: number;
   /** retirada no balcão */
   pickupAvailable: boolean;
@@ -92,6 +94,7 @@ export function storeCardSelect(now = new Date()) {
     openingHours: true,
     createdAt: true,
     category: { select: { slug: true, name: true, color: true, icon: true } },
+    extraCategory: { select: { slug: true } },
     pickupAvailable: true,
     _count: { select: { coupons: { where: activeCouponWhere(now) } } },
   } satisfies Prisma.StoreSelect;
@@ -145,6 +148,7 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     isNew: now.getTime() - row.createdAt.getTime() < NEW_STORE_DAYS * DAY,
     createdAt: row.createdAt,
     category: row.category,
+    extraCategorySlug: row.extraCategory?.slug ?? null,
     couponCount: row._count.coupons,
     pickupAvailable: row.pickupAvailable,
     tags: splitTags(row.tags),
@@ -280,9 +284,17 @@ async function loadCategories(): Promise<CategoryWithCount[]> {
   const cats = await db.category.findMany({
     where: { active: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true, slug: true, name: true, color: true, icon: true, _count: { select: { stores: { where: visible } } } },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      color: true,
+      icon: true,
+      // segunda categoria também conta: a loja aparece nas duas
+      _count: { select: { stores: { where: visible }, extraStores: { where: visible } } },
+    },
   });
-  return cats.map(({ _count, ...c }) => ({ ...c, count: _count.stores }));
+  return cats.map(({ _count, ...c }) => ({ ...c, count: _count.stores + _count.extraStores }));
 }
 
 /* ---------------------------------- lojas ---------------------------------- */

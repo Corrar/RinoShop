@@ -47,6 +47,9 @@ export type StoreFormData = {
   tagline: string;
   description: string;
   categoryId: string;
+  extraCategoryId: string | null;
+  /** "Outro" escrito no cadastro (só leitura aqui) */
+  categoryOther: string | null;
   logoUrl: string | null;
   coverUrl: string | null;
   brandColor: string;
@@ -110,6 +113,7 @@ export function StoreForm({
   const [tagline, setTagline] = useState(store.tagline);
   const [description, setDescription] = useState(store.description);
   const [categoryId, setCategoryId] = useState(store.categoryId);
+  const [extraCategoryId, setExtraCategoryId] = useState(store.extraCategoryId ?? "");
   const [color, setColor] = useState(store.brandColor);
   const [neighborhood, setNeighborhood] = useState(store.neighborhood);
   const [delivery, setDelivery] = useState(store.deliveryAvailable);
@@ -171,7 +175,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -349,6 +353,23 @@ export function StoreForm({
               />
             </Field>
           </div>
+          <Field
+            label="Segunda categoria"
+            htmlFor="extraCategoryId"
+            error={err("extraCategoryId")}
+            hint={store.categoryOther ? `No cadastro você escreveu: “${store.categoryOther}”. A loja também aparece na segunda categoria.` : "Opcional. A loja também aparece nela."}
+          >
+            <Select id="extraCategoryId" name="extraCategoryId" value={extraCategoryId} onChange={(e) => setExtraCategoryId(e.target.value)}>
+              <option value="">Nenhuma</option>
+              {categories
+                .filter((c) => c.id !== categoryId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
           <Field
             label="Palavras-chave"
             error={err("tags")}

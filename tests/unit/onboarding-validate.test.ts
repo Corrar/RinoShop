@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { checkAccount, checkBusiness, firstError, toggleCategory, ACCOUNT_FIELDS, BUSINESS_FIELDS } from "@/components/painel/onboarding-validate";
+
+const emptyBiz = { storeName: "", categoryIds: [], otherOn: false, categoryOther: "", whatsapp: "", document: "", address: "", neighborhood: "" };
+
+describe("cadastro de empresa: validação no navegador", () => {
+  it("conta vazia mostra todos os erros de uma vez", () => {
+    const e = checkAccount({ ownerName: "", email: "", password: "", ownerPhone: "" });
+    expect(Object.keys(e).sort()).toEqual([...ACCOUNT_FIELDS].sort());
+    expect(firstError(e, ACCOUNT_FIELDS)).toBe("ownerName");
+  });
+
+  it("e-mail inválido tem mensagem própria", () => {
+    for (const email of ["joana", "joana@", "joana@email", "joana@email.c", "jo ana@email.com"])
+      expect(checkAccount({ ownerName: "Joana", email, password: "12345678", ownerPhone: "18997654321" }).email).toMatch(/não parece certo/);
+    expect(checkAccount({ ownerName: "Joana", email: "joana@email.com.br", password: "12345678", ownerPhone: "(18) 99765-4321" })).toEqual({});
+  });
+
+  it("negócio vazio: todos os obrigatórios de uma vez; CNPJ/CPF é opcional", () => {
+    const e = checkBusiness(emptyBiz);
+    expect(Object.keys(e).sort()).toEqual(["address", "categories", "neighborhood", "storeName", "whatsapp"]);
+    expect(e.neighborhood).toBe("Selecione o bairro.");
+    expect(firstError(e, BUSINESS_FIELDS)).toBe("storeName");
+  });
+
+  it("categorias: até 2, contando o Outro, que pede um texto", () => {
+    const ok = { ...emptyBiz, storeName: "Loja", whatsapp: "18997654321", address: "Rua A, 1", neighborhood: "Centro" };
+    expect(checkBusiness({ ...ok, categoryIds: ["a", "b"] })).toEqual({});
+    expect(checkBusiness({ ...ok, categoryIds: ["a", "b"], otherOn: true, categoryOther: "Arte" }).categories).toMatch(/no máximo 2/);
+    expect(checkBusiness({ ...ok, otherOn: true }).categoryOther).toBeTruthy();
+    expect(checkBusiness({ ...ok, otherOn: true, categoryOther: "Artesanato" })).toEqual({});
+    expect(checkBusiness({ ...ok, categoryIds: ["a"], document: "123" }).document).toMatch(/CPF/);
+  });
+
+  it("toggleCategory respeita o máximo e permite trocar", () => {
+    expect(toggleCategory([], "a", false)).toEqual(["a"]);
+    expect(toggleCategory(["a", "b"], "c", false)).toEqual(["a", "b"]);
+    expect(toggleCategory(["a"], "c", true)).toEqual(["a"]);
+    expect(toggleCategory(["a", "b"], "a", false)).toEqual(["b"]);
+  });
+});

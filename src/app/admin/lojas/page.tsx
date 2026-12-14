@@ -132,7 +132,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       )}
                     </b>
                     <small className="truncate text-[12px] text-fg-2">
-                      {s.category.name} · {s.subscription?.plan.name ?? "Sem plano"}
+                      {categoryText(s)} · {s.subscription?.plan.name ?? "Sem plano"}
                     </small>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-3">
                       <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
@@ -189,7 +189,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       </span>
                     </Link>
                   </td>
-                  <td className="whitespace-nowrap text-fg-2">{s.category.name}</td>
+                  <td className="max-w-[220px] text-fg-2">{categoryText(s)}</td>
                   <td>
                     <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
                   </td>
@@ -229,4 +229,9 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
       </Card>
     </div>
   );
+}
+
+/** "Mercados + Padarias" e o "Outro" que a loja escreveu no cadastro */
+function categoryText(s: { category: { name: string }; extraCategory: { name: string } | null; categoryOther: string | null }) {
+  return [s.category.name, s.extraCategory?.name].filter(Boolean).join(" + ") + (s.categoryOther ? ` (outro: ${s.categoryOther})` : "");
 }

@@ -63,6 +63,8 @@ const categories = [
   { slug: "servicos", name: "Serviços", icon: "Wrench", color: "#BCBAB4", keywords: "servico,eletricista,encanador,contabilidade,grafica,gráfica,chaveiro,costureira,frete,mudança" },
   { slug: "agro", name: "Agro e Rural", icon: "Tractor", color: "#9AE6B4", keywords: "agropecuaria,agro,rural,semente,adubo,fazenda,sitio,veterinaria" },
   { slug: "presentes", name: "Presentes e Utilidades", icon: "Gift", color: "#FBD38D", keywords: "presente,papelaria,bazar,utilidades,brinquedo,festa,artigos,variedades" },
+  // quem escolhe só "Outro" no cadastro entra aqui (a equipe pode mover a loja depois)
+  { slug: "outros", name: "Outros", icon: "Store", color: "#BCBAB4", keywords: "outros,diversos,variados" },
 ];
 
 type SeedProduct = [name: string, price: number, section: string, desc?: string, promo?: number, rx?: boolean];
