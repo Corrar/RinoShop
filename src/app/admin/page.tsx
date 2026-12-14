@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowUp, Plus } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
-import { Wordmark } from "@/components/brand/logo";
 import { Emoji } from "@/components/brand/emoji";
+import { Mascot } from "@/components/brand/mascot";
 import { CashflowChart, ChartLegend } from "@/components/admin/charts";
-import { fmtChange, kpiMoney, sp } from "@/components/admin/bits";
-import { Card, Meter, TagPill } from "@/app/(site)/perfil/parts";
+import { TeamChips } from "@/components/admin/team-chips";
+import { fmtChange, sp } from "@/components/admin/bits";
 import { PALETTE } from "@/components/painel/ui";
 import { getOverview } from "@/lib/queries/admin";
 import { requireAdmin } from "@/lib/auth";
-import { PERIOD_KEYS, PERIOD_LABEL, compare } from "@/lib/finance";
+import { PERIOD_KEYS, PERIOD_LABEL } from "@/lib/finance";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
 import { money, number, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -19,87 +19,76 @@ import { cn } from "@/lib/utils";
 // página do mesmo segmento do layout: o template do admin não se aplica a ela
 export const metadata: Metadata = { title: { absolute: "Caixa · Admin Vitraa" } };
 
-const d = (n: number) => ({ "--d": n }) as CSSProperties;
+/** O "time" do Caixa: cada um conta a sua parte, como numa sala de conversa */
+const TEAM = {
+  rino: { name: "Rino", color: "#B8461B", emoji: "" },
+  caixa: { name: "Caixa", color: "#2E7D4F", emoji: "💰" },
+  lojas: { name: "Lojas", color: "#6D3FC0", emoji: "🏪" },
+  destaques: { name: "Destaques", color: "#C0392B", emoji: "📣" },
+  financeiro: { name: "Financeiro", color: "#1F6FB2", emoji: "💳" },
+  analista: { name: "Analista", color: "#9A6200", emoji: "📊" },
+} as const;
+type Who = keyof typeof TEAM;
+const CHIPS = ["caixa", "lojas", "destaques", "financeiro", "analista"] as const;
+
+const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
 /**
- * Caixa do Vitraa no jeito de um relatório: capa vermelha com o lucro em número
- * grande e fino, faixa de números separados por filetes, uma frase que resume o
- * período, origens da receita com o percentual em destaque e listas calmas com
- * barras finas. Fundo cinza quente, cartões brancos, cor só onde importa.
+ * Caixa do Vitraa no jeito de uma sala do time: chips do time no topo, uma
+ * conversa centralizada em balões cinza (nome colorido em cima, avatar ao lado),
+ * os números contados em frases curtas, "anexos" claros com botões discretos
+ * dentro dos balões e a busca de lojas fixa embaixo, como a caixa de mensagem.
  */
 export default async function AdminCashPage({ searchParams }: PageProps<"/admin">) {
   const params = await searchParams;
   const [o, user] = await Promise.all([getOverview(sp(params.periodo)), requireAdmin()]);
   const { summary: s, kpis, period } = o;
   const vs = period.compareLabel;
-
-  const source = (k: string) => o.bySource.find((b) => b.key === k) ?? { count: 0, amount: 0, share: 0 };
-  const ad = source("AD");
-  const subs = source("SUBSCRIPTION");
-  const other = source("OTHER");
-
-  const maxAdType = Math.max(1, ...o.byAdType.map((b) => b.amount));
-  const hasSeries = o.series.some((p) => p.revenue > 0 || p.expenses > 0);
+  const when = periodIn(period.key);
   const firstName = user.name.split(" ")[0];
 
-  const actions = [
-    o.pendingStoreCount > 0 && {
-      href: o.pendingStoreCount === 1 && o.pendingStores[0] ? `/admin/lojas/${o.pendingStores[0].id}` : "/admin/lojas?status=PENDING",
-      emoji: "🏪",
-      title: `${o.pendingStoreCount} ${o.pendingStoreCount === 1 ? "loja aguardando aprovação" : "lojas aguardando aprovação"}`,
-      caption: o.pendingStores.map((p) => p.name).join(", "),
-    },
-    o.pendingPromoCount > 0 && {
-      href: "/admin/destaques",
-      emoji: "📣",
-      title: `${o.pendingPromoCount} ${o.pendingPromoCount === 1 ? "destaque para analisar" : "destaques para analisar"}`,
-      caption: o.pendingPromos.map((p) => `${p.store.name} · ${money(p.amount)}`).join(", "),
-    },
-    o.receivable.count > 0 && {
-      href: "/admin/financeiro?status=PENDING&periodo=tudo",
-      emoji: "💳",
-      title: `${money(o.receivable.amount)} a receber`,
-      caption: `${o.receivable.count} pagamento${o.receivable.count === 1 ? "" : "s"} pendente${o.receivable.count === 1 ? "" : "s"}`,
-    },
-  ].filter(Boolean) as { href: string; emoji: string; title: string; caption: string }[];
-
+  const source = (k: string) => o.bySource.find((b) => b.key === k) ?? { count: 0, amount: 0, share: 0 };
   const origins = [
-    { key: "AD", label: "Destaques e anúncios", hint: "Banners, vitrines e topo de busca", b: ad, delta: o.previous ? compare(ad.amount, o.previous.adGross).change : undefined },
-    { key: "SUBSCRIPTION", label: "Assinaturas", hint: o.mrr ? `MRR de ${money(o.mrr)}` : "Planos grátis no lançamento", b: subs, delta: undefined },
-    { key: "OTHER", label: "Outros", hint: "Receitas avulsas e manuais", b: other, delta: undefined },
-  ];
+    { label: "destaques e anúncios", b: source("AD") },
+    { label: "assinaturas", b: source("SUBSCRIPTION") },
+    { label: "receitas avulsas", b: source("OTHER") },
+  ].sort((a, b) => b.b.amount - a.b.amount);
+  const topType = [...o.byAdType].sort((a, b) => b.amount - a.amount)[0];
+  const topStore = o.topStores[0];
+  const hasSeries = o.series.some((p) => p.revenue > 0 || p.expenses > 0);
+  const stores = o.health.stores;
+  const users = o.health.users;
+  const waiting = o.pendingStoreCount + o.pendingPromoCount + (o.receivable.count > 0 ? 1 : 0);
 
-  // a frase do período, como a citação do relatório
-  const lead = [...origins].sort((a, b) => b.b.amount - a.b.amount)[0];
-  const quote =
-    s.gross > 0
-      ? {
-          text: `${percent(lead.b.share)} da receita veio de ${lead.label.toLowerCase()}.`,
-          caption:
-            kpis.gross.change != null && vs
-              ? `Receita bruta ${kpis.gross.change >= 0 ? "subiu" : "caiu"} ${fmtChange(kpis.gross.change).replace(/^[+−]/, "")} ${vs.replace(/^vs\. /, "em relação ao ")}.`
-              : `${number(s.paidCount)} pagamento${s.paidCount === 1 ? "" : "s"} no período.`,
-        }
-      : {
-          text: "Ainda não entrou receita neste período.",
-          caption: "O caixa começa a se mexer na primeira venda de destaque ou assinatura.",
-        };
-
-  // composição da receita na capa: lucro, taxas e despesas, em fatias da receita bruta
-  const slice = (v: number) => (s.gross > 0 ? Math.max(0, Math.min(1, v / s.gross)) : 0);
+  const change = kpis.profit.change;
+  const profitDelta =
+    !vs || change === undefined
+      ? null
+      : change === null
+        ? "primeiro período com movimento"
+        : Math.abs(change) < 0.005
+          ? `estável ${vs}`
+          : `${fmtChange(change)} ${vs}`;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:gap-6">
-      {/* cabeçalho: saudação editorial + seletor de período segmentado */}
-      <header className="rise flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" style={d(0)}>
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-brand">Caixa · {period.label}</p>
-          <h1 className="mt-1.5 text-balance text-[30px] font-light leading-[1.05] tracking-[-0.04em] text-ink sm:text-[40px]">
-            {firstName}, aqui vai como foi {periodPhrase(period.key)}.
-          </h1>
-        </div>
-        <nav aria-label="Período" className="no-scrollbar -mx-4 flex overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <div className="flex shrink-0 rounded-full bg-sunken p-1">
+    <div className="mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1fr)]">
+      {/* o time, como os chips no topo da sala */}
+      <nav
+        aria-label="Assuntos do caixa"
+        className="no-scrollbar sticky top-14 z-20 -mx-4 flex gap-1.5 overflow-x-auto bg-[linear-gradient(var(--color-bg)_78%,transparent)] px-4 pb-4 pt-2.5 sm:-mx-6 sm:justify-center sm:px-6 lg:top-0 lg:-mt-10 lg:pt-6"
+      >
+        <TeamChips
+          items={CHIPS.map((k) => ({ id: k, label: TEAM[k].name, icon: <Emoji char={TEAM[k].emoji} eager className="text-[19px]" /> }))}
+        />
+      </nav>
+
+      <ol className="mt-5 grid gap-6 pb-8 sm:mt-8 sm:gap-7">
+        <Msg who="rino" d={0}>
+          <p>
+            <b className="font-semibold">Oi, {firstName}.</b> Aqui vai o resumo de {periodName(period.key)}.{" "}
+            {waiting > 0 ? `Tem ${plural(waiting, "coisa", "coisas")} esperando você aqui embaixo.` : "Nada esperando você por enquanto."}
+          </p>
+          <nav aria-label="Período" className="mt-3 flex flex-wrap gap-1.5">
             {PERIOD_KEYS.map((k) => {
               const active = period.key === k;
               return (
@@ -109,387 +98,316 @@ export default async function AdminCashPage({ searchParams }: PageProps<"/admin"
                   scroll={false}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
-                    active ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
+                    "inline-flex h-7 items-center rounded-full px-3 text-[12.5px] font-semibold transition-colors",
+                    active ? "bg-card text-ink ring-[1.5px] ring-ink" : "bg-black/[.06] text-ink hover:bg-black/[.1]",
                   )}
                 >
                   {PERIOD_LABEL[k]}
                 </Link>
               );
             })}
-          </div>
-        </nav>
-      </header>
+          </nav>
+        </Msg>
 
-      {/* capa + pendências e leitura do período */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-5">
-        <div className="rise relative isolate flex flex-col overflow-hidden rounded-[28px] bg-brand p-6 text-white sm:p-8" style={d(1)}>
-          <span
-            aria-hidden
-            className="absolute inset-0 -z-10 opacity-60"
-            style={{ background: "radial-gradient(90% 80% at 100% 0%, rgb(255 255 255 / .16), transparent 60%)" }}
-          />
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-[13px] font-semibold">
-              <Wordmark className="h-[15px] text-white" />
-              <span className="text-white/85">caixa</span>
-            </span>
-            <span className="inline-flex h-7 items-center rounded-full border-[1.5px] border-white/70 px-3 text-[12.5px] font-semibold">
-              {period.label}
-            </span>
-          </div>
+        <Msg id="caixa" who="caixa" d={1}>
+          {s.gross > 0 || s.expenses > 0 ? (
+            <p>
+              <b className="font-semibold">
+                {s.profit >= 0 ? "Lucro" : "Prejuízo"} de {money(Math.abs(s.profit))} {when}.
+              </b>{" "}
+              {[s.margin != null ? `Margem de ${percent(s.margin)}` : null, profitDelta].filter(Boolean).join(", ")}
+              {s.margin != null || profitDelta ? "." : ""}
+            </p>
+          ) : (
+            <p>
+              <b className="font-semibold">Nada entrou {when} ainda.</b> Quando a primeira loja comprar um destaque, o lucro aparece aqui.
+            </p>
+          )}
+          <Attach>
+            <Line label="Receita bruta" hint={plural(s.paidCount, "pagamento", "pagamentos")} value={money(s.gross)} />
+            <Line label="Taxas de gateway" value={`− ${money(s.fees)}`} />
+            <Line label="Despesas" value={`− ${money(s.expenses)}`} />
+            <div className="my-1.5 border-t border-black/[.07]" />
+            <Line label="Lucro líquido" value={money(s.profit)} strong />
+          </Attach>
+          <Pills>
+            <Pill href="/admin/financeiro">Transações</Pill>
+            <Pill href="/admin/financeiro?tab=despesas">Despesas</Pill>
+          </Pills>
+        </Msg>
 
-          <p className="mt-9 text-[14px] font-medium sm:mt-12">Lucro líquido</p>
-          <p className="mt-1 truncate text-[clamp(46px,7vw,84px)] font-light leading-[0.95] tracking-[-0.055em] tabular-nums">
-            {money(s.profit)}
-          </p>
-          <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[14px]">
-            {s.margin != null ? <span>Margem de {percent(s.margin)}</span> : <span>Sem receita para calcular margem</span>}
-            {vs && kpis.profit.change !== undefined && (
+        <Msg id="lojas" who="lojas" d={2}>
+          <p>
+            {o.pendingStoreCount > 0 ? (
               <>
-                <span aria-hidden className="text-white/60">·</span>
-                <span>
-                  {kpis.profit.change === null ? "novo" : Math.abs(kpis.profit.change) < 0.005 ? "estável" : fmtChange(kpis.profit.change)} {vs}
-                </span>
+                <b className="font-semibold">{plural(o.pendingStoreCount, "loja esperando", "lojas esperando")} aprovação:</b>{" "}
+                {o.pendingStores.map((p) => p.name).join(", ")}.
               </>
-            )}
+            ) : (
+              <b className="font-semibold">Nenhuma loja na fila de aprovação.</b>
+            )}{" "}
+            {plural(stores.ACTIVE ?? 0, "loja no ar", "lojas no ar")}
+            {(stores.SUSPENDED ?? 0) > 0 ? `, ${plural(stores.SUSPENDED ?? 0, "suspensa", "suspensas")}` : ""} e{" "}
+            {plural(o.health.newStores, "nova", "novas")} {when}.
           </p>
+          <p className="mt-2 text-fg-2">
+            Na plataforma: {plural(users.CUSTOMER ?? 0, "consumidor", "consumidores")}, {plural(users.MERCHANT ?? 0, "empresário", "empresários")} e{" "}
+            {plural(users.ADMIN ?? 0, "administrador", "administradores")}. {plural(o.health.newUsers, "cadastro novo", "cadastros novos")} {when}.
+          </p>
+          <Pills>
+            {o.pendingStoreCount > 0 && (
+              <Pill primary href={o.pendingStoreCount === 1 && o.pendingStores[0] ? `/admin/lojas/${o.pendingStores[0].id}` : "/admin/lojas?status=PENDING"}>
+                Revisar
+              </Pill>
+            )}
+            <Pill href="/admin/lojas">Ver lojas</Pill>
+            <Pill href="/admin/usuarios">Usuários</Pill>
+          </Pills>
+        </Msg>
 
-          {/* faixa fina: quanto da receita virou lucro, taxa e despesa */}
-          <div className="mt-6 flex h-[5px] overflow-hidden rounded-full bg-white/25" aria-hidden>
-            <span className="grow-x h-full bg-white" style={{ width: `${slice(Math.max(0, s.profit)) * 100}%` }} />
-            <span className="h-full bg-white/60" style={{ width: `${slice(s.fees) * 100}%` }} />
-            <span className="h-full bg-white/40" style={{ width: `${slice(s.expenses) * 100}%` }} />
-          </div>
-
-          <dl className="mt-auto grid grid-cols-3 divide-x divide-white/25 pt-7">
-            <CoverFigure label="Receita bruta" value={kpiMoney(s.gross)} />
-            <CoverFigure label="Taxas" value={kpiMoney(s.fees)} />
-            <CoverFigure label="Despesas" value={kpiMoney(s.expenses)} />
-          </dl>
-        </div>
-
-        <div className="grid grid-cols-1 content-start gap-4 lg:gap-5">
-          <Card
-            className="rise"
-            title="Pra fazer"
-            action={actions.length > 0 ? <TagPill size="sm" className="border-brand text-brand">{actions.length}</TagPill> : undefined}
-          >
-            {actions.length > 0 ? (
-              <ul className="-mx-2 grid gap-0.5">
-                {actions.map((a) => (
-                  <li key={a.href}>
-                    <Link href={a.href} className="group flex items-center gap-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-sunken/70">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken">
-                        <Emoji char={a.emoji} className="text-[20px]" />
+        <Msg id="destaques" who="destaques" d={3}>
+          <p>
+            {o.pendingPromoCount > 0 ? (
+              <>
+                <b className="font-semibold">{plural(o.pendingPromoCount, "destaque para analisar", "destaques para analisar")}:</b>{" "}
+                {o.pendingPromos.map((p) => `${p.store.name} (${money(p.amount)})`).join(", ")}.
+              </>
+            ) : (
+              <b className="font-semibold">Nenhum destaque esperando análise.</b>
+            )}{" "}
+            {plural(o.health.live, "vaga ocupada", "vagas ocupadas")} agora.
+          </p>
+          {o.health.slots.length > 0 && (
+            <Attach>
+              <div className="grid gap-2.5">
+                {o.health.slots.map((sl, i) => (
+                  <div key={sl.id}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-ink">{sl.name}</span>
+                      <span className="shrink-0 tabular-nums text-fg-2">
+                        {sl.used} de {sl.max}
                       </span>
-                      <span className="grid min-w-0 flex-1 leading-tight">
-                        <b className="text-[14.5px] font-semibold text-ink">{a.title}</b>
-                        {a.caption && <small className="mt-0.5 truncate text-[12.5px] text-fg-2">{a.caption}</small>}
+                    </div>
+                    <div className="mt-1 h-[4px] overflow-hidden rounded-full bg-black/[.07]">
+                      <div
+                        className={cn("grow-x h-full rounded-full", sl.occupancy >= 1 ? "bg-coral" : "bg-ink")}
+                        style={{ width: `${Math.max(sl.occupancy * 100, sl.occupancy > 0 ? 3 : 0)}%`, "--d": i } as CSSProperties}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Attach>
+          )}
+          <Pills>
+            {o.pendingPromoCount > 0 && (
+              <Pill primary href="/admin/destaques">
+                Analisar
+              </Pill>
+            )}
+            <Pill href="/admin/destaques">Gerenciar vagas</Pill>
+          </Pills>
+        </Msg>
+
+        <Msg id="financeiro" who="financeiro" d={4}>
+          <p>
+            {o.receivable.count > 0 ? (
+              <>
+                <b className="font-semibold">{money(o.receivable.amount)} a receber</b> em{" "}
+                {plural(o.receivable.count, "pagamento pendente", "pagamentos pendentes")}.
+              </>
+            ) : (
+              <b className="font-semibold">Nada pendente para receber.</b>
+            )}{" "}
+            {s.refundedCount > 0 ? `Estornos ${when}: ${money(s.refunded)} (${s.refundedCount}). ` : `Nenhum estorno ${when}. `}
+            {o.mrr > 0
+              ? `MRR de ${money(o.mrr)}, com ${plural(o.paidSubs, "assinatura paga", "assinaturas pagas")}.`
+              : "A cobrança dos planos ainda é gratuita."}
+            {s.avgAdTicket != null && ` Ticket médio de ${money(s.avgAdTicket)} por destaque.`}
+          </p>
+          <Pills>
+            {o.receivable.count > 0 && (
+              <Pill primary href="/admin/financeiro?status=PENDING&periodo=tudo">
+                Ver pendentes
+              </Pill>
+            )}
+            <Pill href="/admin/planos">Planos</Pill>
+          </Pills>
+        </Msg>
+
+        <Msg id="analista" who="analista" d={5}>
+          {s.gross > 0 ? (
+            <p>
+              <b className="font-semibold">
+                {percent(origins[0].b.share)} da receita veio de {origins[0].label}.
+              </b>
+              {topType &&
+                topType.amount > 0 &&
+                ` O que mais vende é ${(AD_TYPE_LABEL[topType.key as AdType] ?? topType.key).toLowerCase()}, com ${percent(topType.share)} dos destaques.`}
+              {topStore && ` Quem mais investiu foi ${topStore.store?.name ?? "uma loja removida"}: ${money(topStore.amount)}.`}
+            </p>
+          ) : (
+            <p>
+              <b className="font-semibold">Ainda sem vendas para analisar {when}.</b> Assim que entrar receita, eu conto de onde ela veio e quem mais
+              investiu.
+            </p>
+          )}
+          {o.topStores.length > 0 && (
+            <Attach>
+              <ol className="-mx-1 grid">
+                {o.topStores.map((t, i) => (
+                  <li key={t.key}>
+                    <Link
+                      href={`/admin/lojas/${t.key}`}
+                      className="group grid grid-cols-[14px_auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-[10px] px-1 py-1.5 transition-colors hover:bg-black/[.04]"
+                    >
+                      <span className="text-[12.5px] tabular-nums text-fg-2">{i + 1}</span>
+                      <StoreLogo name={t.store?.name ?? "?"} logoUrl={t.store?.logoUrl} color={t.store?.brandColor} size={26} />
+                      <span className="truncate font-medium text-ink group-hover:underline">{t.store?.name ?? "Loja removida"}</span>
+                      <span className="tabular-nums text-ink">
+                        {money(t.amount)} <span className="hidden text-fg-2 sm:inline">· {percent(t.share)}</span>
                       </span>
-                      <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
                     </Link>
                   </li>
                 ))}
-              </ul>
-            ) : (
-              <p className="flex items-start gap-2.5 text-[14px] leading-snug text-fg-2">
-                <span className="mt-[7px] size-2 shrink-0 rounded-full bg-mint" />
-                <span>
-                  <b className="font-semibold text-ink">Tudo em dia.</b> Nenhuma loja, destaque ou pagamento esperando você.
-                </span>
-              </p>
-            )}
-          </Card>
-
-          <figure className="rise rounded-[26px] bg-card p-6 shadow-float sm:p-7" style={d(2)}>
-            <span aria-hidden className="block h-7 font-serif text-[64px] leading-[0.9] text-brand">&ldquo;</span>
-            <blockquote className="mt-3 text-balance text-[23px] font-light leading-[1.18] tracking-[-0.03em] text-ink sm:text-[26px]">
-              {quote.text}
-            </blockquote>
-            <figcaption className="mt-3 text-[13px] leading-snug text-fg-2">{quote.caption}</figcaption>
-          </figure>
-        </div>
-      </section>
-
-      {/* faixa de números, separados por filetes */}
-      <section
-        aria-label="Indicadores"
-        className="rise grid grid-cols-2 gap-px overflow-hidden rounded-[26px] bg-line shadow-float md:grid-cols-3 2xl:grid-cols-6"
-        style={d(3)}
-      >
-        <Figure label="Receita bruta" value={kpiMoney(s.gross)} change={kpis.gross.change} hint={`${number(s.paidCount)} pagamentos`} />
-        <Figure
-          label="Margem"
-          value={s.margin != null ? percent(s.margin) : "—"}
-          pp={kpis.marginDeltaPp}
-          hint="lucro ÷ receita"
-        />
-        <Figure label="MRR" value={kpiMoney(o.mrr)} hint={o.paidSubs ? `${o.paidSubs} assinaturas pagas` : "cobrança ainda gratuita"} />
-        <Figure
-          label="Ticket médio"
-          value={s.avgAdTicket != null ? kpiMoney(s.avgAdTicket) : "—"}
-          change={s.avgAdTicket != null ? kpis.avgAdTicket.change : undefined}
-          hint={`${number(s.adCount)} destaques vendidos`}
-        />
-        <Figure
-          label="A receber"
-          value={kpiMoney(o.receivable.amount)}
-          hint={
-            <Link href="/admin/financeiro?status=PENDING&periodo=tudo" className="underline-offset-2 hover:text-ink hover:underline">
-              {o.receivable.count} pendente{o.receivable.count === 1 ? "" : "s"}
-            </Link>
-          }
-        />
-        <Figure label="Estornos" value={kpiMoney(s.refunded)} hint={`${s.refundedCount} no período`} />
-      </section>
-
-      {/* origens + tipos de destaque */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
-        <Card
-          className="rise"
-          title="De onde vem o dinheiro"
-          caption={vs ? `Participação na receita bruta, ${vs}` : "Participação na receita bruta"}
-          action={
-            <Link href="/admin/financeiro" className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink hover:underline">
-              Transações <ArrowRight className="size-3.5" />
-            </Link>
-          }
-        >
-          <ol className="grid gap-5">
-            {origins.map((r, i) => (
-              <li key={r.key} className="grid grid-cols-[74px_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[124px_minmax(0,1fr)] sm:gap-x-4">
-                <span
-                  className={cn(
-                    "text-[27px] font-light leading-[0.9] tracking-[-0.05em] tabular-nums sm:text-[44px]",
-                    r.b.share > 0 ? "text-brand" : "text-fg-3",
-                  )}
-                >
-                  {Math.round(r.b.share * 100)}%
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="truncate text-[15px] font-semibold text-ink">{r.label}</span>
-                    <span className="shrink-0 text-[14px] font-semibold tabular-nums text-ink">{money(r.b.amount)}</span>
-                  </div>
-                  <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-sunken">
-                    <div
-                      className="grow-x h-full rounded-full bg-brand"
-                      style={{ width: `${Math.max(r.b.share * 100, r.b.share > 0 ? 3 : 0)}%`, ...d(i) }}
-                    />
-                  </div>
-                  <p className="mt-1.5 text-[12.5px] text-fg-2">
-                    {number(r.b.count)} {r.b.count === 1 ? "pagamento" : "pagamentos"} · {r.hint}
-                    {r.delta !== undefined && r.delta !== null && Math.abs(r.delta) >= 0.005 && (
-                      <span className={r.delta > 0 ? "text-[#2e7d4f]" : "text-brand"}> · {fmtChange(r.delta)}</span>
-                    )}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Card>
-
-        <Card className="rise" title="Receita por tipo de destaque" caption={period.label}>
-          <div className="grid gap-5">
-            {o.byAdType.map((b) => (
-              <Meter
-                key={b.key}
-                label={AD_TYPE_LABEL[b.key as AdType] ?? b.key}
-                value={money(b.amount)}
-                ratio={b.amount / maxAdType}
-                caption={`${b.count}× vendido · ${percent(b.share)} dos destaques`}
-              />
-            ))}
-          </div>
-        </Card>
-      </section>
-
-      {/* gráfico */}
-      <Card
-        className="rise"
-        title="Receita × despesas"
-        caption="Últimos 12 meses"
-        action={
-          <ChartLegend
-            items={[
-              { label: "Receita bruta", color: PALETTE.mint },
-              { label: "Despesas", color: PALETTE.coral },
-              { label: "Lucro líquido", color: PALETTE.amber, line: true },
-            ]}
-          />
-        }
-      >
-        {hasSeries ? (
-          <CashflowChart data={o.series} />
-        ) : (
-          <div className="grid place-items-center rounded-[20px] bg-sunken/60 px-6 py-14 text-center">
-            <p className="text-[17px] font-light tracking-[-0.02em] text-ink">Sem movimento ainda</p>
-            <p className="mt-1 max-w-[340px] text-[13px] text-fg-2">Assim que entrarem receitas ou despesas, o gráfico dos últimos 12 meses aparece aqui.</p>
-          </div>
-        )}
-      </Card>
-
-      {/* lojas + plataforma */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
-        <Card className="rise" title="Lojas que mais investiram" caption={period.label}>
-          {o.topStores.length === 0 ? (
-            <p className="rounded-[20px] bg-sunken/60 px-4 py-8 text-center text-[13.5px] text-fg-2">Nenhuma compra no período.</p>
-          ) : (
-            <ol className="-mx-2 grid gap-0.5">
-              {o.topStores.map((t, i) => (
-                <li key={t.key}>
-                  <Link
-                    href={`/admin/lojas/${t.key}`}
-                    className="group grid grid-cols-[28px_auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-sunken/70"
-                  >
-                    <span className={cn("text-[22px] font-light tabular-nums tracking-[-0.04em]", i === 0 ? "text-brand" : "text-fg-3")}>
-                      {i + 1}
-                    </span>
-                    <StoreLogo name={t.store?.name ?? "?"} logoUrl={t.store?.logoUrl} color={t.store?.brandColor} size={36} />
-                    <span className="grid min-w-0 leading-tight">
-                      <b className="truncate text-[14.5px] font-semibold text-ink group-hover:underline">{t.store?.name ?? "Loja removida"}</b>
-                      <small className="truncate text-[12.5px] text-fg-2">
-                        {t.store?.category.name} · {t.count} compra{t.count === 1 ? "" : "s"}
-                      </small>
-                    </span>
-                    <span className="text-right leading-tight">
-                      <b className="block text-[14.5px] font-semibold tabular-nums text-ink">{money(t.amount)}</b>
-                      <small className="text-[12px] tabular-nums text-fg-2">{percent(t.share)}</small>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
+              </ol>
+            </Attach>
           )}
-        </Card>
+        </Msg>
 
-        <Card className="rise" title="Plataforma" caption={`Lojas, pessoas e vagas · ${period.label.toLowerCase()}`}>
-          <dl className="grid grid-cols-3 divide-x divide-line rounded-[20px] bg-sunken/60 py-4">
-            <PlainFigure label="Lojas no ar" value={o.health.stores.ACTIVE ?? 0} />
-            <PlainFigure label="Pendentes" value={o.health.stores.PENDING ?? 0} accent={(o.health.stores.PENDING ?? 0) > 0} />
-            <PlainFigure label="Suspensas" value={o.health.stores.SUSPENDED ?? 0} />
-          </dl>
-          <dl className="mt-4 grid gap-2.5 text-[14px]">
-            <Row label="Consumidores" value={number(o.health.users.CUSTOMER ?? 0)} />
-            <Row label="Empresários" value={number(o.health.users.MERCHANT ?? 0)} />
-            <Row label="Administradores" value={number(o.health.users.ADMIN ?? 0)} />
-            <Row label="Novos usuários" value={`+${number(o.health.newUsers)}`} />
-            <Row label="Novas lojas" value={`+${number(o.health.newStores)}`} />
-          </dl>
+        {/* o gráfico chega como um anexo da conversa, sem avatar repetido */}
+        <li className="rise grid grid-cols-[28px_minmax(0,1fr)] gap-x-2.5 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-x-3.5" style={{ "--d": 6 } as CSSProperties}>
+          <div className="col-start-2 -mt-3 rounded-[18px] bg-sunken p-3 sm:-mt-4 sm:max-w-[620px] sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+              <p className="text-[14px] text-ink">
+                <b className="font-semibold">Receita × despesas</b> <span className="text-fg-2">· últimos 12 meses</span>
+              </p>
+              <ChartLegend
+                items={[
+                  { label: "Receita", color: PALETTE.mint },
+                  { label: "Despesas", color: PALETTE.coral },
+                  { label: "Lucro", color: PALETTE.amber, line: true },
+                ]}
+              />
+            </div>
+            <div className="mt-3 rounded-[14px] bg-card p-2 sm:p-3">
+              {hasSeries ? (
+                <CashflowChart data={o.series} />
+              ) : (
+                <p className="px-3 py-10 text-center text-[13.5px] text-fg-2">Sem movimento ainda. O gráfico aparece com a primeira receita ou despesa.</p>
+              )}
+            </div>
+          </div>
+        </li>
+      </ol>
 
-          <div className="mt-6 flex items-baseline justify-between gap-3">
-            <h3 className="text-[15px] font-semibold text-ink">Vagas de destaque</h3>
-            <span className="text-[12.5px] text-fg-2">{o.health.live} no ar</span>
-          </div>
-          <div className="mt-3 grid gap-3.5">
-            {o.health.slots.map((sl, i) => (
-              <div key={sl.id}>
-                <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
-                  <span className="truncate text-fg">{sl.name}</span>
-                  <span className="shrink-0 tabular-nums text-fg-2">
-                    {sl.used}/{sl.max}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-sunken">
-                  <div
-                    className={cn("grow-x h-full rounded-full", sl.occupancy >= 1 ? "bg-brand" : "bg-ink")}
-                    style={{ width: `${Math.max(sl.occupancy * 100, sl.occupancy > 0 ? 3 : 0)}%`, ...d(i) }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-          <Link href="/admin/destaques" className="mt-5 inline-flex items-center gap-1 text-[13px] font-semibold text-ink hover:underline">
-            Gerenciar destaques <ArrowRight className="size-3.5" />
-          </Link>
-        </Card>
-      </section>
+      {/* a "caixa de mensagem": busca de lojas (fixa embaixo no computador; no celular fica no fim, longe das abas) */}
+      <form
+        action="/admin/lojas"
+        role="search"
+        className="z-20 flex h-14 items-center gap-2 rounded-full bg-card px-2 shadow-[0_10px_34px_-12px_rgb(30_28_24/.28),0_0_0_1px_rgb(30_28_24/.06)] lg:sticky lg:bottom-6 lg:mx-auto lg:w-full lg:max-w-[700px]"
+      >
+        <Link
+          href="/admin/lojas/nova"
+          title="Cadastrar loja"
+          aria-label="Cadastrar loja"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:text-ink"
+        >
+          <Plus className="size-[18px]" strokeWidth={2.2} />
+        </Link>
+        <input
+          name="q"
+          type="search"
+          aria-label="Buscar loja"
+          placeholder="Buscar uma loja pelo nome"
+          className="h-full min-w-0 flex-1 bg-transparent px-1 text-[15px] text-ink outline-none placeholder:text-fg-3"
+        />
+        <span className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full bg-sunken pl-1.5 pr-3 text-[12.5px] font-semibold text-ink sm:inline-flex">
+          <Emoji char="🏪" className="text-[16px]" />
+          Em Lojas
+        </span>
+        <button
+          type="submit"
+          aria-label="Buscar"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-white transition-colors hover:bg-black"
+        >
+          <ArrowUp className="size-[18px]" strokeWidth={2.4} />
+        </button>
+      </form>
     </div>
   );
 }
 
-function periodPhrase(key: string) {
-  switch (key) {
-    case "mes":
-      return "o mês";
-    case "30d":
-      return "os últimos 30 dias";
-    case "90d":
-      return "os últimos 90 dias";
-    case "12m":
-      return "o último ano";
-    default:
-      return "o Vitraa até aqui";
-  }
+function periodName(key: string) {
+  if (key === "mes") return "este mês";
+  if (key === "30d") return "os últimos 30 dias";
+  if (key === "90d") return "os últimos 90 dias";
+  if (key === "12m") return "os últimos 12 meses";
+  return "tudo até aqui";
 }
 
-function CoverFigure({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 px-2.5 first:pl-0 last:pr-0 sm:px-5">
-      <dt className="truncate text-[12.5px] font-medium">{label}</dt>
-      <dd className="mt-1 truncate text-[15px] font-light tracking-[-0.03em] tabular-nums min-[400px]:text-[17px] sm:text-[22px]">{value}</dd>
-    </div>
-  );
+function periodIn(key: string) {
+  if (key === "mes") return "neste mês";
+  if (key === "30d") return "em 30 dias";
+  if (key === "90d") return "em 90 dias";
+  if (key === "12m") return "em 12 meses";
+  return "desde o início";
 }
 
-/** Um número da faixa: rótulo, valor grande e fino, variação e legenda */
-function Figure({
-  label,
-  value,
-  change,
-  pp,
-  hint,
-}: {
-  label: string;
-  value: string;
-  change?: number | null;
-  pp?: number | null;
-  hint?: ReactNode;
-}) {
-  let delta: ReactNode = null;
-  if (pp != null && Math.abs(pp) >= 0.05) {
-    delta = (
-      <span className={pp > 0 ? "text-[#2e7d4f]" : "text-brand"}>
-        {pp > 0 ? "+" : "−"}
-        {Math.abs(pp).toFixed(1).replace(".", ",")} p.p.
-      </span>
-    );
-  } else if (change === null) {
-    delta = <span className="text-[#2e7d4f]">novo</span>;
-  } else if (change != null && Math.abs(change) >= 0.005) {
-    delta = <span className={change > 0 ? "text-[#2e7d4f]" : "text-brand"}>{fmtChange(change)}</span>;
-  }
+/** Uma fala: nome colorido em cima, avatar ao lado e o balão cinza */
+function Msg({ id, who, d, children }: { id?: string; who: Who; d: number; children: ReactNode }) {
+  const m = TEAM[who];
   return (
-    <div className="min-w-0 bg-card px-4 py-5 sm:px-5">
-      <p className="truncate text-[12.5px] font-medium text-fg-2">{label}</p>
-      <p className="mt-2.5 truncate text-[23px] font-light leading-none tracking-[-0.045em] text-ink tabular-nums min-[400px]:text-[26px] sm:text-[32px]">{value}</p>
-      <p className="mt-2.5 truncate text-[12.5px] text-fg-2">
-        {delta}
-        {delta && hint ? " · " : null}
-        {hint}
+    <li
+      id={id}
+      className="rise grid scroll-mt-32 grid-cols-[28px_minmax(0,1fr)] gap-x-2.5 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-x-3.5 lg:scroll-mt-24"
+      style={{ "--d": d } as CSSProperties}
+    >
+      <p className="col-start-2 text-[12.5px] font-semibold" style={{ color: m.color }}>
+        {m.name}
       </p>
+      <span aria-hidden className="col-start-1 row-start-2 mt-0.5 grid size-7 place-items-center self-start sm:size-[34px]">
+        {m.emoji ? <Emoji char={m.emoji} eager className="text-[23px] sm:text-[28px]" /> : <Mascot sizes="34px" className="w-7 sm:w-[34px]" />}
+      </span>
+      <div className="col-start-2 row-start-2 mt-1 w-fit max-w-full rounded-[18px] bg-sunken px-4 py-3 text-[15px] leading-[1.5] text-ink sm:max-w-[620px]">
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** Bloco claro dentro do balão (o "anexo" da fala) */
+function Attach({ children }: { children: ReactNode }) {
+  return <div className="mt-3 rounded-[14px] bg-card px-3.5 py-3 text-[13.5px] sm:min-w-[320px]">{children}</div>;
+}
+
+function Line({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-0.5">
+      <span className={cn(strong ? "font-semibold text-ink" : "text-fg-2")}>
+        {label}
+        {hint && <span className="text-fg-3"> · {hint}</span>}
+      </span>
+      <span className={cn("shrink-0 tabular-nums text-ink", strong && "font-semibold")}>{value}</span>
     </div>
   );
 }
 
-function PlainFigure({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
-  return (
-    <div className="px-4 text-center">
-      <dd className={cn("text-[30px] font-light leading-none tracking-[-0.045em] tabular-nums", accent ? "text-brand" : "text-ink")}>
-        {number(value)}
-      </dd>
-      <dt className="mt-1.5 text-[12px] font-medium text-fg-2">{label}</dt>
-    </div>
-  );
+function Pills({ children }: { children: ReactNode }) {
+  return <div className="mt-3 flex flex-wrap gap-1.5">{children}</div>;
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+/** Botãozinho dentro do balão, como o "Abrir" de um anexo */
+function Pill({ href, children, primary }: { href: string; children: ReactNode; primary?: boolean }) {
   return (
-    <div className="flex items-baseline gap-3">
-      <dt className="text-fg-2">{label}</dt>
-      <span aria-hidden className="h-px flex-1 translate-y-[-3px] border-b border-dotted border-line-2" />
-      <dd className="font-semibold tabular-nums text-ink">{value}</dd>
-    </div>
+    <Link
+      href={href}
+      className={cn(
+        "inline-flex h-7 items-center rounded-full px-3 text-[12.5px] font-semibold transition-colors",
+        primary ? "bg-ink text-white hover:bg-black" : "bg-black/[.07] text-ink hover:bg-black/[.11]",
+      )}
+    >
+      {children}
+    </Link>
   );
 }
