@@ -1,147 +1,181 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Mascot } from "@/components/brand/mascot";
+import { WhatsAppIcon } from "@/components/site/icons";
 import { PILOT_SEATS, type PilotSeats } from "@/lib/pilot-shared";
 import { siteUrl } from "@/lib/site";
-import { WhatsAppIcon } from "@/components/site/icons";
 import { cn } from "@/lib/utils";
 
 /**
- * Home sem nenhuma loja ainda: em vez de um "vazio", a vitrine da cidade abrindo.
- * Cartão laranja da marca com uma fachada desenhada ("sua loja aqui"), as vagas do
- * projeto piloto e duas saídas: cadastrar a própria loja ou indicar uma pelo WhatsApp.
+ * Home enquanto a cidade ainda não tem nenhuma loja: uma tela de lançamento calma,
+ * no lugar de um "vazio". Título grande em duas cores (preto + cinza), o mascote
+ * espiando por cima de um cartão branco dividido em dois: para lojistas (vagas do
+ * piloto numa barra de uso) e para clientes (indicar uma loja pelo WhatsApp).
  */
-export function OpeningShowcase({ seats }: { seats: PilotSeats }) {
+export function CityLaunch({ seats, greeting, firstName }: { seats: PilotSeats; greeting: string; firstName?: string }) {
   const pilotOpen = seats.next !== null;
   const share = `https://wa.me/?text=${encodeURIComponent(
     `Conhece o Vitraa? É o app do comércio de Rinópolis e está abrindo agora. Cadastra a sua loja, é grátis: ${siteUrl()}/cadastro/empresa`,
   )}`;
 
   return (
-    <section
-      aria-labelledby="opening-title"
-      className="relative isolate overflow-hidden rounded-[28px] bg-brand px-6 pb-8 pt-7 text-white sm:px-10 sm:py-10"
-    >
-      {/* luz suave vinda do canto, só branco sobre o laranja */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-[15%] -top-[45%] -z-10 size-[420px] rounded-full bg-[radial-gradient(closest-side,rgb(255_255_255/0.16),transparent)]"
-      />
+    <div className="mx-auto max-w-[1000px]">
+      {/* TOPO: status, título em duas cores e a legenda */}
+      <section aria-labelledby="home-title" className="stagger pt-8 text-center md:pt-16">
+        <p className="inline-flex h-8 items-center gap-2 rounded-full border-[1.5px] border-ink/12 bg-card px-3.5 text-[13px] font-medium text-ink">
+          <span aria-hidden="true" className="relative grid size-2 place-items-center">
+            <span className="absolute size-2 animate-ping rounded-full bg-brand/60 motion-reduce:hidden" />
+            <span className="size-2 rounded-full bg-brand" />
+          </span>
+          Rinópolis · abrindo agora
+        </p>
+        <h1
+          id="home-title"
+          className="mx-auto mt-6 max-w-[12ch] text-balance text-[44px] font-bold leading-[.98] tracking-[-0.055em] text-ink sm:text-[60px] md:text-[76px]"
+        >
+          A cidade inteira, <span className="text-muted">quase aqui.</span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-[44ch] text-[16px] leading-snug text-fg-2 md:text-[19px]">
+          {greeting}
+          {firstName ? `, ${firstName}` : ""}. Estamos abrindo o Vitraa com as primeiras lojas de Rinópolis. Logo, restaurantes, lojas
+          e serviços da cidade aparecem aqui.
+        </p>
+      </section>
 
-      <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,300px)] md:gap-12">
-        <div className="min-w-0">
-          {pilotOpen && (
-            <p className="inline-flex h-8 items-center gap-2 rounded-full bg-white/15 pl-1.5 pr-3.5 text-[12px] font-semibold uppercase tracking-[.08em]">
-              <span className="grid size-5 place-items-center rounded-full bg-white text-[11px] tabular-nums text-ink">{seats.left}</span>
-              Projeto piloto · {seats.left === 1 ? "última vaga" : `${seats.left} vagas`}
+      {/* CARTÃO: mascote espiando por cima da borda, duas metades */}
+      <section aria-label="Como participar" className="rise relative mt-[92px] md:mt-[120px]" style={{ "--d": 4 } as React.CSSProperties}>
+        <span aria-hidden="true" className="pointer-events-none absolute -top-[64px] left-1/2 z-10 -translate-x-1/2 md:-top-[78px] md:left-auto md:right-16 md:translate-x-0">
+          <Mascot sizes="120px" className="w-[96px] drop-shadow-[0_10px_12px_rgb(120_40_10/.16)] md:w-[116px]" />
+        </span>
+
+        <div className="grid gap-px overflow-hidden rounded-[32px] bg-line-2 shadow-[0_40px_80px_-48px_rgb(30_28_24/.35)] md:grid-cols-2">
+          {/* PARA LOJISTAS */}
+          <article className="flex flex-col bg-white px-6 pb-7 pt-12 sm:px-9 sm:pb-9 md:pt-14">
+            <Tag>Para lojistas</Tag>
+            <h2 className="mt-4 text-balance text-[26px] font-bold leading-[1.05] tracking-[-0.04em] text-ink md:text-[32px]">
+              Abra a sua vitrine primeiro.
+            </h2>
+            <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-fg-2">
+              {pilotOpen
+                ? `As ${PILOT_SEATS} primeiras empresas entram no projeto piloto, com o selo de empresa piloto na página para sempre.`
+                : "Cadastre a sua loja e apareça para toda a cidade, com pedidos direto pelo app."}
             </p>
-          )}
-          <h2
-            id="opening-title"
-            className="mt-4 max-w-[16ch] text-balance text-[30px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[40px]"
-          >
-            A vitrine de Rinópolis está abrindo.
-          </h2>
-          <p className="mt-3 max-w-[44ch] text-[15px] leading-relaxed text-white/85 sm:text-[16px]">
-            As lojas da cidade estão chegando ao Vitraa. Tem um comércio?{" "}
-            {pilotOpen ? (
-              <>
-                Entre agora e ganhe o <b className="font-semibold text-white">selo de empresa piloto</b> na sua página, para sempre.
-              </>
-            ) : (
-              "Entre agora e apareça para toda a cidade."
-            )}{" "}
-            Comece grátis, sem cartão.
-          </p>
 
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            <Link
-              href="/cadastro/empresa"
-              className="press inline-flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold text-ink transition-colors hover:bg-white/90"
-            >
-              Cadastrar minha loja <ArrowRight className="size-[18px]" />
-            </Link>
-            <a
-              href={share}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="press inline-flex h-12 items-center gap-2 rounded-full border-[1.5px] border-white/45 px-5 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
-            >
-              <WhatsAppIcon className="size-[18px]" /> Indicar uma loja
-            </a>
-          </div>
-        </div>
+            {pilotOpen && <SeatBar taken={seats.taken} />}
 
-        <div className="grid justify-items-center gap-5 md:justify-items-end">
-          <Storefront />
-          {pilotOpen && <SeatDots taken={seats.taken} />}
+            <ul className="mt-6 flex flex-wrap gap-1.5" aria-label="Condições">
+              {["Comece grátis", "Sem cartão", "Poucos minutos"].map((t) => (
+                <li key={t}>
+                  <Tag soft>{t}</Tag>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-auto pt-8">
+              <Link
+                href="/cadastro/empresa"
+                className="press group inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16px] font-semibold text-white transition-colors hover:bg-black sm:w-auto"
+              >
+                Cadastrar minha loja
+                <ArrowRight className="size-[18px] transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </div>
+          </article>
+
+          {/* PARA VOCÊ */}
+          <article className="flex flex-col bg-white px-6 pb-7 pt-9 sm:px-9 sm:pb-9 md:pt-14">
+            <Tag>Para você</Tag>
+            <h2 className="mt-4 text-balance text-[26px] font-bold leading-[1.05] tracking-[-0.04em] text-ink md:text-[32px]">
+              Conhece uma loja que devia estar aqui?
+            </h2>
+            <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-fg-2">
+              Mande o Vitraa para ela pelo WhatsApp. Cada loja que entra deixa a cidade inteira mais perto.
+            </p>
+
+            <GhostList />
+
+            <div className="mt-auto pt-8">
+              <a
+                href={share}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-ink/15 bg-white px-6 text-[16px] font-semibold text-ink transition-colors hover:border-ink/30 hover:bg-bg sm:w-auto"
+              >
+                <WhatsAppIcon className="size-[18px]" /> Indicar uma loja
+              </a>
+            </div>
+          </article>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
-/** Fachada de loja em traço branco: toldo listrado, vitrine vazia com "sua loja aqui" e a placa "em breve" */
-function Storefront() {
-  const scallops = Array.from({ length: 8 }, (_, i) => i);
+/** Pílula de contorno (como as etiquetas do fivebot) */
+function Tag({ children, soft }: { children: React.ReactNode; soft?: boolean }) {
   return (
-    <svg viewBox="0 0 300 230" className="h-auto w-full max-w-[240px] md:max-w-[300px]" role="img" aria-label="Uma vitrine vazia esperando a sua loja">
-      {/* fachada */}
-      <rect x="22" y="58" width="256" height="166" rx="10" fill="none" stroke="#fff" strokeWidth="3" />
-      {/* toldo: faixas alternadas e borda em ondas */}
-      <g>
-        {scallops.map((i) => (
-          <rect key={`s${i}`} x={14 + i * 34} y="30" width="34" height="34" fill={i % 2 ? "rgb(255 255 255 / .28)" : "#fff"} />
-        ))}
-        {scallops.map((i) => (
-          <path
-            key={`w${i}`}
-            d={`M${14 + i * 34} 63 a17 13 0 0 0 34 0 Z`}
-            fill={i % 2 ? "rgb(255 255 255 / .28)" : "#fff"}
-          />
-        ))}
-        <rect x="10" y="22" width="280" height="10" rx="5" fill="#fff" />
-      </g>
-      {/* vitrine vazia */}
-      <rect x="42" y="98" width="148" height="104" rx="8" fill="rgb(255 255 255 / .1)" stroke="#fff" strokeWidth="2.5" strokeDasharray="7 6" />
-      <text x="116" y="146" textAnchor="middle" fill="#fff" fontSize="15" fontWeight="700" letterSpacing=".06em">
-        SUA LOJA
-      </text>
-      <text x="116" y="166" textAnchor="middle" fill="#fff" fontSize="15" fontWeight="700" letterSpacing=".06em">
-        AQUI
-      </text>
-      {/* porta */}
-      <rect x="208" y="98" width="52" height="126" rx="6" fill="none" stroke="#fff" strokeWidth="3" />
-      <circle cx="248" cy="162" r="3.5" fill="#fff" />
-      {/* placa pendurada "em breve" */}
-      <path d="M220 104 L234 88 L248 104" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <rect x="207" y="104" width="54" height="22" rx="5" fill="var(--color-ink)" />
-      <text x="234" y="118.5" textAnchor="middle" fill="#fff" fontSize="8" fontWeight="700" letterSpacing=".04em">
-        EM BREVE
-      </text>
-    </svg>
+    <span
+      className={cn(
+        "inline-flex h-7 items-center self-start rounded-full border-[1.5px] px-3 text-[12.5px] font-semibold",
+        soft ? "border-line-2 text-fg-2" : "border-ink text-ink",
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
-/** As 10 vagas do piloto: cheias as já ocupadas, vazadas as livres */
-function SeatDots({ taken }: { taken: number }) {
+/** Vagas do piloto como barra de uso: 10 segmentos, laranja os já ocupados */
+function SeatBar({ taken }: { taken: number }) {
+  const left = PILOT_SEATS - taken;
   return (
-    <div className="grid w-full max-w-[280px] gap-2 md:max-w-[300px]">
-      <ol className="flex justify-between gap-1" aria-label={`Vagas do piloto: ${taken} de ${PILOT_SEATS} ocupadas`}>
+    <div className="mt-7 rounded-[20px] bg-bg px-4 py-4">
+      <p className="flex items-baseline justify-between gap-3 text-[13.5px]">
+        <span className="font-semibold text-ink">Vagas do piloto</span>
+        <span className="tabular-nums text-fg-2">
+          <b className="font-semibold text-ink">{left}</b> de {PILOT_SEATS} livres
+        </span>
+      </p>
+      <div
+        role="meter"
+        aria-label="Vagas do piloto ocupadas"
+        aria-valuemin={0}
+        aria-valuemax={PILOT_SEATS}
+        aria-valuenow={taken}
+        className="mt-3 grid grid-cols-10 gap-1"
+      >
         {Array.from({ length: PILOT_SEATS }, (_, i) => (
-          <li
-            key={i}
-            className={cn(
-              "grid size-[24px] place-items-center rounded-full text-[10.5px] font-semibold tabular-nums",
-              i < taken ? "bg-white text-ink" : "border-[1.5px] border-white/55 text-white",
-            )}
-          >
-            {i + 1}
-          </li>
+          <span key={i} className={cn("h-2 rounded-full", i < taken ? "bg-brand" : "bg-ink/10")} />
         ))}
-      </ol>
-      <p className="text-center text-[12px] font-medium text-white/80 md:text-right">
-        {taken === 0 ? "Nenhuma vaga ocupada: a nº 1 pode ser sua" : `${taken} de ${PILOT_SEATS} vagas do piloto já ocupadas`}
+      </div>
+      <p className="mt-2.5 text-[12.5px] text-fg-3">
+        {taken === 0 ? "Nenhuma ocupada ainda: a nº 1 pode ser a sua." : left === 1 ? "Só resta a última vaga." : "As vagas são numeradas e não voltam."}
       </p>
     </div>
+  );
+}
+
+/** Prévia do que vem por aí: linhas "fantasma" de lojas que ainda vão chegar */
+function GhostList() {
+  const rows = [
+    ["A padaria da esquina", "Pão quentinho de manhã"],
+    ["A pizzaria do bairro", "Entrega à noite"],
+    ["A farmácia de plantão", "Aberta até mais tarde"],
+  ];
+  return (
+    <ul aria-hidden="true" className="mt-7 grid gap-1 rounded-[20px] bg-bg p-2">
+      {rows.map(([name, line], i) => (
+        <li key={name} className={cn("flex items-center gap-3 rounded-[14px] px-2.5 py-2", i === 0 && "bg-white")}>
+          <span className="size-10 shrink-0 rounded-[12px] border-[1.5px] border-dashed border-ink/20" />
+          <span className="min-w-0 flex-1">
+            <b className="block truncate text-[14px] font-semibold text-ink">{name}</b>
+            <span className="block truncate text-[12.5px] text-fg-3">{line}</span>
+          </span>
+          <span className="hidden shrink-0 rounded-full border-[1.5px] border-line-2 px-2.5 py-0.5 text-[11.5px] font-medium text-fg-3 sm:inline">
+            em breve
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

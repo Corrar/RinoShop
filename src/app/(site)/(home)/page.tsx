@@ -13,11 +13,10 @@ import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
 import { FilterBar } from "@/components/site/discovery/filter-bar";
 import { LIST_STEP, StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
-import { OpeningShowcase } from "@/components/site/discovery/opening-showcase";
+import { CityLaunch } from "@/components/site/discovery/opening-showcase";
 import { getPilotSeats } from "@/lib/pilot";
 import {
   NO_FILTERS,
-  activeFilterCount,
   one,
   readFilters,
   toStoreFilters,
@@ -46,7 +45,6 @@ export default async function HomePage(props: PageProps<"/">) {
     cat ? data.stores.filter((s) => s.category.slug === cat || s.extraCategorySlug === cat) : data.stores,
     toStoreFilters(f),
   );
-  const filtered = activeFilterCount(f) > 0 || Boolean(cat);
   // a lista mostra 12 lojas por vez ("Ver mais lojas" pede mais 12)
   const shown = Math.min(500, Math.max(LIST_STEP, Number.parseInt(one(sp, "lojas"), 10) || LIST_STEP));
   const href = (patch: Partial<DiscoveryFilters> & { cat?: string | null }) => {
@@ -72,6 +70,21 @@ export default async function HomePage(props: PageProps<"/">) {
 
   const first = user?.name.split(" ")[0];
   const open = data.counts.open;
+
+  // cidade ainda sem nenhuma loja: a home vira a tela de lançamento (sem filtros nem "0 lojas")
+  if (data.stores.length === 0) {
+    return (
+      <div className="px-4 sm:px-6">
+        {one(sp, "conta") === "excluida" && (
+          <p role="status" className="mx-auto mt-4 max-w-md rounded-full bg-mint-soft px-4 py-2.5 text-center text-[13.5px] font-medium text-mint">
+            Sua conta foi excluída. Obrigado por ter usado o Vitraa.
+          </p>
+        )}
+        <CityLaunch seats={await getPilotSeats()} greeting={greeting()} firstName={first} />
+        <InstallCard className="mx-auto mt-8 max-w-[1000px] md:hidden" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
@@ -220,7 +233,7 @@ export default async function HomePage(props: PageProps<"/">) {
               return `/?${qs}#lojas`;
             }}
           />
-        ) : filtered ? (
+        ) : (
           <IllustratedEmpty
             emoji="🏪"
             side={["🌙", "🔎"]}
@@ -232,9 +245,6 @@ export default async function HomePage(props: PageProps<"/">) {
               </Link>
             }
           />
-        ) : (
-          // nenhuma loja na cidade ainda: a vitrine abrindo, com as vagas do piloto
-          <OpeningShowcase seats={await getPilotSeats()} />
         )}
       </section>
     </div>

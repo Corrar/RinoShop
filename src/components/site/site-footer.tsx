@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ShoppingBag, Store, TicketPercent } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
+import { HideOn } from "@/components/site/hide-on";
 
 const PERKS = [
   { icon: Store, title: "Página própria", text: "Cardápio, fotos, horários e contatos" },
@@ -14,6 +15,8 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
   return (
     <footer className="mt-10 bg-bg pb-24 md:pb-0">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+        {/* sem nenhuma loja na cidade, a home já é o convite (tela de lançamento): não repete aqui */}
+        <HideOn paths={categories.length === 0 ? ["/"] : []}>
         {/* CTA lojista: cartão escuro com o mascote espiando por cima da borda */}
         <section aria-labelledby="cta-lojista" className="relative mt-[72px] sm:mt-20">
           <span aria-hidden className="pointer-events-none absolute -top-[58px] right-5 z-10 sm:-top-[66px] sm:right-10 lg:left-[38%] lg:right-auto">
@@ -69,6 +72,8 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
         </section>
 
+        </HideOn>
+
         <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_2fr_1fr]">
           <div>
             <Logo />
@@ -76,18 +81,23 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
               O hub do comércio de Rinópolis (SP): lojas, serviços, delivery e cupons num só lugar.
             </p>
           </div>
-          <div>
-            <h2 className="mb-3 text-[15px] font-semibold text-ink">Categorias</h2>
-            <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-3">
-              {categories.map((c) => (
-                <li key={c.slug}>
-                  <Link href={`/categoria/${c.slug}`} className={link}>
-                    {c.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {categories.length > 0 ? (
+            <div>
+              <h2 className="mb-3 text-[15px] font-semibold text-ink">Categorias</h2>
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-3">
+                {categories.map((c) => (
+                  <li key={c.slug}>
+                    <Link href={`/categoria/${c.slug}`} className={link}>
+                      {c.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            // sem lojas ainda, sem categorias: só guarda a coluna no desktop
+            <div aria-hidden="true" className="hidden lg:block" />
+          )}
           <div>
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Vitraa</h2>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-1">
