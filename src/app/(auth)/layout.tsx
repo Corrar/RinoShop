@@ -13,9 +13,9 @@ import appPhones from "../../../public/auth/app-phones.webp";
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-brand lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:bg-white">
-      {/* celular: faixa laranja com voltar, logo e a frase da marca */}
-      <header className="px-4 pb-14 pt-3 text-white lg:hidden">
-        <div className="relative flex h-11 items-center">
+      {/* celular: faixa laranja com voltar, logo, a frase da marca e o app espiando por trás da folha branca */}
+      <header className="relative overflow-hidden px-4 pb-12 pt-3 text-white lg:hidden">
+        <div className="relative z-10 flex h-11 items-center">
           <Link
             href="/"
             aria-label="Voltar ao início"
@@ -27,11 +27,21 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Wordmark className="h-[22px] text-white" />
           </Link>
         </div>
-        <p className="mt-7 px-1 text-[28px] font-bold leading-[1.04] tracking-[-0.035em]">
-          Rinópolis inteira
+        <p className="rise relative z-10 mt-6 px-1 text-[27px] font-bold leading-[1.02] tracking-[-0.04em]">
+          Rinópolis
           <br />
-          num só app.
+          inteira num
+          <br />
+          só app.
         </p>
+        <Image
+          src={appPhones}
+          alt=""
+          aria-hidden="true"
+          fetchPriority="high"
+          sizes="(min-width: 1024px) 1px, 230px"
+          className="auth-phones-in pointer-events-none absolute -right-5 top-[58px] w-[min(56vw,230px)] select-none"
+        />
       </header>
 
       {/* computador: painel laranja fixo, com o app em dois celulares (como os cartões das referências) */}
@@ -39,11 +49,16 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         aria-label="Vitraa"
         className="sticky top-0 hidden h-dvh flex-col overflow-hidden bg-brand px-14 py-12 text-white lg:flex xl:px-20"
       >
+        {/* luz suave vinda do canto, só branco sobre o laranja */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-[20%] -top-[30%] size-[80%] rounded-full bg-[radial-gradient(closest-side,rgb(255_255_255/0.14),transparent)]"
+        />
         <Link href="/" aria-label="Vitraa, início" className="relative z-10 self-start">
           <Wordmark className="h-9 text-white" />
         </Link>
 
-        <div className="relative z-10 mt-[9vh] max-w-[460px]">
+        <div className="rise relative z-10 mt-[9vh] max-w-[460px]">
           <p className="text-[52px] font-bold leading-[.98] tracking-[-0.045em] xl:text-[60px]">
             Rinópolis inteira
             <br />
@@ -57,11 +72,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Image
           src={appPhones}
           alt="O app Vitraa no celular: a tela inicial e a página de uma loja"
-          priority
-          sizes="620px"
-          className="pointer-events-none absolute -bottom-[14%] -right-[6%] w-[min(86%,620px,calc((100dvh-400px)*1.15))] select-none"
+          fetchPriority="high"
+          sizes="(min-width: 1024px) 620px, 1px"
+          className="auth-phones-in pointer-events-none absolute -bottom-[14%] -right-[6%] w-[min(86%,620px,calc((100dvh-400px)*1.15))] select-none"
         />
-        <p className="absolute bottom-6 left-14 z-10 text-[12px] font-medium xl:left-20">Imagem ilustrativa</p>
+        <p className="absolute bottom-6 left-14 z-10 text-[11.5px] font-medium text-white/75 xl:left-20">Imagem ilustrativa</p>
       </aside>
 
       {/* formulário: folha branca */}
@@ -72,7 +87,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         >
           <ChevronLeft className="size-4" /> Voltar ao início
         </Link>
-        <div className="mx-auto w-full max-w-[400px] lg:my-auto lg:py-10">{children}</div>
+        <div className="stagger mx-auto w-full max-w-[400px] lg:my-auto lg:py-10">{children}</div>
       </main>
     </div>
   );

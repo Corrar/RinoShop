@@ -267,6 +267,21 @@
 .stagger > :nth-child(11) { animation-delay: 400ms; }
 .stagger > :nth-child(n + 12) { animation-delay: 440ms; }
 
+/* login/cadastro: os celulares do app sobem devagar ao abrir a tela */
+@keyframes rs-auth-phones-in {
+  from {
+    opacity: 0;
+    transform: translateY(48px) rotate(2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.auth-phones-in {
+  animation: rs-auth-phones-in 900ms var(--ease-out-quint) 120ms both;
+}
+
 /* revelar ao rolar (navegadores com scroll-driven animations; os demais mostram direto) */
 @supports (animation-timeline: view()) {
   .reveal {
@@ -669,6 +684,7 @@
   .page-in,
   .bob,
   .rise,
+  .auth-phones-in,
   .stagger > *,
   .reveal,
   .pop-in,

@@ -49,8 +49,11 @@ function AuthField({
           </span>
         )}
       </label>
-      <div className="relative">
-        <Icon aria-hidden className="pointer-events-none absolute left-4 top-1/2 z-10 size-[18px] -translate-y-1/2 text-fg-3" />
+      <div className="group relative">
+        <Icon
+          aria-hidden
+          className="pointer-events-none absolute left-4 top-1/2 z-10 size-[18px] -translate-y-1/2 text-fg-3 transition-colors group-focus-within:text-ink"
+        />
         {children}
       </div>
       {err ? <p className="text-[12.5px] text-danger">{err}</p> : hint}
