@@ -75,7 +75,7 @@ export default async function HomePage(props: PageProps<"/">) {
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
       {one(sp, "conta") === "excluida" && (
         <p role="status" className="mx-auto mt-4 max-w-md rounded-full bg-mint-soft px-4 py-2.5 text-center text-[13.5px] font-medium text-mint">
-          Sua conta foi excluída. Obrigado por ter usado o PedeRino.
+          Sua conta foi excluída. Obrigado por ter usado o Vitraa.
         </p>
       )}
       {/* TOPO: pergunta grande em cinza com a palavra-chave em preto */}
@@ -226,7 +226,7 @@ export default async function HomePage(props: PageProps<"/">) {
             description={
               filtered
                 ? "Tente tirar um filtro — pode ser que as lojas estejam fechadas agora ou não façam entrega."
-                : "Seja o primeiro comércio de Rinópolis no PedeRino."
+                : "Seja o primeiro comércio de Rinópolis no Vitraa."
             }
             action={
               filtered ? (

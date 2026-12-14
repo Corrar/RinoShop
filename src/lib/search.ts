@@ -13,7 +13,7 @@ export { getSearchIndex, STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos
 export type { PopularSearch, SearchIndex, SearchIntents };
 
 /* ==========================================================================
-   Busca inteligente do PedeRino
+   Busca inteligente do Vitraa
    --------------------------------------------------------------------------
    - normalização sem acento/caixa, tokenização, stopwords PT-BR
    - plural→singular ("pizzarias"→"pizzaria", "rações"→"racao", "pães"→"pao")
@@ -150,6 +150,8 @@ export type SearchResult = {
   products: ProductHit[];
   categories: CategoryHit[];
   total: number;
+  /** quantas do total são só "relacionadas" (casaram parte dos termos) */
+  relatedTotal: number;
   didYouMean: string | null;
   correctedFrom: string | null;
   tookMs: number;
@@ -342,6 +344,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     products: itemHits.slice(0, 12),
     categories: categories.slice(0, 4),
     total: list.length,
+    relatedTotal: fullCount > 0 ? list.filter((s) => s.coverage < 1).length : 0,
     didYouMean: null,
     correctedFrom: null,
     tookMs: Math.round((performance.now() - t0) * 10) / 10,

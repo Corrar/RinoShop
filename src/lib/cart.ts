@@ -217,6 +217,16 @@ export function couponHeadline(c: Pick<CartCoupon, "discountType" | "discountVal
   return "Brinde";
 }
 
+/**
+ * Onde o desconto vale, dito sempre no cartão do cupom: o título é texto livre da loja
+ * (ex.: "R$ 5 OFF na marmitex"), mas o desconto vale para os itens do pedido todo.
+ */
+export function couponScope(discountType: string): string | null {
+  if (discountType === "PERCENT" || discountType === "FIXED") return "Vale no pedido todo";
+  if (discountType === "FREE_DELIVERY") return "Na taxa de entrega";
+  return null;
+}
+
 export type CouponResult = {
   code: string;
   valid: boolean;
@@ -421,7 +431,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   const t = o.totals;
   const out: string[] = [];
   out.push(o.placed ? `*Pedido ${o.placed.number} — ${o.storeName}*` : `*Novo pedido — ${o.storeName}*`);
-  out.push(o.placed ? "_Feito pelo PedeRino (já está no painel da loja)_" : "_Feito pelo PedeRino_");
+  out.push(o.placed ? "_Feito pelo Vitraa (já está no painel da loja)_" : "_Feito pelo Vitraa_");
   out.push("");
   out.push("*Itens*");
   for (const l of o.lines) {

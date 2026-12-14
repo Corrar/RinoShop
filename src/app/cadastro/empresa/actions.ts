@@ -60,7 +60,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     if (taken)
       return {
         ok: false,
-        message: "Este e-mail já tem conta no PedeRino. Entre com ele para cadastrar sua loja.",
+        message: "Este e-mail já tem conta no Vitraa. Entre com ele para cadastrar sua loja.",
         errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
         data: { step: 0 },
       };
@@ -134,7 +134,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
       if (target.includes("email"))
         return {
           ok: false,
-          message: "Este e-mail já tem conta no PedeRino. Entre com ele para cadastrar sua loja.",
+          message: "Este e-mail já tem conta no Vitraa. Entre com ele para cadastrar sua loja.",
           errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
           data: { step: 0 },
         };

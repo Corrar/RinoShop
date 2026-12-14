@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { Mascot } from "./mascot";
 
 /**
- * Marca PedeRino estática (página offline): o mascote. PNG pequeno (2x para ~56px) servido de /icons,
+ * Marca Vitraa estática (página offline): o mascote. PNG pequeno (2x para ~56px) servido de /icons,
  * que o service worker já guarda — funciona offline, sem passar pelo otimizador.
  */
 export function LogoMark({ className }: { className?: string }) {
@@ -24,10 +24,10 @@ export function LogoMark({ className }: { className?: string }) {
 
 export function Logo({ href = "/", className, suffix }: { href?: string; className?: string; suffix?: string }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-2", className)} aria-label="PedeRino — início">
+    <Link href={href} className={cn("inline-flex items-center gap-2", className)} aria-label="Vitraa — início">
       <Mascot sizes="40px" className="-my-1 w-[33px] shrink-0" />
       <span className="text-[20px] font-bold leading-none tracking-[-0.035em] text-ink">
-        pederino
+        vitraa
         {suffix && <span className="ml-1.5 text-[11px] font-semibold not-italic tracking-normal text-fg-2">{suffix}</span>}
       </span>
     </Link>

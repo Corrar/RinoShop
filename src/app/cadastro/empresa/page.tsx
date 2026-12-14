@@ -13,7 +13,7 @@ import { registerBusiness, saveStoreLook } from "./actions";
 
 export const metadata: Metadata = {
   title: "Cadastre sua empresa",
-  description: "Coloque sua loja no PedeRino e seja encontrado por toda Rinópolis.",
+  description: "Coloque sua loja no Vitraa e seja encontrado por toda Rinópolis.",
 };
 
 
@@ -58,7 +58,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
     : {
         headline: "Grátis durante o lançamento",
         pill: "Grátis no lançamento",
-        detail: "Cadastrar e manter sua loja no PedeRino não custa nada agora. Você será avisado antes de qualquer cobrança.",
+        detail: "Cadastrar e manter sua loja no Vitraa não custa nada agora. Você será avisado antes de qualquer cobrança.",
       };
 
   return (
@@ -83,7 +83,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10">
         {!store && (
           <section className="grid gap-3 px-1">
-            <p className="text-[13px] font-semibold uppercase tracking-[.1em] text-coral">PedeRino para negócios</p>
+            <p className="text-[13px] font-semibold uppercase tracking-[.1em] text-coral">Vitraa para negócios</p>
             <h1 className="max-w-[640px] text-[34px] font-bold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[48px]">
               Sua loja na mão de toda Rinópolis
             </h1>
@@ -136,9 +136,9 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
               {[
                 ["Você monta a loja", "Fotos, produtos, horários e formas de entrega, direto no painel."],
                 settings.requireApproval
-                  ? ["A equipe confere", "A loja aparece no app depois que a equipe do PedeRino conferir os dados. O status fica no seu painel."]
+                  ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
                   : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
-                ["Selo de verificada", "É dado pela equipe do PedeRino depois de conferir a loja; não depende de plano nem de pagamento."],
+                ["Selo de verificada", "É dado pela equipe do Vitraa depois de conferir a loja; não depende de plano nem de pagamento."],
               ].map(([t, d], i) => (
                 <li key={t} className="flex gap-3">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-semibold text-ink">{i + 1}</span>

@@ -138,7 +138,7 @@ export function OrderBoard({
 
   // título da aba pisca a contagem de novos
   useEffect(() => {
-    const base = "Pedidos · Painel PedeRino";
+    const base = "Pedidos · Painel Vitraa";
     document.title = hasNew ? `(${newOrders.length}) Novo pedido! · ${storeName}` : base;
     return () => {
       document.title = base;
@@ -339,7 +339,7 @@ export function OrderBoard({
         {push === "ios" && (
           <span
             className={cn(pill, "cursor-help border-[1.5px] border-dashed border-line-2 text-fg-2")}
-            title="No iPhone, os avisos com a tela bloqueada só funcionam com o PedeRino instalado: toque em Compartilhar → Adicionar à Tela de Início e abra por lá."
+            title="No iPhone, os avisos com a tela bloqueada só funcionam com o Vitraa instalado: toque em Compartilhar → Adicionar à Tela de Início e abra por lá."
           >
             <Bell />
             <span className="sm:hidden">Instale para avisos</span>

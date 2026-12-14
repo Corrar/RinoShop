@@ -2,7 +2,7 @@ import "server-only";
 
 /**
  * E-mail transacional opcional via Resend (RESEND_API_KEY + EMAIL_FROM, ex.:
- * "PedeRino <nao-responda@seudominio.com.br>"). Sem as variáveis, nada é enviado
+ * "Vitraa <nao-responda@seudominio.com.br>"). Sem as variáveis, nada é enviado
  * e quem chamou mostra outra saída (ex.: o admin copia o link e manda no WhatsApp).
  */
 export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
@@ -29,7 +29,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export function buttonEmail(opts: { title: string; intro: string; button: string; url: string; outro: string }) {
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f2;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#2c2b29">
 <div style="max-width:480px;margin:0 auto;padding:32px 20px">
-<p style="font-size:20px;font-weight:700;color:#121211;margin:0 0 24px">pederino</p>
+<p style="font-size:20px;font-weight:700;color:#121211;margin:0 0 24px">vitraa</p>
 <div style="background:#fbfbfa;border-radius:20px;padding:28px">
 <h1 style="font-size:20px;margin:0 0 12px;color:#121211">${esc(opts.title)}</h1>
 <p style="font-size:15px;line-height:1.55;margin:0 0 24px">${esc(opts.intro)}</p>

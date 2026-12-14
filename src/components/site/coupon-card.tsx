@@ -3,6 +3,7 @@ import { ChevronRight, Clock } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
+import { couponScope } from "@/lib/cart";
 import { money } from "@/lib/format";
 import type { CouponCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
@@ -97,6 +98,12 @@ export function CouponCard({
           </span>
           <span aria-hidden className="text-fg-3">•</span>
           <span>{coupon.minOrder ? `Pedido mín. ${money(coupon.minOrder)}` : "Sem pedido mínimo"}</span>
+          {couponScope(coupon.discountType) && (
+            <>
+              <span aria-hidden className="text-fg-3">•</span>
+              <span>{couponScope(coupon.discountType)}</span>
+            </>
+          )}
         </p>
         <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-11 w-full" />
       </div>
@@ -135,6 +142,12 @@ export function CouponSpotlight({ coupon, source = "COUPONS", className }: { cou
           {expiresLabel(coupon.endsAt)}
           <span aria-hidden className="text-fg-3">•</span>
           {coupon.minOrder ? `mín. ${money(coupon.minOrder)}` : "sem mínimo"}
+          {couponScope(coupon.discountType) && (
+            <>
+              <span aria-hidden className="text-fg-3">•</span>
+              {couponScope(coupon.discountType)!.toLowerCase()}
+            </>
+          )}
         </p>
       </div>
     </article>

@@ -1,6 +1,6 @@
 # Teste piloto: 5 lojas
 
-Este é o roteiro para colocar o PedeRino no ar com as primeiras 5 empresas de Rinópolis.
+Este é o roteiro para colocar o Vitraa no ar com as primeiras 5 empresas de Rinópolis.
 Cada passo diz onde fica a opção no app.
 
 ## 1. Infraestrutura (já montada)
@@ -62,7 +62,7 @@ No painel do lojista (`/painel`):
   conferir. Vale para cada aparelho (até 10 por conta).
   - **Android (Chrome)**: funciona direto no navegador; instalar o app é opcional.
   - **iPhone (iOS 16.4 ou mais novo)**: só funciona com o app instalado. No Safari, toque em
-    Compartilhar → **Adicionar à Tela de Início**, abra o PedeRino pelo ícone e ative os avisos
+    Compartilhar → **Adicionar à Tela de Início**, abra o Vitraa pelo ícone e ative os avisos
     por lá. O painel mostra "Instale para avisos" enquanto isso não for feito.
   - Se o lojista negou a permissão sem querer, o botão vira "Avisos bloqueados": libere nas
     configurações do site no navegador (cadeado ao lado do endereço).

@@ -129,7 +129,7 @@ export function OrderTracker({
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 
-  const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo PedeRino (${order.customerName}).`;
+  const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo Vitraa (${order.customerName}).`;
   const wa = whatsappLink(order.store.whatsapp, waText);
 
   return (
@@ -346,7 +346,7 @@ function PushToggle({ orderId, token, pushKey }: { orderId: string; token: strin
 
   const toggle = async () => {
     if (iosNeedsInstall()) {
-      toast("No iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o PedeRino por lá para receber avisos.");
+      toast("No iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o Vitraa por lá para receber avisos.");
       return;
     }
     setState("busy");

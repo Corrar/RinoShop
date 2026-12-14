@@ -74,7 +74,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
           </span>
           <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Nenhuma avaliação ainda</p>
           <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
-            Peça para seus clientes avaliarem sua loja no PedeRino: basta abrir a sua página e tocar em “Avaliar”.
+            Peça para seus clientes avaliarem sua loja no Vitraa: basta abrir a sua página e tocar em “Avaliar”.
           </p>
           <Link
             href={`/loja/${store.slug}`}

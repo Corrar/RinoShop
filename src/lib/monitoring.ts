@@ -41,7 +41,7 @@ async function alertAdmins(r: { source: string; message: string; path: string; c
       import("./site"),
     ]);
     const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
-    const title = r.count === 1 ? "Erro novo no PedeRino" : `Erro repetido ${r.count} vezes`;
+    const title = r.count === 1 ? "Erro novo no Vitraa" : `Erro repetido ${r.count} vezes`;
     const body = `${r.source === "CLIENT" ? "Navegador" : "Servidor"} · ${r.path || "sem página"} · ${r.message.slice(0, 120)}`;
     const url = `${siteUrl()}/admin/erros`;
     await Promise.allSettled(

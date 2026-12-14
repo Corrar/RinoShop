@@ -32,7 +32,7 @@ export default async function ResetPasswordPage({ params }: PageProps<"/redefini
         title={invite ? "Crie sua senha de acesso" : "Crie uma nova senha"}
         text={
           invite
-            ? `Sua loja já está no PedeRino. Defina uma senha para ${t.user.email} e entre no painel para receber pedidos.`
+            ? `Sua loja já está no Vitraa. Defina uma senha para ${t.user.email} e entre no painel para receber pedidos.`
             : `Defina a nova senha da conta ${t.user.email}. Você entra em seguida.`
         }
       />

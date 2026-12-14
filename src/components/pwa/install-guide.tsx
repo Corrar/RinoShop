@@ -114,7 +114,7 @@ export function InstallGuide() {
             <Lead>No Chrome do Android, leva 5 segundos.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
-                Abra <b className="font-semibold">PedeRino</b> no <b className="font-semibold">Chrome</b>.
+                Abra <b className="font-semibold">Vitraa</b> no <b className="font-semibold">Chrome</b>.
               </Step>
               <Step n={2}>
                 Toque em <b className="font-semibold">Instalar o app</b> aqui em cima, ou no menu{" "}
@@ -132,7 +132,7 @@ export function InstallGuide() {
             <Lead>No iPhone e no iPad a instalação é pelo Safari.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
-                Abra <b className="font-semibold">PedeRino</b> no <b className="font-semibold">Safari</b>.
+                Abra <b className="font-semibold">Vitraa</b> no <b className="font-semibold">Safari</b>.
               </Step>
               <Step n={2}>
                 Toque em <ShareGlyph /> <b className="font-semibold">Compartilhar</b> na barra do Safari.
@@ -151,7 +151,7 @@ export function InstallGuide() {
         )}
         {tab === "desktop" && (
           <>
-            <Lead>No Chrome ou no Edge do computador, o PedeRino vira um app de janela própria.</Lead>
+            <Lead>No Chrome ou no Edge do computador, o Vitraa vira um app de janela própria.</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
                 {s.canPrompt ? (
@@ -164,7 +164,7 @@ export function InstallGuide() {
                   // sem o convite do navegador (Firefox, Safari ou Chrome ainda carregando): só o caminho pelo menu
                   <>
                     No Chrome ou no Edge, abra o menu <b className="font-semibold">⋮</b> e escolha{" "}
-                    <b className="font-semibold">Instalar PedeRino</b> (às vezes dentro de “Transmitir, salvar e compartilhar”).
+                    <b className="font-semibold">Instalar Vitraa</b> (às vezes dentro de “Transmitir, salvar e compartilhar”).
                     No Safari do Mac, use <b className="font-semibold">Arquivo › Adicionar ao Dock</b>.
                   </>
                 )}

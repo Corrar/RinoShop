@@ -21,7 +21,7 @@ export default async function ClaimAdminPage() {
       <AuthHero
         eyebrow="Primeiro acesso"
         title="Ativar administrador"
-        text={`Você entrou como ${user.email}. Digite o código de ativação para virar o administrador do PedeRino.`}
+        text={`Você entrou como ${user.email}. Digite o código de ativação para virar o administrador do Vitraa.`}
       />
       <AuthCard>
         {admins > 0 ? (

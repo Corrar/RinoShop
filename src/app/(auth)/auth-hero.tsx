@@ -73,7 +73,7 @@ export function BusinessCard({ text }: { text: string }) {
       className="group relative mt-8 block overflow-hidden rounded-[26px] bg-ink px-5 pb-5 pt-[18px] text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99]"
     >
       <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.38),transparent)]" />
-      <p className="relative text-[13px] font-semibold text-[#ff8a70]">PedeRino para negócios</p>
+      <p className="relative text-[13px] font-semibold text-[#ff8a70]">Vitraa para negócios</p>
       <span className="relative mt-1 flex items-end justify-between gap-4">
         <span className="grid min-w-0 gap-1">
           <b className="text-[18px] font-semibold leading-tight tracking-[-0.02em]">Tem uma loja ou empresa?</b>

@@ -96,7 +96,7 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   await db.$transaction([
     db.order.updateMany({
       where: { storeId: store.id, status: { in: ["NEW", "ACCEPTED", "READY"] } },
-      data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "STORE", cancelReason: "A loja saiu do PedeRino." },
+      data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "STORE", cancelReason: "A loja saiu do Vitraa." },
     }),
     db.store.update({
       where: { id: store.id },

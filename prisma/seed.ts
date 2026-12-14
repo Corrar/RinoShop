@@ -1,4 +1,4 @@
-/* Seed de demonstração do PedeRino
+/* Seed de demonstração do Vitraa
    Local (`npm run db:seed`): APAGA tudo e recria. Contas (senha rinoshop123):
    - admin@rinoshop.app → ADMIN · lojista@rinoshop.app → MERCHANT · cliente@rinoshop.app → CUSTOMER
    Produção (`tsx prisma/seed.ts --if-empty`, roda no build da Vercel): só popula
@@ -134,7 +134,7 @@ const stores: SeedStore[] = [
     products: [["Lavagem Completa", 6000, "Lavagem"], ["Higienização Interna", 15000, "Estética"]] },
   { name: "Gráfica Rápida Rino", cat: "servicos", tagline: "Impressões, cópias e personalizados", desc: "Cópias, banners, adesivos, cartões de visita e convites.", color: "#BCBAB4", hood: "Centro", address: "Rua Tiradentes, 45", hours: comercial, tags: "gráfica,impressão,cópia,banner,adesivo,cartão de visita,convite", price: 1,
     products: [["Cartão de Visita 1000un", 12000, "Impressos"], ["Banner 1x1m", 8000, "Comunicação visual"]] },
-  { name: "Elétrica & Cia Serviços", cat: "servicos", tagline: "Eletricista e encanador 24h", desc: "Instalações, reparos elétricos e hidráulicos residenciais e comerciais.", color: "#718096", hood: "Vila São José", address: "Atende em toda a cidade", hours: farmacia, tags: "eletricista,encanador,reparo,instalação,manutenção,24 horas", price: 2,
+  { name: "Elétrica & Cia Serviços", cat: "servicos", tagline: "Eletricista e encanador para casa e comércio", desc: "Instalações, reparos elétricos e hidráulicos residenciais e comerciais.", color: "#718096", hood: "Vila São José", address: "Atende em toda a cidade", hours: farmacia, tags: "eletricista,encanador,reparo,instalação,manutenção", price: 2,
     products: [["Visita Técnica", 8000, "Serviços"]] },
   { name: "AgroCampo Rinópolis", cat: "agro", tagline: "Tudo para o campo", desc: "Rações, sementes, adubos, ferramentas e produtos veterinários.", color: "#68D391", hood: "Distrito Industrial", address: "Rod. SP-294, km 558", hours: comercial, tags: "agropecuária,ração,semente,adubo,ferramenta,veterinário,cerca", price: 2, verified: true,
     products: [["Ração Gado 40kg", 9990, "Rações"], ["Sal Mineral 25kg", 7990, "Nutrição animal"]] },
@@ -160,7 +160,7 @@ async function seedBase() {
 
   console.log("💳 planos e produtos de mídia…");
   const plans = await Promise.all([
-    db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no PedeRino.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
+    db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no Vitraa.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
       features: JSON.stringify(["Página da loja", "Até 15 produtos", "1 cupom ativo", "Botão de WhatsApp"]) } }),
     db.plan.create({ data: { slug: "essencial", name: "Essencial", description: "Para lojas que querem vender mais todo mês.", priceMonthly: 4990, maxProducts: 100, maxCoupons: 5, sortOrder: 1, highlighted: true,
       features: JSON.stringify(["Tudo do Grátis", "Até 100 produtos", "5 cupons ativos", "Métricas completas", "Selo de loja verificada"]) } }),
@@ -206,7 +206,7 @@ async function main() {
   console.log("👤 usuários…");
   const admin = PRODUCTION || BASE_ONLY
     ? null
-    : await db.user.create({ data: { name: "Admin PedeRino", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
+    : await db.user.create({ data: { name: "Admin Vitraa", email: "admin@rinoshop.app", passwordHash, role: "ADMIN" } });
   if (BASE_ONLY) {
     await seedBase();
     console.log("✅ base criada. Ative o administrador em /ativar-admin (ADMIN_SETUP_TOKEN).");

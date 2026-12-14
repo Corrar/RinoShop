@@ -29,7 +29,7 @@ const CITIES = [
 
 /**
  * Seletor de cidade do topo. Mostra as cidades da região; as que ainda não têm o
- * PedeRino aparecem apagadas com o selo "Indisponível".
+ * Vitraa aparecem apagadas com o selo "Indisponível".
  * - "chip": pílula dentro da busca (desktop), abre um balão ancorado;
  * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo.
  */
@@ -157,7 +157,7 @@ function CityPanel({
           <h2 id={titleId} className="text-[19px] font-semibold tracking-[-0.02em] text-ink">
             Onde você está?
           </h2>
-          <p className="text-[13px] leading-snug text-fg-2">Por enquanto o PedeRino funciona só em Rinópolis.</p>
+          <p className="text-[13px] leading-snug text-fg-2">Por enquanto o Vitraa funciona só em Rinópolis.</p>
         </div>
         <button
           type="button"

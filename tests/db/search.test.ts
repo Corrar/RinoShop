@@ -37,6 +37,9 @@ describe("busca", () => {
     await getSearchIndex(); // a primeira chamada pode servir o índice antigo enquanto refaz
     const r = await search("pizzaria brasa");
     expect(r.stores[0]?.name).toBe("Pizzaria Brasa");
+    // a contagem de resultados é só dela; as outras pizzarias são "relacionadas"
+    expect(r.total - r.relatedTotal).toBe(1);
+    expect(r.relatedTotal).toBe(r.stores.filter((s) => s.related).length);
     // ela não tem cardápio: as pizzas da Forno a Lenha não entram como itens
     expect(r.products.filter((p) => p.store.name !== "Pizzaria Brasa")).toHaveLength(0);
     // nem pelas lojas relacionadas (a página de busca junta os itens delas na aba "Itens")
