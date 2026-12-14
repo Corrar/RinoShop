@@ -73,6 +73,17 @@ export default async function OrdersPage() {
   const done = orders.filter((o) => o.status !== "CANCELLED");
   const spent = done.reduce((s, o) => s + o.total, 0);
 
+  const summary =
+    done.length > 1 ? (
+      <Card className="rise" title="Seu resumo" caption="Somando os pedidos que não foram cancelados.">
+        <dl className="grid grid-cols-3 divide-x divide-line">
+          <Stat label={done.length === 1 ? "pedido" : "pedidos"} value={String(done.length)} />
+          <Stat label="no total" value={money(spent)} />
+          <Stat label={storeIds.length === 1 ? "loja" : "lojas"} value={String(storeIds.length)} />
+        </dl>
+      </Card>
+    ) : null;
+
   return (
     <Page
       caption={
@@ -80,12 +91,11 @@ export default async function OrdersPage() {
           ? `${orders.length} ${orders.length === 1 ? "pedido feito" : "pedidos feitos"} pela sua conta`
           : "Seus pedidos e o andamento de cada um ficam aqui"
       }
+      // computador: resumo (ou "Como funciona") numa coluna ao lado; no celular vem depois da lista
+      aside={summary ? <div className="hidden lg:grid lg:gap-5">{summary}</div> : <HowItWorks />}
     >
       {orders.length === 0 ? (
-        <>
-          <EmptyHero title="Nenhum pedido ainda" text="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque." />
-          <HowItWorks />
-        </>
+        <EmptyHero title="Nenhum pedido ainda" text="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque." />
       ) : (
         <>
           {live.length > 0 && (
@@ -97,15 +107,8 @@ export default async function OrdersPage() {
             </section>
           )}
 
-          {done.length > 1 && (
-            <Card className="rise" title="Seu resumo" caption="Somando os pedidos que não foram cancelados.">
-              <dl className="grid grid-cols-3 divide-x divide-line">
-                <Stat label={done.length === 1 ? "pedido" : "pedidos"} value={String(done.length)} />
-                <Stat label="no total" value={money(spent)} />
-                <Stat label={storeIds.length === 1 ? "loja" : "lojas"} value={String(storeIds.length)} />
-              </dl>
-            </Card>
-          )}
+          {/* celular: o resumo fica entre o pedido ao vivo e o histórico */}
+          {summary && <div className="grid lg:hidden">{summary}</div>}
 
           {groups.map((g, gi) => (
             <section key={g.label} className="grid gap-2" aria-label={g.label}>
@@ -139,18 +142,15 @@ export default async function OrdersPage() {
 
 function GuestOrders() {
   return (
-    <Page caption="Pedidos feitos neste aparelho">
+    <Page caption="Pedidos feitos neste aparelho" aside={<HowItWorks />}>
       <LocalOrders
         title="Neste aparelho"
         empty={
-          <>
-            <EmptyHero
-              title="Nenhum pedido por aqui"
-              text="Faça um pedido numa loja e acompanhe cada etapa por aqui. Entrando na conta, seu histórico fica salvo em qualquer aparelho."
-              signIn
-            />
-            <HowItWorks />
-          </>
+          <EmptyHero
+            title="Nenhum pedido por aqui"
+            text="Faça um pedido numa loja e acompanhe cada etapa por aqui. Entrando na conta, seu histórico fica salvo em qualquer aparelho."
+            signIn
+          />
         }
         after={
           <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
@@ -169,14 +169,22 @@ function GuestOrders() {
 
 /* --------------------------------- moldura --------------------------------- */
 
-function Page({ caption, children }: { caption: string; children: ReactNode }) {
+/**
+ * Celular/tablet: uma coluna de 680px, como antes.
+ * Computador (lg+): a página ocupa a largura útil, com a lista à esquerda e uma
+ * coluna lateral fixa (resumo, "Como funciona") que acompanha a rolagem.
+ */
+function Page({ caption, aside, children }: { caption: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
+    <div className="mx-auto w-full max-w-[680px] px-4 pb-12 pt-5 sm:px-6 md:pt-10 lg:max-w-[1120px] lg:px-10 lg:pt-12">
       <header className="px-1">
-        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Pedidos</h1>
-        <p className="mt-1 text-[14px] text-fg-2">{caption}</p>
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px] lg:text-[36px]">Pedidos</h1>
+        <p className="mt-1 text-[14px] text-fg-2 lg:text-[15px]">{caption}</p>
       </header>
-      {children}
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">{children}</div>
+        {aside && <aside className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:sticky lg:top-24">{aside}</aside>}
+      </div>
     </div>
   );
 }
@@ -382,7 +390,7 @@ function HowItWorks() {
     <Card className="rise" title="Como funciona">
       <ul className="grid max-w-[460px] gap-5">
         {steps.map((s, i) => (
-          <Insight key={s.tag} tag={s.tag} title={s.title} caption={s.caption} d={i + 1} />
+          <Insight key={s.tag} tag={s.tag} title={s.title} caption={s.caption} d={i + 1} className="lg:grid-cols-1 lg:gap-y-2" />
         ))}
       </ul>
     </Card>

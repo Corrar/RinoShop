@@ -8,9 +8,9 @@ import { Mascot } from "@/components/brand/mascot";
 import { Emoji } from "@/components/brand/emoji";
 import { cn } from "@/lib/utils";
 
-type Slide = { tag: string; title: string; body: string; art: ReactNode };
+export type Slide = { tag: string; title: string; body: string; art: ReactNode };
 
-const SLIDES: Slide[] = [
+export const SLIDES: Slide[] = [
   {
     tag: "A cidade",
     title: "Rinópolis inteira, num só lugar.",
@@ -38,7 +38,7 @@ const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
  * Boas-vindas do primeiro acesso (celular), no mesmo desenho calmo do Perfil:
  * fundo cinza quente, um cartão branco grande por tela, pílulas com contorno,
  * barras finas de progresso no topo e títulos fortes. Desliza com o dedo
- * (scroll-snap nativo). No computador (só com ?intro=1) vira um cartão central.
+ * (scroll-snap nativo). A partir de 1024px entra o OnboardingDesktop.
  */
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const track = useRef<HTMLDivElement>(null);
@@ -227,7 +227,7 @@ const STORES = [
   { emoji: "💊", name: "Farmácia", sub: "Plantão até 22h", tag: "Saúde" },
 ];
 
-function CityArt() {
+export function CityArt() {
   return (
     <div>
       <div className="ob-item flex items-center justify-between" style={d(0)}>
@@ -268,7 +268,7 @@ function CityArt() {
   );
 }
 
-function CouponsArt() {
+export function CouponsArt() {
   return (
     <div>
       <div className="ob-item" style={d(0)}>
@@ -303,7 +303,7 @@ function CouponsArt() {
 
 const STEPS = ["Enviado", "Confirmado", "A caminho"];
 
-function OrderArt() {
+export function OrderArt() {
   return (
     <div className="relative pt-[54px]">
       {/* o Rino espia por cima do pedido */}
