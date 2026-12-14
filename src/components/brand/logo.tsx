@@ -22,7 +22,7 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/** Logotipo "vitraa" em vetor; a cor vem de `currentColor` (padrão: vermelho da marca) */
+/** Logotipo "vitraa" em vetor; a cor vem de `currentColor`. Sem className: 24px, vermelho da marca */
 export function Wordmark({ className, title }: { className?: string; title?: string }) {
   return (
     <svg
@@ -31,17 +31,21 @@ export function Wordmark({ className, title }: { className?: string; title?: str
       aria-label={title}
       aria-hidden={title ? undefined : true}
       focusable="false"
-      className={cn("h-6 w-auto shrink-0 text-brand", className)}
+      className={cn("w-auto shrink-0", className ?? "h-6 text-brand")}
     >
       <path d={WORDMARK_PATH} fill="currentColor" fillRule="evenodd" />
     </svg>
   );
 }
 
-export function Logo({ href = "/", className, suffix }: { href?: string; className?: string; suffix?: string }) {
+/**
+ * Logotipo com link para o início. `compact`: versão discreta das barras laterais
+ * (menor e na cor tinta), para a marca não competir com o menu.
+ */
+export function Logo({ href = "/", className, suffix, compact = false }: { href?: string; className?: string; suffix?: string; compact?: boolean }) {
   return (
     <Link href={href} className={cn("inline-flex items-end gap-2", className)} aria-label="Vitraa — início">
-      <Wordmark className="h-[25px]" />
+      <Wordmark className={compact ? "h-[19px] text-ink" : "h-[25px] text-brand"} />
       {suffix && <span className="pb-px text-[11px] font-semibold leading-none text-fg-2">{suffix}</span>}
     </Link>
   );
