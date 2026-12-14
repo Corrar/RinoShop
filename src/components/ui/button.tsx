@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "coral" | "danger" | "outline";
-export type ButtonSize = "sm" | "md" | "lg" | "icon";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "coral" | "danger" | "outline" | "ink";
+export type ButtonSize = "xs" | "sm" | "md" | "lg" | "icon";
 
 const base =
   "inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap select-none " +
@@ -17,9 +17,11 @@ const variants: Record<ButtonVariant, string> = {
   coral: "bg-coral text-white hover:brightness-95",
   danger: "bg-danger/10 text-danger hover:bg-danger/15",
   outline: "bg-card text-ink shadow-float hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
+  ink: "bg-ink text-white hover:bg-black",
 };
 
 const sizes: Record<ButtonSize, string> = {
+  xs: "h-7 px-3 text-[12.5px] font-semibold",
   sm: "h-8 px-3.5 text-[13px]",
   md: "h-10 px-5 text-sm",
   lg: "h-12 px-6 text-[15px]",
