@@ -15,7 +15,6 @@ import {
   MessageCircle,
   PenLine,
   Pencil,
-  Sparkles,
 } from "lucide-react";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ImageInput } from "@/components/ui/image-input";
@@ -25,11 +24,9 @@ import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
-import { PilotTicket } from "@/components/pilot/pilot";
 import { HoodPicker, exactHood } from "./hood-picker";
 import { CityPicker } from "./city-picker";
 import { HOME_CITY, type City } from "@/lib/city-search";
-import { PILOT_SEATS, pilotLabel } from "@/lib/pilot-shared";
 import {
   ACCOUNT_FIELDS,
   BUSINESS_FIELDS,
@@ -195,7 +192,6 @@ export function OnboardingWizard({
   neighborhoods,
   plan,
   action,
-  pilotNumber = null,
   support,
   afterNote,
 }: {
@@ -204,11 +200,9 @@ export function OnboardingWizard({
   neighborhoods: string[];
   plan: { headline: string; detail: string };
   action: Action;
-  /** próxima vaga do projeto piloto (null = piloto fechado, cadastro normal) */
-  pilotNumber?: number | null;
   /** contato do suporte (Configurações do admin) */
   support: { phone: string; email: string };
-  /** o que acontece depois do piloto/lançamento */
+  /** o que acontece depois do lançamento */
   afterNote: string;
 }) {
   const { state, pending, onSubmit } = useActionForm(action);
@@ -344,7 +338,6 @@ export function OnboardingWizard({
   const picked = categoryIds.length + (otherOn ? 1 : 0);
   const full = picked >= MAX_CATEGORIES;
   const categoryLabel = [...chosen.map((c) => c.name), ...(otherOn ? [categoryOther.trim() || "Outro"] : [])].join(" · ");
-  const seat = pilotNumber != null ? pilotLabel(pilotNumber) : null;
 
   return (
     <div
@@ -658,20 +651,6 @@ export function OnboardingWizard({
         {/* REVISÃO */}
         <section className={cn("grid gap-5", current !== "review" && "hidden")} aria-hidden={current !== "review"}>
           <StepTitle title="Confira antes de concluir" text="Toque em Editar para corrigir. Nada vai para o app antes de você concluir." />
-          {seat && (
-            <div className="flex items-center gap-3.5 rounded-[20px] bg-coral-soft p-4">
-              <span className="grid h-12 shrink-0 place-items-center rounded-[14px] bg-brand px-2.5 text-[17px] font-bold tabular-nums leading-none text-white">
-                {seat}
-                <span className="text-[10.5px] font-semibold text-white/75">/{PILOT_SEATS}</span>
-              </span>
-              <p className="min-w-0 text-[13.5px] leading-snug text-fg">
-                <b className="block font-semibold text-ink">
-                  Vaga do piloto nº {seat} de {PILOT_SEATS}
-                </b>
-                Fica confirmada quando você concluir. Se outra empresa concluir antes, sua loja fica com a próxima vaga livre.
-              </p>
-            </div>
-          )}
           <div className="grid overflow-hidden rounded-[20px] border border-line">
             <ReviewGroup title="Seu negócio" onEdit={() => goTo(keys.indexOf("business"))}>
               <ReviewRow label="Loja" value={storeName.trim()} />
@@ -743,12 +722,6 @@ export function OnboardingWizard({
       </form>
 
       <aside className="hidden gap-3 lg:sticky lg:top-24 lg:grid">
-        {pilotNumber != null && (
-          <div className="mb-3 grid justify-items-center gap-3">
-            {/* o ingresso vai ganhando o nome da loja enquanto a pessoa digita */}
-            <PilotTicket number={pilotNumber} storeName={storeName.trim()} reserved className="max-w-[320px]" />
-          </div>
-        )}
         <span className="eyebrow">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
@@ -811,7 +784,7 @@ function ReviewRow({ label, value, muted }: { label: string; value: string; mute
   );
 }
 
-/** Rodapé do formulário: quem somos, o que vem depois do piloto e como falar com a equipe */
+/** Rodapé do formulário: quem somos, o que vem depois do lançamento e como falar com a equipe */
 const INSTAGRAM = "vitraa.app";
 
 function TrustNote({ support, afterNote }: { support: { phone: string; email: string }; afterNote: string }) {
@@ -823,7 +796,7 @@ function TrustNote({ support, afterNote }: { support: { phone: string; email: st
         O Vitraa é o app do comércio de Rinópolis: os clientes encontram sua loja e falam direto com você pelo WhatsApp.
       </p>
       <p>
-        <b className="font-semibold text-ink">Depois do piloto. </b>
+        <b className="font-semibold text-ink">Depois do lançamento. </b>
         {afterNote}
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -864,12 +837,9 @@ function TrustNote({ support, afterNote }: { support: { phone: string; email: st
 export function OnboardingLook({
   store,
   action,
-  pilotNumber = null,
 }: {
   store: LookStore;
   action: Action;
-  /** vaga do projeto piloto que a loja acabou de ganhar */
-  pilotNumber?: number | null;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
   const ref = useRef<HTMLFormElement>(null);
@@ -881,28 +851,14 @@ export function OnboardingLook({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <form ref={ref} onSubmit={onSubmit} className="grid gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8">
         <DoneStrip />
-        {pilotNumber != null ? (
-          <div className="flex items-start gap-3 rounded-[20px] bg-coral-soft p-4">
-            <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-coral text-white">
-              <Sparkles className="size-3.5" strokeWidth={2.6} />
-            </span>
-            <p className="text-[13.5px] leading-snug text-fg">
-              <b className="font-semibold text-ink">
-                Vaga garantida! {store.name} é a empresa piloto nº {pilotNumber} de {PILOT_SEATS}.
-              </b>{" "}
-              Agora deixe a loja com a sua cara. Leva 1 minuto.
-            </p>
-          </div>
-        ) : (
-          <div className="flex items-start gap-3 rounded-[20px] bg-mint-soft p-4">
-            <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-[#2e7d4f] text-white">
-              <Check className="size-3.5" strokeWidth={3} />
-            </span>
-            <p className="text-[13.5px] leading-snug text-fg">
-              <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
-            </p>
-          </div>
-        )}
+        <div className="flex items-start gap-3 rounded-[20px] bg-mint-soft p-4">
+          <span className="mt-px grid size-6 shrink-0 place-items-center rounded-full bg-[#2e7d4f] text-white">
+            <Check className="size-3.5" strokeWidth={3} />
+          </span>
+          <p className="text-[13.5px] leading-snug text-fg">
+            <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
+          </p>
+        </div>
         <StepTitle title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Como aparece”." />
         <WField label="Frase de destaque" htmlFor="tagline" error={err("tagline")?.[0]} optional hint={`Resume sua loja em poucas palavras · ${tagline.length}/80`}>
           <WInput
@@ -932,11 +888,6 @@ export function OnboardingLook({
       </form>
       {/* no celular a prévia vem antes dos campos: cada mudança aparece na hora */}
       <aside className="-order-1 grid gap-2.5 lg:sticky lg:top-24 lg:order-none">
-        {pilotNumber != null && (
-          <div className="mb-4 hidden justify-items-center lg:grid">
-            <PilotTicket number={pilotNumber} storeName={store.name} className="max-w-[320px]" />
-          </div>
-        )}
         <span className="px-1 text-[13px] font-semibold text-fg-2">Assim sua loja aparece no app</span>
         <StoreListingPreview
           store={{
