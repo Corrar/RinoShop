@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, Clock3, Inbox, Mail, RotateCw } from "lucide-react";
+import { ArrowUpRight, Clock3, Inbox, RotateCw } from "lucide-react";
 import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { inboxFor } from "@/lib/inbox-link";
 import { AuthCard, AuthHero } from "./auth-hero";
 import { requestPasswordReset } from "./password-actions";
+import { SketchLetter, SketchUnderline } from "./sketch-letter";
 import type { AuthState } from "./actions";
 
 const safeRequestReset = safeAction(requestPasswordReset);
@@ -87,24 +88,18 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
 
   return (
     <div role="status" aria-live="polite" className="grid gap-5">
-      <div className="flex items-center gap-4">
-        <span className="relative grid size-16 shrink-0 place-items-center rounded-[22px] bg-coral-soft text-coral pop-in">
-          <Mail className="size-7" strokeWidth={1.9} />
-          <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full bg-mint text-white ring-[3px] ring-card pop-in [animation-delay:220ms]">
-            <Check className="size-3.5" strokeWidth={3} />
-          </span>
-        </span>
-        <div className="min-w-0 rise [--d:1]">
-          <p ref={titleRef} tabIndex={-1} className="text-[13px] font-medium text-fg-3 outline-none">
-            {state.sends && state.sends > 1 ? "Enviamos de novo para" : "Enviamos para"}
-          </p>
-          <p className="truncate text-[17px] font-semibold tracking-[-0.01em] text-ink" title={email}>
-            {email}
-          </p>
-          <button type="button" onClick={onChangeEmail} className="mt-0.5 text-[13.5px] font-semibold text-coral hover:underline">
-            Usar outro e-mail
-          </button>
-        </div>
+      <div className="-mx-1 -mt-1 grid justify-items-center rounded-[22px] bg-[#f5f1e8] px-4 pt-4 pb-5 text-center sm:-mx-2 sm:-mt-2">
+        <SketchLetter key={state.sends} className="h-auto w-full max-w-[236px]" />
+        <p ref={titleRef} tabIndex={-1} className="mt-2 text-[13px] font-medium text-fg-3 outline-none">
+          {state.sends && state.sends > 1 ? "Enviamos de novo para" : "Enviamos para"}
+        </p>
+        <p className="relative mt-0.5 max-w-full px-1" title={email}>
+          <span className="block truncate text-[17px] font-semibold tracking-[-0.01em] text-ink">{email}</span>
+          <SketchUnderline className="absolute inset-x-0 -bottom-1.5 h-2 w-full" />
+        </p>
+        <button type="button" onClick={onChangeEmail} className="mt-3 text-[13.5px] font-semibold text-coral hover:underline">
+          Usar outro e-mail
+        </button>
       </div>
 
       {inbox && (
