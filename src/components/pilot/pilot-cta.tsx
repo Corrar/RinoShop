@@ -50,7 +50,7 @@ export function PilotCta({ seat }: { seat: string }) {
         ref={inline}
         href="#cadastro"
         onClick={goToForm}
-        className="mt-6 inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-coral px-7 text-[16px] font-semibold text-white shadow-[0_14px_30px_-12px_rgb(235_59_37/.75)] transition-[filter,transform] hover:brightness-105 active:scale-[.98] sm:w-auto"
+        className="mt-7 inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-ink px-7 text-[16px] font-semibold text-white transition-[background-color,transform] hover:bg-black active:scale-[.98] sm:w-auto"
       >
         <Ticket className="size-[18px]" strokeWidth={2.2} />
         Garantir minha vaga
@@ -69,9 +69,9 @@ export function PilotCta({ seat }: { seat: string }) {
           tabIndex={showBar ? 0 : -1}
           className="mx-auto flex h-14 max-w-[520px] items-center gap-3 rounded-full bg-ink pl-2 pr-5 text-white shadow-[0_18px_40px_-14px_rgb(0_0_0/.55)] active:scale-[.99]"
         >
-          <span className="grid h-10 shrink-0 place-items-center rounded-full bg-coral px-3 text-[13px] font-bold tabular-nums">nº {seat}</span>
+          <span className="grid h-10 shrink-0 place-items-center rounded-full bg-brand px-3 text-[13px] font-bold tabular-nums">nº {seat}</span>
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">Garantir minha vaga</span>
-          <ArrowDown className="size-[18px] shrink-0 text-[#ff8a70]" strokeWidth={2.4} />
+          <ArrowDown className="size-[18px] shrink-0 text-white/80" strokeWidth={2.4} />
         </a>
       </div>
     </>
