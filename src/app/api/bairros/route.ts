@@ -13,9 +13,16 @@ export async function GET(request: NextRequest) {
     );
   const city = findCity(request.nextUrl.searchParams.get("cidade"));
   if (!city) return NextResponse.json({ error: "Cidade não encontrada." }, { status: 404 });
-  const { neighborhoods } = await neighborhoodsFor(city);
+  const { neighborhoods, complete } = await neighborhoodsFor(city);
   return NextResponse.json(
     { city, neighborhoods },
-    { headers: { "Cache-Control": "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400" } },
+    {
+      headers: {
+        // Com o ViaCEP fora do ar a lista pode vir faltando: não guarda, a próxima busca tenta de novo
+        "Cache-Control": complete
+          ? "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400"
+          : "no-store",
+      },
+    },
   );
 }
