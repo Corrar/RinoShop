@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createSession, getCurrentUser, hashPassword, requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { claimPilotSeat } from "@/lib/pilot";
 import { defaultPlan, initialSubscription, uniqueSlug } from "@/lib/stores";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits, slugify } from "@/lib/utils";
@@ -107,9 +108,12 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
         const already = await tx.store.findFirst({ where: { ownerId: user.id, deletedAt: null }, select: { id: true } });
         if (already) return user;
 
+        // projeto piloto: as 10 primeiras empresas ganham uma vaga numerada
+        const pilotNumber = await claimPilotSeat(tx);
         await tx.store.create({
           data: {
             slug,
+            pilotNumber,
             ownerId: user.id,
             categoryId: category.id,
             name: biz.storeName,

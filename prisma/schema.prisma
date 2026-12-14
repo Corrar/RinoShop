@@ -94,6 +94,8 @@ model Store {
   geocodedAt        DateTime? // última tentativa (evita repetir a busca a cada visita)
   /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
   orderSeq          Int      @default(0)
+  /// projeto piloto: vaga 1..10 das primeiras empresas cadastradas (null = fora do piloto)
+  pilotNumber       Int?     @unique
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
   deletedAt         DateTime?
   createdAt         DateTime @default(now())
