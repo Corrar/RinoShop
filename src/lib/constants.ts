@@ -194,3 +194,6 @@ export const orderNumber = (n: number | null | undefined) => (n ? `#${String(n).
 
 /** categoria de quem escolhe só "Outro" no cadastro de empresa */
 export const OTHER_CATEGORY_SLUG = "outros";
+
+/** Fase do app: com true, a marca leva a etiqueta "Beta". Para tirar, é só mudar para false. */
+export const APP_BETA = true;

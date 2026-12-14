@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Bell } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { BetaBadge } from "@/components/brand/beta-badge";
+import { APP_BETA } from "@/lib/constants";
 import { SearchBox, SearchBoxFromUrl } from "./search-box";
 import { UserMenu, type SiteUser } from "./user-menu";
 import { HeaderShell } from "./discovery/header-shell";
@@ -31,6 +33,7 @@ export function SiteHeader({ user }: { user: SiteUser }) {
     <HeaderShell
       mobileTop={
         <div className="relative flex h-[52px] items-center justify-center px-14 pt-1">
+          {APP_BETA && <BetaBadge className="absolute left-4 top-1/2 z-20 -translate-y-1/2" />}
           <CityPicker variant="title" />
           <Link
             href="/cupons"

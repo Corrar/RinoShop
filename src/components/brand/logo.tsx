@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { APP_BETA } from "@/lib/constants";
 import { WORDMARK_PATH, WORDMARK_VIEWBOX } from "./wordmark-path";
 
 /**
@@ -38,15 +39,20 @@ export function Wordmark({ className, title }: { className?: string; title?: str
   );
 }
 
+/** Etiqueta "Beta" ao lado da marca (só visual: fica dentro do link do logo) */
+export const betaPill =
+  "inline-flex h-[17px] shrink-0 items-center rounded-full bg-ink px-[7px] text-[9.5px] font-bold uppercase leading-none tracking-[.09em] text-white";
+
 /**
  * Logotipo com link para o início. `compact`: versão discreta das barras laterais
  * (menor e na cor tinta), para a marca não competir com o menu.
  */
 export function Logo({ href = "/", className, suffix, compact = false }: { href?: string; className?: string; suffix?: string; compact?: boolean }) {
   return (
-    <Link href={href} className={cn("inline-flex items-end gap-2", className)} aria-label="Vitraa — início">
+    <Link href={href} className={cn("inline-flex items-end gap-2", className)} aria-label={APP_BETA ? "Vitraa (versão beta) — início" : "Vitraa — início"}>
       <Wordmark className={compact ? "h-[19px] text-ink" : "h-[25px] text-brand"} />
       {suffix && <span className="pb-px text-[11px] font-semibold leading-none text-fg-2">{suffix}</span>}
+      {APP_BETA && <span className={cn(betaPill, "mb-px")}>Beta</span>}
     </Link>
   );
 }
