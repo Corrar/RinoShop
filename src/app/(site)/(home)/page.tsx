@@ -13,6 +13,8 @@ import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
 import { FilterBar } from "@/components/site/discovery/filter-bar";
 import { LIST_STEP, StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
+import { OpeningShowcase } from "@/components/site/discovery/opening-showcase";
+import { getPilotSeats } from "@/lib/pilot";
 import {
   NO_FILTERS,
   activeFilterCount,
@@ -218,28 +220,21 @@ export default async function HomePage(props: PageProps<"/">) {
               return `/?${qs}#lojas`;
             }}
           />
-        ) : (
+        ) : filtered ? (
           <IllustratedEmpty
             emoji="🏪"
             side={["🌙", "🔎"]}
-            title={filtered ? "Nenhuma loja com esses filtros" : "Nenhuma loja por aqui ainda"}
-            description={
-              filtered
-                ? "Tente tirar um filtro — pode ser que as lojas estejam fechadas agora ou não façam entrega."
-                : "Seja o primeiro comércio de Rinópolis no Vitraa."
-            }
+            title="Nenhuma loja com esses filtros"
+            description="Tente tirar um filtro — pode ser que as lojas estejam fechadas agora ou não façam entrega."
             action={
-              filtered ? (
-                <Link href={href({ ...NO_FILTERS, cat: null })} scroll={false} className={pillButton("light")}>
-                  Limpar filtros
-                </Link>
-              ) : (
-                <Link href="/cadastro/empresa" className={pillButton("coral")}>
-                  Cadastre sua loja
-                </Link>
-              )
+              <Link href={href({ ...NO_FILTERS, cat: null })} scroll={false} className={pillButton("light")}>
+                Limpar filtros
+              </Link>
             }
           />
+        ) : (
+          // nenhuma loja na cidade ainda: a vitrine abrindo, com as vagas do piloto
+          <OpeningShowcase seats={await getPilotSeats()} />
         )}
       </section>
     </div>
