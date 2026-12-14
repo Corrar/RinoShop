@@ -8,12 +8,11 @@ import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import Link from "next/link";
 import { login, signup, type AuthState } from "./actions";
-import { requestPasswordReset, resetPassword } from "./password-actions";
+import { resetPassword } from "./password-actions";
 import { safeAction } from "@/lib/safe-action";
 
 const safeLogin = safeAction(login);
 const safeSignup = safeAction(signup);
-const safeRequestReset = safeAction(requestPasswordReset);
 const safeReset = safeAction(resetPassword);
 
 /* Campos no estilo do app de referência: fundo cinza suave, ícone à esquerda,
@@ -163,32 +162,6 @@ export function LoginForm({ next }: { next?: string }) {
       </Link>
       <SubmitButton size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Entrando…">
         Entrar <ArrowRight className="size-[18px]" />
-      </SubmitButton>
-    </form>
-  );
-}
-
-export function ForgotPasswordForm() {
-  const [state, action] = useActionState<AuthState, FormData>(safeRequestReset, null);
-  if (state?.ok) return <FormMessage state={state} />;
-  return (
-    <form action={action} className="grid gap-4" noValidate>
-      <FormMessage state={state} />
-      <Field label="E-mail da conta" htmlFor="email" error={state?.errors?.email}>
-        <Input
-          id="email"
-          name="email"
-          defaultValue={state?.values?.email}
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          placeholder="voce@email.com"
-          required
-          className="h-12"
-        />
-      </Field>
-      <SubmitButton size="lg" className="w-full" pendingText="Enviando…">
-        Enviar link
       </SubmitButton>
     </form>
   );

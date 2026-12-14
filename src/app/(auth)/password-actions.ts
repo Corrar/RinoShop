@@ -52,7 +52,11 @@ export async function requestPasswordReset(_prev: AuthState, fd: FormData): Prom
     });
     await sendEmail(email, `Trocar sua senha · ${s.platformName}`, mail.html, mail.text);
   }
-  return { ok: true, message: "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira a caixa de entrada e o spam." };
+  return {
+    ok: true,
+    message: "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira a caixa de entrada e o spam.",
+    values: { email },
+  };
 }
 
 const resetSchema = z
