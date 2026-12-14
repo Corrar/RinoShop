@@ -207,6 +207,23 @@ describe("permissões do pedido", () => {
     expect(b.id).toBe(a.id);
     expect(b.token).toBe(a.token); // o reenvio recebe o mesmo link
   });
+
+  it("dois envios ao mesmo tempo com o mesmo idemKey viram um pedido só", async () => {
+    const input = {
+      idemKey: randomUUID(),
+      storeId: store.id,
+      lines: [{ productId: product.id, qty: 1, note: "" }],
+      mode: "PICKUP" as const,
+      coupon: null,
+      customer: { name: NAME, phone: "18990000031", address: "", reference: "" },
+      payment: "PIX" as const,
+      changeFor: null,
+    };
+    const results = await Promise.all([1, 2, 3].map(() => createAppOrder(input, null)));
+    expect(new Set(results.map((r) => r.id)).size).toBe(1);
+    expect(new Set(results.map((r) => r.token)).size).toBe(1);
+    expect(await db.order.count({ where: { idemKey: input.idemKey } })).toBe(1);
+  });
 });
 
 describe("modelo do pedido", () => {
