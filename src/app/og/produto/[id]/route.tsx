@@ -2,7 +2,7 @@
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
 import { money } from "@/lib/format";
-import { appIconPng, BrandBar, clip, emojiPng, INK, ogResponse, remotePng } from "@/lib/og";
+import { brandLogoPng, BrandBar, clip, emojiPng, INK, ogResponse, remotePng } from "@/lib/og";
 import { initials, readableOn } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 
@@ -26,11 +26,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       store: { select: { name: true, logoUrl: true, brandColor: true, category: { select: { slug: true, icon: true } } } },
     },
   });
-  const icon = await appIconPng();
+  const brand = await brandLogoPng("vermelho");
   if (!p) {
     return ogResponse(
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", fontFamily: "Inter" }}>
-        <BrandBar icon={icon} cta="tudo de Rinópolis num só app" />
+        <BrandBar logo={brand} cta="tudo de Rinópolis num só app" />
       </div>,
     );
   }
@@ -81,7 +81,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
             {promo && <span style={{ fontSize: 32, color: "#9A9A9A", textDecoration: "line-through" }}>{money(p.price)}</span>}
           </div>
         </div>
-        <BrandBar icon={icon} />
+        <BrandBar logo={brand} />
       </div>
     </div>,
   );

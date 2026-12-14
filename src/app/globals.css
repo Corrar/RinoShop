@@ -24,7 +24,8 @@
   --color-ink: #121211;
 
   /* marca e acentos */
-  --color-coral: #c8371f; /* vermelho-coral = cor primária */
+  --color-brand: #eb3b25; /* Vermelho Vitraa: logotipo, ícones e grandes áreas (não usar em texto pequeno: 4:1) */
+  --color-coral: #c8371f; /* vermelho da interface = Vermelho Vitraa escurecido para texto e botões (AA, 4,7:1 no fundo) */
   --color-coral-soft: #fbe9e5;
   --color-mint: #2e7a4e; /* verde "Grátis" / cupom */
   --color-mint-soft: #e5f2ea;

@@ -1,5 +1,5 @@
 import { getActiveCoupons } from "@/lib/queries/public";
-import { appIconPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
+import { brandLogoPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
 
 /* Prévia de /cupons: maior desconto e quantos cupons estão valendo */
 export const alt = "Cupons de desconto das lojas de Rinópolis no Vitraa";
@@ -8,9 +8,9 @@ export const contentType = "image/png";
 export const revalidate = 3600;
 
 export default async function Image() {
-  const [coupons, icon, ticket, money, gift] = await Promise.all([
+  const [coupons, logo, ticket, money, gift] = await Promise.all([
     getActiveCoupons(500).catch(() => []),
-    appIconPng(),
+    brandLogoPng("branco"),
     emojiPng("🎟️", 280),
     emojiPng("💸", 180),
     emojiPng("🎁", 170),
@@ -51,7 +51,7 @@ export default async function Image() {
             </span>
           )}
         </div>
-        <BrandBar icon={icon} cta="copie o código e economize" dark />
+        <BrandBar logo={logo} cta="copie o código e economize" dark />
       </div>
     </div>,
   );
