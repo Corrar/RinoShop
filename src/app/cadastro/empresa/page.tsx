@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { enabledProviders } from "@/lib/oauth";
 import { neighborhoodsFor } from "@/lib/neighborhoods";
 import { HOME_CITY } from "@/lib/city-search";
 import { money } from "@/lib/format";
@@ -127,6 +128,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             plan={planNote}
             support={{ phone: settings.supportPhone, email: settings.supportEmail }}
             afterNote={afterNote}
+            socialProviders={user ? [] : enabledProviders()}
           />
         )}
 

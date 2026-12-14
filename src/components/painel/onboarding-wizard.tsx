@@ -27,6 +27,8 @@ import { StoreListingPreview } from "./store-preview";
 import { HoodPicker, exactHood } from "./hood-picker";
 import { CityPicker } from "./city-picker";
 import { HOME_CITY, type City } from "@/lib/city-search";
+import type { Provider } from "@/lib/oauth";
+import { SocialLinks } from "@/app/(auth)/social-links";
 import {
   ACCOUNT_FIELDS,
   BUSINESS_FIELDS,
@@ -194,6 +196,7 @@ export function OnboardingWizard({
   action,
   support,
   afterNote,
+  socialProviders = [],
 }: {
   loggedUser: { name: string; email: string; phone?: string | null } | null;
   categories: Category[];
@@ -204,6 +207,8 @@ export function OnboardingWizard({
   support: { phone: string; email: string };
   /** o que acontece depois do lançamento */
   afterNote: string;
+  /** login social disponível (Google/Apple): pula o passo da conta */
+  socialProviders?: Provider[];
 }) {
   const { state, pending, onSubmit } = useActionForm(action);
   const keys: StepKey[] = loggedUser ? ["business", "review"] : ["account", "business", "review"];
@@ -377,6 +382,8 @@ export function OnboardingWizard({
         {!loggedUser && (
           <section className={cn("grid gap-5", current !== "account" && "hidden")} aria-hidden={current !== "account"}>
             <StepTitle title="Primeiro, sua conta" text="É com ela que você entra no painel da loja." />
+            {/* com o Google, a conta já sai pronta e o cadastro volta direto para os dados da loja */}
+            <SocialLinks providers={socialProviders} next="/cadastro/empresa" divider="ou crie com e-mail" />
             <WField label="Seu nome" htmlFor="ownerName" error={errorOf("ownerName")}>
               <WInput
                 id="ownerName"
