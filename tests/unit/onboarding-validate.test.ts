@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkAccount, checkBusiness, firstError, toggleCategory, ACCOUNT_FIELDS, BUSINESS_FIELDS } from "@/components/painel/onboarding-validate";
 
-const emptyBiz = { storeName: "", categoryIds: [], otherOn: false, categoryOther: "", whatsapp: "", document: "", address: "", neighborhood: "" };
+const emptyBiz = { storeName: "", categoryIds: [], otherOn: false, categoryOther: "", whatsapp: "", document: "", cityId: null, address: "", neighborhood: "" };
 
 describe("cadastro de empresa: validação no navegador", () => {
   it("conta vazia mostra todos os erros de uma vez", () => {
@@ -18,13 +18,13 @@ describe("cadastro de empresa: validação no navegador", () => {
 
   it("negócio vazio: todos os obrigatórios de uma vez; CNPJ/CPF é opcional", () => {
     const e = checkBusiness(emptyBiz);
-    expect(Object.keys(e).sort()).toEqual(["address", "categories", "neighborhood", "storeName", "whatsapp"]);
+    expect(Object.keys(e).sort()).toEqual(["address", "categories", "city", "neighborhood", "storeName", "whatsapp"]);
     expect(e.neighborhood).toBe("Selecione o bairro.");
     expect(firstError(e, BUSINESS_FIELDS)).toBe("storeName");
   });
 
   it("categorias: até 2, contando o Outro, que pede um texto", () => {
-    const ok = { ...emptyBiz, storeName: "Loja", whatsapp: "18997654321", address: "Rua A, 1", neighborhood: "Centro" };
+    const ok = { ...emptyBiz, storeName: "Loja", whatsapp: "18997654321", cityId: 3543808, address: "Rua A, 1", neighborhood: "Centro" };
     expect(checkBusiness({ ...ok, categoryIds: ["a", "b"] })).toEqual({});
     expect(checkBusiness({ ...ok, categoryIds: ["a", "b"], otherOn: true, categoryOther: "Arte" }).categories).toMatch(/no máximo 2/);
     expect(checkBusiness({ ...ok, otherOn: true }).categoryOther).toBeTruthy();

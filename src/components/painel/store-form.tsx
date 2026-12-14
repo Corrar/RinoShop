@@ -60,6 +60,8 @@ export type StoreFormData = {
   email: string | null;
   address: string;
   neighborhood: string;
+  /** "Rinópolis - SP" */
+  city?: string;
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;
@@ -422,7 +424,7 @@ export function StoreForm({
 
         <FormSection id="entrega" icon={<Bike />} title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_220px]">
-            <Field label="Endereço" htmlFor="address" error={err("address")} hint="Rua e número. A cidade é sempre Rinópolis - SP.">
+            <Field label="Endereço" htmlFor="address" error={err("address")} hint={`Rua e número, em ${store.city ?? "Rinópolis - SP"}.`}>
               <Input id="address" name="address" defaultValue={store.address} placeholder="Rua Sete de Setembro, 101" />
             </Field>
             <Field label="Bairro" htmlFor="neighborhood" error={err("neighborhood")}>

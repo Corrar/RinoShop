@@ -44,7 +44,7 @@ const schema = z
       .refine((v) => !v || z.url().safeParse(v).success, "Endereço de site inválido."),
     email: optionalText(120).refine((v) => !v || z.email().safeParse(v).success, "E-mail inválido."),
     address: z.string().trim().max(120, "Endereço muito longo."),
-    neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
+    neighborhood: z.string().trim().min(2, "Informe o bairro.").max(60),
     deliveryFee: moneyField({ label: "a taxa de entrega" }),
     deliveryTimeMin: intField({ min: 1, max: 600, label: "o tempo em minutos" }),
     deliveryTimeMax: intField({ min: 1, max: 600, label: "o tempo em minutos" }),

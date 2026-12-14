@@ -1,0 +1,76 @@
+import "server-only";
+import { db } from "./db";
+import { getCityNeighborhoods, getSettings, parseNeighborhoods } from "./settings";
+import { HOME_CITY, type City } from "./city-search";
+
+/**
+ * Bairros de uma cidade, de três fontes, sem repetir (ignora acento e maiúscula):
+ *  1. a cidade do app usa a lista do admin; com ela preenchida, vale só ela (é a oficial);
+ *  2. os bairros das lojas já cadastradas naquela cidade;
+ *  3. a base de CEPs dos Correios (ViaCEP): buscas por palavras comuns em nome de rua
+ *     devolvem endereços com o bairro de cada um. Cidades com CEP único (as pequenas)
+ *     não têm bairro nessa base; aí ficam só as fontes 1 e 2 e o texto livre.
+ * As respostas do ViaCEP ficam guardadas por 30 dias.
+ */
+
+const VIACEP_TERMS = ["Rua", "Avenida", "Travessa", "Alameda", "Jose", "Joao", "Maria", "Antonio", "Francisco", "Pedro", "Santos", "Silva", "Brasil", "Sao", "Doutor", "Vila", "Jardim"];
+const MONTH = 60 * 60 * 24 * 30;
+
+const key = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** "JARDIM AMÉRICA" e "jardim américa" viram "Jardim América" (preposições em minúsculo) */
+function tidy(name: string) {
+  // "Centro(Parnaso)" vira "Centro (Parnaso)"
+  const t = name.replace(/\s*\(\s*/g, " (").replace(/\s*\)/g, ")").replace(/\s+/g, " ").trim();
+  if (t !== t.toUpperCase() && t !== t.toLowerCase()) return t;
+  return t
+    .toLowerCase()
+    .split(" ")
+    .map((w, i) => (i > 0 && /^(da|de|do|das|dos|e)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+async function viaCep(city: City, term: string): Promise<string[]> {
+  try {
+    const url = `https://viacep.com.br/ws/${city.uf}/${encodeURIComponent(city.name)}/${encodeURIComponent(term)}/json/`;
+    const res = await fetch(url, { next: { revalidate: MONTH }, signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return [];
+    const data: unknown = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data.map((r) => (r && typeof r === "object" && "bairro" in r ? String(r.bairro ?? "") : "")).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export async function neighborhoodsFor(city: City): Promise<{ neighborhoods: string[]; fromPostal: number }> {
+  const home = city.id === HOME_CITY.id;
+  if (home) {
+    const official = parseNeighborhoods((await getSettings()).neighborhoods);
+    if (official.length) return { neighborhoods: official, fromPostal: 0 };
+  }
+  const [base, stores, postal] = await Promise.all([
+    home ? getCityNeighborhoods() : Promise.resolve([] as string[]),
+    db.store.findMany({
+      where: { deletedAt: null, city: { equals: city.name, mode: "insensitive" }, state: city.uf },
+      distinct: ["neighborhood"],
+      select: { neighborhood: true },
+      take: 200,
+    }),
+    Promise.all(VIACEP_TERMS.map((t) => viaCep(city, t))).then((r) => r.flat()),
+  ]);
+  const seen = new Map<string, string>();
+  for (const n of [...base, ...stores.map((s) => s.neighborhood), ...postal]) {
+    const name = tidy(n).slice(0, 60).trim();
+    const k = key(name);
+    if (k.length >= 2 && !seen.has(k)) seen.set(k, name);
+  }
+  const neighborhoods = [...seen.values()].sort((a, b) => a.localeCompare(b, "pt-BR")).slice(0, 300);
+  return { neighborhoods, fromPostal: postal.length };
+}

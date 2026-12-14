@@ -26,7 +26,9 @@ import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 import { PilotTicket } from "@/components/pilot/pilot";
-import { HoodPicker } from "./hood-picker";
+import { HoodPicker, exactHood } from "./hood-picker";
+import { CityPicker } from "./city-picker";
+import { HOME_CITY, type City } from "@/lib/city-search";
 import { PILOT_SEATS, pilotLabel } from "@/lib/pilot-shared";
 import {
   ACCOUNT_FIELDS,
@@ -185,7 +187,7 @@ function WField({
 type StepKey = "account" | "business" | "review";
 const STEP_LABEL: Record<StepKey, string> = { account: "Sua conta", business: "Seu negócio", review: "Revisão" };
 /** campos que o servidor devolve por passo (data.step: 0 = conta, 1 = negócio) */
-const SERVER_KEY: Record<string, string> = { categoryId: "categories", categoryIds: "categories" };
+const SERVER_KEY: Record<string, string> = { categoryId: "categories", categoryIds: "categories", cityId: "city" };
 
 export function OnboardingWizard({
   loggedUser,
@@ -228,6 +230,29 @@ export function OnboardingWizard({
   const [whatsappOwn, setWhatsappOwn] = useState("");
   const [address, setAddress] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
+  // cidade primeiro: os bairros vêm da cidade escolhida (a do app já vem com a lista do servidor)
+  const [city, setCity] = useState<City | null>(HOME_CITY);
+  const [hoods, setHoods] = useState(neighborhoods);
+  const [hoodsLoading, setHoodsLoading] = useState(false);
+  const hoodReq = useRef(0);
+
+  function chooseCity(next: City) {
+    if (next.id === city?.id) return;
+    setCity(next);
+    setHoodsLoading(true);
+    const req = ++hoodReq.current;
+    fetch(`/api/bairros?cidade=${next.id}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ neighborhoods?: string[] }>) : { neighborhoods: [] }))
+      .catch(() => ({ neighborhoods: [] as string[] }))
+      .then((d) => {
+        if (req !== hoodReq.current) return;
+        const list = d.neighborhoods ?? [];
+        setHoods(list);
+        // o bairro digitado era da outra cidade: só fica se existir na nova
+        setNeighborhood((cur) => exactHood(list, cur) ?? "");
+        setHoodsLoading(false);
+      });
+  }
 
   // um telefone só: o WhatsApp da loja começa igual ao celular do passo 1 (ou da conta)
   const ownerNumber = loggedUser ? maskPhone(loggedUser.phone ?? "") : ownerPhone;
@@ -235,7 +260,7 @@ export function OnboardingWizard({
   const whatsapp = sameNumber && canShare ? ownerNumber : whatsappOwn;
 
   const accountValues = { ownerName, email, password, ownerPhone };
-  const businessValues = { storeName, categoryIds, otherOn, categoryOther, whatsapp, document, address, neighborhood };
+  const businessValues = { storeName, categoryIds, otherOn, categoryOther, whatsapp, document, cityId: city?.id ?? null, address, neighborhood };
   const live: FieldErrors = { ...(loggedUser ? {} : checkAccount(accountValues)), ...checkBusiness(businessValues) };
 
   // campos marcados na última tentativa de avançar: a mensagem some assim que o campo fica certo
@@ -572,31 +597,62 @@ export function OnboardingWizard({
               />
             </WField>
           </div>
-          <div className="grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-4">
-            <WField label="Endereço" htmlFor="address" error={errorOf("address")} hint="Rua e número, em Rinópolis - SP.">
-              <WInput
-                id="address"
-                name="address"
-                value={address}
-                onChange={(e) => edit("address", setAddress)(e.target.value)}
-                autoComplete="street-address"
-                placeholder="Rua XV de Novembro, 250"
-                {...invalidProps("address", errorOf("address"))}
+          <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-4">
+            <WField label="Cidade" htmlFor="city" error={errorOf("city")}>
+              <input type="hidden" name="cityId" value={city?.id ?? ""} />
+              <CityPicker
+                id="city"
+                value={city}
+                onChange={(c) => {
+                  if (serverErrors.city) setServerErrors((e) => without(e, "city"));
+                  chooseCity(c);
+                }}
+                className={wInput}
+                {...invalidProps("city", errorOf("city"))}
               />
             </WField>
-            <WField label="Bairro" htmlFor="neighborhood" error={errorOf("neighborhood")}>
+            <WField
+              label="Bairro"
+              htmlFor="neighborhood"
+              error={errorOf("neighborhood")}
+              hint={
+                hoodsLoading
+                  ? `Buscando os bairros de ${city?.name}…`
+                  : hoods.length
+                    ? `${hoods.length} bairros de ${city?.name}. Não achou o seu? Digite o nome.`
+                    : `Digite o nome do bairro.`
+              }
+            >
               <input type="hidden" name="neighborhood" value={neighborhood} />
               <HoodPicker
                 id="neighborhood"
                 value={neighborhood}
                 onChange={edit("neighborhood", setNeighborhood)}
-                options={neighborhoods}
-                placeholder={neighborhoods.length ? "Digite ou escolha" : "Nome do bairro"}
+                options={hoods}
+                loading={hoodsLoading}
+                title={`Bairros de ${city?.name ?? "sua cidade"}`}
+                placeholder={hoods.length || hoodsLoading ? "Digite ou escolha" : "Nome do bairro"}
                 className={wInput}
                 {...invalidProps("neighborhood", errorOf("neighborhood"))}
               />
             </WField>
           </div>
+          <WField
+            label="Endereço"
+            htmlFor="address"
+            error={errorOf("address")}
+            hint={city ? `Rua e número, em ${city.name} - ${city.uf}.` : "Rua e número."}
+          >
+            <WInput
+              id="address"
+              name="address"
+              value={address}
+              onChange={(e) => edit("address", setAddress)(e.target.value)}
+              autoComplete="street-address"
+              placeholder="Rua XV de Novembro, 250"
+              {...invalidProps("address", errorOf("address"))}
+            />
+          </WField>
         </section>
 
         {/* REVISÃO */}
@@ -622,6 +678,7 @@ export function OnboardingWizard({
               <ReviewRow label={chosen.length + (otherOn ? 1 : 0) > 1 ? "Categorias" : "Categoria"} value={categoryLabel} />
               <ReviewRow label="WhatsApp" value={whatsapp} />
               <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
+              <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />
               <ReviewRow label="CNPJ ou CPF" value={document || "Não informado"} muted={!document} />
             </ReviewGroup>
             {!loggedUser && (

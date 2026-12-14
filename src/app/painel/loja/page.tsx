@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getCityNeighborhoods } from "@/lib/settings";
+import { findCityByName } from "@/lib/cities";
+import { neighborhoodsFor } from "@/lib/neighborhoods";
 import { parseZones } from "@/lib/cart";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
@@ -22,7 +24,11 @@ export default async function LojaPage() {
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, icon: true, keywords: true },
     }),
-    getCityNeighborhoods(),
+    // bairros da cidade da loja (a do app usa a lista do admin)
+    (async () => {
+      const city = findCityByName(store.city, store.state);
+      return city ? (await neighborhoodsFor(city)).neighborhoods : getCityNeighborhoods();
+    })(),
     db.coupon.findFirst({
       where: { storeId: store.id, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       orderBy: { createdAt: "desc" },
@@ -67,6 +73,7 @@ export default async function LojaPage() {
           email: store.email,
           address: store.address,
           neighborhood: store.neighborhood,
+          city: `${store.city} - ${store.state}`,
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
           deliveryFee: store.deliveryFee,

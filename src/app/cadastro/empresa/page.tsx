@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getCityNeighborhoods, getSettings } from "@/lib/settings";
+import { getSettings } from "@/lib/settings";
+import { neighborhoodsFor } from "@/lib/neighborhoods";
+import { HOME_CITY } from "@/lib/city-search";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -48,7 +50,8 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, slug: true, name: true, icon: true, color: true },
     }),
-    getCityNeighborhoods(),
+    // bairros da cidade do app (lista do admin ou, sem ela, lojas + base de CEPs)
+    neighborhoodsFor(HOME_CITY).then((r) => r.neighborhoods),
     settings.defaultPlanId ? db.plan.findUnique({ where: { id: settings.defaultPlanId } }) : null,
     db.store.count({ where: { status: "ACTIVE" } }),
     getPilotSeats(),

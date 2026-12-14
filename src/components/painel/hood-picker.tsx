@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type AriaAttributes, type ReactNode } from "react";
-import { Check, ChevronDown, MapPin, Plus } from "lucide-react";
+import { Check, ChevronDown, Loader2, MapPin, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -95,7 +95,9 @@ export function HoodPicker({
   options,
   placeholder = "Digite ou escolha",
   className,
-  maxLength = 40,
+  maxLength = 60,
+  title = "Bairros",
+  loading = false,
   ...aria
 }: {
   id: string;
@@ -105,6 +107,10 @@ export function HoodPicker({
   placeholder?: string;
   className?: string;
   maxLength?: number;
+  /** cabeçalho da lista, ex.: "Bairros de Tupã" */
+  title?: string;
+  /** buscando os bairros da cidade */
+  loading?: boolean;
 } & Pick<AriaAttributes, "aria-invalid" | "aria-describedby">) {
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -131,7 +137,7 @@ export function HoodPicker({
     return exact || strong ? list : [...list, { name: query.trim(), free: true }];
   }, [options, query, typed, exact]);
 
-  const showPanel = open && options.length > 0;
+  const showPanel = open && (options.length > 0 || loading);
   const activeIdx = Math.min(active, items.length - 1);
 
   // a opção ativa fica sempre à vista ao navegar com as setas
@@ -219,7 +225,9 @@ export function HoodPicker({
         className={cn(className, "pr-11")}
         {...aria}
       />
-      {options.length > 0 && (
+      {loading && !open ? (
+        <Loader2 className="pointer-events-none absolute right-4 top-1/2 size-[18px] -translate-y-1/2 animate-spin text-fg-2" aria-hidden />
+      ) : options.length > 0 && (
         <button
           type="button"
           tabIndex={-1}
@@ -240,14 +248,19 @@ export function HoodPicker({
       {showPanel && (
         <div className="hood-pop absolute right-0 top-[calc(100%+8px)] z-40 w-full min-w-[264px] overflow-hidden rounded-[20px] border border-line bg-card shadow-[0_24px_48px_-20px_rgb(30_28_24/.35)]">
           <p className="flex items-center justify-between gap-2 border-b border-line px-4 pb-2 pt-3 text-[11.5px] font-semibold uppercase tracking-[.08em] text-fg-3">
-            <span>Bairros de Rinópolis</span>
-            {typed && query.trim() && <span className="normal-case tracking-normal">{items.filter((x) => !x.free).length} de {options.length}</span>}
+            <span className="truncate">{title}</span>
+            {typed && query.trim() && !loading && <span className="shrink-0 normal-case tracking-normal">{items.filter((x) => !x.free).length} de {options.length}</span>}
           </p>
+          {loading && (
+            <p className="flex items-center gap-2.5 px-4 pt-3 text-[14px] text-fg-2" role="status">
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Buscando bairros…
+            </p>
+          )}
           <ul
             ref={listRef}
             id={listId}
             role="listbox"
-            aria-label="Bairros de Rinópolis"
+            aria-label={title}
             onMouseDown={(e) => e.preventDefault()}
             className="max-h-[min(292px,42dvh)] overflow-y-auto overscroll-contain p-1.5"
           >
