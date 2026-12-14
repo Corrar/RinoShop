@@ -104,7 +104,7 @@ export function StoreHeader({
           className="relative -mt-10 shadow-[0_6px_18px_-6px_rgb(30_28_24/.3)] ring-4 ring-bg max-sm:!size-[72px] max-sm:!text-[26px] md:-mt-11"
         />
 
-        <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:items-start md:gap-10">
+        <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:items-start xl:gap-10">
           <div className="min-w-0">
             <InfoTitle>
               {store.name}
@@ -138,7 +138,7 @@ export function StoreHeader({
             </p>
             {store.tagline && <p className="mt-1.5 text-[14px] text-fg-2">{store.tagline}</p>}
 
-            <div className="mt-5 hidden md:block">
+            <div className="mt-5 hidden xl:block">
               <StoreActions
                 storeId={store.id}
                 source={source}
@@ -150,13 +150,13 @@ export function StoreHeader({
             </div>
           </div>
 
-          <div className="mt-4 md:mt-3">
+          <div className="mt-4 xl:mt-3">
             <ClosedNotice className="mb-3" />
             <InfoPills />
           </div>
         </div>
 
-        <div className="md:hidden">
+        <div className="xl:hidden">
           <StoreActions
             storeId={store.id}
             source={source}

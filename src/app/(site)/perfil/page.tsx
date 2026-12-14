@@ -155,10 +155,10 @@ function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
     <>
       {/* quem é você */}
       <section className="rise relative overflow-hidden rounded-[26px] bg-card p-5 shadow-float sm:p-7 md:mt-4">
-        <div className="flex items-center gap-4 pr-20 sm:gap-5 sm:pr-24">
-          <Avatar name={user.name} className="size-[64px] text-[26px] font-bold sm:size-[76px] sm:text-[32px]" />
+        <div className="flex items-center gap-4 pr-20 max-[359px]:gap-3 max-[359px]:pr-14 sm:gap-5 sm:pr-24">
+          <Avatar name={user.name} className="size-[64px] text-[26px] font-bold max-[359px]:size-[52px] max-[359px]:text-[22px] sm:size-[76px] sm:text-[32px]" />
           <div className="min-w-0">
-            <h2 className="truncate text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">{user.name}</h2>
+            <h2 className="truncate text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink max-[359px]:text-[21px] sm:text-[30px]">{user.name}</h2>
             <p className="truncate text-[14px] text-fg-2">{user.email}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {role && <TagPill size="sm">{role}</TagPill>}

@@ -34,15 +34,17 @@ export default async function ForgotPasswordPage() {
         {byEmail ? (
           <ForgotPasswordForm />
         ) : (
-          <div className="grid gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
             {wa && (
               <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("coral", "lg", "w-full")}>
-                <WhatsAppIcon className="size-5" /> Chamar o suporte no WhatsApp
+                <WhatsAppIcon className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Chamar o suporte no WhatsApp</span>
+                <span className="truncate min-[400px]:hidden">Suporte no WhatsApp</span>
               </a>
             )}
             {mail && (
               <a href={mail} className={buttonClass(wa ? "secondary" : "coral", "lg", "w-full")}>
-                <Mail className="size-5" /> Escrever para {s?.supportEmail}
+                <Mail className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Escrever para {s?.supportEmail}</span>
+                <span className="truncate min-[400px]:hidden">Mandar um e-mail</span>
               </a>
             )}
             {!wa && !mail && (

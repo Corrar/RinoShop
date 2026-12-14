@@ -11,6 +11,8 @@ export default async function PainelPedidosPage() {
   const { store } = await requireMerchant();
   const [orders, pushKey] = await Promise.all([getOrderBoard(store.id), pushPublicKey()]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
+  // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
+  const renderedAt = new Date().getTime();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <OrdersHeader active="ao-vivo" newCount={newCount} />
@@ -20,6 +22,7 @@ export default async function PainelPedidosPage() {
         storeName={store.name}
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
+        renderedAt={renderedAt}
       />
     </div>
   );

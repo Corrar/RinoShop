@@ -40,17 +40,19 @@ export function OrderBoard({
   storeName,
   storeOpen,
   pushKey,
+  renderedAt,
 }: {
   initial: BoardOrder[];
   acceptingOrders: boolean;
   storeName: string;
   storeOpen: boolean;
   pushKey: string | null;
+  renderedAt: number;
 }) {
   const router = useRouter();
   const [orders, setOrders] = useState(initial);
   const [accepting, setAccepting] = useState(acceptingOrders);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(renderedAt);
   const [offline, setOffline] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Column>("NEW");
