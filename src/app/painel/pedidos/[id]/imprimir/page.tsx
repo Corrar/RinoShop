@@ -5,6 +5,7 @@ import { getBoardOrder } from "@/lib/orders";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { PrintButton } from "@/components/painel/print-button";
+import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 
 export const metadata: Metadata = { title: "Comanda" };
 
@@ -16,6 +17,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
   const { store } = await requireMerchant();
   const o = await getBoardOrder(store.id, id);
   if (!o) notFound();
+  const off = orderDiscounts(o);
   const phone = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
   return (
@@ -52,11 +54,17 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
         </ul>
         <dl className="grid gap-0.5 border-b border-dashed border-black py-2">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(o.subtotal)}</dd></div>
-          {o.discount > 0 && <div className="flex justify-between"><dt>Desconto{o.couponCode ? ` ${o.couponCode}` : ""}</dt><dd>-{money(o.discount)}</dd></div>}
+          {off.items > 0 && <div className="flex justify-between"><dt>Desconto{o.couponCode ? ` ${o.couponCode}` : ""}</dt><dd>-{money(off.items)}</dd></div>}
           {o.mode === "DELIVERY" && (
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <dt>Entrega</dt>
-              <dd>{o.deliveryCharged == null ? "a combinar" : money(o.deliveryCharged)}</dd>
+              <dd className="text-right">{orderDeliveryText(o, off.delivery, o.couponCode)}</dd>
+            </div>
+          )}
+          {o.gift && (
+            <div className="flex justify-between gap-2 font-bold">
+              <dt>BRINDE{o.couponCode ? ` ${o.couponCode}` : ""}</dt>
+              <dd className="text-right">{o.gift}</dd>
             </div>
           )}
           <div className="flex justify-between text-[15px] font-bold"><dt>TOTAL</dt><dd>{money(o.total)}</dd></div>

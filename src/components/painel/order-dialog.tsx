@@ -6,6 +6,7 @@ import { Check, ChefHat, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { money } from "@/lib/format";
+import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { PAY, ago, hhmm } from "./order-format";
@@ -30,6 +31,7 @@ export function OrderDialog({
   const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
+  const off = orderDiscounts(o);
   const next = orderNextLabel(o.status, o.mode);
 
   useEffect(() => {
@@ -140,10 +142,9 @@ export function OrderDialog({
             </ul>
             <dl className="mt-3 grid gap-1 border-t border-line pt-2.5 text-[13.5px]">
               <Line label="Subtotal" value={money(o.subtotal)} />
-              {o.discount > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(o.discount)}`} />}
-              {o.mode === "DELIVERY" && (
-                <Line label="Entrega" value={o.deliveryCharged == null ? "a combinar" : o.deliveryCharged === 0 ? "grátis" : money(o.deliveryCharged)} />
-              )}
+              {off.items > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(off.items)}`} />}
+              {o.mode === "DELIVERY" && <Line label="Entrega" value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
+              {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
               <Line label="Total" value={money(o.total)} strong />
               <Line
                 label="Pagamento"

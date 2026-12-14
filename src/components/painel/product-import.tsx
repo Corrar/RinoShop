@@ -103,7 +103,8 @@ export function ProductImport({
           <div className="rounded-[14px] bg-sunken p-3 text-[12.5px] leading-relaxed text-fg-2">
             <b className="font-semibold text-ink">Colunas aceitas</b> (cabeçalho opcional, em qualquer ordem): Nome, Preço,
             Descrição, Seção, Preço promocional. Sem cabeçalho, use essa ordem. Produto com nome igual a um que já existe tem
-            o preço atualizado, sem duplicar.
+            o preço atualizado, sem duplicar. Se a planilha não tiver a coluna de promoção, a promoção atual continua; com a
+            coluna vazia, ela sai.
           </div>
         </CardBody>
       </Card>

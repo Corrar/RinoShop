@@ -9,7 +9,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useStorePage } from "./cart-context";
-import { CartLineRow, TotalsList } from "./cart-ui";
+import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 
 /** Painel "Sua sacola" fixo à direita (desktop largo) */
 export function CartPanel({ fallback }: { fallback?: ReactNode }) {
@@ -50,6 +50,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 key={l.key}
                 line={l}
                 product={productsById.get(l.productId)}
+                maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
                 color={store.brandColor}
                 onQty={(q) => setQty(l.key, q)}
                 compact

@@ -35,7 +35,8 @@ import { siteUrl } from "@/lib/site";
 export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
   const store = await getStorePage(slug);
-  if (!store) return { title: "Loja não encontrada" };
+  // sem loja: 404 aqui, antes do streaming, para robôs e checagens receberem o status certo
+  if (!store) notFound();
   const description = (store.tagline ? `${store.tagline}. ` : "") + (store.description || `${store.category.name} em Rinópolis.`);
 
   // link de um produto (?produto=<id>): prévia com a foto, o nome e o preço dele

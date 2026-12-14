@@ -181,7 +181,12 @@ export function InfoPills({ className }: { className?: string }) {
         <button type="button" onClick={openInfo} className={row}>
           <Clock className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           <span className="min-w-0 flex-1 truncate">
-            {store.open ? (
+            {store.open && !store.acceptingOrders ? (
+              <>
+                <span className="font-medium text-[#b7791f]">Pedidos pausados</span>
+                <span className="text-fg-2"> • a loja volta a aceitar em breve</span>
+              </>
+            ) : store.open ? (
               <>
                 <span className="font-medium text-mint">Aberta agora</span>
                 <span className="text-fg-2"> • {store.openLabel}</span>

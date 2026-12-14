@@ -95,9 +95,18 @@ export function TotalsList({
 }
 
 /** Linha da sacola: miniatura, nome, observação editável, quantidade e total */
+/** quanto essa linha pode ter: o estoque menos o que outras linhas do mesmo produto já usam */
+export function lineMaxQty(lines: CartLine[], line: CartLine, product?: MenuProduct) {
+  const stock = product?.stock;
+  if (stock == null) return 99;
+  const others = lines.reduce((s, l) => (l.productId === line.productId && l.key !== line.key ? s + l.qty : s), 0);
+  return Math.max(1, Math.min(99, stock - others));
+}
+
 export function CartLineRow({
   line,
   product,
+  maxQty = 99,
   onQty,
   onNote,
   compact = false,
@@ -106,6 +115,8 @@ export function CartLineRow({
 }: {
   line: CartLine;
   product?: MenuProduct;
+  /** limite do seletor (estoque da loja) */
+  maxQty?: number;
   /** mantido por compatibilidade (a miniatura agora é neutra) */
   color?: string;
   onQty: (qty: number) => void;
@@ -175,7 +186,14 @@ export function CartLineRow({
               Remover
             </button>
           ) : (
-            <QtyStepper value={line.qty} onChange={onQty} size="sm" removable label={`Quantidade de ${line.name}`} />
+            <QtyStepper
+              value={line.qty}
+              max={Math.max(maxQty, Math.min(line.qty, 99))}
+              onChange={(q) => onQty(q > line.qty ? Math.min(q, maxQty) : q)}
+              size="sm"
+              removable
+              label={`Quantidade de ${line.name}`}
+            />
           )}
           {onNote && !editing && (
             <button

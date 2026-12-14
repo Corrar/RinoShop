@@ -523,3 +523,21 @@ export function validateCheckout(o: {
     e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;
   return e;
 }
+
+/**
+ * Separa o desconto gravado no pedido: `discount` soma o desconto nos itens e o frete
+ * que o cupom pagou (é o quanto o cliente economizou). Para mostrar a conta certa,
+ * o desconto dos itens sai do total, e o resto foi a taxa de entrega.
+ */
+export function orderDiscounts(o: { subtotal: number; discount: number; deliveryCharged: number | null; total: number }) {
+  const items = Math.max(0, Math.min(o.discount, o.subtotal - (o.total - (o.deliveryCharged ?? 0))));
+  return { items, delivery: Math.max(0, o.discount - items) };
+}
+
+/** Texto da linha de entrega de um pedido já feito */
+export function orderDeliveryText(o: { deliveryCharged: number | null }, deliveryDiscount: number, couponCode: string | null) {
+  if (o.deliveryCharged == null) return "a combinar";
+  if (o.deliveryCharged === 0 && deliveryDiscount > 0) return `grátis${couponCode ? ` (cupom ${couponCode})` : ""}`;
+  if (o.deliveryCharged === 0) return "grátis";
+  return brl(o.deliveryCharged);
+}

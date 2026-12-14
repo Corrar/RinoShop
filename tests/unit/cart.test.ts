@@ -8,6 +8,7 @@ import {
   evaluateCoupon,
   findCoupon,
   lineKey,
+  orderDiscounts,
   parseOptionGroups,
   parseZones,
   resolveOptions,
@@ -250,5 +251,18 @@ describe("adicionais e variações", () => {
   it("linha com escolha que deixou de valer sai da sacola", () => {
     const lines = addLine(addLine([], "burger", 1, "", []), "burger", 1, "", ["mal", "sumiu"]);
     expect(resolveLines(lines, withOpts)).toEqual([]);
+  });
+});
+
+describe("orderDiscounts", () => {
+  it("separa frete grátis do desconto nos itens", () => {
+    // subtotal 33,90, frete 7,50 pago pelo cupom: discount gravado 7,50, total 33,90
+    expect(orderDiscounts({ subtotal: 3390, discount: 750, deliveryCharged: 0, total: 3390 })).toEqual({ items: 0, delivery: 750 });
+  });
+  it("desconto só nos itens", () => {
+    expect(orderDiscounts({ subtotal: 5000, discount: 500, deliveryCharged: 300, total: 4800 })).toEqual({ items: 500, delivery: 0 });
+  });
+  it("retirada sem entrega", () => {
+    expect(orderDiscounts({ subtotal: 2000, discount: 200, deliveryCharged: null, total: 1800 })).toEqual({ items: 200, delivery: 0 });
   });
 });

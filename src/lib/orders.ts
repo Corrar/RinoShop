@@ -586,6 +586,7 @@ const boardSelect = {
   total: true,
   mode: true,
   couponCode: true,
+  couponId: true,
   customerName: true,
   customerPhone: true,
   address: true,
@@ -603,8 +604,10 @@ const boardSelect = {
   userId: true,
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | `${string}At`> & {
   items: OrderItem[];
+  /** cupom de brinde usado: o que a loja tem de entregar junto (ex.: "Ganhe uma coxinha") */
+  gift: string | null;
   hasAccount: boolean;
   createdAt: string;
   acceptedAt: string | null;
@@ -613,11 +616,27 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   cancelledAt: string | null;
 };
 
-function toBoard(o: Prisma.OrderGetPayload<{ select: typeof boardSelect }>): BoardOrder {
-  const { userId, items, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, ...rest } = o;
+type BoardRow = Prisma.OrderGetPayload<{ select: typeof boardSelect }>;
+
+/** Títulos dos cupons de brinde usados nos pedidos (o valor do desconto é 0, então só o título diz o que entregar) */
+export async function giftTitles(couponIds: (string | null)[]) {
+  const ids = [...new Set(couponIds.filter((x): x is string => Boolean(x)))];
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db.coupon.findMany({ where: { id: { in: ids }, discountType: "GIFT" }, select: { id: true, title: true } });
+  return new Map(rows.map((c) => [c.id, c.title]));
+}
+
+async function toBoardList(rows: BoardRow[]) {
+  const gifts = await giftTitles(rows.map((r) => r.couponId));
+  return rows.map((r) => toBoard(r, gifts));
+}
+
+function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
+  const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, ...rest } = o;
   return {
     ...rest,
     items: readOrderItems(items),
+    gift: couponId ? (gifts.get(couponId) ?? null) : null,
     hasAccount: Boolean(userId),
     createdAt: createdAt.toISOString(),
     acceptedAt: acceptedAt?.toISOString() ?? null,
@@ -640,12 +659,12 @@ export async function getOrderBoard(storeId: string) {
     take: 150,
     select: boardSelect,
   });
-  return rows.map(toBoard);
+  return toBoardList(rows);
 }
 
 export async function getBoardOrder(storeId: string, orderId: string) {
   const o = await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: boardSelect });
-  return o ? toBoard(o) : null;
+  return o ? (await toBoardList([o]))[0] : null;
 }
 
 /** Busca no histórico de pedidos da loja (por número, nome ou telefone) */
@@ -661,7 +680,7 @@ export async function searchStoreOrders(storeId: string, q: string, take = 50) {
     ];
   }
   const rows = await db.order.findMany({ where, orderBy: { createdAt: "desc" }, take, select: boardSelect });
-  return rows.map(toBoard);
+  return toBoardList(rows);
 }
 
 export const countNewOrders = (storeId: string) => db.order.count({ where: { storeId, channel: "APP", status: "NEW" } });

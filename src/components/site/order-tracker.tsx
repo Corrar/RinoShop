@@ -8,6 +8,7 @@ import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
+import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -79,6 +80,7 @@ export function OrderTracker({
   const router = useRouter();
   const open = OPEN.includes(snap.status);
   const delivery = order.mode === "DELIVERY";
+  const off = orderDiscounts(order);
 
   useEffect(() => {
     if (!open) return;
@@ -271,13 +273,8 @@ export function OrderTracker({
         </ul>
         <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[13.5px]">
           <Row label="Subtotal" value={money(order.subtotal)} />
-          {order.discount > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(order.discount)}`} tone="mint" />}
-          {delivery && (
-            <Row
-              label="Entrega"
-              value={order.deliveryCharged == null ? "a combinar" : order.deliveryCharged === 0 ? "grátis" : money(order.deliveryCharged)}
-            />
-          )}
+          {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
+          {delivery && <Row label="Entrega" value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={money(order.total)} strong />
         </dl>
         <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3.5 text-[13.5px] text-fg">

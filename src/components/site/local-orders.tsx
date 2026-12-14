@@ -43,7 +43,7 @@ export function LocalOrders({
                 </span>
                 <span className="grid min-w-0 flex-1 leading-tight">
                   <span className="flex items-baseline justify-between gap-3">
-                    <b className="truncate text-[15.5px] font-semibold text-ink">{o.storeName}</b>
+                    <b className="min-w-0 truncate text-[15.5px] font-semibold text-ink">{o.storeName}</b>
                     <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
                   </span>
                   <small className="mt-1 text-[12.5px] text-fg-2">

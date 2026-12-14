@@ -13,7 +13,7 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
-import { CartLineRow, TotalsList } from "./cart-ui";
+import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
@@ -210,6 +210,7 @@ function CartBody({ titleId }: { titleId: string }) {
                 key={l.key}
                 line={l}
                 product={productsById.get(l.productId)}
+                maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
                 color={store.brandColor}
                 onQty={(q) => ctx.setQty(l.key, q)}
                 onNote={(n) => ctx.setNote(l.key, n)}
