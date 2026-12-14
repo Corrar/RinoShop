@@ -13,7 +13,7 @@ import { Mascot } from "@/components/brand/mascot";
 import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
-import { AccountForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
+import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 
 export const metadata: Metadata = { title: "Perfil" };
@@ -448,9 +448,15 @@ async function ActivityTab({
 function SecurityTab({ user }: { user: CurrentUser }) {
   return (
     <>
-      <Card id="senha" className="rise" title="Senha" caption="Ao trocar, os outros aparelhos conectados saem da conta.">
-        <PasswordForm />
-      </Card>
+      {user.passwordSet ? (
+        <Card id="senha" className="rise" title="Senha" caption="Ao trocar, os outros aparelhos conectados saem da conta.">
+          <PasswordForm />
+        </Card>
+      ) : (
+        <Card id="senha" className="rise" title="Senha">
+          <CreatePasswordForm email={user.email} />
+        </Card>
+      )}
       <Card className="rise" title="Sessão">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="flex min-w-0 items-center gap-3 text-[14px] text-fg-2">
@@ -472,7 +478,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
               <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço e observações.</li>
               <li>· Pedidos em andamento precisam terminar antes.</li>
             </ul>
-            <DeleteAccountForm />
+            <DeleteAccountForm hasPassword={user.passwordSet} />
           </div>
         ) : (
           <p className="text-[13.5px] leading-relaxed text-fg-2">

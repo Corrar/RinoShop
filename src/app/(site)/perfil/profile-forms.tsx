@@ -6,10 +6,13 @@ import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { changePassword, deleteAccount, updateAccount, type ProfileState } from "./actions";
+import { requestPasswordReset } from "@/app/(auth)/password-actions";
+import type { AuthState } from "@/app/(auth)/actions";
 import { safeAction } from "@/lib/safe-action";
 
 const safeUpdateAccount = safeAction(updateAccount);
 const safeChangePassword = safeAction(changePassword);
+const safeRequestReset = safeAction(requestPasswordReset);
 const safeDeleteAccount = safeAction(deleteAccount);
 
 /** (18) 99999-0000 */
@@ -80,6 +83,24 @@ function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: 
   );
 }
 
+/** Conta criada com Google/Apple: a senha nasce por um link no e-mail (prova que o e-mail é seu) */
+export function CreatePasswordForm({ email }: { email: string }) {
+  const [state, action] = useActionState<AuthState, FormData>(safeRequestReset, null);
+  return (
+    <form action={action} className="grid gap-3" noValidate>
+      <p className="text-[14px] leading-snug text-fg-2">
+        Você entra com Google ou Apple. Se quiser entrar também com e-mail e senha, enviamos um link para{" "}
+        <span className="font-semibold text-ink">{email}</span> criar a sua.
+      </p>
+      <FormMessage state={state?.ok ? { ok: true, message: "Link enviado. Confira seu e-mail (vale por 2 horas)." } : state} />
+      <input type="hidden" name="email" value={email} />
+      <SubmitButton variant="secondary" className="w-full sm:w-auto sm:justify-self-start sm:px-6" pendingText="Enviando…">
+        Enviar link para criar senha
+      </SubmitButton>
+    </form>
+  );
+}
+
 export function PasswordForm() {
   const [state, action] = useActionState<ProfileState, FormData>(safeChangePassword, null);
   return (
@@ -102,8 +123,8 @@ export function PasswordForm() {
   );
 }
 
-/** LGPD: excluir a própria conta (senha + digitar EXCLUIR) */
-export function DeleteAccountForm() {
+/** LGPD: excluir a própria conta (senha, se tiver, + digitar EXCLUIR) */
+export function DeleteAccountForm({ hasPassword = true }: { hasPassword?: boolean }) {
   const [state, action] = useActionState<ProfileState, FormData>(safeDeleteAccount, null);
   const [open, setOpen] = useState(false);
   if (!open) {
@@ -120,9 +141,11 @@ export function DeleteAccountForm() {
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormMessage state={state} />
-      <Field label="Sua senha" htmlFor="del-password" error={state?.errors?.password}>
-        <PasswordInput id="del-password" name="password" autoComplete="current-password" invalid={Boolean(state?.errors?.password)} />
-      </Field>
+      {hasPassword && (
+        <Field label="Sua senha" htmlFor="del-password" error={state?.errors?.password}>
+          <PasswordInput id="del-password" name="password" autoComplete="current-password" invalid={Boolean(state?.errors?.password)} />
+        </Field>
+      )}
       <Field label="Digite EXCLUIR para confirmar" htmlFor="del-confirm" error={state?.errors?.confirm}>
         <Input
           id="del-confirm"

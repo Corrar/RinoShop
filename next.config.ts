@@ -48,6 +48,13 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "6mb" },
   },
+  async rewrites() {
+    // verificação do app nas lojas (Android TWA / iPhone): pastas com ponto não viram rota
+    return [
+      { source: "/.well-known/assetlinks.json", destination: "/api/well-known/assetlinks" },
+      { source: "/.well-known/apple-app-site-association", destination: "/api/well-known/apple-app-site-association" },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

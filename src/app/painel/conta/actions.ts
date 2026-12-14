@@ -45,7 +45,9 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
   if (!parsed.success) return invalid(parsed.error);
   const limit = await rateLimit(`password:${user.id}`, 6, 15 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
-  const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true, passwordSet: true } });
+  if (row && !row.passwordSet)
+    return { ok: false, message: "Sua conta entra com Google ou Apple. Para criar uma senha, use \"Esqueci a senha\" na tela de entrar." };
   if (!row || !(await verifyPassword(parsed.data.current, row.passwordHash)))
     return { ok: false, message: "Senha atual incorreta.", errors: { current: ["Senha atual incorreta."] } };
   await setPasswordAndRotateSession(user.id, parsed.data.password);

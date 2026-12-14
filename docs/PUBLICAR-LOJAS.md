@@ -1,0 +1,129 @@
+# Entrar com Google/Apple e publicar o Vitraa nas lojas
+
+O código já está pronto. O que falta são contas e chaves que só o dono do Vitraa
+pode criar. Os botões "Continuar com a Apple" e "Continuar com o Google" ficam
+**escondidos** até as variáveis de cada um existirem na Vercel, então nada
+quebra se você fizer só uma parte.
+
+## 1. Entrar com o Google (grátis, ~15 min)
+
+1. Acesse console.cloud.google.com, crie o projeto "Vitraa".
+2. **APIs e serviços → Tela de consentimento OAuth**: tipo *Externo*, nome
+   "Vitraa", e-mail de suporte, logo, domínio `vitraa.com.br`, links de
+   `https://vitraa.com.br/privacidade` e `https://vitraa.com.br/termos`.
+   Escopos: só `openid`, `email` e `profile` (não exigem verificação do Google).
+   Clique em **Publicar app** (sai do modo "teste").
+3. **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web**.
+   - Origens JavaScript: `https://vitraa.com.br`
+   - URI de redirecionamento: `https://vitraa.com.br/api/auth/google/callback`
+4. Copie o *ID do cliente* e a *Chave secreta* para a Vercel (passo 3).
+
+## 2. Entrar com a Apple (exige Apple Developer Program, US$ 99/ano)
+
+Obrigatório para ir para a App Store: a Apple exige "Entrar com a Apple" em todo
+app que oferece login com Google (diretriz 4.8).
+
+1. Inscreva-se em developer.apple.com/programs (como pessoa física ou com CNPJ;
+   com CNPJ precisa de número D-U-N-S, que é grátis mas demora alguns dias).
+2. **Certificates, IDs & Profiles → Identifiers → App IDs → +**:
+   `br.com.vitraa.app`, marque **Sign in with Apple** (habilite como primário).
+3. **Identifiers → Services IDs → +**: `br.com.vitraa.web` (este é o
+   `APPLE_CLIENT_ID`). Marque Sign in with Apple → Configure:
+   - Primary App ID: `br.com.vitraa.app`
+   - Domains: `vitraa.com.br`
+   - Return URLs: `https://vitraa.com.br/api/auth/apple/callback`
+4. **Keys → +**: nome "Vitraa SIWA", marque Sign in with Apple → Configure →
+   `br.com.vitraa.app`. Baixe o arquivo `AuthKey_XXXXXXXXXX.p8` (**só dá para
+   baixar uma vez**; guarde num lugar seguro). Anote o *Key ID*.
+5. O *Team ID* aparece no canto superior direito da conta (10 caracteres).
+
+Quando o cliente apaga a conta no Perfil, o Vitraa avisa a Apple e revoga o
+acesso, como a App Store exige.
+
+## 3. Variáveis na Vercel
+
+Vercel → projeto → Settings → Environment Variables → **Production**. Marque
+como *Sensitive*:
+
+| Variável | Valor |
+|---|---|
+| `GOOGLE_CLIENT_ID` | ID do cliente do passo 1 |
+| `GOOGLE_CLIENT_SECRET` | chave secreta do passo 1 |
+| `APPLE_CLIENT_ID` | `br.com.vitraa.web` |
+| `APPLE_TEAM_ID` | Team ID |
+| `APPLE_KEY_ID` | Key ID |
+| `APPLE_PRIVATE_KEY` | o conteúdo inteiro do `.p8` (de `-----BEGIN` a `END-----`) |
+
+Depois, **Redeploy** a última produção. Os botões aparecem em `/entrar` e
+`/cadastro`.
+
+## 4. Play Store (Android) — conta de desenvolvedor US$ 25, uma vez
+
+O Vitraa já é um PWA completo (ícones, tela de abertura, offline), então o app
+Android é uma *Trusted Web Activity*: um invólucro que abre o site em tela cheia,
+sem barra do navegador, e se atualiza sozinho a cada deploy.
+
+1. Crie a conta em play.google.com/console. Contas pessoais novas precisam de
+   um **teste fechado com 12 testadores por 14 dias** antes da produção; contas
+   de empresa (CNPJ) não.
+2. Em pwabuilder.com, digite `https://vitraa.com.br` → **Package for stores →
+   Android**. Package ID: `br.com.vitraa.app`. Baixe o `.aab` e a chave de
+   assinatura (guarde a chave e a senha).
+3. No Play Console: crie o app, envie o `.aab`, ative **Assinatura de apps do
+   Google Play**. Em *Integridade do app → Assinatura do app*, copie a impressão
+   digital **SHA-256** da chave de assinatura do app.
+4. Na Vercel, adicione:
+   - `ANDROID_PACKAGE_NAME` = `br.com.vitraa.app`
+   - `ANDROID_CERT_SHA256` = a impressão SHA-256 (se tiver também a da chave de
+     upload, separe as duas por vírgula)
+
+   Redeploy e confira `https://vitraa.com.br/.well-known/assetlinks.json`. Sem
+   isso o app abre com a barra de endereço no topo.
+5. Preencha a ficha: descrição, capturas (já existem em `public/screenshots`),
+   classificação de conteúdo, público-alvo, **Segurança dos dados** (abaixo) e
+   link da política: `https://vitraa.com.br/privacidade`.
+
+O login com Google e Apple funciona normalmente dentro da TWA, porque ela usa o
+Chrome do aparelho.
+
+## 5. App Store (iPhone) — usa a mesma conta do passo 2
+
+A Apple **não aceita** um app que é só o site embrulhado (diretriz 4.2), e o
+Google **bloqueia** login dentro de WebView embutido no iPhone. O caminho
+recomendado:
+
+1. Um app **Capacitor** (`br.com.vitraa.app`) que abre o Vitraa e acrescenta
+   recursos nativos: notificações push nativas, compartilhar, abrir WhatsApp e
+   mapas, tela de abertura e ícone próprios.
+2. O login com Google/Apple abre o navegador do sistema (`ASWebAuthenticationSession`)
+   e volta para o app por *universal link*. Para isso, na Vercel:
+   - `IOS_BUNDLE_ID` = `br.com.vitraa.app` (usa o `APPLE_TEAM_ID`)
+
+   e confira `https://vitraa.com.br/.well-known/apple-app-site-association`.
+3. Compilar e enviar para a App Store exige **um Mac com Xcode** ou um serviço
+   de build em nuvem com macOS (ex.: Codemagic, Ionic Appflow, GitHub Actions
+   com runner macOS).
+4. Já atendido pelo Vitraa (a revisão da Apple confere):
+   - Entrar com a Apple ao lado do Google ✔
+   - Apagar a conta dentro do app (Perfil → Segurança), revogando a Apple ✔
+   - Política de privacidade e termos públicos ✔
+   - Contato de suporte ✔
+   - Pagamento por PIX/entrega fora da App Store é permitido para bens
+     físicos e serviços do mundo real (diretriz 3.1.3(e)) ✔
+5. Em App Store Connect, crie uma **conta de demonstração** de cliente para o
+   revisor (nunca a do admin) e preencha os **Rótulos de privacidade**.
+
+## Segurança dos dados / Rótulos de privacidade
+
+O que o Vitraa coleta, para preencher igual nas duas lojas:
+
+- **Nome, e-mail e telefone**: conta e pedidos. Vinculados ao usuário. Não
+  usados para rastreamento.
+- **Endereço de entrega**: pedidos. Vinculado ao usuário.
+- **Localização aproximada** (opcional, só se o cliente permitir): mostrar lojas
+  perto. Não armazenada no perfil.
+- **Fotos** (só lojistas): produtos e logo da loja.
+- **Histórico de pedidos**: funcionalidade do app.
+- **Diagnóstico** (erros do app): melhorar o app, sem identificar a pessoa.
+- Sem anúncios, sem venda de dados, sem rastreamento entre apps.
+- Dados criptografados em trânsito (HTTPS); o cliente pode apagar a conta no app.

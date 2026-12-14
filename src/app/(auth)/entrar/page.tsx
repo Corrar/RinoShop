@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { AuthCard, AuthHero, BusinessCard, SwitchRow } from "../auth-hero";
 import { LoginForm } from "../auth-forms";
 import { destination, safeNext } from "../safe-next";
+import { SocialButtons, SocialError } from "../social-buttons";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -35,6 +36,8 @@ export default async function LoginPage(props: PageProps<"/entrar">) {
         />
       )}
       <AuthCard>
+        <SocialError code={sp.erro} />
+        <SocialButtons next={next} />
         <LoginForm next={next} />
       </AuthCard>
       <SwitchRow text="Novo por aqui?" cta="Criar conta grátis" href={signupHref} />

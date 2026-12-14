@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { AuthCard, AuthHero, BusinessCard, SwitchRow } from "../auth-hero";
 import { SignupForm } from "../auth-forms";
 import { safeNext } from "../safe-next";
+import { SocialButtons } from "../social-buttons";
 
 export const metadata: Metadata = { title: "Criar conta" };
 
@@ -32,6 +33,7 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
       />
 
       <AuthCard>
+        <SocialButtons next={next} />
         <SignupForm next={next} />
         <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-2">
           Ao criar a conta você concorda com os{" "}

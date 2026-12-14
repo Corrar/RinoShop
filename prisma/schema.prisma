@@ -23,16 +23,38 @@ model User {
   active         Boolean  @default(true)
   // muda quando a senha é trocada, o papel é rebaixado ou a conta é desativada: derruba sessões antigas
   sessionVersion Int      @default(0)
+  /// false = conta criada com Google/Apple, sem senha escolhida (pode criar uma pelo "Esqueci a senha")
+  passwordSet    Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   stores            Store[]
+  oauthAccounts     OAuthAccount[]
   favorites         Favorite[]
   reviews           Review[]
   searches          SearchLog[]
   orders            Order[]
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
+}
+
+/// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
+model OAuthAccount {
+  id           String   @id @default(cuid())
+  userId       String
+  provider     String // GOOGLE | APPLE
+  /// identificador da pessoa no provedor ("sub" do token)
+  subject      String
+  email        String   @default("")
+  /// refresh token da Apple, cifrado: serve para revogar o acesso quando a conta é excluída
+  refreshToken String?
+  createdAt    DateTime @default(now())
+  lastUsedAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@index([userId])
 }
 
 model Category {

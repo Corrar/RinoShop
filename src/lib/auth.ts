@@ -44,7 +44,7 @@ export const getCurrentUser = cache(async () => {
   if (!session) return null;
   const user = await db.user.findUnique({
     where: { id: session.uid },
-    select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, sessionVersion: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, sessionVersion: true, passwordSet: true },
   });
   if (!user || !user.active) return null;
   // sessão emitida antes de troca de senha / desativação / rebaixamento não vale mais
@@ -58,7 +58,7 @@ export const getCurrentUser = cache(async () => {
 export async function setPasswordAndRotateSession(userId: string, plain: string) {
   const updated = await db.user.update({
     where: { id: userId },
-    data: { passwordHash: await hashPassword(plain), sessionVersion: { increment: 1 } },
+    data: { passwordHash: await hashPassword(plain), passwordSet: true, sessionVersion: { increment: 1 } },
     select: { id: true, role: true, name: true, sessionVersion: true },
   });
   await createSession(updated);
