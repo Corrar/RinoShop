@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ShoppingBag, Store, TicketPercent } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { APP_BETA } from "@/lib/constants";
 import { Mascot } from "@/components/brand/mascot";
 
 const PERKS = [
@@ -130,7 +131,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
         </div>
         <div className="flex flex-col gap-1 border-t border-line py-6 text-[12.5px] text-fg-3 sm:flex-row sm:justify-between">
-          <span>© {new Date().getFullYear()} Vitraa · Rinópolis, SP</span>{" "}
+          <span>© {new Date().getFullYear()} Vitraa · Rinópolis, SP{APP_BETA && " · Versão beta"}</span>{" "}
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             <Link href="/termos" className="hover:text-fg-2">
               Termos de uso
