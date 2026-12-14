@@ -14,6 +14,8 @@ export type BusinessValues = {
   categoryOther: string;
   whatsapp: string;
   document: string;
+  /** código do IBGE da cidade escolhida */
+  cityId: number | null;
   address: string;
   neighborhood: string;
 };
@@ -21,7 +23,7 @@ export type FieldErrors = Partial<Record<string, string>>;
 
 /** ordem dos campos na tela: o foco vai para o primeiro com erro */
 export const ACCOUNT_FIELDS = ["ownerName", "email", "password", "ownerPhone"] as const;
-export const BUSINESS_FIELDS = ["storeName", "categories", "categoryOther", "whatsapp", "document", "address", "neighborhood"] as const;
+export const BUSINESS_FIELDS = ["storeName", "categories", "categoryOther", "whatsapp", "document", "city", "neighborhood", "address"] as const;
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}$/;
 const digits = (v: string) => v.replace(/\D/g, "");
@@ -47,6 +49,7 @@ export function checkBusiness(v: BusinessValues): FieldErrors {
   if (digits(v.whatsapp).length < 10) e.whatsapp = "Informe o WhatsApp da loja com DDD.";
   const doc = digits(v.document);
   if (doc && doc.length !== 11 && doc.length !== 14) e.document = "CPF tem 11 dígitos e CNPJ tem 14.";
+  if (!v.cityId) e.city = "Escolha a cidade da lista.";
   if (v.address.trim().length < 3) e.address = "Informe a rua e o número.";
   if (v.neighborhood.trim().length < 2) e.neighborhood = "Selecione o bairro.";
   return e;

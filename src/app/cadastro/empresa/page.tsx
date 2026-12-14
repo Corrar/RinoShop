@@ -3,12 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getCityNeighborhoods, getSettings } from "@/lib/settings";
+import { getSettings } from "@/lib/settings";
+import { neighborhoodsFor } from "@/lib/neighborhoods";
+import { HOME_CITY } from "@/lib/city-search";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
-import { categoryEmoji } from "@/lib/visuals";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { PilotSeats, PilotTicket } from "@/components/pilot/pilot";
@@ -49,7 +50,8 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, slug: true, name: true, icon: true, color: true },
     }),
-    getCityNeighborhoods(),
+    // bairros da cidade do app (lista do admin ou, sem ela, lojas + base de CEPs)
+    neighborhoodsFor(HOME_CITY).then((r) => r.neighborhoods),
     settings.defaultPlanId ? db.plan.findUnique({ where: { id: settings.defaultPlanId } }) : null,
     db.store.count({ where: { status: "ACTIVE" } }),
     getPilotSeats(),
@@ -57,9 +59,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   // projeto piloto: enquanto houver vaga, o cadastro vira a entrada de uma das 10 primeiras empresas
   const pilotNext = store ? null : seats.next;
   // "Outros" não vira botão: quem não acha a categoria usa "Outro" com texto
-  const categories = categoryRows
-    .filter((c) => c.slug !== OTHER_CATEGORY_SLUG)
-    .map(({ slug, ...c }) => ({ ...c, emoji: categoryEmoji({ slug, icon: c.icon }) }));
+  const categories = categoryRows.filter((c) => c.slug !== OTHER_CATEGORY_SLUG);
 
   const planNote = settings.billingEnabled
     ? {
@@ -147,49 +147,53 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         )}
 
         {!store && (
-          <section className="rounded-[28px] bg-card px-5 py-6 shadow-float sm:px-8 sm:py-7" aria-labelledby="biz-next">
-            <h2 id="biz-next" className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">
-              Depois do cadastro
-            </h2>
-            <ol className="mt-4 grid gap-3 text-[14px] leading-snug text-fg-2">
-              {[
-                ["Você monta a loja", "Fotos, produtos, horários e formas de entrega, direto no painel."],
-                settings.requireApproval
-                  ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
-                  : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
-                // um selo só por página: no piloto, o selo de empresa piloto
-                pilotNext != null
-                  ? ["Selo de empresa piloto", "Aparece na página da sua loja assim que o cadastro é concluído e fica para sempre. Não depende de plano nem de pagamento."]
-                  : ["Selo de verificada", "É dado pela equipe do Vitraa depois de conferir a loja; não depende de plano nem de pagamento."],
-              ].map(([t, d], i) => (
-                <li key={t} className="flex gap-3">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-semibold text-ink">{i + 1}</span>
-                  <span>
-                    <b className="block font-semibold text-ink">{t}</b> {d}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-
-        {!store && (
-          <section className="rounded-[28px] bg-card px-5 pb-6 pt-6 shadow-float sm:px-8 sm:pb-8 sm:pt-7" aria-labelledby="biz-perks">
-            <h2 id="biz-perks" className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">
-              O que sua loja ganha
-            </h2>
-            <p className="mt-1 text-[13.5px] leading-snug text-fg-2">Tudo pensado para o comércio de Rinópolis.</p>
-            <ul className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-x-10">
-              {PERKS.map((p) => (
-                <li key={p.tag} className="grid grid-cols-[100px_1fr] items-start gap-x-3">
-                  <TagPill className="mt-px justify-self-start">{p.tag}</TagPill>
-                  <span className="grid min-w-0">
-                    <b className="text-[15.5px] font-semibold leading-snug tracking-[-0.01em] text-ink">{p.title}</b>
-                    <span className="mt-0.5 text-[13px] leading-snug text-fg-2">{p.caption}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+          <section className="grid gap-9 rounded-[28px] bg-card px-5 py-7 shadow-float sm:px-8 sm:py-9 md:grid-cols-2 md:gap-12" aria-label="Como funciona">
+            <div>
+              <h2 className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">Depois do cadastro</h2>
+              <ol className="mt-5 grid">
+                {[
+                  ["Você monta a loja", "Logo, fotos, produtos, horários e entrega, direto no painel."],
+                  settings.requireApproval
+                    ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
+                    : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
+                  // um selo só por página: no piloto, o selo de empresa piloto
+                  pilotNext != null
+                    ? ["Selo de empresa piloto", "Aparece na página da sua loja assim que o cadastro é concluído e fica para sempre."]
+                    : ["Selo de verificada", "É dado pela equipe do Vitraa depois de conferir a loja; não depende de plano nem de pagamento."],
+                ].map(([t, d], i, all) => (
+                  <li key={t} className="relative flex gap-4 pb-6 last:pb-0">
+                    {/* linha ligando um passo ao próximo */}
+                    {i < all.length - 1 && <span aria-hidden className="absolute bottom-0 left-[15px] top-9 w-[1.5px] bg-line-2" />}
+                    <span
+                      className={cn(
+                        "grid size-8 shrink-0 place-items-center rounded-full text-[13.5px] font-bold tabular-nums",
+                        i === 0 ? "bg-ink text-white" : "border-[1.5px] border-ink text-ink",
+                      )}
+                    >
+                      {i + 1}
+                    </span>
+                    <span className="pt-1 text-[14px] leading-snug text-fg-2">
+                      <b className="block text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{t}</b>
+                      <span className="mt-0.5 block">{d}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="border-t border-line pt-8 md:border-l md:border-t-0 md:pl-12 md:pt-0">
+              <h2 className="text-[21px] font-bold tracking-[-0.025em] text-ink sm:text-[24px]">O que sua loja ganha</h2>
+              <ul className="mt-5 grid gap-5">
+                {PERKS.map((p) => (
+                  <li key={p.tag} className="grid grid-cols-[96px_1fr] items-start gap-x-3">
+                    <TagPill className="mt-px justify-self-start">{p.tag}</TagPill>
+                    <span className="grid min-w-0">
+                      <b className="text-[15.5px] font-semibold leading-snug tracking-[-0.01em] text-ink">{p.title}</b>
+                      <span className="mt-0.5 text-[13px] leading-snug text-fg-2">{p.caption}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </section>
         )}
       </div>

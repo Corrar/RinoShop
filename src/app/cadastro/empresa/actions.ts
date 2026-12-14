@@ -15,6 +15,8 @@ import { formToObject, invalid, type ActionState } from "@/components/painel/act
 import { imageUrl, requiredPhone } from "@/components/painel/schemas";
 import { MAX_CATEGORIES, OTHER_MAX } from "@/components/painel/onboarding-validate";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
+import { findCity } from "@/lib/cities";
+import { HOME_CITY } from "@/lib/city-search";
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -48,7 +50,20 @@ const businessSchema = z
       .refine((v) => !v || v.length === 11 || v.length === 14, "CPF tem 11 dígitos e CNPJ tem 14."),
     whatsapp: requiredPhone,
     address: z.string().trim().min(3, "Informe a rua e o número.").max(120),
-    neighborhood: z.string().trim().min(2, "Selecione o bairro.").max(40),
+    neighborhood: z.string().trim().min(2, "Selecione o bairro.").max(60),
+    // código do IBGE; nome e estado vêm da lista (sem cidade = a do app, formulário antigo)
+    cityId: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        if (!v) return HOME_CITY;
+        const city = findCity(v);
+        if (!city) {
+          ctx.addIssue({ code: "custom", message: "Escolha a cidade da lista." });
+          return z.NEVER;
+        }
+        return city;
+      }),
   })
   .superRefine((v, ctx) => {
     const picked = v.categoryIds.length + (v.otherOn ? 1 : 0);
@@ -151,6 +166,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             email: user.email,
             address: biz.address,
             neighborhood: biz.neighborhood,
+            city: biz.cityId.name,
+            state: biz.cityId.uf,
             brandColor: category.color || "#EA1D2C",
             status: settings.requireApproval ? "PENDING" : "ACTIVE",
             ...(plan

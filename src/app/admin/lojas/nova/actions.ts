@@ -24,7 +24,7 @@ const schema = z.object({
   storeName: z.string().trim().min(2, "Informe o nome da loja.").max(60),
   categoryId: z.string({ error: "Escolha a categoria." }).min(1, "Escolha a categoria."),
   address: z.string().trim().min(3, "Informe rua e número.").max(120),
-  neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
+  neighborhood: z.string().trim().min(2, "Informe o bairro.").max(60),
   sendEmail: z.string().optional(),
 });
 

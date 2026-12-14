@@ -17,7 +17,7 @@ import {
   Pencil,
   Sparkles,
 } from "lucide-react";
-import { Emoji } from "@/components/brand/emoji";
+import { CategoryIcon } from "@/components/brand/category-icon";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,9 @@ import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 import { PilotTicket } from "@/components/pilot/pilot";
-import { HoodPicker } from "./hood-picker";
+import { HoodPicker, exactHood } from "./hood-picker";
+import { CityPicker } from "./city-picker";
+import { HOME_CITY, type City } from "@/lib/city-search";
 import { PILOT_SEATS, pilotLabel } from "@/lib/pilot-shared";
 import {
   ACCOUNT_FIELDS,
@@ -40,7 +42,7 @@ import {
   type FieldErrors,
 } from "./onboarding-validate";
 
-type Category = { id: string; name: string; icon: string; color: string; emoji: string };
+type Category = { id: string; name: string; icon: string; color: string };
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
 export type LookStore = {
@@ -79,7 +81,7 @@ function Steps({ labels, current }: { labels: string[]; current: number }) {
   return (
     <div className="grid gap-2.5">
       <p className="flex items-center justify-between gap-3 text-[13px]">
-        <span className="font-semibold text-coral">
+        <span className="font-semibold text-ink">
           Passo {current + 1} de {labels.length}
         </span>
         <span className="font-medium text-fg-2">{labels[current]}</span>
@@ -88,7 +90,7 @@ function Steps({ labels, current }: { labels: string[]; current: number }) {
         {labels.map((l, i) => (
           <li key={l} className="h-1.5 overflow-hidden rounded-full bg-sunken">
             <span
-              className={cn("block h-full rounded-full bg-coral transition-[width] duration-500 ease-soft", i <= current ? "w-full" : "w-0")}
+              className={cn("block h-full rounded-full bg-ink transition-[width] duration-500 ease-soft", i <= current ? "w-full" : "w-0")}
             />
           </li>
         ))}
@@ -185,7 +187,7 @@ function WField({
 type StepKey = "account" | "business" | "review";
 const STEP_LABEL: Record<StepKey, string> = { account: "Sua conta", business: "Seu negócio", review: "Revisão" };
 /** campos que o servidor devolve por passo (data.step: 0 = conta, 1 = negócio) */
-const SERVER_KEY: Record<string, string> = { categoryId: "categories", categoryIds: "categories" };
+const SERVER_KEY: Record<string, string> = { categoryId: "categories", categoryIds: "categories", cityId: "city" };
 
 export function OnboardingWizard({
   loggedUser,
@@ -228,6 +230,29 @@ export function OnboardingWizard({
   const [whatsappOwn, setWhatsappOwn] = useState("");
   const [address, setAddress] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
+  // cidade primeiro: os bairros vêm da cidade escolhida (a do app já vem com a lista do servidor)
+  const [city, setCity] = useState<City | null>(HOME_CITY);
+  const [hoods, setHoods] = useState(neighborhoods);
+  const [hoodsLoading, setHoodsLoading] = useState(false);
+  const hoodReq = useRef(0);
+
+  function chooseCity(next: City) {
+    if (next.id === city?.id) return;
+    setCity(next);
+    setHoodsLoading(true);
+    const req = ++hoodReq.current;
+    fetch(`/api/bairros?cidade=${next.id}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ neighborhoods?: string[] }>) : { neighborhoods: [] }))
+      .catch(() => ({ neighborhoods: [] as string[] }))
+      .then((d) => {
+        if (req !== hoodReq.current) return;
+        const list = d.neighborhoods ?? [];
+        setHoods(list);
+        // o bairro digitado era da outra cidade: só fica se existir na nova
+        setNeighborhood((cur) => exactHood(list, cur) ?? "");
+        setHoodsLoading(false);
+      });
+  }
 
   // um telefone só: o WhatsApp da loja começa igual ao celular do passo 1 (ou da conta)
   const ownerNumber = loggedUser ? maskPhone(loggedUser.phone ?? "") : ownerPhone;
@@ -235,7 +260,7 @@ export function OnboardingWizard({
   const whatsapp = sameNumber && canShare ? ownerNumber : whatsappOwn;
 
   const accountValues = { ownerName, email, password, ownerPhone };
-  const businessValues = { storeName, categoryIds, otherOn, categoryOther, whatsapp, document, address, neighborhood };
+  const businessValues = { storeName, categoryIds, otherOn, categoryOther, whatsapp, document, cityId: city?.id ?? null, address, neighborhood };
   const live: FieldErrors = { ...(loggedUser ? {} : checkAccount(accountValues)), ...checkBusiness(businessValues) };
 
   // campos marcados na última tentativa de avançar: a mensagem some assim que o campo fica certo
@@ -353,7 +378,6 @@ export function OnboardingWizard({
         }}
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8"
       >
-        {pilotNumber != null && <PilotRibbon number={pilotNumber} />}
         <Steps labels={keys.map((k) => STEP_LABEL[k])} current={step} />
 
         {/* CONTA */}
@@ -425,7 +449,7 @@ export function OnboardingWizard({
             </div>
             <p className="text-[13px] text-fg-2">
               Já tem conta no Vitraa?{" "}
-              <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-coral underline-offset-4 hover:underline">
+              <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-ink underline underline-offset-4">
                 Entre
               </Link>{" "}
               e continue daqui.
@@ -478,12 +502,14 @@ export function OnboardingWizard({
                     aria-pressed={on}
                     aria-disabled={off || undefined}
                     className={cn(
-                      "inline-flex h-11 max-w-full items-center gap-2 rounded-full border-[1.5px] pl-2.5 pr-4 text-[14px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
+                      "inline-flex h-11 max-w-full items-center gap-2 rounded-full border-[1.5px] pl-[7px] pr-4 text-[14px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
                       on ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
                       off && "opacity-40",
                     )}
                   >
-                    <Emoji char={c.emoji} className="text-[19px]" />
+                    <span className={cn("grid size-[26px] shrink-0 place-items-center rounded-full", on ? "bg-white/15" : "bg-sunken")}>
+                      <CategoryIcon name={c.icon} className="size-[15px]" />
+                    </span>
                     <span className="truncate">{c.name}</span>
                     {on && <Check className="-mr-1 size-4 shrink-0" strokeWidth={2.6} />}
                   </button>
@@ -498,13 +524,13 @@ export function OnboardingWizard({
                 aria-pressed={otherOn}
                 aria-disabled={(!otherOn && full) || undefined}
                 className={cn(
-                  "inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-dashed pl-2.5 pr-4 text-[14px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
+                  "inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-dashed pl-[7px] pr-4 text-[14px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
                   otherOn ? "border-solid border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
                   !otherOn && full && "opacity-40",
                 )}
               >
-                <span className={cn("grid size-[22px] place-items-center rounded-full", otherOn ? "bg-white/15" : "bg-sunken")}>
-                  <PenLine className="size-3" strokeWidth={2.4} />
+                <span className={cn("grid size-[26px] place-items-center rounded-full", otherOn ? "bg-white/15" : "bg-sunken")}>
+                  <PenLine className="size-[14px]" strokeWidth={2.2} />
                 </span>
                 Outro
                 {otherOn && <Check className="-mr-1 size-4" strokeWidth={2.6} />}
@@ -553,7 +579,7 @@ export function OnboardingWizard({
                       if (!on) setWhatsappOwn(whatsapp);
                       if (serverErrors.whatsapp) setServerErrors((e) => without(e, "whatsapp"));
                     }}
-                    className="size-[18px] shrink-0 accent-[var(--color-coral)]"
+                    className="size-[18px] shrink-0 accent-[var(--color-ink)]"
                   />
                   Usar o mesmo número do meu celular
                 </label>
@@ -571,31 +597,62 @@ export function OnboardingWizard({
               />
             </WField>
           </div>
-          <div className="grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-4">
-            <WField label="Endereço" htmlFor="address" error={errorOf("address")} hint="Rua e número, em Rinópolis - SP.">
-              <WInput
-                id="address"
-                name="address"
-                value={address}
-                onChange={(e) => edit("address", setAddress)(e.target.value)}
-                autoComplete="street-address"
-                placeholder="Rua XV de Novembro, 250"
-                {...invalidProps("address", errorOf("address"))}
+          <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-4">
+            <WField label="Cidade" htmlFor="city" error={errorOf("city")}>
+              <input type="hidden" name="cityId" value={city?.id ?? ""} />
+              <CityPicker
+                id="city"
+                value={city}
+                onChange={(c) => {
+                  if (serverErrors.city) setServerErrors((e) => without(e, "city"));
+                  chooseCity(c);
+                }}
+                className={wInput}
+                {...invalidProps("city", errorOf("city"))}
               />
             </WField>
-            <WField label="Bairro" htmlFor="neighborhood" error={errorOf("neighborhood")}>
+            <WField
+              label="Bairro"
+              htmlFor="neighborhood"
+              error={errorOf("neighborhood")}
+              hint={
+                hoodsLoading
+                  ? `Buscando os bairros de ${city?.name}…`
+                  : hoods.length
+                    ? `${hoods.length} bairros de ${city?.name}. Não achou o seu? Digite o nome.`
+                    : `Digite o nome do bairro.`
+              }
+            >
               <input type="hidden" name="neighborhood" value={neighborhood} />
               <HoodPicker
                 id="neighborhood"
                 value={neighborhood}
                 onChange={edit("neighborhood", setNeighborhood)}
-                options={neighborhoods}
-                placeholder={neighborhoods.length ? "Digite ou escolha" : "Nome do bairro"}
+                options={hoods}
+                loading={hoodsLoading}
+                title={`Bairros de ${city?.name ?? "sua cidade"}`}
+                placeholder={hoods.length || hoodsLoading ? "Digite ou escolha" : "Nome do bairro"}
                 className={wInput}
                 {...invalidProps("neighborhood", errorOf("neighborhood"))}
               />
             </WField>
           </div>
+          <WField
+            label="Endereço"
+            htmlFor="address"
+            error={errorOf("address")}
+            hint={city ? `Rua e número, em ${city.name} - ${city.uf}.` : "Rua e número."}
+          >
+            <WInput
+              id="address"
+              name="address"
+              value={address}
+              onChange={(e) => edit("address", setAddress)(e.target.value)}
+              autoComplete="street-address"
+              placeholder="Rua XV de Novembro, 250"
+              {...invalidProps("address", errorOf("address"))}
+            />
+          </WField>
         </section>
 
         {/* REVISÃO */}
@@ -603,7 +660,7 @@ export function OnboardingWizard({
           <StepTitle title="Confira antes de concluir" text="Toque em Editar para corrigir. Nada vai para o app antes de você concluir." />
           {seat && (
             <div className="flex items-center gap-3.5 rounded-[20px] bg-coral-soft p-4">
-              <span className="grid h-12 shrink-0 place-items-center rounded-[14px] bg-coral px-2.5 text-[17px] font-bold tabular-nums leading-none text-white">
+              <span className="grid h-12 shrink-0 place-items-center rounded-[14px] bg-brand px-2.5 text-[17px] font-bold tabular-nums leading-none text-white">
                 {seat}
                 <span className="text-[10.5px] font-semibold text-white/75">/{PILOT_SEATS}</span>
               </span>
@@ -621,6 +678,7 @@ export function OnboardingWizard({
               <ReviewRow label={chosen.length + (otherOn ? 1 : 0) > 1 ? "Categorias" : "Categoria"} value={categoryLabel} />
               <ReviewRow label="WhatsApp" value={whatsapp} />
               <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
+              <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />
               <ReviewRow label="CNPJ ou CPF" value={document || "Não informado"} muted={!document} />
             </ReviewGroup>
             {!loggedUser && (
@@ -659,14 +717,14 @@ export function OnboardingWizard({
             </button>
           )}
           {current !== "review" ? (
-            <Button type="submit" size="lg" className="ml-auto min-w-0 flex-1 font-semibold sm:flex-none sm:px-8">
+            <Button type="submit" variant="ink" size="lg" className="ml-auto min-w-0 flex-1 font-semibold sm:flex-none sm:px-8">
               {current === "business" ? "Revisar cadastro" : "Continuar"} <ArrowRight className="size-4" />
             </Button>
           ) : (
             <button
               type="submit"
               disabled={pending}
-              className="ml-auto inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 text-balance rounded-full bg-coral px-5 py-2.5 text-center text-[15px] font-semibold leading-tight text-white transition-[filter,transform,opacity] hover:brightness-95 active:scale-[.98] disabled:opacity-60 sm:flex-none sm:px-7"
+              className="ml-auto inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 text-balance rounded-full bg-ink px-5 py-2.5 text-center text-[15px] font-semibold leading-tight text-white transition-[background-color,transform,opacity] hover:bg-black active:scale-[.98] disabled:opacity-60 sm:flex-none sm:px-7"
             >
               {pending ? (
                 <>
@@ -714,7 +772,6 @@ export function OnboardingWizard({
             tags: [],
           }}
         />
-        <NextSteps />
       </aside>
     </div>
   );
@@ -735,7 +792,7 @@ function ReviewGroup({ title, onEdit, children }: { title: string; onEdit: () =>
         <button
           type="button"
           onClick={onEdit}
-          className="-my-1 -mr-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold text-coral hover:bg-coral-soft"
+          className="-my-1 -mr-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold text-ink underline-offset-4 hover:bg-sunken"
         >
           <Pencil className="size-3.5" strokeWidth={2.4} /> Editar
         </button>
@@ -868,7 +925,7 @@ export function OnboardingLook({
           <Link href="/painel?bem-vindo=1" className="py-1 text-center text-[14px] font-semibold text-fg-2 hover:text-ink">
             Pular por enquanto
           </Link>
-          <PendingButton pending={pending} variant="coral" size="lg" pendingText="Salvando…" className="w-full sm:w-auto">
+          <PendingButton pending={pending} variant="ink" size="lg" pendingText="Salvando…" className="w-full sm:w-auto">
             Ir para o meu painel <ArrowRight className="size-4" />
           </PendingButton>
         </div>
@@ -904,45 +961,6 @@ export function OnboardingLook({
           }}
         />
       </aside>
-    </div>
-  );
-}
-
-/** Faixa no topo do formulário: a pessoa sabe que está entrando no piloto */
-function PilotRibbon({ number }: { number: number }) {
-  return (
-    <div className="-mx-1 flex items-center gap-3 rounded-[20px] bg-ink px-4 py-3 text-white sm:mx-0">
-      <span className="grid size-10 shrink-0 place-items-center rounded-[13px] bg-coral text-[15px] font-bold tabular-nums">
-        {pilotLabel(number)}
-      </span>
-      <p className="min-w-0 text-[13.5px] leading-snug">
-        <b className="block font-semibold">Cadastro de empresa piloto</b>
-        <span className="text-white/65">
-          Você está entrando como empresa nº {number} de {PILOT_SEATS}.
-        </span>
-      </p>
-      <Sparkles className="ml-auto size-5 shrink-0 text-[#ff8a70]" aria-hidden />
-    </div>
-  );
-}
-
-const NEXT_STEPS = ["Logo, cor e frase da loja", "Produtos e preços", "Seu primeiro cupom", "Destaque na página inicial"];
-
-/** O que vem depois do cadastro (mostrado ao lado da prévia) */
-function NextSteps() {
-  return (
-    <div className="rounded-[24px] bg-card p-5 shadow-float">
-      <p className="text-[15px] font-semibold text-ink">Depois, no seu painel</p>
-      <ol className="mt-3 grid gap-2.5">
-        {NEXT_STEPS.map((text, i) => (
-          <li key={text} className="flex items-center gap-3 text-[13.5px] text-fg">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-[11.5px] font-semibold text-ink">
-              {i + 1}
-            </span>
-            {text}
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }
