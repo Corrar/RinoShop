@@ -37,6 +37,7 @@ export type ProductDoc = {
 export type StoreDoc = {
   row: StoreCardRow;
   categoryId: string;
+  extraCategoryId: string | null;
   tags: string[];
   tagTokens: string[][];
   nameNorm: string;
@@ -114,6 +115,9 @@ export async function buildIndex(): Promise<SearchIndex> {
         description: true,
         tags: true,
         category: { select: { slug: true, name: true, color: true, icon: true, keywords: true } },
+        extraCategoryId: true,
+        extraCategory: { select: { slug: true, name: true, keywords: true } },
+        categoryOther: true,
         products: {
           where: { available: true },
           select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, requiresPrescription: true },
@@ -133,7 +137,7 @@ export async function buildIndex(): Promise<SearchIndex> {
         color: true,
         icon: true,
         keywords: true,
-        _count: { select: { stores: { where: visible } } },
+        _count: { select: { stores: { where: visible }, extraStores: { where: visible } } },
       },
       orderBy: { sortOrder: "asc" },
     }),
@@ -166,10 +170,12 @@ export async function buildIndex(): Promise<SearchIndex> {
 
   const stores: StoreDoc[] = rows.map((full) => {
     // separa os campos de card (StoreCardRow) dos campos usados só na indexação
-    const { products: rawProducts, coupons: rawCoupons, description, tags: rawTags, categoryId, ...cardRow } = full;
+    const { products: rawProducts, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
+    const extraCategory = full.extraCategory;
     const r = { ...full, products: rawProducts, coupons: rawCoupons, description, tags: rawTags };
     const tags = splitTags(r.tags);
-    const keywords = splitTags(r.category.keywords);
+    // segunda categoria e o "Outro" do cadastro também encontram a loja
+    const keywords = [...splitTags(r.category.keywords), ...splitTags(extraCategory?.keywords ?? ""), ...(categoryOther ? [categoryOther] : [])];
     const coupons = r.coupons.filter(couponHasUses);
     const products: ProductDoc[] = r.products.map((p) => {
       const fields = [
@@ -185,7 +191,7 @@ export async function buildIndex(): Promise<SearchIndex> {
     const fields: Field[] = [
       mkField("name", r.name),
       mkField("tags", tags),
-      mkField("category", r.category.name),
+      mkField("category", [r.category.name, ...(extraCategory ? [extraCategory.name] : [])]),
       mkField("keywords", keywords),
       { w: W.product, label: "product", tokens: [...new Set(products.flatMap((p) => p.fields[0].tokens))] },
       {
@@ -199,11 +205,12 @@ export async function buildIndex(): Promise<SearchIndex> {
       mkField("desc", r.description),
     ];
     addVocab(fields);
-    collectWords(`${r.name} ${r.tags} ${r.category.name} ${r.category.keywords} ${r.tagline} ${r.neighborhood}`, words, display);
+    collectWords(`${r.name} ${r.tags} ${r.category.name} ${r.category.keywords} ${extraCategory?.name ?? ""} ${categoryOther ?? ""} ${r.tagline} ${r.neighborhood}`, words, display);
     collectWords(r.description, words, display);
     return {
-      row: { ...cardRow, category: { slug: r.category.slug, name: r.category.name, color: r.category.color, icon: r.category.icon } },
+      row: { ...cardRow, extraCategory: extraCategory ? { slug: extraCategory.slug } : null, category: { slug: r.category.slug, name: r.category.name, color: r.category.color, icon: r.category.icon } },
       categoryId,
+      extraCategoryId,
       tags,
       tagTokens: tags.map((t) => fieldTokens(t)),
       nameNorm: normalize(r.name),
@@ -218,7 +225,7 @@ export async function buildIndex(): Promise<SearchIndex> {
     const fields = [mkField("name", c.name), mkField("keywords", splitTags(c.keywords), 7)];
     addVocab(fields);
     collectWords(`${c.name} ${c.keywords}`, words, display);
-    return { id: c.id, slug: c.slug, name: c.name, color: c.color, icon: c.icon, count: c._count.stores, fields };
+    return { id: c.id, slug: c.slug, name: c.name, color: c.color, icon: c.icon, count: c._count.stores + c._count.extraStores, fields };
   });
 
   for (const k of Object.keys(RAW_SYNONYMS)) if (!words.has(k)) words.set(k, 1);

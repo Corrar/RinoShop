@@ -13,6 +13,8 @@ import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits, slugify } from "@/lib/utils";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, requiredPhone } from "@/components/painel/schemas";
+import { MAX_CATEGORIES, OTHER_MAX } from "@/components/painel/onboarding-validate";
+import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -26,18 +28,36 @@ const accountSchema = z.object({
   ownerPhone: requiredPhone,
 });
 
-const businessSchema = z.object({
-  storeName: z.string().trim().min(2, "Informe o nome da sua loja.").max(60, "Use no máximo 60 caracteres."),
-  categoryId: z.string().min(1, "Escolha a categoria que mais combina."),
-  document: z
-    .string()
-    .optional()
-    .transform((v) => onlyDigits(v) || null)
-    .refine((v) => !v || v.length === 11 || v.length === 14, "CPF tem 11 dígitos e CNPJ tem 14."),
-  whatsapp: requiredPhone,
-  address: z.string().trim().min(3, "Informe rua e número.").max(120),
-  neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
-});
+const businessSchema = z
+  .object({
+    storeName: z.string().trim().min(2, "Informe o nome da sua loja.").max(60, "Use no máximo 60 caracteres."),
+    // até 2 categorias, separadas por vírgula; "Outro" conta como uma delas
+    categoryIds: z
+      .string()
+      .optional()
+      .transform((v) => [...new Set((v ?? "").split(",").map((x) => x.trim()).filter(Boolean))]),
+    otherOn: z
+      .string()
+      .optional()
+      .transform((v) => v === "1"),
+    categoryOther: z.string().trim().max(OTHER_MAX, `Use no máximo ${OTHER_MAX} caracteres.`).optional().default(""),
+    document: z
+      .string()
+      .optional()
+      .transform((v) => onlyDigits(v) || null)
+      .refine((v) => !v || v.length === 11 || v.length === 14, "CPF tem 11 dígitos e CNPJ tem 14."),
+    whatsapp: requiredPhone,
+    address: z.string().trim().min(3, "Informe a rua e o número.").max(120),
+    neighborhood: z.string().trim().min(2, "Selecione o bairro.").max(40),
+  })
+  .superRefine((v, ctx) => {
+    const picked = v.categoryIds.length + (v.otherOn ? 1 : 0);
+    if (picked === 0) ctx.addIssue({ code: "custom", path: ["categories"], message: "Escolha pelo menos uma categoria." });
+    if (picked > MAX_CATEGORIES)
+      ctx.addIssue({ code: "custom", path: ["categories"], message: `Escolha no máximo ${MAX_CATEGORIES} categorias.` });
+    if (v.otherOn && v.categoryOther.length < 2)
+      ctx.addIssue({ code: "custom", path: ["categoryOther"], message: "Conte em poucas palavras o que você vende." });
+  });
 
 /**
  * Passo 1+2 do cadastro: cria (ou promove) a conta para MERCHANT, cria a loja e a
@@ -70,9 +90,15 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
   const parsedBiz = businessSchema.safeParse(raw);
   if (!parsedBiz.success) return { ...invalid(parsedBiz.error), data: { step: 1 } };
   const biz = parsedBiz.data;
-  const category = await db.category.findFirst({ where: { id: biz.categoryId, active: true } });
-  if (!category)
-    return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] }, data: { step: 1 } };
+  const chosen = biz.categoryIds.length
+    ? await db.category.findMany({ where: { id: { in: biz.categoryIds }, active: true }, select: { id: true, color: true } })
+    : [];
+  if (chosen.length !== biz.categoryIds.length)
+    return { ok: false, message: "Categoria inválida.", errors: { categories: ["Escolha de novo a categoria."] }, data: { step: 1 } };
+  // na ordem em que a pessoa escolheu; só "Outro" → categoria "Outros"
+  const ordered = biz.categoryIds.map((id) => chosen.find((c) => c.id === id)!);
+  const category = ordered[0] ?? (await otherCategory());
+  const extraCategoryId = ordered[1]?.id ?? null;
 
   const settings = await getSettings();
   const plan = await defaultPlan();
@@ -116,6 +142,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             pilotNumber,
             ownerId: user.id,
             categoryId: category.id,
+            extraCategoryId,
+            categoryOther: biz.otherOn ? biz.categoryOther : null,
             name: biz.storeName,
             document: biz.document,
             whatsapp: biz.whatsapp,
@@ -150,6 +178,16 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
   await createSession(user);
   // passo 3 (visual) já com a sessão de lojista — o upload de logo exige isso
   redirect(`/cadastro/empresa?etapa=visual${current ? "&conta=0" : ""}`);
+}
+
+/** categoria "Outros" (criada pela migração; recriada aqui se alguém a apagou) */
+async function otherCategory() {
+  return db.category.upsert({
+    where: { slug: OTHER_CATEGORY_SLUG },
+    update: {},
+    create: { slug: OTHER_CATEGORY_SLUG, name: "Outros", icon: "Store", color: "#BCBAB4", sortOrder: 99, keywords: "outros,diversos,variados" },
+    select: { id: true, color: true },
+  });
 }
 
 const lookSchema = z.object({

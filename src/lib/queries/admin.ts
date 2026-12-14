@@ -361,7 +361,7 @@ export async function listStores(f: StoreFilters) {
   }
   // valor fora da lista (link editado à mão) é ignorado: enum inválido derrubaria a consulta
   if (f.status && Object.hasOwn(StoreStatus, f.status)) and.push({ status: f.status as StoreStatus });
-  if (f.categoria) and.push({ categoryId: f.categoria });
+  if (f.categoria) and.push({ OR: [{ categoryId: f.categoria }, { extraCategoryId: f.categoria }] });
   if (f.verificada === "1") and.push({ verified: true });
   if (f.verificada === "0") and.push({ verified: false });
   if (f.plano === "none") and.push({ subscription: { is: null } });
@@ -374,6 +374,7 @@ export async function listStores(f: StoreFilters) {
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       include: {
         category: { select: { name: true, icon: true, color: true } },
+        extraCategory: { select: { name: true } },
         owner: { select: { name: true, email: true } },
         subscription: { include: { plan: { select: { name: true, priceMonthly: true } } } },
       },

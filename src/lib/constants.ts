@@ -191,3 +191,6 @@ export const CANCEL_REASONS = [
 
 /** Número do pedido com zeros à esquerda: #0042 */
 export const orderNumber = (n: number | null | undefined) => (n ? `#${String(n).padStart(4, "0")}` : "");
+
+/** categoria de quem escolhe só "Outro" no cadastro de empresa */
+export const OTHER_CATEGORY_SLUG = "outros";

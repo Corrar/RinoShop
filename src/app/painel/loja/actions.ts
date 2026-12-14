@@ -25,6 +25,10 @@ const schema = z
     tagline: z.string().trim().max(80, "Use no máximo 80 caracteres."),
     description: z.string().trim().max(800, "Use no máximo 800 caracteres."),
     categoryId: z.string().min(1, "Escolha uma categoria."),
+    extraCategoryId: z
+      .string()
+      .optional()
+      .transform((v) => v || null),
     logoUrl: imageUrl,
     coverUrl: imageUrl,
     brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida."),
@@ -63,6 +67,14 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 
   const category = await db.category.findFirst({ where: { id: v.categoryId, active: true } });
   if (!category) return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] } };
+  // segunda categoria: diferente da principal e ativa (ou a que a loja já tinha)
+  const extraCategoryId = v.extraCategoryId && v.extraCategoryId !== category.id ? v.extraCategoryId : null;
+  if (
+    extraCategoryId &&
+    extraCategoryId !== store.extraCategoryId &&
+    !(await db.category.findFirst({ where: { id: extraCategoryId, active: true }, select: { id: true } }))
+  )
+    return { ok: false, message: "Categoria inválida.", errors: { extraCategoryId: ["Escolha outra categoria."] } };
 
   const deliveryAvailable = checked(fd, "deliveryAvailable");
   const zones = parseZones(safeJson(fd.get("deliveryZones")));
@@ -83,6 +95,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       tagline: v.tagline,
       description: v.description,
       categoryId: category.id,
+      extraCategoryId,
       logoUrl: v.logoUrl,
       coverUrl: v.coverUrl,
       brandColor: v.brandColor.toUpperCase(),

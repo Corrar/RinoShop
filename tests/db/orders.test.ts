@@ -66,7 +66,7 @@ beforeAll(async () => {
     where: { storeId: store.id, available: true },
     select: { id: true, price: true, promoPrice: true },
   });
-  other = await db.store.findFirstOrThrow({ where: { id: { not: store.id } }, select: { id: true } });
+  other = await db.store.findFirstOrThrow({ where: { id: { not: store.id }, products: { some: {} } }, select: { id: true } });
   await db.store.update({ where: { id: store.id }, data: { openingHours: allDay, acceptingOrders: true, pickupAvailable: true } });
 });
 

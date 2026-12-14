@@ -5,11 +5,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getCityNeighborhoods, getSettings } from "@/lib/settings";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 import { categoryEmoji } from "@/lib/visuals";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { PilotSeats, PilotTicket } from "@/components/pilot/pilot";
+import { PilotCta } from "@/components/pilot/pilot-cta";
+import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { getPilotSeats, PILOT_SEATS, pilotLabel, type PilotSeats as Seats } from "@/lib/pilot";
 import { registerBusiness, saveStoreLook } from "./actions";
 
@@ -52,7 +55,10 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   ]);
   // projeto piloto: enquanto houver vaga, o cadastro vira a entrada de uma das 10 primeiras empresas
   const pilotNext = store ? null : seats.next;
-  const categories = categoryRows.map(({ slug, ...c }) => ({ ...c, emoji: categoryEmoji({ slug, icon: c.icon }) }));
+  // "Outros" não vira botão: quem não acha a categoria usa "Outro" com texto
+  const categories = categoryRows
+    .filter((c) => c.slug !== OTHER_CATEGORY_SLUG)
+    .map(({ slug, ...c }) => ({ ...c, emoji: categoryEmoji({ slug, icon: c.icon }) }));
 
   const planNote = settings.billingEnabled
     ? {
@@ -65,7 +71,9 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         pill: "Grátis no lançamento",
         detail: "Cadastrar e manter sua loja no Vitraa não custa nada agora. Você será avisado antes de qualquer cobrança.",
       };
-
+  const afterNote = settings.billingEnabled
+    ? `Os ${settings.trialDays} dias grátis começam no cadastro. Os planos e preços ficam no seu painel, e nenhuma cobrança começa sem aviso prévio. Sem cartão agora.`
+    : "Durante o lançamento é grátis e sem taxa por pedido. As condições depois do piloto serão anunciadas com antecedência, e nenhuma cobrança começa sem aviso prévio. Sem cartão.";
   return (
     <div className="min-h-dvh bg-bg">
       <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur-md">
@@ -85,7 +93,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
           )}
         </div>
       </header>
-      <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10">
+      <div className={cn("mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10", pilotNext != null && "max-lg:pb-28")}>
         {!store && pilotNext != null && <PilotHero seats={seats} next={pilotNext} pills={[planNote.pill, "Sem taxa por pedido", "Sem cartão"]} />}
 
         {!store && pilotNext == null && (
@@ -111,7 +119,6 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         {store ? (
           <OnboardingLook
             action={saveStoreLook}
-            hasAccountStep={sp.conta !== "0"}
             pilotNumber={store.pilotNumber}
             store={{
               name: store.name,
@@ -128,11 +135,13 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
         ) : (
           <OnboardingWizard
             action={registerBusiness}
-            loggedUser={user ? { name: user.name, email: user.email } : null}
+            loggedUser={user ? { name: user.name, email: user.email, phone: user.phone } : null}
             categories={categories}
             neighborhoods={neighborhoods}
             plan={planNote}
             pilotNumber={pilotNext}
+            support={{ phone: settings.supportPhone, email: settings.supportEmail }}
+            afterNote={afterNote}
           />
         )}
 
@@ -147,7 +156,10 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
                 settings.requireApproval
                   ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
                   : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
-                ["Selo de verificada", "É dado pela equipe do Vitraa depois de conferir a loja; não depende de plano nem de pagamento."],
+                // um selo só por página: no piloto, o selo de empresa piloto
+                pilotNext != null
+                  ? ["Selo de empresa piloto", "Aparece na página da sua loja assim que o cadastro é concluído e fica para sempre. Não depende de plano nem de pagamento."]
+                  : ["Selo de verificada", "É dado pela equipe do Vitraa depois de conferir a loja; não depende de plano nem de pagamento."],
               ].map(([t, d], i) => (
                 <li key={t} className="flex gap-3">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-semibold text-ink">{i + 1}</span>
@@ -157,17 +169,6 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
                 </li>
               ))}
             </ol>
-            <p className="mt-5 text-[12.5px] leading-snug text-fg-2">
-              Ao cadastrar sua loja você concorda com os{" "}
-              <Link href="/termos" className="font-medium text-ink underline underline-offset-2">
-                termos de uso
-              </Link>{" "}
-              e a{" "}
-              <Link href="/privacidade" className="font-medium text-ink underline underline-offset-2">
-                política de privacidade
-              </Link>
-              .
-            </p>
           </section>
         )}
 
@@ -206,7 +207,7 @@ function PilotHero({ seats, next, pills }: { seats: Seats; next: number; pills: 
       <span aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 -z-10 size-[380px] rounded-full bg-[radial-gradient(closest-side,rgb(255_209_102/.14),transparent)]" />
       <div className="grid items-center gap-9 md:grid-cols-[minmax(0,1fr)_minmax(0,330px)] md:gap-12">
         <div className="min-w-0">
-          <p className="inline-flex h-8 items-center gap-2 rounded-full bg-white/10 pl-2 pr-3.5 text-[12.5px] font-semibold uppercase tracking-[.1em] text-[#ff8a70]">
+          <p className="inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-full bg-white/10 pl-2 pr-3.5 text-[11.5px] font-semibold uppercase tracking-[.06em] text-[#ff8a70] min-[360px]:text-[12.5px] min-[360px]:tracking-[.1em]">
             <span className="grid size-5 place-items-center rounded-full bg-coral text-[11px] text-white">{seats.left}</span>
             Projeto piloto · {seats.left === 1 ? "última vaga" : `${seats.left} vagas`}
           </p>
@@ -224,6 +225,7 @@ function PilotHero({ seats, next, pills }: { seats: Seats; next: number; pills: 
               </li>
             ))}
           </ul>
+          <PilotCta seat={pilotLabel(next)} />
         </div>
         <div className="flex justify-center md:justify-end">
           <PilotTicket number={next} reserved />
