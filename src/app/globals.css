@@ -736,3 +736,147 @@
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Abertura do app (components/intro): tela vermelha com o logotipo e as
+   boas-vindas do primeiro acesso. O IntroScript marca o <html> antes da
+   primeira pintura (data-splash / data-onboard); o AppIntro tira as marcas.
+   ========================================================================== */
+.vitraa-splash {
+  display: none;
+}
+html[data-splash] .vitraa-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  background: var(--color-brand);
+  /* sem JavaScript (ou se algo travar) ela some sozinha */
+  animation: rs-splash-out 360ms ease 4.5s forwards;
+}
+html[data-splash] body {
+  overflow: hidden;
+}
+html[data-splash-out] .vitraa-splash {
+  animation: rs-splash-out 360ms var(--ease-out-quint) forwards;
+}
+html[data-splash-out] .splash-logo {
+  animation: rs-splash-logo-out 360ms var(--ease-out-quint) forwards;
+}
+/* a palavra sobe; a etiqueta cai, bate e balança presa pelo furo, como numa vitrine */
+.splash-word {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rs-splash-word 560ms var(--ease-out-quint) 80ms both;
+}
+.splash-tag {
+  transform-box: view-box;
+  animation: rs-splash-tag 1250ms 300ms both;
+}
+@keyframes rs-splash-word {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.96);
+  }
+}
+@keyframes rs-splash-tag {
+  0% {
+    opacity: 0;
+    transform: translateY(-44px) rotate(-10deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.4);
+  }
+  10% {
+    opacity: 1;
+  }
+  28% {
+    transform: translateY(0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  44% {
+    transform: rotate(15deg);
+    animation-timing-function: ease-in-out;
+  }
+  60% {
+    transform: rotate(-9deg);
+    animation-timing-function: ease-in-out;
+  }
+  75% {
+    transform: rotate(5deg);
+    animation-timing-function: ease-in-out;
+  }
+  89% {
+    transform: rotate(-2deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+}
+@keyframes rs-splash-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes rs-splash-logo-out {
+  to {
+    transform: scale(1.08);
+  }
+}
+
+/* boas-vindas: as peças da ilustração entram quando a tela aparece */
+.onboard-out {
+  animation: rs-splash-out 260ms var(--ease-out-quint) forwards;
+}
+.onboard-slide[data-active="false"] .ob-item {
+  opacity: 0;
+}
+.onboard-slide[data-active="true"] .ob-item {
+  animation: rs-ob-rise 560ms var(--ease-out-quint) var(--d, 0ms) both;
+}
+.onboard-slide[data-active="true"] .onboard-glow {
+  animation: rs-ob-glow 700ms var(--ease-out-quint) both;
+}
+/* debaixo da tela vermelha tudo espera; começa quando ela sai */
+html[data-splash]:not([data-splash-out]) .onboard * {
+  animation-play-state: paused !important;
+}
+.ob-swing {
+  transform-origin: 25% 66%;
+  animation: rs-ob-swing 2.6s ease-in-out infinite alternate;
+}
+@keyframes rs-ob-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+@keyframes rs-ob-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes rs-ob-swing {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-word,
+  .splash-tag,
+  .ob-swing,
+  .onboard-slide .ob-item,
+  .onboard-slide .onboard-glow {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  html[data-splash-out] .splash-logo {
+    animation: none;
+  }
+}
