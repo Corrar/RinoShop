@@ -58,5 +58,14 @@
   },
   "engines": {
     "node": ">=22 <25"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    },
+    "@prisma/config": {
+      "effect": "3.22.6",
+      "deepmerge-ts": "8.0.2"
+    }
   }
 }
