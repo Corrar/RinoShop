@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { couponHeadline } from "@/lib/cart";
 import { money } from "@/lib/format";
-import { appIconPng, Art, BrandBar, clip, emojiPng, INK, OG_SIZE, ogResponse, remotePng } from "@/lib/og";
+import { brandLogoPng, Art, BrandBar, clip, emojiPng, INK, OG_SIZE, ogResponse, remotePng } from "@/lib/og";
 import { getStorePage } from "@/lib/queries/public";
 import { initials, readableOn } from "@/lib/utils";
 import { categoryEmoji } from "@/lib/visuals";
@@ -41,12 +41,12 @@ function Chip({ children, tone = "gray" }: { children: React.ReactNode; tone?: "
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const store = await getStorePage(slug);
-  const icon = await appIconPng();
+  const brand = await brandLogoPng("vermelho");
 
   if (!store) {
     return ogResponse(
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", fontFamily: "Inter" }}>
-        <BrandBar icon={icon} cta="tudo de Rinópolis num só app" />
+        <BrandBar logo={brand} cta="tudo de Rinópolis num só app" />
       </div>,
     );
   }
@@ -131,7 +131,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
             )}
           </div>
         </div>
-        <BrandBar icon={icon} />
+        <BrandBar logo={brand} />
       </div>
 
       {/* lado da arte: foto de capa ou cor da marca com a ilustração da categoria */}

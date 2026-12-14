@@ -1,4 +1,4 @@
-import { appIconPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
+import { brandLogoPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
 
 /* Prévia padrão do site (início e páginas sem imagem própria) */
 export const alt = "Vitraa: lojas, restaurantes, serviços e cupons de Rinópolis num só app";
@@ -6,8 +6,8 @@ export const size = OG_SIZE;
 export const contentType = "image/png";
 
 export default async function Image() {
-  const [icon, burger, pizza, cart, gift, ticket, pill] = await Promise.all([
-    appIconPng(),
+  const [logo, burger, pizza, cart, gift, ticket, pill] = await Promise.all([
+    brandLogoPng("branco"),
     emojiPng("🍔", 240),
     emojiPng("🍕", 220),
     emojiPng("🛒", 220),
@@ -59,7 +59,7 @@ export default async function Image() {
             Lojas, restaurantes, serviços e cupons. Peça direto pelo WhatsApp.
           </span>
         </div>
-        <BrandBar icon={icon} cta="grátis, sem cadastro" dark />
+        <BrandBar logo={logo} cta="grátis, sem cadastro" dark />
       </div>
     </div>,
   );

@@ -45,7 +45,7 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
       className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col bg-side lg:flex"
     >
       <div className="flex h-[72px] shrink-0 items-center justify-between pl-[18px] pr-3">
-        <Logo />
+        <Logo compact />
         <div className="flex items-center">
           {!standalone && (
             <Link href="/baixar" title="Baixe o app" aria-label="Baixe o app" className="grid size-8 place-items-center rounded-[9px] text-fg-2 transition-colors hover:bg-hover hover:text-ink">

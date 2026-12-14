@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { Mascot } from "./mascot";
+import { WORDMARK_PATH, WORDMARK_VIEWBOX } from "./wordmark-path";
 
 /**
- * Marca Vitraa estática (página offline): o mascote. PNG pequeno (2x para ~56px) servido de /icons,
- * que o service worker já guarda — funciona offline, sem passar pelo otimizador.
+ * Marca curta (página offline e lugares pequenos): a etiqueta do pingo do i, em PNG 2x
+ * servido de /icons, que o service worker já guarda — funciona offline.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
@@ -12,7 +12,7 @@ export function LogoMark({ className }: { className?: string }) {
     <img
       src="/icons/logo-mark.png"
       width={112}
-      height={111}
+      height={112}
       alt=""
       aria-hidden
       draggable={false}
@@ -22,14 +22,31 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ href = "/", className, suffix }: { href?: string; className?: string; suffix?: string }) {
+/** Logotipo "vitraa" em vetor; a cor vem de `currentColor`. Sem className: 24px, vermelho da marca */
+export function Wordmark({ className, title }: { className?: string; title?: string }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-2", className)} aria-label="Vitraa — início">
-      <Mascot sizes="40px" className="-my-1 w-[33px] shrink-0" />
-      <span className="text-[20px] font-bold leading-none tracking-[-0.035em] text-ink">
-        vitraa
-        {suffix && <span className="ml-1.5 text-[11px] font-semibold not-italic tracking-normal text-fg-2">{suffix}</span>}
-      </span>
+    <svg
+      viewBox={WORDMARK_VIEWBOX}
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+      focusable="false"
+      className={cn("w-auto shrink-0", className ?? "h-6 text-brand")}
+    >
+      <path d={WORDMARK_PATH} fill="currentColor" fillRule="evenodd" />
+    </svg>
+  );
+}
+
+/**
+ * Logotipo com link para o início. `compact`: versão discreta das barras laterais
+ * (menor e na cor tinta), para a marca não competir com o menu.
+ */
+export function Logo({ href = "/", className, suffix, compact = false }: { href?: string; className?: string; suffix?: string; compact?: boolean }) {
+  return (
+    <Link href={href} className={cn("inline-flex items-end gap-2", className)} aria-label="Vitraa — início">
+      <Wordmark className={compact ? "h-[19px] text-ink" : "h-[25px] text-brand"} />
+      {suffix && <span className="pb-px text-[11px] font-semibold leading-none text-fg-2">{suffix}</span>}
     </Link>
   );
 }

@@ -119,7 +119,7 @@ export function AppShell({
         <aside className="hidden w-[240px] shrink-0 bg-side lg:block">
           <div className="no-scrollbar sticky top-0 flex max-h-dvh flex-col gap-6 overflow-y-auto px-3 py-5">
             <div className="px-2">
-              <Logo href={logoHref} suffix={logoSuffix} />
+              <Logo href={logoHref} suffix={logoSuffix} compact />
             </div>
             {top}
             {nav}

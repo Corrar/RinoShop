@@ -15,7 +15,7 @@ import { siteUrl } from "@/lib/site";
    ========================================================================== */
 
 export const OG_SIZE = { width: 1200, height: 630 };
-export const RED = "#E9452F";
+export const RED = "#EB3B25"; // Vermelho Vitraa
 export const INK = "#1A1A1A";
 
 /** Lê um arquivo do projeto; na Vercel, se não veio junto da função, busca no site */
@@ -74,12 +74,14 @@ export function emojiPng(char: string, px = 240): Promise<string | null> {
   return pngCache.get(id)!;
 }
 
-/** Ícone do app (rino vermelho) */
-export function appIconPng(): Promise<string | null> {
-  if (!pngCache.has("icon")) {
-    pngCache.set("icon", asset(join(process.cwd(), "public", "icons", "icon-192.png"), "/icons/icon-192.png").then((b) => toPngDataUri(b)));
+/** Logotipo "vitraa" em PNG (vermelho para fundo claro, branco para fundo vermelho/escuro) */
+export function brandLogoPng(color: "vermelho" | "branco"): Promise<string | null> {
+  const id = `logo-${color}`;
+  if (!pngCache.has(id)) {
+    const file = `vitraa-logo-${color}.png`;
+    pngCache.set(id, asset(join(process.cwd(), "public", "brand", file), `/brand/${file}`).then((b) => toPngDataUri(b)));
   }
-  return pngCache.get("icon")!;
+  return pngCache.get(id)!;
 }
 
 /** Foto externa (logo/capa da loja, foto do produto), já recortada; null se falhar */
@@ -112,15 +114,16 @@ export async function ogResponse(node: ReactNode) {
 
 /* ------------------------------- peças comuns ------------------------------ */
 
-/** Rodapé com a marca: ícone + "vitraa" + chamada */
-export function BrandBar({ icon, cta = "Peça pelo WhatsApp", dark = false }: { icon: string | null; cta?: string; dark?: boolean }) {
+/** Rodapé com a marca: logotipo + chamada. `logo` vem de brandLogoPng (branco se dark) */
+export function BrandBar({ logo, cta = "Peça pelo WhatsApp", dark = false }: { logo: string | null; cta?: string; dark?: boolean }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-      {icon ? (
+      {logo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={icon} width={52} height={52} style={{ borderRadius: 14 }} alt="" />
-      ) : null}
-      <span style={{ fontSize: 30, fontWeight: 800, color: dark ? "#FFFFFF" : RED, letterSpacing: -0.5 }}>vitraa</span>
+        <img src={logo} width={176} height={45} alt="vitraa" />
+      ) : (
+        <span style={{ fontSize: 30, fontWeight: 800, color: dark ? "#FFFFFF" : RED, letterSpacing: -0.5 }}>vitraa</span>
+      )}
       <span style={{ width: 6, height: 6, borderRadius: 3, background: dark ? "rgba(255,255,255,.6)" : "#C4C4C4", margin: "0 4px" }} />
       <span style={{ fontSize: 24, color: dark ? "rgba(255,255,255,.9)" : "#6B6B6B" }}>{cta}</span>
     </div>
