@@ -8,14 +8,12 @@ import { neighborhoodsFor } from "@/lib/neighborhoods";
 import { HOME_CITY } from "@/lib/city-search";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ArrowDown, Check, CheckCheck, MessageCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
-import { PilotSeats, PilotTicket } from "@/components/pilot/pilot";
-import { PilotCta } from "@/components/pilot/pilot-cta";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
-import { getPilotSeats, PILOT_SEATS, pilotLabel, type PilotSeats as Seats } from "@/lib/pilot";
 import { registerBusiness, saveStoreLook } from "./actions";
 
 export const metadata: Metadata = {
@@ -44,7 +42,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   if (store && sp.etapa !== "visual") redirect("/painel");
 
   const settings = await getSettings();
-  const [categoryRows, neighborhoods, plan, liveStores, seats] = await Promise.all([
+  const [categoryRows, neighborhoods, plan, liveStores] = await Promise.all([
     db.category.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -54,10 +52,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
     neighborhoodsFor(HOME_CITY).then((r) => r.neighborhoods),
     settings.defaultPlanId ? db.plan.findUnique({ where: { id: settings.defaultPlanId } }) : null,
     db.store.count({ where: { status: "ACTIVE" } }),
-    getPilotSeats(),
   ]);
-  // projeto piloto: enquanto houver vaga, o cadastro vira a entrada de uma das 10 primeiras empresas
-  const pilotNext = store ? null : seats.next;
   // "Outros" não vira botão: quem não acha a categoria usa "Outro" com texto
   const categories = categoryRows.filter((c) => c.slug !== OTHER_CATEGORY_SLUG);
 
@@ -74,7 +69,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       };
   const afterNote = settings.billingEnabled
     ? `Os ${settings.trialDays} dias grátis começam no cadastro. Os planos e preços ficam no seu painel, e nenhuma cobrança começa sem aviso prévio. Sem cartão agora.`
-    : "Durante o lançamento é grátis e sem taxa por pedido. As condições depois do piloto serão anunciadas com antecedência, e nenhuma cobrança começa sem aviso prévio. Sem cartão.";
+    : "Durante o lançamento é grátis e sem taxa por pedido. As condições depois do lançamento serão anunciadas com antecedência, e nenhuma cobrança começa sem aviso prévio. Sem cartão.";
   return (
     <div className="min-h-dvh bg-bg">
       <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur-md">
@@ -94,33 +89,23 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
           )}
         </div>
       </header>
-      <div className={cn("mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10", pilotNext != null && "max-lg:pb-28")}>
-        {!store && pilotNext != null && <PilotHero seats={seats} next={pilotNext} pills={[planNote.pill, "Sem taxa por pedido", "Sem cartão"]} />}
-
-        {!store && pilotNext == null && (
-          <section className="grid gap-3 px-1">
-            <p className="text-[13px] font-semibold uppercase tracking-[.1em] text-coral">Vitraa para negócios</p>
-            <h1 className="max-w-[640px] text-[34px] font-bold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[48px]">
-              Sua loja na mão de toda Rinópolis
-            </h1>
-            <p className="max-w-[520px] text-[15.5px] leading-snug text-fg-2 sm:text-[17px]">
-              {liveStores > 0 ? `Junte-se a ${liveStores} ${liveStores === 1 ? "loja que já está" : "lojas que já estão"} no app. ` : ""}
-              O cadastro leva uns 2 minutos.
-            </p>
-            <ul className="mt-1 flex flex-wrap gap-2" aria-label="Condições">
-              {[planNote.pill, "Sem taxa por pedido", "Sem cartão"].map((t) => (
-                <li key={t}>
-                  <TagPill size="lg">{t}</TagPill>
-                </li>
-              ))}
-            </ul>
-          </section>
+      <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-16 pt-6 sm:px-6 lg:py-10">
+        {!store && (
+          <Hero
+            liveStores={liveStores}
+            stats={[
+              settings.billingEnabled
+                ? { value: `${settings.trialDays} dias`, label: "grátis para testar" }
+                : { value: "R$ 0", label: "no lançamento" },
+              { value: "0%", label: "de taxa por pedido" },
+              { value: "2 min", label: "para cadastrar" },
+            ]}
+          />
         )}
 
         {store ? (
           <OnboardingLook
             action={saveStoreLook}
-            pilotNumber={store.pilotNumber}
             store={{
               name: store.name,
               tagline: store.tagline,
@@ -140,7 +125,6 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
             categories={categories}
             neighborhoods={neighborhoods}
             plan={planNote}
-            pilotNumber={pilotNext}
             support={{ phone: settings.supportPhone, email: settings.supportEmail }}
             afterNote={afterNote}
           />
@@ -156,10 +140,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
                   settings.requireApproval
                     ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
                     : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
-                  // um selo só por página: no piloto, o selo de empresa piloto
-                  pilotNext != null
-                    ? ["Selo de empresa piloto", "Aparece na página da sua loja assim que o cadastro é concluído e fica para sempre."]
-                    : ["Selo de verificada", "É dado pela equipe do Vitraa depois de conferir a loja; não depende de plano nem de pagamento."],
+                  ["Os pedidos chegam no WhatsApp", "O cliente acha a loja no app e fala direto com você, sem intermediário e sem taxa por pedido."],
                 ].map(([t, d], i, all) => (
                   <li key={t} className="relative flex gap-4 pb-6 last:pb-0">
                     {/* linha ligando um passo ao próximo */}
@@ -202,52 +183,87 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
 }
 
 /**
- * Topo do cadastro enquanto o projeto piloto tem vaga, nas três cores da marca
- * (laranja, branco e preto, como o login): ingresso de papel com o Rino espiando
- * e as 10 vagas.
+ * Topo do cadastro: laranja, branco e preto, como o login. À direita, o que a loja
+ * ganha na prática (um pedido chegando no WhatsApp); embaixo, as condições em números.
  */
-function PilotHero({ seats, next, pills }: { seats: Seats; next: number; pills: string[] }) {
+function Hero({ liveStores, stats }: { liveStores: number; stats: { value: string; label: string }[] }) {
   return (
-    <section aria-labelledby="pilot-title" className="relative overflow-hidden rounded-[32px] bg-brand px-5 pb-11 pt-7 text-white sm:px-10 sm:pb-12 sm:pt-10">
-      <div className="grid items-center gap-12 md:grid-cols-[minmax(0,1fr)_minmax(0,330px)] md:gap-12">
+    <section aria-labelledby="hero-title" className="overflow-hidden rounded-[32px] bg-brand text-white">
+      <div className="grid items-center gap-10 px-5 pb-8 pt-8 sm:px-10 sm:pb-10 sm:pt-12 md:grid-cols-[minmax(0,1fr)_minmax(0,340px)] md:gap-14">
         <div className="min-w-0">
-          <p className="inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-full border-[1.5px] border-white/60 pl-1.5 pr-3.5 text-[11.5px] font-bold uppercase tracking-[.08em] min-[360px]:text-[12px] min-[360px]:tracking-[.1em]">
-            <span className="grid size-5 place-items-center rounded-full bg-white text-[11px] tabular-nums text-brand">{seats.left}</span>
-            Projeto piloto · {seats.left === 1 ? "última vaga" : `${seats.left} vagas`}
-          </p>
-          <h1 id="pilot-title" className="mt-5 max-w-[15ch] text-balance text-[38px] font-bold leading-[1] tracking-[-0.045em] sm:text-[56px]">
-            Seja uma das <span className="text-ink">{PILOT_SEATS} primeiras</span> empresas do Vitraa.
+          <p className="text-[12.5px] font-bold uppercase tracking-[.12em] text-white/80">Vitraa para empresas</p>
+          <h1 id="hero-title" className="mt-3 max-w-[17ch] text-balance text-[34px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[52px]">
+            Sua loja no app do comércio de Rinópolis.
           </h1>
-          <p className="mt-4 max-w-[44ch] text-[15.5px] font-medium leading-relaxed sm:text-[17px]">
-            O app do comércio de Rinópolis está começando, e as primeiras lojas entram com cadastro especial. A sua entra como{" "}
-            <b className="font-bold">empresa piloto nº {pilotLabel(next)}</b>, com selo na página para sempre.
+          <p className="mt-4 max-w-[46ch] text-[15.5px] font-medium leading-relaxed text-white/90 sm:text-[17px]">
+            Os clientes encontram sua loja, veem produtos e preços e pedem direto no seu WhatsApp.
           </p>
-          <ul className="mt-5 flex flex-wrap gap-2" aria-label="Condições">
-            {pills.map((t) => (
-              <li key={t} className="inline-flex h-9 items-center rounded-full border-[1.5px] border-white/60 px-3.5 text-[13.5px] font-semibold">
-                {t}
-              </li>
-            ))}
-          </ul>
-          <PilotCta seat={pilotLabel(next)} />
-        </div>
-        <div className="relative mx-auto w-full max-w-[330px] pt-6 md:pt-0">
-          <PilotTicket number={next} reserved tone="paper" />
-          {/* o Rino espia por cima do ingresso */}
-          <div aria-hidden className="pointer-events-none absolute -top-[44px] right-5 w-[84px] rotate-6 md:-top-[72px]">
-            <Mascot sizes="84px" className="w-full" />
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+            <a
+              href="#cadastro"
+              className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-7 text-[16px] font-semibold text-white transition-[background-color,transform] hover:bg-black active:scale-[.98]"
+            >
+              Cadastrar minha loja
+              <ArrowDown className="size-4 opacity-80" strokeWidth={2.4} />
+            </a>
+            <p className="flex items-center gap-1.5 text-[13.5px] font-medium text-white/85">
+              <Check className="size-4 shrink-0" strokeWidth={2.6} />
+              {liveStores >= 10 ? `${liveStores} lojas já estão no app` : "Sem cartão de crédito"}
+            </p>
           </div>
         </div>
+        <OrderMock />
       </div>
-      <div className="mt-10 grid gap-3 border-t-[1.5px] border-white/25 pt-6 sm:mt-12">
-        <p className="flex items-baseline justify-between gap-3 text-[13px]">
-          <span className="font-bold">Vagas do piloto</span>
-          <span className="text-right font-medium">
-            {seats.taken === 0 ? "Nenhuma ocupada ainda: seja a primeira" : `${seats.taken} ${seats.taken === 1 ? "ocupada" : "ocupadas"} · ${seats.left} ${seats.left === 1 ? "livre" : "livres"}`}
-          </span>
-        </p>
-        <PilotSeats taken={seats.taken} mine={next} tone="brand" />
-      </div>
+      <dl className="grid grid-cols-3 border-t-[1.5px] border-white/20">
+        {stats.map((s) => (
+          <div key={s.label} className="grid content-start gap-0.5 px-3 py-4 text-center [&+&]:border-l-[1.5px] [&+&]:border-white/20 sm:px-6 sm:py-5 sm:text-left">
+            <dt className="order-2 text-[12px] font-medium leading-tight text-white/80 sm:text-[13.5px]">{s.label}</dt>
+            <dd className="order-1 text-[20px] font-bold tabular-nums leading-tight tracking-[-0.03em] sm:text-[26px]">{s.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
+  );
+}
+
+/** Um pedido chegando no WhatsApp da loja: o que o Vitraa faz, sem precisar explicar */
+function OrderMock() {
+  return (
+    <div aria-hidden className="relative mx-auto mt-8 hidden w-full max-w-[340px] md:block">
+      {/* o Rino espia por cima do cartão */}
+      <div className="pointer-events-none absolute -top-[58px] right-6 w-[76px] rotate-6">
+        <Mascot sizes="76px" className="w-full" />
+      </div>
+      <div className="relative grid gap-3 rounded-[26px] bg-card p-4 text-ink shadow-[0_24px_50px_-24px_rgb(0_0_0/.45)]">
+        <div className="flex items-center gap-3 px-1">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-bold text-white">SL</span>
+          <span className="grid min-w-0">
+            <b className="truncate text-[15px] font-semibold tracking-[-0.01em]">Sua loja</b>
+            <span className="flex items-center gap-1.5 text-[12.5px] text-fg-2">
+              <span className="size-1.5 rounded-full bg-mint" /> Aberta agora · Centro
+            </span>
+          </span>
+        </div>
+        <div className="rounded-[18px] bg-sunken p-3">
+          <div className="grid gap-2 rounded-[14px] rounded-tl-[4px] bg-card p-3 text-[13px]">
+            <p className="text-[11px] font-bold uppercase tracking-[.1em] text-coral">Novo pedido pelo Vitraa</p>
+            <ul className="grid gap-1 tabular-nums">
+              <li className="flex justify-between gap-3"><span>2× Pão de queijo</span><span className="text-fg-2">R$ 9,00</span></li>
+              <li className="flex justify-between gap-3"><span>1× Bolo de fubá</span><span className="text-fg-2">R$ 18,00</span></li>
+            </ul>
+            <p className="flex justify-between gap-3 border-t border-line pt-2 font-semibold tabular-nums">
+              <span>Total · retirar na loja</span>
+              <span>R$ 27,00</span>
+            </p>
+            <p className="flex items-center justify-end gap-1 text-[11px] text-fg-3">
+              17:44 <CheckCheck className="size-3.5 text-[#34b7f1]" strokeWidth={2.4} />
+            </p>
+          </div>
+        </div>
+        <span className="flex h-11 items-center justify-center gap-2 rounded-full bg-[#25a35a] text-[14px] font-semibold text-white">
+          <MessageCircle className="size-4" strokeWidth={2.4} /> Responder no WhatsApp
+        </span>
+      </div>
+    </div>
   );
 }
