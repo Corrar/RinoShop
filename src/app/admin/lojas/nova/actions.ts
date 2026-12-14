@@ -115,20 +115,26 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
     const first = d.ownerName.split(" ")[0];
     const mail = existing
       ? buttonEmail({
-          title: `${d.storeName} está no ${settings.platformName}`,
+          title: `${d.storeName} está na ${settings.platformName}`,
           intro: `Oi, ${first}! Sua loja foi ligada à conta que você já tem. Entre com seu e-mail e senha de sempre para montar o cardápio e receber pedidos.`,
           button: "Entrar no painel",
           url,
           outro: "Se você não pediu isso, fale com o suporte.",
+          eyebrow: "Sua loja",
+          preheader: "Entre com seu e-mail e senha de sempre para montar a vitrine.",
+          support: settings.supportEmail,
         })
       : buttonEmail({
-          title: `${d.storeName} está no ${settings.platformName}`,
+          title: `${d.storeName} está na ${settings.platformName}`,
           intro: `Oi, ${first}! Sua loja já foi cadastrada. Crie sua senha para entrar no painel, montar o cardápio e começar a receber pedidos.`,
           button: "Criar minha senha",
           url,
           outro: "O link vale por 7 dias e só pode ser usado uma vez.",
+          eyebrow: "Sua loja",
+          preheader: "Crie sua senha para entrar no painel. O link vale por 7 dias.",
+          support: settings.supportEmail,
         });
-    emailed = await sendEmail(d.email, `Sua loja no ${settings.platformName}`, mail.html, mail.text);
+    emailed = await sendEmail(d.email, `Sua loja na ${settings.platformName}`, mail.html, mail.text);
   }
 
   revalidatePath("/admin/lojas");

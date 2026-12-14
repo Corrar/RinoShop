@@ -35,19 +35,27 @@ async function alertAdmins(r: { source: string; message: string; path: string; c
   g.__lastErrorAlert = now;
   try {
     // import tardio: push/email puxam módulos que também registram erros
-    const [{ sendPushToUser }, { sendEmail, emailEnabled }, { siteUrl }] = await Promise.all([
+    const [{ sendPushToUser }, { sendEmail, emailEnabled, buttonEmail }, { siteUrl }] = await Promise.all([
       import("./push"),
       import("./email"),
       import("./site"),
     ]);
     const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
-    const title = r.count === 1 ? "Erro novo no Vitraa" : `Erro repetido ${r.count} vezes`;
+    const title = r.count === 1 ? "Erro novo na Vitraa" : `Erro repetido ${r.count} vezes`;
     const body = `${r.source === "CLIENT" ? "Navegador" : "Servidor"} · ${r.path || "sem página"} · ${r.message.slice(0, 120)}`;
     const url = `${siteUrl()}/admin/erros`;
+    const mail = buttonEmail({
+      title,
+      intro: body,
+      button: "Ver em Admin › Erros",
+      url,
+      outro: "Você recebe no máximo um aviso a cada 10 minutos. Depois de resolver, limpe a lista em Admin › Erros.",
+      eyebrow: "Monitoramento",
+    });
     await Promise.allSettled(
       admins.flatMap((a) => [
         sendPushToUser(a.id, { title, body, url: "/admin/erros", tag: "app-error" }),
-        emailEnabled() ? sendEmail(a.email, title, `<p>${body.replace(/[&<>"']/g, "")}</p><p><a href="${url}">Ver em Admin › Erros</a></p>`, `${body}\n\n${url}`) : null,
+        emailEnabled() ? sendEmail(a.email, title, mail.html, mail.text) : null,
       ]),
     );
   } catch (e) {
