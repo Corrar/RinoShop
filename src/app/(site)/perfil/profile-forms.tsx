@@ -22,11 +22,15 @@ function formatPhone(digits: string | null) {
 
 export function AccountForm({ name, email, phone }: { name: string; email: string; phone: string | null }) {
   const [state, action] = useActionState<ProfileState, FormData>(safeUpdateAccount, null);
+  // Campos controlados: o React limpa o formulário depois da action, e um erro de validação
+  // não pode apagar o que a pessoa digitou.
+  const [nameValue, setNameValue] = useState(name);
+  const [phoneValue, setPhoneValue] = useState(() => formatPhone(phone));
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormMessage state={state} />
       <Field label="Nome" htmlFor="name" error={state?.errors?.name}>
-        <Input id="name" name="name" autoComplete="name" defaultValue={name} required aria-invalid={Boolean(state?.errors?.name) || undefined} />
+        <Input id="name" name="name" autoComplete="name" value={nameValue} onChange={(e) => setNameValue(e.target.value)} required aria-invalid={Boolean(state?.errors?.name) || undefined} />
       </Field>
       <Field label="E-mail" htmlFor="email" hint="O e-mail é usado para entrar e não pode ser alterado aqui.">
         <Input id="email" value={email} readOnly disabled />
@@ -39,7 +43,8 @@ export function AccountForm({ name, email, phone }: { name: string; email: strin
           inputMode="tel"
           autoComplete="tel"
           placeholder="(18) 99999-0000"
-          defaultValue={formatPhone(phone)}
+          value={phoneValue}
+          onChange={(e) => setPhoneValue(e.target.value)}
           aria-invalid={Boolean(state?.errors?.phone) || undefined}
         />
       </Field>

@@ -11,6 +11,7 @@ import { defaultPlan, initialSubscription, uniqueSlug } from "@/lib/stores";
 import { createAuthLink } from "@/lib/tokens";
 import { buttonEmail, emailEnabled, sendEmail } from "@/lib/email";
 import { slugify } from "@/lib/utils";
+import { siteUrl } from "@/lib/site";
 import { requiredPhone } from "@/components/painel/schemas";
 import type { InviteState } from "@/components/admin/invite-types";
 import { formObject } from "../../_lib/action-utils";
@@ -57,10 +58,11 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
     const slug = attempt === 0 ? await uniqueSlug(d.storeName) : `${slugify(d.storeName) || "loja"}-${randomBytes(2).toString("hex")}`;
     try {
       created = await db.$transaction(async (tx) => {
+        // Conta que já existe: só vira lojista. Telefone e senha continuam os do dono da conta.
         const user = existing
           ? await tx.user.update({
               where: { id: existing.id },
-              data: { role: existing.role === "ADMIN" ? "ADMIN" : "MERCHANT", phone: d.ownerPhone },
+              data: { role: existing.role === "ADMIN" ? "ADMIN" : "MERCHANT" },
             })
           : await tx.user.create({
               data: {
@@ -99,16 +101,29 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
   }
   if (!created) return { ok: false, message: "Não conseguimos criar a loja. Tente de novo." };
 
-  const { url, expiresAt } = await createAuthLink(created.userId, "INVITE");
+  // Para uma conta que já existe não geramos link que define senha: quem recebesse o link
+  // tomaria a conta. O dono entra com a senha que já usa.
+  const { url, expiresAt } = existing
+    ? { url: `${siteUrl()}/entrar?next=/painel`, expiresAt: new Date() }
+    : await createAuthLink(created.userId, "INVITE");
   let emailed = false;
   if (d.sendEmail === "on" && emailEnabled()) {
-    const mail = buttonEmail({
-      title: `${d.storeName} está no ${settings.platformName}`,
-      intro: `Oi, ${d.ownerName.split(" ")[0]}! Sua loja já foi cadastrada. Crie sua senha para entrar no painel, montar o cardápio e começar a receber pedidos.`,
-      button: "Criar minha senha",
-      url,
-      outro: "O link vale por 7 dias e só pode ser usado uma vez.",
-    });
+    const first = d.ownerName.split(" ")[0];
+    const mail = existing
+      ? buttonEmail({
+          title: `${d.storeName} está no ${settings.platformName}`,
+          intro: `Oi, ${first}! Sua loja foi ligada à conta que você já tem. Entre com seu e-mail e senha de sempre para montar o cardápio e receber pedidos.`,
+          button: "Entrar no painel",
+          url,
+          outro: "Se você não pediu isso, fale com o suporte.",
+        })
+      : buttonEmail({
+          title: `${d.storeName} está no ${settings.platformName}`,
+          intro: `Oi, ${first}! Sua loja já foi cadastrada. Crie sua senha para entrar no painel, montar o cardápio e começar a receber pedidos.`,
+          button: "Criar minha senha",
+          url,
+          outro: "O link vale por 7 dias e só pode ser usado uma vez.",
+        });
     emailed = await sendEmail(d.email, `Sua loja no ${settings.platformName}`, mail.html, mail.text);
   }
 
@@ -116,12 +131,17 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
   revalidatePath("/", "layout");
   return {
     ok: true,
-    message: emailed ? "Loja criada e convite enviado por e-mail." : "Loja criada. Envie o convite para o lojista.",
+    message: existing
+      ? "Loja criada e ligada à conta que já existia com este e-mail. O lojista entra com a senha que já usa."
+      : emailed
+        ? "Loja criada e convite enviado por e-mail."
+        : "Loja criada. Envie o convite para o lojista.",
     invite: {
       url,
       expiresAt: expiresAt.toISOString(),
       name: d.ownerName,
       phone: d.ownerPhone ?? "",
+      existingAccount: Boolean(existing),
       storeName: d.storeName,
       storeId: created.storeId,
       platform: settings.platformName,
@@ -134,10 +154,12 @@ export async function accessLinkFor(userId: string): Promise<InviteState> {
   await requireAdmin();
   const user = await db.user.findUnique({
     where: { id: z.string().min(1).parse(userId) },
-    select: { id: true, name: true, phone: true, active: true, stores: { where: { deletedAt: null }, select: { id: true, name: true }, take: 1 } },
+    select: { id: true, name: true, phone: true, role: true, active: true, stores: { where: { deletedAt: null }, select: { id: true, name: true }, take: 1 } },
   });
   if (!user) return { ok: false, message: "Usuário não encontrado." };
   if (!user.active) return { ok: false, message: "Reative a conta antes de gerar o link." };
+  // Link de acesso define a senha da conta: nunca para administradores.
+  if (user.role === "ADMIN") return { ok: false, message: "Administradores trocam a própria senha no perfil. Não geramos link para eles." };
   const settings = await getSettings();
   const { url, expiresAt } = await createAuthLink(user.id, "RESET");
   return {

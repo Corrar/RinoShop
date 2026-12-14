@@ -456,7 +456,7 @@ const trackingSelect = {
   createdAt: true,
   updatedAt: true,
   store: {
-    select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true },
+    select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, category: { select: { slug: true } } },
   },
 } satisfies Prisma.OrderSelect;
 
@@ -509,6 +509,7 @@ export const unwatchOrder = (orderId: string, endpoint: string) => db.orderWatch
 export function trackingSnapshot(o: TrackedOrder) {
   return {
     status: o.status,
+    mode: o.mode,
     etaMinutes: o.etaMinutes,
     acceptedAt: o.acceptedAt?.toISOString() ?? null,
     readyAt: o.readyAt?.toISOString() ?? null,

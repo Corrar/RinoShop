@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addLine,
+  buildOrderMessage,
   clampQty,
   computeTotals,
   deliveryFeeRange,
@@ -264,5 +265,28 @@ describe("orderDiscounts", () => {
   });
   it("retirada sem entrega", () => {
     expect(orderDiscounts({ subtotal: 2000, discount: 200, deliveryCharged: null, total: 1800 })).toEqual({ items: 200, delivery: 0 });
+  });
+});
+
+describe("buildOrderMessage em loja de serviço", () => {
+  const line = { key: "s1", productId: "s1", qty: 1, note: "", options: [], name: "Corte", unitPrice: 3000, listPrice: 3000, lineTotal: 3000, chosen: [] };
+  const base = {
+    storeName: "Salão",
+    lines: [line],
+    totals: computeTotals({ lines: [line], mode: "PICKUP", deliveryFee: null, coupon: null }),
+    mode: "PICKUP" as const,
+    customer: { name: "Ana" },
+    payment: "CARD" as const,
+  };
+  it("fala de atendimento no local, não de retirada", () => {
+    const msg = buildOrderMessage({ ...base, kind: "service" });
+    expect(msg).toContain("*Atendimento no local*");
+    expect(msg).toContain("Cartão no local");
+    expect(msg).not.toContain("Retirada");
+  });
+  it("mantém a retirada nas outras lojas", () => {
+    const msg = buildOrderMessage({ ...base, kind: "food" });
+    expect(msg).toContain("*Retirada no local*");
+    expect(msg).toContain("Cartão na retirada");
   });
 });

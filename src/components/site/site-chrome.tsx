@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteSidebar } from "@/components/site/site-sidebar";
 import { MobileTabBar } from "@/components/site/mobile-tabbar";
 import { HideOn } from "@/components/site/hide-on";
+import { CustomerSeed } from "@/components/site/cart/customer-seed";
 
 /** Moldura das telas públicas: barra lateral (desktop), cabeçalho com busca, rodapé e barra inferior (celular) */
 export async function SiteChrome({ children }: { children: React.ReactNode }) {
@@ -27,6 +28,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
         </HideOn>
       </div>
       <MobileTabBar user={siteUser} />
+      {user && <CustomerSeed name={user.name} phone={user.phone} />}
     </>
   );
 }

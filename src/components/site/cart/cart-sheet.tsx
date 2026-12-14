@@ -141,6 +141,7 @@ function CartBody({ titleId }: { titleId: string }) {
         changeFor: draft.changeFor,
         storeClosed: closed,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}` },
+        kind: store.kind,
       });
       setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message) });
       ctx.clear();
@@ -316,7 +317,7 @@ function CartBody({ titleId }: { titleId: string }) {
         </Block>
 
         {/* PAGAMENTO */}
-        <Block title="Pagamento" field="payment" error={errors.payment} hint="Pago direto para a loja, na entrega ou retirada.">
+        <Block title="Pagamento" field="payment" error={errors.payment} hint={store.kind === "service" ? "Pago direto para a loja, no atendimento." : "Pago direto para a loja, na entrega ou retirada."}>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Forma de pagamento">
             {PAYMENTS.map((p) => {
               const active = customer.payment === p.id;
@@ -336,7 +337,7 @@ function CartBody({ titleId }: { titleId: string }) {
                   {p.label}
                   {p.id === "CARD" && (
                     <span className={cn("-mt-1 text-[10.5px] font-medium", active ? "text-coral/75" : "text-fg-2")}>
-                      {mode === "PICKUP" ? "na retirada" : "na entrega"}
+                      {mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega"}
                     </span>
                   )}
                 </button>

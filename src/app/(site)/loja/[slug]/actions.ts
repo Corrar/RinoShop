@@ -20,7 +20,8 @@ async function findVisibleStore(storeId: string) {
 
 export type FavoriteResult = { ok: boolean; favorited?: boolean; needLogin?: boolean; message?: string };
 
-export async function toggleFavorite(storeId: string, source?: string): Promise<FavoriteResult> {
+/** Liga/desliga o favorito. Com `want: true` só garante que fica favoritado (volta do login). */
+export async function toggleFavorite(storeId: string, source?: string, want?: boolean): Promise<FavoriteResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, needLogin: true };
   if (typeof storeId !== "string" || storeId.length > 40) return { ok: false, message: "Loja inválida." };
@@ -32,6 +33,7 @@ export async function toggleFavorite(storeId: string, source?: string): Promise<
 
   const key = { userId_storeId: { userId: user.id, storeId } };
   const existing = await db.favorite.findUnique({ where: key });
+  if (existing && want === true) return { ok: true, favorited: true };
   if (existing) {
     await db.favorite.deleteMany({ where: { userId: user.id, storeId } });
   } else {

@@ -1,5 +1,6 @@
 import { money } from "./format";
 import { normalize } from "./utils";
+import type { StoreKind } from "./verticals";
 
 /* ==========================================================================
    Sacola (carrinho) — lógica pura: preços, cupons, totais e a mensagem do
@@ -406,6 +407,8 @@ export type OrderMessageInput = {
   storeClosed?: boolean;
   /** pedido já registrado no app: número e link de acompanhamento */
   placed?: { number: string; url: string };
+  /** tipo da loja: em serviço a "retirada" é o atendimento no local */
+  kind?: StoreKind;
 };
 
 /** Texto digitado não pode virar negrito ou itálico no WhatsApp nem quebrar a formatação do pedido */
@@ -461,7 +464,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     out.push(o.customer.address?.trim() || "(endereço não informado)");
     if (o.customer.reference?.trim()) out.push(`Ref.: ${o.customer.reference.trim()}`);
   } else if (o.mode === "PICKUP") {
-    out.push("*Retirada no local*");
+    out.push(o.kind === "service" ? "*Atendimento no local*" : "*Retirada no local*");
   } else {
     out.push("*Recebimento:* combinar com a loja");
   }
@@ -469,7 +472,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
 
   if (o.payment) {
     let pay = PAYMENT_LABEL[o.payment];
-    if (o.payment === "CARD" && o.mode === "PICKUP") pay = "Cartão na retirada";
+    if (o.payment === "CARD" && o.mode === "PICKUP") pay = o.kind === "service" ? "Cartão no local" : "Cartão na retirada";
     if (o.payment === "CASH") pay += o.changeFor && o.changeFor > 0 ? ` (troco para ${brl(o.changeFor)})` : " (sem troco)";
     out.push(`*Pagamento:* ${pay}`);
   }

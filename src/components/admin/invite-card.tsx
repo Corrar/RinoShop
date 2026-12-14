@@ -9,6 +9,8 @@ import type { Invite } from "./invite-types";
 
 export function inviteMessage(i: Invite) {
   const first = i.name.split(" ")[0];
+  if (i.existingAccount)
+    return `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉\n\nEntre com o e-mail e a senha que você já usa para montar o cardápio e receber pedidos:\n${i.url}`;
   return i.reset
     ? `Oi, ${first}! Aqui está o link para criar uma nova senha no ${i.platform}:\n${i.url}\n\nEle vale por 2 horas e só funciona uma vez.`
     : `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉\n\nCrie sua senha por este link e entre no painel para montar o cardápio e receber pedidos:\n${i.url}\n\nO link vale por 7 dias.`;
@@ -30,9 +32,11 @@ export function InviteCard({ invite, onDone }: { invite: Invite; onDone?: () => 
   return (
     <div className="grid gap-3 rounded-[20px] bg-sunken p-4">
       <div className="grid gap-0.5">
-        <b className="text-[15px] font-semibold text-ink">{invite.reset ? "Link de acesso" : "Convite pronto"}</b>
+        <b className="text-[15px] font-semibold text-ink">{invite.reset ? "Link de acesso" : invite.existingAccount ? "Loja ligada à conta" : "Convite pronto"}</b>
         <span className="text-[13px] text-fg-2">
-          {invite.reset ? "Vale por 2 horas" : "Vale por 7 dias"}, uso único. Quem abrir cria a senha de {invite.name.split(" ")[0]}: envie só para a pessoa.
+          {invite.existingAccount
+            ? `Este e-mail já tinha conta. ${invite.name.split(" ")[0]} entra com a senha que já usa; o link abaixo só abre o login.`
+            : `${invite.reset ? "Vale por 2 horas" : "Vale por 7 dias"}, uso único. Quem abrir cria a senha de ${invite.name.split(" ")[0]}: envie só para a pessoa.`}
         </span>
       </div>
       <input

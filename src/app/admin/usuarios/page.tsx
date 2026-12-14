@@ -105,7 +105,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                             Salvar papel
                           </ConfirmSubmit>
                         </ActionForm>
-                        {u.active && <AccessLinkButton userId={u.id} action={accessLinkFor} variant="secondary" label="Gerar link de acesso" />}
+                        {u.active && u.role !== "ADMIN" && <AccessLinkButton userId={u.id} action={accessLinkFor} variant="secondary" label="Gerar link de acesso" />}
                         {u.active ? (
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
                             Desativar conta
@@ -183,7 +183,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                         <span className="text-[12px] text-fg-3">—</span>
                       ) : u.active ? (
                         <div className="flex justify-end gap-1">
-                          <AccessLinkButton userId={u.id} action={accessLinkFor} />
+                          {u.role !== "ADMIN" && <AccessLinkButton userId={u.id} action={accessLinkFor} />}
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
                             Desativar
                           </ActionButton>

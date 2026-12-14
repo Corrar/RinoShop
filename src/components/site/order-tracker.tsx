@@ -58,6 +58,8 @@ type OrderView = {
     phone: string | null;
     address: string;
   };
+  /** loja de serviço: atendimento no local em vez de preparo e retirada */
+  service?: boolean;
 };
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
@@ -81,6 +83,13 @@ export function OrderTracker({
   const open = OPEN.includes(snap.status);
   const delivery = order.mode === "DELIVERY";
   const off = orderDiscounts(order);
+
+  // Vindo da sacola, o Next rola até o início do segmento e o cabeçalho fixo cobre o número
+  // do pedido. A tela de acompanhamento sempre abre no topo.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -120,13 +129,18 @@ export function OrderTracker({
     { key: "NEW", label: "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
-      label: "Loja aceitou e está preparando",
+      label: order.service ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
-      icon: ChefHat,
+      icon: order.service ? Clock : ChefHat,
       hint: snap.etaMinutes && snap.status === "ACCEPTED" ? `Previsão: cerca de ${snap.etaMinutes} min` : undefined,
     },
-    { key: "READY", label: delivery ? "Saiu para entrega" : "Pronto para retirar", at: snap.readyAt, icon: delivery ? Bike : StoreIcon },
-    { key: "COMPLETED", label: delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check },
+    {
+      key: "READY",
+      label: delivery ? "Saiu para entrega" : order.service ? "Pronto para atender você" : "Pronto para retirar",
+      at: snap.readyAt,
+      icon: delivery ? Bike : StoreIcon,
+    },
+    { key: "COMPLETED", label: delivery ? "Entregue" : order.service ? "Concluído" : "Retirado", at: snap.completedAt, icon: Check },
   ];
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
@@ -168,7 +182,7 @@ export function OrderTracker({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode)}</p>
+              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service)}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && (
@@ -240,7 +254,16 @@ export function OrderTracker({
                     toast.success(r.message);
                     setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString() }));
                     router.refresh();
-                  } else toast.error(r.message);
+                  } else {
+                    toast.error(r.message);
+                    // a loja mudou o pedido antes: mostra o status de agora, sem esperar o próximo ciclo
+                    try {
+                      const res = await fetch(`/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`, { cache: "no-store" });
+                      if (res.ok) setSnap((await res.json()) as Snapshot);
+                    } catch {
+                      /* sem rede: o ciclo de 8 s atualiza */
+                    }
+                  }
                 })
               }}
               className="press ml-auto inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-50"
@@ -287,7 +310,7 @@ export function OrderTracker({
                   {order.reference && <span className="text-fg-2"> · {order.reference}</span>}
                 </>
               ) : order.mode === "PICKUP" ? (
-                <>Retirada na loja{order.store.address && <span className="text-fg-2"> · {order.store.address}</span>}</>
+                <>{order.service ? "Atendimento no local" : "Retirada na loja"}{order.store.address && <span className="text-fg-2"> · {order.store.address}</span>}</>
               ) : (
                 "Recebimento combinado com a loja"
               )}

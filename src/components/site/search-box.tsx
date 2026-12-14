@@ -383,7 +383,7 @@ function SuggestionRow({ item }: { item: Item }) {
           <Emoji char={categoryEmoji({ slug: item.slug, icon: item.icon })} />
         </span>
         <span className="flex-1 truncate text-ink">{item.label}</span>
-        <span className="text-[12px] text-fg-3">{item.count} lojas</span>
+        <span className="text-[12px] text-fg-3">{item.count} {item.count === 1 ? "loja" : "lojas"}</span>
       </>
     );
   }

@@ -140,16 +140,18 @@ export type OrderStatus = (typeof ORDER_STATUS)[number];
 export const OPEN_ORDER_STATUS: OrderStatus[] = ["NEW", "ACCEPTED", "READY"];
 
 /** Rótulo do status; "READY" muda conforme entrega ou retirada */
-export function orderStatusLabel(status: string, mode?: string | null): string {
+export function orderStatusLabel(status: string, mode?: string | null, service = false): string {
   switch (status) {
     case "NEW":
       return "Aguardando a loja";
     case "ACCEPTED":
-      return "Em preparo";
+      return service ? "Confirmado" : "Em preparo";
     case "READY":
-      return mode === "DELIVERY" ? "Saiu para entrega" : "Pronto para retirar";
+      if (mode === "DELIVERY") return "Saiu para entrega";
+      return service ? "Pronto para atender" : "Pronto para retirar";
     case "COMPLETED":
-      return mode === "DELIVERY" ? "Entregue" : "Retirado";
+      if (mode === "DELIVERY") return "Entregue";
+      return service ? "Concluído" : "Retirado";
     case "CANCELLED":
       return "Cancelado";
     default:
