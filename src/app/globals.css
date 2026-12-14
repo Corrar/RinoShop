@@ -863,3 +863,331 @@ html[data-splash]:not([data-splash-out]) .onboard * {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Abertura no computador (components/intro/desktop-splash): a vitrine da
+   cidade acende. Fica no lugar da tela vermelha simples a partir de 1024px.
+   ========================================================================== */
+.vitraa-splash-desk {
+  display: none;
+}
+@media (min-width: 1024px) {
+  html[data-splash] .vitraa-splash {
+    display: none;
+  }
+  html[data-splash] .vitraa-splash-desk {
+    position: fixed;
+    inset: 0;
+    z-index: 130;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 90% at 50% 46%, #f0503a 0%, var(--color-brand) 46%, #c92b18 100%);
+    /* sem JavaScript (ou se algo travar) ela some sozinha */
+    animation: rs-splash-out 400ms ease 5.5s forwards;
+  }
+  html[data-splash-out] .vitraa-splash-desk {
+    animation: sd-out 560ms var(--ease-out-quint) forwards;
+  }
+  html[data-splash-out] .sd-center {
+    animation: sd-center-out 560ms var(--ease-out-quint) forwards;
+  }
+  html[data-splash-out] .sd-orb {
+    animation: sd-orb-out 520ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  }
+}
+/* luz que "acende" no centro e respira */
+.sd-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72vmin;
+  height: 72vmin;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(255 190 150 / 0.55), rgb(255 150 110 / 0.18) 55%, transparent);
+  transform: translate(-50%, -50%);
+  animation:
+    sd-glow-in 900ms var(--ease-out-quint) both,
+    sd-breathe 2.4s ease-in-out 900ms infinite;
+}
+.sd-rings {
+  position: absolute;
+  inset: 0;
+}
+.sd-rings span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46vmin;
+  height: 46vmin;
+  margin: -23vmin 0 0 -23vmin;
+  border-radius: 9999px;
+  border: 1.5px solid rgb(255 255 255 / 0.5);
+  opacity: 0;
+  animation: sd-ring 2000ms cubic-bezier(0.2, 0.6, 0.3, 1) calc(200ms + var(--d, 0ms)) both;
+}
+/* categorias: chegam das bordas e flutuam em volta do logotipo */
+.sd-orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 86px;
+  height: 86px;
+  border-radius: 28px;
+  font-size: 46px;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.28),
+    0 20px 40px -18px rgb(90 10 0 / 0.55);
+  backdrop-filter: blur(10px);
+  transform: translate(-50%, -50%) translate(var(--x), var(--y)) scale(var(--s, 1));
+  animation:
+    sd-orb-in 1000ms var(--ease-out-quint) var(--d, 0ms) backwards,
+    sd-float 3.2s ease-in-out calc(var(--d, 0ms) + 1000ms) infinite;
+}
+.sd-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* o logotipo surge da esquerda para a direita, como uma vitrine acendendo */
+.sd-word {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: sd-wipe 760ms cubic-bezier(0.65, 0, 0.25, 1) 320ms both;
+}
+.sd-tag {
+  transform-box: view-box;
+  animation: rs-splash-tag 1250ms 880ms both;
+}
+.sd-tagline {
+  margin-top: 26px;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: rgb(255 255 255 / 0.86);
+  animation: sd-tagline 700ms var(--ease-out-quint) 1250ms both;
+}
+.sd-bar {
+  position: relative;
+  margin-top: 30px;
+  width: 168px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.22);
+  animation: rs-pop-in 400ms var(--ease-out-quint) 420ms both;
+}
+.sd-bar span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  transform-origin: left;
+  animation: sd-load 2100ms cubic-bezier(0.45, 0.05, 0.25, 1) 450ms both;
+}
+/* reflexo de vidro atravessando a tela */
+.sd-sheen {
+  position: absolute;
+  inset: -20% -40%;
+  background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.16) 48%, rgb(255 255 255 / 0.05) 52%, transparent 58%);
+  transform: translateX(-60%);
+  animation: sd-sheen 1300ms cubic-bezier(0.4, 0, 0.2, 1) 1450ms both;
+  pointer-events: none;
+}
+@keyframes sd-glow-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+}
+@keyframes sd-breathe {
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.85;
+  }
+}
+@keyframes sd-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes sd-orb-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(calc(var(--x) * 1.7), calc(var(--y) * 1.7)) scale(0.3) rotate(var(--r));
+    filter: blur(8px);
+  }
+}
+@keyframes sd-float {
+  50% {
+    translate: 0 -10px;
+    rotate: 3deg;
+  }
+}
+@keyframes sd-orb-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(calc(var(--x) * 1.5), calc(var(--y) * 1.5)) scale(0.6);
+  }
+}
+@keyframes sd-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-10px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes sd-tagline {
+  from {
+    opacity: 0;
+    letter-spacing: 0.08em;
+    transform: translateY(8px);
+  }
+}
+@keyframes sd-load {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sd-sheen {
+  to {
+    transform: translateX(60%);
+  }
+}
+@keyframes sd-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes sd-center-out {
+  to {
+    transform: scale(1.12);
+    filter: blur(10px);
+    opacity: 0;
+  }
+}
+
+/* boas-vindas no computador (onboarding-desktop): folha clara sobre o site desfocado */
+.obd {
+  background: rgb(236 235 232 / 0.62);
+  backdrop-filter: blur(22px) saturate(1.2);
+  animation: rs-fade-in 420ms ease both;
+}
+.obd-sheet {
+  box-shadow:
+    0 50px 120px -30px rgb(30 28 24 / 0.32),
+    0 0 0 1px rgb(30 28 24 / 0.05);
+  animation: obd-sheet-in 760ms var(--ease-out-quint) 80ms both;
+}
+.onboard-out .obd-sheet {
+  animation: obd-sheet-out 300ms var(--ease-out-quint) forwards;
+}
+/* texto: cada linha entra com um leve desfoque, em sequência */
+.obd-in {
+  animation: obd-in 640ms var(--ease-out-quint) calc(var(--d, 0ms) + 120ms) both;
+}
+/* palco: cor de fundo por cena, pontilhado e inclinação 3D com o mouse */
+.obd-stage-wrap {
+  perspective: 1100px;
+}
+.obd-tint {
+  background: radial-gradient(60% 55% at 50% 52%, var(--tint), transparent 72%);
+  transition: background 700ms ease;
+}
+.obd-dots {
+  background-image: radial-gradient(rgb(30 28 24 / 0.09) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(70% 70% at 50% 50%, #000 30%, transparent 85%);
+}
+.obd-tilt {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 600ms var(--ease-out-quint);
+}
+.obd-scene {
+  animation: obd-scene-in 820ms var(--ease-out-quint) both;
+}
+.obd-halo {
+  background: radial-gradient(closest-side, rgb(235 59 37 / 0.2), transparent);
+  animation: sd-breathe 3.2s ease-in-out infinite;
+}
+.obd-float {
+  animation: obd-float 4s ease-in-out infinite;
+}
+@keyframes rs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes obd-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.95);
+  }
+}
+@keyframes obd-sheet-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes obd-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+  }
+}
+@keyframes obd-scene-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--dir, 1) * 56px)) translateZ(-80px) scale(0.94);
+    filter: blur(10px);
+  }
+}
+@keyframes obd-float {
+  50% {
+    transform: translateY(-9px) rotate(-3deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-glow,
+  .sd-rings span,
+  .sd-orb,
+  .sd-word,
+  .sd-tag,
+  .sd-tagline,
+  .sd-bar,
+  .sd-bar span,
+  .sd-sheen,
+  .obd-in,
+  .obd-scene,
+  .obd-sheet,
+  .obd-halo,
+  .obd-float {
+    animation: none !important;
+  }
+  .sd-sheen,
+  .sd-rings {
+    display: none;
+  }
+  .obd-tilt {
+    transform: none;
+  }
+}

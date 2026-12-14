@@ -67,9 +67,9 @@ export function TagPill({
 }
 
 /** Uma descoberta: pílula + frase forte + de onde veio */
-export function Insight({ tag, title, caption, d = 0 }: { tag: string; title: ReactNode; caption?: ReactNode; d?: number }) {
+export function Insight({ tag, title, caption, d = 0, className }: { tag: string; title: ReactNode; caption?: ReactNode; d?: number; className?: string }) {
   return (
-    <li className="rise grid grid-cols-[96px_1fr] items-start gap-x-3 sm:grid-cols-[108px_1fr] sm:gap-x-4" style={{ "--d": d } as CSSProperties}>
+    <li className={cn("rise grid grid-cols-[96px_1fr] items-start gap-x-3 sm:grid-cols-[108px_1fr] sm:gap-x-4", className)} style={{ "--d": d } as CSSProperties}>
       <TagPill className="mt-px justify-self-start">{tag}</TagPill>
       <div className="min-w-0">
         <p className="text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink sm:text-[17px]">{title}</p>
