@@ -1,27 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  ArrowUpRight,
   ChevronRight,
   Crown,
-  ExternalLink,
   LayoutDashboard,
+  LifeBuoy,
+  LogOut,
   Megaphone,
   Package,
   ReceiptText,
   Star,
   Store,
   TicketPercent,
-  UserRound,
 } from "lucide-react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { STORE_STATUS_LABEL, type StoreStatus } from "@/lib/constants";
 import { openState } from "@/lib/hours";
-import { cn } from "@/lib/utils";
+import { cn, whatsappLink } from "@/lib/utils";
+import { getSettings } from "@/lib/settings";
+import { INSTAGRAM } from "@/lib/email-template";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
+import { logout } from "./conta/actions";
 
 export const metadata: Metadata = {
   title: { default: "Painel da loja", template: "%s · Painel Vitraa" },
@@ -30,21 +34,31 @@ export const metadata: Metadata = {
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments, newOrders] = await Promise.all([
+  const [unanswered, pendingPayments, newOrders, settings] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
+    getSettings(),
   ]);
 
   const groups: ShellNavGroup[] = [
     {
-      title: "Loja",
       items: [
         { href: "/painel", label: "Visão geral", icon: <LayoutDashboard />, exact: true },
-        { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
         { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
+      ],
+    },
+    {
+      title: "Catálogo",
+      items: [
         { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
         { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent /> },
+      ],
+    },
+    {
+      title: "Loja",
+      items: [
+        { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
         { href: "/painel/avaliacoes", label: "Avaliações", icon: <Star />, badge: unanswered || undefined },
       ],
     },
@@ -55,56 +69,75 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         { href: "/painel/plano", label: "Plano", icon: <Crown /> },
       ],
     },
-    {
-      title: "Conta",
-      items: [{ href: "/painel/conta", label: "Minha conta", icon: <UserRound /> }],
-    },
   ];
 
+  // ajuda: WhatsApp do suporte (configurado no admin) ou, sem ele, o Instagram
+  const help =
+    whatsappLink(settings.supportPhone, `Olá! Sou da loja ${store.name} e preciso de ajuda no painel.`) ??
+    `https://instagram.com/${INSTAGRAM}`;
+
   const footer = (
-    <div className="grid gap-2">
-      <Link
-        href={`/loja/${store.slug}`}
+    <div className="grid gap-1 border-t border-line pt-3">
+      <a
+        href={help}
         target="_blank"
-        className="flex h-10 items-center justify-between gap-2 rounded-xl border border-line-2 px-3 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+        rel="noopener noreferrer"
+        className="flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14px] text-fg transition-colors hover:bg-hover hover:text-ink [&_svg]:size-[18px]"
       >
-        Ver no app
-        <ExternalLink className="size-3.5" />
-      </Link>
+        <LifeBuoy className="text-fg-2" />
+        Ajuda e suporte
+        <ArrowUpRight className="ml-auto !size-3.5 text-fg-3" />
+      </a>
       <ShellUser
         name={user.name}
-        subtitle={`${store.name} · ${STORE_STATUS_LABEL[store.status as StoreStatus] ?? store.status}`}
+        subtitle="Minha conta"
         href="/painel/conta"
+        trailing={
+          <form action={logout}>
+            <button
+              type="submit"
+              aria-label="Sair da conta"
+              title="Sair"
+              className="grid size-9 place-items-center rounded-full text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+            >
+              <LogOut className="size-[17px]" />
+            </button>
+          </form>
+        }
       />
     </div>
   );
 
-  // cartão da loja no topo do menu (como o seletor de loja do Portal do Parceiro)
+  // cartão da loja no topo do menu: identidade, status de agora e atalho para a vitrine
   const hours = openState(store.openingHours);
   const live = store.status === "ACTIVE";
+  const status = !live
+    ? { tone: "bg-amber", text: "text-fg-2", label: STORE_STATUS_LABEL[store.status as StoreStatus] ?? store.status }
+    : hours.open
+      ? { tone: "bg-mint", text: "text-mint", label: `Aberta agora · ${hours.label.replace("Aberto ", "")}` }
+      : { tone: "bg-fg-3", text: "text-fg-2", label: `Fechada · ${hours.label.replace(/^Abre /, "abre ")}` };
   const top = (
-    <Link
-      href="/painel/loja"
-      className="group mx-1 flex items-center gap-2.5 rounded-[20px] bg-card shadow-float p-2.5 transition-colors hover:border-line-2 hover:bg-hover"
-    >
-      <span className="relative">
+    <div className="mx-1 shrink-0 overflow-hidden rounded-[18px] bg-card shadow-float">
+      <Link href="/painel/loja" className="group flex items-center gap-2.5 p-3 pb-2.5 transition-colors hover:bg-hover">
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />
-        <i
-          className={cn(
-            "absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-white",
-            live && hours.open ? "bg-mint" : live ? "bg-fg-3" : "bg-amber",
-          )}
-          aria-hidden
-        />
-      </span>
-      <span className="grid min-w-0 flex-1 leading-tight">
-        <b className="truncate text-[13.5px] font-semibold text-ink">{store.name}</b>
-        <small className={cn("truncate text-[11.5px]", live && hours.open ? "text-[#2e7d4f]" : "text-fg-3")}>
-          {live ? (hours.open ? `Aberta · ${hours.label.replace("Aberto ", "")}` : hours.label) : STORE_STATUS_LABEL[store.status as StoreStatus] ?? store.status}
-        </small>
-      </span>
-      <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
-    </Link>
+        <span className="grid min-w-0 flex-1 gap-1 leading-tight">
+          <b className="truncate text-[14px] font-semibold text-ink">{store.name}</b>
+          <small className={cn("flex items-start gap-1.5 text-[11.5px] font-medium leading-snug", status.text)}>
+            <i className={cn("mt-[5px] size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
+            {status.label}
+          </small>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+      <Link
+        href={`/loja/${store.slug}`}
+        target="_blank"
+        className="flex h-9 items-center justify-between border-t border-line px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+      >
+        Ver minha loja no app
+        <ArrowUpRight className="size-3.5" />
+      </Link>
+    </div>
   );
 
   const tabs = [
