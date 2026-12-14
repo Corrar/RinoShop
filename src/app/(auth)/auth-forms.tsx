@@ -15,11 +15,11 @@ const safeLogin = safeAction(login);
 const safeSignup = safeAction(signup);
 const safeReset = safeAction(resetPassword);
 
-/* Campos no estilo do app de referência: fundo cinza suave, ícone à esquerda,
-   rótulo forte em cima e, quando opcional, uma pílula com contorno. */
+/* Campos minimalistas: fundo branco, contorno fino que fica preto no foco,
+   ícone à esquerda e rótulo forte em cima. */
 const authInput =
-  "h-[52px] rounded-[16px] border-transparent bg-sunken pl-11 text-[15.5px] focus:border-ink focus:bg-card " +
-  "aria-[invalid=true]:bg-danger/[.06]";
+  "h-[52px] rounded-[14px] border-[1.5px] border-line-2 bg-white pl-11 text-[15.5px] hover:border-ink/30 " +
+  "focus:border-ink focus:bg-white aria-[invalid=true]:border-danger";
 
 function AuthField({
   id,
@@ -44,13 +44,16 @@ function AuthField({
       <label htmlFor={id} className="flex items-center gap-2 text-[14px] font-semibold text-ink">
         {label}
         {optional && (
-          <span className="inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-[11px] font-medium text-fg-2">
+          <span className="inline-flex h-5 items-center rounded-full border border-ink/25 px-2 text-[11px] font-medium text-fg-2">
             opcional
           </span>
         )}
       </label>
-      <div className="relative">
-        <Icon aria-hidden className="pointer-events-none absolute left-4 top-1/2 z-10 size-[18px] -translate-y-1/2 text-fg-3" />
+      <div className="group relative">
+        <Icon
+          aria-hidden
+          className="pointer-events-none absolute left-4 top-1/2 z-10 size-[18px] -translate-y-1/2 text-fg-3 transition-colors group-focus-within:text-ink"
+        />
         {children}
       </div>
       {err ? <p className="text-[12.5px] text-danger">{err}</p> : hint}
@@ -72,8 +75,8 @@ function strength(pw: string) {
 const LEVELS = [
   { label: "Mínimo de 8 caracteres", bar: "w-0", tone: "text-fg-3" },
   { label: "Curta demais", bar: "w-1/4 bg-coral", tone: "text-coral" },
-  { label: "Boa senha", bar: "w-3/5 bg-amber", tone: "text-fg-2" },
-  { label: "Senha forte", bar: "w-full bg-mint", tone: "text-mint" },
+  { label: "Boa senha", bar: "w-3/5 bg-ink/60", tone: "text-fg-2" },
+  { label: "Senha forte", bar: "w-full bg-ink", tone: "text-ink" },
 ];
 
 export function PasswordInput({
@@ -121,7 +124,7 @@ function StrengthMeter({ value }: { value: string }) {
   const lv = LEVELS[strength(value)];
   return (
     <div className="grid gap-1.5" aria-live="polite">
-      <div className="h-[5px] overflow-hidden rounded-full bg-sunken">
+      <div className="h-1 overflow-hidden rounded-full bg-line-2">
         <div className={cn("h-full rounded-full transition-[width,background-color] duration-300 ease-soft", lv.bar)} />
       </div>
       <p className={cn("text-[12.5px]", lv.tone)}>{lv.label}</p>
@@ -157,10 +160,10 @@ export function LoginForm({ next }: { next?: string }) {
           className={authInput}
         />
       </AuthField>
-      <Link href="/esqueci-senha" className="-mt-2 justify-self-end text-[13px] font-medium text-fg-2 hover:text-ink hover:underline">
+      <Link href="/esqueci-senha" className="-mt-2 justify-self-end text-[13px] font-semibold text-coral hover:underline hover:underline-offset-4">
         Esqueci minha senha
       </Link>
-      <SubmitButton size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Entrando…">
+      <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Entrando…">
         Entrar <ArrowRight className="size-[18px]" />
       </SubmitButton>
     </form>
@@ -179,7 +182,7 @@ export function ResetPasswordForm({ token, cta }: { token: string; cta: string }
       <Field label="Repita a senha" htmlFor="confirm" error={state?.errors?.confirm}>
         <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(state?.errors?.confirm)} />
       </Field>
-      <SubmitButton size="lg" className="w-full" pendingText="Salvando…">
+      <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Salvando…">
         {cta}
       </SubmitButton>
     </form>
@@ -247,7 +250,7 @@ export function SignupForm({ next }: { next?: string }) {
           className={authInput}
         />
       </AuthField>
-      <SubmitButton size="lg" className="mt-1 h-[52px] w-full text-[16px] font-semibold" pendingText="Criando conta…">
+      <SubmitButton variant="ink" size="lg" className="mt-1 h-[52px] w-full text-[16px] font-semibold" pendingText="Criando conta…">
         Criar minha conta <ArrowRight className="size-[18px]" />
       </SubmitButton>
     </form>

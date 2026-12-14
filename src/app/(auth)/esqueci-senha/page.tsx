@@ -33,13 +33,13 @@ export default async function ForgotPasswordPage() {
           <AuthCard>
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
               {wa && (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("coral", "lg", "w-full")}>
+                <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "lg", "h-[52px] w-full text-[16px] font-semibold")}>
                   <WhatsAppIcon className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Chamar o suporte no WhatsApp</span>
                   <span className="truncate min-[400px]:hidden">Suporte no WhatsApp</span>
                 </a>
               )}
               {mail && (
-                <a href={mail} className={buttonClass(wa ? "secondary" : "coral", "lg", "w-full")}>
+                <a href={mail} className={buttonClass(wa ? "outline" : "ink", "lg", "h-[52px] w-full text-[16px] font-semibold")}>
                   <Mail className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Escrever para {s?.supportEmail}</span>
                   <span className="truncate min-[400px]:hidden">Mandar um e-mail</span>
                 </a>
