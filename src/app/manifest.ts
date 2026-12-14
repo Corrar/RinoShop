@@ -13,7 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#F4F4F2",
+    // tela de abertura do Android (antes do site carregar): vermelha, como a abertura do app
+    background_color: "#EB3B25",
     theme_color: "#F4F4F2",
     categories: ["food", "shopping", "lifestyle"],
     icons: [
