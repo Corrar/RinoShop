@@ -6,7 +6,7 @@ import { ActionButton } from "@/components/admin/action-form";
 import { Attach, ChipBar, ChipLink, Composer, Feed, Line, Msg, Pill, Pills, SPEAKERS, pillClass } from "@/components/admin/chat";
 import { Pager, StatusBadge, qs, sp } from "@/components/admin/bits";
 import { DonutChart } from "@/components/admin/charts";
-import { DeleteExpense, ExpenseForm, ManualRevenueForm } from "@/components/admin/finance-forms";
+import { DeleteExpense } from "@/components/admin/finance-forms";
 import { Input } from "@/components/ui/field";
 import { getDre, listExpenses, listTransactions, type TxFilters } from "@/lib/queries/admin";
 import { PERIOD_KEYS, PERIOD_LABEL } from "@/lib/finance";
@@ -26,14 +26,7 @@ import { date, dateTime, money, number, percent } from "@/lib/format";
 import { db } from "@/lib/db";
 import { pixReference } from "@/lib/payments";
 import { cn } from "@/lib/utils";
-import {
-  cancelTransaction,
-  createManualRevenue,
-  deleteExpense,
-  markTransactionPaid,
-  refundTransaction,
-  saveExpense,
-} from "./actions";
+import { cancelTransaction, deleteExpense, markTransactionPaid, refundTransaction } from "./actions";
 import { PALETTE } from "@/components/painel/ui";
 
 export const metadata: Metadata = { title: "Financeiro" };
@@ -353,24 +346,21 @@ async function Revenues({ params }: { params: Params }) {
 
         <Msg id="avulsa" who={SPEAKERS.rino} d={3}>
           <p>
-            Entrou dinheiro fora do app? <b className="font-semibold">Lance uma receita avulsa</b>: patrocínios, parcerias e outras entradas (tipo
-            “Outros”).
+            Entrou dinheiro fora do app? <b className="font-semibold">Lance uma receita avulsa</b> em poucos passos: patrocínios, parcerias e outras
+            entradas.
           </p>
-          <details className="group/new mt-3" open={sp(params.nova) === "1"}>
-            <summary className={cn(pillClass("primary"), "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
-              <Plus className="size-3.5 transition-transform group-open/new:rotate-45" /> Lançar receita
-            </summary>
-            <Attach className="px-4 py-4">
-              <ManualRevenueForm action={createManualRevenue} />
-            </Attach>
-          </details>
+          <Pills>
+            <Pill primary href="/admin/financeiro/receita">
+              <Plus className="size-3.5" /> Lançar receita
+            </Pill>
+          </Pills>
         </Msg>
       </Feed>
 
       <Composer method="get" action="/admin/financeiro" role="search">
         {Object.entries({ ...base, loja: undefined }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
         <Link
-          href={`/admin/financeiro?tab=receitas&nova=1#avulsa`}
+          href="/admin/financeiro/receita"
           title="Lançar receita avulsa"
           aria-label="Lançar receita avulsa"
           className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:text-ink"
@@ -404,11 +394,7 @@ async function Revenues({ params }: { params: Params }) {
 async function Expenses({ params }: { params: Params }) {
   const periodo = sp(params.periodo) ?? "12m";
   const categoria = sp(params.categoria);
-  const editId = sp(params.edit);
-  const [{ rows, total, byCategory }, editing] = await Promise.all([
-    listExpenses({ periodo, categoria }),
-    editId ? db.expense.findUnique({ where: { id: editId } }) : null,
-  ]);
+  const { rows, total, byCategory } = await listExpenses({ periodo, categoria });
   const recurring = rows.filter((r) => r.recurring);
   const top = [...byCategory].sort((a, b) => b.amount - a.amount)[0];
   const catLabel = (k: string) => EXPENSE_CATEGORY_LABEL[k as ExpenseCategory] ?? k;
@@ -478,13 +464,13 @@ async function Expenses({ params }: { params: Params }) {
 
         <Attach className="px-0 py-1">
           {rows.length === 0 ? (
-            <p className="px-4 py-8 text-center text-fg-2">Nenhuma despesa neste período. Lance a primeira aqui embaixo.</p>
+            <p className="px-4 py-8 text-center text-fg-2">Nenhuma despesa neste período.</p>
           ) : (
             <ul className="divide-y divide-line">
               {rows.map((e) => (
                 <li
                   key={e.id}
-                  className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-3.5 py-2.5", editId === e.id && "bg-hover")}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-3.5 py-2.5"
                 >
                   <div className="min-w-0 leading-tight">
                     <div className="flex items-center gap-1.5 font-medium text-ink">
@@ -502,7 +488,7 @@ async function Expenses({ params }: { params: Params }) {
                   <span className="whitespace-nowrap pl-2 font-semibold tabular-nums text-ink">{money(e.amount)}</span>
                   <div className="flex gap-0.5">
                     <Link
-                      href={`/admin/financeiro${qs({ tab: "despesas", periodo, categoria, edit: e.id })}#nova-despesa`}
+                      href={`/admin/financeiro/despesa?edit=${e.id}`}
                       aria-label="Editar"
                       className="grid size-8 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
                     >
@@ -518,23 +504,15 @@ async function Expenses({ params }: { params: Params }) {
       </Msg>
 
       <Msg id="nova-despesa" who={SPEAKERS.rino} d={1}>
-        {editing ? (
-          <p>
-            Editando <b className="font-semibold">{editing.description}</b>. Ajuste o que precisar e salve.
-          </p>
-        ) : (
-          <p>
-            Saiu dinheiro? <b className="font-semibold">Lance a despesa aqui</b> e ela entra no caixa e na DRE na hora.
-          </p>
-        )}
-        <Attach className="px-4 py-4">
-          <ExpenseForm action={saveExpense} expense={editing} />
-        </Attach>
-        {editing && (
-          <Pills>
-            <Pill href={`/admin/financeiro${qs({ tab: "despesas", periodo, categoria })}`}>Cancelar edição</Pill>
-          </Pills>
-        )}
+        <p>
+          Saiu dinheiro? <b className="font-semibold">Lance a despesa em poucos passos</b>: categoria, valor, o que foi e quando. Ela entra no caixa e na
+          DRE na hora.
+        </p>
+        <Pills>
+          <Pill primary href="/admin/financeiro/despesa">
+            <Plus className="size-3.5" /> Lançar despesa
+          </Pill>
+        </Pills>
       </Msg>
     </Feed>
   );

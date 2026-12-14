@@ -1191,3 +1191,41 @@ html[data-splash]:not([data-splash-out]) .onboard * {
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Lançamento por etapas (admin): cada pergunta entra deslizando no sentido
+   do passo; o check de sucesso "estala"
+   --------------------------------------------------------------------------- */
+.flow-step {
+  animation: flow-in 420ms var(--ease-out-quint) both;
+}
+.flow-step[data-dir="back"] {
+  animation-name: flow-in-back;
+}
+@keyframes flow-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes flow-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+.flow-pop {
+  animation: flow-pop 560ms cubic-bezier(0.2, 1.5, 0.4, 1) 80ms both;
+}
+@keyframes flow-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-step,
+  .flow-pop {
+    animation: none !important;
+  }
+}
