@@ -10,11 +10,10 @@ import { cn } from "@/lib/utils";
  * ingresso numerado e o selo que aparece na página da loja.
  */
 
-/** As 10 vagas lado a lado: ocupadas, a sua (pulsando) e as livres */
-export function PilotSeats({ taken, mine, tone = "dark" }: { taken: number; mine: number | null; tone?: "dark" | "light" }) {
-  const dark = tone === "dark";
+/** As 10 vagas lado a lado: ocupadas, a sua (com um anel) e as livres */
+export function PilotSeats({ taken, mine, tone = "dark" }: { taken: number; mine: number | null; tone?: "dark" | "light" | "brand" }) {
   return (
-    <ol className="grid grid-cols-5 gap-2 sm:grid-cols-10" aria-label={`${taken} de ${PILOT_SEATS} vagas do piloto ocupadas`}>
+    <ol className="grid grid-cols-5 gap-x-2 gap-y-8 sm:grid-cols-10 sm:gap-y-2" aria-label={`${taken} de ${PILOT_SEATS} vagas do piloto ocupadas`}>
       {Array.from({ length: PILOT_SEATS }, (_, i) => {
         const n = i + 1;
         const isMine = n === mine;
@@ -26,14 +25,28 @@ export function PilotSeats({ taken, mine, tone = "dark" }: { taken: number; mine
             aria-label={isMine ? `Vaga ${n}: a sua` : isTaken ? `Vaga ${n}: ocupada` : `Vaga ${n}: livre`}
             className={cn(
               "pilot-seat relative grid aspect-[4/5] place-items-center rounded-[14px] text-[15px] font-bold tabular-nums sm:text-[16px]",
-              isMine && "pilot-next bg-coral text-white shadow-[0_10px_24px_-10px_rgb(200_55_31/.8)]",
-              isTaken && (dark ? "bg-white/[.14] text-white/70" : "bg-ink text-white"),
-              !isMine && !isTaken && (dark ? "border-[1.5px] border-dashed border-white/25 text-white/40" : "border-[1.5px] border-dashed border-line-2 text-fg-3"),
+              isMine &&
+                (tone === "brand"
+                  ? "pilot-next bg-white text-brand [--ring:#fff]"
+                  : "pilot-next bg-coral text-white shadow-[0_10px_24px_-10px_rgb(200_55_31/.8)]"),
+              isTaken && (tone === "light" ? "bg-ink text-white" : tone === "brand" ? "bg-ink text-white" : "bg-white/[.14] text-white/70"),
+              !isMine &&
+                !isTaken &&
+                (tone === "brand"
+                  ? "border-[1.5px] border-white/45 text-white/85"
+                  : tone === "light"
+                    ? "border-[1.5px] border-dashed border-line-2 text-fg-3"
+                    : "border-[1.5px] border-dashed border-white/25 text-white/40"),
             )}
           >
             {isTaken ? <Check className="size-4" strokeWidth={3} aria-hidden /> : pilotLabel(n)}
             {isMine && (
-              <span className="absolute -bottom-[22px] whitespace-nowrap text-[10.5px] font-semibold uppercase tracking-[.08em] text-coral">
+              <span
+                className={cn(
+                  "absolute -bottom-[22px] whitespace-nowrap text-[10.5px] font-bold uppercase tracking-[.1em]",
+                  tone === "brand" ? "text-white" : "text-coral",
+                )}
+              >
                 sua
               </span>
             )}
@@ -47,50 +60,62 @@ export function PilotSeats({ taken, mine, tone = "dark" }: { taken: number; mine
 /**
  * O ingresso da loja piloto: número grande, nome da loja e a data de entrada.
  * `reserved` = ainda não é dela (o cadastro não terminou): mostra "reservada".
+ * `tone`: laranja chapado da marca (padrão) ou papel branco (sobre fundo laranja).
  */
 export function PilotTicket({
   number,
   storeName,
   since,
   reserved,
+  tone = "brand",
   className,
 }: {
   number: number;
   storeName?: string;
   since?: Date;
   reserved?: boolean;
+  tone?: "brand" | "paper";
   className?: string;
 }) {
   const month = (since ?? new Date()).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
+  const paper = tone === "paper";
   return (
-    <div className={cn("pilot-in relative w-full max-w-[360px] -rotate-[1.5deg]", className)}>
-      <div className="pilot-ticket relative overflow-hidden rounded-[26px] bg-[linear-gradient(150deg,#ff6a4d_0%,#eb3b25_45%,#b82a16_100%)] text-white shadow-[0_30px_60px_-24px_rgb(184_42_22/.7)]">
-        <div className="pilot-sheen pointer-events-none absolute inset-0" aria-hidden />
-        <span aria-hidden className="pointer-events-none absolute -right-10 -top-12 size-44 rounded-full bg-white/10" />
+    <div className={cn("pilot-in relative w-full max-w-[360px] -rotate-2", className)}>
+      <div
+        className={cn(
+          "pilot-ticket relative overflow-hidden rounded-[24px]",
+          paper ? "bg-white text-ink shadow-[0_24px_48px_-28px_rgb(60_14_6/.55)]" : "bg-brand text-white shadow-[0_22px_44px_-28px_rgb(120_30_15/.6)]",
+        )}
+      >
         <div className="relative px-6 pb-5 pt-5">
           <div className="flex items-center justify-between gap-3">
-            <Wordmark className="h-[15px] text-white" />
-            <span className="rounded-full border border-white/40 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[.12em]">
+            <Wordmark className={cn("h-[15px]", paper ? "text-brand" : "text-white")} />
+            <span
+              className={cn(
+                "rounded-full border-[1.5px] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[.12em]",
+                paper ? "border-ink/15 text-ink" : "border-white/50",
+              )}
+            >
               Projeto piloto
             </span>
           </div>
-          <p className="mt-5 text-[12px] font-semibold uppercase tracking-[.14em] text-white/70">Empresa piloto</p>
+          <p className={cn("mt-6 text-[12px] font-semibold uppercase tracking-[.14em]", paper ? "text-fg-3" : "text-white/75")}>Empresa piloto</p>
           <p className="mt-1 flex items-baseline gap-1.5 font-bold leading-none tracking-[-0.05em]">
-            <span className="text-[13px] tracking-normal text-white/70">nº</span>
-            <span className="text-[76px] tabular-nums">{pilotLabel(number)}</span>
-            <span className="text-[26px] text-white/55">/{PILOT_SEATS}</span>
+            <span className={cn("text-[13px] tracking-normal", paper ? "text-fg-3" : "text-white/75")}>nº</span>
+            <span className={cn("text-[80px] tabular-nums", paper && "text-brand")}>{pilotLabel(number)}</span>
+            <span className={cn("text-[26px]", paper ? "text-ink/25" : "text-white/55")}>/{PILOT_SEATS}</span>
           </p>
         </div>
         {/* picote */}
-        <div aria-hidden className="relative mx-5 border-t-2 border-dashed border-white/30" />
+        <div aria-hidden className={cn("relative mx-5 border-t-2 border-dashed", paper ? "border-ink/15" : "border-white/35")} />
         <div className="relative flex items-end justify-between gap-3 px-6 pb-5 pt-4">
           <div className="min-w-0">
             <p className="truncate text-[16px] font-bold tracking-[-0.01em]">{storeName || "Sua loja aqui"}</p>
-            <p className="mt-0.5 text-[12.5px] text-white/75">
+            <p className={cn("mt-0.5 text-[12.5px]", paper ? "text-fg-2" : "text-white/80")}>
               {reserved ? "Vaga reservada para você" : `Fundadora desde ${month}`}
             </p>
           </div>
-          <Ticket className="size-7 shrink-0 -rotate-12 text-white/70" aria-hidden />
+          <Ticket className={cn("size-6 shrink-0", paper ? "text-ink/30" : "text-white/70")} strokeWidth={1.8} aria-hidden />
         </div>
       </div>
     </div>

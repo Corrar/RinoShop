@@ -7,6 +7,7 @@ import { getCityNeighborhoods, getSettings } from "@/lib/settings";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
+import { Mascot } from "@/components/brand/mascot";
 import { categoryEmoji } from "@/lib/visuals";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
@@ -196,49 +197,52 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   );
 }
 
-/** Topo do cadastro enquanto o projeto piloto tem vaga: ingresso numerado e as 10 vagas */
+/**
+ * Topo do cadastro enquanto o projeto piloto tem vaga, nas três cores da marca
+ * (laranja, branco e preto, como o login): ingresso de papel com o Rino espiando
+ * e as 10 vagas.
+ */
 function PilotHero({ seats, next, pills }: { seats: Seats; next: number; pills: string[] }) {
   return (
-    <section
-      aria-labelledby="pilot-title"
-      className="relative isolate overflow-hidden rounded-[32px] bg-ink px-5 pb-10 pt-7 text-white shadow-[0_30px_60px_-30px_rgb(0_0_0/.6)] sm:px-10 sm:pb-12 sm:pt-10"
-    >
-      <span aria-hidden className="pointer-events-none absolute -right-24 -top-32 -z-10 size-[420px] rounded-full bg-[radial-gradient(closest-side,rgb(235_59_37/.5),transparent)]" />
-      <span aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 -z-10 size-[380px] rounded-full bg-[radial-gradient(closest-side,rgb(255_209_102/.14),transparent)]" />
-      <div className="grid items-center gap-9 md:grid-cols-[minmax(0,1fr)_minmax(0,330px)] md:gap-12">
+    <section aria-labelledby="pilot-title" className="relative overflow-hidden rounded-[32px] bg-brand px-5 pb-11 pt-7 text-white sm:px-10 sm:pb-12 sm:pt-10">
+      <div className="grid items-center gap-12 md:grid-cols-[minmax(0,1fr)_minmax(0,330px)] md:gap-12">
         <div className="min-w-0">
-          <p className="inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-full bg-white/10 pl-2 pr-3.5 text-[11.5px] font-semibold uppercase tracking-[.06em] text-[#ff8a70] min-[360px]:text-[12.5px] min-[360px]:tracking-[.1em]">
-            <span className="grid size-5 place-items-center rounded-full bg-coral text-[11px] text-white">{seats.left}</span>
+          <p className="inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-full border-[1.5px] border-white/60 pl-1.5 pr-3.5 text-[11.5px] font-bold uppercase tracking-[.08em] min-[360px]:text-[12px] min-[360px]:tracking-[.1em]">
+            <span className="grid size-5 place-items-center rounded-full bg-white text-[11px] tabular-nums text-brand">{seats.left}</span>
             Projeto piloto · {seats.left === 1 ? "última vaga" : `${seats.left} vagas`}
           </p>
-          <h1 id="pilot-title" className="mt-4 max-w-[15ch] text-balance text-[36px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[54px]">
-            Seja uma das <span className="text-[#ff8a70]">{PILOT_SEATS} primeiras</span> empresas do Vitraa.
+          <h1 id="pilot-title" className="mt-5 max-w-[15ch] text-balance text-[38px] font-bold leading-[1] tracking-[-0.045em] sm:text-[56px]">
+            Seja uma das <span className="text-ink">{PILOT_SEATS} primeiras</span> empresas do Vitraa.
           </h1>
-          <p className="mt-4 max-w-[46ch] text-[15.5px] leading-relaxed text-white/70 sm:text-[17px]">
+          <p className="mt-4 max-w-[44ch] text-[15.5px] font-medium leading-relaxed sm:text-[17px]">
             O app do comércio de Rinópolis está começando, e as primeiras lojas entram com cadastro especial. A sua entra como{" "}
-            <b className="font-semibold text-white">empresa piloto nº {pilotLabel(next)}</b>, com selo na página para sempre.
+            <b className="font-bold">empresa piloto nº {pilotLabel(next)}</b>, com selo na página para sempre.
           </p>
           <ul className="mt-5 flex flex-wrap gap-2" aria-label="Condições">
             {pills.map((t) => (
-              <li key={t} className="inline-flex h-9 items-center rounded-full border-[1.5px] border-white/25 px-3.5 text-[13.5px] font-semibold text-white">
+              <li key={t} className="inline-flex h-9 items-center rounded-full border-[1.5px] border-white/60 px-3.5 text-[13.5px] font-semibold">
                 {t}
               </li>
             ))}
           </ul>
           <PilotCta seat={pilotLabel(next)} />
         </div>
-        <div className="flex justify-center md:justify-end">
-          <PilotTicket number={next} reserved />
+        <div className="relative mx-auto w-full max-w-[330px] pt-6 md:pt-0">
+          <PilotTicket number={next} reserved tone="paper" />
+          {/* o Rino espia por cima do ingresso */}
+          <div aria-hidden className="pointer-events-none absolute -top-[44px] right-5 w-[84px] rotate-6 md:-top-[72px]">
+            <Mascot sizes="84px" className="w-full" />
+          </div>
         </div>
       </div>
-      <div className="mt-10 grid gap-3 sm:mt-12">
+      <div className="mt-10 grid gap-3 border-t-[1.5px] border-white/25 pt-6 sm:mt-12">
         <p className="flex items-baseline justify-between gap-3 text-[13px]">
-          <span className="font-semibold text-white">Vagas do piloto</span>
-          <span className="text-white/55">
+          <span className="font-bold">Vagas do piloto</span>
+          <span className="text-right font-medium">
             {seats.taken === 0 ? "Nenhuma ocupada ainda: seja a primeira" : `${seats.taken} ${seats.taken === 1 ? "ocupada" : "ocupadas"} · ${seats.left} ${seats.left === 1 ? "livre" : "livres"}`}
           </span>
         </p>
-        <PilotSeats taken={seats.taken} mine={next} />
+        <PilotSeats taken={seats.taken} mine={next} tone="brand" />
       </div>
     </section>
   );

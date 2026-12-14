@@ -282,6 +282,18 @@
   animation: rs-auth-phones-in 900ms var(--ease-out-quint) 120ms both;
 }
 
+/* lista de bairros com busca: abre descendo de leve a partir do campo */
+@keyframes rs-hood-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+.hood-pop {
+  transform-origin: top right;
+  animation: rs-hood-pop 180ms var(--ease-out-quint) both;
+}
+
 /* revelar ao rolar (navegadores com scroll-driven animations; os demais mostram direto) */
 @supports (animation-timeline: view()) {
   .reveal {
@@ -685,6 +697,7 @@
   .bob,
   .rise,
   .auth-phones-in,
+  .hood-pop,
   .stagger > *,
   .reveal,
   .pop-in,
@@ -1289,26 +1302,13 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   }
 }
 
-/* projeto piloto (cadastro das 10 primeiras empresas): ingresso, vagas e brilho */
+/* projeto piloto (cadastro das 10 primeiras empresas): ingresso e vagas */
 .pilot-ticket {
   /* recortes de ingresso nas laterais, na altura do picote */
   --notch: 13px;
   mask:
     radial-gradient(circle var(--notch) at 0 var(--cut, 62%), #0000 98%, #000) left / 51% 100% no-repeat,
     radial-gradient(circle var(--notch) at 100% var(--cut, 62%), #0000 98%, #000) right / 51% 100% no-repeat;
-}
-.pilot-sheen {
-  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.16) 50%, transparent 62%) -160% 0 / 250% 100% no-repeat;
-  animation: pilot-sheen 3.6s ease-in-out 1.2s infinite;
-}
-@keyframes pilot-sheen {
-  0%,
-  55% {
-    background-position: -160% 0;
-  }
-  100% {
-    background-position: 260% 0;
-  }
 }
 .pilot-seat {
   animation: pilot-seat 520ms cubic-bezier(0.2, 1.4, 0.4, 1) calc(var(--i, 0) * 55ms + 150ms) both;
@@ -1324,7 +1324,7 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   position: absolute;
   inset: -4px;
   border-radius: inherit;
-  border: 2px solid var(--color-coral);
+  border: 2px solid var(--ring, var(--color-coral));
   animation: pilot-ring 1.8s ease-out 900ms infinite;
 }
 @keyframes pilot-ring {
@@ -1367,7 +1367,6 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pilot-sheen,
   .pilot-seat,
   .pilot-next::after,
   .pilot-in {

@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   AtSign,
   Check,
-  ChevronDown,
   CircleAlert,
   Eye,
   EyeOff,
@@ -27,6 +26,7 @@ import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 import { PilotTicket } from "@/components/pilot/pilot";
+import { HoodPicker } from "./hood-picker";
 import { PILOT_SEATS, pilotLabel } from "@/lib/pilot-shared";
 import {
   ACCOUNT_FIELDS,
@@ -227,16 +227,12 @@ export function OnboardingWizard({
   const [sameNumber, setSameNumber] = useState(true);
   const [whatsappOwn, setWhatsappOwn] = useState("");
   const [address, setAddress] = useState("");
-  const [hoodChoice, setHoodChoice] = useState("");
-  const [hoodText, setHoodText] = useState("");
+  const [neighborhood, setNeighborhood] = useState("");
 
   // um telefone só: o WhatsApp da loja começa igual ao celular do passo 1 (ou da conta)
   const ownerNumber = loggedUser ? maskPhone(loggedUser.phone ?? "") : ownerPhone;
   const canShare = ownerNumber.replace(/\D/g, "").length >= 10;
   const whatsapp = sameNumber && canShare ? ownerNumber : whatsappOwn;
-  const hasHoodList = neighborhoods.length > 0;
-  const hoodIsOther = !hasHoodList || hoodChoice === OTHER_HOOD;
-  const neighborhood = hoodIsOther ? hoodText : hoodChoice;
 
   const accountValues = { ownerName, email, password, ownerPhone };
   const businessValues = { storeName, categoryIds, otherOn, categoryOther, whatsapp, document, address, neighborhood };
@@ -303,13 +299,13 @@ export function OnboardingWizard({
   // leva o foco (e a tela) até o primeiro campo com erro
   useEffect(() => {
     if (!focusKey) return;
-    const id = focusKey.key === "neighborhood" && hoodIsOther ? "neighborhoodOther" : focusKey.key;
+    const id = focusKey.key;
     const el = window.document.getElementById(id);
     const target = (el?.matches("input,select,textarea,button") ? el : el?.querySelector<HTMLElement>("button,input")) ?? el;
     if (!target) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [focusKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focusKey]);
 
   const topRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
@@ -587,44 +583,17 @@ export function OnboardingWizard({
                 {...invalidProps("address", errorOf("address"))}
               />
             </WField>
-            <WField label="Bairro" htmlFor="neighborhood" labelFor={hasHoodList ? "neighborhood" : "neighborhoodOther"} error={errorOf("neighborhood")}>
+            <WField label="Bairro" htmlFor="neighborhood" error={errorOf("neighborhood")}>
               <input type="hidden" name="neighborhood" value={neighborhood} />
-              {hasHoodList && (
-                <div className="relative">
-                  <select
-                    id="neighborhood"
-                    value={hoodChoice}
-                    required
-                    onChange={(e) => edit("neighborhood", setHoodChoice)(e.target.value)}
-                    className={cn(wInput, "cursor-pointer appearance-none pr-11", !hoodChoice && "text-fg-3")}
-                    {...invalidProps("neighborhood", errorOf("neighborhood"))}
-                  >
-                    <option value="" disabled>
-                      Selecione o bairro
-                    </option>
-                    {neighborhoods.map((n) => (
-                      <option key={n} value={n} className="text-ink">
-                        {n}
-                      </option>
-                    ))}
-                    <option value={OTHER_HOOD} className="text-ink">
-                      Outro bairro…
-                    </option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-fg-2" aria-hidden />
-                </div>
-              )}
-              {hoodIsOther && (
-                <WInput
-                  id="neighborhoodOther"
-                  aria-label={hasHoodList ? "Nome do bairro" : undefined}
-                  value={hoodText}
-                  onChange={(e) => edit("neighborhood", setHoodText)(e.target.value)}
-                  maxLength={40}
-                  placeholder="Nome do bairro"
-                  {...invalidProps("neighborhood", errorOf("neighborhood"))}
-                />
-              )}
+              <HoodPicker
+                id="neighborhood"
+                value={neighborhood}
+                onChange={edit("neighborhood", setNeighborhood)}
+                options={neighborhoods}
+                placeholder={neighborhoods.length ? "Digite ou escolha" : "Nome do bairro"}
+                className={wInput}
+                {...invalidProps("neighborhood", errorOf("neighborhood"))}
+              />
             </WField>
           </div>
         </section>
@@ -751,7 +720,6 @@ export function OnboardingWizard({
   );
 }
 
-const OTHER_HOOD = "__outro";
 
 function without(errors: FieldErrors, key: string): FieldErrors {
   const next = { ...errors };
