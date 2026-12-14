@@ -200,7 +200,7 @@ export function OnboardingWizard({
   }, [step]);
 
   return (
-    <div ref={topRef} className="grid scroll-mt-6 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    <div ref={topRef} className="grid scroll-mt-6 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <form
         onSubmit={(e) => {
           if (isAccountStep) {
@@ -338,7 +338,7 @@ export function OnboardingWizard({
         <div className="flex items-center justify-between gap-2">
           {step > 0 && !loggedUser ? (
             <Button type="button" variant="ghost" size="lg" onClick={() => setStep(0)}>
-              <ArrowLeft className="size-4" /> Voltar
+              <ArrowLeft className="size-4" /> <span className="max-[359px]:sr-only">Voltar</span>
             </Button>
           ) : (
             <span />
@@ -348,7 +348,7 @@ export function OnboardingWizard({
               Continuar <ArrowRight className="size-4" />
             </Button>
           ) : (
-            <PendingButton pending={pending} variant="coral" size="lg" pendingText="Criando sua loja…">
+            <PendingButton pending={pending} variant="coral" size="lg" pendingText="Criando sua loja…" className="min-w-0">
               <Rocket className="size-4" /> Criar minha loja
             </PendingButton>
           )}

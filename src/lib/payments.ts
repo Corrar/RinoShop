@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { db } from "./db";
 import { getSettings } from "./settings";
 import { dayStart, localDayKey } from "./dates";
+import { pixKeyForPayload } from "./pix-key";
 
 /**
  * Pagamentos do Vitraa (destaques pagos e assinaturas).
@@ -146,7 +147,7 @@ function createStaticPixProvider(kind: "manual" | "mock"): PaymentProvider {
     const p = parseExternalId(externalId);
     if (!p || p.kind !== kind) return null;
     const settings = await getSettings();
-    const key = settings.pixKey.trim() || (kind === "mock" ? "financeiro@vitraa.com.br" : "");
+    const key = pixKeyForPayload(settings.pixKey) || (kind === "mock" ? "financeiro@vitraa.com.br" : "");
     if (!key) throw new PixKeyMissingError();
     const pixCopyPaste = buildPixPayload({
       key,

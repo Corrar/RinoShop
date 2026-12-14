@@ -75,6 +75,9 @@ export const moneyField = ({
 }: { required?: boolean; min?: number; label?: string } = {}) =>
   z
     .union([z.string(), z.number(), z.null(), z.undefined()])
+    // .optional(): no zod 4 a chave pode faltar no FormData (campo escondido ou desabilitado);
+    // o transform roda mesmo assim com undefined (vira null, ou "Informe…" quando é obrigatório)
+    .optional()
     .transform((v, ctx): number | null => {
       const text = v == null ? "" : String(v).trim();
       if (!text) {
@@ -104,6 +107,9 @@ export const moneyField = ({
 export const intField = ({ min = 0, max, label = "um número" }: { min?: number; max: number; label?: string }) =>
   z
     .union([z.string(), z.number(), z.null(), z.undefined()])
+    // .optional(): no zod 4 a chave pode faltar no FormData (campo escondido ou desabilitado);
+    // o transform roda mesmo assim com undefined (vira null, ou "Informe…" quando é obrigatório)
+    .optional()
     .transform((v, ctx): number | null => {
       const text = v == null ? "" : String(v).trim().replace(/\.(?=\d{3}(\D|$))/g, "");
       if (!text) return null;

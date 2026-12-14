@@ -92,7 +92,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                         <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                       </summary>
                       <div className="grid gap-3 border-t border-line px-3 py-3">
-                        <ActionForm action={setUserRole} className="flex flex-wrap items-center gap-1.5" messageClassName="mt-0 w-full [&_p]:px-2.5 [&_p]:py-1 [&_p]:text-[11.5px]">
+                        <ActionForm action={setUserRole} className="flex flex-wrap items-center gap-1.5 whitespace-nowrap" messageClassName="mt-0 w-full [&_p]:px-2.5 [&_p]:py-1 [&_p]:text-[11.5px]">
                           <input type="hidden" name="id" value={u.id} />
                           <Select name="role" defaultValue={u.role} className="h-9 !w-[150px] rounded-full px-3 text-[13px]" aria-label="Papel">
                             {ROLES.map((r) => (
@@ -105,7 +105,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                             Salvar papel
                           </ConfirmSubmit>
                         </ActionForm>
-                        {u.active && <AccessLinkButton userId={u.id} action={accessLinkFor} variant="secondary" label="Gerar link de acesso" />}
+                        {u.active && u.role !== "ADMIN" && <AccessLinkButton userId={u.id} action={accessLinkFor} variant="secondary" label="Gerar link de acesso" />}
                         {u.active ? (
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
                             Desativar conta
@@ -128,7 +128,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                 <th>Usuário</th>
                 <th>Papel</th>
                 <th>Atividade</th>
-                <th>Cadastro</th>
+                <th className="hidden 2xl:table-cell">Cadastro</th>
                 <th>Situação</th>
                 <th className="text-right">Ações</th>
               </tr>
@@ -139,7 +139,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                 return (
                   <tr key={u.id} className={u.active ? undefined : "opacity-60"}>
                     <td>
-                      <div className="flex min-w-[220px] items-center gap-3">
+                      <div className="flex min-w-[200px] items-center gap-3">
                         <span className="grid grid-cols-1 size-9 shrink-0 place-items-center rounded-full bg-sunken text-[13px] font-bold">
                           {initials(u.name)}
                         </span>
@@ -151,13 +151,13 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                         </span>
                       </div>
                     </td>
-                    <td className="min-w-[250px]">
+                    <td className="min-w-[236px]">
                       {self ? (
                         <Badge tone={ROLE_TONE[u.role as Role]}>{ROLE_LABEL[u.role as Role] ?? u.role}</Badge>
                       ) : (
                         <ActionForm action={setUserRole} className="flex flex-wrap items-center gap-1.5" messageClassName="mt-0 w-full [&_p]:px-2.5 [&_p]:py-1 [&_p]:text-[11.5px]">
                           <input type="hidden" name="id" value={u.id} />
-                          <Select name="role" defaultValue={u.role} className="h-8 !w-[130px] rounded-full px-3 text-[12.5px]" aria-label="Papel">
+                          <Select name="role" defaultValue={u.role} className="h-8 !w-[150px] rounded-full px-3 text-[12.5px]" aria-label="Papel">
                             {ROLES.map((r) => (
                               <option key={r} value={r}>
                                 {ROLE_LABEL[r]}
@@ -176,14 +176,14 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                         {u._count.reviews} aval. · {u._count.favorites} fav.
                       </span>
                     </td>
-                    <td className="whitespace-nowrap text-[12.5px] text-fg-3">{date(u.createdAt)}</td>
+                    <td className="hidden whitespace-nowrap text-[12.5px] text-fg-3 2xl:table-cell">{date(u.createdAt)}</td>
                     <td>{u.active ? <Badge tone="mint">Ativo</Badge> : <Badge tone="danger">Inativo</Badge>}</td>
-                    <td className="text-right">
+                    <td className="whitespace-nowrap text-right">
                       {self ? (
                         <span className="text-[12px] text-fg-3">—</span>
                       ) : u.active ? (
                         <div className="flex justify-end gap-1">
-                          <AccessLinkButton userId={u.id} action={accessLinkFor} />
+                          {u.role !== "ADMIN" && <AccessLinkButton userId={u.id} action={accessLinkFor} />}
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
                             Desativar
                           </ActionButton>

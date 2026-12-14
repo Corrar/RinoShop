@@ -34,7 +34,8 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
     db.plan.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     db.transaction.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.product.count({ where: { storeId: store.id } }),
-    db.coupon.count({ where: { storeId: store.id, active: true } }),
+    // mesmo critério do limite do plano: ligados e ainda não vencidos
+    db.coupon.count({ where: { storeId: store.id, active: true, OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] } }),
     getStoreLimits(store.id),
   ]);
   const sub = store.subscription;

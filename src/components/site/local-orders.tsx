@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { orderNumber } from "@/lib/constants";
+import { orderNumber, orderStatusLabel } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import { date, money } from "@/lib/format";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { myOrdersStore, trackingHref } from "@/components/site/cart/my-orders";
@@ -26,6 +27,7 @@ export function LocalOrders({
   const all = useLocalStore(myOrdersStore);
   const skip = new Set(exclude);
   const list = all.filter((o) => !skip.has(o.id));
+  const status = useOrderStatuses(list);
   if (!list.length) return <>{empty ?? null}</>;
   return (
     <>
@@ -43,11 +45,27 @@ export function LocalOrders({
                 </span>
                 <span className="grid min-w-0 flex-1 leading-tight">
                   <span className="flex items-baseline justify-between gap-3">
-                    <b className="truncate text-[15.5px] font-semibold text-ink">{o.storeName}</b>
+                    <b className="min-w-0 truncate text-[15.5px] font-semibold text-ink">{o.storeName}</b>
                     <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
                   </span>
-                  <small className="mt-1 text-[12.5px] text-fg-2">
-                    {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  <small className="mt-1 flex min-w-0 items-center gap-2 text-[12.5px] text-fg-2">
+                    <span className="truncate">
+                      {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                    {status[o.id] && (
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
+                          status[o.id].status === "CANCELLED"
+                            ? "bg-coral-soft text-coral"
+                            : status[o.id].status === "COMPLETED"
+                              ? "bg-sunken text-fg-2"
+                              : "bg-mint-soft text-mint",
+                        )}
+                      >
+                        {orderStatusLabel(status[o.id].status, status[o.id].mode)}
+                      </span>
+                    )}
                   </small>
                 </span>
                 <ChevronRight className="size-5 shrink-0 text-fg-3" />
@@ -59,4 +77,32 @@ export function LocalOrders({
       {after}
     </>
   );
+}
+
+type Status = { status: string; mode: string | null };
+
+/** Status de agora dos pedidos do aparelho (os mais recentes), pelo mesmo link de acompanhamento */
+function useOrderStatuses(list: { id: string; token: string }[]) {
+  const [map, setMap] = useState<Record<string, Status>>({});
+  const key = list
+    .slice(0, 10)
+    .map((o) => `${o.id}:${o.token}`)
+    .join(",");
+  useEffect(() => {
+    if (!key) return;
+    const ctrl = new AbortController();
+    for (const pair of key.split(",")) {
+      const [id, token] = pair.split(":");
+      fetch(`/api/pedido/${id}?t=${encodeURIComponent(token)}`, { cache: "no-store", signal: ctrl.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<Status>) : null))
+        .then((s) => {
+          if (s?.status) setMap((m) => ({ ...m, [id]: { status: s.status, mode: s.mode ?? null } }));
+        })
+        .catch(() => {
+          /* sem rede ou pedido apagado: a linha fica sem status */
+        });
+    }
+    return () => ctrl.abort();
+  }, [key]);
+  return map;
 }

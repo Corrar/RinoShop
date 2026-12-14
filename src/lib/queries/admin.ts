@@ -28,6 +28,7 @@ import {
   txDate,
 } from "@/lib/finance";
 import { safeJson } from "@/lib/utils";
+import { dayStart } from "@/lib/dates";
 
 const DAY = 86_400_000;
 
@@ -242,8 +243,9 @@ export type TxFilters = {
 /** Converte filtros de URL na janela de datas (datas "de/até" vencem o atalho de período). */
 export function filterWindow(f: TxFilters, now: Date = new Date()): DateWindow {
   if (f.de || f.ate) {
-    const start = f.de ? new Date(`${f.de}T00:00:00`) : null;
-    const end = f.ate ? new Date(new Date(`${f.ate}T00:00:00`).getTime() + DAY) : new Date(now.getTime() + 1);
+    // dias no fuso de Rinópolis (o servidor roda em UTC)
+    const start = f.de ? dayStart(f.de) : null;
+    const end = f.ate ? new Date(dayStart(f.ate).getTime() + DAY) : new Date(now.getTime() + 1);
     return {
       start: start && !Number.isNaN(start.getTime()) ? start : null,
       end: Number.isNaN(end.getTime()) ? new Date(now.getTime() + 1) : end,

@@ -31,7 +31,7 @@ export default async function SettingsPage() {
               </Field>
               <Field
                 label={<span className="inline-flex items-center gap-1.5"><QrCode className="size-3.5" /> Chave PIX</span>}
-                hint="Para onde os lojistas pagam destaques e assinaturas manuais (e-mail, CNPJ, telefone ou chave aleatória)."
+                hint="Para onde os lojistas pagam destaques e assinaturas manuais (e-mail, CPF, CNPJ, telefone ou chave aleatória). Pode digitar com pontos e traços: o Vitraa ajusta."
               >
                 <Input name="pixKey" defaultValue={s.pixKey} placeholder="financeiro@vitraa.com.br" />
               </Field>

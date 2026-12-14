@@ -192,7 +192,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         </div>
 
         {/* rodapé */}
-        <div className="shrink-0 border-t border-line bg-card px-4 py-3 sm:px-6 sm:py-4">
+        <div className="shrink-0 border-t border-line bg-card px-4 py-3 max-[380px]:px-3 sm:px-6 sm:py-4">
           {!p.available ? (
             <button
               type="button"
@@ -202,16 +202,21 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               Indisponível no momento
             </button>
           ) : enabled ? (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 max-[380px]:gap-2">
               {!single && (
-                <QtyStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={(v) => setQty(Math.max(1, Math.min(maxQty, v)))} />
+                <QtyStepper
+                  value={Math.min(qty, maxQty)}
+                  max={maxQty}
+                  onChange={(v) => setQty(Math.max(1, Math.min(maxQty, v)))}
+                  className="max-[380px]:[&>button]:size-9"
+                />
               )}
               <button
                 type="button"
                 data-autofocus
                 onClick={submit}
                 className={cn(
-                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral px-4 text-[15px] font-semibold text-white",
+                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral px-4 text-[15px] font-semibold text-white max-[380px]:px-3 max-[380px]:text-[14px]",
                   "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
                 )}
               >
@@ -226,7 +231,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   ) : (
                     "Adicionar"
                   )}</span>
-                <span className="tabular-nums">{money(total)}</span>
+                <span className="shrink-0 tabular-nums">{total === 0 ? "Grátis" : money(total)}</span>
               </button>
             </div>
           ) : (

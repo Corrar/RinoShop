@@ -8,10 +8,22 @@ import { onlyDigits } from "@/lib/utils";
 import { parseNeighborhoods } from "@/lib/settings";
 import type { ActionState } from "@/components/admin/action-state";
 import { formObject, invalid, ok } from "../_lib/action-utils";
+import { normalizePixKey } from "@/lib/pix-key";
 
 const schema = z.object({
   platformName: z.string().trim().min(2, "Nome muito curto").max(40),
-  pixKey: z.string().trim().max(120).default(""),
+  pixKey: z
+    .string()
+    .trim()
+    .max(120)
+    .default("")
+    .transform((v, ctx) => {
+      if (!v) return "";
+      const r = normalizePixKey(v);
+      if (r.ok) return r.key;
+      ctx.addIssue({ code: "custom", message: r.error });
+      return z.NEVER;
+    }),
   supportEmail: z.union([z.literal(""), z.email("E-mail inválido")]).default(""),
   supportPhone: z
     .string()

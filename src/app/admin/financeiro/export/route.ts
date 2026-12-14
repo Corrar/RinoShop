@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { TZ_OFFSET_MS } from "@/lib/dates";
 import { exportTransactions, type TxFilters } from "@/lib/queries/admin";
 import { TRANSACTION_STATUS_LABEL, TRANSACTION_TYPE_LABEL, type TransactionStatus, type TransactionType } from "@/lib/constants";
 
@@ -12,7 +13,8 @@ function field(v: string | number | null | undefined) {
 }
 
 const reais = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
-const iso = (d: Date | null) => (d ? d.toISOString().replace("T", " ").slice(0, 19) : "");
+/** horário de Rinópolis (UTC-3), o mesmo da tela; a coluna diz o fuso */
+const iso = (d: Date | null) => (d ? new Date(d.getTime() - TZ_OFFSET_MS).toISOString().replace("T", " ").slice(0, 19) : "");
 
 export async function GET(request: NextRequest) {
   // o proxy já barra quem não está logado; aqui garantimos o papel ADMIN
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest) {
   };
   const rows = await exportTransactions(filters);
 
-  const header = ["id", "data_competencia", "criado_em", "pago_em", "tipo", "status", "metodo", "loja", "descricao", "valor_rs", "taxa_rs", "liquido_rs", "id_externo"];
+  const header = ["id", "data_competencia_brt", "criado_em_brt", "pago_em_brt", "tipo", "status", "metodo", "loja", "descricao", "valor_rs", "taxa_rs", "liquido_rs", "id_externo"];
   const lines = rows.map((t) =>
     [
       t.id,

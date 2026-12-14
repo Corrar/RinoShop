@@ -341,7 +341,7 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
   }
 
   // itens e valores (pedidos de quem tem conta)
-  const perProduct = new Map<string, { name: string; qty: number; revenue: number }>();
+  const perProduct = new Map<string, { name: string; qty: number; revenue: number; orders: number }>();
   const couponCount = new Map<string, number>();
   let revenue = 0;
   let items = 0;
@@ -358,10 +358,13 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
       withCoupon++;
       couponCount.set(o.couponCode, (couponCount.get(o.couponCode) ?? 0) + 1);
     }
+    const seen = new Set<string>();
     for (const it of list) {
-      const p = perProduct.get(it.productId) ?? { name: it.name, qty: 0, revenue: 0 };
+      const p = perProduct.get(it.productId) ?? { name: it.name, qty: 0, revenue: 0, orders: 0 };
       p.qty += it.qty;
       p.revenue += it.qty * it.unitPrice;
+      if (!seen.has(it.productId)) p.orders++;
+      seen.add(it.productId);
       perProduct.set(it.productId, p);
     }
     return { o, list };
@@ -382,12 +385,15 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
     return {
       productId: id,
       name: nameOf.get(id) ?? agg?.name ?? "Produto removido",
-      orders: eventCount.get(id) ?? 0,
+      // pedidos salvos (sem os cancelados) quando há; senão os envios antigos pelo WhatsApp (eventos)
+      orders: agg ? agg.orders : appOrders.length ? 0 : (eventCount.get(id) ?? 0),
       qty: agg?.qty ?? 0,
       revenue: agg?.revenue ?? 0,
       exists: nameOf.has(id),
     };
   });
+  // produto que só saiu em pedido cancelado não entra no ranking
+  const ranked = top.filter((t) => t.orders > 0 || t.qty > 0).sort((a, b) => b.orders - a.orders || b.qty - a.qty);
 
   const valued = orders.length;
   return {
@@ -404,7 +410,7 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
     coupons: [...couponCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([code, count]) => ({ code, count })),
     byHour,
     byWeekday,
-    top,
+    top: ranked,
     recent: parsed.slice(0, 20).map(({ o, list }) => ({
       id: o.id,
       createdAt: o.createdAt,

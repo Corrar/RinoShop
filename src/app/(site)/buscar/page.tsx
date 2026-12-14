@@ -59,6 +59,7 @@ export async function generateMetadata(props: PageProps<"/buscar">): Promise<Met
   // páginas de resultado não entram no Google (evita spam de termos inventados indexados)
   return {
     title: q ? `“${q.slice(0, 60)}” em Rinópolis` : "Buscar lojas e serviços",
+    alternates: { canonical: "/buscar" },
     ...(q ? { robots: { index: false, follow: true } } : {}),
   };
 }

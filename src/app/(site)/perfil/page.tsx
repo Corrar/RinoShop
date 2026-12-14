@@ -87,7 +87,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           </div>
         </aside>
 
-        <main className="min-w-0">
+        <div className="min-w-0">
           {/* celular: título + abas em pílula */}
           <div className="pt-5 md:hidden">
             <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink">Perfil</h1>
@@ -112,7 +112,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           </div>
 
           <Footer logout={tab !== "seguranca"} />
-        </main>
+        </div>
       </div>
     </div>
   );

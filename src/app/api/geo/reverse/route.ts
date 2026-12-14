@@ -7,8 +7,11 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
  * GET /api/geo/reverse?lat=-21.72&lng=-50.72 → { address: {...} | null }
  */
 export async function GET(req: NextRequest) {
-  const lat = Number(req.nextUrl.searchParams.get("lat"));
-  const lng = Number(req.nextUrl.searchParams.get("lng"));
+  const rawLat = req.nextUrl.searchParams.get("lat");
+  const rawLng = req.nextUrl.searchParams.get("lng");
+  // Number(null) e Number("") dão 0: sem coordenada não é (0, 0)
+  const lat = rawLat?.trim() ? Number(rawLat) : Number.NaN;
+  const lng = rawLng?.trim() ? Number(rawLng) : Number.NaN;
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     return NextResponse.json({ error: "Coordenadas inválidas." }, { status: 400 });
   }

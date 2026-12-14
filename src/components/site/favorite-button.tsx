@@ -1,11 +1,16 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
+import { useEffect, useOptimistic, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 import { toggleFavorite } from "@/app/(site)/loja/[slug]/actions";
 import { cn } from "@/lib/utils";
 import { runAction } from "@/lib/safe-action";
+
+/** Parâmetro que a tela de entrar devolve: favoritar esta loja assim que a pessoa voltar */
+const RESUME = "favoritar";
+/** a mesma loja pode aparecer em mais de um card na tela: favorita uma vez só */
+const resumed = new Set<string>();
 
 export function FavoriteButton({
   storeId,
@@ -26,6 +31,25 @@ export function FavoriteButton({
   const [pending, start] = useTransition();
   const [fav, setFav] = useOptimistic(initial);
 
+  // voltou do login pelo coração: termina o que a pessoa pediu
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(RESUME) !== storeId || resumed.has(storeId)) return;
+    resumed.add(storeId);
+    url.searchParams.delete(RESUME);
+    const clean = url.pathname + url.search + url.hash;
+    if (initial) {
+      router.replace(clean, { scroll: false });
+      return;
+    }
+    start(async () => {
+      setFav(true);
+      await runAction(() => toggleFavorite(storeId, source, true));
+      // a navegação também busca a página de novo: o coração vem do servidor já marcado
+      router.replace(clean, { scroll: false });
+    });
+  }, [storeId, initial, source, router]);
+
   function onClick() {
     start(async () => {
       setFav(!fav);
@@ -33,7 +57,7 @@ export function FavoriteButton({
       if (!res) return; // falhou: o aviso já apareceu e o coração volta ao estado real
       if (res.needLogin) {
         // explica na tela de entrar por que a conta é pedida
-        router.push(`/entrar?next=${encodeURIComponent(pathname)}&motivo=favorito`);
+        router.push(`/entrar?next=${encodeURIComponent(`${pathname}?${RESUME}=${storeId}`)}&motivo=favorito`);
         return;
       }
       router.refresh();

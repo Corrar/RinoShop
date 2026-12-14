@@ -212,6 +212,7 @@ export function StorePageProvider({
   /* -------------------------------- sacola ------------------------------- */
   const [bump, setBump] = useState(0);
   const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [productId, setProductId] = useState<string | null>(null);
 
   const doAdd = useCallback(
     (productId: string, qty: number, note = "", options: string[] = []) => {
@@ -267,6 +268,8 @@ export function StorePageProvider({
     (replace: boolean) => {
       const c = conflict;
       setConflict(null);
+      // a escolha veio da folha do produto: ela fecha, com ou sem o item na sacola
+      if (c && !c.reorder) setProductId(null);
       if (!c || !replace) return;
       cartStore(c.otherStoreId).remove();
       activeCartStore.remove();
@@ -339,7 +342,6 @@ export function StorePageProvider({
   const setCustomer = useCallback((patch: Partial<CustomerPrefs>) => customerStore.set((p) => ({ ...p, ...patch })), []);
 
   /* -------------------------------- sheets ------------------------------- */
-  const [productId, setProductId] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
 
   const value: Ctx = {

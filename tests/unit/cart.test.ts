@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addLine,
+  buildOrderMessage,
   clampQty,
   computeTotals,
   deliveryFeeRange,
@@ -8,6 +9,7 @@ import {
   evaluateCoupon,
   findCoupon,
   lineKey,
+  orderDiscounts,
   parseOptionGroups,
   parseZones,
   resolveOptions,
@@ -250,5 +252,41 @@ describe("adicionais e variações", () => {
   it("linha com escolha que deixou de valer sai da sacola", () => {
     const lines = addLine(addLine([], "burger", 1, "", []), "burger", 1, "", ["mal", "sumiu"]);
     expect(resolveLines(lines, withOpts)).toEqual([]);
+  });
+});
+
+describe("orderDiscounts", () => {
+  it("separa frete grátis do desconto nos itens", () => {
+    // subtotal 33,90, frete 7,50 pago pelo cupom: discount gravado 7,50, total 33,90
+    expect(orderDiscounts({ subtotal: 3390, discount: 750, deliveryCharged: 0, total: 3390 })).toEqual({ items: 0, delivery: 750 });
+  });
+  it("desconto só nos itens", () => {
+    expect(orderDiscounts({ subtotal: 5000, discount: 500, deliveryCharged: 300, total: 4800 })).toEqual({ items: 500, delivery: 0 });
+  });
+  it("retirada sem entrega", () => {
+    expect(orderDiscounts({ subtotal: 2000, discount: 200, deliveryCharged: null, total: 1800 })).toEqual({ items: 200, delivery: 0 });
+  });
+});
+
+describe("buildOrderMessage em loja de serviço", () => {
+  const line = { key: "s1", productId: "s1", qty: 1, note: "", options: [], name: "Corte", unitPrice: 3000, listPrice: 3000, lineTotal: 3000, chosen: [] };
+  const base = {
+    storeName: "Salão",
+    lines: [line],
+    totals: computeTotals({ lines: [line], mode: "PICKUP", deliveryFee: null, coupon: null }),
+    mode: "PICKUP" as const,
+    customer: { name: "Ana" },
+    payment: "CARD" as const,
+  };
+  it("fala de atendimento no local, não de retirada", () => {
+    const msg = buildOrderMessage({ ...base, kind: "service" });
+    expect(msg).toContain("*Atendimento no local*");
+    expect(msg).toContain("Cartão no local");
+    expect(msg).not.toContain("Retirada");
+  });
+  it("mantém a retirada nas outras lojas", () => {
+    const msg = buildOrderMessage({ ...base, kind: "food" });
+    expect(msg).toContain("*Retirada no local*");
+    expect(msg).toContain("Cartão na retirada");
   });
 });

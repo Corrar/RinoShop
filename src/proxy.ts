@@ -11,6 +11,14 @@ import { SESSION_COOKIE, verifySession } from "./lib/session";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // byte nulo (%00) no caminho ou na busca: o Postgres recusa (erro 22021) e vira 500;
+  // nenhuma URL do site tem isso, então para aqui
+  if (/%00/.test(request.url) || request.url.includes("\0")) {
+    return new NextResponse("Endereço inválido.", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  // APIs com parâmetro na URL: só a checagem acima (sem CSP de página)
+  if (pathname.startsWith("/api/")) return NextResponse.next();
+
   if (pathname.startsWith("/admin") || pathname.startsWith("/painel")) {
     const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
     if (!session) {
@@ -33,5 +41,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // páginas; fora: API, arquivos do Next, imagens otimizadas e qualquer arquivo com extensão
-  matcher: ["/((?!api/|_next/static|_next/image|_vercel|.*\\.[a-z0-9]+$).*)"],
+  // + APIs que levam id/termo na URL (a checagem do byte nulo); upload e demais APIs ficam de fora
+  matcher: ["/((?!api/|_next/static|_next/image|_vercel|.*\\.[a-z0-9]+$).*)", "/api/pedido/:path*", "/api/loja/:path*", "/api/search"],
 };

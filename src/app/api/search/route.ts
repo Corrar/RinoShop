@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     delivery: sp.get("entrega") === "1",
     coupon: sp.get("cupom") === "1",
     sort: SORTS.find((s) => s === ordem) ?? "relevancia",
-    limit: Math.min(Number(sp.get("limite")) || 40, 100),
+    limit: Math.max(1, Math.min(Math.trunc(Number(sp.get("limite"))) || 40, 100)),
   });
   // o registro de buscas (e as "populares") vem só da página /buscar, que tem limite por visitante
   return NextResponse.json(result);

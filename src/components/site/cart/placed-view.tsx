@@ -32,7 +32,11 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
         <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {orderNumber(placed.number)}</p>
         <p className="text-[21px] font-semibold tracking-[-0.02em] text-ink">A {store.name} já recebeu</p>
         <p className="max-w-[340px] text-[13.5px] leading-relaxed text-fg-2">
-          Assim que a loja aceitar, você vê aqui o tempo de preparo e quando sair para entrega ou ficar pronto.
+          {store.kind === "food"
+            ? "Assim que a loja aceitar, você vê aqui o tempo de preparo e quando sair para entrega ou ficar pronto."
+            : store.kind === "service"
+              ? "Assim que a loja aceitar, você acompanha aqui. Ela fala com você para combinar o atendimento."
+              : "Assim que a loja aceitar, você vê aqui quando o pedido sair para entrega ou ficar pronto para retirar."}
         </p>
         <div className="mt-5 grid w-full max-w-[360px] gap-2">
           <Link

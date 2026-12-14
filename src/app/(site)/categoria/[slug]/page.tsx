@@ -44,10 +44,11 @@ async function getCategory(slug: string) {
 export async function generateMetadata(props: PageProps<"/categoria/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
   const cat = await getCategory(slug);
-  if (!cat) return { title: "Categoria não encontrada" };
+  if (!cat) notFound();
   return {
     title: `${cat.name} em Rinópolis`,
     description: `Encontre ${cat.name.toLowerCase()} em Rinópolis: horários, cupons, entrega e WhatsApp direto.`,
+    alternates: { canonical: `/categoria/${cat.slug}` },
   };
 }
 

@@ -13,7 +13,7 @@ import { StatusBadge } from "@/components/admin/bits";
 import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/admin";
 import { db } from "@/lib/db";
 import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
-import { date, money, number, toDateInput } from "@/lib/format";
+import { date, money, number, phone, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { ToneStatCard } from "@/components/painel/ui";
 
@@ -32,6 +32,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
   if (!detail) notFound();
   const { store: s, metrics, revenue } = detail;
   const now = new Date();
+  const deleted = s.status === "DELETED";
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -44,7 +45,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={64} />
           <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
-              <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
+              <StatusBadge status={s.status} label={deleted ? "Excluída" : (STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status)} />
               {s.verified && (
                 <Badge tone="sky">
                   <BadgeCheck className="size-3" /> Verificada
@@ -81,10 +82,12 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               Reativar
             </ActionButton>
           )}
-          <ActionButton action={setStoreVerified} fields={{ id: s.id, verified: String(!s.verified) }} variant="secondary" size="md">
-            <BadgeCheck className="size-4" /> {s.verified ? "Remover selo" : "Verificar"}
-          </ActionButton>
-          {s.status !== "PENDING" && (
+          {!deleted && (
+            <ActionButton action={setStoreVerified} fields={{ id: s.id, verified: String(!s.verified) }} variant="secondary" size="md">
+              <BadgeCheck className="size-4" /> {s.verified ? "Remover selo" : "Verificar"}
+            </ActionButton>
+          )}
+          {s.status !== "PENDING" && !deleted && (
             <a href={`/loja/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-fg-2 hover:bg-hover hover:text-fg">
               Ver no app <ArrowUpRight className="size-4" />
             </a>
@@ -137,8 +140,8 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <Info label="CNPJ/CPF" value={s.document} />
                 <Info label="Endereço" value={[s.address, s.neighborhood].filter(Boolean).join(" · ")} />
                 <Info label="Cidade" value={`${s.city} - ${s.state}`} />
-                <Info label="WhatsApp" value={s.whatsapp} />
-                <Info label="Telefone" value={s.phone} />
+                <Info label="WhatsApp" value={phone(s.whatsapp)} />
+                <Info label="Telefone" value={phone(s.phone)} />
                 <Info label="Instagram" value={s.instagram ? `@${s.instagram}` : null} />
                 <Info label="E-mail" value={s.email} />
                 <Info label="Entrega" value={s.deliveryAvailable ? `Sim · taxa ${money(s.deliveryFee)}` : "Não"} />
@@ -244,7 +247,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
             <CardBody className="grid grid-cols-1 gap-1 text-[13.5px]">
               <b className="text-[15px] font-semibold">{s.owner.name}</b>
               <span className="text-fg-2">{s.owner.email}</span>
-              {s.owner.phone && <span className="text-fg-3">{s.owner.phone}</span>}
+              {s.owner.phone && <span className="text-fg-3">{phone(s.owner.phone)}</span>}
               <span className="text-[12px] text-fg-3">Conta criada em {date(s.owner.createdAt)}</span>
               <Link href={`/admin/usuarios?q=${encodeURIComponent(s.owner.email)}`} className="mt-2 text-[13px] text-fg-3 hover:text-fg">
                 Gerenciar usuário →
@@ -309,6 +312,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
             </CardBody>
           </Card>
 
+          {!deleted && (
           <Card className="border-danger/30">
             <CardHeader>
               <CardTitle className="text-danger">Zona de perigo</CardTitle>
@@ -330,6 +334,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               </ActionButton>
             </CardBody>
           </Card>
+          )}
         </div>
       </div>
     </div>

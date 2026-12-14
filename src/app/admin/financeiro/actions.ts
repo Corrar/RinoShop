@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "@/lib/public-cache";
+import { dayStart } from "@/lib/dates";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
@@ -90,7 +91,8 @@ export async function createManualRevenue(_prev: ActionState, fd: FormData): Pro
   await requireAdmin();
   const p = revenueSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const when = new Date(`${p.data.date}T00:00:00`);
+  // meia-noite de Rinópolis, não do servidor (UTC): senão a data aparece um dia antes
+  const when = dayStart(p.data.date);
   await db.transaction.create({
     data: {
       type: "OTHER",
@@ -125,7 +127,7 @@ export async function saveExpense(_prev: ActionState, fd: FormData): Promise<Act
   const raw = formObject(fd);
   const p = expenseSchema.safeParse(raw);
   if (!p.success) return invalid(p.error);
-  const data = { ...p.data, date: new Date(`${p.data.date}T00:00:00`) };
+  const data = { ...p.data, date: dayStart(p.data.date) };
   if (raw.id) {
     const exists = await db.expense.findUnique({ where: { id: raw.id } });
     if (!exists) return fail("Despesa não encontrada.");

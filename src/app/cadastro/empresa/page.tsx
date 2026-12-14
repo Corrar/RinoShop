@@ -73,7 +73,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
           ) : (
             <Link
               href="/entrar?next=/cadastro/empresa"
-              className="inline-flex h-9 items-center rounded-full border-[1.5px] border-ink px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+              className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border-[1.5px] border-ink px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
             >
               Já tenho conta
             </Link>

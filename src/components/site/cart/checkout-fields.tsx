@@ -47,11 +47,8 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
   const fee = !zoned ? store.deliveryFee : neighborhood && deliveryServed ? quoteFee : undefined;
   const feeText =
     fee !== undefined ? deliveryFeeText(fee) : neighborhood ? `Não entrega em ${neighborhood}` : feeRangeText(feeRange);
-  const sub = delivery
-    ? [deliveryTime(store), feeText].filter(Boolean).join(" · ")
-    : store.address
-      ? store.address
-      : pickupHint(store.kind);
+  // tempo e taxa em linhas separadas: no celular estreito o "a R$ 8,00" sumia no corte
+  const sub = delivery ? [deliveryTime(store), feeText].filter(Boolean) : [store.address || pickupHint(store.kind)];
   return (
     <button
       type="button"
@@ -59,7 +56,7 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
       aria-checked={active}
       onClick={onSelect}
       className={cn(
-        "relative flex min-w-0 items-start gap-2.5 rounded-[8px] border p-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[.98]",
+        "relative flex min-w-0 flex-col items-start gap-2 rounded-[8px] border p-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[.98] min-[440px]:flex-row min-[440px]:gap-2.5",
         active ? "border-coral bg-coral-soft" : "border-line-2 bg-card hover:border-fg-3/60",
       )}
     >
@@ -67,10 +64,18 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
         <Icon className="size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
-        <b className="text-[14px] font-semibold text-ink">{delivery ? "Entrega" : pickupLabel(store.kind)}</b>
-        <span className={cn("mt-0.5 line-clamp-2 pr-4 text-[12px] leading-snug", delivery && fee === 0 ? "text-mint" : "text-fg-2")}>
-          {sub}
-        </span>
+        <b className="text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? "Entrega" : pickupLabel(store.kind)}</b>
+        {sub.map((line, i) => (
+          <span
+            key={i}
+            className={cn(
+              "mt-0.5 line-clamp-2 text-[12px] leading-snug",
+              delivery && i === sub.length - 1 && fee === 0 ? "text-mint" : "text-fg-2",
+            )}
+          >
+            {line}
+          </span>
+        ))}
       </span>
       <i
         className={cn(

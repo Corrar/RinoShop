@@ -1,23 +1,58 @@
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Mail } from "lucide-react";
 import { AuthCard, AuthHero } from "../auth-hero";
 import { ForgotPasswordForm } from "../auth-forms";
+import { emailEnabled } from "@/lib/email";
+import { getSettings } from "@/lib/settings";
+import { buttonClass } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/components/site/icons";
+import { whatsappLink } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Esqueci minha senha", robots: { index: false } };
 
 export default async function ForgotPasswordPage() {
   // dinâmica: o HTML precisa do nonce da CSP desta resposta
   await connection();
+  const byEmail = emailEnabled();
+  const s = byEmail ? null : await getSettings();
+  const wa = s ? whatsappLink(s.supportPhone, `Oi! Esqueci a senha da minha conta no ${s.platformName}. Meu e-mail de cadastro é: `) : null;
+  const mail = s?.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
   return (
     <>
       <AuthHero
         eyebrow="Acontece"
         title="Esqueceu a senha?"
-        text="Informe o e-mail da sua conta e enviamos um link seguro para criar uma nova."
+        text={
+          byEmail
+            ? "Informe o e-mail da sua conta e enviamos um link seguro para criar uma nova."
+            : "Fale com o suporte e mande o e-mail da sua conta. Você recebe um link seguro para criar uma nova senha."
+        }
       />
       <AuthCard>
-        <ForgotPasswordForm />
+        {byEmail ? (
+          <ForgotPasswordForm />
+        ) : (
+          <div className="grid gap-3">
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("coral", "lg", "w-full")}>
+                <WhatsAppIcon className="size-5" /> Chamar o suporte no WhatsApp
+              </a>
+            )}
+            {mail && (
+              <a href={mail} className={buttonClass(wa ? "secondary" : "coral", "lg", "w-full")}>
+                <Mail className="size-5" /> Escrever para {s?.supportEmail}
+              </a>
+            )}
+            {!wa && !mail && (
+              <p className="text-[14px] leading-relaxed text-fg-2">
+                Peça ajuda para a loja onde você comprou ou tente de novo mais tarde: o suporte do app ainda está sendo configurado.
+              </p>
+            )}
+            <p className="text-[12.5px] leading-relaxed text-fg-3">O link vale por 2 horas e só funciona uma vez. Ninguém do suporte pede a sua senha.</p>
+          </div>
+        )}
       </AuthCard>
       <p className="mt-5 text-center text-[13.5px] text-fg-2">
         Lembrou?{" "}

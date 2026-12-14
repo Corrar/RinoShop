@@ -7,6 +7,8 @@ export type ImportRow = {
   name: string;
   price: number;
   promoPrice: number | null;
+  /** a planilha tem a coluna de promoção nessa linha; sem ela, a promoção atual fica como está */
+  promoGiven: boolean;
   description: string;
   section: string;
 };
@@ -109,6 +111,7 @@ export function parseProductSheet(text: string, defaultSection = "Cardápio"): I
       return;
     }
     const get = (c: Col) => (map[c] != null ? (cells[map[c]!] ?? "") : "");
+    const has = (c: Col) => map[c] != null && map[c]! < cells.length;
     const name = get("name").replace(/\s+/g, " ").slice(0, 80);
     if (!name) return issues.push({ line, message: "Sem nome — linha ignorada." });
     if (name.length < 2) return issues.push({ line, message: `“${name}”: nome curto demais.` });
@@ -129,6 +132,7 @@ export function parseProductSheet(text: string, defaultSection = "Cardápio"): I
       name,
       price,
       promoPrice,
+      promoGiven: has("promoPrice"),
       description: get("description").slice(0, 400),
       section: get("section").replace(/\s+/g, " ").slice(0, 40) || defaultSection,
     });
