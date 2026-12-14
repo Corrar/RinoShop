@@ -21,7 +21,7 @@ const schema = z.object({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email("Informe um e-mail válido.")),
   ownerPhone: requiredPhone,
   storeName: z.string().trim().min(2, "Informe o nome da loja.").max(60),
-  categoryId: z.string().min(1, "Escolha a categoria."),
+  categoryId: z.string({ error: "Escolha a categoria." }).min(1, "Escolha a categoria."),
   address: z.string().trim().min(3, "Informe rua e número.").max(120),
   neighborhood: z.string().trim().min(2, "Informe o bairro.").max(40),
   sendEmail: z.string().optional(),
