@@ -17,7 +17,7 @@ export default async function ForgotPasswordPage() {
   await connection();
   const byEmail = emailEnabled();
   const s = byEmail ? null : await getSettings();
-  const wa = s ? whatsappLink(s.supportPhone, `Oi! Esqueci a senha da minha conta no ${s.platformName}. Meu e-mail de cadastro é: `) : null;
+  const wa = s ? whatsappLink(s.supportPhone, `Oi! Esqueci a senha da minha conta na ${s.platformName}. Meu e-mail de cadastro é: `) : null;
   const mail = s?.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
   return (
     <>

@@ -42,10 +42,13 @@ export async function requestPasswordReset(_prev: AuthState, fd: FormData): Prom
     const s = await getSettings();
     const mail = buttonEmail({
       title: "Trocar sua senha",
-      intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta no ${s.platformName}.`,
+      intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta na ${s.platformName}.`,
       button: "Criar nova senha",
       url,
-      outro: "O link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail.",
+      outro: "O link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.",
+      eyebrow: "Sua conta",
+      preheader: "Use o link para criar uma nova senha. Ele vale por 2 horas.",
+      support: s.supportEmail,
     });
     await sendEmail(email, `Trocar sua senha · ${s.platformName}`, mail.html, mail.text);
   }
