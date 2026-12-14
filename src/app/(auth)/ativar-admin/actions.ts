@@ -9,7 +9,7 @@ import type { AuthState } from "../actions";
 
 /**
  * Cria o PRIMEIRO administrador. Só funciona enquanto não existe admin ativo e só com o
- * código secreto ADMIN_SETUP_TOKEN, que fica nas variáveis do servidor (Render). Assim,
+ * código secreto ADMIN_SETUP_TOKEN, que fica nas variáveis do servidor (Vercel/Render). Assim,
  * cadastrar um e-mail antes do dono não dá acesso a nada. Depois do primeiro admin, novos
  * admins são nomeados em Admin → Usuários.
  */

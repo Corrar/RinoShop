@@ -16,7 +16,7 @@ export function ClaimAdminForm() {
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormMessage state={state} />
-      <Field label="Código de ativação" htmlFor="token" error={state?.errors?.token} hint="O valor de ADMIN_SETUP_TOKEN no Render.">
+      <Field label="Código de ativação" htmlFor="token" error={state?.errors?.token} hint="O código que está na variável ADMIN_SETUP_TOKEN do servidor.">
         <PasswordInput id="token" name="token" autoComplete="off" invalid={Boolean(state?.errors?.token)} />
       </Field>
       <SubmitButton size="lg" className="w-full" pendingText="Conferindo…">

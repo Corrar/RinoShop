@@ -31,7 +31,7 @@ export default async function ClaimAdminPage() {
           </p>
         ) : !configured ? (
           <p className="text-[14.5px] leading-relaxed text-fg-2">
-            A ativação não está configurada. No Render, em <b className="text-ink">Environment</b>, crie a variável{" "}
+            A ativação não está configurada. Nas variáveis de ambiente do servidor (Vercel ou Render), crie a variável{" "}
             <code className="rounded bg-sunken px-1.5 py-0.5 text-[13px] text-ink">ADMIN_SETUP_TOKEN</code> com um código longo
             (pelo menos 24 caracteres), espere o deploy e volte aqui.
           </p>
