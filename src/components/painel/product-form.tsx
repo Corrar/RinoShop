@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import { FileText, Star, Store, Trash2 } from "lucide-react";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { ItemArt } from "@/components/site/item-art";
@@ -60,7 +62,39 @@ export function ProductForm({
   const [featured, setFeatured] = useState(product.featured && !product.requiresPrescription);
   const [rx, setRx] = useState(product.requiresPrescription);
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
-  const image = useHiddenInputValue(ref, "imageUrl", product.imageUrl ?? "");
+  // foto do rascunho: troca a chave do campo de foto para ele abrir já com ela
+  const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
+  const image = useHiddenInputValue(ref, "imageUrl", imageSeed);
+
+  // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
+  const draft = useFormDraft(
+    `produto:${product.id ?? "novo"}`,
+    { name, price, promo, tags, description, section, available, featured, rx, image },
+    {
+      name: product.name,
+      price: centsToInput(product.price),
+      promo: centsToInput(product.promoPrice),
+      tags: splitTags(product.tags),
+      description: product.description,
+      section: product.section,
+      available: product.available,
+      featured: product.featured && !product.requiresPrescription,
+      rx: product.requiresPrescription,
+      image: product.imageUrl ?? "",
+    },
+    {
+      name: setName,
+      price: setPrice,
+      promo: setPromo,
+      tags: setTags,
+      description: setDescription,
+      section: setSection,
+      available: setAvailable,
+      featured: setFeatured,
+      rx: setRx,
+      image: setImageSeed,
+    },
+  );
 
   const priceCents = price ? parseMoney(price) || 0 : 0;
   const promoCents = promo ? parseMoney(promo) || 0 : 0;
@@ -70,15 +104,21 @@ export function ProductForm({
   return (
     <form
       ref={ref}
-      onSubmit={onSubmit}
+      onSubmit={(e) => {
+        draft.clear();
+        onSubmit(e);
+      }}
       className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start"
     >
       {product.id && <input type="hidden" name="id" value={product.id} />}
+      <div className="lg:col-span-2 empty:hidden">
+        <DraftNotice show={draft.restored} onDiscard={draft.discard} />
+      </div>
 
       {/* foto + prévia: no celular vêm primeiro, como no app */}
       <aside className="grid gap-4 lg:sticky lg:top-6 lg:order-2">
         <FormSection title="Foto" description="Horizontal, bem iluminada. Sem foto, usamos a ilustração.">
-          <ImageInput name="imageUrl" defaultValue={product.imageUrl} aspect="wide" label="Enviar foto do produto" />
+          <ImageInput key={imageSeed} name="imageUrl" defaultValue={imageSeed || null} aspect="wide" label="Enviar foto do produto" />
         </FormSection>
         <div className="rounded-[28px] bg-card p-5 shadow-float">
           <p className="text-[13px] font-medium text-fg-3">Assim aparece no cardápio</p>

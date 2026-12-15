@@ -665,3 +665,31 @@ describe("revisão: cartão fidelidade", () => {
     }
   });
 });
+
+describe("avaliação só de quem comprou", () => {
+  const users: string[] = [];
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { userId: { in: users } } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+  });
+
+  it("libera só com pedido pelo app concluído nesta loja", async () => {
+    const { hasBoughtAt } = await import("@/lib/ratings");
+    const u = await db.user.create({
+      data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
+      select: { id: true },
+    });
+    users.push(u.id);
+    expect(await hasBoughtAt(u.id, store.id)).toBe(false);
+
+    const o = await place("18990000077", null, u.id);
+    // pedido em andamento ainda não conta
+    expect(await hasBoughtAt(u.id, store.id)).toBe(false);
+    await db.order.update({ where: { id: o.id }, data: { status: "CANCELLED" } });
+    expect(await hasBoughtAt(u.id, store.id)).toBe(false);
+    await db.order.update({ where: { id: o.id }, data: { status: "COMPLETED" } });
+    expect(await hasBoughtAt(u.id, store.id)).toBe(true);
+    // comprar numa loja não libera avaliar outra
+    expect(await hasBoughtAt(u.id, other.id)).toBe(false);
+  });
+});

@@ -1,5 +1,6 @@
 "use server";
 
+import { SIGNUP_EMAIL_HINT, SIGNUP_EMAIL_UNAVAILABLE } from "@/lib/auth-messages";
 import { redirect } from "next/navigation";
 import { termsAccepted } from "@/lib/legal";
 import { z } from "zod";
@@ -89,9 +90,10 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   const { name, email, phone, password } = parsed.data;
   const limit = await rateLimit(`signup:ip:${await clientIp()}`, 10, 60 * 60);
   if (!limit.ok) return { ok: false, message: `Muitos cadastros seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.`, values };
+  // mensagem neutra: não confirma para quem digita que este e-mail tem conta no Vitraa
   const exists = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (exists) {
-    return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] }, values };
+    return { ok: false, message: SIGNUP_EMAIL_UNAVAILABLE, errors: { email: [SIGNUP_EMAIL_HINT] }, values };
   }
   let user;
   try {
@@ -101,7 +103,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   } catch (e) {
     // dois envios ao mesmo tempo: o segundo bate no índice único do e-mail
     if ((e as { code?: string }).code === "P2002") {
-      return { ok: false, message: "Já existe uma conta com este e-mail.", errors: { email: ["E-mail já cadastrado — tente entrar"] }, values };
+      return { ok: false, message: SIGNUP_EMAIL_UNAVAILABLE, errors: { email: [SIGNUP_EMAIL_HINT] }, values };
     }
     throw e;
   }

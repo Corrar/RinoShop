@@ -1,5 +1,6 @@
 "use server";
 
+import { SIGNUP_EMAIL_HINT, SIGNUP_EMAIL_UNAVAILABLE } from "@/lib/auth-messages";
 import { redirect } from "next/navigation";
 import { termsAccepted } from "@/lib/legal";
 import { after } from "next/server";
@@ -106,7 +107,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     const parsed = accountSchema.safeParse(raw);
     if (!parsed.success) return { ...invalid(parsed.error), data: { step: 0 } };
     account = parsed.data;
-    // a resposta "e-mail já cadastrado" revela quem tem conta: limita antes de consultar
+    // mensagem neutra (não diz que o e-mail tem conta) e limitada antes de consultar
     const check = await rateLimit(`business:check:${await clientIp()}`, 20, 60 * 60);
     if (!check.ok)
       return { ok: false, message: `Muitas tentativas seguidas. Tente de novo ${waitText(check.retryAfterSec)}.`, data: { step: 0 } };
@@ -114,8 +115,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     if (taken)
       return {
         ok: false,
-        message: "Este e-mail já tem conta no Vitraa. Entre com ele para cadastrar sua loja.",
-        errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
+        message: SIGNUP_EMAIL_UNAVAILABLE,
+        errors: { email: [SIGNUP_EMAIL_HINT] },
         data: { step: 0 },
       };
   }
@@ -208,8 +209,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
       if (target.includes("email"))
         return {
           ok: false,
-          message: "Este e-mail já tem conta no Vitraa. Entre com ele para cadastrar sua loja.",
-          errors: { email: ["E-mail já cadastrado — use “Entrar”."] },
+          message: SIGNUP_EMAIL_UNAVAILABLE,
+          errors: { email: [SIGNUP_EMAIL_HINT] },
           data: { step: 0 },
         };
       if (attempt === 2) return { ok: false, message: "Não conseguimos reservar o endereço da loja. Tente de novo.", data: { step: 1 } };

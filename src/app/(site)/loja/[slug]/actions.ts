@@ -9,7 +9,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
-import { recalcStoreRating } from "@/lib/ratings";
+import { hasBoughtAt, recalcStoreRating } from "@/lib/ratings";
 import { OrderError, checkoutSchema, createAppOrder } from "@/lib/orders";
 import { notifyNewOrder } from "@/lib/push";
 
@@ -76,8 +76,11 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   const limit = await rateLimit(`review:${user.id}`, 10, 60 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas avaliações seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
 
-  await db.$transaction(async (tx) => {
+  const notBuyer = "Só quem já comprou nesta loja pelo Vitraa pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
+  const outcome = await db.$transaction(async (tx) => {
     const prev = await tx.review.findUnique({ where: { storeId_userId: { storeId, userId: user.id } } });
+    // avaliação nova exige compra concluída; quem já avaliou pode só atualizar a sua
+    if (!prev && !(await hasBoughtAt(user.id, storeId, tx))) return "not-buyer" as const;
     if (!prev) {
       await tx.review.createMany({ data: [{ storeId, userId: user.id, rating, comment }], skipDuplicates: true });
     } else if (prev.rating !== rating || prev.comment !== comment) {
@@ -85,7 +88,9 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
       await tx.review.update({ where: { id: prev.id }, data: { rating, comment, editedAt: new Date(), reply: null } });
     }
     await recalcStoreRating(tx, storeId);
+    return "ok" as const;
   });
+  if (outcome === "not-buyer") return { ok: false, message: notBuyer };
 
   revalidatePath(`/loja/${store.slug}`);
   return { ok: true, message: "Avaliação publicada. Obrigado por ajudar o comércio da Região!" };

@@ -43,7 +43,8 @@ export default async function OrdersPage() {
   if (!user) return <GuestOrders />;
   const orders = await getUserOrders(user.id);
 
-  // "Avalie": no pedido mais recente de cada loja (ativa) que a pessoa ainda não avaliou
+  // "Avalie": no pedido concluído mais recente de cada loja (ativa) que a pessoa ainda não
+  // avaliou — só quem comprou avalia, então pedido cancelado ou só pelo WhatsApp não pede nota
   const storeIds = [...new Set(orders.map((o) => o.storeId))];
   const reviewed = storeIds.length
     ? new Set(
@@ -55,7 +56,7 @@ export default async function OrdersPage() {
   const askReview = new Set<string>();
   const seen = new Set<string>();
   for (const o of orders) {
-    if (seen.has(o.storeId) || isOpen(o)) continue;
+    if (seen.has(o.storeId) || o.channel !== "APP" || o.status !== "COMPLETED") continue;
     seen.add(o.storeId);
     if (!reviewed.has(o.storeId) && o.store.status === "ACTIVE") askReview.add(o.id);
   }

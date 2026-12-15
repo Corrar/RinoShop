@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { hasBoughtAt } from "@/lib/ratings";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
@@ -105,7 +106,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const loyaltyOn = loyaltyRules(store);
-  const [favorites, ownOld, pastOrder, loyaltyCard] = await Promise.all([
+  const [favorites, ownOld, pastOrder, loyaltyCard, bought] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -119,6 +120,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       ? db.order.findFirst({ where: { id: pedidoId, userId: user.id, storeId: store.id }, select: { id: true, items: true } })
       : null,
     getLoyaltyCard(store.id, user?.id),
+    // só quem comprou avalia: libera o formulário de avaliação
+    user && user.id !== store.ownerId ? hasBoughtAt(user.id, store.id) : false,
   ]);
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
@@ -343,6 +346,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               reviews={reviews}
               userId={user?.id ?? null}
               isOwner={user?.id === store.ownerId}
+              bought={bought}
               loginHref={loginHref}
               initialRating={nota}
             />
