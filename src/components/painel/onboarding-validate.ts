@@ -2,6 +2,7 @@
  * Validação do cadastro de empresa no navegador: todos os campos do passo de uma vez,
  * uma mensagem por campo. As mesmas regras valem no servidor (actions.ts, com zod).
  */
+import { documentError } from "@/lib/document";
 
 export const MAX_CATEGORIES = 2;
 export const OTHER_MAX = 40;
@@ -48,7 +49,8 @@ export function checkBusiness(v: BusinessValues): FieldErrors {
   if (v.otherOn && v.categoryOther.trim().length < 2) e.categoryOther = "Conte em poucas palavras o que você vende.";
   if (digits(v.whatsapp).length < 10) e.whatsapp = "Informe o WhatsApp da loja com DDD.";
   const doc = digits(v.document);
-  if (doc && doc.length !== 11 && doc.length !== 14) e.document = "CPF tem 11 dígitos e CNPJ tem 14.";
+  const docErr = documentError(doc);
+  if (docErr) e.document = docErr;
   if (!v.cityId) e.city = "Escolha a cidade da lista.";
   if (v.address.trim().length < 3) e.address = "Informe a rua e o número.";
   if (v.neighborhood.trim().length < 2) e.neighborhood = "Selecione o bairro.";

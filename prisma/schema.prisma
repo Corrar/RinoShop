@@ -143,6 +143,7 @@ model Store {
   updatedAt            DateTime    @updatedAt
 
   owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  verifications StoreVerification[]
   category      Category      @relation("StoreCategory", fields: [categoryId], references: [id])
   extraCategory Category?     @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
   products      Product[]
@@ -358,6 +359,34 @@ model Expense {
 }
 
 // Configurações globais (linha única id = "global")
+/// Verificação automática da loja recém-cadastrada (agente com a API da Anthropic)
+model StoreVerification {
+  id         String    @id @default(cuid())
+  storeId    String
+  /// RUNNING | DONE | ERROR
+  status     String    @default("RUNNING")
+  /// parecer do agente: APPROVE | REVIEW | REJECT
+  verdict    String?
+  /// 0..1
+  confidence Float?
+  /// resumo para o admin (pt-BR)
+  summary    String    @default("")
+  /// pontos conferidos: [{ label, ok, detail }]
+  checks     Json      @default("[]")
+  /// links que o agente consultou na busca
+  sources    Json      @default("[]")
+  /// AUTO_APPROVED | REVIEW (o que o sistema fez com o parecer)
+  outcome    String?
+  model      String?
+  error      String?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+}
+
 model Settings {
   id              String   @id @default("global")
   platformName    String   @default("Vitraa")

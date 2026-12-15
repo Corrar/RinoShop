@@ -126,7 +126,7 @@ export default async function PlansPage({ searchParams }: PageProps<"/admin/plan
               <Switch
                 name="requireApproval"
                 label="Exigir aprovação de novas lojas"
-                description="Novos cadastros entram como “Em análise” e só aparecem depois que você aprovar."
+                description="Novos cadastros entram como “Em análise” e só aparecem depois que você aprovar. Com a chave da Anthropic configurada, o agente confere toda loja nova e aprova sozinho quando está tudo certo."
                 defaultChecked={settings.requireApproval}
               />
               <div>

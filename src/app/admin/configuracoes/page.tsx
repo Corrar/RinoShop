@@ -10,6 +10,7 @@ import { getAdminSettings } from "@/lib/queries/admin";
 import { date } from "@/lib/format";
 import { saveSettings } from "./actions";
 import { requireAdmin } from "@/lib/auth";
+import { verificationEnabled } from "@/lib/store-verification/run";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -72,7 +73,10 @@ export default async function SettingsPage() {
             <CardBody className="grid grid-cols-1 gap-3 text-[13px] text-fg-2">
               <Sunken className="grid grid-cols-1 gap-1.5 px-4 py-3">
                 <Row label="Teste grátis" value={`${s.trialDays} dias`} />
-                <Row label="Aprovação de novas lojas" value={s.requireApproval ? "Exigida" : "Automática"} />
+                <Row
+                  label="Aprovação de novas lojas"
+                  value={verificationEnabled() ? "Agente confere" : s.requireApproval ? "Exigida" : "Automática"}
+                />
               </Sunken>
               <Link href="/admin/planos" className="inline-flex items-center gap-1 font-semibold text-coral hover:underline">
                 Planos e cobrança <ArrowRight className="size-3.5" />

@@ -47,8 +47,14 @@ import {
   type ChannelKey,
   type ChannelStats,
 } from "@/lib/queries/merchant";
+import { after } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
+import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 
 // mesmo segmento do layout: o template do painel não se aplica a esta página
+// a verificação da loja em análise pode rodar depois desta página (after): até 5 min
+export const maxDuration = 300;
+
 export const metadata: Metadata = { title: { absolute: "Visão geral · Painel Vitraa" } };
 
 const VIEWS = [
@@ -72,6 +78,16 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const sp = await searchParams;
   const { user, store } = await requireMerchant();
   const settings = await getSettings();
+  // loja em análise: retoma a verificação automática se ela se perdeu (função encerrada no meio)
+  let checking = false;
+  if (store.status === "PENDING" && verificationEnabled()) {
+    const last = await db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } });
+    checking = !last || last.status === "RUNNING";
+    if ((await needsVerification(store.id)) && (await rateLimit(`verify:${store.id}`, 2, 600)).ok) {
+      const storeId = store.id;
+      after(() => verifyStore(storeId).then(() => undefined));
+    }
+  }
   const period = resolvePeriod(sp.periodo);
   const view = VIEWS.find((v) => v.key === sp.ver)?.key ?? "canal";
   const welcome = sp["bem-vindo"] === "1";
@@ -175,7 +191,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         ) : (
           <WelcomeCard name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
         ))}
-      <StoreStatusBanner status={store.status} billingEnabled={settings.billingEnabled} subscription={store.subscription} />
+      <StoreStatusBanner status={store.status} checking={checking} billingEnabled={settings.billingEnabled} subscription={store.subscription} />
 
       {/* saudação + cartão da loja */}
       <header className="grid grid-cols-[minmax(0,1fr)] gap-5">

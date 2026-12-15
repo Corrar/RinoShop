@@ -24,6 +24,8 @@ import { FilterToggle } from "@/components/admin/filter-toggle";
 import { filterItem } from "@/components/admin/bits";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/lib/auth";
+import { pushPublicKey } from "@/lib/push";
+import { AdminPushButton } from "@/components/admin/admin-push-button";
 
 export const metadata: Metadata = { title: "Lojas" };
 
@@ -44,6 +46,20 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
     db.plan.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
   ]);
   const total = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+  // parecer mais recente do agente para as lojas em análise
+  const pendingIds = stores.filter((s) => s.status === "PENDING").map((s) => s.id);
+  const [pushKey, checks] = await Promise.all([
+    pushPublicKey(),
+    pendingIds.length
+      ? db.storeVerification.findMany({
+          where: { storeId: { in: pendingIds } },
+          orderBy: { createdAt: "desc" },
+          distinct: ["storeId"],
+          select: { storeId: true, status: true, verdict: true },
+        })
+      : [],
+  ]);
+  const checkOf = new Map(checks.map((c) => [c.storeId, c]));
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -52,9 +68,12 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
         emoji="🏪" title="Lojas"
         description="Aprove novos cadastros, suspenda quem descumprir as regras e acompanhe quanto cada loja movimenta."
         actions={
-          <ButtonLink href="/admin/lojas/nova" variant="coral">
-            <Plus className="size-4" /> Cadastrar loja
-          </ButtonLink>
+          <>
+            <AdminPushButton pushKey={pushKey} />
+            <ButtonLink href="/admin/lojas/nova" variant="coral">
+              <Plus className="size-4" /> Cadastrar loja
+            </ButtonLink>
+          </>
         }
       />
 
@@ -139,6 +158,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                     </small>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-3">
                       <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
+                      {s.status === "PENDING" && <AgentChip check={checkOf.get(s.id)} />}
                       <span className="tabular-nums">{number(s.views30)} visitas</span>
                       {s.revenue > 0 && <span className="font-semibold text-ink tabular-nums">{money(s.revenue)}</span>}
                     </span>
@@ -194,7 +214,10 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                   </td>
                   <td className="max-w-[220px] text-fg-2">{categoryText(s)}</td>
                   <td>
-                    <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
+                      {s.status === "PENDING" && <AgentChip check={checkOf.get(s.id)} />}
+                    </span>
                   </td>
                   <td>
                     {s.subscription ? (
@@ -231,6 +254,26 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
         )}
       </Card>
     </div>
+  );
+}
+
+/** O que o agente achou da loja em análise */
+function AgentChip({ check }: { check?: { status: string; verdict: string | null } }) {
+  if (!check) return null;
+  const [text, cls] =
+    check.status === "RUNNING"
+      ? ["conferindo", "bg-sunken text-fg-2"]
+      : check.status === "ERROR" || !check.verdict
+        ? ["conferir à mão", "bg-sunken text-fg-2"]
+        : check.verdict === "APPROVE"
+          ? ["agente ok", "bg-mint-soft text-mint"]
+          : check.verdict === "REJECT"
+            ? ["suspeita", "bg-coral-soft text-coral"]
+            : ["revisar", "bg-[#FFF5D6] text-[#8A6200]"];
+  return (
+    <span className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px] font-semibold", cls)} title="Parecer da verificação automática">
+      {text}
+    </span>
   );
 }
 

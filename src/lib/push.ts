@@ -222,3 +222,13 @@ export async function notifyNewOrder(orderId: string) {
     console.error("push: pedido novo", e);
   }
 }
+
+/** Avisa todos os administradores (loja nova, verificação…); erro de push não atrapalha quem chamou */
+export async function notifyAdmins(payload: PushPayload) {
+  try {
+    const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true } });
+    await Promise.all(admins.map((a) => sendPushToUser(a.id, payload)));
+  } catch (e) {
+    console.error("push: admins", e);
+  }
+}
