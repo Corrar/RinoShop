@@ -1,0 +1,93 @@
+import type { Metadata } from "next";
+import { Gift } from "lucide-react";
+import { requireMerchant } from "@/lib/auth";
+import { money, number } from "@/lib/format";
+import { loyaltyRules } from "@/lib/loyalty";
+import { getAvgTicket, getLoyaltySummary } from "@/lib/loyalty-server";
+import { BigHeader, SURFACE, SectionHead, StatCell } from "@/components/painel/surface";
+import { LoyaltyForm } from "@/components/painel/loyalty-form";
+import { StampRow } from "@/components/site/loyalty/stamp-card";
+
+export const metadata: Metadata = { title: "Cartão fidelidade" };
+
+export default async function FidelidadePage() {
+  const { store } = await requireMerchant();
+  const rules = loyaltyRules(store);
+  // ticket médio: base para mostrar quanto o prêmio custa de verdade
+  const [summary, avgTicket] = await Promise.all([getLoyaltySummary(store.id, rules), getAvgTicket(store.id)]);
+  const started = summary.customers > 0;
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+      <BigHeader
+        eyebrow="Promoções"
+        title="Cartão fidelidade"
+        description="O cliente junta selos a cada compra e ganha um desconto na seguinte. Tudo automático: você só conclui o pedido."
+      />
+
+      {started && (
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float sm:grid-cols-4" aria-label="Resumo do cartão">
+          <StatCell label="Clientes no cartão" value={number(summary.customers)} caption={`${number(summary.stamps)} selos dados`} />
+          <StatCell
+            label="Perto do prêmio"
+            value={number(summary.closeToReward)}
+            caption={summary.closeToReward ? "a 1 ou 2 compras" : "ninguém ainda"}
+          />
+          <StatCell label="Prêmios guardados" value={number(summary.rewardsOpen)} caption={`${number(summary.redeemed)} já usados`} />
+          <StatCell
+            label="Vendas com prêmio"
+            value={money(summary.rewardRevenue)}
+            caption={summary.rewardOrders ? `${money(summary.rewardGiven)} em desconto` : "nenhuma ainda"}
+          />
+        </div>
+      )}
+
+      <LoyaltyForm
+        initial={{
+          enabled: store.loyaltyEnabled,
+          goal: rules.goal,
+          rewardPercent: rules.rewardPercent,
+          maxDiscount: rules.maxDiscount,
+          minOrder: rules.minOrder,
+        }}
+        avgTicket={avgTicket}
+      />
+
+      {started && (
+        <section className={`${SURFACE} p-5 sm:p-6`}>
+          <SectionHead
+            title="Clientes que mais voltam"
+            caption="Só o primeiro nome, para você reconhecer quem é sem expor a pessoa."
+          />
+          {summary.top.length > 0 ? (
+            <ul className="mt-4 grid gap-px overflow-hidden rounded-[20px] bg-line">
+              {summary.top.map((c, i) => (
+                <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 bg-card py-3 sm:grid-cols-[150px_minmax(0,1fr)_auto]">
+                  <p className="min-w-0 truncate text-[14.5px] font-semibold text-ink">{c.name}</p>
+                  <StampRow
+                    goal={rules.goal}
+                    stamps={c.stamps}
+                    rewardReady={c.rewards > 0}
+                    tone="light"
+                    className="col-span-2 max-w-[340px] sm:col-span-1 sm:row-start-1 sm:col-start-2 [&>li]:max-w-6"
+                  />
+                  <p className="row-start-1 col-start-2 text-right text-[12.5px] text-fg-2 sm:col-start-3">
+                    {c.rewards > 0 ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-coral">
+                        <Gift className="size-3.5" /> {c.rewards === 1 ? "1 prêmio" : `${c.rewards} prêmios`}
+                      </span>
+                    ) : (
+                      `${number(c.totalStamps)} ${c.totalStamps === 1 ? "compra" : "compras"}`
+                    )}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 text-[13.5px] text-fg-2">Assim que um cliente ganhar o primeiro selo, ele aparece aqui.</p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

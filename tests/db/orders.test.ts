@@ -280,6 +280,9 @@ describe("aviso ao cliente (push)", () => {
     expect(orderStatusPush({ ...base, mode: "PICKUP", status: "READY" })?.title).toMatch(/pronto/);
     expect(orderStatusPush({ ...base, status: "CANCELLED", cancelledBy: "CUSTOMER" })).toBeNull();
     expect(orderStatusPush({ ...base, status: "NEW" })).toBeNull();
+    expect(orderStatusPush({ ...base, status: "COMPLETED", loyalty: "Faltam 3 compras para ganhar 40% off" })?.body).toBe(
+      "+1 selo no cartão fidelidade. Faltam 3 compras para ganhar 40% off.",
+    );
   });
 });
 
@@ -376,5 +379,105 @@ describe("adicionais", () => {
     } finally {
       await db.product.update({ where: { id: product.id }, data: { options: before.options ?? [] } });
     }
+  });
+});
+
+describe("cartão fidelidade", () => {
+  const YESTERDAY = () => new Date(Date.now() - 36 * 3_600_000);
+  let user: { id: string };
+  let saved: { loyaltyEnabled: boolean; loyaltyGoal: number; loyaltyRewardPercent: number; loyaltyMaxDiscount: number | null; loyaltyMinOrder: number | null };
+
+  const order = (opts: { useReward?: boolean; coupon?: string | null } = {}) =>
+    createAppOrder(
+      {
+        idemKey: randomUUID(),
+        storeId: store.id,
+        lines: [{ productId: product.id, qty: 2, note: "" }],
+        mode: "PICKUP",
+        coupon: opts.coupon ?? null,
+        useReward: opts.useReward,
+        customer: { name: NAME, phone: "18990000077", address: "", reference: "" },
+        payment: "PIX",
+        changeFor: null,
+      },
+      user.id,
+    );
+  const complete = async (id: string) => {
+    await advanceOrder(store.id, id, "NEW");
+    await advanceOrder(store.id, id, "ACCEPTED");
+    await advanceOrder(store.id, id, "READY");
+  };
+  const card = () => db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: store.id, userId: user.id } } });
+  // "volta no dia seguinte": o selo de ontem não bloqueia o de hoje
+  const nextDay = () => db.loyaltyCard.updateMany({ where: { storeId: store.id, userId: user.id }, data: { lastStampAt: YESTERDAY() } });
+
+  beforeAll(async () => {
+    saved = await db.store.findUniqueOrThrow({
+      where: { id: store.id },
+      select: { loyaltyEnabled: true, loyaltyGoal: true, loyaltyRewardPercent: true, loyaltyMaxDiscount: true, loyaltyMinOrder: true },
+    });
+    await db.store.update({
+      where: { id: store.id },
+      data: { loyaltyEnabled: true, loyaltyGoal: 3, loyaltyRewardPercent: 40, loyaltyMaxDiscount: null, loyaltyMinOrder: null },
+    });
+    user = await db.user.create({
+      data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
+      select: { id: true },
+    });
+  });
+
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { userId: user.id } });
+    await db.user.delete({ where: { id: user.id } });
+    await db.store.update({ where: { id: store.id }, data: saved });
+  });
+
+  it("1 selo por pedido concluído, no máximo 1 por dia", async () => {
+    const a = await order();
+    await complete(a.id);
+    expect((await card())?.stamps).toBe(1);
+
+    const b = await order();
+    await complete(b.id);
+    expect((await card())?.stamps).toBe(1);
+    expect((await db.order.findUniqueOrThrow({ where: { id: b.id } })).loyaltyStamped).toBe(true);
+  });
+
+  it("completa a meta, vira prêmio e o prêmio entra no lugar do cupom", async () => {
+    for (let i = 0; i < 2; i++) {
+      await nextDay();
+      const o = await order();
+      await complete(o.id);
+    }
+    expect(await card()).toMatchObject({ stamps: 0, rewards: 1, totalStamps: 3 });
+
+    const coupon = await newCoupon({ discountValue: 100, oncePerCustomer: false });
+    const priced = await priceOrder(
+      { storeId: store.id, lines: [{ productId: product.id, qty: 2, note: "" }], mode: "PICKUP", coupon: coupon.code, useReward: true },
+      user.id,
+    );
+    expect(priced.loyaltyDiscount).toBe(Math.round(priced.subtotal * 0.4));
+    expect(priced.discount).toBe(priced.loyaltyDiscount);
+    expect(priced.couponGone).toBe(false);
+
+    const r = await order({ useReward: true, coupon: coupon.code });
+    const saved = await db.order.findUniqueOrThrow({ where: { id: r.id } });
+    expect(saved.loyaltyDiscount).toBe(priced.loyaltyDiscount);
+    expect(saved.couponId).toBeNull();
+    expect(await card()).toMatchObject({ rewards: 0, redeemed: 1 });
+
+    // sem prêmio guardado o pedido com useReward é recusado (o cliente vê o preço novo)
+    await expect(order({ useReward: true })).rejects.toThrow();
+
+    // cancelado: o prêmio volta
+    await cancelOrderByStore(store.id, r.id, "Sem estoque");
+    expect(await card()).toMatchObject({ rewards: 1, redeemed: 0 });
+  });
+
+  it("pedido com prêmio não ganha selo", async () => {
+    await nextDay();
+    const r = await order({ useReward: true });
+    await complete(r.id);
+    expect(await card()).toMatchObject({ stamps: 0, rewards: 0, redeemed: 1 });
   });
 });

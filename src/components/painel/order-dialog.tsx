@@ -143,6 +143,7 @@ export function OrderDialog({
             <dl className="mt-3 grid gap-1 border-t border-line pt-2.5 text-[13.5px]">
               <Line label="Subtotal" value={money(o.subtotal)} />
               {off.items > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(off.items)}`} />}
+              {off.loyalty > 0 && <Line label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} />}
               {o.mode === "DELIVERY" && <Line label="Entrega" value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
               <Line label="Total" value={money(o.total)} strong />

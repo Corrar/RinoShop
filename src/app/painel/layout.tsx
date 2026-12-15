@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Crown,
+  Gift,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -53,6 +54,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       items: [
         { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
         { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent /> },
+        { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift /> },
       ],
     },
     {

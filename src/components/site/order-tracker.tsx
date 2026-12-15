@@ -41,6 +41,7 @@ type OrderView = {
   items: Item[];
   subtotal: number;
   discount: number;
+  loyaltyDiscount?: number;
   deliveryCharged: number | null;
   total: number;
   couponCode: string | null;
@@ -297,6 +298,7 @@ export function OrderTracker({
         <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[13.5px]">
           <Row label="Subtotal" value={money(order.subtotal)} />
           {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
+          {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label="Entrega" value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={money(order.total)} strong />
         </dl>

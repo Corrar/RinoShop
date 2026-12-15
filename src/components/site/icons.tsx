@@ -29,6 +29,56 @@ export function InstagramIcon({ className }: { className?: string }) {
   );
 }
 
+const brandSvg = (className: string | undefined, children: React.ReactNode) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={cn("size-4", className)}
+    aria-hidden
+  >
+    {children}
+  </svg>
+);
+
+export function FacebookIcon({ className }: { className?: string }) {
+  return brandSvg(
+    className,
+    <>
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
+      <path d="M15.2 7.6h-1.6a2.4 2.4 0 0 0-2.4 2.4v11.5M9 13.2h5.6" />
+    </>,
+  );
+}
+
+export function TikTokIcon({ className }: { className?: string }) {
+  return brandSvg(
+    className,
+    <path d="M14.2 3v11.6a3.9 3.9 0 1 1-3.9-3.9M14.2 3c.3 2.6 2.1 4.4 4.8 4.6" />,
+  );
+}
+
+export function YouTubeIcon({ className }: { className?: string }) {
+  return brandSvg(
+    className,
+    <>
+      <rect x="2.5" y="5.2" width="19" height="13.6" rx="4.2" />
+      <path d="m10.4 9.4 4.4 2.6-4.4 2.6Z" fill="currentColor" />
+    </>,
+  );
+}
+
+/** Ícone da rede pela chave gravada na loja */
+export function SocialIcon({ network, className }: { network: "instagram" | "facebook" | "tiktok" | "youtube"; className?: string }) {
+  if (network === "facebook") return <FacebookIcon className={className} />;
+  if (network === "tiktok") return <TikTokIcon className={className} />;
+  if (network === "youtube") return <YouTubeIcon className={className} />;
+  return <InstagramIcon className={className} />;
+}
+
 /* ==========================================================================
    Ícones de linha da navegação (traço ~2px, pontas e cantos arredondados,
    sem preenchimento — o mesmo desenho dos ícones de referência).

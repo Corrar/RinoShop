@@ -9,7 +9,7 @@ import { useStorePage } from "@/components/site/cart/cart-context";
 import { pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 import { deliveryFeeRange } from "@/lib/cart";
-import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
+import { SocialIcon, WhatsAppIcon } from "@/components/site/icons";
 import { copyText } from "@/components/site/copy-code-button";
 import { track, type TrackPayload } from "@/components/site/track";
 import { StoreMap } from "./store-map";
@@ -194,11 +194,11 @@ function ContactCard({ storeId, source, c }: { storeId: string; source: EventSou
   const rows = [
     c.phone && c.phoneLabel && { key: "tel", icon: <Phone className="size-[17px]" />, label: "Telefone", value: c.phoneLabel, href: c.phone, type: "PHONE_CLICK" as const, copy: c.phoneLabel },
     c.whatsapp && c.whatsappLabel && { key: "wa", icon: <WhatsAppIcon className="size-[17px]" />, label: "WhatsApp", value: c.whatsappLabel, href: c.whatsapp, type: "WHATSAPP_CLICK" as const, external: true, copy: c.whatsappLabel },
-    c.instagram && { key: "ig", icon: <InstagramIcon className="size-[17px]" />, label: "Instagram", value: c.instagramLabel ?? "Ver perfil", href: c.instagram, type: "INSTAGRAM_CLICK" as const, external: true },
+    ...c.socials.map((s) => ({ key: s.key, icon: <SocialIcon network={s.key} className="size-[17px]" />, label: s.name, value: s.label, href: s.href, type: "INSTAGRAM_CLICK" as const, refId: s.key, external: true })),
     c.website && { key: "web", icon: <Globe className="size-[17px]" />, label: "Site", value: c.websiteLabel ?? c.website, href: c.website, external: true },
-  ].filter(Boolean) as { key: string; icon: React.ReactNode; label: string; value: string; href: string; type?: TrackPayload["type"]; external?: boolean; copy?: string }[];
+  ].filter(Boolean) as { key: string; icon: React.ReactNode; label: string; value: string; href: string; type?: TrackPayload["type"]; refId?: string; external?: boolean; copy?: string }[];
   if (!rows.length && !c.whatsapp && !c.phone) return <p className="text-[14px] text-fg-3">A loja ainda não informou os contatos.</p>;
-  const ping = (type?: TrackPayload["type"]) => type && track({ storeId, type, source });
+  const ping = (type?: TrackPayload["type"], refId?: string) => type && track({ storeId, type, source, refId });
 
   return (
     <div className="grid gap-2.5">
@@ -234,7 +234,7 @@ function ContactCard({ storeId, source, c }: { storeId: string; source: EventSou
                 href={r.href}
                 target={r.external ? "_blank" : undefined}
                 rel={r.external ? "noopener noreferrer" : undefined}
-                onClick={() => ping(r.type)}
+                onClick={() => ping(r.type, r.refId)}
                 className="group flex min-w-0 flex-1 items-center gap-3 py-3 pl-3.5"
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink">{r.icon}</span>

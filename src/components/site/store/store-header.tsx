@@ -149,7 +149,7 @@ export function StoreHeader({
                 whatsapp={contacts.whatsapp}
                 phone={contacts.phone}
                 maps={contacts.maps}
-                instagram={contacts.instagram}
+                socials={contacts.socials}
               />
             </div>
           </div>
@@ -167,7 +167,7 @@ export function StoreHeader({
             whatsapp={contacts.whatsapp}
             phone={contacts.phone}
             maps={contacts.maps}
-            instagram={contacts.instagram}
+            socials={contacts.socials}
             layout="scroll"
             className="-mx-4 mt-3 px-4 sm:-mx-6 sm:px-6"
           />

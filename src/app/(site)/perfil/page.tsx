@@ -13,6 +13,9 @@ import { Mascot } from "@/components/brand/mascot";
 import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
+import { getUserLoyaltyCards } from "@/lib/loyalty-server";
+import { progressText } from "@/lib/loyalty";
+import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 
@@ -57,10 +60,11 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
 
-  const [favorites, reviewCount, orderCount] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id } }),
+    tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
   ]);
   const counts = { favorites, reviewCount, orderCount };
   const current = TABS.find((t) => t.key === tab)!;
@@ -106,7 +110,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-5 grid gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} />}
             {tab === "app" && <AppTab user={user} />}
@@ -123,7 +127,9 @@ type Counts = { favorites: number; reviewCount: number; orderCount: number };
 
 /* ----------------------------------- você ---------------------------------- */
 
-function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
+type LoyaltyCards = Awaited<ReturnType<typeof getUserLoyaltyCards>>;
+
+function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards }) {
   const role = ROLE[user.role];
   const stats = [
     { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
@@ -188,6 +194,8 @@ function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
         />
       </Card>
 
+      {cards.length > 0 && <LoyaltyCardsCard cards={cards} />}
+
       {/* atalhos com ícones 3D */}
       <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
         {shortcuts.map((s) => (
@@ -206,6 +214,50 @@ function YouTab({ user, counts }: { user: CurrentUser; counts: Counts }) {
         <AccountForm name={user.name} email={user.email} phone={user.phone} />
       </Card>
     </>
+  );
+}
+
+/** Cartões fidelidade da pessoa: prêmios prontos primeiro */
+function LoyaltyCardsCard({ cards }: { cards: LoyaltyCards }) {
+  const ready = cards.filter((c) => c.rewards > 0).length;
+  return (
+    <Card
+      className="rise"
+      title="Cartões fidelidade"
+      caption={
+        ready
+          ? ready === 1
+            ? "Você tem um prêmio esperando. Ele aparece na sacola da loja."
+            : `Você tem prêmios em ${ready} lojas. Eles aparecem na sacola de cada uma.`
+          : "Cada pedido concluído pelo app vale 1 selo na loja."
+      }
+    >
+      <ul className="-mx-1 grid gap-1">
+        {cards.map((c) => (
+          <li key={c.store.id}>
+            <Link
+              href={`/loja/${c.store.slug}`}
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-[18px] px-1 py-2.5 transition-colors hover:bg-hover"
+            >
+              <StoreLogo name={c.store.name} logoUrl={c.store.logoUrl} color={c.store.brandColor} size={40} />
+              <div className="min-w-0">
+                <p className="truncate text-[14.5px] font-semibold text-ink">{c.store.name}</p>
+                <p className={cn("truncate text-[12.5px]", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
+                  {progressText(c, c.rules)}
+                </p>
+              </div>
+              <StampRow
+                goal={c.rules.goal}
+                stamps={c.stamps}
+                rewardReady={c.rewards > 0}
+                tone="light"
+                className="col-start-2 max-w-[300px] [&>li]:max-w-6"
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

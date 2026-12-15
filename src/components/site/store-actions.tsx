@@ -4,19 +4,23 @@ import type { ComponentType, ReactNode } from "react";
 import { Globe, Navigation, Phone } from "lucide-react";
 import type { EventSource } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { InstagramIcon, WhatsAppIcon } from "./icons";
+import type { StoreSocialLink } from "@/lib/socials";
+import { SocialIcon, WhatsAppIcon } from "./icons";
 import { track, type TrackPayload } from "./track";
 
 type Action = {
   key: string;
   label: string;
   href: string;
-  icon: ComponentType<{ className?: string }>;
+  icon?: ComponentType<{ className?: string }>;
+  /** rede social: usa o ícone da marca */
+  network?: StoreSocialLink["key"];
   type?: TrackPayload["type"];
   primary?: boolean;
   external?: boolean;
   /** só o ícone na tela (o nome vai para leitores de tela e para o title) */
   iconOnly?: boolean;
+  refId?: string;
 };
 
 /** Botões de contato: registram o clique (/api/track) e seguem o link */
@@ -26,7 +30,7 @@ export function StoreActions({
   whatsapp,
   phone,
   maps,
-  instagram,
+  socials = [],
   website,
   layout = "wrap",
   className,
@@ -36,7 +40,7 @@ export function StoreActions({
   whatsapp?: string | null;
   phone?: string | null;
   maps?: string | null;
-  instagram?: string | null;
+  socials?: StoreSocialLink[];
   website?: string | null;
   /** wrap = quebra linhas; scroll = uma linha rolável (celular); grid = 2 colunas */
   layout?: "wrap" | "scroll" | "grid";
@@ -46,7 +50,18 @@ export function StoreActions({
   if (whatsapp) actions.push({ key: "wa", label: "WhatsApp", href: whatsapp, icon: WhatsAppIcon, type: "WHATSAPP_CLICK", primary: true, external: true });
   if (phone) actions.push({ key: "tel", label: "Ligar", href: phone, icon: Phone, type: "PHONE_CLICK" });
   if (maps) actions.push({ key: "map", label: "Como chegar", href: maps, icon: Navigation, type: "MAP_CLICK", external: true });
-  if (instagram) actions.push({ key: "ig", label: "Instagram", href: instagram, icon: InstagramIcon, type: "INSTAGRAM_CLICK", external: true, iconOnly: true });
+  // cliques nas redes entram como INSTAGRAM_CLICK, com a rede no refId
+  for (const s of socials)
+    actions.push({
+      key: s.key,
+      label: `${s.name} ${s.label}`,
+      href: s.href,
+      network: s.key,
+      type: "INSTAGRAM_CLICK",
+      refId: s.key,
+      external: true,
+      iconOnly: true,
+    });
   if (website) actions.push({ key: "web", label: "Site", href: website, icon: Globe, external: true, iconOnly: true });
   if (!actions.length) return null;
 
@@ -65,9 +80,9 @@ export function StoreActions({
           key={a.key}
           action={a}
           compact={layout === "scroll"}
-          onClick={() => a.type && track({ storeId, type: a.type, source })}
+          onClick={() => a.type && track({ storeId, type: a.type, source, refId: a.refId })}
         >
-          <a.icon className="size-[18px]" />
+          {a.network ? <SocialIcon network={a.network} className="size-[18px]" /> : a.icon && <a.icon className="size-[18px]" />}
           {/* redes e site: só o ícone (universal), o nome fica para leitores de tela */}
           <span className={a.iconOnly ? "sr-only" : undefined}>{a.label}</span>
         </ActionLink>

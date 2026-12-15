@@ -8,6 +8,8 @@ import { onlyDigits } from "@/lib/utils";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
+import { loyaltyRules } from "@/lib/loyalty";
+import { awardStamp, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import {
   MAX_QTY,
   NOTE_MAX,
@@ -49,6 +51,8 @@ export const orderInputSchema = z.object({
   coupon: z.string().max(40).nullable(),
   /** bairro de entrega (define a taxa quando a loja cobra por bairro) */
   neighborhood: z.string().trim().max(60).optional(),
+  /** usar 1 prêmio do cartão fidelidade (só com conta; não soma com cupom) */
+  useReward: z.boolean().optional(),
 });
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
@@ -65,7 +69,7 @@ export type OrderItem = {
 export class OrderError extends Error {}
 
 /** Monta o pedido com preços do servidor (sem gravar) */
-export async function priceOrder(input: OrderInput) {
+export async function priceOrder(input: OrderInput, userId: string | null = null) {
   const visible = await visibleStoreWhere();
   const store = await db.store.findFirst({
     where: { AND: [visible, { id: input.storeId }] },
@@ -78,9 +82,17 @@ export async function priceOrder(input: OrderInput) {
       pickupAvailable: true,
       acceptingOrders: true,
       openingHours: true,
+      ...loyaltyStoreSelect,
     },
   });
   if (!store) throw new OrderError("Esta loja não está mais disponível no app.");
+
+  // prêmio do cartão fidelidade: precisa de conta e de prêmio no cartão (o dono não usa na própria loja)
+  const wantsReward = Boolean(input.useReward);
+  const hasReward =
+    wantsReward && userId && userId !== store.ownerId
+      ? ((await db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: store.id, userId } }, select: { rewards: true } }))?.rewards ?? 0) > 0
+      : false;
 
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
@@ -117,7 +129,8 @@ export async function priceOrder(input: OrderInput) {
         ? "PICKUP"
         : null;
   let coupon: CartCoupon | null = null;
-  if (input.coupon) {
+  // com o prêmio, o cupom não entra (não acumulam)
+  if (input.coupon && !hasReward) {
     const coupons = await db.coupon.findMany({
       where: { storeId: store.id, ...activeCouponWhere() },
       select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true },
@@ -129,7 +142,7 @@ export async function priceOrder(input: OrderInput) {
     { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
     neighborhood,
   );
-  const totals = computeTotals({ lines, mode, deliveryFee: quote.fee, coupon });
+  const totals = computeTotals({ lines, mode, deliveryFee: quote.fee, coupon, reward: hasReward ? loyaltyRules(store) : null });
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
     name: l.name,
@@ -145,7 +158,8 @@ export async function priceOrder(input: OrderInput) {
     items,
     itemCount: totals.count,
     subtotal: totals.subtotal,
-    discount: totals.discount + totals.deliveryDiscount,
+    discount: totals.discount + totals.deliveryDiscount + totals.loyaltyDiscount,
+    loyaltyDiscount: totals.loyaltyDiscount,
     deliveryCharged: totals.deliveryCharged,
     total: totals.total,
     mode,
@@ -155,7 +169,9 @@ export async function priceOrder(input: OrderInput) {
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
-    couponGone: Boolean(input.coupon) && !coupon,
+    couponGone: Boolean(input.coupon) && !coupon && !hasReward,
+    /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
+    rewardGone: wantsReward && !hasReward,
   };
 }
 
@@ -250,7 +266,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
     return { id: existing.id, number: existing.number, token, total: existing.total, status: existing.status };
   }
 
-  const priced = await priceOrder(input);
+  const priced = await priceOrder(input, userId);
   if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
   const closed = storeClosedMessage(priced.openingHours);
   if (closed) throw new OrderError(closed);
@@ -264,6 +280,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         ? `A loja não entrega no bairro ${priced.neighborhood}. Escolha retirada ou outro endereço.`
         : "Escolha o bairro da entrega.",
     );
+  if (priced.rewardGone)
+    throw new OrderError(
+      userId
+        ? "O prêmio do cartão fidelidade não está mais disponível. Confira a sacola e envie de novo."
+        : "Entre na sua conta para usar o prêmio do cartão fidelidade.",
+    );
   const changeFor =
     input.payment === "CASH" && input.changeFor && input.changeFor > 0
       ? input.changeFor < priced.total
@@ -273,7 +295,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, ...data } = priced;
+  void _r;
   void _s;
   void _a;
   void _h;
@@ -282,6 +305,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   try {
     return await db.$transaction(async (tx) => {
       if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
+      if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
+        throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       await reserveStock(tx, priced.storeId, data.items);
       const seq = await tx.store.update({
         where: { id: priced.storeId },
@@ -441,6 +466,7 @@ const trackingSelect = {
   total: true,
   mode: true,
   couponCode: true,
+  loyaltyDiscount: true,
   customerName: true,
   address: true,
   reference: true,
@@ -546,6 +572,9 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
     },
   });
   if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
+  // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
+  if (to === "COMPLETED")
+    await awardStamp(orderId).catch((e) => console.error(JSON.stringify({ level: "error", event: "loyalty_stamp", orderId, message: String(e) })));
   return to;
 }
 
@@ -556,6 +585,7 @@ export async function cancelOrderByStore(storeId: string, orderId: string, reaso
   });
   if (!res.count) throw new OrderError("Este pedido já foi finalizado.");
   await releaseCoupon(orderId);
+  await refundReward(orderId);
   await releaseStock(orderId);
 }
 
@@ -570,6 +600,7 @@ export async function cancelOrderByCustomer(orderId: string, token: string | nul
   });
   if (!res.count) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
   await releaseCoupon(o.id);
+  await refundReward(o.id);
   await releaseStock(o.id);
 }
 
@@ -588,6 +619,7 @@ const boardSelect = {
   mode: true,
   couponCode: true,
   couponId: true,
+  loyaltyDiscount: true,
   customerName: true,
   customerPhone: true,
   address: true,

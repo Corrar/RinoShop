@@ -56,6 +56,14 @@ export function TotalsList({
           <dd className="tabular-nums text-mint">−{money(totals.discount)}</dd>
         </div>
       )}
+      {totals.loyaltyDiscount > 0 && (
+        <div className={row}>
+          <dt className="inline-flex items-center gap-1.5 text-fg-2">
+            <Gift className="size-3.5 text-mint" /> Prêmio fidelidade
+          </dt>
+          <dd className="tabular-nums text-mint">−{money(totals.loyaltyDiscount)}</dd>
+        </div>
+      )}
       {mode === "DELIVERY" && (
         <div className={row}>
           <dt className="text-fg-2">Taxa de entrega</dt>

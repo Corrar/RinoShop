@@ -36,6 +36,7 @@ model User {
   orders            Order[]
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
+  loyaltyCards      LoyaltyCard[]
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -73,61 +74,73 @@ model Category {
 }
 
 model Store {
-  id                String      @id @default(cuid())
-  slug              String      @unique
-  ownerId           String
-  categoryId        String
-  name              String
-  legalName         String?
-  document          String? // CNPJ/CPF
-  tagline           String      @default("")
-  description       String      @default("")
-  logoUrl           String?
-  coverUrl          String?
-  brandColor        String      @default("#EE5641")
-  phone             String?
-  whatsapp          String?
-  instagram         String?
-  website           String?
-  email             String?
-  address           String      @default("")
-  neighborhood      String      @default("Centro")
-  city              String      @default("Rinópolis")
-  state             String      @default("SP")
-  openingHours      String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
-  tags              String      @default("") // separadas por vírgula
-  status            StoreStatus @default(ACTIVE)
-  verified          Boolean     @default(false)
-  deliveryAvailable Boolean     @default(false)
-  pickupAvailable   Boolean     @default(true)
-  deliveryFee       Int? // centavos
+  id                   String      @id @default(cuid())
+  slug                 String      @unique
+  ownerId              String
+  categoryId           String
+  name                 String
+  legalName            String?
+  document             String? // CNPJ/CPF
+  tagline              String      @default("")
+  description          String      @default("")
+  logoUrl              String?
+  coverUrl             String?
+  brandColor           String      @default("#EE5641")
+  phone                String?
+  whatsapp             String?
+  instagram            String?
+  /// página do Facebook (nome ou profile.php?id=…), @ do TikTok, canal do YouTube (@nome ou channel/UC…)
+  facebook             String?
+  tiktok               String?
+  youtube              String?
+  website              String?
+  email                String?
+  address              String      @default("")
+  neighborhood         String      @default("Centro")
+  city                 String      @default("Rinópolis")
+  state                String      @default("SP")
+  openingHours         String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
+  tags                 String      @default("") // separadas por vírgula
+  status               StoreStatus @default(ACTIVE)
+  verified             Boolean     @default(false)
+  deliveryAvailable    Boolean     @default(false)
+  pickupAvailable      Boolean     @default(true)
+  deliveryFee          Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
-  deliveryZones     Json        @default("[]")
+  deliveryZones        Json        @default("[]")
   /// true = só entrega nos bairros de deliveryZones
-  deliveryZonesOnly Boolean     @default(false)
-  deliveryTimeMin   Int?
-  deliveryTimeMax   Int?
-  priceLevel        Int         @default(2) // 1..4
-  ratingAvg         Float       @default(0)
-  ratingCount       Int         @default(0)
+  deliveryZonesOnly    Boolean     @default(false)
+  deliveryTimeMin      Int?
+  deliveryTimeMax      Int?
+  priceLevel           Int         @default(2) // 1..4
+  ratingAvg            Float       @default(0)
+  ratingCount          Int         @default(0)
   /// pausa manual dos pedidos pelo app (cozinha cheia, sem entregador…)
-  acceptingOrders   Boolean     @default(true)
+  acceptingOrders      Boolean     @default(true)
   // posição no mapa (geocodificada do endereço via OpenStreetMap; null = ainda não achada)
-  latitude          Float?
-  longitude         Float?
-  geocodedAt        DateTime? // última tentativa (evita repetir a busca a cada visita)
+  latitude             Float?
+  longitude            Float?
+  geocodedAt           DateTime? // última tentativa (evita repetir a busca a cada visita)
   /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
-  orderSeq          Int         @default(0)
+  orderSeq             Int         @default(0)
   /// projeto piloto: vaga 1..10 das primeiras empresas cadastradas (null = fora do piloto)
-  pilotNumber       Int?        @unique
+  pilotNumber          Int?        @unique
   /// segunda categoria (opcional): a loja também aparece nela
-  extraCategoryId   String?
+  extraCategoryId      String?
   /// "Outro" no cadastro: o tipo de negócio que a pessoa escreveu
-  categoryOther     String?
+  categoryOther        String?
+  /// cartão fidelidade: a cada `loyaltyGoal` pedidos concluídos, `loyaltyRewardPercent`% off no próximo
+  loyaltyEnabled       Boolean     @default(false)
+  loyaltyGoal          Int         @default(10)
+  loyaltyRewardPercent Int         @default(40)
+  /// teto do desconto do prêmio (centavos); null = sem teto
+  loyaltyMaxDiscount   Int?
+  /// pedido mínimo para contar selo (centavos); null = qualquer valor
+  loyaltyMinOrder      Int?
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
-  deletedAt         DateTime?
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  deletedAt            DateTime?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
 
   owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   category      Category      @relation("StoreCategory", fields: [categoryId], references: [id])
@@ -141,6 +154,7 @@ model Store {
   transactions  Transaction[]
   events        StoreEvent[]
   orders        Order[]
+  loyaltyCards  LoyaltyCard[]
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -425,6 +439,10 @@ model Order {
   mode            String? // DELIVERY | PICKUP
   couponCode      String?
   couponId        String?
+  /// desconto do prêmio do cartão fidelidade (centavos, já somado em `discount`); 0 = sem prêmio
+  loyaltyDiscount Int         @default(0)
+  /// este pedido já deu selo no cartão (não conta duas vezes)
+  loyaltyStamped  Boolean     @default(false)
   customerName    String      @default("")
   customerPhone   String      @default("")
   address         String      @default("")
@@ -457,6 +475,29 @@ model Order {
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
   @@index([storeId, channel, status])
+}
+
+/// Cartão fidelidade de um cliente (com conta) numa loja
+model LoyaltyCard {
+  id          String    @id @default(cuid())
+  storeId     String
+  userId      String
+  /// selos rumo ao próximo prêmio
+  stamps      Int       @default(0)
+  /// prêmios ganhos e ainda não usados
+  rewards     Int       @default(0)
+  /// histórico (para o painel)
+  totalStamps Int       @default(0)
+  redeemed    Int       @default(0)
+  lastStampAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, userId])
+  @@index([userId])
 }
 
 /// Linha de um pedido (preço e nome como estavam na hora do pedido)
