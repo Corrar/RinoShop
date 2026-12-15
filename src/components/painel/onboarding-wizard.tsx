@@ -418,7 +418,7 @@ export function OnboardingWizard({
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8"
       >
         <Steps labels={keys.map((k) => STEP_LABEL[k])} current={step} />
-        <DraftNotice show={draft.restored} onDiscard={draft.discard} label="Recuperamos o cadastro que você estava preenchendo." />
+        <DraftNotice show={draft.restored} onDiscard={draft.discard} title="Cadastro recuperado" label="Confira e continue." />
 
         {/* CONTA */}
         {!loggedUser && (

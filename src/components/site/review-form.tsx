@@ -64,16 +64,13 @@ export function ReviewForm({
 
   if (!canReview) {
     return (
-      <div className="flex items-start gap-3 rounded-[18px] bg-card p-4 shadow-float">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken" aria-hidden>
+      <div className="flex items-center gap-3 rounded-[18px] bg-card p-4 shadow-float">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken" aria-hidden>
           <ShoppingBag className="size-5 text-fg-2" strokeWidth={2.2} />
         </span>
-        <div>
-          <p className="text-[16px] font-semibold text-ink">Avaliações de quem comprou</p>
-          <p className="text-[14px] text-fg-2">
-            Para a nota ser de clientes de verdade, só avalia quem já fez um pedido nesta loja pelo Vitraa. Quando o seu
-            for entregue, a avaliação fica liberada aqui e em Meus pedidos.
-          </p>
+        <div className="min-w-0">
+          <p className="text-[16px] font-semibold leading-tight text-ink">Avalie depois do seu pedido</p>
+          <p className="mt-0.5 text-[14px] leading-snug text-fg-2">Só quem comprou aqui pelo Vitraa avalia. Assim a nota é de cliente de verdade.</p>
         </div>
       </div>
     );
