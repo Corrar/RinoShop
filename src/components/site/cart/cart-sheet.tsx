@@ -1,12 +1,13 @@
 "use client";
 
+import { daysText, orderLeadDays } from "@/lib/made-to-order";
 import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
-import { Banknote, CreditCard, Loader2, Moon, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -45,6 +46,8 @@ const PAYMENTS: { id: PaymentMethod; label: string; icon: typeof QrCode }[] = [
 function CartBody({ titleId }: { titleId: string }) {
   const ctx = useStorePage();
   const { store, lines, totals, mode, modes, customer, setCustomer, productsById, closeCart } = ctx;
+  // encomenda: maior prazo entre os itens da sacola
+  const leadDays = orderLeadDays(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const saved = useLocalStore(addressStore);
   // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
   const parts: AddressParts =
@@ -258,7 +261,7 @@ function CartBody({ titleId }: { titleId: string }) {
           {modes.length ? (
             <div className={cn("grid gap-2", modes.length > 1 && "grid-cols-2")} role="radiogroup" aria-label="Entrega ou retirada">
               {modes.map((m) => (
-                <ModeCard key={m} m={m} active={mode === m} onSelect={() => ctx.setMode(m)} />
+                <ModeCard key={m} m={m} active={mode === m} onSelect={() => ctx.setMode(m)} leadDays={leadDays} />
               ))}
             </div>
           ) : (
@@ -402,6 +405,16 @@ function CartBody({ titleId }: { titleId: string }) {
           )}
         </Block>
           </>
+        )}
+
+        {leadDays && (
+          <p className="mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3.5 text-[13px] leading-snug text-fg-2">
+            <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
+            <span>
+              <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja providencia depois que confirmar o pedido e ele fica
+              pronto em até {daysText(leadDays)}. Você acompanha tudo por aqui.
+            </span>
+          </p>
         )}
 
         {/* TOTAIS */}

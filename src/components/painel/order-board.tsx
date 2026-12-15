@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
+import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
 import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
@@ -471,7 +472,7 @@ export function OrderBoard({
                     <b className="w-14 shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
                     <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
-                      {orderStatusLabel(o.status, o.mode)}
+                      {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
                     </TagPill>
                     <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
                   </button>
@@ -509,8 +510,12 @@ function OrderCard({
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
 }) {
   const [busy, setBusy] = useState(false);
+  // encomenda: a previsão é em dias (já vem marcada com o prazo do produto)
+  const lead = o.leadTimeDays ?? null;
   // previsão escolhida antes de aceitar (tocar no tempo só marca; quem aceita é o botão)
-  const [eta, setEta] = useState<number | null>(null);
+  const [eta, setEta] = useState<number | null>(lead ? lead * MINUTES_PER_DAY : null);
+  const etaChoices = lead ? acceptDayChoices(lead).map((d) => d * MINUTES_PER_DAY) : ETAS;
+  const etaChip = (m: number) => (isDaysEta(m) ? daysText(m / MINUTES_PER_DAY) : `${m} min`);
   const wait = minutesSince(o.createdAt, now);
   const late = o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
   const shown = o.items.slice(0, 3);
@@ -536,7 +541,14 @@ function OrderCard({
             {o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Combinar"}
           </TagPill>
         </div>
-        <p className="mt-2 truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</p>
+        <div className="mt-2 flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</p>
+          {lead && (
+            <TagPill size="sm" className="shrink-0 gap-1 [&_svg]:size-3.5">
+              <PackageCheck /> Encomenda
+            </TagPill>
+          )}
+        </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
           {shown.map((it, i) => (
@@ -544,6 +556,7 @@ function OrderCard({
               <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
               {it.options.length > 0 && <span className="text-fg-2"> ({it.options.map((o) => o.name).join(", ")})</span>}
               {it.note && <span className="text-fg-3"> · {it.note}</span>}
+              {lead && it.leadDays && <span className="text-fg-3"> · encomendar</span>}
             </li>
           ))}
           {more > 0 && (
@@ -560,8 +573,10 @@ function OrderCard({
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{money(o.total)}</b>
         </div>
         {o.status === "ACCEPTED" && o.etaMinutes && (
-          <p className="mt-1 text-[12.5px] text-fg-3">
-            Aceito às {hhmm(o.acceptedAt)} · previsão {o.etaMinutes} min
+          <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
+            {isDaysEta(o.etaMinutes)
+              ? `Encomendado ${ago(o.acceptedAt ?? o.createdAt, now)} · previsão ${etaText(o.acceptedAt, o.etaMinutes)}${late ? " (passou do prazo)" : ""}`
+              : `Aceito às ${hhmm(o.acceptedAt)} · previsão ${o.etaMinutes} min`}
           </p>
         )}
       </button>
@@ -569,10 +584,10 @@ function OrderCard({
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
           <p id={`eta-${o.id}`} className="px-1 text-[12px] font-medium text-fg-3">
-            Previsão de entrega (opcional)
+            {lead ? "Prazo para chegar do fornecedor" : "Previsão de entrega (opcional)"}
           </p>
           <div role="group" aria-labelledby={`eta-${o.id}`} className="grid grid-cols-4 gap-1.5">
-            {ETAS.map((m) => (
+            {etaChoices.map((m) => (
               <button
                 key={m}
                 type="button"
@@ -584,7 +599,7 @@ function OrderCard({
                   eta === m ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
                 )}
               >
-                {m} min
+                {etaChip(m)}
               </button>
             ))}
           </div>
@@ -594,8 +609,8 @@ function OrderCard({
             onClick={() => run(eta ?? undefined)}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
-            <ChefHat className="size-[18px]" />
-            {busy ? "Aceitando…" : eta ? `Aceitar · ${eta} min` : "Aceitar pedido"}
+            {lead ? <PackageCheck className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
+            {busy ? "Aceitando…" : eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : "Aceitar pedido"}
           </button>
         </div>
       ) : (

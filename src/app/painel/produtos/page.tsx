@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
 import { Camera, ChevronRight, FileSpreadsheet, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
@@ -276,10 +277,15 @@ function ProductRow({ product: p, emoji }: { product: Product; emoji: string }) 
               <b className="font-semibold text-ink">{money(p.price)}</b>
             )}
           </span>
-          {(p.featured || !p.available || p.stock != null) && (
+          {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
               {p.featured && <TagPill size="sm">Destaque</TagPill>}
               {!p.available && <TagPill size="sm" muted>Esgotado</TagPill>}
+              {p.leadTimeDays != null && (
+                <TagPill size="sm" muted>
+                  Encomenda · {daysText(p.leadTimeDays)}
+                </TagPill>
+              )}
               {p.stock != null && p.stock > 0 && (
                 <TagPill size="sm" muted={p.stock > 5}>
                   {p.stock === 1 ? "1 em estoque" : `${p.stock} em estoque`}

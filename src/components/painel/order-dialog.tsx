@@ -1,5 +1,6 @@
 "use client";
 
+import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChefHat, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
@@ -69,7 +70,7 @@ export function OrderDialog({
             <p className="text-[13.5px] font-medium text-fg-3">
               Pedido {orderNumber(o.number)} · {hhmm(o.createdAt)} ({ago(o.createdAt, now)})
             </p>
-            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode)}</h2>
+            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}</h2>
             {o.status === "CANCELLED" && o.cancelReason && (
               <p className="mt-0.5 text-[13.5px] font-medium text-coral">
                 {o.cancelledBy === "CUSTOMER" ? "Cancelado pelo cliente" : `Motivo: ${o.cancelReason}`}
@@ -137,6 +138,7 @@ export function OrderDialog({
                       </span>
                     ))}
                     {it.note && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {it.note}</span>}
+                    {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)} — peça ao fornecedor</span>}
                   </span>
                   <span className="tabular-nums text-fg-2">{money(it.qty * it.unitPrice)}</span>
                 </li>
@@ -225,7 +227,8 @@ export function OrderDialog({
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
-                await onAdvance(o);
+                // encomenda aceita pelo detalhe: previsão = prazo do produto (o quadro permite ajustar)
+                await onAdvance(o, o.status === "NEW" && o.leadTimeDays ? o.leadTimeDays * MINUTES_PER_DAY : null);
                 setBusy(false);
               }}
               className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"

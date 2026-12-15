@@ -1,4 +1,5 @@
 import "server-only";
+import { etaText } from "./made-to-order";
 import { isPushEndpoint } from "./push-endpoint";
 import webpush, { WebPushError } from "web-push";
 import { after } from "next/server";
@@ -108,6 +109,9 @@ export function orderStatusPush(o: {
   mode: string | null;
   storeName: string;
   etaMinutes: number | null;
+  /** encomenda: prazo em dias (null = pronta entrega) */
+  leadTimeDays?: number | null;
+  acceptedAt?: Date | null;
   cancelledBy: string | null;
   cancelReason: string | null;
   /** texto do cartão fidelidade quando este pedido deu selo */
@@ -115,12 +119,24 @@ export function orderStatusPush(o: {
 }): { title: string; body: string } | null {
   const delivery = o.mode === "DELIVERY";
   switch (o.status) {
-    case "ACCEPTED":
+    case "ACCEPTED": {
+      if (o.leadTimeDays) {
+        const eta = etaText(o.acceptedAt, o.etaMinutes);
+        return {
+          title: `${o.storeName} confirmou sua encomenda`,
+          body: `A loja já está providenciando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
+        };
+      }
       return {
         title: `${o.storeName} aceitou seu pedido`,
         body: o.etaMinutes ? `Já está sendo preparado. Previsão: cerca de ${o.etaMinutes} min.` : "Já está sendo preparado.",
       };
+    }
     case "READY":
+      if (o.leadTimeDays)
+        return delivery
+          ? { title: "Sua encomenda saiu para entrega", body: `${o.storeName} já mandou a sua encomenda. Fique de olho na porta!` }
+          : { title: "Sua encomenda chegou", body: `Já pode retirar na ${o.storeName}.` };
       return delivery
         ? { title: "Seu pedido saiu para entrega", body: `${o.storeName} já mandou o seu pedido. Fique de olho na porta!` }
         : { title: "Seu pedido está pronto", body: `Pode retirar na ${o.storeName}.` };
@@ -153,6 +169,8 @@ export async function notifyOrderStatus(orderId: string) {
         mode: true,
         idemKey: true,
         etaMinutes: true,
+        leadTimeDays: true,
+        acceptedAt: true,
         cancelledBy: true,
         cancelReason: true,
         userId: true,

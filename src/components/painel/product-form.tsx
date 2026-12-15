@@ -3,7 +3,9 @@
 import { useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
-import { FileText, Star, Store, Trash2 } from "lucide-react";
+import { FileText, PackageCheck, Star, Store, Trash2, Zap } from "lucide-react";
+import { LEAD_DAY_OPTIONS, daysText, leadBadge } from "@/lib/made-to-order";
+import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { ItemArt } from "@/components/site/item-art";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -30,6 +32,8 @@ export type ProductFormData = {
   tags: string;
   available: boolean;
   stock: number | null;
+  /** sob encomenda: prazo em dias (null = pronta entrega) */
+  leadTimeDays: number | null;
   featured: boolean;
   requiresPrescription: boolean;
   sortOrder: number;
@@ -61,6 +65,8 @@ export function ProductForm({
   const [available, setAvailable] = useState(product.available);
   const [featured, setFeatured] = useState(product.featured && !product.requiresPrescription);
   const [rx, setRx] = useState(product.requiresPrescription);
+  // sob encomenda: sem estoque; o prazo conta a partir do aceite do pedido
+  const [lead, setLead] = useState<number | null>(product.leadTimeDays);
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
   // foto do rascunho: troca a chave do campo de foto para ele abrir já com ela
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
@@ -69,7 +75,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { name, price, promo, tags, description, section, available, featured, rx, image },
+    { name, price, promo, tags, description, section, available, featured, rx, image, lead },
     {
       name: product.name,
       price: centsToInput(product.price),
@@ -81,6 +87,7 @@ export function ProductForm({
       featured: product.featured && !product.requiresPrescription,
       rx: product.requiresPrescription,
       image: product.imageUrl ?? "",
+      lead: product.leadTimeDays,
     },
     {
       name: setName,
@@ -93,6 +100,7 @@ export function ProductForm({
       featured: setFeatured,
       rx: setRx,
       image: setImageSeed,
+      lead: setLead,
     },
   );
 
@@ -145,6 +153,7 @@ export function ProductForm({
                   </TagPill>
                 )}
               </p>
+              {lead && available && <p className="mt-1 text-[12.5px] font-medium text-fg-2">{leadBadge(lead)}</p>}
             </div>
             <ItemArt name={name || "Produto"} imageUrl={image || null} emoji={emoji} dim={!available} rounded="rounded-[16px]" className="size-24" />
           </div>
@@ -199,27 +208,94 @@ export function ProductForm({
               <MoneyInput id="promoPrice" name="promoPrice" value={rx ? "" : promo} disabled={rx} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
-          <Field
-            label="Estoque (opcional)"
-            htmlFor="stock"
-            error={err("stock")}
-            hint="Em branco: sem controle. Com número, cada pedido baixa; em 0 aparece esgotado e pedido cancelado devolve."
-          >
-            <Input
-              id="stock"
-              name="stock"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={99999}
-              step={1}
-              placeholder="Sem controle"
-              defaultValue={product.stock ?? ""}
-              className="sm:max-w-[200px]"
-            />
-            {/* estoque quando o formulário abriu: se não mexer, os pedidos de agora não são desfeitos */}
-            <input type="hidden" name="stockBefore" value={product.stock ?? ""} />
-          </Field>
+          <div className="grid gap-3">
+            <p id="sale-mode" className="text-[13.5px] font-semibold text-ink">
+              Como você vende
+            </p>
+            <div role="radiogroup" aria-labelledby="sale-mode" className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  { on: !lead, icon: <Zap />, title: "Pronta entrega", text: "Você já tem o produto. Pode controlar o estoque.", pick: () => setLead(null) },
+                  {
+                    on: Boolean(lead),
+                    icon: <PackageCheck />,
+                    title: "Sob encomenda",
+                    text: "Você pede ao fornecedor (ou produz) quando o pedido chega.",
+                    pick: () => setLead((v) => v ?? 3),
+                  },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.title}
+                  type="button"
+                  role="radio"
+                  aria-checked={m.on}
+                  onClick={m.pick}
+                  className={cn(
+                    "flex flex-col gap-2.5 rounded-[20px] border-[1.5px] bg-card p-4 text-left transition-colors focus-visible:ring-4 focus-visible:ring-ink/10 [&_svg]:size-5",
+                    m.on ? "border-ink" : "border-line-2 hover:border-fg-3",
+                  )}
+                >
+                  <span className={cn("grid size-9 place-items-center rounded-full", m.on ? "bg-ink text-white" : "bg-sunken text-ink")}>{m.icon}</span>
+                  <span>
+                    <span className="block text-[14.5px] font-semibold text-ink">{m.title}</span>
+                    <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{m.text}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {lead ? (
+            <div className="grid gap-2">
+              <input type="hidden" name="leadTimeDays" value={lead} />
+              <p id="lead-days" className="text-[13.5px] font-semibold text-ink">
+                Prazo para ficar pronto
+              </p>
+              <div role="radiogroup" aria-labelledby="lead-days" className="flex flex-wrap gap-1.5">
+                {LEAD_DAY_OPTIONS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={lead === d}
+                    onClick={() => setLead(d)}
+                    className={cn(
+                      "h-10 min-w-[64px] whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold transition-colors",
+                      lead === d ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                    )}
+                  >
+                    {daysText(d)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[12.5px] leading-snug text-fg-2">
+                Conta a partir de quando você aceita o pedido. O cliente vê &ldquo;Sob encomenda · até {daysText(lead)}&rdquo; antes de pedir, e você
+                pode ajustar o prazo de cada pedido na hora de aceitar.
+              </p>
+            </div>
+          ) : (
+            <Field
+              label="Estoque (opcional)"
+              htmlFor="stock"
+              error={err("stock")}
+              hint="Em branco: sem controle. Com número, cada pedido baixa; em 0 aparece esgotado e pedido cancelado devolve."
+            >
+              <Input
+                id="stock"
+                name="stock"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={99999}
+                step={1}
+                placeholder="Sem controle"
+                defaultValue={product.stock ?? ""}
+                className="sm:max-w-[200px]"
+              />
+              {/* estoque quando o formulário abriu: se não mexer, os pedidos de agora não são desfeitos */}
+              <input type="hidden" name="stockBefore" value={product.stock ?? ""} />
+            </Field>
+          )}
         </FormSection>
 
         <FormSection
