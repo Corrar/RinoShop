@@ -74,8 +74,6 @@ function TopBar({ back, center, right }: { back: { href: string; label: string }
 }
 
 /* texto pequeno no vermelho vai em tinta (4,6:1); branco só em tamanho grande */
-const footLink = "rounded-md px-1 py-1.5 underline-offset-4 hover:underline";
-
 /**
  * Tela de boas-vindas (entrar/cadastrar), no vermelho da abertura do app: etiquetas do
  * logotipo penduradas no topo, a marca em branco no centro, os botões empilhados e os
@@ -128,14 +126,18 @@ export function AuthWelcome({
               {switchRow.cta}
             </Link>
           </p>
-          <nav aria-label="Documentos" className="mt-6 flex justify-center gap-6 text-[13px] font-medium">
-            <Link href="/privacidade" className={footLink}>
+          {/* entrar com Google/Apple pode criar a conta: o aceite fica registrado (User.termsAcceptedAt) */}
+          <p className="mx-auto mt-6 max-w-[320px] text-center text-[13px] font-medium leading-snug">
+            Ao continuar, você concorda com os{" "}
+            <Link href="/termos" className="font-semibold underline underline-offset-2 hover:no-underline">
+              Termos de uso
+            </Link>{" "}
+            e a{" "}
+            <Link href="/privacidade" className="font-semibold underline underline-offset-2 hover:no-underline">
               Política de privacidade
             </Link>
-            <Link href="/termos" className={footLink}>
-              Termos de uso
-            </Link>
-          </nav>
+            .
+          </p>
         </div>
       </main>
     </div>

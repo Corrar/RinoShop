@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/site/legal/legal-page";
 import { LegalContact, LegalIdentity } from "@/components/site/legal/legal-info";
 import { getSettings } from "@/lib/settings";
+import { TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: "/privacidade" } };
 
 export default async function PrivacyPage() {
   const s = await getSettings();
   return (
-    <LegalPage title="Política de privacidade" updated="15 de dezembro de 2026">
+    <LegalPage title="Política de privacidade" updated={TERMS_UPDATED}>
       <p>
         Esta política explica quais dados o {s.platformName} coleta, para que usa e quais são os seus direitos, de acordo com
         a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018).

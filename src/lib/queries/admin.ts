@@ -399,7 +399,7 @@ export async function getStoreDetail(id: string, now: Date = new Date()) {
     where: { id },
     include: {
       category: true,
-      owner: { select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true } },
+      owner: { select: { id: true, name: true, email: true, phone: true, role: true, active: true, createdAt: true, termsAcceptedAt: true, termsVersion: true } },
       subscription: { include: { plan: true } },
       promotions: { orderBy: { createdAt: "desc" }, include: { adProduct: { select: { name: true, type: true } } } },
       transactions: { orderBy: { createdAt: "desc" }, take: 12 },

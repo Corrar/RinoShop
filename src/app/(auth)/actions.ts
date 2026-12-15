@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { termsAccepted } from "@/lib/legal";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession, destroySession, getCurrentUser, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
@@ -95,7 +96,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   let user;
   try {
     user = await db.user.create({
-      data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: "CUSTOMER" },
+      data: { name, email, phone: phone || null, passwordHash: await hashPassword(password), role: "CUSTOMER", ...termsAccepted() },
     });
   } catch (e) {
     // dois envios ao mesmo tempo: o segundo bate no índice único do e-mail

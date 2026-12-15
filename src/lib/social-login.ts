@@ -1,4 +1,5 @@
 import "server-only";
+import { termsAccepted } from "@/lib/legal";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
 import { hashPassword } from "./auth";
@@ -57,6 +58,8 @@ export async function loginWithProfile(profile: OAuthProfile): Promise<SocialLog
         passwordHash: await hashPassword(randomBytes(24).toString("base64url")),
         passwordSet: false,
         role: "CUSTOMER",
+        // a tela de entrar com Google/Apple avisa que continuar é concordar com os termos
+        ...termsAccepted(),
         oauthAccounts: { create: { provider, subject: profile.subject, email: profile.email, refreshToken: sealed ?? null } },
       },
       select,

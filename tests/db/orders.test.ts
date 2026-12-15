@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { TERMS_VERSION } from "@/lib/legal";
 import {
   advanceOrder,
   cancelOrderByCustomer,
@@ -138,9 +139,10 @@ describe("cupom", () => {
     const c = await newCoupon({ maxUses: 5 });
     const o = await place("18990000001", c.code, await newUser());
     expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
-    expect(await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { couponId: true, discount: true } })).toEqual({
+    expect(await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { couponId: true, discount: true, termsVersion: true } })).toEqual({
       couponId: c.id,
       discount: 100,
+      termsVersion: TERMS_VERSION,
     });
   });
 

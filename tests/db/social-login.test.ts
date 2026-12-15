@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { loginWithProfile } from "@/lib/social-login";
+import { TERMS_VERSION } from "@/lib/legal";
 import { openToken, type OAuthProfile } from "@/lib/oauth";
 
 const TAG = `social-${randomUUID().slice(0, 8)}`;
@@ -36,6 +37,9 @@ describe("entrar com Google/Apple", () => {
     expect(r.ok && r.created).toBe(true);
     const u = await db.user.findUniqueOrThrow({ where: { email: p.email }, include: { oauthAccounts: true } });
     expect(u).toMatchObject({ role: "CUSTOMER", passwordSet: false, name: "Pessoa Teste" });
+    // a tela de entrar com Google avisa: continuar é aceitar os termos (fica registrado)
+    expect(u.termsVersion).toBe(TERMS_VERSION);
+    expect(u.termsAcceptedAt).toBeInstanceOf(Date);
     expect(u.oauthAccounts).toHaveLength(1);
     expect(u.oauthAccounts[0]).toMatchObject({ provider: "GOOGLE", subject: p.subject });
 
