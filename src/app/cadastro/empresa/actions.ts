@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { termsAccepted } from "@/lib/legal";
 import { after } from "next/server";
 import { revalidatePath } from "@/lib/public-cache";
 import { Prisma } from "@prisma/client";
@@ -150,12 +151,13 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
                 passwordHash: await hashPassword(account.password),
                 phone: account.ownerPhone,
                 role: "MERCHANT",
+                ...termsAccepted(),
               },
             })
           : await tx.user.update({
               where: { id: current!.id },
               // admin continua admin; cliente vira lojista
-              data: { role: current!.role === "ADMIN" ? "ADMIN" : "MERCHANT" },
+              data: { role: current!.role === "ADMIN" ? "ADMIN" : "MERCHANT", ...termsAccepted() },
             });
 
         // dois envios ao mesmo tempo da mesma conta: um espera o outro e não cria loja dupla
@@ -171,6 +173,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             slug,
             pilotNumber,
             ownerId: user.id,
+            ...termsAccepted(),
             categoryId: category.id,
             extraCategoryId,
             categoryOther: biz.otherOn ? biz.categoryOther : null,

@@ -14,19 +14,23 @@ datasource db {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  name           String
-  email          String   @unique
-  passwordHash   String
-  phone          String?
-  role           Role     @default(CUSTOMER)
-  active         Boolean  @default(true)
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  passwordHash    String
+  phone           String?
+  role            Role      @default(CUSTOMER)
+  active          Boolean   @default(true)
   // muda quando a senha é trocada, o papel é rebaixado ou a conta é desativada: derruba sessões antigas
-  sessionVersion Int      @default(0)
+  sessionVersion  Int       @default(0)
   /// false = conta criada com Google/Apple, sem senha escolhida (pode criar uma pelo "Esqueci a senha")
-  passwordSet    Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  passwordSet     Boolean   @default(true)
+  /// aceite dos termos de uso e da política de privacidade (prova em caso de reclamação)
+  termsAcceptedAt DateTime?
+  /// versão aceita (data da versão, ex.: "2026-12-15"); null = conta anterior ao registro
+  termsVersion    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   stores            Store[]
   oauthAccounts     OAuthAccount[]
@@ -75,6 +79,9 @@ model Category {
 
 model Store {
   id                   String      @id @default(cuid())
+  /// aceite dos termos (parte "Para lojistas") no cadastro da empresa; null = loja criada pelo admin ou antes do registro
+  termsAcceptedAt      DateTime?
+  termsVersion         String?
   slug                 String      @unique
   ownerId              String
   categoryId           String
@@ -142,10 +149,10 @@ model Store {
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
 
-  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner         User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   verifications StoreVerification[]
-  category      Category      @relation("StoreCategory", fields: [categoryId], references: [id])
-  extraCategory Category?     @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
+  category      Category            @relation("StoreCategory", fields: [categoryId], references: [id])
+  extraCategory Category?           @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
   products      Product[]
   coupons       Coupon[]
   reviews       Review[]
@@ -452,6 +459,8 @@ model RateLimit {
 /// só histórico de quem estava logado. Preços sempre recalculados no servidor.
 model Order {
   id              String      @id @default(cuid())
+  /// versão dos termos aceita ao enviar o pedido (o aceite é no momento de createdAt)
+  termsVersion    String?
   /// null = pedido sem conta (acompanhado pelo link com `token`)
   userId          String?
   /// o cliente tirou do histórico: some da lista dele, mas segue ligado à conta (LGPD:

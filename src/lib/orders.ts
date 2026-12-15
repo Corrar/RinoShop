@@ -1,4 +1,5 @@
 import "server-only";
+import { TERMS_VERSION } from "./legal";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -345,6 +346,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           ...data,
           userId,
           channel: "APP",
+          // o cliente concorda com os termos ao enviar (aviso acima do botão da sacola)
+          termsVersion: TERMS_VERSION,
           number: seq.orderSeq,
           status: "NEW",
           tokenHash: hashOrderToken(token),

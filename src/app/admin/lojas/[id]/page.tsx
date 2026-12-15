@@ -13,7 +13,7 @@ import { StatusBadge } from "@/components/admin/bits";
 import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/admin";
 import { db } from "@/lib/db";
 import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
-import { date, money, number, phone, toDateInput } from "@/lib/format";
+import { date, dateTime, money, number, phone, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { ToneStatCard } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
@@ -159,6 +159,10 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                 <Info label="E-mail" value={s.email} />
                 <Info label="Entrega" value={s.deliveryAvailable ? `Sim · taxa ${money(s.deliveryFee)}` : "Não"} />
                 <Info label="Cadastro" value={date(s.createdAt)} />
+                <Info
+                  label="Termos aceitos"
+                  value={s.termsAcceptedAt ? `${dateTime(s.termsAcceptedAt)} · versão ${s.termsVersion}` : "Sem registro (anterior ao aceite ou criada pelo admin)"}
+                />
               </dl>
               <div className="mt-5 flex flex-wrap gap-2">
                 <Badge><Package className="size-3" /> {s._count.products} produtos</Badge>
@@ -262,6 +266,11 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               <span className="text-fg-2">{s.owner.email}</span>
               {s.owner.phone && <span className="text-fg-3">{phone(s.owner.phone)}</span>}
               <span className="text-[12px] text-fg-3">Conta criada em {date(s.owner.createdAt)}</span>
+              <span className="text-[12px] text-fg-3">
+                {s.owner.termsAcceptedAt
+                  ? `Aceitou os termos em ${dateTime(s.owner.termsAcceptedAt)} (versão ${s.owner.termsVersion})`
+                  : "Sem registro de aceite dos termos (conta anterior)"}
+              </span>
               <Link href={`/admin/usuarios?q=${encodeURIComponent(s.owner.email)}`} className="mt-2 text-[13px] text-fg-3 hover:text-fg">
                 Gerenciar usuário →
               </Link>

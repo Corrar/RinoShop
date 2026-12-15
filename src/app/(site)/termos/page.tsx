@@ -3,13 +3,14 @@ import Link from "next/link";
 import { LegalPage } from "@/components/site/legal/legal-page";
 import { LegalContact, LegalIdentity } from "@/components/site/legal/legal-info";
 import { getSettings } from "@/lib/settings";
+import { TERMS_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Termos de uso", alternates: { canonical: "/termos" } };
 
 export default async function TermsPage() {
   const s = await getSettings();
   return (
-    <LegalPage title="Termos de uso" updated="15 de dezembro de 2026">
+    <LegalPage title="Termos de uso" updated={TERMS_UPDATED}>
       <p>
         O {s.platformName} é uma vitrine digital que conecta moradores de Rinópolis (SP) às lojas e prestadores de serviço da
         cidade. Ao usar o app você concorda com estes termos.
