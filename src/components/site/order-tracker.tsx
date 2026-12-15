@@ -214,27 +214,13 @@ export function OrderTracker({
               <p className="mt-1 text-[13.5px] text-fg-2">A loja já recebeu e vai confirmar em instantes.</p>
             )}
             {stalled && (
-              <div className="mt-4 rounded-[18px] bg-sunken p-4" role="status">
-                <p className="flex items-center gap-2 text-[14.5px] font-semibold text-ink">
-                  <Clock className="size-4 text-coral" strokeWidth={2.4} />
-                  A loja ainda não viu seu pedido
-                </p>
-                <p className="mt-1 text-[13px] leading-snug text-fg-2">
-                  Faz {waitedMin} min que o pedido chegou.{" "}
-                  {snap.storeReminded ? "Já avisamos a loja de novo." : "Estamos avisando a loja de novo."} Se preferir, chame direto no
-                  WhatsApp.
-                </p>
-                {waNudge && (
-                  <a
-                    href={waNudge}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="press mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white"
-                  >
-                    <WhatsAppIcon className="size-4 text-[#25D366]" /> Chamar a loja no WhatsApp
-                  </a>
-                )}
-              </div>
+              <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg" role="status">
+                <Clock className="mt-px size-4 shrink-0 text-[#b7791f]" />
+                <span>
+                  <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {waitedMin} min e{" "}
+                  {snap.storeReminded ? "já avisamos a loja de novo" : "estamos avisando a loja de novo"}. Se preferir, chame no WhatsApp.
+                </span>
+              </p>
             )}
             <ol className="mt-5 grid gap-0">
               {steps.map((s, i) => {
@@ -273,12 +259,15 @@ export function OrderTracker({
         <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
           {wa && (
             <a
-              href={wa}
+              href={stalled && waNudge ? waNudge : wa}
               target="_blank"
               rel="noopener noreferrer"
-              className="press inline-flex h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised"
+              className={cn(
+                "press inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold",
+                stalled ? "bg-ink text-white hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
+              )}
             >
-              <WhatsAppIcon className="size-4 text-[#25D366]" /> Falar com a loja
+              <WhatsAppIcon className="size-4 text-[#25D366]" /> {stalled ? "Chamar a loja" : "Falar com a loja"}
             </a>
           )}
           {order.store.phone && (
