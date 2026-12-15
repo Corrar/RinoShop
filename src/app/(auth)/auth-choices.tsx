@@ -40,8 +40,8 @@ const pill =
 
 /**
  * Pilha de botões da tela de boas-vindas (como no app da referência): Apple e Google
- * brancos, e-mail em cinza-grafite. Apple e Google seguem as regras de marca das duas
- * empresas para fundo escuro (botão branco com o logotipo original).
+ * brancos, e-mail em tinta (o botão principal do app). Apple e Google seguem as regras de marca das duas
+ * empresas (botão branco com o logotipo original).
  */
 export function AuthChoices({
   providers,
@@ -76,9 +76,9 @@ export function AuthChoices({
       <Link
         href={emailHref}
         onClick={() => remember("email")}
-        className={cn(pill, "bg-[#2a2a28] text-white hover:bg-[#33332f]")}
+        className={cn(pill, "bg-ink text-white hover:bg-black")}
       >
-        <Mail className="size-[19px] text-white/70" strokeWidth={2} />
+        <Mail className="size-[19px]" strokeWidth={2} />
         {emailLabel}
         {last === "email" && <LastUsed light />}
       </Link>
@@ -86,13 +86,13 @@ export function AuthChoices({
   );
 }
 
-/** Selo escuro pendurado na borda do botão, como na referência */
+/** Selo pendurado na borda do botão, como na referência */
 function LastUsed({ light = false }: { light?: boolean }): ReactNode {
   return (
     <span
       className={cn(
-        "pop-in pointer-events-none absolute -top-2.5 right-5 inline-flex h-[22px] items-center rounded-full px-2.5 text-[11.5px] font-semibold tracking-[-0.005em] ring-[3px] ring-ink",
-        light ? "bg-white text-ink" : "bg-[#2a2a28] text-white",
+        "pop-in pointer-events-none absolute -top-2.5 right-5 inline-flex h-[22px] items-center rounded-full px-2.5 text-[11.5px] font-semibold tracking-[-0.005em] ring-[3px] ring-brand",
+        light ? "bg-white text-ink" : "bg-ink text-white",
       )}
     >
       Último usado

@@ -11,15 +11,15 @@ const ERRORS: Record<string, string> = {
   social: "Não conseguimos concluir o login agora. Tente de novo em instantes.",
 };
 
-/** Aviso quando o login social volta com erro (/entrar?erro=…). `dark`: na tela de boas-vindas */
+/** Aviso quando o login social volta com erro (/entrar?erro=…). `dark`: na tela de boas-vindas (vermelha) */
 export function SocialError({ code, dark = false }: { code?: string | string[]; dark?: boolean }) {
   const key = typeof code === "string" ? code : undefined;
   const message = key ? ERRORS[key] : undefined;
   if (!message) return null;
   if (dark) {
     return (
-      <p role="alert" className="mb-5 flex gap-3 rounded-[18px] bg-white/[.07] px-4 py-3.5 text-[14px] leading-snug text-white/90">
-        <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-brand" />
+      <p role="alert" className="mb-5 flex gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-[14px] leading-snug text-white">
+        <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-white" />
         {message}
       </p>
     );

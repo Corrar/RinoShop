@@ -267,49 +267,41 @@
 .stagger > :nth-child(11) { animation-delay: 400ms; }
 .stagger > :nth-child(n + 12) { animation-delay: 440ms; }
 
-/* login/cadastro: o horizonte de Rinópolis nasce devagar (planeta sobe, o sol
-   aparece no aro e as estrelas piscam de leve). Tudo chapado: sem brilho nem degradê */
-@keyframes rs-horizon-in {
-  from {
+/* login/cadastro: as etiquetas do logotipo caem no fio e ficam balançando de leve,
+   como numa vitrine (o pivô é o alto do fio, fora da tela) */
+@keyframes rs-tag-drop {
+  0% {
     opacity: 0;
-    transform: translate(-50%, 56px) rotate(var(--sun-angle, 8deg));
+    transform: translateY(-70px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.4);
   }
-  to {
+  12% {
     opacity: 1;
-    transform: translate(-50%, 0) rotate(var(--sun-angle, 8deg));
   }
-}
-.horizon-in {
-  animation: rs-horizon-in 1100ms var(--ease-out-quint) both;
-}
-@keyframes rs-sun-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.2);
+  55% {
+    transform: translateY(6px);
+    animation-timing-function: var(--ease-out-quint);
   }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%);
-  }
-}
-.sun-in {
-  animation: rs-sun-in 700ms var(--ease-spring, var(--ease-out-quint)) 650ms both;
-}
-@keyframes rs-twinkle {
-  0%,
   100% {
-    opacity: var(--o, 0.4);
-  }
-  50% {
-    opacity: calc(var(--o, 0.4) * 0.25);
+    transform: none;
   }
 }
-.twinkle {
-  animation: rs-twinkle var(--t, 4s) ease-in-out var(--d, 0s) infinite;
+.tag-drop {
+  transform-origin: 50% 0;
+  animation: rs-tag-drop 1000ms both;
+  animation-delay: var(--d, 0ms);
 }
-/* no fundo escuro o contorno de foco (tinta) sumiria: aqui ele é branco */
-.auth-dark :focus-visible {
-  outline-color: #fff;
+@keyframes rs-tag-sway {
+  from {
+    transform: rotate(-0.35deg);
+  }
+  to {
+    transform: rotate(0.35deg);
+  }
+}
+.tag-sway {
+  transform-origin: 50% 0;
+  animation: rs-tag-sway var(--t, 3.6s) ease-in-out infinite alternate;
 }
 
 /* lista de bairros com busca: abre descendo de leve a partir do campo */
@@ -726,9 +718,8 @@
   .page-in,
   .bob,
   .rise,
-  .horizon-in,
-  .sun-in,
-  .twinkle,
+  .tag-drop,
+  .tag-sway,
   .hood-pop,
   .stagger > *,
   .reveal,
