@@ -1,14 +1,4 @@
-import { enabledProviders } from "@/lib/oauth";
-import { SocialLinks } from "./social-links";
 import { FormMessage } from "@/components/ui/misc";
-
-/**
- * "Continuar com a Apple" / "Continuar com o Google" das telas de login e cadastro.
- * Só aparecem os provedores com chaves neste servidor.
- */
-export function SocialButtons({ next }: { next?: string }) {
-  return <SocialLinks providers={enabledProviders()} next={next} />;
-}
 
 const ERRORS: Record<string, string> = {
   cancelado: "Login cancelado. Tente de novo quando quiser.",
@@ -21,11 +11,19 @@ const ERRORS: Record<string, string> = {
   social: "Não conseguimos concluir o login agora. Tente de novo em instantes.",
 };
 
-/** Aviso quando o login social volta com erro (/entrar?erro=…) */
-export function SocialError({ code }: { code?: string | string[] }) {
+/** Aviso quando o login social volta com erro (/entrar?erro=…). `dark`: na tela de boas-vindas */
+export function SocialError({ code, dark = false }: { code?: string | string[]; dark?: boolean }) {
   const key = typeof code === "string" ? code : undefined;
   const message = key ? ERRORS[key] : undefined;
   if (!message) return null;
+  if (dark) {
+    return (
+      <p role="alert" className="mb-5 flex gap-3 rounded-[18px] bg-white/[.07] px-4 py-3.5 text-[14px] leading-snug text-white/90">
+        <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-brand" />
+        {message}
+      </p>
+    );
+  }
   return (
     <div className="mb-4">
       <FormMessage state={{ ok: false, message }} />

@@ -47,7 +47,7 @@ export function SocialLinks({
   );
 }
 
-function AppleLogo({ className }: { className?: string }) {
+export function AppleLogo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 17 20" className={className} aria-hidden="true" fill="currentColor">
       <path d="M14.04 10.62c-.02-2.13 1.74-3.15 1.82-3.2-1-1.45-2.54-1.65-3.08-1.67-1.31-.13-2.56.77-3.22.77-.67 0-1.69-.75-2.78-.73-1.43.02-2.75.83-3.48 2.11-1.49 2.58-.38 6.4 1.07 8.49.71 1.02 1.55 2.17 2.65 2.13 1.07-.04 1.47-.69 2.76-.69 1.28 0 1.65.69 2.77.67 1.15-.02 1.87-1.04 2.57-2.07.81-1.18 1.14-2.33 1.16-2.39-.03-.01-2.22-.85-2.24-3.42ZM11.93 4.37c.59-.71.98-1.7.87-2.69-.84.03-1.86.56-2.47 1.27-.54.62-1.02 1.63-.89 2.6.94.07 1.9-.48 2.49-1.18Z" />
@@ -55,7 +55,7 @@ function AppleLogo({ className }: { className?: string }) {
   );
 }
 
-function GoogleLogo({ className }: { className?: string }) {
+export function GoogleLogo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
