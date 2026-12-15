@@ -9,7 +9,7 @@ import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { CITY_CENTER } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
-import { parseOptionGroups, parseZones } from "@/lib/cart";
+import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
 import { getCityNeighborhoods } from "@/lib/settings";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
@@ -79,6 +79,14 @@ function phoneText(raw: string | null) {
   return d ? d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3") : null;
 }
 
+
+/** Junta os bairros da cidade com os das zonas da loja, sem repetir (ordem alfabética) */
+function withZoneNeighborhoods(city: string[], zones: { neighborhood: string }[]) {
+  if (!city.length) return city; // cidade sem lista: o bairro é digitado livre
+  const seen = new Map(city.map((n) => [hoodKey(n), n]));
+  for (const z of zones) if (!seen.has(hoodKey(z.neighborhood))) seen.set(hoodKey(z.neighborhood), z.neighborhood);
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
 
 export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const [{ slug }, sp] = await Promise.all([props.params, props.searchParams]);
@@ -175,7 +183,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryFee: store.deliveryFee,
     deliveryZones: parseZones(store.deliveryZones),
     deliveryZonesOnly: store.deliveryZonesOnly,
-    cityNeighborhoods: store.deliveryAvailable ? await getCityNeighborhoods() : [],
+    // lista da cidade + os bairros que a loja precificou (o painel oferece bairros do CEP
+    // que podem não estar na lista: sem isso a taxa existe e o cliente não consegue escolher)
+    cityNeighborhoods: store.deliveryAvailable ? withZoneNeighborhoods(await getCityNeighborhoods(), parseZones(store.deliveryZones)) : [],
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKind(store.category.slug),

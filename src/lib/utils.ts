@@ -26,8 +26,17 @@ export function splitTags(tags: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
+/** palavras que não entram nas iniciais ("Burguer do Zé" → BZ, "Casa & Construção" → CC) */
+const MINOR_WORDS = new Set(["da", "das", "de", "do", "dos", "e", "a", "o", "as", "os", "em", "na", "no", "&"]);
+
 export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+/u, ""))
+    .filter(Boolean);
+  const main = words.filter((w, i) => i === 0 || !MINOR_WORDS.has(w.toLowerCase()));
+  const parts = main.length >= 2 ? main : words;
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 

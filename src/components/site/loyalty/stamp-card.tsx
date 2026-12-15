@@ -154,7 +154,6 @@ export function StoreLoyaltyCard({
   const ready = state.rewards > 0 && !isOwner;
   const showCount = (loggedIn || isOwner) && rules.enabled && !ready;
   const filled = Math.min(state.stamps, rules.goal);
-  const pad = (n: number) => String(n).padStart(2, "0");
   const headline = isOwner
     ? "Assim seus clientes veem o cartão"
     : ready
@@ -184,8 +183,9 @@ export function StoreLoyaltyCard({
             <p className="shrink-0 text-right font-mono leading-none" aria-hidden>
               <span className="block text-[10px] font-medium uppercase tracking-[.14em]">selos</span>
               <span className="mt-1 block text-[24px] font-medium tabular-nums">
-                <span className="text-white">{pad(filled)}</span>
-                <span className="text-ink/55">/{pad(rules.goal)}</span>
+                {/* "7/10" sem zero à esquerda; o total em tinta cheia (o vermelho escuro sumia no fundo) */}
+                <span className="text-white">{filled}</span>
+                <span className="text-ink">/{rules.goal}</span>
               </span>
             </p>
           ) : ready ? (
@@ -202,11 +202,13 @@ export function StoreLoyaltyCard({
         <StampRow goal={rules.goal} stamps={state.stamps} rewardReady={ready} animate className="mt-0.5" />
 
         <div className="mt-3.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
-          <p className="min-w-0 flex-1 basis-[220px] text-[12.5px] font-medium leading-snug">
+          <p className="min-w-0 flex-1 basis-[220px] text-[13px] font-semibold leading-snug">
             {ready
               ? "Use o prêmio na sacola: ele entra no lugar do cupom."
               : !rules.enabled
-                ? "Seus selos ficam guardados até a loja voltar com o programa."
+                ? isOwner
+                  ? "Desligado: ligue o cartão para ele aparecer na sua página."
+                  : "Seus selos ficam guardados até a loja voltar com o programa."
                 : `${rulesText(rules, money)} Vale 1 selo por dia, em pedidos concluídos pelo app.`}
           </p>
           {!loggedIn && rules.enabled && (

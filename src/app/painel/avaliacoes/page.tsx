@@ -52,7 +52,8 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
   const dist = [5, 4, 3, 2, 1].map((n) => ({ n, count: reviews.filter((r) => r.rating === n).length }));
   const maxCount = Math.max(1, ...dist.map((d) => d.count));
   const answered = reviews.filter((r) => r.reply).length;
-  const unanswered = total - answered;
+  // mesma conta do menu e do início: nota sem comentário não tem o que responder
+  const unanswered = reviews.filter((r) => !r.reply && r.comment.trim()).length;
 
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todas";
   const filter = FILTERS.find((f) => f.key === filterKey)!;

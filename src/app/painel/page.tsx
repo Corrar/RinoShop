@@ -77,7 +77,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const welcome = sp["bem-vindo"] === "1";
 
   const now = new Date();
-  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders] = await Promise.all([
+  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders, waiting] = await Promise.all([
     getChannelSummary(store.id, period.days),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
@@ -86,9 +86,11 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     db.adProduct.findFirst({ where: { active: true }, orderBy: { pricePerDay: "asc" }, select: { pricePerDay: true } }),
-    db.storeEvent.count({
-      where: { storeId: store.id, type: "WHATSAPP_CLICK", refId: "cart", createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
+    // pedidos de verdade (antes contava cliques no WhatsApp e dizia "nenhum" com pedidos na fila)
+    db.order.count({
+      where: { storeId: store.id, channel: "APP", status: { not: "CANCELLED" }, createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
     }),
+    db.order.count({ where: { storeId: store.id, channel: "APP", status: "NEW" } }),
   ]);
   const [series, refs] = await Promise.all([
     view === "dia" ? getDailySeries(store.id, period.days) : Promise.resolve(null),
@@ -126,7 +128,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       href: "/painel/pedidos",
       icon: <ReceiptText />,
       label: "Pedidos",
-      caption: weekOrders ? `${number(weekOrders)} na semana` : store.whatsapp ? "Nenhum na semana" : "Ativar pedidos",
+      caption: waiting
+        ? `${number(waiting)} ${waiting === 1 ? "novo esperando" : "novos esperando"}`
+        : weekOrders
+          ? `${number(weekOrders)} na semana`
+          : store.acceptingOrders
+            ? "Nenhum na semana"
+            : "Pedidos pausados",
     },
     // fidelidade no lugar do plano (que segue no menu): é a ferramenta que traz o cliente de volta
     {

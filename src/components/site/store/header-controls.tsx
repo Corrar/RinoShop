@@ -192,7 +192,8 @@ export function InfoPills({ className }: { className?: string }) {
             ) : store.open ? (
               <>
                 <span className="font-medium text-mint">Aberta agora</span>
-                <span className="text-fg-2"> • {store.openLabel}</span>
+                {/* "Aberto até 23:59" repetia o "Aberta" e cortava a hora no celular */}
+                <span className="text-fg-2"> • {store.openLabel.replace(/^Aberto até /, "até ")}</span>
               </>
             ) : (
               <span className="text-fg-2">Horários de funcionamento</span>

@@ -200,7 +200,8 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
       {/* prévia ao vivo, como o cliente vê */}
       <aside className="grid gap-3 lg:sticky lg:top-6">
         <p className="text-[13px] font-medium text-fg-2">Prévia na sua página</p>
-        <StoreLoyaltyCard rules={rules} card={sample} loggedIn isOwner={false} loginHref="#" />
+        {/* a prévia mostra o cartão ligado (desligado, dizia "a loja pausou" a quem nunca ligou) */}
+        <StoreLoyaltyCard rules={{ ...rules, enabled: true }} card={sample} loggedIn isOwner={false} loginHref="#" />
         <p className="text-[12.5px] leading-snug text-fg-3">
           Exemplo de um cliente com {sample.stamps} {sample.stamps === 1 ? "selo" : "selos"}. Quem ainda não tem conta vê a regra e um
           botão para entrar.
