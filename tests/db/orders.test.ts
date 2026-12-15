@@ -119,9 +119,24 @@ describe("priceOrder", () => {
 });
 
 describe("cupom", () => {
+  // cupom de uso único só vale com conta: os testes usam contas de teste
+  const users: string[] = [];
+  async function newUser() {
+    const u = await db.user.create({
+      data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
+      select: { id: true },
+    });
+    users.push(u.id);
+    return u.id;
+  }
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { userId: { in: users } } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+  });
+
   it("gasta 1 uso no pedido e grava o cupom no pedido", async () => {
     const c = await newCoupon({ maxUses: 5 });
-    const o = await place("18990000001", c.code);
+    const o = await place("18990000001", c.code, await newUser());
     expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
     expect(await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { couponId: true, discount: true } })).toEqual({
       couponId: c.id,
@@ -129,11 +144,26 @@ describe("cupom", () => {
     });
   });
 
-  it("uso único por cliente: o mesmo WhatsApp não usa de novo", async () => {
+  it("uso único por cliente: a mesma conta ou o mesmo WhatsApp não usa de novo", async () => {
     const c = await newCoupon({ maxUses: 5 });
-    await place("18990000002", c.code);
-    await expect(place("18990000002", c.code)).rejects.toThrow(/já usou/);
-    await expect(place("18990000003", c.code)).resolves.toBeTruthy();
+    const [a, b] = [await newUser(), await newUser()];
+    await place("18990000002", c.code, a);
+    await expect(place("18990000012", c.code, a)).rejects.toThrow(/já usou/);
+    await expect(place("18990000002", c.code, b)).rejects.toThrow(/já usou/);
+    await expect(place("18990000003", c.code, b)).resolves.toBeTruthy();
+  });
+
+  it("uso único sem conta: não vale (trocar o WhatsApp burlaria o limite)", async () => {
+    const c = await newCoupon({ maxUses: 5 });
+    const p = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 2, note: "" }], mode: "PICKUP", coupon: c.code });
+    expect(p.couponNeedsLogin).toBe(true);
+    expect(p.couponId).toBeNull();
+    expect(p.discount).toBe(0);
+    await expect(place("18990000005", c.code)).rejects.toThrow(/Entre na sua conta/);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(0);
+    // cupom liberado para todos (sem uso único) continua valendo sem conta
+    const open = await newCoupon({ maxUses: 5, oncePerCustomer: false });
+    await expect(place("18990000005", open.code)).resolves.toBeTruthy();
   });
 
   it("5 pedidos ao mesmo tempo num cupom de 1 uso: só 1 entra", async () => {
@@ -145,10 +175,11 @@ describe("cupom", () => {
 
   it("cancelar devolve o uso", async () => {
     const c = await newCoupon({ maxUses: 1 });
-    const o = await place("18990000004", c.code);
-    await cancelOrderByCustomer(o.id, o.token, null);
+    const u = await newUser();
+    const o = await place("18990000004", c.code, u);
+    await cancelOrderByCustomer(o.id, o.token, u);
     expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(0);
-    await expect(place("18990000004", c.code)).resolves.toBeTruthy();
+    await expect(place("18990000004", c.code, u)).resolves.toBeTruthy();
   });
 });
 
@@ -521,11 +552,20 @@ describe("revisão: o pedido nunca muda calado", () => {
     await expect(base({ expectedTotal: priced.total })).resolves.toMatchObject({ total: priced.total });
   });
 
-  it("cupom de uso único: 5 pedidos ao mesmo tempo do mesmo WhatsApp, só 1 entra", async () => {
+  it("cupom de uso único: 5 pedidos ao mesmo tempo da mesma conta, só 1 entra", async () => {
     const c = await newCoupon({ maxUses: null, oncePerCustomer: true });
-    const res = await Promise.allSettled([1, 2, 3, 4, 5].map(() => place("18990000302", c.code)));
-    expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+    const u = await db.user.create({
+      data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
+      select: { id: true },
+    });
+    try {
+      const res = await Promise.allSettled([1, 2, 3, 4, 5].map(() => place("18990000302", c.code, u.id)));
+      expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+    } finally {
+      await db.order.deleteMany({ where: { userId: u.id } });
+      await db.user.delete({ where: { id: u.id } });
+    }
   });
 });
 

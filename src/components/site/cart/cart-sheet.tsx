@@ -92,6 +92,12 @@ function CartBody({ titleId }: { titleId: string }) {
       el?.querySelector<HTMLElement>("input,button")?.focus({ preventScroll: true });
       return;
     }
+    // cupom de uso único sem conta: avisa aqui em vez de o servidor recusar o pedido
+    if (totals.coupon?.needsLogin && !ctx.reward.on) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error("Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom.");
+      return;
+    }
     if (paused) {
       toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
       return;

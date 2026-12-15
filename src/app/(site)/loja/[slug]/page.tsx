@@ -189,6 +189,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKind(store.category.slug),
+    loggedIn: Boolean(user),
     loyalty,
   };
 
@@ -252,6 +253,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     discountType: c.discountType,
     discountValue: c.discountValue,
     minOrder: c.minOrder,
+    oncePerCustomer: c.oncePerCustomer,
     endsAt: c.endsAt ? c.endsAt.toISOString() : null,
   }));
 

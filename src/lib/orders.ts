@@ -143,7 +143,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   if (input.coupon && !hasReward) {
     const coupons = await db.coupon.findMany({
       where: { storeId: store.id, ...activeCouponWhere() },
-      select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true },
+      select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true, oncePerCustomer: true },
     });
     coupon = findCoupon(coupons, input.coupon);
   }
@@ -152,7 +152,14 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
     neighborhood,
   );
-  const totals = computeTotals({ lines, mode, deliveryFee: quote.fee, coupon, reward: hasReward ? loyaltyRules(store) : null });
+  const totals = computeTotals({
+    lines,
+    mode,
+    deliveryFee: quote.fee,
+    coupon,
+    reward: hasReward ? loyaltyRules(store) : null,
+    guest: !userId,
+  });
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
     name: l.name,
@@ -180,6 +187,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
     couponGone: Boolean(input.coupon) && !coupon && !hasReward,
+    /** cupom de uso único pedido sem conta (o WhatsApp digitado é fácil de trocar) */
+    couponNeedsLogin: Boolean(totals.coupon?.needsLogin),
     /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
     rewardGone: wantsReward && !hasReward,
   };
@@ -285,6 +294,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
+  if (priced.couponNeedsLogin)
+    throw new OrderError("Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom e envie de novo.");
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
@@ -310,7 +321,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, ...data } = priced;
+  void _l;
   void _r;
   void _s;
   void _a;
@@ -392,13 +404,17 @@ export function storeClosedMessage(openingHours: string, at = new Date()): strin
 
 /**
  * Gasta uma unidade do cupom dentro da transação do pedido. Recusa se esgotou no meio do
- * caminho ou se este cliente (conta ou WhatsApp) já usou um cupom de uso único.
+ * caminho, se o cupom é de uso único e o cliente está sem conta, ou se este cliente
+ * (conta ou WhatsApp) já usou o cupom.
  */
 async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, userId: string | null, phone: string) {
   // trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos
   await tx.$queryRaw`SELECT 1 FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`;
   const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true } });
   if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
+  // sem conta o limite seria só o WhatsApp digitado, fácil de trocar a cada pedido
+  if (coupon.oncePerCustomer && !userId)
+    throw new OrderError("Este cupom vale uma vez por cliente. Entre na sua conta para usar.");
   if (coupon.oncePerCustomer) {
     const used = await tx.order.count({
       where: {

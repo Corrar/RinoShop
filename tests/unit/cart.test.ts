@@ -142,6 +142,25 @@ describe("computeTotals", () => {
   });
 });
 
+describe("cupom de uso único sem conta", () => {
+  const once = coupon({ discountType: "FIXED", discountValue: 500, oncePerCustomer: true });
+  it("sem conta não vale e pede para entrar", () => {
+    const r = evaluateCoupon(once, { subtotal: 3000, mode: "PICKUP", deliveryFee: 0, guest: true });
+    expect(r).toMatchObject({ valid: false, needsLogin: true, discount: 0 });
+    expect(r.reason).toMatch(/Entre na sua conta/);
+  });
+  it("com conta vale normal; cupom para todos vale sem conta", () => {
+    expect(evaluateCoupon(once, { subtotal: 3000, mode: "PICKUP", deliveryFee: 0 })).toMatchObject({ valid: true, discount: 500 });
+    const all = coupon({ discountType: "FIXED", discountValue: 500, oncePerCustomer: false });
+    expect(evaluateCoupon(all, { subtotal: 3000, mode: "PICKUP", deliveryFee: 0, guest: true })).toMatchObject({ valid: true });
+  });
+  it("o total sem conta não leva o desconto", () => {
+    expect(computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 0, coupon: once }).discount).toBe(500);
+    const t = computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 0, coupon: once, guest: true });
+    expect(t).toMatchObject({ discount: 0, total: 8270 });
+  });
+});
+
 describe("validateCheckout", () => {
   const base = {
     lines: cart(),

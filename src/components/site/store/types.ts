@@ -59,6 +59,8 @@ export type StoreBasics = {
   deliveryTimeMax: number | null;
   /** tipo de loja (comida, moda, serviço…) para textos e rótulos */
   kind: StoreKind;
+  /** quem está vendo entrou na conta (cupom de uso único só vale com conta) */
+  loggedIn?: boolean;
   /** cartão fidelidade (null = loja sem programa e cliente sem prêmio guardado) */
   loyalty: StoreLoyalty | null;
 };

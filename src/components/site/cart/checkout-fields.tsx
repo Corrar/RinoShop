@@ -108,7 +108,7 @@ export function CouponBlock() {
   }
 
   return (
-    <Block title="Cupom de desconto">
+    <Block title="Cupom de desconto" field="coupon">
       {coupon ? (
         <div
           className={cn(
@@ -137,6 +137,14 @@ export function CouponBlock() {
                   ? "Não soma com o prêmio do cartão fidelidade. Fica guardado para outro pedido."
                   : r?.reason}
             </p>
+            {r?.needsLogin && !reward.on && (
+              <Link
+                href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`}
+                className="mt-1.5 inline-flex text-[13px] font-semibold text-ink underline underline-offset-2"
+              >
+                Entrar e usar o cupom
+              </Link>
+            )}
           </div>
           <button
             type="button"

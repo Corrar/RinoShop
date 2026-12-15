@@ -168,8 +168,16 @@ export function StorePageProvider({
   const useReward = rewardAvailable && rewardOn;
   const reward = useMemo(() => ({ available: rewardAvailable, on: useReward, setOn: setRewardOn }), [rewardAvailable, useReward]);
   const totals = useMemo(
-    () => computeTotals({ lines, mode, deliveryFee: quote.fee, coupon, reward: useReward ? loyalty?.rules : null }),
-    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules],
+    () =>
+      computeTotals({
+        lines,
+        mode,
+        deliveryFee: quote.fee,
+        coupon,
+        reward: useReward ? loyalty?.rules : null,
+        guest: store.loggedIn === false,
+      }),
+    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules, store.loggedIn],
   );
 
   const write = useCallback(
