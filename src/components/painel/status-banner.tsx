@@ -73,12 +73,12 @@ export function StoreStatusBanner({
       checking ? (
         <Banner key="pending" tone="amber" icon={<Clock />} title="Estamos conferindo os dados da sua loja">
           Quase sempre leva poucos minutos e você não precisa fazer nada. Enquanto isso, monte o cardápio e as fotos:
-          assim que for aprovada, ela aparece para toda a cidade e você recebe um aviso.
+          assim que for aprovada, ela aparece para toda a Região e você recebe um aviso.
         </Banner>
       ) : (
         <Banner key="pending" tone="amber" icon={<Clock />} title="Sua loja está em análise">
           Nossa equipe confere os dados em até 1 dia útil. Enquanto isso, aproveite para deixar tudo caprichado —
-          assim que for aprovada ela aparece para toda a cidade.
+          assim que for aprovada ela aparece para toda a Região.
         </Banner>
       ),
     );

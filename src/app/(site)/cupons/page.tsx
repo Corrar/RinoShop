@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Cupons ativos",
-  description: "Todos os cupons de desconto ativos das lojas da sua cidade, num só lugar.",
+  description: "Todos os cupons de desconto ativos das lojas da Região, num só lugar.",
   alternates: { canonical: "/cupons" },
 };
 
@@ -72,7 +72,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           id="cupons-title"
           className="mx-auto max-w-[14ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[18ch] md:mt-6 md:text-[52px]"
         >
-          Cupons para <span className="text-ink">economizar</span> na cidade.
+          Cupons para <span className="text-ink">economizar</span> na Região.
         </h1>
         <p className="mx-auto mt-3 max-w-[42ch] text-[14px] text-fg-2 md:text-[15px]">
           {everything.length > 0 ? (
@@ -81,7 +81,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
               <b className="font-semibold text-ink">{stores}</b> {stores === 1 ? "loja" : "lojas"} de {city.name}. Copie e use na sacola.
             </>
           ) : (
-            "As lojas da cidade lançam cupons toda semana."
+            "As lojas da Região lançam cupons toda semana."
           )}
         </p>
 

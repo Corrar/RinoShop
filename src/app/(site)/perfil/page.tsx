@@ -475,7 +475,7 @@ async function ActivityTab({
       <Card id="avaliacoes" title="Minhas avaliações" caption={counts.reviewCount ? plural(counts.reviewCount, "avaliação", "avaliações") : undefined}>
         {reviews.length === 0 ? (
           <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[14px] text-fg-2">
-            Depois de comprar, conte como foi na página da loja. Sua avaliação ajuda a cidade toda.
+            Depois de comprar, conte como foi na página da loja. Sua avaliação ajuda o comércio da Região.
           </p>
         ) : (
           <>
@@ -558,7 +558,7 @@ function AppTab({ user }: { user: CurrentUser }) {
           {user.role === "MERCHANT" && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
           {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
           {user.role === "CUSTOMER" && (
-            <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra cidade toda" />
+            <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra toda a Região" />
           )}
           <RowLink href="/termos" icon={<FileText />} title="Termos de uso" />
           <RowLink href="/privacidade" icon={<ShieldCheck />} title="Privacidade" />
@@ -604,7 +604,7 @@ function EverywhereForm() {
 function Footer({ logout: showLogout }: { logout: boolean }) {
   return (
     <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
-      <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio da sua cidade num só lugar</p>
+      <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio da Região num só lugar</p>
       <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
         {showLogout && <LogoutButton />}
         <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-transform active:scale-[.97]">
@@ -621,8 +621,8 @@ function GuestProfile() {
   const perks = [
     { tag: "Favoritas", title: "Guarde as lojas que você mais gosta", caption: "e ache todas num toque" },
     { tag: "Pedidos", title: "Acompanhe cada pedido ao vivo", caption: "do envio até chegar na sua casa" },
-    { tag: "Cupons", title: "Use os cupons das lojas da cidade", caption: "desconto, frete grátis e brindes" },
-    { tag: "Avaliações", title: "Conte como foi e ajude a cidade", caption: "sua nota aparece na página da loja" },
+    { tag: "Cupons", title: "Use os cupons das lojas da Região", caption: "desconto, frete grátis e brindes" },
+    { tag: "Avaliações", title: "Conte como foi e ajude a Região", caption: "sua nota aparece na página da loja" },
   ];
   return (
     <div className="mx-auto grid max-w-[620px] gap-4 px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:px-6 md:pt-10">

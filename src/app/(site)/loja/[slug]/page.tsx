@@ -356,7 +356,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
         {similar.length > 0 && (
           <section className="mt-12">
             <SectionHeader
-              title={`Mais ${store.category.name.toLowerCase()} na cidade`}
+              title={`Mais ${store.category.name.toLowerCase()} na Região`}
               href={`/categoria/${store.category.slug}`}
             />
             <Rail className="gap-2.5">

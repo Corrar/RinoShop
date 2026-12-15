@@ -93,7 +93,7 @@ ${opts.eyebrow ? `<p style="margin:0 0 16px;font-family:${SANS};font-size:12px;l
 
 <tr><td style="padding:32px 4px 0;font-family:${SANS}">
 <img src="${base}/brand/vitraa-logo-vermelho.png" width="76" height="19" alt="vitraa" style="display:block;width:76px;height:19px;border:0;font-size:16px;font-weight:700;color:${C.red}">
-<p style="margin:14px 0 0;font-size:13px;line-height:20px;color:${C.muted}">Todas as lojas da sua cidade. Num só lugar.</p>
+<p style="margin:14px 0 0;font-size:13px;line-height:20px;color:${C.muted}">O comércio da Região. Num só lugar.</p>
 ${support ? `<p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C.muted}">Dúvidas? Responda este e-mail ou escreva para <a href="mailto:${esc(support)}" style="color:${C.coral};text-decoration:none;font-weight:600">${esc(support)}</a>.</p>` : ""}
 <p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C.muted}"><a href="${base}" style="color:${C.ink};text-decoration:none;font-weight:600">${esc(site)}</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://instagram.com/${INSTAGRAM}" style="color:${C.ink};text-decoration:none;font-weight:600">@${INSTAGRAM}</a></p>
 </td></tr>
@@ -114,7 +114,7 @@ ${support ? `<p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C
     opts.outro,
     "",
     "—",
-    "Vitraa · Todas as lojas da sua cidade. Num só lugar.",
+    "Vitraa · O comércio da Região. Num só lugar.",
     ...(support ? [`Dúvidas? Responda este e-mail ou escreva para ${support}.`] : []),
     `${site} · @${INSTAGRAM}`,
   ].join("\n");

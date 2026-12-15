@@ -187,8 +187,8 @@ export function PilotCertificate({
           <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/65">
             Você está entre as primeiras empresas no app.{" "}
             {pending
-              ? "Assim que a equipe conferir os dados, a loja aparece para a cidade com o selo de loja piloto."
-              : "A sua página já mostra o selo de loja piloto para toda a cidade."}
+              ? "Assim que a equipe conferir os dados, a loja aparece para toda a Região com o selo de loja piloto."
+              : "A sua página já mostra o selo de loja piloto para toda a Região."}
           </p>
           <ul className="mt-5 grid gap-2 text-[14px] text-white/80">
             {[

@@ -197,7 +197,7 @@ function Hero({ liveStores }: { liveStores: number }) {
   return (
     <header className="rise pb-2 pt-2 text-center md:pt-6">
       <h1 className="mx-auto max-w-[14ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted md:max-w-[17ch] md:text-[52px]">
-        Mais uma loja na <span className="text-ink">vitrine</span> da cidade.
+        Mais uma loja na <span className="text-ink">vitrine</span> da Região.
       </h1>
       <p className="mx-auto mt-3 max-w-[44ch] text-[14px] text-fg-2 md:text-[15px]">
         {liveStores > 0 ? (
@@ -206,7 +206,7 @@ function Hero({ liveStores }: { liveStores: number }) {
             <b className="font-semibold text-ink">{liveStores}</b> {liveStores === 1 ? "loja" : "lojas"} no ar. Cadastre a próxima em 1 minuto.
           </>
         ) : (
-          "Cadastre a primeira loja da cidade em 1 minuto."
+          "Cadastre a primeira loja da Região em 1 minuto."
         )}
       </p>
       <ul className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">

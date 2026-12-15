@@ -46,7 +46,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   if (!store) {
     return ogResponse(
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", fontFamily: "Inter" }}>
-        <BrandBar logo={brand} cta="o comércio da sua cidade num só app" />
+        <BrandBar logo={brand} cta="o comércio da Região num só app" />
       </div>,
     );
   }

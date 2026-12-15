@@ -71,7 +71,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
           <p className="text-[13.5px] font-medium text-fg-3">Promoções</p>
           <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Cupons</h1>
           <p className="mt-2 text-[15px] leading-snug text-fg-2">
-            Eles aparecem na sua página e na aba Cupons do app, onde a cidade procura desconto.
+            Eles aparecem na sua página e na aba Cupons do app, onde a Região procura desconto.
           </p>
         </div>
         <Link href="/painel/cupons/novo" className={cn(btn("dark"), "w-full sm:w-auto")}>
@@ -365,7 +365,7 @@ function EmptyCoupons() {
         <p className="text-[13px] font-semibold text-[#ff8a70]">Primeiro cupom</p>
         <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Cupom traz cliente novo</h2>
         <p className="mt-2 max-w-md text-[15px] leading-relaxed text-white/65">
-          Ele aparece na aba Cupons do app, onde a cidade procura desconto. Leva menos de um minuto.
+          Ele aparece na aba Cupons do app, onde a Região procura desconto. Leva menos de um minuto.
         </p>
         <Link
           href="/painel/cupons/novo"

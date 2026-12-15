@@ -1,6 +1,5 @@
 "use client";
 
-import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
@@ -20,11 +19,11 @@ const STEPS: Step[] = [
   {
     eyebrow: "Boas-vindas",
     title: "Boas-vindas ao Vitraa.",
-    body: `O app do comércio de ${SERVED_CITIES_TEXT}. O que a cidade vende, num só lugar.`,
+    body: "O app do comércio da Região. Tudo o que se vende por aqui, num só lugar.",
     art: <WelcomeArt />,
     tint: "rgb(235 59 37 / .16)",
     features: [
-      { icon: <MapPin className={ICON} strokeWidth={2.2} />, title: "Lojas da cidade", body: "Restaurantes, farmácias, moda e serviços, com horário e endereço." },
+      { icon: <MapPin className={ICON} strokeWidth={2.2} />, title: "Lojas da Região", body: "Restaurantes, farmácias, moda e serviços, com horário e endereço." },
       { icon: <TicketPercent className={ICON} strokeWidth={2.2} />, title: "Cupons de quem é daqui", body: "O desconto entra na sacola na hora." },
       { icon: <ShoppingBag className={ICON} strokeWidth={2.2} />, title: "Pedido direto na loja", body: "Entrega ou retirada, falando com quem vende." },
     ],
@@ -263,7 +262,7 @@ function WelcomeArt() {
         style={d(520)}
       >
         <MapPin className="size-3.5 text-brand" strokeWidth={2.6} />
-        {SERVED_CITIES_TEXT}, SP
+        Comércio da Região
       </span>
     </div>
   );

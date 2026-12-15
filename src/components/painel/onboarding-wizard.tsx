@@ -1,6 +1,5 @@
 "use client";
 
-import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -801,7 +800,7 @@ function TrustNote({ support, afterNote }: { support: { phone: string; email: st
     <footer className="grid gap-3.5 border-t border-line pt-6 text-[13px] leading-relaxed text-fg-2">
       <p>
         <b className="font-semibold text-ink">Quem somos. </b>
-        O Vitraa é o app do comércio de {SERVED_CITIES_TEXT}: os clientes encontram sua loja e falam direto com você pelo WhatsApp.
+        O Vitraa é o app do comércio da Região: os clientes encontram sua loja e falam direto com você pelo WhatsApp.
       </p>
       <p>
         <b className="font-semibold text-ink">Depois do lançamento. </b>

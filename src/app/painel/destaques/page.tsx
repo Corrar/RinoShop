@@ -227,7 +227,7 @@ function FirstPromo({ minPrice }: { minPrice: number }) {
         className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]"
       />
       <p className="text-[13px] font-semibold text-[#ff8a70]">Primeiro destaque</p>
-      <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Seja a primeira loja que a cidade vê</h2>
+      <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Seja a primeira loja que a Região vê</h2>
       <p className="mt-2 max-w-md text-[15px] leading-relaxed text-white/65">
         Um banner na página inicial é a primeira coisa que todo mundo vê ao abrir o app
         {minPrice ? `, a partir de ${money(minPrice)} por dia` : ""}. Você escolhe os dias e paga com PIX.

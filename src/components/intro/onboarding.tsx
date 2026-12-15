@@ -1,6 +1,5 @@
 "use client";
 
-import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, MapPin } from "lucide-react";
@@ -13,15 +12,15 @@ export type Slide = { tag: string; title: string; body: string; art: ReactNode }
 
 export const SLIDES: Slide[] = [
   {
-    tag: "A cidade",
-    title: "Sua cidade inteira, num só lugar.",
+    tag: "A Região",
+    title: "O comércio da Região, num só lugar.",
     body: "Lojas, restaurantes, farmácias e serviços, com horário e endereço à mão.",
     art: <CityArt />,
   },
   {
     tag: "Cupons",
     title: "Desconto de quem é daqui.",
-    body: "Cupons do comércio da cidade. O desconto entra na sacola na hora.",
+    body: "Cupons do comércio da Região. O desconto entra na sacola na hora.",
     art: <CouponsArt />,
   },
   {
@@ -239,9 +238,9 @@ export function CityArt() {
       <div className="ob-item flex items-center justify-between" style={d(0)}>
         <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
           <MapPin className="size-3.5 text-brand" strokeWidth={2.6} />
-          {SERVED_CITIES_TEXT}, SP
+          Comércio da Região
         </span>
-        <span className="text-[11.5px] text-fg-2">lojas da cidade</span>
+        <span className="text-[11.5px] text-fg-2">lojas da Região</span>
       </div>
       {/* pílula segmentada, como nas abas do app */}
       <div className="ob-item mt-3.5 flex rounded-full bg-sunken p-1 text-[12px] font-medium" style={d(80)}>

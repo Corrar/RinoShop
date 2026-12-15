@@ -9,7 +9,7 @@ import type { Invite } from "./invite-types";
 
 export function inviteMessage(i: Invite) {
   const first = i.name.split(" ")[0];
-  const pilot = i.pilotNumber ? `\n\nE tem mais: ela é a loja piloto nº ${i.pilotNumber} de 10, uma das primeiras empresas da cidade no app.` : "";
+  const pilot = i.pilotNumber ? `\n\nE tem mais: ela é a loja piloto nº ${i.pilotNumber} de 10, uma das primeiras empresas da Região no app.` : "";
   if (i.existingAccount)
     return `Oi, ${first}! A ${i.storeName} já está no ${i.platform} 🎉${pilot}\n\nEntre com o e-mail e a senha que você já usa para montar o cardápio e receber pedidos:\n${i.url}`;
   return i.reset

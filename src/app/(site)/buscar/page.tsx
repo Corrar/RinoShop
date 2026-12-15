@@ -393,7 +393,7 @@ function EmptyResults({
 
       {popular.length > 0 && (
         <section>
-          <h2 className="mb-3 text-[18px] font-semibold text-ink">O que a cidade está buscando</h2>
+          <h2 className="mb-3 text-[18px] font-semibold text-ink">O que a Região está buscando</h2>
           <TrendingChips popular={popular} className="flex-wrap" />
         </section>
       )}
