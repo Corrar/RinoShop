@@ -399,7 +399,7 @@ export function CouponForm({
               onChange={setOncePerCustomer}
               icon={<UserCheck />}
               title="Uma vez por cliente"
-              text="Cada conta ou WhatsApp usa só uma vez."
+              text="Só clientes com conta usam, e cada um usa uma vez. Desmarque para valer também sem conta."
             />
           </div>
         </FormSection>

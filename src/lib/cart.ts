@@ -122,6 +122,8 @@ export type CartCoupon = {
   discountType: string; // PERCENT | FIXED | FREE_DELIVERY | GIFT
   discountValue: number; // % (PERCENT) ou centavos (FIXED)
   minOrder: number | null;
+  /** uso único por cliente: só com conta (o WhatsApp digitado é fácil de trocar) */
+  oncePerCustomer?: boolean;
 };
 
 export const MAX_QTY = 99;
@@ -242,6 +244,8 @@ export type CouponResult = {
   reason: string | null;
   /** quanto falta para o pedido mínimo */
   missing: number;
+  /** cupom de uso único e cliente sem conta: vale depois de entrar */
+  needsLogin: boolean;
 };
 
 /**
@@ -251,10 +255,11 @@ export type CouponResult = {
  * - FREE_DELIVERY: zera a taxa de entrega (só na modalidade entrega)
  * - GIFT: não muda valores; registra o brinde
  * - minOrder: subtotal dos itens precisa atingir o mínimo
+ * - oncePerCustomer: só vale para quem entrou na conta (guest = sem conta)
  */
 export function evaluateCoupon(
   coupon: CartCoupon,
-  ctx: { subtotal: number; mode: FulfillmentMode | null; deliveryFee: number | null },
+  ctx: { subtotal: number; mode: FulfillmentMode | null; deliveryFee: number | null; guest?: boolean },
 ): CouponResult {
   const base: CouponResult = {
     code: normalizeCode(coupon.code),
@@ -264,8 +269,11 @@ export function evaluateCoupon(
     gift: null,
     reason: null,
     missing: 0,
+    needsLogin: false,
   };
   if (ctx.subtotal <= 0) return { ...base, reason: "Adicione itens à sacola para usar o cupom." };
+  if (coupon.oncePerCustomer && ctx.guest)
+    return { ...base, needsLogin: true, reason: "Este cupom vale uma vez por cliente. Entre na sua conta para usar." };
   if (coupon.minOrder && ctx.subtotal < coupon.minOrder) {
     const missing = coupon.minOrder - ctx.subtotal;
     return {
@@ -380,11 +388,13 @@ export function computeTotals(input: {
   coupon: CartCoupon | null;
   /** prêmio do cartão fidelidade em uso: o cupom sai e entra o desconto do prêmio */
   reward?: Pick<LoyaltyRules, "rewardPercent" | "maxDiscount"> | null;
+  /** cliente sem conta: cupom de uso único não vale */
+  guest?: boolean;
 }): CartTotals {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
   const deliveryFee = input.mode === "DELIVERY" ? input.deliveryFee : 0;
-  const coupon = input.coupon && !input.reward ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee }) : null;
+  const coupon = input.coupon && !input.reward ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest }) : null;
   const loyaltyDiscount = input.reward ? rewardDiscount(input.reward, subtotal) : 0;
   const discount = coupon?.valid ? coupon.discount : 0;
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;

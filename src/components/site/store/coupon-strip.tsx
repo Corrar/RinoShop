@@ -71,6 +71,12 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
                 {couponScope(c.discountType)}
               </span>
             )}
+            {c.oncePerCustomer && store.loggedIn === false && (
+              <span className="whitespace-nowrap">
+                <span aria-hidden className="mr-1.5">•</span>
+                Só com conta
+              </span>
+            )}
             <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", soon && "font-medium text-coral")}>
               <span aria-hidden className="mr-0.5">•</span>
               <Clock className="size-3" />
