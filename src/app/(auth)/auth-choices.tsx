@@ -37,6 +37,8 @@ function subscribe(onChange: () => void) {
 
 const pill =
   "press relative flex h-14 w-full items-center justify-center gap-2.5 rounded-full text-[16.5px] font-semibold tracking-[-0.01em] transition-colors";
+/** no computador a pilha fica na coluna branca: os botões brancos ganham contorno */
+const onWhite = "lg:ring-[1.5px] lg:ring-inset lg:ring-line-2 lg:hover:bg-bg";
 
 /**
  * Pilha de botões da tela de boas-vindas (como no app da referência): Apple e Google
@@ -60,14 +62,14 @@ export function AuthChoices({
   return (
     <div className="grid gap-3">
       {providers.includes("apple") && (
-        <a href={href("apple")} onClick={() => remember("apple")} className={cn(pill, "bg-white text-black hover:bg-white/90")}>
+        <a href={href("apple")} onClick={() => remember("apple")} className={cn(pill, "bg-white text-black hover:bg-white/90", onWhite)}>
           <AppleLogo className="size-5 -translate-y-px" />
           Continuar com a Apple
           {last === "apple" && <LastUsed />}
         </a>
       )}
       {providers.includes("google") && (
-        <a href={href("google")} onClick={() => remember("google")} className={cn(pill, "bg-white text-[#1f1f1f] hover:bg-white/90")}>
+        <a href={href("google")} onClick={() => remember("google")} className={cn(pill, "bg-white text-[#1f1f1f] hover:bg-white/90", onWhite)}>
           <GoogleLogo className="size-[19px]" />
           Continuar com o Google
           {last === "google" && <LastUsed />}
@@ -91,7 +93,7 @@ function LastUsed({ light = false }: { light?: boolean }): ReactNode {
   return (
     <span
       className={cn(
-        "pop-in pointer-events-none absolute -top-2.5 right-5 inline-flex h-[22px] items-center rounded-full px-2.5 text-[11.5px] font-semibold tracking-[-0.005em] ring-[3px] ring-brand",
+        "pop-in pointer-events-none absolute -top-2.5 right-5 inline-flex h-[22px] items-center rounded-full px-2.5 text-[11.5px] font-semibold tracking-[-0.005em] ring-[3px] ring-brand lg:ring-white",
         light ? "bg-white text-ink" : "bg-ink text-white",
       )}
     >

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronLeft, Store } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
+import { Mascot } from "@/components/brand/mascot";
 import { WORDMARK_TAG_BOX, WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 import { cn } from "@/lib/utils";
 
@@ -57,9 +58,24 @@ function HangingTags() {
 }
 
 /** Barra do topo no fundo vermelho: voltar à esquerda e, opcional, a marca e um atalho */
-function TopBar({ back, center, right }: { back: { href: string; label: string }; center?: ReactNode; right?: ReactNode }) {
+function TopBar({
+  back,
+  center,
+  right,
+  className,
+}: {
+  back: { href: string; label: string };
+  center?: ReactNode;
+  right?: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="relative z-20 mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between px-3 pt-[env(safe-area-inset-top)] sm:px-6 sm:pt-4">
+    <div
+      className={cn(
+        "relative z-20 mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between px-3 pt-[env(safe-area-inset-top)] sm:px-6 sm:pt-4",
+        className,
+      )}
+    >
       <Link
         href={back.href}
         aria-label={back.label}
@@ -72,6 +88,66 @@ function TopBar({ back, center, right }: { back: { href: string; label: string }
     </div>
   );
 }
+
+
+/**
+ * Lado da marca, só do computador (lg para cima): o vermelho da abertura com as
+ * etiquetas penduradas, a marca, a frase do app e o Rino espiando do canto. O login
+ * fica na coluna branca ao lado. Acompanha a rolagem (sticky) se o formulário for longo.
+ */
+function BrandSide({ back }: { back: { href: string; label: string } }) {
+  return (
+    <aside className="relative hidden overflow-hidden bg-brand text-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+      <div className="relative z-20 flex h-[72px] items-center px-[clamp(28px,4vw,56px)] pt-2">
+        <Link
+          href={back.href}
+          className="-ml-3 inline-flex h-10 items-center gap-1 rounded-full pl-1.5 pr-4 text-[14.5px] font-semibold text-white transition-colors hover:bg-white/15"
+        >
+          <ChevronLeft className="size-[22px]" strokeWidth={2.2} />
+          {back.label}
+        </Link>
+      </div>
+
+      {/* espaço das etiquetas, como no celular */}
+      <div className="flex-1" style={{ minHeight: "clamp(170px, 26svh, 300px)" }} />
+
+      <div className="relative z-10 px-[clamp(40px,5.5vw,88px)] pb-[clamp(44px,9svh,96px)]">
+        <HangingTags />
+        <div className="stagger max-w-[480px]">
+          <Link href="/" aria-label="Vitraa, início" className="inline-block">
+            <Wordmark className="h-[clamp(44px,4.4vw,60px)] text-white" />
+          </Link>
+          <p className="mt-8 text-[clamp(36px,3.6vw,54px)] font-bold leading-[1.02] tracking-[-0.04em] text-white">
+            Tudo da sua cidade,
+            <br />
+            num toque.
+          </p>
+          <p className="mt-4 max-w-[400px] text-[17px] font-medium leading-snug">
+            Lojas, pedidos e cupons do comércio de Rinópolis e Piacatu num só lugar.
+          </p>
+          <ul className="mt-7 flex flex-wrap gap-2">
+            {["Rinópolis/SP", "Piacatu/SP"].map((c) => (
+              <li
+                key={c}
+                className="inline-flex h-8 items-center rounded-full border-[1.5px] border-ink px-3.5 text-[13.5px] font-semibold"
+              >
+                {c}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {/* o Rino espia da borda de baixo, sem cobrir o texto */}
+      <div className="pointer-events-auto absolute -bottom-[clamp(28px,3.4vw,48px)] right-[clamp(24px,4vw,64px)] hidden w-[clamp(150px,13vw,220px)] xl:block">
+        <Mascot sizes="220px" className="w-full drop-shadow-[0_24px_26px_rgb(120_40_10/.25)]" />
+      </div>
+    </aside>
+  );
+}
+
+/** Grade do computador: marca à esquerda, login à direita. No celular é só a coluna do login. */
+const SPLIT = "lg:grid lg:grid-cols-[minmax(0,1.12fr)_minmax(480px,1fr)] lg:bg-white";
 
 /* texto pequeno no vermelho vai em tinta (4,6:1); branco só em tamanho grande */
 /**
@@ -92,77 +168,92 @@ export function AuthWelcome({
   children: ReactNode;
   switchRow: { text: string; cta: string; href: string };
 }) {
+  const forStores = (
+    <Link
+      href="/cadastro/empresa"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/90 lg:bg-bg lg:hover:bg-sunken"
+    >
+      <Store className="size-[15px]" strokeWidth={2.2} />
+      Para lojas
+    </Link>
+  );
+
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-brand text-ink">
-      <TopBar
-        back={{ href: "/", label: "Voltar ao início" }}
-        right={
-          <Link
-            href="/cadastro/empresa"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/90"
-          >
-            <Store className="size-[15px]" strokeWidth={2.2} />
-            Para lojas
-          </Link>
-        }
-      />
+    <div className={cn("relative min-h-dvh bg-brand text-ink", SPLIT)}>
+      <BrandSide back={{ href: "/", label: "Voltar ao início" }} />
 
-      {/* espaço das etiquetas: nunca menor que a maior delas, para não subirem na barra do topo */}
-      <div className="flex-1" style={{ minHeight: "clamp(150px, 24svh, 260px)" }} />
+      <div className="relative flex min-h-dvh flex-col overflow-hidden lg:overflow-visible">
+        <TopBar className="lg:hidden" back={{ href: "/", label: "Voltar ao início" }} right={forStores} />
+        <div className="hidden h-[72px] items-center justify-end px-10 pt-2 lg:flex">{forStores}</div>
 
-      <main className="relative z-10 mx-auto w-full max-w-[420px] px-5 pb-[max(env(safe-area-inset-bottom),18px)]">
-        <HangingTags />
-        <div className="stagger">
-          <div className="mb-8 grid justify-items-center text-center">
-            <Wordmark title="Vitraa" className="h-[40px] text-white" />
-            <h1 className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-white">{title}</h1>
-            <p className="mt-1 max-w-[300px] text-[15px] font-medium leading-snug [@media(max-height:620px)]:hidden">{text}</p>
+        {/* espaço das etiquetas: nunca menor que a maior delas, para não subirem na barra do topo */}
+        <div className="flex-1 lg:hidden" style={{ minHeight: "clamp(150px, 24svh, 260px)" }} />
+
+        <main className="relative z-10 mx-auto w-full max-w-[420px] px-5 pb-[max(env(safe-area-inset-bottom),18px)] lg:mb-auto lg:mt-auto lg:max-w-[440px] lg:px-0 lg:pb-16">
+          <div className="lg:hidden">
+            <HangingTags />
           </div>
-          {notice}
-          {children}
-          <p className="mt-6 text-center text-[14.5px]">
-            {switchRow.text}{" "}
-            <Link href={switchRow.href} className="font-bold underline underline-offset-4 hover:no-underline">
-              {switchRow.cta}
-            </Link>
-          </p>
-          {/* entrar com Google/Apple pode criar a conta: o aceite fica registrado (User.termsAcceptedAt) */}
-          <p className="mx-auto mt-6 max-w-[320px] text-center text-[13px] font-medium leading-snug">
-            Ao continuar, você concorda com os{" "}
-            <Link href="/termos" className="font-semibold underline underline-offset-2 hover:no-underline">
-              Termos de uso
-            </Link>{" "}
-            e a{" "}
-            <Link href="/privacidade" className="font-semibold underline underline-offset-2 hover:no-underline">
-              Política de privacidade
-            </Link>
-            .
-          </p>
-        </div>
-      </main>
+          <div className="stagger">
+            <div className="mb-8 grid justify-items-center text-center lg:mb-9 lg:justify-items-start lg:text-left">
+              <Wordmark title="Vitraa" className="h-[40px] text-white lg:hidden" />
+              <h1 className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-white lg:mt-0 lg:text-[36px] lg:leading-[1.04] lg:tracking-[-0.035em] lg:text-ink">
+                {title}
+              </h1>
+              <p className="mt-1 max-w-[300px] text-[15px] font-medium leading-snug lg:mt-2.5 lg:max-w-[380px] lg:font-normal lg:text-fg-2 [@media(max-height:620px)]:hidden">
+                {text}
+              </p>
+            </div>
+            {notice}
+            {children}
+            <p className="mt-6 text-center text-[14.5px] lg:mt-7 lg:text-left lg:text-fg-2">
+              {switchRow.text}{" "}
+              <Link href={switchRow.href} className="font-bold underline underline-offset-4 hover:no-underline lg:text-ink">
+                {switchRow.cta}
+              </Link>
+            </p>
+            {/* entrar com Google/Apple pode criar a conta: o aceite fica registrado (User.termsAcceptedAt) */}
+            <p className="mx-auto mt-6 max-w-[320px] text-center text-[13px] font-medium leading-snug lg:mx-0 lg:mt-10 lg:max-w-none lg:text-left lg:border-t lg:border-line-2 lg:pt-5 lg:font-normal lg:text-fg-2">
+              Ao continuar, você concorda com os{" "}
+              <Link href="/termos" className="font-semibold underline underline-offset-2 hover:no-underline lg:text-ink">
+                Termos de uso
+              </Link>{" "}
+              e a{" "}
+              <Link href="/privacidade" className="font-semibold underline underline-offset-2 hover:no-underline lg:text-ink">
+                Política de privacidade
+              </Link>
+              .
+            </p>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
 
 /**
  * Folha branca sobre o vermelho, para os formulários (e-mail e senha, esqueci a senha,
- * criar senha...). No celular sobe de baixo, com cantos arredondados em cima; do tablet
- * para cima vira um cartão centralizado.
+ * criar senha...). No celular sobe de baixo, com cantos arredondados em cima; no tablet
+ * vira um cartão centralizado; no computador ocupa a coluna branca ao lado da marca.
  */
 export function AuthSheet({ back, children }: { back: { href: string; label: string }; children: ReactNode }) {
   return (
-    <div className="relative flex min-h-dvh flex-col bg-brand">
-      <TopBar
-        back={back}
-        center={
-          <Link href="/" aria-label="Vitraa, início" className="block">
-            <Wordmark className="h-[24px] text-white" />
-          </Link>
-        }
-      />
-      <main className="sheet-up relative z-10 mt-6 flex-1 rounded-t-[28px] bg-white px-5 pb-[max(env(safe-area-inset-bottom),48px)] pt-8 sm:mx-auto sm:mb-12 sm:mt-10 sm:w-full sm:max-w-[500px] sm:flex-none sm:rounded-[28px] sm:px-10 sm:pb-10 sm:pt-10">
-        <div className="stagger mx-auto w-full max-w-[400px]">{children}</div>
-      </main>
+    <div className={cn("relative min-h-dvh bg-brand", SPLIT)}>
+      <BrandSide back={back} />
+
+      <div className="relative flex min-h-dvh flex-col">
+        <TopBar
+          className="lg:hidden"
+          back={back}
+          center={
+            <Link href="/" aria-label="Vitraa, início" className="block">
+              <Wordmark className="h-[24px] text-white" />
+            </Link>
+          }
+        />
+        <main className="sheet-up relative z-10 mt-6 flex-1 rounded-t-[28px] bg-white px-5 pb-[max(env(safe-area-inset-bottom),48px)] pt-8 sm:mx-auto sm:mb-12 sm:mt-10 sm:w-full sm:max-w-[500px] sm:flex-none sm:rounded-[28px] sm:px-10 sm:pb-10 sm:pt-10 lg:mb-auto lg:mt-auto lg:max-w-[520px] lg:rounded-none lg:px-10 lg:py-16">
+          <div className="stagger mx-auto w-full max-w-[400px] lg:max-w-[440px]">{children}</div>
+        </main>
+      </div>
     </div>
   );
 }
