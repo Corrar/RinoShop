@@ -210,7 +210,7 @@ function ContactCard({ storeId, source, c }: { storeId: string; source: EventSou
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => ping("WHATSAPP_CLICK")}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[15px] font-semibold text-white shadow-[0_8px_18px_-8px_rgb(37_211_102/.7)] transition-transform active:scale-[.97]"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[15px] font-semibold text-[#06301A] shadow-[0_8px_18px_-8px_rgb(37_211_102/.7)] transition-transform active:scale-[.97]"
             >
               <WhatsAppIcon className="size-[19px]" /> WhatsApp
             </a>

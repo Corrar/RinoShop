@@ -62,7 +62,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 }
 
 const signupSchema = z.object({
-  name: z.string().trim().min(2, "Informe seu nome").max(80),
+  name: z.string().trim().min(1, "Informe seu nome").min(2, "Nome muito curto").max(80),
   email: z.string().trim().toLowerCase().max(254, "E-mail longo demais").email("Informe um e-mail válido"),
   phone: z
     .string()

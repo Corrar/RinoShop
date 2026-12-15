@@ -313,7 +313,6 @@ function CartBody({ titleId }: { titleId: string }) {
                     value={parts.number}
                     onChange={(v) => setPart("number", v)}
                     placeholder="s/n"
-                    inputMode="numeric"
                     maxLength={12}
                   />
                 </div>
@@ -379,6 +378,7 @@ function CartBody({ titleId }: { titleId: string }) {
                     }}
                     placeholder="100,00"
                     aria-invalid={Boolean(errors.changeFor)}
+                    aria-describedby={errors.changeFor ? "rs-change-erro" : undefined}
                     className="h-11 w-full rounded-[18px] bg-card shadow-float pl-10 pr-3 text-[15px] tabular-nums text-ink outline-none focus:ring-[1.5px] focus:ring-ink aria-[invalid=true]:border-danger"
                   />
                 </div>
@@ -397,7 +397,7 @@ function CartBody({ titleId }: { titleId: string }) {
                   Sem troco
                 </button>
               </div>
-              {errors.changeFor && <p className="mt-1.5 text-xs text-danger">{errors.changeFor}</p>}
+              {errors.changeFor && <p id="rs-change-erro" className="mt-1.5 text-xs text-danger">{errors.changeFor}</p>}
             </div>
           )}
         </Block>

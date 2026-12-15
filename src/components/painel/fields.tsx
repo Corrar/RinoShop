@@ -250,11 +250,23 @@ export function TagInput({
 }
 
 /** Campo de dinheiro com prefixo R$ (o servidor converte com parseMoney) */
-export function MoneyInput({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
+export function MoneyInput({ className, onChange, ...props }: Omit<ComponentProps<"input">, "type">) {
   return (
     <div className={cn("relative", className)}>
       <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] text-fg-3">R$</span>
-      <Input inputMode="decimal" autoComplete="off" placeholder="0,00" className="pl-10" {...props} />
+      <Input
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="0,00"
+        className="pl-10"
+        {...props}
+        onChange={(e) => {
+          // só números, vírgula e ponto (letras coladas no preço somem na hora)
+          const clean = e.target.value.replace(/[^\d.,]/g, "");
+          if (clean !== e.target.value) e.target.value = clean;
+          onChange?.(e);
+        }}
+      />
     </div>
   );
 }

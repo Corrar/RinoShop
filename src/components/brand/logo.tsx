@@ -59,7 +59,7 @@ export const betaPill =
  */
 export function Logo({ href = "/", className, suffix, compact = false }: { href?: string; className?: string; suffix?: string; compact?: boolean }) {
   return (
-    <Link href={href} className={cn("inline-flex items-end gap-2", className)} aria-label={APP_BETA ? "Vitraa (versão beta) — início" : "Vitraa — início"}>
+    <Link href={href} className={cn("inline-flex items-end gap-2", className)} aria-label={APP_BETA ? "Vitraa Beta — início" : "Vitraa — início"}>
       <Wordmark className={compact ? "h-[19px] text-ink" : "h-[25px] text-brand"} />
       {suffix && <span className="pb-px text-[11px] font-semibold leading-none text-fg-2">{suffix}</span>}
       {APP_BETA && <span className={cn(betaPill, "mb-px")}>Beta</span>}

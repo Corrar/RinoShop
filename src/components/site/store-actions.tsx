@@ -113,7 +113,7 @@ function ActionLink({
         "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[transform,background-color,box-shadow] duration-200 active:scale-[.97]",
         action.iconOnly ? "size-10 px-0" : compact ? "h-10 px-3.5 text-[14px]" : "h-10 px-4 text-[14px]",
         action.primary
-          ? "bg-[#25D366] font-semibold text-white hover:bg-[#1fbe5b]"
+          ? "bg-[#25D366] font-semibold text-[#06301A] hover:bg-[#1fbe5b]"
           : "bg-card text-ink shadow-float hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
       )}
     >

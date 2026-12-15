@@ -15,7 +15,7 @@ import { onlyDigits } from "@/lib/utils";
 export type ProfileState = { ok: boolean; message?: string; errors?: Record<string, string[]> } | null;
 
 const accountSchema = z.object({
-  name: z.string().trim().min(2, "Informe seu nome").max(80, "Nome muito longo"),
+  name: z.string().trim().min(1, "Informe seu nome").min(2, "Nome muito curto").max(80, "Nome muito longo"),
   phone: z
     .string()
     .trim()

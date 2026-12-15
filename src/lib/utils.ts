@@ -40,17 +40,20 @@ export function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
-/** Escolhe texto claro/escuro conforme a luminância do fundo */
+/** Escolhe o texto claro ou escuro que tiver mais contraste (WCAG) com o fundo */
 export function readableOn(hex: string): "#0B0B0B" | "#F5F5F5" {
   const h = hex.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
   const n = parseInt(full, 16);
   if (Number.isNaN(n)) return "#F5F5F5";
-  const r = (n >> 16) & 255,
-    g = (n >> 8) & 255,
-    b = n & 255;
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.6 ? "#0B0B0B" : "#F5F5F5";
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = (v: number) => 0.2126 * lin((v >> 16) & 255) + 0.7152 * lin((v >> 8) & 255) + 0.0722 * lin(v & 255);
+  const bg = lum(n);
+  const ratio = (fg: number) => (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  return ratio(lum(0x0b0b0b)) >= ratio(lum(0xf5f5f5)) ? "#0B0B0B" : "#F5F5F5";
 }
 
 export function onlyDigits(s: string | null | undefined) {

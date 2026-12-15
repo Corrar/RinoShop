@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { useEffect, useRef, useState } from "react";
 import {
   AtSign,
@@ -235,12 +236,7 @@ export function StoreForm({
     };
   }, []);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedGuard(dirty);
 
   return (
     <form

@@ -87,7 +87,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
 
         {everything.length > 0 && (
           <nav aria-label="Tipo de cupom" className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
-            <Link href={href({ tipo: null })} scroll={false} aria-pressed={!tipo} className={cn(pill(!tipo), "h-10 px-4 max-sm:ml-auto")}>
+            <Link href={href({ tipo: null })} scroll={false} aria-current={!tipo ? "true" : undefined} className={cn(pill(!tipo), "h-10 px-4 max-sm:ml-auto")}>
               Todos
               <span className="text-[12.5px] tabular-nums text-fg-3">{inCategory.length}</span>
             </Link>
@@ -100,7 +100,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
                   key={t.key}
                   href={href({ tipo: on ? null : t.key })}
                   scroll={false}
-                  aria-pressed={on}
+                  aria-current={on ? "true" : undefined}
                   className={cn(pill(on), "h-10 pl-3.5 pr-4 last:max-sm:mr-auto")}
                 >
                   <t.Icon aria-hidden className="size-[18px] text-coral" />

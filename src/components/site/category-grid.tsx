@@ -170,7 +170,7 @@ export function CategoryChips({
             key={c.slug}
             href={hrefFor(on ? null : c.slug)}
             scroll={false}
-            aria-pressed={on}
+            aria-current={on ? "true" : undefined}
             className={cn(pill(on), chip, "pl-2")}
           >
             <CategoryArt category={c} className="text-[22px]" />

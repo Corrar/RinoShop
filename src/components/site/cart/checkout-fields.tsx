@@ -247,10 +247,15 @@ export function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-erro` : undefined}
         className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         {...props}
       />
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p id={`${id}-erro`} className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -300,6 +305,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
           }
         }}
         aria-invalid={Boolean(error) && !freeText}
+        aria-describedby={error && !freeText ? `${id}-erro` : undefined}
         className="h-12 w-full min-w-0 appearance-none rounded-[14px] border border-line-2 bg-card bg-[right_14px_center] bg-no-repeat px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         style={{
           backgroundImage:
@@ -323,6 +329,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
           onChange={(e) => onChange(e.target.value)}
           aria-label="Nome do bairro"
           aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-erro` : undefined}
           placeholder="Digite o nome do bairro"
           autoComplete="address-level3"
           maxLength={60}
@@ -330,7 +337,11 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
           className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         />
       )}
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p id={`${id}-erro`} className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

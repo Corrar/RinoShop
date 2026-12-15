@@ -10,7 +10,7 @@ import { formToObject, invalid, type ActionState } from "@/components/painel/act
 import { optionalPhone } from "@/components/painel/schemas";
 
 const profileSchema = z.object({
-  name: z.string().trim().min(2, "Informe seu nome.").max(80),
+  name: z.string().trim().min(1, "Informe seu nome.").min(2, "Nome muito curto.").max(80),
   phone: optionalPhone,
 });
 

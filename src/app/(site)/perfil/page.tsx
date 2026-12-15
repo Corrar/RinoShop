@@ -175,14 +175,16 @@ function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; ca
         </div>
         <Peek className="bottom-auto top-3 sm:top-5" />
 
-        <dl className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5">
+        <ul className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5">
           {stats.map((s) => (
-            <Link key={s.label} href={s.href} className="group grid gap-0.5 rounded-[14px] px-1 transition-opacity active:opacity-70">
-              <dd className="order-2 text-[13px] text-fg-2 group-hover:text-ink">{s.label}</dd>
-              <dt className="order-1 text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">{s.n}</dt>
-            </Link>
+            <li key={s.label}>
+              <Link href={s.href} className="group grid gap-0.5 rounded-[14px] px-1 transition-opacity active:opacity-70">
+                <span className="text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">{s.n}</span>
+                <span className="text-[13px] text-fg-2 group-hover:text-ink">{s.label}</span>
+              </Link>
+            </li>
           ))}
-        </dl>
+        </ul>
       </section>
 
       <Card className="rise" title="Seu perfil" caption="Um perfil completo ajuda as lojas a te atender melhor.">

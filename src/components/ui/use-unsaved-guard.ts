@@ -1,0 +1,37 @@
+"use client";
+
+import { useEffect } from "react";
+
+const MESSAGE = "Você tem alterações não salvas. Sair desta tela e perder o que mudou?";
+
+/**
+ * Com alterações não salvas, pergunta antes de sair: fechar/recarregar a aba (beforeunload)
+ * e também os links do próprio app (barra de abas, menu lateral), que trocam de página sem
+ * recarregar e por isso não disparam o beforeunload.
+ */
+export function useUnsavedGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!(a instanceof HTMLAnchorElement) || a.target === "_blank" || a.hasAttribute("download")) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin) return;
+      // âncora na mesma página (ex.: #horarios) não sai da tela
+      if (url.pathname === location.pathname && url.search === location.search) return;
+      if (!window.confirm(MESSAGE)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", onUnload);
+    // captura: roda antes do onClick do <Link>, que respeita o preventDefault
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty]);
+}

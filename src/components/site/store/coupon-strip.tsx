@@ -21,7 +21,7 @@ export function CouponStrip() {
       <h2 id="cupons-loja" className="mb-2.5 text-[18px] font-semibold text-ink">
         Cupons da loja
       </h2>
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         {coupons.map((c) => (
           <CouponTicket key={c.id} c={c} />
         ))}
