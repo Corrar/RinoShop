@@ -30,7 +30,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
   if (!p) {
     return ogResponse(
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", fontFamily: "Inter" }}>
-        <BrandBar logo={brand} cta="tudo de Rinópolis num só app" />
+        <BrandBar logo={brand} cta="o comércio da Região num só app" />
       </div>,
     );
   }

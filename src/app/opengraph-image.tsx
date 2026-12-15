@@ -1,7 +1,7 @@
 import { brandLogoPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
 
 /* Prévia padrão do site (início e páginas sem imagem própria) */
-export const alt = "Vitraa: lojas, restaurantes, serviços e cupons de Rinópolis num só app";
+export const alt = "Vitraa: lojas, restaurantes, serviços e cupons do comércio da Região num só app";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
@@ -50,7 +50,7 @@ export default async function Image() {
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 72px", width: 720 }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <span style={{ fontSize: 26, fontWeight: 600, color: "rgba(255,255,255,.85)", letterSpacing: 2, textTransform: "uppercase" }}>
-            Rinópolis · SP
+            Comércio da Região
           </span>
           <span style={{ marginTop: 18, fontSize: 76, fontWeight: 800, color: "#FFFFFF", lineHeight: 1.02, letterSpacing: -2.5 }}>
             O comércio da Região num só app
