@@ -1,4 +1,4 @@
-import { BLOB_HOST_PATTERN } from "./images";
+import { blobImgSrc } from "./images";
 
 /**
  * Política de conteúdo das páginas (montada a cada requisição, com nonce novo).
@@ -14,7 +14,7 @@ export function buildCsp(nonce: string, dev = process.env.NODE_ENV !== "producti
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${BLOB_HOST_PATTERN} https://tile.openstreetmap.org`,
+    `img-src 'self' data: blob: ${blobImgSrc()} https://tile.openstreetmap.org`,
     "font-src 'self' data:",
     `connect-src 'self'${dev ? " ws: wss:" : ""}`,
     "worker-src 'self'",

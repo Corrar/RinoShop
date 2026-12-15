@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCsp } from "@/lib/csp";
-import { isOwnImage } from "@/lib/images";
+import { isOwnImage, ourBlobHost } from "@/lib/images";
 import { imageUrl } from "@/components/painel/schemas";
 
 describe("CSP", () => {
@@ -26,15 +26,21 @@ describe("imagens aceitas", () => {
     expect(isOwnImage("javascript:alert(1)")).toBe(false);
   });
 
-  it("com BLOB_PUBLIC_HOST, só o nosso store do Vercel Blob passa", () => {
-    const before = process.env.BLOB_PUBLIC_HOST;
-    process.env.BLOB_PUBLIC_HOST = "abc123.public.blob.vercel-storage.com";
+  it("só o nosso store do Vercel Blob passa (host tirado do token, como o SDK faz)", () => {
+    expect(ourBlobHost({ BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_EJybUSs3iyFkjGlL_segredo" })).toBe(
+      "ejybuss3iyfkjgll.public.blob.vercel-storage.com",
+    );
+    expect(ourBlobHost({ BLOB_PUBLIC_HOST: "X.public.blob.vercel-storage.com" })).toBe("x.public.blob.vercel-storage.com");
+    expect(ourBlobHost({})).toBeNull();
+
+    const before = process.env.BLOB_READ_WRITE_TOKEN;
+    process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_Abc123_segredo";
     try {
       expect(isOwnImage(`https://abc123.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(true);
       expect(isOwnImage(`https://outrastore.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(false);
     } finally {
-      if (before === undefined) delete process.env.BLOB_PUBLIC_HOST;
-      else process.env.BLOB_PUBLIC_HOST = before;
+      if (before === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+      else process.env.BLOB_READ_WRITE_TOKEN = before;
     }
   });
 

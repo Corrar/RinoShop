@@ -4,20 +4,36 @@
  */
 export const BLOB_HOST_PATTERN = "https://*.public.blob.vercel-storage.com";
 
+/**
+ * Host do nosso Vercel Blob, tirado do token como o próprio SDK faz
+ * (`vercel_blob_rw_<id>_<segredo>` → `https://<id>.public.blob.vercel-storage.com`).
+ * Só o id da store sai daqui, nunca o segredo. BLOB_PUBLIC_HOST, se existir, manda.
+ * Fora do servidor (navegador) não há token: devolve null e nada é travado.
+ */
+export function ourBlobHost(env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {}) {
+  const forced = env.BLOB_PUBLIC_HOST?.trim().toLowerCase();
+  if (forced) return forced;
+  const id = env.BLOB_READ_WRITE_TOKEN?.split("_")[3]?.trim();
+  return id && /^[A-Za-z0-9]+$/.test(id) ? `${id.toLowerCase()}.public.blob.vercel-storage.com` : null;
+}
+
+/** img-src da CSP: o host exato quando conhecido, senão o curinga */
+export const blobImgSrc = () => {
+  const host = ourBlobHost();
+  return host ? `https://${host}` : BLOB_HOST_PATTERN;
+};
+
 const OWN_UPLOAD = /^\/api\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
 const BLOB_UPLOAD = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/uploads\/[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
 
 /**
- * Host do nosso Blob (ex.: abc123.public.blob.vercel-storage.com). Com ele definido, só
- * imagens do nosso storage passam: sem ele, qualquer store do Vercel Blob passaria (um
- * lojista poderia apontar para arquivo próprio, sem a limpeza de EXIF do upload).
+ * Só o nosso store do Blob: qualquer outro passaria a regex (um lojista poderia apontar
+ * para arquivo próprio, que não passou pela redução e limpeza de EXIF do upload).
  */
-const pinnedBlobHost = () => (typeof process !== "undefined" ? process.env.BLOB_PUBLIC_HOST?.trim().toLowerCase() : "") || "";
-
 function isOurBlob(url: string) {
   if (!BLOB_UPLOAD.test(url)) return false;
-  const pinned = pinnedBlobHost();
-  return !pinned || new URL(url).host === pinned;
+  const ours = ourBlobHost();
+  return !ours || new URL(url).host === ours;
 }
 
 /** Imagem enviada pelo próprio app (disco/banco ou Vercel Blob) */

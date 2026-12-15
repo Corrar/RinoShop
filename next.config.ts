@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { API_CSP } from "./src/lib/csp";
+import { ourBlobHost } from "./src/lib/images";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -25,7 +26,10 @@ const nextConfig: NextConfig = {
       { pathname: "/api/uploads/**", search: "" },
       { pathname: "/_next/static/media/**", search: "" },
     ],
-    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/uploads/**", search: "" }],
+    // só o nosso store do Blob (o host sai do token no build); sem token, o curinga
+    remotePatterns: [
+      { protocol: "https", hostname: ourBlobHost() ?? "*.public.blob.vercel-storage.com", pathname: "/uploads/**", search: "" },
+    ],
     qualities: [75],
     formats: ["image/webp"],
     // uploads têm nome único (uuid) e nunca mudam
