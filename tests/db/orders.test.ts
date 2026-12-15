@@ -693,3 +693,26 @@ describe("avaliação só de quem comprou", () => {
     expect(await hasBoughtAt(u.id, other.id)).toBe(false);
   });
 });
+
+describe("sob encomenda", () => {
+  afterAll(async () => {
+    await db.product.update({ where: { id: product.id }, data: { leadTimeDays: null } });
+  });
+
+  it("grava o prazo no pedido e aceita previsão em dias só para encomenda", async () => {
+    // pedido normal não aceita previsão de dias
+    const normal = await place("18990000088");
+    expect((await db.order.findUniqueOrThrow({ where: { id: normal.id } })).leadTimeDays).toBeNull();
+    await expect(advanceOrder(store.id, normal.id, "NEW", 3 * 1440)).rejects.toThrow();
+    expect(await advanceOrder(store.id, normal.id, "NEW", 30)).toBe("ACCEPTED");
+
+    await db.product.update({ where: { id: product.id }, data: { leadTimeDays: 5 } });
+    const enc = await place("18990000089");
+    const row = await db.order.findUniqueOrThrow({ where: { id: enc.id }, select: { leadTimeDays: true, items: true } });
+    expect(row.leadTimeDays).toBe(5);
+    expect((row.items as { leadDays?: number }[])[0].leadDays).toBe(5);
+    expect(await advanceOrder(store.id, enc.id, "NEW", 7 * 1440)).toBe("ACCEPTED");
+    const tracked = await db.order.findUniqueOrThrow({ where: { id: enc.id }, select: { etaMinutes: true } });
+    expect(tracked.etaMinutes).toBe(7 * 1440);
+  });
+});

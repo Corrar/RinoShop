@@ -1,5 +1,6 @@
 "use server";
 
+import { LEAD_DAYS_MAX } from "@/lib/made-to-order";
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -30,8 +31,18 @@ const schema = z
     sortOrder: z.coerce.number().int().min(0).max(9999).catch(0),
     // em branco = sem controle de estoque
     stock: z.preprocess(
-      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
       z.coerce.number({ error: "Use um número inteiro." }).int("Use um número inteiro.").min(0, "Não pode ser negativo.").max(99_999, "Número muito alto.").nullable(),
+    ),
+    // sob encomenda: prazo em dias; ausente = pronta entrega
+    leadTimeDays: z.preprocess(
+      (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
+      z.coerce
+        .number({ error: "Escolha o prazo." })
+        .int("Escolha o prazo.")
+        .min(1, "Escolha o prazo.")
+        .max(LEAD_DAYS_MAX, `Prazo máximo de ${LEAD_DAYS_MAX} dias.`)
+        .nullable(),
     ),
   })
   .superRefine((v, ctx) => {
@@ -85,9 +96,11 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       .join(","),
     sortOrder: v.sortOrder,
     options: readOptions(fd.get("options")),
-    stock: v.stock,
+    // sob encomenda não tem estoque: a loja pede ao fornecedor quando o pedido chega
+    leadTimeDays: v.leadTimeDays,
+    stock: v.leadTimeDays ? null : v.stock,
     // estoque zerado não vende, mesmo com "À venda" marcado
-    available: checked(fd, "available") && v.stock !== 0,
+    available: checked(fd, "available") && (v.leadTimeDays != null || v.stock !== 0),
     requiresPrescription: checked(fd, "requiresPrescription"),
     // remédio de receita nunca vira destaque (Anvisa)
     featured: checked(fd, "featured") && !checked(fd, "requiresPrescription"),
@@ -98,7 +111,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (!product) return { ok: false, message: "Produto não encontrado." };
     // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
     // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
-    const untouched = String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+    const untouched = !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
     if (untouched) {
       const { stock: _stock, ...rest } = data;
       void _stock;

@@ -1,5 +1,6 @@
 "use server";
 
+import { ETA_MAX_MINUTES } from "@/lib/made-to-order";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
@@ -16,7 +17,8 @@ type Result = { ok: boolean; message: string; status?: string };
 const advanceSchema = z.object({
   orderId: z.string().min(8).max(40),
   from: z.enum(ORDER_STATUS),
-  eta: z.number().int().min(5).max(240).nullable().optional(),
+  // minutos (pronta entrega) ou dias × 1440 (encomenda, até 60 dias)
+  eta: z.number().int().min(5).max(ETA_MAX_MINUTES).nullable().optional(),
 });
 
 /** Avança o pedido um passo (aceitar → pronto/saiu → concluído) */

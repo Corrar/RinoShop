@@ -1,4 +1,5 @@
 import "server-only";
+import { cleanLeadDays, orderLeadDays } from "./made-to-order";
 import { TERMS_VERSION } from "./legal";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -65,6 +66,8 @@ export type OrderItem = {
   unitPrice: number;
   note: string;
   options: ChosenOption[];
+  /** sob encomenda: prazo (dias) do produto na hora do pedido */
+  leadDays?: number | null;
 };
 
 export class OrderError extends Error {}
@@ -98,8 +101,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true, requiresPrescription: true },
+    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true, requiresPrescription: true, leadTimeDays: true },
   });
+  const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
   // remédio de receita é cobrado pelo preço normal, mesmo com promoção antiga gravada
   const byId = new Map<string, CartProduct>(
     products.map(({ requiresPrescription, ...p }) => [
@@ -168,12 +172,15 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     unitPrice: l.unitPrice,
     note: l.note,
     options: l.chosen,
+    ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
   }));
   return {
     storeId: store.id,
     acceptingOrders: store.acceptingOrders,
     openingHours: store.openingHours,
     items,
+    /** encomenda: maior prazo entre os itens (vai gravado no pedido) */
+    leadTimeDays: orderLeadDays(items),
     itemCount: totals.count,
     subtotal: totals.subtotal,
     discount: totals.discount + totals.deliveryDiscount + totals.loyaltyDiscount,
@@ -224,6 +231,7 @@ export function readOrderItems(raw: unknown): OrderItem[] {
       unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
       note: typeof o.note === "string" ? o.note : "",
       options: readChosen(o.options),
+      ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
     });
   }
   return out;
@@ -544,6 +552,7 @@ const trackingSelect = {
   payment: true,
   changeFor: true,
   etaMinutes: true,
+  leadTimeDays: true,
   acceptedAt: true,
   readyAt: true,
   completedAt: true,
@@ -609,6 +618,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     status: o.status,
     mode: o.mode,
     etaMinutes: o.etaMinutes,
+    /** encomenda: prazo em dias (null = pronta entrega) */
+    leadTimeDays: o.leadTimeDays,
     acceptedAt: o.acceptedAt?.toISOString() ?? null,
     readyAt: o.readyAt?.toISOString() ?? null,
     completedAt: o.completedAt?.toISOString() ?? null,
@@ -638,7 +649,8 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
   const stamp = STAMP[to]!;
   const res = await db.order.updateMany({
-    where: { id: orderId, storeId, channel: "APP", status: from },
+    // previsão em dias só vale para pedido sob encomenda
+    where: { id: orderId, storeId, channel: "APP", status: from, ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
     data: {
       status: to,
       [stamp]: new Date(),
@@ -692,6 +704,7 @@ const boardSelect = {
   payment: true,
   changeFor: true,
   etaMinutes: true,
+  leadTimeDays: true,
   acceptedAt: true,
   readyAt: true,
   completedAt: true,

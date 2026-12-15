@@ -185,6 +185,9 @@ model Product {
   available            Boolean  @default(true)
   /// estoque simples: null = sem controle; pedido baixa, cancelamento devolve, 0 = esgotado
   stock                Int?
+  /// sob encomenda: a loja pede ao fornecedor depois do pedido. Prazo em dias (1–60) depois
+  /// que a loja aceita; null = pronta entrega. Produto sob encomenda não usa estoque.
+  leadTimeDays         Int?
   featured             Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
   requiresPrescription Boolean  @default(false)
@@ -508,6 +511,9 @@ model Order {
   changeFor       Int? // troco para (centavos)
   /// previsão informada pela loja ao aceitar (minutos)
   etaMinutes      Int?
+  /// pedido com item sob encomenda: maior prazo (dias) entre os itens; null = pronta entrega.
+  /// No aceite, a previsão (etaMinutes) vem em dias × 1440.
+  leadTimeDays    Int?
   acceptedAt      DateTime?
   readyAt         DateTime?
   completedAt     DateTime?

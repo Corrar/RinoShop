@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
+import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
+import { daysText, etaText } from "@/lib/made-to-order";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
@@ -22,6 +23,8 @@ import { toast } from "@/components/ui/toast";
 type Snapshot = {
   status: string;
   etaMinutes: number | null;
+  /** encomenda: prazo em dias (null = pronta entrega) */
+  leadTimeDays?: number | null;
   acceptedAt: string | null;
   readyAt: string | null;
   completedAt: string | null;
@@ -144,18 +147,21 @@ export function OrderTracker({
     };
   }, [open, order.id, token]);
 
+  // encomenda: a loja providencia com o fornecedor; a previsão é uma data, não minutos
+  const lead = snap.leadTimeDays ?? null;
+  const eta = snap.status === "ACCEPTED" ? etaText(snap.acceptedAt, snap.etaMinutes) : null;
   const steps = [
-    { key: "NEW", label: "Pedido enviado", at: order.createdAt, icon: ReceiptText },
+    { key: "NEW", label: lead ? "Encomenda enviada" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
-      label: order.service ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
+      label: lead ? "Loja confirmou e está providenciando" : order.service ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
-      icon: order.service ? Clock : ChefHat,
-      hint: snap.etaMinutes && snap.status === "ACCEPTED" ? `Previsão: cerca de ${snap.etaMinutes} min` : undefined,
+      icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
+      hint: eta ? `Previsão: ${eta}` : undefined,
     },
     {
       key: "READY",
-      label: delivery ? "Saiu para entrega" : order.service ? "Pronto para atender você" : "Pronto para retirar",
+      label: delivery ? "Saiu para entrega" : lead ? "Chegou! Pronto para retirar" : order.service ? "Pronto para atender você" : "Pronto para retirar",
       at: snap.readyAt,
       icon: delivery ? Bike : StoreIcon,
     },
@@ -207,11 +213,15 @@ export function OrderTracker({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service)}</p>
+              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead))}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && !stalled && (
-              <p className="mt-1 text-[13.5px] text-fg-2">A loja já recebeu e vai confirmar em instantes.</p>
+              <p className="mt-1 text-[13.5px] text-fg-2">
+                {lead
+                  ? `Pedido sob encomenda: depois que a loja confirmar, fica pronto em até ${daysText(lead)}.`
+                  : "A loja já recebeu e vai confirmar em instantes."}
+              </p>
             )}
             {stalled && (
               <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg" role="status">

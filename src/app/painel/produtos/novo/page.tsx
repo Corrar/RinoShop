@@ -19,6 +19,8 @@ export default async function NovoProdutoPage() {
   ]);
   const reached = limits.maxProducts != null && count >= limits.maxProducts;
   const maxOrder = await db.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
+  // loja que trabalha sob encomenda: o produto novo já vem com o prazo do último cadastrado
+  const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true } });
 
   return (
     <div className="grid gap-6">
@@ -54,6 +56,7 @@ export default async function NovoProdutoPage() {
             tags: "",
             available: true,
             stock: null,
+            leadTimeDays: last?.leadTimeDays ?? null,
             featured: false,
             requiresPrescription: false,
             sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,

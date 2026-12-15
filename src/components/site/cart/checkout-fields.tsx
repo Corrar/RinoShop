@@ -1,5 +1,6 @@
 "use client";
 
+import { daysText } from "@/lib/made-to-order";
 import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bike, Check, Gift, Plus, Store as StoreIcon, TicketPercent, X } from "lucide-react";
@@ -42,7 +43,18 @@ export function Block({
   );
 }
 
-export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: boolean; onSelect: () => void }) {
+export function ModeCard({
+  m,
+  active,
+  onSelect,
+  leadDays = null,
+}: {
+  m: FulfillmentMode;
+  active: boolean;
+  onSelect: () => void;
+  /** sacola com item sob encomenda: o prazo é em dias, não o tempo de entrega da loja */
+  leadDays?: number | null;
+}) {
   const { store, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
   const delivery = m === "DELIVERY";
   const Icon = delivery ? Bike : StoreIcon;
@@ -51,7 +63,9 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
   const feeText =
     fee !== undefined ? deliveryFeeText(fee) : neighborhood ? `Não entrega em ${neighborhood}` : feeRangeText(feeRange);
   // tempo e taxa em linhas separadas: no celular estreito o "a R$ 8,00" sumia no corte
-  const sub = delivery ? [deliveryTime(store), feeText].filter(Boolean) : [store.address || pickupHint(store.kind)];
+  const sub = delivery
+    ? [leadDays ? `Até ${daysText(leadDays)}` : deliveryTime(store), feeText].filter(Boolean)
+    : [store.address || pickupHint(store.kind)];
   return (
     <button
       type="button"

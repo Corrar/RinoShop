@@ -1,7 +1,8 @@
 "use client";
 
+import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
-import { Check, Moon, Share2, ShoppingBag } from "lucide-react";
+import { Check, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, resolveOptions, unitPrice, type OptionGroup } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -130,6 +131,15 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           </div>
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
           <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-3" />
+          {p.available && p.leadTimeDays != null && (
+            <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
+              <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
+              <span>
+                <b className="font-semibold text-ink">Sob encomenda · até {daysText(p.leadTimeDays)}.</b> A loja providencia depois que você pede e
+                avisa quando ficar pronto.
+              </span>
+            </p>
+          )}
           {p.available && p.stock != null && p.stock <= 5 && (
             <p className="mt-2 text-[13px] font-semibold text-coral">
               {p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}

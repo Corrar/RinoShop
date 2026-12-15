@@ -18,6 +18,8 @@ export type MenuProduct = {
   available: boolean;
   /** estoque com controle (null = sem controle) */
   stock: number | null;
+  /** sob encomenda: prazo em dias depois que a loja aceita (null = pronta entrega) */
+  leadTimeDays: number | null;
   featured: boolean;
   /** posição entre os mais pedidos da loja (1 = mais pedido); null = fora do ranking */
   topRank: number | null;

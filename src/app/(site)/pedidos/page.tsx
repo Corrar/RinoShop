@@ -234,7 +234,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
       </div>
 
       <p className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
-        {orderStatusLabel(o.status, o.mode)}
+        {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
       </p>
 
       <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Etapa ${at + 1} de ${steps.length}`}>

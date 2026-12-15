@@ -1,9 +1,10 @@
 "use client";
 
+import { daysText } from "@/lib/made-to-order";
 import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, SearchX, X } from "lucide-react";
+import { PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
@@ -447,6 +448,12 @@ function ProductRow({
           {p.description && (
             <p className={cn("mt-1 line-clamp-2 text-[13.5px] leading-snug", p.available ? "text-fg-2" : "text-fg-3")}>
               {p.description}
+            </p>
+          )}
+          {p.available && p.leadTimeDays != null && (
+            <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
+              <PackageCheck className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+              Encomenda · até {daysText(p.leadTimeDays)}
             </p>
           )}
           <div className="mt-auto pt-2.5">
