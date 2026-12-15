@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CreditCard, Mail, MapPinned, Phone, QrCode, Store } from "lucide-react";
+import { ArrowRight, CreditCard, FileBadge, Mail, MapPinned, Phone, QrCode, Store } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/misc";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -11,6 +11,7 @@ import { date } from "@/lib/format";
 import { saveSettings } from "./actions";
 import { requireAdmin } from "@/lib/auth";
 import { verificationEnabled } from "@/lib/store-verification/run";
+import { formatDocument } from "@/lib/document";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -47,6 +48,33 @@ export default async function SettingsPage() {
                   <Input name="supportPhone" inputMode="tel" defaultValue={s.supportPhone} placeholder="18999999999" />
                 </Field>
               </div>
+              <fieldset className="grid grid-cols-1 gap-4 rounded-2xl border border-line p-4">
+                <legend className="inline-flex items-center gap-1.5 px-1 text-[13px] font-semibold text-ink">
+                  <FileBadge className="size-3.5" /> Responsável legal
+                </legend>
+                <p className="-mt-1 text-[12.5px] text-fg-2">
+                  Aparece nos{" "}
+                  <Link href="/termos" target="_blank" className="font-medium text-coral hover:underline">
+                    termos de uso
+                  </Link>{" "}
+                  e na{" "}
+                  <Link href="/privacidade" target="_blank" className="font-medium text-coral hover:underline">
+                    política de privacidade
+                  </Link>
+                  . A lei do comércio eletrônico (Decreto 7.962/2013) pede nome e CPF ou CNPJ de quem responde pelo site.
+                </p>
+                <Field label="Nome completo ou razão social">
+                  <Input name="legalName" defaultValue={s.legalName} maxLength={120} placeholder="Maria da Silva ou Vitraa Tecnologia LTDA" />
+                </Field>
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                  <Field label="CPF ou CNPJ" hint="Pode digitar com pontos e traços">
+                    <Input name="legalDocument" inputMode="numeric" defaultValue={formatDocument(s.legalDocument)} maxLength={18} />
+                  </Field>
+                  <Field label="Cidade/UF" hint="Opcional">
+                    <Input name="legalCity" defaultValue={s.legalCity} maxLength={80} placeholder="Rinópolis/SP" />
+                  </Field>
+                </div>
+              </fieldset>
               <Field
                 label={<span className="inline-flex items-center gap-1.5"><MapPinned className="size-3.5" /> Bairros da cidade</span>}
                 hint="Um por linha. É a lista que o cliente escolhe no endereço de entrega e onde cada loja define a taxa por bairro. Vazio: usamos os bairros das lojas cadastradas."

@@ -9,6 +9,7 @@ import { parseNeighborhoods } from "@/lib/settings";
 import type { ActionState } from "@/components/admin/action-state";
 import { formObject, invalid, ok } from "../_lib/action-utils";
 import { normalizePixKey } from "@/lib/pix-key";
+import { documentError } from "@/lib/document";
 
 const schema = z.object({
   platformName: z.string().trim().min(2, "Nome muito curto").max(40),
@@ -30,6 +31,17 @@ const schema = z.object({
     .trim()
     .transform((v) => onlyDigits(v))
     .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone com DDD (10 a 13 dígitos)"),
+  legalName: z.string().trim().max(120).default(""),
+  legalDocument: z
+    .string()
+    .trim()
+    .default("")
+    .transform((v) => onlyDigits(v))
+    .superRefine((v, ctx) => {
+      const err = documentError(v);
+      if (err) ctx.addIssue({ code: "custom", message: err });
+    }),
+  legalCity: z.string().trim().max(80).default(""),
   neighborhoods: z
     .string()
     .max(4000)
