@@ -69,7 +69,11 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
           {neverFound.length ? (
             <div className="mt-4 flex flex-wrap gap-2">
               {neverFound.slice(0, 6).map((z) => (
-                <span key={z.term} className="rounded-full bg-[#FFF5D9] px-3 py-1.5 text-[15px] font-semibold capitalize text-[#7a5200]">
+                <span
+                  key={z.term}
+                  title={z.display}
+                  className="max-w-full truncate rounded-full bg-[#FFF5D9] px-3 py-1.5 text-[15px] font-semibold capitalize text-[#7a5200]"
+                >
                   {z.display}
                 </span>
               ))}
@@ -82,7 +86,9 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
             <ul className="mt-4 divide-y divide-line border-t border-line text-[13px]">
               {s.zero.slice(0, 8).map((z) => (
                 <li key={z.term} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="truncate font-medium capitalize text-ink">{z.display}</span>
+                  <span title={z.display} className="min-w-0 truncate font-medium capitalize text-ink">
+                    {z.display}
+                  </span>
                   <span className="flex shrink-0 items-center gap-2 text-fg-2">
                     <span className="tabular-nums">{z.zero}× sem resultado</span>
                     <span
@@ -125,13 +131,17 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
               <tbody>
                 {s.zero.map((z) => (
                   <tr key={z.term}>
-                    <td>
-                      <span className="font-medium capitalize">{z.display}</span>
-                      {z.zero === z.count && (
-                        <Badge tone="amber" className="ml-2">
-                          oportunidade
-                        </Badge>
-                      )}
+                    <td className="w-full max-w-0">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span title={z.display} className="min-w-0 truncate font-medium capitalize">
+                          {z.display}
+                        </span>
+                        {z.zero === z.count && (
+                          <Badge tone="amber" className="shrink-0">
+                            oportunidade
+                          </Badge>
+                        )}
+                      </span>
                     </td>
                     <td className="text-right tabular-nums">
                       {z.zero}/{z.count}
@@ -161,8 +171,10 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
                 <li key={t.term} className="grid grid-cols-1 gap-1.5">
                   <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
                     <span className="flex min-w-0 items-baseline gap-2.5">
-                      <span className={i < 3 ? "grid size-5 place-items-center rounded-full bg-coral text-[11px] font-bold text-white" : "grid size-5 place-items-center rounded-full bg-sunken text-[11px] font-semibold text-fg-2"}>{i + 1}</span>
-                      <span className="truncate font-medium capitalize text-ink">{t.display}</span>
+                      <span className={i < 3 ? "grid size-5 shrink-0 place-items-center rounded-full bg-coral text-[11px] font-bold text-white" : "grid size-5 shrink-0 place-items-center rounded-full bg-sunken text-[11px] font-semibold text-fg-2"}>{i + 1}</span>
+                      <span title={t.display} className="min-w-0 truncate font-medium capitalize text-ink">
+                        {t.display}
+                      </span>
                     </span>
                     <span className="shrink-0 tabular-nums text-[12px] text-fg-2">
                       {number(t.count)}

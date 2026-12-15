@@ -1,5 +1,6 @@
 "use client";
 
+import { allMadeToOrder } from "@/lib/made-to-order";
 import { catalogWord } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
@@ -16,7 +17,8 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   const { enabled, lines, totals, mode, store, setQty, openCart, productsById } = useStorePage();
   if (!enabled) return <>{fallback}</>;
   // fechada ou pausada: o botão não abre um checkout que não pode ser enviado
-  const closed = closedByHours(store);
+  // só encomenda: a loja aceita mesmo fechada (confirma quando abrir)
+  const closed = closedByHours(store) && !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const paused = !store.acceptingOrders;
   const blocked = closed || paused;
   return (

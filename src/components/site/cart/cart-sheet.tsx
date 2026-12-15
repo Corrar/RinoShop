@@ -1,6 +1,6 @@
 "use client";
 
-import { daysText, orderLeadDays } from "@/lib/made-to-order";
+import { allMadeToOrder, daysText, orderLeadDays } from "@/lib/made-to-order";
 import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
@@ -82,7 +82,10 @@ function CartBody({ titleId }: { titleId: string }) {
     });
   const errors: CheckoutErrors = tried ? checkout() : {};
   const paused = !store.acceptingOrders;
-  const closed = closedByHours(store);
+  // encomenda (todos os itens) entra mesmo com a loja fechada: ela confirma quando abrir
+  const closedNow = closedByHours(store);
+  const onlyMadeToOrder = allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
+  const closed = closedNow && !onlyMadeToOrder;
 
   async function send() {
     if (sending) return;
@@ -157,7 +160,7 @@ function CartBody({ titleId }: { titleId: string }) {
         customer: { name: customer.name, address: customer.address, reference: customer.reference },
         payment: draft.payment,
         changeFor: draft.changeFor,
-        storeClosed: closed,
+        storeClosed: closedNow,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
       });
@@ -205,6 +208,17 @@ function CartBody({ titleId }: { titleId: string }) {
             <span>
               <b className="font-semibold text-ink">Loja fechada agora.</b> {store.openLabel}. Monte a sacola e envie quando ela
               abrir: o carrinho fica guardado.
+              {leadDays && " Itens sob encomenda podem ir agora: tire os de pronta entrega e envie só a encomenda."}
+            </span>
+          </p>
+        )}
+
+        {closedNow && !closed && !paused && (
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
+            <Moon className="mt-px size-4 shrink-0 text-lavender" />
+            <span>
+              <b className="font-semibold text-ink">Loja fechada agora, mas encomenda pode.</b> Envie agora: a loja confirma o prazo
+              quando abrir ({store.openLabel.toLowerCase()}).
             </span>
           </p>
         )}

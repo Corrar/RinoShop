@@ -1454,3 +1454,46 @@ html[data-splash]:not([data-splash-out]) .onboard * {
     scroll-behavior: auto !important;
   }
 }
+
+/* Barra de carregamento entre páginas (components/ui/nav-progress.tsx):
+   surge 120 ms depois do toque, avança devagar até ~85% e completa quando a página chega */
+.nav-progress {
+  animation: nav-progress-in 160ms ease-out 120ms both;
+}
+.nav-progress-bar {
+  transform: scaleX(0.85);
+  box-shadow: 0 0 8px rgb(200 55 31 / 0.45);
+  animation: nav-progress-grow 9s cubic-bezier(0.08, 0.7, 0.2, 1) 120ms both;
+}
+.nav-progress[data-phase="done"] {
+  animation: nav-progress-out 260ms ease-in 160ms both;
+}
+.nav-progress[data-phase="done"] .nav-progress-bar {
+  animation: nav-progress-finish 180ms ease-out both;
+}
+@keyframes nav-progress-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nav-progress-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes nav-progress-grow {
+  from { transform: scaleX(0.06); }
+  to { transform: scaleX(0.85); }
+}
+@keyframes nav-progress-finish {
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* sem deslizar: a barra pulsa parada, cheia */
+  .nav-progress-bar,
+  .nav-progress[data-phase="done"] .nav-progress-bar {
+    transform: none;
+    animation: nav-progress-pulse 1.2s ease-in-out infinite;
+  }
+}
+@keyframes nav-progress-pulse {
+  50% { opacity: 0.35; }
+}

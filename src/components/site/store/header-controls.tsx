@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { closedByHours } from "@/lib/hours";
+import { BackLink } from "@/components/ui/back-link";
 import { catalogWord, pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
@@ -18,7 +17,6 @@ const round =
 
 /** Botões brancos sobre a capa: voltar, compartilhar e favoritar */
 export function CoverControls({ favorite }: { favorite: boolean }) {
-  const router = useRouter();
   const { store, toast } = useStorePage();
 
   async function share() {
@@ -34,19 +32,9 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
 
   return (
     <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-3 sm:p-4">
-      <Link
-        href="/"
-        aria-label="Voltar"
-        onClick={(e) => {
-          if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {
-            e.preventDefault();
-            router.back();
-          }
-        }}
-        className={round}
-      >
+      <BackLink href="/" aria-label="Voltar" className={round}>
         <ChevronLeft className="size-6" strokeWidth={2} />
-      </Link>
+      </BackLink>
       <div className="flex items-center gap-2">
         <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={round}>
           <Share2 className="size-[18px]" />

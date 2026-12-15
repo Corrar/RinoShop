@@ -168,7 +168,8 @@ export function OrderTracker({
     { key: "COMPLETED", label: delivery ? "Entregue" : order.service ? "Concluído" : "Retirado", at: snap.completedAt, icon: Check },
   ];
   const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
-  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN;
+  // encomenda pode ter sido feita com a loja fechada: ela confirma quando abrir (sem alarme)
+  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead;
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 
@@ -219,7 +220,7 @@ export function OrderTracker({
             {snap.status === "NEW" && !stalled && (
               <p className="mt-1 text-[13.5px] text-fg-2">
                 {lead
-                  ? `Pedido sob encomenda: depois que a loja confirmar, fica pronto em até ${daysText(lead)}.`
+                  ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
                   : "A loja já recebeu e vai confirmar em instantes."}
               </p>
             )}

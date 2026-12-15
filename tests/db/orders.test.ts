@@ -715,4 +715,21 @@ describe("sob encomenda", () => {
     const tracked = await db.order.findUniqueOrThrow({ where: { id: enc.id }, select: { etaMinutes: true } });
     expect(tracked.etaMinutes).toBe(7 * 1440);
   });
+
+  it("só encomenda entra com a loja fechada; pausa continua valendo", async () => {
+    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+    const h = (n: number) => `${String((now.getHours() + n) % 24).padStart(2, "0")}:00`;
+    try {
+      await db.store.update({ where: { id: store.id }, data: { openingHours: JSON.stringify({ [String(now.getDay())]: [[h(2), h(3)]] }) } });
+      await db.product.update({ where: { id: product.id }, data: { leadTimeDays: null } });
+      await expect(place("18990000090")).rejects.toThrow(/fechada/);
+      await db.product.update({ where: { id: product.id }, data: { leadTimeDays: 3 } });
+      const enc = await place("18990000091");
+      expect((await db.order.findUniqueOrThrow({ where: { id: enc.id } })).leadTimeDays).toBe(3);
+      await db.store.update({ where: { id: store.id }, data: { acceptingOrders: false } });
+      await expect(place("18990000092")).rejects.toThrow(/pausou/);
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { openingHours: allDay, acceptingOrders: true } });
+    }
+  });
 });

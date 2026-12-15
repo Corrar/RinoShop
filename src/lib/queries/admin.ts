@@ -6,7 +6,8 @@
  * `scripts/finance-check.ts` consiga rodá-lo com `npx tsx` e conferir os
  * totais do dashboard contra somas brutas do Prisma.
  */
-import { Role, StoreStatus, type Prisma } from "@prisma/client";
+import { Prisma, Role, StoreStatus } from "@prisma/client";
+import { NOISE_SEARCH_SQL } from "@/lib/search-noise";
 import { db } from "@/lib/db";
 import { AD_TYPES, EXPENSE_CATEGORIES, ROLES, STORE_STATUS, TRANSACTION_TYPES } from "@/lib/constants";
 import {
@@ -564,7 +565,7 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
             AVG("resultsCount")::float AS "avgResults",
             MAX("createdAt") AS "lastAt"
        FROM "SearchLog"
-      WHERE "createdAt" >= $1 AND "normalized" <> ''
+      WHERE "createdAt" >= $1 AND "normalized" <> '' AND NOT ${NOISE_SEARCH_SQL}
       GROUP BY "normalized"
       ${orderBy === "zero" ? `HAVING COUNT(*) FILTER (WHERE "resultsCount" = 0) > 0` : ""}
       ORDER BY ${
@@ -580,11 +581,11 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
     termSql("zero"),
     db.$queryRaw<{ total: bigint; zero: bigint; uniq: bigint }[]>`
       SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero, COUNT(DISTINCT "normalized") AS uniq
-        FROM "SearchLog" WHERE "createdAt" >= ${since}`,
+        FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}`,
     db.$queryRaw<{ day: string; total: bigint; zero: bigint }[]>`
       SELECT to_char(("createdAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
              COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero
-        FROM "SearchLog" WHERE "createdAt" >= ${since}
+        FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
        GROUP BY 1`,
   ]);
   const toTerm = (r: Row) => ({

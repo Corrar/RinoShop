@@ -1,4 +1,6 @@
 import { db } from "./db";
+import { Prisma } from "@prisma/client";
+import { NOISE_SEARCH_SQL } from "./search-noise";
 import { currentCity, listingStoreWhere } from "./city";
 import type { ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
@@ -158,7 +160,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
     db.$queryRaw<{ normalized: string; people: bigint }[]>`
       SELECT "normalized", COUNT(DISTINCT COALESCE("visitor", "userId", "id")) AS people
       FROM "SearchLog"
-      WHERE "createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)} AND "resultsCount" > 0 AND length("normalized") BETWEEN 2 AND 40
+      WHERE "createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)} AND "resultsCount" > 0 AND length("normalized") BETWEEN 2 AND 40 AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
       GROUP BY "normalized"
       HAVING COUNT(DISTINCT COALESCE("visitor", "userId", "id")) >= ${MIN_POPULAR_PEOPLE}
       ORDER BY people DESC
