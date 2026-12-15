@@ -77,7 +77,7 @@ const checkoutSchema = periodSchema.extend({
 /** Cria o destaque (aguardando pagamento) + a cobrança PIX e leva para o pagamento. */
 export async function createPromotionCheckout(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
-  if (store.status === "SUSPENDED")
+  if (store.status === "SUSPENDED" || store.status === "REJECTED")
     return { ok: false, message: "Lojas suspensas não podem comprar destaques. Fale com o suporte." };
   if (store.status !== "ACTIVE")
     return { ok: false, message: "Sua loja ainda está em análise. Assim que for aprovada, você pode comprar destaques." };

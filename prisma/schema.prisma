@@ -109,6 +109,8 @@ model Store {
   openingHours         String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
   tags                 String      @default("") // separadas por vírgula
   status               StoreStatus @default(ACTIVE)
+  /// motivo da recusa do cadastro, escrito para o lojista (status REJECTED)
+  rejectReason         String?
   verified             Boolean     @default(false)
   deliveryAvailable    Boolean     @default(false)
   pickupAvailable      Boolean     @default(true)
@@ -388,7 +390,7 @@ model StoreVerification {
   checks     Json      @default("[]")
   /// links que o agente consultou na busca
   sources    Json      @default("[]")
-  /// AUTO_APPROVED | REVIEW (o que o sistema fez com o parecer)
+  /// AUTO_APPROVED | AUTO_REJECTED | REVIEW (o que o sistema fez com o parecer)
   outcome    String?
   model      String?
   error      String?
@@ -676,4 +678,6 @@ enum StoreStatus {
   ACTIVE
   SUSPENDED
   DELETED
+  /// cadastro recusado (pelo agente, com segunda opinião, ou pelo admin); o admin pode aprovar depois
+  REJECTED
 }

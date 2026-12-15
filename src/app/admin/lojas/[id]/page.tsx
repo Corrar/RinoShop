@@ -14,7 +14,7 @@ import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/adm
 import { db } from "@/lib/db";
 import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
 import { date, dateTime, money, number, phone, toDateInput } from "@/lib/format";
-import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
+import { approveStore, deleteStore, rejectStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { ToneStatCard } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { VerificationCard } from "@/components/admin/verification-card";
@@ -74,9 +74,21 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {s.status === "PENDING" && (
+          {(s.status === "PENDING" || s.status === "REJECTED") && (
             <ActionButton action={approveStore} fields={{ id: s.id }} variant="primary" size="md">
-              Aprovar loja
+              {s.status === "REJECTED" ? "Aprovar mesmo assim" : "Aprovar loja"}
+            </ActionButton>
+          )}
+          {s.status === "PENDING" && (
+            <ActionButton
+              action={rejectStore}
+              fields={{ id: s.id }}
+              variant="outline"
+              size="md"
+              confirm="O cadastro sai da fila e o lojista vê que foi recusado. Recusar?"
+              confirmLabel="Recusar"
+            >
+              Recusar
             </ActionButton>
           )}
           {s.status === "ACTIVE" && (

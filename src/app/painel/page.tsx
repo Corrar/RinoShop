@@ -36,6 +36,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Table, EmptyState } from "@/components/ui/misc";
 import { OverviewChart } from "@/components/painel/overview-chart";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
+import { whatsappLink } from "@/lib/utils";
 import { delta } from "@/components/painel/kpi";
 import {
   PERIODS,
@@ -192,7 +193,14 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         ) : (
           <WelcomeCard name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
         ))}
-      <StoreStatusBanner status={store.status} checking={checking} billingEnabled={settings.billingEnabled} subscription={store.subscription} />
+      <StoreStatusBanner
+        status={store.status}
+        checking={checking}
+        rejectReason={store.rejectReason}
+        supportHref={settings.supportPhone ? whatsappLink(settings.supportPhone, `Oi! Sou da loja ${store.name} e o cadastro foi recusado.`) : null}
+        billingEnabled={settings.billingEnabled}
+        subscription={store.subscription}
+      />
 
       {/* saudação + cartão da loja */}
       <header className="grid grid-cols-[minmax(0,1fr)] gap-5">

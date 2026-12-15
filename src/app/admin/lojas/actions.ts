@@ -26,13 +26,34 @@ export async function approveStore(_prev: ActionState, fd: FormData): Promise<Ac
   // loja excluída não volta (o slug já foi liberado para outra loja)
   const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: { not: "DELETED" } } });
   if (!store) return fail("Loja não encontrada.");
-  if (store.status !== "PENDING") return fail("Esta loja não está aguardando aprovação.");
-  await db.store.update({ where: { id: store.id }, data: { status: "ACTIVE" } });
+  // recusada (pelo agente ou pelo admin) também pode ser aprovada: o admin tem a palavra final
+  if (store.status !== "PENDING" && store.status !== "REJECTED") return fail("Esta loja não está aguardando aprovação.");
+  await db.store.update({ where: { id: store.id }, data: { status: "ACTIVE", rejectReason: null } });
   revalidateStore(store.id);
   return ok(`${store.name} aprovada e já aparece no app.`);
 }
 
 const statusSchema = z.object({ id: z.string().min(1), status: z.enum(["ACTIVE", "SUSPENDED"]) });
+
+const rejectSchema = z.object({
+  id: z.string().min(1),
+  reason: z.string().trim().max(300, "Use no máximo 300 caracteres.").optional(),
+});
+
+/** Recusa o cadastro (loja em análise): sai da fila e o lojista vê o motivo no painel */
+export async function rejectStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = rejectSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: "PENDING" }, select: { id: true, name: true } });
+  if (!store) return fail("Esta loja não está aguardando aprovação.");
+  await db.store.update({
+    where: { id: store.id },
+    data: { status: "REJECTED", rejectReason: p.data.reason || "Não conseguimos confirmar os dados do cadastro." },
+  });
+  revalidateStore(store.id);
+  return ok(`Cadastro de ${store.name} recusado.`);
+}
 
 export async function setStoreStatus(_prev: ActionState, fd: FormData): Promise<ActionState> {
   await requireAdmin();

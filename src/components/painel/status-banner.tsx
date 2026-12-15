@@ -52,12 +52,18 @@ export function Banner({
 export function StoreStatusBanner({
   status,
   checking = false,
+  rejectReason,
+  supportHref,
   billingEnabled,
   subscription,
 }: {
   status: string;
   /** a verificação automática ainda está conferindo (sem parecer) */
   checking?: boolean;
+  /** motivo da recusa, escrito para o lojista */
+  rejectReason?: string | null;
+  /** link do WhatsApp do suporte (Configurações), se houver */
+  supportHref?: string | null;
   billingEnabled: boolean;
   subscription: { status: string; currentPeriodEnd: Date | null; plan: { name: string } } | null;
 }) {
@@ -75,6 +81,23 @@ export function StoreStatusBanner({
           assim que for aprovada ela aparece para toda a cidade.
         </Banner>
       ),
+    );
+  }
+  if (status === "REJECTED") {
+    banners.push(
+      <Banner key="rejected" tone="danger" icon={<Ban />} title="Não conseguimos aprovar o cadastro da sua loja">
+        {rejectReason || "Não conseguimos confirmar os dados do cadastro."} Se achar que é engano, fale com o suporte do
+        Vitraa{supportHref ? (
+          <>
+            {" "}
+            pelo{" "}
+            <a href={supportHref} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+              WhatsApp
+            </a>
+          </>
+        ) : null}
+        : a gente revê com uma pessoa.
+      </Banner>,
     );
   }
   if (status === "SUSPENDED") {

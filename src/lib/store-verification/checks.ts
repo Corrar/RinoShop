@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { documentKind, formatDocument, validCnpj, validCpf } from "@/lib/document";
 import { onlyDigits } from "@/lib/utils";
@@ -314,22 +315,25 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   }
 
   // loja repetida (mesmo documento ou WhatsApp em outra loja)
-  const others = await db.store.findMany({
-    where: {
-      id: { not: s.id },
-      OR: [...(doc ? [{ document: doc }] : []), ...(wa.length >= 10 ? [{ whatsapp: { endsWith: wa.slice(-9) } }] : [])],
-    },
-    select: { name: true, status: true, document: true, ownerId: true },
-    take: 10,
-  });
-  const banned = others.filter((o) => o.status === "SUSPENDED" || o.status === "DELETED");
+  const same: Prisma.StoreWhereInput = {
+    id: { not: s.id },
+    OR: [...(doc ? [{ document: doc }] : []), ...(wa.length >= 10 ? [{ whatsapp: { endsWith: wa.slice(-9) } }] : [])],
+  };
+  const pick = { name: true, status: true, document: true, ownerId: true } as const;
+  // as barradas vêm numa busca à parte: com muitas lojas repetidas, elas não podem ficar de fora do limite
+  const [others, banned] = (same.OR as unknown[]).length
+    ? await Promise.all([
+        db.store.findMany({ where: same, select: pick, take: 10 }),
+        db.store.findMany({ where: { ...same, status: { in: ["SUSPENDED", "DELETED", "REJECTED"] } }, select: pick, take: 5 }),
+      ])
+    : [[], []];
   if (banned.length) {
     checks.push({
       label: "Cadastro repetido",
       state: "problema",
-      detail: `Mesmo documento ou WhatsApp de loja suspensa ou excluída: ${banned.map((o) => o.name).join(", ")}.`,
+      detail: `Mesmo documento ou WhatsApp de loja suspensa, recusada ou excluída: ${banned.map((o) => o.name).join(", ")}.`,
     });
-    hardFlags.push("Dados iguais aos de uma loja suspensa ou excluída.");
+    hardFlags.push("Dados iguais aos de uma loja suspensa, recusada ou excluída.");
   } else if (others.length) {
     const sameOwner = others.every((o) => o.ownerId === s.ownerId);
     checks.push({

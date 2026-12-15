@@ -5,7 +5,9 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "@/lib/public-cache";
 import { notifyAdmins, sendPushToUser } from "@/lib/push";
 import { gatherFacts, type Check } from "./checks";
-import { runVerificationAgent, VerificationAgentError, type AgentVerdict } from "./agent";
+import { confirmRejection, CONFIRM_BUDGET_MS, runVerificationAgent, VerificationAgentError, type AgentVerdict } from "./agent";
+import { buttonEmail, sendEmail } from "@/lib/email";
+import { siteUrl } from "@/lib/site";
 import { loadStoreImages } from "./images";
 
 /**
@@ -13,7 +15,9 @@ import { loadStoreImages } from "./images";
  * 1. fatos sem IA (documento, Receita completa, repetidos, conta do dono) → 2. parecer do
  *    agente, que também olha as fotos e pode pesquisar e abrir o site/Instagram →
  * 3. o código decide: aprova sozinho só com parecer APPROVE confiante, risco baixo, nada
- *    proibido e nenhum bloqueio; o resto fica "em análise" e o admin recebe o resumo.
+ *    proibido e nenhum bloqueio; recusa sozinho só com REJECT muito confiante, de risco alto
+ *    ou atividade proibida, e se uma segunda opinião (raciocínio ainda maior) confirmar;
+ *    o resto fica "em análise" e o admin recebe o resumo. O admin pode reverter tudo.
  * Falhou (API fora, tempo esgotado)? Tenta de novo sozinho, com espera crescente, quando o
  * lojista ou o admin abrem o painel e uma vez por dia (cron), até MAX_ATTEMPTS por dia.
  * Sem ANTHROPIC_API_KEY o agente não roda e toda loja nova espera o admin.
@@ -23,6 +27,10 @@ export const verificationEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY?.
 
 /** confiança mínima do parecer para aprovar sem pessoa */
 export const AUTO_APPROVE_CONFIDENCE = 0.8;
+/** confiança mínima do REJECT para recusar sem pessoa (ainda passa pela segunda opinião) */
+export const AUTO_REJECT_CONFIDENCE = 0.85;
+/** tempo total da verificação, dentro dos 300 s da função */
+const TOTAL_BUDGET_MS = 270_000;
 /** uma verificação "rodando" há mais tempo que isso morreu no caminho (função encerrada) */
 const STALE_MS = 10 * 60_000;
 /** falhas seguidas em 24 h antes de desistir e deixar só para o admin */
@@ -30,20 +38,24 @@ export const MAX_ATTEMPTS = 3;
 /** espera antes da próxima tentativa: 5 min, 10 min, 15 min... */
 const RETRY_STEP_MS = 5 * 60_000;
 
-export type Outcome = "AUTO_APPROVED" | "REVIEW";
+export type Outcome = "AUTO_APPROVED" | "AUTO_REJECTED" | "REVIEW";
 export type Trigger = "signup" | "retry" | "edit" | "admin";
 
 export function decide(
   v: Pick<AgentVerdict, "verdict" | "confidence"> & Partial<Pick<AgentVerdict, "risk" | "prohibited">>,
   hardFlags: string[],
 ): Outcome {
-  return v.verdict === "APPROVE" &&
+  if (
+    v.verdict === "APPROVE" &&
     v.confidence >= AUTO_APPROVE_CONFIDENCE &&
     (v.risk ?? "baixo") === "baixo" &&
     !v.prohibited &&
     hardFlags.length === 0
-    ? "AUTO_APPROVED"
-    : "REVIEW";
+  )
+    return "AUTO_APPROVED";
+  // recusar sem pessoa: só fraude ou proibido muito claro (e ainda falta a segunda opinião)
+  if (v.verdict === "REJECT" && v.confidence >= AUTO_REJECT_CONFIDENCE && (v.risk === "alto" || v.prohibited)) return "AUTO_REJECTED";
+  return "REVIEW";
 }
 
 const VERDICT_TEXT: Record<AgentVerdict["verdict"], string> = {
@@ -107,9 +119,10 @@ export async function resumePendingVerifications(opts: { limit?: number; client?
 }
 
 export async function verifyStore(storeId: string, opts: { force?: boolean; client?: Anthropic; trigger?: Trigger } = {}) {
+  const startedAt = Date.now();
   const store = await db.store.findUnique({
     where: { id: storeId },
-    select: { id: true, name: true, status: true, ownerId: true, deletedAt: true, city: true },
+    select: { id: true, name: true, status: true, ownerId: true, deletedAt: true, city: true, owner: { select: { email: true } } },
   });
   if (!store || store.deletedAt || store.status === "DELETED") return null;
 
@@ -163,7 +176,19 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
       ...facts.products.sample.filter((p) => p.imageUrl).map((p) => ({ label: `foto do produto “${p.name}”`, url: p.imageUrl })),
     ]);
     const result = await runVerificationAgent(facts, opts.client, { images });
-    const outcome = decide(result.verdict, facts.hardFlags);
+    let outcome = decide(result.verdict, facts.hardFlags);
+    const points: Check[] = [...result.verdict.points];
+    if (outcome === "AUTO_REJECTED") {
+      // loja já aprovada ou recusada não muda por aqui; só a que está na fila
+      const second = pending
+        ? await confirmRejection(facts, result, opts.client, {
+            images,
+            budgetMs: Math.min(CONFIRM_BUDGET_MS, TOTAL_BUDGET_MS - (Date.now() - startedAt)),
+          })
+        : { confirm: false, reason: "A loja não está mais em análise." };
+      points.push({ label: "Segunda opinião", state: second.confirm ? "problema" : "atencao", detail: second.reason });
+      if (!second.confirm) outcome = "REVIEW";
+    }
     await db.storeVerification.update({
       where: { id: row.id },
       data: {
@@ -173,7 +198,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
         risk: result.verdict.risk,
         prohibited: result.verdict.prohibited,
         summary: result.verdict.summary,
-        checks: [...baseChecks, ...result.verdict.points],
+        checks: [...baseChecks, ...points],
         sources: result.sources,
         outcome,
         model: result.model,
@@ -204,8 +229,26 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
       }
     }
 
+    let rejected = false;
+    if (outcome === "AUTO_REJECTED" && pending) {
+      const ownerReason = result.verdict.owner_message || "Não conseguimos confirmar os dados do cadastro.";
+      const done = await db.store.updateMany({
+        where: { id: storeId, status: "PENDING" },
+        data: { status: "REJECTED", rejectReason: ownerReason },
+      });
+      rejected = done.count > 0;
+      if (rejected) await notifyOwnerRejected(store, ownerReason);
+    }
+
     const reason = facts.hardFlags[0] ?? (result.verdict.prohibited ? "Pode vender algo proibido." : result.verdict.summary);
-    if (pending && (approved || !hadResult))
+    if (rejected)
+      await notifyAdmins({
+        title: `Loja recusada pelo agente · ${store.name}`,
+        body: `${store.city}. ${result.verdict.summary} Se for engano, aprove na página da loja.`.slice(0, 180),
+        url: link,
+        tag: `vitraa-loja-${storeId}`,
+      });
+    else if (pending && (approved || !hadResult))
       await notifyAdmins(
         approved
           ? {
@@ -222,7 +265,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
               tag: `vitraa-loja-${storeId}`,
             },
       );
-    return { outcome, approved };
+    return { outcome, approved, rejected };
   } catch (e) {
     console.error("verificação da loja", e);
     await db.storeVerification.update({
@@ -259,4 +302,23 @@ function errorText(e: unknown) {
     return "Sem conexão com a API da Anthropic.";
   }
   return e instanceof Error ? e.message.slice(0, 300) : "Erro desconhecido";
+}
+
+/** Avisa o lojista da recusa (celular e e-mail), com o motivo e o caminho para pedir revisão */
+async function notifyOwnerRejected(store: { name: string; ownerId: string; owner: { email: string } }, reason: string) {
+  await sendPushToUser(store.ownerId, {
+    title: "Não conseguimos aprovar sua loja",
+    body: `${reason} Se for engano, fale com o suporte.`.slice(0, 180),
+    url: "/painel",
+    tag: "vitraa-loja-recusada",
+  }).catch((e) => console.error("push: loja recusada", e));
+  const mail = buttonEmail({
+    eyebrow: "Cadastro da loja",
+    title: `Não conseguimos aprovar ${store.name}`,
+    intro: reason,
+    button: "Abrir o painel",
+    url: `${siteUrl()}/painel`,
+    outro: "Se achar que é engano, responda este e-mail ou fale com o suporte: uma pessoa revê o cadastro.",
+  });
+  await sendEmail(store.owner.email, `Cadastro da loja ${store.name}`.slice(0, 150), mail.html, mail.text).catch(() => false);
 }

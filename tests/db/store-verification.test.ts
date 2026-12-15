@@ -21,7 +21,7 @@ type StoreData = {
   name: string;
   document: string | null;
   whatsapp: string;
-  status: "PENDING" | "ACTIVE" | "SUSPENDED";
+  status: "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED";
   address: string;
   neighborhood: string;
   logoUrl: string;
@@ -92,8 +92,9 @@ const verdict = (
         summary: "Dados coerentes para uma doceria de bairro.",
         points: [{ label: "Nome", state: "ok", detail: "Combina com a categoria." }],
         cnpj_name_matches: cnpj,
-        risk: extra.risk ?? (v === "APPROVE" ? "baixo" : "medio"),
+        risk: extra.risk ?? (v === "APPROVE" ? "baixo" : v === "REJECT" ? "alto" : "medio"),
         prohibited: extra.prohibited ?? false,
+        owner_message: v === "REJECT" ? "O CNPJ informado não existe na Receita." : "",
       },
     },
   ] as unknown as Anthropic.Beta.Messages.BetaContentBlock[],
@@ -128,6 +129,13 @@ describe("decide", () => {
     expect(decide({ verdict: "REJECT", confidence: 0.99 }, [])).toBe("REVIEW");
   });
 
+  it("recusa sozinho só REJECT muito confiante de risco alto ou atividade proibida", () => {
+    expect(decide({ verdict: "REJECT", confidence: 0.9, risk: "alto", prohibited: false }, [])).toBe("AUTO_REJECTED");
+    expect(decide({ verdict: "REJECT", confidence: 0.9, risk: "medio", prohibited: true }, [])).toBe("AUTO_REJECTED");
+    expect(decide({ verdict: "REJECT", confidence: 0.7, risk: "alto", prohibited: false }, [])).toBe("REVIEW");
+    expect(decide({ verdict: "REJECT", confidence: 0.95, risk: "medio", prohibited: false }, [])).toBe("REVIEW");
+  });
+
   it("risco médio ou alto e atividade proibida seguram a loja mesmo com APPROVE", () => {
     expect(decide({ verdict: "APPROVE", confidence: 0.95, risk: "baixo", prohibited: false }, [])).toBe("AUTO_APPROVED");
     expect(decide({ verdict: "APPROVE", confidence: 0.95, risk: "medio", prohibited: false }, [])).toBe("REVIEW");
@@ -142,7 +150,7 @@ describe("fatos sem IA", () => {
     await newStore({ name: "Loja antiga", whatsapp: wa, status: "SUSPENDED" });
     const id = await newStore({ name: "teste", whatsapp: wa });
     const f = await gatherFacts(id);
-    expect(f?.hardFlags).toEqual(expect.arrayContaining(["Nome com cara de teste.", "Dados iguais aos de uma loja suspensa ou excluída."]));
+    expect(f?.hardFlags).toEqual(expect.arrayContaining(["Nome com cara de teste.", "Dados iguais aos de uma loja suspensa, recusada ou excluída."]));
   });
 
   it("nome real parecido com teste não bloqueia", async () => {
@@ -508,5 +516,74 @@ describe("novas tentativas", () => {
     } finally {
       delete process.env.CRON_SECRET;
     }
+  });
+});
+
+describe("recusa automática", () => {
+  const second = (confirm: boolean): Reply => ({
+    stop_reason: "tool_use",
+    content: [
+      { type: "tool_use", id: "tu_2", name: "confirmar_recusa", input: { confirm, reason: confirm ? "CNPJ inexistente e nome de teste." : "Faltam provas." } },
+    ] as unknown as Anthropic.Beta.Messages.BetaContentBlock[],
+  });
+
+  it("fraude clara e segunda opinião confirma: recusa, guarda o motivo e avisa o lojista", async () => {
+    const sent: { to: string[]; subject: string; html: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith("https://api.resend.com/")) sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "x" });
+    });
+    process.env.RESEND_API_KEY = "teste-sem-uso";
+    process.env.EMAIL_FROM = "Vitraa <teste@exemplo.test>";
+    try {
+      const id = await newStore();
+      const { client, calls } = fakeClient([verdict("REJECT", 0.95), second(true)]);
+      expect(await verifyStore(id, { client })).toMatchObject({ outcome: "AUTO_REJECTED", rejected: true });
+      expect(await db.store.findUniqueOrThrow({ where: { id }, select: { status: true, rejectReason: true } })).toEqual({
+        status: "REJECTED",
+        rejectReason: "O CNPJ informado não existe na Receita.",
+      });
+      // a segunda chamada é o revisor, com mais raciocínio e só a ferramenta de confirmar
+      const review = calls[1] as { output_config: { effort: string }; tools: { name: string }[] };
+      expect(review.output_config.effort).toBe("xhigh");
+      expect(review.tools.map((t) => t.name)).toEqual(["confirmar_recusa"]);
+      const v = await db.storeVerification.findFirstOrThrow({ where: { storeId: id } });
+      expect(v.outcome).toBe("AUTO_REJECTED");
+      const ownerEmail = (await db.user.findUniqueOrThrow({ where: { id: owner.id } })).email;
+      expect(sent.find((m) => m.to.includes(ownerEmail))?.html).toContain("O CNPJ informado não existe na Receita.");
+    } finally {
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_FROM;
+    }
+  });
+
+  it("segunda opinião não confirma (ou falha): a loja fica para o admin", async () => {
+    const id = await newStore();
+    await verifyStore(id, { client: fakeClient([verdict("REJECT", 0.95), second(false)]).client });
+    expect((await db.store.findUniqueOrThrow({ where: { id } })).status).toBe("PENDING");
+    const v = await db.storeVerification.findFirstOrThrow({ where: { storeId: id } });
+    expect(v.outcome).toBe("REVIEW");
+    expect(JSON.stringify(v.checks)).toContain("Faltam provas.");
+
+    const failed = await newStore();
+    // sem resposta para a segunda chamada: conta como "não confirmou"
+    await verifyStore(failed, { client: fakeClient([verdict("REJECT", 0.95)]).client });
+    expect((await db.store.findUniqueOrThrow({ where: { id: failed } })).status).toBe("PENDING");
+  });
+
+  it("REJECT sem certeza alta nem chega à segunda opinião", async () => {
+    const id = await newStore();
+    const { client, calls } = fakeClient([verdict("REJECT", 0.6), second(true)]);
+    await verifyStore(id, { client });
+    expect(calls).toHaveLength(1);
+    expect((await db.store.findUniqueOrThrow({ where: { id } })).status).toBe("PENDING");
+  });
+
+  it("dados de loja recusada bloqueiam o cadastro novo", async () => {
+    const wa = `1899${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+    await newStore({ name: "Golpe antigo", whatsapp: wa, status: "REJECTED" });
+    const id = await newStore({ whatsapp: wa });
+    const f = await gatherFacts(id);
+    expect(f?.hardFlags).toContain("Dados iguais aos de uma loja suspensa, recusada ou excluída.");
   });
 });

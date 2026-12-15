@@ -47,6 +47,7 @@ function head(v: VerificationView): [string, BadgeTone] {
   if (v.status === "RUNNING") return ["Conferindo agora", "neutral"];
   if (v.status === "ERROR") return ["Falhou: confira à mão", "amber"];
   if (v.outcome === "AUTO_APPROVED") return ["Aprovada pelo agente", "mint"];
+  if (v.outcome === "AUTO_REJECTED") return ["Recusada pelo agente", "danger"];
   if (!v.verdict) return ["Sem parecer: confira à mão", "neutral"];
   if (v.verdict === "REJECT") return ["Agente achou suspeita", "danger"];
   if (v.verdict === "REVIEW") return ["Agente pede revisão", "amber"];

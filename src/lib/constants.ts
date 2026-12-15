@@ -3,12 +3,13 @@
 export const ROLES = ["CUSTOMER", "MERCHANT", "ADMIN"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const STORE_STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
+export const STORE_STATUS = ["PENDING", "ACTIVE", "SUSPENDED", "REJECTED"] as const;
 export type StoreStatus = (typeof STORE_STATUS)[number];
 export const STORE_STATUS_LABEL: Record<StoreStatus, string> = {
   PENDING: "Em análise",
   ACTIVE: "Ativa",
   SUSPENDED: "Suspensa",
+  REJECTED: "Recusada",
 };
 
 export const DISCOUNT_TYPES = ["PERCENT", "FIXED", "FREE_DELIVERY", "GIFT"] as const;
