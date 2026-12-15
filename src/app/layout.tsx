@@ -35,7 +35,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: o IntroScript marca o <html> (data-splash/data-onboard) antes do React
-    <html lang="pt-BR" className={`${inter.variable} ${jetbrains.variable} h-full`} suppressHydrationWarning>
+    <html
+      lang="pt-BR"
+      className={`${inter.variable} ${jetbrains.variable} h-full`}
+      // rolagem suave só para âncoras: na troca de página o Next pula direto para o topo
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <body className="min-h-full">
         {children}
         <Toaster />

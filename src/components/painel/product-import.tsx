@@ -122,7 +122,7 @@ export function ProductImport({
           {state && <FormMessage state={state} />}
           {parsed.rows.length === 0 ? (
             <p className="rounded-[14px] border border-dashed border-line-2 p-6 text-center text-[13.5px] text-fg-3">
-              Cole a planilha ao lado para ver como os produtos vão ficar.
+              Cole a planilha para ver como os produtos vão ficar.
             </p>
           ) : (
             <div className="max-h-[420px] overflow-auto rounded-[14px] border border-line">

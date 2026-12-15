@@ -10,6 +10,9 @@ export function ago(iso: string, now: number) {
   if (m < 1) return "agora";
   if (m < 60) return `há ${m} min`;
   const h = Math.floor(m / 60);
-  return `há ${h}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
+  if (h < 24) return `há ${h}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
+  // pedido de ontem ou mais velho: "há 82h59" não diz nada, a data diz
+  const days = Math.floor(h / 24);
+  return days === 1 ? `ontem, ${hhmm(iso)}` : `${date(iso, { day: "2-digit", month: "2-digit" })}, ${hhmm(iso)}`;
 }
 export const hhmm = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit" }) : "");

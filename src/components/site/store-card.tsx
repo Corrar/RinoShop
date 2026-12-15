@@ -81,9 +81,10 @@ export function MetaLine({ store, className }: { store: StoreCardData; className
     <p className={cn("flex min-w-0 items-center text-[13px] leading-[1.35] text-fg-2", className)}>
       <Rating value={store.ratingAvg} count={store.ratingCount} />
       <Dot />
-      <span className="truncate">{store.category.name}</span>
+      {/* a categoria diz o que a loja é: fica inteira; o bairro é que encurta */}
+      <span className="shrink-0">{store.category.name}</span>
       <Dot />
-      <span className="shrink-0">{store.neighborhood}</span>
+      <span className="min-w-0 truncate">{store.neighborhood}</span>
     </p>
   );
 }

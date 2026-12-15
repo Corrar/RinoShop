@@ -96,13 +96,16 @@ export function CouponCard({
             <Clock className="size-3.5" />
             {expiresLabel(coupon.endsAt)}
           </span>
-          <span aria-hidden className="text-fg-3">•</span>
-          <span>{coupon.minOrder ? `Pedido mín. ${money(coupon.minOrder)}` : "Sem pedido mínimo"}</span>
+          {/* o "•" vai junto do item seguinte: ao quebrar a linha não sobra bolinha no fim */}
+          <span className="whitespace-nowrap">
+            <span aria-hidden className="mr-1 text-fg-3">•</span>
+            {coupon.minOrder ? `Pedido mín. ${money(coupon.minOrder)}` : "Sem pedido mínimo"}
+          </span>
           {couponScope(coupon.discountType) && (
-            <>
-              <span aria-hidden className="text-fg-3">•</span>
-              <span>{couponScope(coupon.discountType)}</span>
-            </>
+            <span className="whitespace-nowrap">
+              <span aria-hidden className="mr-1 text-fg-3">•</span>
+              {couponScope(coupon.discountType)}
+            </span>
           )}
         </p>
         <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-11 w-full" />

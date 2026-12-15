@@ -19,7 +19,7 @@ import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
 import { addressStore, EMPTY_ADDRESS, saveAddress, type AddressParts } from "../address-store";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
-import { newKey, PlacedView, type Placed } from "./placed-view";
+import { newKey, pendingKey, PlacedView, setPendingKey, type Placed } from "./placed-view";
 
 /* ==========================================================================
    Sacola: itens, entrega/retirada, cupom, dados, pagamento, totais e
@@ -100,7 +100,8 @@ function CartBody({ titleId }: { titleId: string }) {
       toast.error(`A loja está fechada agora. ${store.openLabel}. Seu carrinho fica guardado.`);
       return;
     }
-    if (!idemKey.current) idemKey.current = newKey();
+    if (!idemKey.current) idemKey.current = pendingKey(store.id) || newKey();
+    setPendingKey(store.id, idemKey.current);
     // a mensagem usa os itens como estão agora (antes de limpar a sacola)
     const draft = { lines, totals, mode, payment: customer.payment, changeFor: customer.payment === "CASH" ? customer.changeFor : null };
     setSending(true);
@@ -119,10 +120,16 @@ function CartBody({ titleId }: { titleId: string }) {
         expectedTotal: totals.total,
       });
       if (!res.ok) {
+        // chave de outra conta (entrou/saiu no meio): a próxima tentativa usa uma nova
+        if (res.message === "Pedido inválido.") {
+          idemKey.current = "";
+          setPendingKey(store.id, null);
+        }
         toast.error(res.message);
         return;
       }
       idemKey.current = "";
+      setPendingKey(store.id, null);
       rememberOrder({
         id: res.orderId,
         token: res.token,

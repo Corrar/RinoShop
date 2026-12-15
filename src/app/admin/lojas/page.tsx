@@ -120,8 +120,8 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                 <Link href={`/admin/lojas/${s.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                   <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={44} />
                   <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-                    <b className="flex items-center gap-1 text-[14px] font-semibold text-ink">
-                      <span className="truncate">{s.name}</span>
+                    <b className="flex min-w-0 items-center gap-1 text-[14px] font-semibold text-ink">
+                      <span className="min-w-0 truncate">{s.name}</span>
                       {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
                       {s.pilotNumber ? (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white" title="Empresa do projeto piloto">

@@ -63,15 +63,16 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
           </p>
           <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
+            {/* o "•" vai junto do item seguinte: ao quebrar a linha não sobra bolinha no fim */}
             <span>{c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo"}</span>
             {couponScope(c.discountType) && (
-              <>
-                <span aria-hidden>•</span>
-                <span>{couponScope(c.discountType)}</span>
-              </>
+              <span className="whitespace-nowrap">
+                <span aria-hidden className="mr-1.5">•</span>
+                {couponScope(c.discountType)}
+              </span>
             )}
-            <span aria-hidden>•</span>
-            <span className={cn("inline-flex items-center gap-1", soon && "font-medium text-coral")}>
+            <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", soon && "font-medium text-coral")}>
+              <span aria-hidden className="mr-0.5">•</span>
               <Clock className="size-3" />
               {label}
             </span>

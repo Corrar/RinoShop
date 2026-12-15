@@ -12,6 +12,28 @@ import { orderNumber } from "@/lib/constants";
 
 export type Placed = { number: number; href: string; whatsapp: string | null };
 
+/**
+ * Chave do envio guardada na aba (sessionStorage), por loja: se a resposta do pedido se
+ * perder (rede, sacola fechada no meio), o próximo toque reenvia a mesma chave e o
+ * servidor devolve o pedido já criado, em vez de criar outro ou recusar o cupom.
+ */
+const pendingName = (storeId: string) => `vitraa:order-key:${storeId}`;
+export function pendingKey(storeId: string): string {
+  try {
+    return sessionStorage.getItem(pendingName(storeId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+export function setPendingKey(storeId: string, key: string | null) {
+  try {
+    if (key) sessionStorage.setItem(pendingName(storeId), key);
+    else sessionStorage.removeItem(pendingName(storeId));
+  } catch {
+    /* aba sem storage: fica só na memória */
+  }
+}
+
 export function newKey() {
   try {
     return crypto.randomUUID();

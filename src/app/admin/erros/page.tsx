@@ -179,7 +179,8 @@ function ErrorRow({ row: r }: { row: Row }) {
               Detalhes técnicos <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <pre className="thin-scrollbar mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-sunken p-3.5 text-[11.5px] leading-relaxed text-fg-2">
-              {r.message}
+              {/* o HTML descarta a quebra de linha inicial do <pre>: sem trim, servidor e navegador divergem */}
+              {r.message.trimStart()}
               {r.digest && `\n\ncódigo ${r.digest}`}
               {r.stack && `\n\n${r.stack}`}
             </pre>
