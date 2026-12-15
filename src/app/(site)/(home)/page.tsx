@@ -1,3 +1,4 @@
+import { currentCity } from "@/lib/city";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { applyStoreFilters, getFavoriteStores, getHomeData } from "@/lib/queries/public";
@@ -34,7 +35,7 @@ export default async function HomePage(props: PageProps<"/">) {
   const sp = await props.searchParams;
   const f = readFilters(sp);
   const catParam = one(sp, "cat").slice(0, 60) || null;
-  const [data, user] = await Promise.all([getHomeData(), getCurrentUser()]);
+  const [data, user, city] = await Promise.all([getHomeData(), getCurrentUser(), currentCity()]);
   const favorites = user ? await getFavoriteStores(user.id) : [];
   const favoriteIds = user ? favorites.map((s) => s.id) : undefined;
 
@@ -85,7 +86,7 @@ export default async function HomePage(props: PageProps<"/">) {
           className="mx-auto max-w-[13ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[16ch] md:mt-6 md:text-[52px]"
         >
           {greeting()}
-          {first ? `, ${first}` : ""}. O que {first ? "você" : "a cidade"} <span className="text-ink">pede</span> hoje?
+          {first ? `, ${first}` : ""}. O que {first ? "você" : "a Região"} <span className="text-ink">pede</span> hoje?
         </h1>
         <p className="mx-auto mt-3 max-w-[40ch] text-[14px] text-fg-2 md:text-[15px]">
           {open > 0 ? (
@@ -95,7 +96,7 @@ export default async function HomePage(props: PageProps<"/">) {
             </>
           ) : (
             <>
-              <b className="font-semibold text-ink">{data.counts.stores}</b> lojas na cidade
+              <b className="font-semibold text-ink">{data.counts.stores}</b> lojas na Região
             </>
           )}
           {data.counts.coupons > 0 ? (
@@ -137,8 +138,8 @@ export default async function HomePage(props: PageProps<"/">) {
       {data.top.items.length >= 4 && (
         <section className="reveal mt-8 md:mt-10">
           <SectionHeader
-            title={data.top.ranked >= 3 ? "Top 10 mais pedidos" : "Top 10 da cidade"}
-            caption={data.top.ranked >= 3 ? "O que Rinópolis mais pediu nos últimos 30 dias" : "Os destaques e as promoções das lojas"}
+            title={data.top.ranked >= 3 ? "Top 10 mais pedidos" : "Top 10 da Região"}
+            caption={data.top.ranked >= 3 ? `O que ${city.name} mais pediu nos últimos 30 dias` : "Os destaques e as promoções das lojas"}
           />
           <Rail>
             <TopTenCover real={data.top.ranked >= 3} />
@@ -228,7 +229,7 @@ export default async function HomePage(props: PageProps<"/">) {
             description={
               filtered
                 ? "Tente tirar um filtro — pode ser que as lojas estejam fechadas agora ou não façam entrega."
-                : "Seja o primeiro comércio de Rinópolis no Vitraa."
+                : `Seja o primeiro comércio de ${city.name} no Vitraa.`
             }
             action={
               filtered ? (

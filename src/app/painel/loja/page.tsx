@@ -13,7 +13,8 @@ import { couponBenefit } from "@/components/painel/coupon-utils";
 import { updateStore } from "./actions";
 
 export const metadata: Metadata = { title: "Como sua loja aparece" };
-
+// loja em análise editada: a verificação roda de novo depois da resposta (after), até ~3 min
+export const maxDuration = 300;
 
 export default async function LojaPage() {
   const { store } = await requireMerchant();

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { visibleStoreWhere } from "@/lib/billing";
+import { listingStoreWhere } from "@/lib/city";
 import { openState } from "@/lib/hours";
 import type { CategoryLite } from "./category-lite";
 
@@ -105,7 +105,7 @@ export function capPerStore<T extends { store: { id: string } }>(list: T[], max:
 /** Produtos com preço promocional (lojas abertas e maior desconto primeiro, no máx. 2 por loja) */
 export async function getDailyDeals(take = 12): Promise<DealData[]> {
   const now = new Date();
-  const visible = await visibleStoreWhere();
+  const visible = await listingStoreWhere();
   const rows = await db.product.findMany({
     // remédio de receita não entra em oferta, ranking ou banner (Anvisa)
     where: { available: true, requiresPrescription: false, promoPrice: { not: null }, store: visible },
@@ -133,7 +133,7 @@ export async function getTopProducts(
 ): Promise<{ items: (ProductTileData & { orders: number })[]; ranked: number }> {
   const now = new Date();
   const since = new Date(now.getTime() - TOP_DAYS * 86_400_000);
-  const visible = await visibleStoreWhere();
+  const visible = await listingStoreWhere();
   const groups = await db.storeEvent.groupBy({
     by: ["refId"],
     where: { type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null } },

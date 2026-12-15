@@ -4,9 +4,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Vitraa — tudo de Rinópolis",
+    name: "Vitraa — comércio da Região",
     short_name: "Vitraa",
-    description: "Lojas, restaurantes, serviços e cupons de Rinópolis num só app. Peça pelo WhatsApp.",
+    description: "Lojas, restaurantes, serviços e cupons do comércio da Região num só app. Peça pelo WhatsApp.",
     lang: "pt-BR",
     dir: "ltr",
     start_url: "/",
@@ -25,7 +25,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // capturas para o diálogo de instalação "rico" do Chrome/Android
     screenshots: [
       { src: "/screenshots/app-narrow.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Início: categorias, cupons e lojas" },
-      { src: "/screenshots/app-narrow-cupons.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Cupons das lojas da cidade" },
+      { src: "/screenshots/app-narrow-cupons.jpg", sizes: "585x1266", type: "image/jpeg", form_factor: "narrow", label: "Cupons das lojas da Região" },
       { src: "/screenshots/app-wide.jpg", sizes: "1280x800", type: "image/jpeg", form_factor: "wide", label: "Vitraa no computador" },
     ],
     shortcuts: [

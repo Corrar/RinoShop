@@ -23,7 +23,7 @@ export const maxDuration = 300;
 
 export const metadata: Metadata = {
   title: "Cadastre sua empresa",
-  description: "Coloque sua loja no Vitraa e seja encontrado por toda Rinópolis.",
+  description: `Coloque sua loja no Vitraa e seja encontrado por toda a Região.`,
 };
 
 
@@ -31,7 +31,7 @@ const PERKS = [
   { tag: "WhatsApp", title: "Pedidos direto no seu número", caption: "sem taxa por pedido" },
   { tag: "Cupons", title: "Descontos que trazem clientes", caption: "apareça pra quem procura promoção" },
   { tag: "Números", title: "Veja visitas e contatos da loja", caption: "e de onde vem cada cliente" },
-  { tag: "Destaque", title: "Apareça no topo da cidade", caption: "por alguns dias, quando quiser" },
+  { tag: "Destaque", title: "Apareça no topo da Região", caption: "por alguns dias, quando quiser" },
 ];
 
 export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/cadastro/empresa">) {
@@ -202,7 +202,7 @@ function Hero({ liveStores, stats }: { liveStores: number; stats: { value: strin
         <div className="min-w-0">
           <p className="text-[12.5px] font-bold uppercase tracking-[.12em] text-white/80">Vitraa para empresas</p>
           <h1 id="hero-title" className="mt-3 max-w-[17ch] text-balance text-[34px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[52px]">
-            Sua loja no app do comércio de Rinópolis.
+            Sua loja no app do comércio da Região.
           </h1>
           <p className="mt-4 max-w-[46ch] text-[15.5px] font-medium leading-relaxed text-white/90 sm:text-[17px]">
             Os clientes encontram sua loja, veem produtos e preços e pedem direto no seu WhatsApp.

@@ -2,7 +2,7 @@ import { getActiveCoupons } from "@/lib/queries/public";
 import { brandLogoPng, Art, BrandBar, emojiPng, OG_SIZE, ogResponse, RED } from "@/lib/og";
 
 /* Prévia de /cupons: maior desconto e quantos cupons estão valendo */
-export const alt = "Cupons de desconto das lojas de Rinópolis no Vitraa";
+export const alt = "Cupons de desconto das lojas no Vitraa";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 export const revalidate = 3600;
@@ -39,12 +39,12 @@ export default async function Image() {
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 72px", width: 740 }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <span style={{ fontSize: 26, fontWeight: 600, color: "rgba(255,255,255,.85)", letterSpacing: 2, textTransform: "uppercase" }}>
-            Cupons de Rinópolis
+            Cupons do Vitraa
           </span>
           <span style={{ marginTop: 18, fontSize: best > 0 ? 92 : 76, fontWeight: 800, color: "#FFFFFF", lineHeight: 1, letterSpacing: -3 }}>
-            {best > 0 ? `Até ${best}% OFF` : "Descontos na cidade"}
+            {best > 0 ? `Até ${best}% OFF` : "Descontos na Região"}
           </span>
-          <span style={{ marginTop: 14, fontSize: 40, fontWeight: 600, color: "#FFFFFF", letterSpacing: -1 }}>nas lojas da cidade</span>
+          <span style={{ marginTop: 14, fontSize: 40, fontWeight: 600, color: "#FFFFFF", letterSpacing: -1 }}>nas lojas da Região</span>
           {count > 0 && (
             <span style={{ marginTop: 26, fontSize: 30, color: "rgba(255,255,255,.92)" }}>
               {count} {count === 1 ? "cupom ativo" : "cupons ativos"} em {stores} {stores === 1 ? "loja" : "lojas"}

@@ -15,9 +15,9 @@ const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["lati
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "Vitraa — tudo de Rinópolis num só lugar", template: "%s · Vitraa" },
+  title: { default: "Vitraa — o comércio da Região num só lugar", template: "%s · Vitraa" },
   description:
-    "Lojas, restaurantes, farmácias, serviços e cupons de Rinópolis reunidos em um só app. Encontre o que a cidade oferece em segundos.",
+    "Lojas, restaurantes, farmácias, serviços e cupons do comércio da Região reunidos em um só app. Encontre o que a Região oferece em segundos.",
   applicationName: "Vitraa",
   appleWebApp: { capable: true, title: "Vitraa", statusBarStyle: "default" },
   formatDetection: { telephone: false },

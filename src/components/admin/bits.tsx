@@ -169,6 +169,7 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   ACTIVE: "mint",
   PENDING: "amber",
   SUSPENDED: "danger",
+  // (REJECTED, de loja e de destaque, está mais abaixo)
   // transações
   PAID: "mint",
   REFUNDED: "lavender",

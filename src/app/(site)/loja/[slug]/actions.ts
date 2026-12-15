@@ -88,7 +88,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   });
 
   revalidatePath(`/loja/${store.slug}`);
-  return { ok: true, message: "Avaliação publicada. Obrigado por ajudar a cidade!" };
+  return { ok: true, message: "Avaliação publicada. Obrigado por ajudar o comércio da Região!" };
 }
 
 /* --------------------------------- pedidos -------------------------------- */

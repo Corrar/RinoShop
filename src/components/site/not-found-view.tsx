@@ -80,14 +80,14 @@ export async function NotFoundView({
         <h2 className="px-5 pb-1 pt-5 text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink sm:px-6 sm:text-[20px]">Caminhos rápidos</h2>
         <div className="divide-y divide-line pb-1.5">
           <RowLink href="/" icon={<House />} title="Início" hint="Lojas abertas, destaques e o que tem de novo" />
-          <RowLink href="/buscar" icon={<Search />} title="Buscar" hint="Lojas, pratos e produtos de Rinópolis" />
+          <RowLink href="/buscar" icon={<Search />} title="Buscar" hint="Lojas, pratos e produtos do comércio da Região" />
           <RowLink href="/cupons" icon={<TicketPercent />} title="Cupons" hint="Descontos e frete grátis das lojas" />
           <RowLink href="/pedidos" icon={<ReceiptText />} title="Meus pedidos" hint="Acompanhe um pedido em andamento" />
         </div>
       </div>
 
       {categories.length > 0 && (
-        <Card className="rise" title="Explore por categoria" caption="As lojas da cidade, separadas por tipo.">
+        <Card className="rise" title="Explore por categoria" caption="As lojas da Região, separadas por tipo.">
           <ul className="flex flex-wrap gap-2">
             {categories.map((c) => (
               <li key={c.slug}>

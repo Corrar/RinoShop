@@ -190,7 +190,7 @@ function FakeSearch({ value }: { value?: string }) {
   return (
     <div className="flex h-10 items-center gap-2 rounded-lg bg-sunken px-3.5 text-[13px] text-fg-3">
       <Search className="size-4 text-coral" />
-      {value ? <span className="text-ink">{value}</span> : "Buscar em Rinópolis"}
+      {value ? <span className="text-ink">{value}</span> : "Buscar no Vitraa"}
     </div>
   );
 }

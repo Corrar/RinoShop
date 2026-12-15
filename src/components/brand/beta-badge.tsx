@@ -46,7 +46,7 @@ export function BetaBadge({ className }: { className?: string }) {
         >
           <b className="block text-[14px] font-semibold text-ink">O Vitraa está em versão beta</b>
           <span className="mt-1 block">
-            Estamos começando com as primeiras lojas de Rinópolis e ajustando o app a cada semana. Pode aparecer algo fora do lugar: se
+            Estamos começando com as primeiras lojas da Região e ajustando o app a cada semana. Pode aparecer algo fora do lugar: se
             notar, conte pra gente.
           </span>
         </div>

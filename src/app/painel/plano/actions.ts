@@ -14,7 +14,7 @@ export async function subscribeToPlan(planId: string) {
   if (!settings.billingEnabled)
     return { ok: false, message: "Durante o lançamento o Vitraa é gratuito — não há nada para pagar." };
 
-  if (store.status === "SUSPENDED") return { ok: false, message: "Lojas suspensas não podem trocar de plano. Fale com o suporte." };
+  if (store.status === "SUSPENDED" || store.status === "REJECTED") return { ok: false, message: "Lojas suspensas não podem trocar de plano. Fale com o suporte." };
   const plan = typeof planId === "string" ? await db.plan.findFirst({ where: { id: planId, active: true } }) : null;
   if (!plan) return { ok: false, message: "Plano não encontrado." };
 

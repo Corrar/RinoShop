@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
 import { MapsPin } from "@/components/brand/maps-pin";
@@ -10,12 +11,12 @@ import { AddressSection } from "@/components/site/address-section";
 import { shortAddress } from "@/components/site/address-store";
 import { customerStore } from "@/components/site/cart/cart-storage";
 import { useLocalStore } from "@/components/site/cart/local-store";
+import { useCity } from "@/components/site/city-context";
+import { CITY_COOKIE, SERVED_CITIES, SERVED_CITIES_TEXT, type ServedCity } from "@/lib/served-cities";
 
-/** Cidades da região: só Rinópolis tem lojas por enquanto */
-const CITIES = [
-  { name: "Rinópolis", available: true },
+/** Cidades da região que ainda não têm o Vitraa (aparecem apagadas, "Indisponível") */
+const SOON = [
   { name: "Bilac", available: false },
-  { name: "Piacatu", available: false },
   { name: "Gabriel Monteiro", available: false },
   { name: "Braúna", available: false },
   { name: "Clementina", available: false },
@@ -27,6 +28,17 @@ const CITIES = [
   { name: "Araçatuba", available: false },
 ] as const;
 
+/** o servidor lê a cidade deste cookie (vitrines, busca e cupons da cidade) */
+function saveCityCookie(slug: string) {
+  document.cookie = `${CITY_COOKIE}=${slug}; path=/; max-age=${365 * 86_400}; samesite=lax`;
+}
+
+type CityRow = { name: string; uf: string; served: ServedCity | null };
+const CITIES: CityRow[] = [
+  ...SERVED_CITIES.map((c) => ({ name: c.name, uf: c.uf, served: c })),
+  ...SOON.map((c) => ({ name: c.name, uf: "SP", served: null })),
+];
+
 /**
  * Seletor de cidade do topo. Mostra as cidades da região; as que ainda não têm o
  * Vitraa aparecem apagadas com o selo "Indisponível".
@@ -34,6 +46,7 @@ const CITIES = [
  * - "title": "Rinópolis, SP ⌄" no topo do celular, abre uma folha de baixo.
  */
 export function CityPicker({ variant }: { variant: "chip" | "title" }) {
+  const city = useCity();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
@@ -83,7 +96,7 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
           )}
         >
           <MapsPin className="h-[17px] w-auto shrink-0" />
-          <span className="max-w-[160px] truncate">{street || "Rinópolis"}</span>
+          <span className="max-w-[160px] truncate">{street || city.name}</span>
           <ChevronDown className={cn("size-3.5 text-fg-2 transition-transform duration-200", open && "rotate-180")} strokeWidth={2.4} />
         </button>
       ) : (
@@ -96,7 +109,7 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
           className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full px-2 py-1 text-[15px] font-semibold text-ink transition-colors active:bg-hover"
         >
           <MapsPin className="h-[16px] w-auto shrink-0" />
-          <span className="truncate">{street || "Rinópolis, SP"}</span>
+          <span className="truncate">{street || `${city.name}, ${city.uf}`}</span>
           <ChevronDown className="size-4 shrink-0 text-fg-2" strokeWidth={2.2} />
         </button>
       )}
@@ -145,6 +158,20 @@ function CityPanel({
 }) {
   const [q, setQ] = useState("");
   const [tried, setTried] = useState<string | null>(null);
+  const city = useCity();
+  const router = useRouter();
+  const [switching, startSwitch] = useTransition();
+  /** troca a vitrine: cookie lido pelo servidor; o endereço salvo era da outra cidade */
+  const choose = (c: ServedCity) => {
+    if (c.slug === city.slug) return onClose();
+    saveCityCookie(c.slug);
+    const prefs = customerStore.get();
+    if (prefs.address || prefs.reference) customerStore.set({ ...prefs, address: "", reference: "" });
+    startSwitch(() => {
+      router.refresh();
+      onClose();
+    });
+  };
   const titleId = useId();
   const nq = normalize(q.trim());
   const list = CITIES.filter((c) => !nq || normalize(c.name).includes(nq));
@@ -157,7 +184,7 @@ function CityPanel({
           <h2 id={titleId} className="text-[19px] font-semibold tracking-[-0.02em] text-ink">
             Onde você está?
           </h2>
-          <p className="text-[13px] leading-snug text-fg-2">Por enquanto o Vitraa funciona só em Rinópolis.</p>
+          <p className="text-[13px] leading-snug text-fg-2">Por enquanto o Vitraa funciona em {SERVED_CITIES_TEXT}.</p>
         </div>
         <button
           type="button"
@@ -185,32 +212,37 @@ function CityPanel({
 
       <ul className={cn("no-scrollbar -mx-1 grid min-h-0 gap-0.5 overflow-y-auto px-1", sheet ? "max-h-[40dvh]" : "max-h-[260px]")}>
         {list.map((c) => {
-          const current = c.available;
+          const available = c.served !== null;
+          const current = c.served?.slug === city.slug;
           return (
             <li key={c.name}>
               <button
                 type="button"
-                aria-disabled={!c.available}
+                aria-disabled={!available || switching}
                 aria-current={current ? "location" : undefined}
-                onClick={() => (c.available ? onClose() : setTried(c.name))}
+                onClick={() => (c.served ? choose(c.served) : setTried(c.name))}
                 className={cn(
                   "flex h-14 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors",
-                  c.available ? "bg-sunken" : "cursor-not-allowed hover:bg-hover/60",
+                  current ? "bg-sunken" : available ? "hover:bg-hover" : "cursor-not-allowed hover:bg-hover/60",
                 )}
               >
                 <span
                   className={cn(
                     "grid size-9 shrink-0 place-items-center rounded-full",
-                    c.available ? "bg-card shadow-float" : "bg-sunken",
+                    current ? "bg-card shadow-float" : "bg-sunken",
                   )}
                 >
-                  {c.available ? <MapsPin className="h-[18px] w-auto" /> : <MapPin className="size-[17px] text-fg-3" strokeWidth={2} />}
+                  {available ? <MapsPin className="h-[18px] w-auto" /> : <MapPin className="size-[17px] text-fg-3" strokeWidth={2} />}
                 </span>
-                <span className={cn("grid min-w-0 flex-1 leading-tight", !c.available && "opacity-45")}>
+                <span className={cn("grid min-w-0 flex-1 leading-tight", !available && "opacity-45")}>
                   <b className="truncate text-[15px] font-semibold text-ink">{c.name}</b>
-                  <small className="text-[12px] text-fg-2">SP</small>
+                  <small className="text-[12px] text-fg-2">{c.uf}</small>
                 </span>
-                {c.available ? (
+                {available && !current ? (
+                  <span className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">
+                    {switching ? "Trocando…" : "Ver lojas"}
+                  </span>
+                ) : available ? (
                   <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium text-ink">
                     <span className="live-pulse" aria-hidden />
                     Você está aqui

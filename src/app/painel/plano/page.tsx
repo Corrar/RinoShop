@@ -251,7 +251,7 @@ function LaunchCard() {
         className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]"
       />
       <p className="text-[13px] font-semibold text-[#ff8a70]">Lançamento</p>
-      <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Grátis enquanto a cidade conhece o Vitraa</h2>
+      <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Grátis enquanto a Região conhece o Vitraa</h2>
       <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-white/65">
         Todos os recursos liberados, sem limite de produtos ou cupons. Você será avisado com antecedência antes de qualquer
         cobrança.

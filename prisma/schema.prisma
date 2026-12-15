@@ -109,6 +109,8 @@ model Store {
   openingHours         String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
   tags                 String      @default("") // separadas por vírgula
   status               StoreStatus @default(ACTIVE)
+  /// motivo da recusa do cadastro, escrito para o lojista (status REJECTED)
+  rejectReason         String?
   verified             Boolean     @default(false)
   deliveryAvailable    Boolean     @default(false)
   pickupAvailable      Boolean     @default(true)
@@ -376,13 +378,19 @@ model StoreVerification {
   verdict    String?
   /// 0..1
   confidence Float?
+  /// risco segundo o agente: baixo | medio | alto
+  risk       String?
+  /// o agente viu atividade proibida no Vitraa
+  prohibited Boolean   @default(false)
+  /// por que rodou: signup | retry | edit | admin
+  trigger    String    @default("signup")
   /// resumo para o admin (pt-BR)
   summary    String    @default("")
-  /// pontos conferidos: [{ label, ok, detail }]
+  /// pontos conferidos: [{ label, state, detail }]
   checks     Json      @default("[]")
   /// links que o agente consultou na busca
   sources    Json      @default("[]")
-  /// AUTO_APPROVED | REVIEW (o que o sistema fez com o parecer)
+  /// AUTO_APPROVED | AUTO_REJECTED | REVIEW (o que o sistema fez com o parecer)
   outcome    String?
   model      String?
   error      String?
@@ -670,4 +678,6 @@ enum StoreStatus {
   ACTIVE
   SUSPENDED
   DELETED
+  /// cadastro recusado (pelo agente, com segunda opinião, ou pelo admin); o admin pode aprovar depois
+  REJECTED
 }

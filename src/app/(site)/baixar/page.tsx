@@ -10,7 +10,7 @@ import { InstallButton, InstallGuide } from "@/components/pwa/install-guide";
 
 export const metadata: Metadata = {
   title: "Baixe o app",
-  description: "Instale o Vitraa no celular ou no computador: grátis, leve e sem loja de apps. Lojas, cupons e pedidos de Rinópolis num toque.",
+  description: "Instale o Vitraa no celular ou no computador: grátis, leve e sem loja de apps. Lojas, cupons e pedidos do comércio da Região num toque.",
   alternates: { canonical: "/baixar" },
 };
 
@@ -60,10 +60,10 @@ export default async function DownloadPage() {
           <AppIcon className="mx-auto size-16 rounded-[16px] lg:mx-0" />
           <p className="mt-4 text-[12px] font-semibold uppercase tracking-[.06em] text-coral">App Vitraa</p>
           <h1 className="mt-1 text-balance text-[28px] font-extrabold leading-[1.08] tracking-[-0.02em] text-ink sm:text-[36px] lg:text-[44px]">
-            Rinópolis inteira no seu bolso
+            O comércio da Região no seu bolso
           </h1>
           <p className="mx-auto mt-3 max-w-[460px] text-pretty text-[15px] leading-relaxed text-fg-2 sm:text-[16px] lg:mx-0">
-            Lojas, restaurantes, serviços e cupons da cidade num app leve, que você instala direto do navegador.
+            Lojas, restaurantes, serviços e cupons da Região num app leve, que você instala direto do navegador.
           </p>
           <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
             <InstallButton className="w-full sm:w-auto" />
@@ -103,7 +103,7 @@ export default async function DownloadPage() {
               <span aria-hidden className="absolute left-1/2 top-2 z-10 h-[22px] w-[84px] -translate-x-1/2 rounded-full bg-[#1A1A1A]" />
               <img
                 src="/screenshots/app-narrow.jpg"
-                alt="Tela inicial do Vitraa com categorias, cupons e lojas de Rinópolis"
+                alt="Tela inicial do Vitraa com categorias, cupons e lojas da Região"
                 width={585}
                 height={1266}
                 className="block aspect-[585/1000] w-full object-cover object-top"

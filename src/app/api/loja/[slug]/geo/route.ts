@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
-import { CITY_CENTER, ensureStoreGeo } from "@/lib/geo";
+import { cityCenterOf, ensureStoreGeo } from "@/lib/geo";
 
 /**
  * Pino da loja para o mapa da ficha "Informações da loja". Se a loja ainda não tem
@@ -26,6 +26,6 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/loja/[slug]/geo
   });
   if (!store) return NextResponse.json({ geo: null }, { status: 404 });
   const point = await ensureStoreGeo(store);
-  const geo = point ?? (store.address.trim() ? { ...CITY_CENTER, approx: true } : null);
+  const geo = point ?? (store.address.trim() ? { ...cityCenterOf(store.city, store.state), approx: true } : null);
   return NextResponse.json({ geo }, { headers: { "Cache-Control": "no-store" } });
 }

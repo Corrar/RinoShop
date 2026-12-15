@@ -14,11 +14,13 @@ import { getStoreDetail, promoState, PROMO_STATE_LABEL } from "@/lib/queries/adm
 import { db } from "@/lib/db";
 import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
 import { date, dateTime, money, number, phone, toDateInput } from "@/lib/format";
-import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
+import { approveStore, deleteStore, rejectStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { ToneStatCard } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { VerificationCard } from "@/components/admin/verification-card";
-import { verificationEnabled } from "@/lib/store-verification/run";
+import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { rateLimit } from "@/lib/rate-limit";
+import { after } from "next/server";
 
 // "Verificar de novo" roda o agente depois da resposta (after): até 5 min
 export const maxDuration = 300;
@@ -42,6 +44,9 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
   const { store: s, metrics, revenue } = detail;
   const now = new Date();
   const deleted = s.status === "DELETED";
+  // loja em análise com verificação perdida ou que falhou: o admin abrindo a página já retoma
+  if (s.status === "PENDING" && (await needsVerification(s.id)) && (await rateLimit(`verify:${s.id}`, 2, 600)).ok)
+    after(() => verifyStore(id, { trigger: "retry" }).then(() => undefined));
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -69,9 +74,21 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {s.status === "PENDING" && (
+          {(s.status === "PENDING" || s.status === "REJECTED") && (
             <ActionButton action={approveStore} fields={{ id: s.id }} variant="primary" size="md">
-              Aprovar loja
+              {s.status === "REJECTED" ? "Aprovar mesmo assim" : "Aprovar loja"}
+            </ActionButton>
+          )}
+          {s.status === "PENDING" && (
+            <ActionButton
+              action={rejectStore}
+              fields={{ id: s.id }}
+              variant="outline"
+              size="md"
+              confirm="O cadastro sai da fila e o lojista vê que foi recusado. Recusar?"
+              confirmLabel="Recusar"
+            >
+              Recusar
             </ActionButton>
           )}
           {s.status === "ACTIVE" && (

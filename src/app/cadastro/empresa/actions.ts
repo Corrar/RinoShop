@@ -19,6 +19,7 @@ import { MAX_CATEGORIES, OTHER_MAX } from "@/components/painel/onboarding-valida
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { findCity } from "@/lib/cities";
 import { HOME_CITY } from "@/lib/city-search";
+import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { documentError } from "@/lib/document";
 import { notifyAdmins } from "@/lib/push";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
@@ -68,6 +69,11 @@ const businessSchema = z
         const city = findCity(v);
         if (!city) {
           ctx.addIssue({ code: "custom", message: "Escolha a cidade da lista." });
+          return z.NEVER;
+        }
+        // loja de cidade fora do app não apareceria para ninguém
+        if (!SERVED_CITIES.some((c) => c.id === city.id)) {
+          ctx.addIssue({ code: "custom", message: `Por enquanto o Vitraa funciona só em ${SERVED_CITIES_TEXT}. Avisaremos quando chegar em ${city.name}.` });
           return z.NEVER;
         }
         return city;

@@ -7,10 +7,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
-import { CITY_CENTER } from "@/lib/geo";
+import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
-import { getCityNeighborhoods } from "@/lib/settings";
+import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
@@ -42,7 +42,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const store = await getStorePage(slug);
   // sem loja: 404 aqui, antes do streaming, para robôs e checagens receberem o status certo
   if (!store) notFound();
-  const description = (store.tagline ? `${store.tagline}. ` : "") + (store.description || `${store.category.name} em Rinópolis.`);
+  const description = (store.tagline ? `${store.tagline}. ` : "") + (store.description || `${store.category.name} em ${store.city}.`);
 
   // link de um produto (?produto=<id>): prévia com a foto, o nome e o preço dele
   const sp = await props.searchParams;
@@ -51,7 +51,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   if (product) {
     const price = money(!product.requiresPrescription && product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price);
     const title = `${product.name} · ${price} — ${store.name}`;
-    const text = (product.description || `${product.name} na ${store.name}, em Rinópolis.`).slice(0, 160);
+    const text = (product.description || `${product.name} na ${store.name}, em ${store.city}.`).slice(0, 160);
     const image = { url: `/og/produto/${product.id}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
     return {
       title,
@@ -63,7 +63,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   }
 
   return {
-    title: `${store.name} — ${store.category.name} em Rinópolis`,
+    title: `${store.name} — ${store.category.name} em ${store.city}`,
     description: description.slice(0, 160),
     alternates: { canonical: `/loja/${store.slug}` },
     openGraph: {
@@ -185,7 +185,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryZonesOnly: store.deliveryZonesOnly,
     // lista da cidade + os bairros que a loja precificou (o painel oferece bairros do CEP
     // que podem não estar na lista: sem isso a taxa existe e o cliente não consegue escolher)
-    cityNeighborhoods: store.deliveryAvailable ? withZoneNeighborhoods(await getCityNeighborhoods(), parseZones(store.deliveryZones)) : [],
+    cityNeighborhoods: store.deliveryAvailable ? withZoneNeighborhoods(await storeCityNeighborhoods(store.city, store.state), parseZones(store.deliveryZones)) : [],
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKind(store.category.slug),
@@ -216,7 +216,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       store.latitude != null && store.longitude != null
         ? { lat: store.latitude, lng: store.longitude }
         : store.address
-          ? { ...CITY_CENTER, approx: true }
+          ? { ...cityCenterOf(store.city, store.state), approx: true }
           : null,
     street: store.address || null,
     neighborhood: store.neighborhood,
@@ -356,7 +356,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
         {similar.length > 0 && (
           <section className="mt-12">
             <SectionHeader
-              title={`Mais ${store.category.name.toLowerCase()} na cidade`}
+              title={`Mais ${store.category.name.toLowerCase()} na Região`}
               href={`/categoria/${store.category.slug}`}
             />
             <Rail className="gap-2.5">

@@ -1,3 +1,4 @@
+import { currentCity } from "@/lib/city";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
@@ -54,7 +55,7 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
   const raw = typeof sp.filtro === "string" ? sp.filtro : "todas";
   const filtro: FilterKey = raw in FILTERS ? (raw as FilterKey) : "todas";
 
-  const [stores, all, coupons] = await Promise.all([getFavoriteStores(user.id), getAllStoreCards(), getActiveCoupons(500)]);
+  const [stores, all, coupons, city] = await Promise.all([getFavoriteStores(user.id), getAllStoreCards(), getActiveCoupons(500), currentCity()]);
   const ids = stores.map((s) => s.id);
   const saved = new Set(ids);
   const favCoupons = coupons.filter((c) => saved.has(c.store.id));
@@ -75,7 +76,7 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
           primary={{ href: "/", label: "Explorar lojas" }}
         />
         {suggestions.length > 0 && (
-          <StoreGroup label="Pra começar sua lista" caption="As mais bem avaliadas de Rinópolis · toque no coração para salvar" d={1}>
+          <StoreGroup label="Pra começar sua lista" caption={`As mais bem avaliadas de ${city.name} · toque no coração para salvar`} d={1}>
             {suggestions.map((s) => (
               <StoreRowItem key={s.id} store={s} favorite={false} />
             ))}
@@ -180,7 +181,8 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
 }
 
 async function GuestFavorites() {
-  const top = suggest(await getAllStoreCards(), [], 6);
+  const [cards, city] = await Promise.all([getAllStoreCards(), currentCity()]);
+  const top = suggest(cards, [], 6);
   return (
     <Page caption="Suas lojas preferidas, sempre à mão">
       <MascotHero
@@ -190,7 +192,7 @@ async function GuestFavorites() {
         secondary={{ href: "/cadastro?next=%2Ffavoritos", label: "Criar conta grátis" }}
       />
       {top.length > 0 && (
-        <StoreGroup label="As mais bem avaliadas" caption="Lojas de Rinópolis que o pessoal mais elogia" d={1}>
+        <StoreGroup label="As mais bem avaliadas" caption={`Lojas de ${city.name} que o pessoal mais elogia`} d={1}>
           {top.map((s) => (
             <StoreRowItem key={s.id} store={s} favorite={false} />
           ))}

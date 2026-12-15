@@ -1,10 +1,13 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { DEFAULT_CITY, SERVED_CITIES, servedCityByName } from "@/lib/served-cities";
 
 export type LatLng = { lat: number; lng: number };
 
-/** Centro de Rinópolis (SP), segundo o OpenStreetMap */
-export const CITY_CENTER: LatLng = { lat: -21.728308, lng: -50.7226134 };
+/** Centro da primeira cidade do app (Rinópolis), segundo o OpenStreetMap */
+export const CITY_CENTER: LatLng = DEFAULT_CITY.center;
+/** Centro da cidade da loja (pino aproximado enquanto o endereço não foi achado no mapa) */
+export const cityCenterOf = (city: string, state: string): LatLng => (servedCityByName(city, state) ?? DEFAULT_CITY).center;
 /** Resultado mais longe que isso do centro não é da cidade (homônimo em outro lugar) */
 const MAX_KM = 12;
 const RETRY_AFTER_MS = 7 * 86_400_000;
@@ -22,7 +25,7 @@ const GAP_MS = 1100;
 const RETRY_ON_ERROR_MS = 15 * 60_000;
 
 /** "error" = o serviço não respondeu direito (não quer dizer que o endereço não existe) */
-async function nominatim(params: Record<string, string>): Promise<LatLng | null | "error"> {
+async function nominatim(params: Record<string, string>, center: LatLng | null): Promise<LatLng | null | "error"> {
   const qs = new URLSearchParams({ format: "json", limit: "1", countrycodes: "br", ...params });
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${qs}`, {
@@ -36,7 +39,7 @@ async function nominatim(params: Record<string, string>): Promise<LatLng | null 
     const [hit] = list;
     if (!hit) return null;
     const p = { lat: Number(hit.lat), lng: Number(hit.lon) };
-    return Number.isFinite(p.lat) && Number.isFinite(p.lng) && km(p, CITY_CENTER) <= MAX_KM ? p : null;
+    return Number.isFinite(p.lat) && Number.isFinite(p.lng) && (!center || km(p, center) <= MAX_KM) ? p : null;
   } catch {
     return "error";
   }
@@ -54,6 +57,8 @@ export async function geocodeAddress(
   city = "Rinópolis",
   state = "SP",
 ): Promise<LatLng | null | "error"> {
+  // cidade atendida: o resultado tem de cair perto do centro dela (homônimo em outro estado não vale)
+  const center = servedCityByName(city, state)?.center ?? null;
   const street = address.replace(/\s*[-–—]\s*.*$/, "").trim();
   if (!street) return null;
   const noNumber = street.replace(/[,\s]+(n[º°o.]?\s*)?\d+[a-z]?$/i, "").trim();
@@ -64,7 +69,7 @@ export async function geocodeAddress(
   let failed = false;
   for (const [i, params] of tries.entries()) {
     if (i > 0) await wait(GAP_MS);
-    const r = await nominatim(params);
+    const r = await nominatim(params, center);
     if (r === "error") failed = true;
     else if (r) return r;
   }
@@ -122,7 +127,7 @@ export type ReverseAddress = {
   neighborhood: string;
   city: string;
   state: string;
-  /** dentro da área atendida (perto de Rinópolis) */
+  /** dentro da área atendida (perto de uma das cidades do app) */
   inArea: boolean;
 };
 
@@ -164,7 +169,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<ReverseA
       neighborhood: a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? a.hamlet ?? "",
       city: a.city ?? a.town ?? a.village ?? a.municipality ?? "",
       state: UF[a.state ?? ""] ?? a.state ?? "",
-      inArea: km({ lat, lng }, CITY_CENTER) <= MAX_KM,
+      inArea: SERVED_CITIES.some((c) => km({ lat, lng }, c.center) <= MAX_KM),
     };
     if (reverseCache.size > 2000) reverseCache.clear();
     reverseCache.set(key, { at: Date.now(), value });

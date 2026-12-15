@@ -84,7 +84,7 @@ export const COUPON_TEMPLATES: CouponTemplate[] = [
     coupon: {
       code: "FRETEGRATIS",
       title: "Entrega grátis acima de R$ 30",
-      description: "Válido para entregas em Rinópolis.",
+      description: "Válido para entregas na cidade.",
       discountType: "FREE_DELIVERY",
       discountValue: 0,
       minOrder: 3000,

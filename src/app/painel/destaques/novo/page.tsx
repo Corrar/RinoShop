@@ -43,7 +43,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
         title="Novo destaque"
         description="Escolha onde aparecer, monte o anúncio, defina os dias e pague com PIX. A prévia muda enquanto você edita."
       />
-      {store.status === "SUSPENDED" ? (
+      {store.status === "SUSPENDED" || store.status === "REJECTED" ? (
         <Blocked title="Lojas suspensas não podem comprar destaques" text="Fale com o suporte do Vitraa." />
       ) : ads.length === 0 ? (
         <Blocked title="Nenhum destaque à venda no momento" text="Volte em breve!" />
@@ -65,6 +65,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
             categoryName: store.category.name,
             categoryIcon: store.category.icon,
             neighborhood: store.neighborhood,
+            city: store.city,
             openingHours: store.openingHours,
             ratingAvg: store.ratingAvg,
             ratingCount: store.ratingCount,

@@ -57,9 +57,10 @@ export default async function PrivacyPage() {
           banco de dados (Neon), envio de e-mails (Resend) e entrada com Google.
         </li>
         <li>
-          Na verificação de lojas novas: o CNPJ é consultado em base pública da Receita Federal (BrasilAPI) e os dados da loja
-          são analisados por inteligência artificial da Anthropic, que não usa esses dados para treinar seus modelos. Dados
-          de clientes não entram nessa verificação.
+          Na verificação de lojas novas: o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
+          os dados e fotos da loja, junto com o que a própria loja publica na internet (site, Instagram), são analisados por
+          inteligência artificial da Anthropic, que não usa esses dados para treinar seus modelos. Dados de clientes não entram
+          nessa verificação.
         </li>
         <li>
           Alguns desses prestadores guardam dados fora do Brasil (principalmente nos Estados Unidos), com contratos e medidas de

@@ -52,12 +52,18 @@ export function Banner({
 export function StoreStatusBanner({
   status,
   checking = false,
+  rejectReason,
+  supportHref,
   billingEnabled,
   subscription,
 }: {
   status: string;
   /** a verificação automática ainda está conferindo (sem parecer) */
   checking?: boolean;
+  /** motivo da recusa, escrito para o lojista */
+  rejectReason?: string | null;
+  /** link do WhatsApp do suporte (Configurações), se houver */
+  supportHref?: string | null;
   billingEnabled: boolean;
   subscription: { status: string; currentPeriodEnd: Date | null; plan: { name: string } } | null;
 }) {
@@ -67,14 +73,31 @@ export function StoreStatusBanner({
       checking ? (
         <Banner key="pending" tone="amber" icon={<Clock />} title="Estamos conferindo os dados da sua loja">
           Quase sempre leva poucos minutos e você não precisa fazer nada. Enquanto isso, monte o cardápio e as fotos:
-          assim que for aprovada, ela aparece para toda a cidade e você recebe um aviso.
+          assim que for aprovada, ela aparece para toda a Região e você recebe um aviso.
         </Banner>
       ) : (
         <Banner key="pending" tone="amber" icon={<Clock />} title="Sua loja está em análise">
           Nossa equipe confere os dados em até 1 dia útil. Enquanto isso, aproveite para deixar tudo caprichado —
-          assim que for aprovada ela aparece para toda a cidade.
+          assim que for aprovada ela aparece para toda a Região.
         </Banner>
       ),
+    );
+  }
+  if (status === "REJECTED") {
+    banners.push(
+      <Banner key="rejected" tone="danger" icon={<Ban />} title="Não conseguimos aprovar o cadastro da sua loja">
+        {rejectReason || "Não conseguimos confirmar os dados do cadastro."} Se achar que é engano, fale com o suporte do
+        Vitraa{supportHref ? (
+          <>
+            {" "}
+            pelo{" "}
+            <a href={supportHref} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+              WhatsApp
+            </a>
+          </>
+        ) : null}
+        : a gente revê com uma pessoa.
+      </Banner>,
     );
   }
   if (status === "SUSPENDED") {

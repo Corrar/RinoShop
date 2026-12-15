@@ -381,7 +381,7 @@ function EmptyHero({ title, text, signIn }: { title: string; text: string; signI
 
 function HowItWorks() {
   const steps = [
-    { tag: "Escolha", title: "Monte a sacola numa loja da cidade", caption: "com adicionais, observações e cupom" },
+    { tag: "Escolha", title: "Monte a sacola numa loja da Região", caption: "com adicionais, observações e cupom" },
     { tag: "Envie", title: "Escolha Pix, cartão ou dinheiro", caption: "a loja recebe o pedido na hora pelo painel" },
     { tag: "Acompanhe", title: "Veja cada etapa ao vivo", caption: "e receba aviso no celular quando mudar" },
     { tag: "Repita", title: "Peça de novo com um toque", caption: "a sacola volta montada do jeito que foi" },

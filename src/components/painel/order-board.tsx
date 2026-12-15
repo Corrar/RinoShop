@@ -41,6 +41,7 @@ export function OrderBoard({
   storeOpen,
   pushKey,
   renderedAt,
+  storeCity = "Rinópolis - SP",
 }: {
   initial: BoardOrder[];
   acceptingOrders: boolean;
@@ -48,6 +49,8 @@ export function OrderBoard({
   storeOpen: boolean;
   pushKey: string | null;
   renderedAt: number;
+  /** "Piacatu - SP": completa o endereço no link do mapa */
+  storeCity?: string;
 }) {
   const router = useRouter();
   const [orders, setOrders] = useState(initial);
@@ -492,7 +495,7 @@ export function OrderBoard({
         .
       </p>
 
-      {sel && <OrderDialog o={sel} now={now} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} />}
     </div>
   );
 }

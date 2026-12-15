@@ -1,3 +1,4 @@
+import { currentCity } from "@/lib/city";
 import type { Metadata } from "next";
 import { storeKind } from "@/lib/verticals";
 import Link from "next/link";
@@ -45,9 +46,10 @@ export async function generateMetadata(props: PageProps<"/categoria/[slug]">): P
   const { slug } = await props.params;
   const cat = await getCategory(slug);
   if (!cat) notFound();
+  const city = await currentCity();
   return {
-    title: `${cat.name} em Rinópolis`,
-    description: `Encontre ${cat.name.toLowerCase()} em Rinópolis: horários, cupons, entrega e WhatsApp direto.`,
+    title: `${cat.name} em ${city.name}`,
+    description: `Encontre ${cat.name.toLowerCase()} em ${city.name}: horários, cupons, entrega e WhatsApp direto.`,
     alternates: { canonical: `/categoria/${cat.slug}` },
   };
 }
@@ -68,13 +70,14 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
     return `/categoria/${slug}${s ? `?${s}` : ""}${hash}`;
   };
 
-  const [all, top, categories, slides, user] = await Promise.all([
+  const [all, top, categories, slides, user, city] = await Promise.all([
     // loja com esta como segunda categoria também aparece aqui
     getAllStoreCards({ OR: [{ categoryId: cat.id }, { extraCategoryId: cat.id }] }),
     getCategoryTop(cat.id),
     getCategories(),
     getHeroSlides(),
     getCurrentUser(),
+    currentCity(),
   ]);
   const favoriteIds = user ? [...(await getFavoriteIds(user.id))] : [];
 
@@ -169,7 +172,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           {cat.name}
         </h1>
         <p className="mt-0.5 text-[14px] text-fg-2">
-          {all.length} {all.length === 1 ? "loja" : "lojas"} em Rinópolis
+          {all.length} {all.length === 1 ? "loja" : "lojas"} em {city.name}
           {openCount > 0 && ` · ${openCount} ${openCount === 1 ? "aberta" : "abertas"} agora`}
         </p>
       </header>

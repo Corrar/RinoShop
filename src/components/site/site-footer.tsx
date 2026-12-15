@@ -31,10 +31,10 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
               <div className="max-w-[34ch] pr-16 sm:pr-24 lg:pr-0">
                 <p className="text-[13px] font-semibold tracking-[-0.01em] text-[#ff8a70]">Vitraa para negócios</p>
                 <h2 id="cta-lojista" className="mt-1.5 text-[24px] font-semibold leading-[1.15] tracking-[-0.01em] sm:text-[28px]">
-                  Tem um negócio em Rinópolis?
+                  Tem um negócio na Região?
                 </h2>
                 <p className="mt-2 text-[14.5px] leading-relaxed text-white/65">
-                  Coloque sua loja no app da cidade. O cadastro é grátis e leva poucos minutos.
+                  Coloque sua loja no app do comércio da Região. O cadastro é grátis e leva poucos minutos.
                 </p>
               </div>
 
@@ -75,7 +75,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           <div>
             <Logo />
             <p className="mt-3 max-w-xs text-[14px] leading-relaxed text-fg-2">
-              O hub do comércio de Rinópolis (SP): lojas, serviços, delivery e cupons num só lugar.
+              O hub do comércio da Região: lojas, serviços, delivery e cupons num só lugar.
             </p>
           </div>
           <div>
@@ -132,7 +132,7 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
           </div>
         </div>
         <div className="flex flex-col gap-1 border-t border-line py-6 text-[12.5px] text-fg-3 sm:flex-row sm:justify-between">
-          <span>© {new Date().getFullYear()} Vitraa · Rinópolis, SP{APP_BETA && " · Versão beta"}</span>{" "}
+          <span>© {new Date().getFullYear()} Vitraa · Comércio da Região{APP_BETA && " · Versão beta"}</span>{" "}
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             <Link href="/termos" className="hover:text-fg-2">
               Termos de uso

@@ -53,7 +53,7 @@ export default async function Image() {
             Rinópolis · SP
           </span>
           <span style={{ marginTop: 18, fontSize: 76, fontWeight: 800, color: "#FFFFFF", lineHeight: 1.02, letterSpacing: -2.5 }}>
-            Tudo da cidade num só app
+            O comércio da Região num só app
           </span>
           <span style={{ marginTop: 24, fontSize: 30, color: "rgba(255,255,255,.92)", lineHeight: 1.35 }}>
             Lojas, restaurantes, serviços e cupons. Peça direto pelo WhatsApp.

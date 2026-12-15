@@ -1,3 +1,4 @@
+import { currentCity } from "@/lib/city";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getActiveCoupons, getCategories, type CouponCardData } from "@/lib/queries/public";
@@ -10,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Cupons ativos",
-  description: "Todos os cupons de desconto ativos das lojas de Rinópolis, num só lugar.",
+  description: "Todos os cupons de desconto ativos das lojas da Região, num só lugar.",
   alternates: { canonical: "/cupons" },
 };
 
@@ -36,10 +37,11 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
   const sp = await props.searchParams;
   const categoria = typeof sp.categoria === "string" && sp.categoria ? sp.categoria : null;
   const tipo = TYPES.find((t) => t.key === sp.tipo) ?? null;
-  const [inCategory, all, categories] = await Promise.all([
+  const [inCategory, all, categories, city] = await Promise.all([
     getActiveCoupons(200, categoria ?? undefined),
     categoria ? getActiveCoupons(500) : Promise.resolve(null),
     getCategories(),
+    currentCity(),
   ]);
   const everything = all ?? inCategory;
   const coupons = tipo ? inCategory.filter(tipo.test) : inCategory;
@@ -70,16 +72,16 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           id="cupons-title"
           className="mx-auto max-w-[14ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[18ch] md:mt-6 md:text-[52px]"
         >
-          Cupons para <span className="text-ink">economizar</span> na cidade.
+          Cupons para <span className="text-ink">economizar</span> na Região.
         </h1>
         <p className="mx-auto mt-3 max-w-[42ch] text-[14px] text-fg-2 md:text-[15px]">
           {everything.length > 0 ? (
             <>
               <b className="font-semibold text-ink">{everything.length}</b> {everything.length === 1 ? "cupom ativo" : "cupons ativos"} em{" "}
-              <b className="font-semibold text-ink">{stores}</b> {stores === 1 ? "loja" : "lojas"} de Rinópolis. Copie e use na sacola.
+              <b className="font-semibold text-ink">{stores}</b> {stores === 1 ? "loja" : "lojas"} de {city.name}. Copie e use na sacola.
             </>
           ) : (
-            "As lojas da cidade lançam cupons toda semana."
+            "As lojas da Região lançam cupons toda semana."
           )}
         </p>
 
