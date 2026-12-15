@@ -7,6 +7,7 @@ import { orderToken } from "./orders";
 import { money } from "./format";
 import { siteUrl } from "./site";
 import { loyaltyRules, progressText } from "./loyalty";
+import { buttonEmail, sendEmail } from "./email";
 
 /**
  * Notificação push (Web Push) para o celular do lojista, mesmo com a tela bloqueada.
@@ -223,11 +224,29 @@ export async function notifyNewOrder(orderId: string) {
   }
 }
 
-/** Avisa todos os administradores (loja nova, verificação…); erro de push não atrapalha quem chamou */
+/**
+ * Avisa todos os administradores (loja nova, resultado da verificação…) sem ninguém precisar
+ * ligar nada: e-mail sempre (quando o Resend está configurado) e push nos aparelhos que já
+ * permitiram avisos. Erro de envio não atrapalha quem chamou.
+ */
 export async function notifyAdmins(payload: PushPayload) {
   try {
-    const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true } });
-    await Promise.all(admins.map((a) => sendPushToUser(a.id, payload)));
+    const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
+    const url = payload.url ? `${siteUrl()}${payload.url}` : siteUrl();
+    const mail = buttonEmail({
+      eyebrow: "Admin",
+      title: payload.title,
+      intro: payload.body,
+      button: "Abrir no admin",
+      url,
+      outro: "Aviso automático da verificação de lojas do Vitraa.",
+    });
+    await Promise.all(
+      admins.flatMap((a) => [
+        sendPushToUser(a.id, payload).catch((e) => console.error("push: admin", e)),
+        a.email ? sendEmail(a.email, payload.title.replace(/\s+/g, " ").slice(0, 150), mail.html, mail.text) : Promise.resolve(false),
+      ]),
+    );
   } catch (e) {
     console.error("push: admins", e);
   }
