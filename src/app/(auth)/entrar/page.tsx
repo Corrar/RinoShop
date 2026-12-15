@@ -36,7 +36,7 @@ export default async function LoginPage(props: PageProps<"/entrar">) {
         text={
           fav
             ? "Seus favoritos ficam na conta, em qualquer aparelho. Depois voltamos para a loja."
-            : "Lojas, pedidos e cupons de Rinópolis num só lugar."
+            : "Lojas, pedidos e cupons do comércio da Região num só lugar."
         }
         notice={<SocialError code={sp.erro} dark />}
         switchRow={{ text: "Novo por aqui?", cta: "Criar conta grátis", href: `/cadastro${keep()}` }}
@@ -62,7 +62,7 @@ export default async function LoginPage(props: PageProps<"/entrar">) {
         <LoginForm next={next} />
       </AuthCard>
       <SwitchRow text="Novo por aqui?" cta="Criar conta grátis" href={`/cadastro${keep({ com: "email" })}`} />
-      <BusinessCard text="Cadastre seu negócio e apareça pra toda Rinópolis." />
+      <BusinessCard text="Cadastre seu negócio e apareça pra toda a Região." />
     </AuthSheet>
   );
 }
