@@ -231,6 +231,32 @@ describe("verifyStore", () => {
     expect((await db.store.findUniqueOrThrow({ where: { id } })).status).toBe("PENDING");
   });
 
+  it("o resultado chega sozinho por e-mail a cada admin, sem ligar nada", async () => {
+    const admin = await db.user.create({
+      data: { name: NAME, email: `vitest-admin-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x", role: "ADMIN" },
+      select: { id: true, email: true },
+    });
+    const sent: { to: string[]; subject: string; html: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith("https://api.resend.com/")) sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "x" });
+    });
+    process.env.RESEND_API_KEY = "teste-sem-uso";
+    process.env.EMAIL_FROM = "Vitraa <teste@exemplo.test>";
+    try {
+      const id = await newStore({ name: "Doceria <b>Vitest</b>" });
+      await verifyStore(id, { client: fakeClient([verdict("REVIEW", 0.6)]).client });
+      const mine = sent.find((m) => m.to.includes(admin.email!));
+      expect(mine?.subject).toBe("Loja nova para revisar · Doceria <b>Vitest</b>");
+      expect(mine?.html).toContain(`/admin/lojas/${id}`);
+      expect(mine?.html).not.toContain("<b>Vitest</b>");
+    } finally {
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_FROM;
+      await db.user.delete({ where: { id: admin.id } });
+    }
+  });
+
   it("não roda duas verificações ao mesmo tempo para a mesma loja", async () => {
     const id = await newStore();
     await db.storeVerification.create({ data: { storeId: id } });

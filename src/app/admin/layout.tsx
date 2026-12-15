@@ -19,6 +19,8 @@ import { getAdminBadges } from "@/lib/queries/admin";
 import { db } from "@/lib/db";
 import { number } from "@/lib/format";
 import { Emoji } from "@/components/brand/emoji";
+import { pushPublicKey } from "@/lib/push";
+import { AdminPushAuto } from "@/components/admin/admin-push-auto";
 
 export const metadata: Metadata = {
   title: { default: "Admin", template: "%s · Admin Vitraa" },
@@ -27,7 +29,11 @@ export const metadata: Metadata = {
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireAdmin();
-  const [badges, liveStores] = await Promise.all([getAdminBadges(), db.store.count({ where: { status: "ACTIVE" } })]);
+  const [badges, liveStores, pushKey] = await Promise.all([
+    getAdminBadges(),
+    db.store.count({ where: { status: "ACTIVE" } }),
+    pushPublicKey(),
+  ]);
   const pending = badges.pendingStores + badges.pendingPromos;
 
   // cartão da plataforma no topo do menu
@@ -106,6 +112,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         </div>
       }
     >
+      <AdminPushAuto pushKey={pushKey} />
       {children}
     </AppShell>
   );

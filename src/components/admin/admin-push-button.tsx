@@ -7,7 +7,11 @@ import { toast } from "@/components/ui/toast";
 import { currentPushEndpoint, notificationsSupported, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { saveAdminPushSubscription, sendAdminTestPush } from "@/app/admin/lojas/push-actions";
 
-/** Liga neste aparelho o aviso de loja nova (cadastro, aprovação do agente ou revisão) */
+/**
+ * Push de loja nova neste aparelho. O e-mail aos admins é automático e, se o navegador já
+ * permite notificações, o AdminPushAuto liga o push sozinho; este botão só serve para o
+ * navegador que ainda não deu permissão (ele exige um toque) e para testar.
+ */
 export function AdminPushButton({ pushKey }: { pushKey: string | null }) {
   const [on, setOn] = useState(false);
   const [ready, setReady] = useState(false);
@@ -62,7 +66,7 @@ export function AdminPushButton({ pushKey }: { pushKey: string | null }) {
     </Button>
   ) : (
     <Button variant="secondary" onClick={enable} disabled={busy}>
-      <Bell className="size-4" /> Avisar loja nova
+      <Bell className="size-4" /> Avisos no celular
     </Button>
   );
 }
