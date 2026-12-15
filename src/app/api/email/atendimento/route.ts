@@ -1,6 +1,8 @@
 import { after, NextResponse } from "next/server";
 import { runSupportAgent } from "@/lib/support-inbox/agent";
-import { handleSupportEmail } from "@/lib/support-inbox/handle";
+import { sendEmail } from "@/lib/email";
+import { getSettings } from "@/lib/settings";
+import { handleSupportEmail, toHtml } from "@/lib/support-inbox/handle";
 import { resendInboxApi, SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 import { parseInboxEvent, verifyWebhook } from "@/lib/support-inbox/webhook";
 
@@ -34,15 +36,26 @@ export async function POST(req: Request) {
   if (ev.data.email?.direction === "outbound" || (to.length && !to.some((t) => t.includes(inbox)) && ev.data.inbox_id !== process.env.SUPPORT_INBOX_ID))
     return json({ ok: true, ignored: true });
 
+  const owner = process.env.SUPPORT_OWNER_EMAIL?.trim() || null;
+  const alert = ({ subject, text }: { subject: string; text: string }) =>
+    owner ? sendEmail(owner, subject, toHtml(text), text) : Promise.resolve(false);
   after(async () => {
     try {
+      const supportPhone = await getSettings()
+        .then((s) => s.supportPhone)
+        .catch(() => null);
       const r = await handleSupportEmail(
-        { threadId: ev.data.thread_id, emailId: ev.data.email_id, from: ev.data.email?.from },
-        { api: resendInboxApi(), agent: (e) => runSupportAgent(e), owner: process.env.SUPPORT_OWNER_EMAIL?.trim() || null },
+        { threadId: ev.data.thread_id, emailId: ev.data.email_id, from: ev.data.email?.from, subject: ev.data.email?.subject },
+        { api: resendInboxApi(), agent: (e) => runSupportAgent(e, undefined, { supportPhone }), owner, alert },
       );
       console.log(JSON.stringify({ event: "atendimento", ...r }));
     } catch (e) {
       console.error("[atendimento] falhou", e);
+      // falha inesperada (banco fora, por exemplo): avisa para o e-mail não ficar parado em silêncio
+      await alert({
+        subject: "Atendimento: e-mail sem resposta",
+        text: `Chegou um e-mail em atendimento@vitraa.com.br${ev.data.email?.from ? ` de ${ev.data.email.from}` : ""}, mas o atendimento automático falhou antes de responder.\n\nErro: ${String(e).slice(0, 200)}\n\nAbra a caixa atendimento@ no painel do Resend e responda por lá.`,
+      }).catch(() => false);
     }
   });
   return json({ ok: true });

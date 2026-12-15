@@ -23,8 +23,17 @@ export type HandleDeps = {
   agent: (e: IncomingEmail) => Promise<SupportDecision>;
   /** e-mail do responsável (SUPPORT_OWNER_EMAIL) */
   owner: string | null;
+  /**
+   * Aviso direto ao responsável, por fora da caixa (e-mail comum do Vitraa). Usado quando a
+   * caixa não deixa ler ou encaminhar: sem isso, o e-mail ficaria parado sem ninguém saber.
+   */
+  alert?: (msg: { subject: string; text: string }) => Promise<boolean>;
   now?: Date;
 };
+
+/** Um aviso de "não deu para ler" por hora: com a chave quebrada, todo e-mail falharia igual */
+export const READ_ALERT_WINDOW_MS = 60 * 60_000;
+const READ_FAIL = "Não deu para ler o e-mail";
 
 export type HandleResult = { status: "DONE" | "SKIPPED" | "ERROR" | "DUPLICATE"; replied: boolean; escalated: boolean };
 
@@ -53,7 +62,7 @@ export const toHtml = (text: string) =>
     .map((p) => `<p style="margin:0 0 14px;font:15px/1.55 Arial,sans-serif;color:#2c2b29">${esc(p).replace(/\n/g, "<br>")}</p>`)
     .join("");
 
-export async function handleSupportEmail(ev: { threadId: string; emailId: string; from?: string }, deps: HandleDeps): Promise<HandleResult> {
+export async function handleSupportEmail(ev: { threadId: string; emailId: string; from?: string; subject?: string }, deps: HandleDeps): Promise<HandleResult> {
   const now = deps.now ?? new Date();
   const hint = parseAddress(ev.from ?? "");
   try {
@@ -68,8 +77,41 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
   try {
     mail = await deps.api.getEmail(ev.threadId, ev.emailId);
   } catch (e) {
-    await save({ status: "ERROR", note: `Não deu para ler o e-mail: ${String(e).slice(0, 200)}` });
-    return { status: "ERROR", replied: false, escalated: false };
+    const err = String(e).slice(0, 200);
+    const subject = (ev.subject ?? "").slice(0, 300);
+    await save({ status: "ERROR", subject, note: `${READ_FAIL}: ${err}` });
+    const earlier = await db.supportEmail.count({
+      where: {
+        status: "ERROR",
+        note: { startsWith: READ_FAIL },
+        createdAt: { gte: new Date(now.getTime() - READ_ALERT_WINDOW_MS) },
+        NOT: { emailId: ev.emailId },
+      },
+    });
+    let escalated = false;
+    if (!earlier && deps.owner && deps.alert) {
+      const key = /\b(401|403)\b|restricted|api key/i.test(err);
+      escalated = await deps
+        .alert({
+          subject: "Atendimento: e-mail sem resposta",
+          text: [
+            "Chegou um e-mail em atendimento@vitraa.com.br, mas o atendimento automático não conseguiu ler o conteúdo. Ninguém respondeu.",
+            "",
+            `De: ${hint.email || "(não informado)"}`,
+            `Assunto: ${subject || "(não informado)"}`,
+            `Erro: ${err}`,
+            "",
+            "Abra a caixa atendimento@ no painel do Resend e responda por lá.",
+            key ? "O erro é da chave do Resend: a RESEND_API_KEY da Vercel precisa ter acesso completo (não só envio)." : "",
+            "Se outros e-mails falharem do mesmo jeito na próxima hora, não chega aviso novo: confira a caixa.",
+          ]
+            .filter((l, i, a) => l !== "" || a[i - 1] !== "")
+            .join("\n"),
+        })
+        .catch(() => false);
+    }
+    if (escalated) await save({ escalated: true });
+    return { status: "ERROR", replied: false, escalated };
   }
   // nossas próprias respostas também passam pela caixa
   if (mail.direction !== "inbound") {
@@ -180,6 +222,9 @@ async function forward(
     return true;
   } catch (e) {
     console.error("[atendimento] encaminhar falhou", e);
-    return false;
+    // sem encaminhar pela caixa, o resumo vai como e-mail comum (sem a mensagem original anexada)
+    if (!deps.alert) return false;
+    const fallback = `${text}\n\nO encaminhamento pela caixa falhou (${String(e).slice(0, 160)}): a mensagem original está na caixa atendimento@ no painel do Resend.`;
+    return deps.alert({ subject: `Atendimento: ${subject || "e-mail para você"}`.slice(0, 120), text: fallback }).catch(() => false);
   }
 }
