@@ -70,7 +70,9 @@ export function FormMessage({ state }: { state?: { ok?: boolean; message?: strin
   if (!state?.message) return null;
   return (
     <p
-      role="status"
+      // erro é anunciado na hora pelo leitor de tela; sucesso, quando ele terminar de falar
+      role={state.ok ? "status" : "alert"}
+      tabIndex={-1}
       className={cn(
         "rounded-xl px-3.5 py-2.5 text-[13px] font-medium",
         state.ok ? "bg-mint-soft text-[#2e7d4f]" : "bg-danger/10 text-danger",

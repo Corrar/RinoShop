@@ -197,14 +197,14 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
  */
 function Hero({ liveStores, stats }: { liveStores: number; stats: { value: string; label: string }[] }) {
   return (
-    <section aria-labelledby="hero-title" className="overflow-hidden rounded-[32px] bg-brand text-white">
+    <section aria-labelledby="hero-title" className="overflow-hidden rounded-[32px] bg-coral text-white">
       <div className="grid items-center gap-10 px-5 pb-8 pt-8 sm:px-10 sm:pb-10 sm:pt-12 md:grid-cols-[minmax(0,1fr)_minmax(0,340px)] md:gap-14">
         <div className="min-w-0">
-          <p className="text-[12.5px] font-bold uppercase tracking-[.12em] text-white/80">Vitraa para empresas</p>
+          <p className="text-[12.5px] font-bold uppercase tracking-[.12em] text-white">Vitraa para empresas</p>
           <h1 id="hero-title" className="mt-3 max-w-[17ch] text-balance text-[34px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[52px]">
             Sua loja no app do comércio da Região.
           </h1>
-          <p className="mt-4 max-w-[46ch] text-[15.5px] font-medium leading-relaxed text-white/90 sm:text-[17px]">
+          <p className="mt-4 max-w-[46ch] text-[15.5px] font-medium leading-relaxed text-white sm:text-[17px]">
             Os clientes encontram sua loja, veem produtos e preços e pedem direto no seu WhatsApp.
           </p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
@@ -215,7 +215,7 @@ function Hero({ liveStores, stats }: { liveStores: number; stats: { value: strin
               Cadastrar minha loja
               <ArrowDown className="size-4 opacity-80" strokeWidth={2.4} />
             </a>
-            <p className="flex items-center gap-1.5 text-[13.5px] font-medium text-white/85">
+            <p className="flex items-center gap-1.5 text-[13.5px] font-medium text-white">
               <Check className="size-4 shrink-0" strokeWidth={2.6} />
               {liveStores >= 10 ? `${liveStores} lojas já estão no app` : "Sem cartão de crédito"}
             </p>
@@ -226,7 +226,7 @@ function Hero({ liveStores, stats }: { liveStores: number; stats: { value: strin
       <dl className="grid grid-cols-3 border-t-[1.5px] border-white/20">
         {stats.map((s) => (
           <div key={s.label} className="grid content-start gap-0.5 px-3 py-4 text-center [&+&]:border-l-[1.5px] [&+&]:border-white/20 sm:px-6 sm:py-5 sm:text-left">
-            <dt className="order-2 text-[12px] font-medium leading-tight text-white/80 sm:text-[13.5px]">{s.label}</dt>
+            <dt className="order-2 text-[12px] font-medium leading-tight text-white sm:text-[13.5px]">{s.label}</dt>
             <dd className="order-1 text-[20px] font-bold tabular-nums leading-tight tracking-[-0.03em] sm:text-[26px]">{s.value}</dd>
           </div>
         ))}

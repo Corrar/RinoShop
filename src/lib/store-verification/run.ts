@@ -118,6 +118,13 @@ export async function resumePendingVerifications(opts: { limit?: number; client?
   return { checked: stores.length, ran };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** pareceres do modelo por dia (VERIFY_DAILY_LIMIT; padrão 40) */
+const dailyLimit = () => {
+  const n = Number(process.env.VERIFY_DAILY_LIMIT);
+  return Number.isFinite(n) && n > 0 ? n : 40;
+};
+
 export async function verifyStore(storeId: string, opts: { force?: boolean; client?: Anthropic; trigger?: Trigger } = {}) {
   const startedAt = Date.now();
   const store = await db.store.findUnique({
@@ -149,13 +156,19 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
     if (!facts) throw new Error("Loja não encontrada.");
     baseChecks = facts.checks;
 
-    if (!verificationEnabled()) {
+    // teto de gasto: cada parecer custa uma chamada ao modelo; cadastros em massa caem na fila do admin
+    const overBudget =
+      !opts.force &&
+      (await db.storeVerification.count({ where: { createdAt: { gt: new Date(Date.now() - DAY_MS) }, model: { not: null } } })) >= dailyLimit();
+    if (!verificationEnabled() || overBudget) {
       await db.storeVerification.update({
         where: { id: row.id },
         data: {
           status: "DONE",
           outcome: "REVIEW",
-          summary: "Verificação automática desligada (sem chave da Anthropic). Confira os dados e aprove.",
+          summary: overBudget
+            ? "Limite diário de verificações automáticas atingido. Confira os dados e aprove."
+            : "Verificação automática desligada (sem chave da Anthropic). Confira os dados e aprove.",
           checks: baseChecks,
           finishedAt: new Date(),
         },
@@ -208,8 +221,11 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
 
     let approved = false;
     if (outcome === "AUTO_APPROVED" && pending) {
-      // CNPJ ativo e com o nome batendo: ganha também o selo de verificada
-      const badge = facts.cnpj?.situacao === "ATIVA" && result.verdict.cnpj_name_matches === "sim";
+      // CNPJ ativo e com o nome batendo: ganha também o selo de verificada,
+      // e quem cadastrou precisa ser do próprio negócio (sócio/MEI ou o mesmo telefone da Receita):
+      // um CNPJ público de outra empresa com o nome copiado não leva o selo
+      const ownBusiness = facts.checks.some((c) => (c.label === "Responsável" || c.label === "Telefone do CNPJ") && c.state === "ok");
+      const badge = facts.cnpj?.situacao === "ATIVA" && result.verdict.cnpj_name_matches === "sim" && ownBusiness;
       const done = await db.store.updateMany({
         where: { id: storeId, status: "PENDING" },
         data: { status: "ACTIVE", ...(badge ? { verified: true } : {}) },

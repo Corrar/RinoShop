@@ -1,4 +1,5 @@
 import { date } from "@/lib/format";
+import { dayStart, localDayKey } from "@/lib/dates";
 
 /* Peças do tíquete de cupom (canhoto) — sem dependências de servidor, usadas no app e no painel */
 
@@ -7,9 +8,10 @@ export function endsSoon(endsAt: Date | null, now = Date.now()) {
   return Boolean(endsAt && new Date(endsAt).getTime() - now < 3 * 86_400_000);
 }
 
-export function expiresLabel(endsAt: Date | null) {
+export function expiresLabel(endsAt: Date | null, now = Date.now()) {
   if (!endsAt) return "Sem data para acabar";
-  const days = Math.ceil((new Date(endsAt).getTime() - Date.now()) / 86_400_000);
+  // dias de calendário em Rinópolis (o cupom acaba às 23h59 do último dia): hoje, amanhã, em N dias
+  const days = Math.round((dayStart(localDayKey(new Date(endsAt))).getTime() - dayStart(localDayKey(new Date(now))).getTime()) / 86_400_000);
   if (days <= 0) return "Acaba hoje";
   if (days === 1) return "Acaba amanhã";
   if (days <= 7) return `Acaba em ${days} dias`;

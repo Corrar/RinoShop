@@ -321,17 +321,20 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   };
   const pick = { name: true, status: true, document: true, ownerId: true } as const;
   // as barradas vêm numa busca à parte: com muitas lojas repetidas, elas não podem ficar de fora do limite
-  const [others, banned] = (same.OR as unknown[]).length
-    ? await Promise.all([
-        db.store.findMany({ where: same, select: pick, take: 10 }),
-        db.store.findMany({ where: { ...same, status: { in: ["SUSPENDED", "DELETED", "REJECTED"] } }, select: pick, take: 5 }),
-      ])
-    : [[], []];
+  // a mesma conta com loja excluída pelo admin também conta (excluir libera um cadastro novo)
+  const [others, banned] = await Promise.all([
+    (same.OR as unknown[]).length ? db.store.findMany({ where: same, select: pick, take: 10 }) : [],
+    db.store.findMany({
+      where: { id: { not: s.id }, OR: [...(same.OR as Prisma.StoreWhereInput[]), { ownerId: s.ownerId, deletedAt: { not: null } }], status: { in: ["SUSPENDED", "DELETED", "REJECTED"] } },
+      select: pick,
+      take: 5,
+    }),
+  ]);
   if (banned.length) {
     checks.push({
       label: "Cadastro repetido",
       state: "problema",
-      detail: `Mesmo documento ou WhatsApp de loja suspensa, recusada ou excluída: ${banned.map((o) => o.name).join(", ")}.`,
+      detail: `Mesma conta, documento ou WhatsApp de loja suspensa, recusada ou excluída: ${banned.map((o) => o.name).join(", ")}.`,
     });
     hardFlags.push("Dados iguais aos de uma loja suspensa, recusada ou excluída.");
   } else if (others.length) {

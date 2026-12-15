@@ -335,7 +335,7 @@ export async function listExpenses(f: { periodo?: string; categoria?: string }) 
 
 export async function getDre(now: Date = new Date()) {
   const start = lastMonths(12, now)[0].start;
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const end = lastMonths(1, now)[0].end;
   const [txs, expenses] = await Promise.all([
     db.transaction.findMany({
       where: txWindowWhere({ start, end }),

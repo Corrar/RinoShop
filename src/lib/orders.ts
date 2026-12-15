@@ -297,6 +297,13 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
   if (priced.couponNeedsLogin)
     throw new OrderError("Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom e envie de novo.");
+  // prêmio já usado (outra aba, pedido anterior nesta página): diz isso antes de falar em preço
+  if (priced.rewardGone)
+    throw new OrderError(
+      userId
+        ? "O prêmio do cartão fidelidade não está mais disponível. Confira a sacola e envie de novo."
+        : "Entre na sua conta para usar o prêmio do cartão fidelidade.",
+    );
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
@@ -306,12 +313,6 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       priced.neighborhood
         ? `A loja não entrega no bairro ${priced.neighborhood}. Escolha retirada ou outro endereço.`
         : "Escolha o bairro da entrega.",
-    );
-  if (priced.rewardGone)
-    throw new OrderError(
-      userId
-        ? "O prêmio do cartão fidelidade não está mais disponível. Confira a sacola e envie de novo."
-        : "Entre na sua conta para usar o prêmio do cartão fidelidade.",
     );
   const changeFor =
     input.payment === "CASH" && input.changeFor && input.changeFor > 0
@@ -462,21 +463,55 @@ async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items
 }
 
 /** Pedido cancelado devolve o estoque (e volta à venda o que tinha esgotado por isso) */
-async function releaseStock(orderId: string) {
-  const lines = await db.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
+async function releaseStock(tx: Prisma.TransactionClient, orderId: string) {
+  const lines = await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
   const back = new Map<string, number>();
   for (const l of lines) back.set(l.productId!, (back.get(l.productId!) ?? 0) + l.qty);
   for (const [productId, qty] of back)
-    await db.$executeRaw`
+    await tx.$executeRaw`
       UPDATE "Product" SET "available" = CASE WHEN "stock" <= 0 THEN true ELSE "available" END,
         "stock" = "stock" + ${qty}, "updatedAt" = now()
       WHERE "id" = ${productId} AND "stock" IS NOT NULL`;
+  return [...back.keys()];
 }
 
 /** Pedido cancelado devolve a unidade do cupom */
-async function releaseCoupon(orderId: string) {
-  const o = await db.order.findUnique({ where: { id: orderId }, select: { couponId: true } });
-  if (o?.couponId) await db.coupon.updateMany({ where: { id: o.couponId, uses: { gt: 0 } }, data: { uses: { decrement: 1 } } });
+async function releaseCoupon(tx: Prisma.TransactionClient, couponId: string | null) {
+  if (couponId) await tx.coupon.updateMany({ where: { id: couponId, uses: { gt: 0 } }, data: { uses: { decrement: 1 } } });
+}
+
+/** Pedido cancelado sai do "Mais pedidos": apaga a marca que ele deixou em cada produto */
+async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, createdAt: Date, productIds: string[]) {
+  for (const refId of productIds) {
+    const ev = await tx.storeEvent.findFirst({
+      where: {
+        storeId,
+        type: "PRODUCT_ORDER",
+        refId,
+        createdAt: { gte: new Date(createdAt.getTime() - 60_000), lte: new Date(createdAt.getTime() + 60_000) },
+      },
+      select: { id: true },
+    });
+    if (ev) await tx.storeEvent.delete({ where: { id: ev.id } });
+  }
+}
+
+/**
+ * Cancela e desfaz tudo o que o pedido gastou (cupom, prêmio do cartão, estoque, "Mais pedidos")
+ * numa transação só: ou fica tudo certo, ou nada muda e dá para tentar de novo.
+ */
+export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
+  return db.$transaction(async (tx) => {
+    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true } });
+    if (!o) return false;
+    const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
+    if (!res.count) return false;
+    await releaseCoupon(tx, o.couponId);
+    await refundReward(o.id, tx);
+    const products = await releaseStock(tx, o.id);
+    await dropOrderEvents(tx, o.storeId, o.createdAt, products);
+    return true;
+  });
 }
 
 /** Confere o token do link contra o hash salvo, sem vazar tempo de comparação */
@@ -618,14 +653,11 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
 }
 
 export async function cancelOrderByStore(storeId: string, orderId: string, reason: string) {
-  const res = await db.order.updateMany({
-    where: { id: orderId, storeId, channel: "APP", status: { in: OPEN_ORDER_STATUS } },
-    data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "STORE", cancelReason: reason },
-  });
-  if (!res.count) throw new OrderError("Este pedido já foi finalizado.");
-  await releaseCoupon(orderId);
-  await refundReward(orderId);
-  await releaseStock(orderId);
+  const done = await cancelOrderWhere(
+    { id: orderId, storeId, channel: "APP", status: { in: OPEN_ORDER_STATUS } },
+    { cancelledBy: "STORE", cancelReason: reason },
+  );
+  if (!done) throw new OrderError("Este pedido já foi finalizado.");
 }
 
 /** Cliente só cancela enquanto a loja ainda não aceitou */
@@ -633,14 +665,8 @@ export async function cancelOrderByCustomer(orderId: string, token: string | nul
   const o = await db.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, tokenHash: true, status: true, channel: true } });
   if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
-  const res = await db.order.updateMany({
-    where: { id: o.id, status: "NEW" },
-    data: { status: "CANCELLED", cancelledAt: new Date(), cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" },
-  });
-  if (!res.count) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
-  await releaseCoupon(o.id);
-  await refundReward(o.id);
-  await releaseStock(o.id);
+  const done = await cancelOrderWhere({ id: o.id, status: "NEW" }, { cancelledBy: "CUSTOMER", cancelReason: "Cancelado pelo cliente" });
+  if (!done) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
 }
 
 /* -------------------------------- quadro da loja -------------------------------- */

@@ -34,10 +34,21 @@ export const MAX_IMAGE_SIDE = 1600;
 /**
  * Reduz e converte a foto para WebP antes de guardar: foto de celular de 4 MB vira
  * ~150 KB, e os metadados (EXIF com localização GPS do aparelho) são descartados.
- * GIF fica como veio (pode ser animado). Se a imagem não abrir, recusa o envio.
+ * GIF é regravado e continua animado. Se a imagem não abrir, recusa o envio.
  */
 async function optimizeImage(bytes: Uint8Array, type: string): Promise<{ bytes: Uint8Array; type: string }> {
-  if (type === "image/gif") return { bytes, type };
+  if (type === "image/gif") {
+    // GIF é regravado quadro a quadro (continua animado): o que vier escondido depois da imagem fica para trás
+    try {
+      const out = await sharp(bytes, { animated: true, limitInputPixels: 50_000_000 })
+        .resize({ width: MAX_IMAGE_SIDE, height: MAX_IMAGE_SIDE, fit: "inside", withoutEnlargement: true })
+        .gif()
+        .toBuffer();
+      return { bytes: new Uint8Array(out), type };
+    } catch {
+      throw new UploadError("Não conseguimos abrir esta imagem. Tente outra foto.");
+    }
+  }
   try {
     const out = await sharp(bytes, { limitInputPixels: 50_000_000 })
       .rotate() // aplica a orientação do EXIF antes de descartá-lo

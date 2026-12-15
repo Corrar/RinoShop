@@ -72,6 +72,9 @@ export function HoursEditor({
 
             <div className="grid gap-2">
               {!open && <p className="flex h-10 items-center text-[13.5px] text-fg-3">Fechado</p>}
+              {slots.length === 1 && slots[0][0] === slots[0][1] && (
+                <p className="text-[12.5px] font-medium text-mint">Aberto 24 horas (abre e fecha no mesmo horário)</p>
+              )}
               {slots.map(([a, b], i) => (
                 <div
                   key={i}
@@ -117,6 +120,16 @@ export function HoursEditor({
                       className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink hover:bg-hover"
                     >
                       <Plus className="size-3.5" /> Intervalo
+                    </button>
+                  )}
+                  {!(slots.length === 1 && slots[0][0] === slots[0][1]) && (
+                    <button
+                      type="button"
+                      onClick={() => setDay(d, [["00:00", "00:00"]])}
+                      aria-label={`${WEEKDAYS[d]}: aberto 24 horas`}
+                      className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink hover:bg-hover"
+                    >
+                      24 horas
                     </button>
                   )}
                   <span className="inline-flex h-8 items-center gap-1 pl-2 text-xs text-fg-3">

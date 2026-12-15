@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { Check, Gift, Loader2, Minus, Plus, Scale, Stamp } from "lucide-react";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount } from "@/lib/loyalty";
@@ -39,6 +40,7 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
     if (state?.ok) setSaved(snapshot);
   }
   const dirty = snapshot !== saved;
+  useUnsavedGuard(dirty);
 
   const cents = (v: string) => {
     const n = parseMoney(v);

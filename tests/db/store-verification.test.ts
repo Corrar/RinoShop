@@ -358,9 +358,15 @@ describe("verifyStore", () => {
     expect(v).toMatchObject({ status: "DONE", verdict: "APPROVE", outcome: "AUTO_APPROVED", model: "claude-opus-5-5" });
   });
 
-  it("CNPJ ativo e nome batendo: ganha também o selo de verificada", async () => {
+  it("CNPJ ativo, nome batendo e dono entre os sócios: ganha também o selo de verificada", async () => {
     vi.stubGlobal("fetch", async () =>
-      Response.json({ razao_social: "DOCERIA VITEST LTDA", descricao_situacao_cadastral: "ATIVA", municipio: "RINOPOLIS", uf: "SP" }),
+      Response.json({
+        razao_social: "DOCERIA VITEST LTDA",
+        descricao_situacao_cadastral: "ATIVA",
+        municipio: "RINOPOLIS",
+        uf: "SP",
+        qsa: [{ nome_socio: NAME, qualificacao_socio: "Sócio-Administrador" }],
+      }),
     );
     const id = await newStore({ document: CNPJ });
     const { client } = fakeClient([verdict("APPROVE", 0.95, "sim")]);
@@ -368,6 +374,24 @@ describe("verifyStore", () => {
     expect(await db.store.findUniqueOrThrow({ where: { id }, select: { status: true, verified: true } })).toEqual({
       status: "ACTIVE",
       verified: true,
+    });
+  });
+
+  it("CNPJ de outra pessoa com o nome copiado: aprova, mas sem o selo", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        razao_social: "DOCERIA VITEST LTDA",
+        descricao_situacao_cadastral: "ATIVA",
+        municipio: "RINOPOLIS",
+        uf: "SP",
+        qsa: [{ nome_socio: "Fulano de Tal Sobrinho", qualificacao_socio: "Sócio-Administrador" }],
+      }),
+    );
+    const id = await newStore({ document: CNPJ });
+    await verifyStore(id, { client: fakeClient([verdict("APPROVE", 0.95, "sim")]).client });
+    expect(await db.store.findUniqueOrThrow({ where: { id }, select: { status: true, verified: true } })).toEqual({
+      status: "ACTIVE",
+      verified: false,
     });
   });
 
@@ -499,7 +523,15 @@ describe("novas tentativas", () => {
     vi.stubGlobal("fetch", async (url: string) => (String(url) === logo ? new Response(png) : Response.json({})));
     const id = await newStore({ logoUrl: logo });
     const { client, calls } = fakeClient([verdict("APPROVE")]);
-    await verifyStore(id, { client });
+    // só o Blob da nossa store passa (o host sai do token)
+    const before = process.env.BLOB_READ_WRITE_TOKEN;
+    process.env.BLOB_READ_WRITE_TOKEN = ["vercel", "blob", "rw", "abc123", "x"].join("_");
+    try {
+      await verifyStore(id, { client });
+    } finally {
+      if (before === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+      else process.env.BLOB_READ_WRITE_TOKEN = before;
+    }
     const content = (calls[0] as { messages: { content: { type: string }[] }[] }).messages[0].content;
     expect(content.filter((b) => b.type === "image")).toHaveLength(1);
   });

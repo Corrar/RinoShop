@@ -29,15 +29,17 @@ const BLOB_UPLOAD = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/up
 /**
  * Só o nosso store do Blob: qualquer outro passaria a regex (um lojista poderia apontar
  * para arquivo próprio, que não passou pela redução e limpeza de EXIF do upload).
+ * `strict` (validação no servidor): sem saber qual é o nosso store, nenhum Blob passa.
+ * Na tela (navegador, sem o token) basta o formato, só para escolher o otimizador.
  */
-function isOurBlob(url: string) {
+function isOurBlob(url: string, strict: boolean) {
   if (!BLOB_UPLOAD.test(url)) return false;
   const ours = ourBlobHost();
-  return !ours || new URL(url).host === ours;
+  return ours ? new URL(url).host === ours : !strict;
 }
 
-/** Imagem enviada pelo próprio app (disco/banco ou Vercel Blob) */
-export const isOwnImage = (url: string) => OWN_UPLOAD.test(url) || isOurBlob(url);
+/** Imagem enviada pelo próprio app (disco/banco ou Vercel Blob): valida o que o lojista salva */
+export const isOwnImage = (url: string) => OWN_UPLOAD.test(url) || isOurBlob(url, true);
 
 /** GIF não passa pelo otimizador (perderia a animação) */
-export const isOptimizable = (url: string) => isOwnImage(url) && !url.endsWith(".gif");
+export const isOptimizable = (url: string) => (OWN_UPLOAD.test(url) || isOurBlob(url, false)) && !url.endsWith(".gif");

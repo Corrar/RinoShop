@@ -275,7 +275,9 @@ export async function getSearchIndex(city?: ServedCity): Promise<SearchIndex> {
   const c = city ?? (await currentCity());
   const map = slots();
   const slot = map.get(c.slug);
-  if (slot && Date.now() - slot.at < TTL_MS) return slot.promise;
+  if (slot && slot.at !== INVALIDATED && Date.now() - slot.at < TTL_MS) return slot.promise;
+  // loja editada/suspensa agora: espera o índice novo em vez de mostrar o antigo uma última vez
+  const forced = slot?.at === INVALIDATED;
   const promise = buildIndex(c);
   const next: CacheSlot = { at: Date.now(), promise, last: slot?.last };
   map.set(c.slug, next);
@@ -290,13 +292,14 @@ export async function getSearchIndex(city?: ServedCity): Promise<SearchIndex> {
       else map.delete(c.slug);
     },
   );
-  if (slot?.last) return slot.last;
+  if (slot?.last && !forced) return slot.last;
   return promise;
 }
 
 /** Força reconstrução na próxima busca (ex.: após editar uma loja) */
+const INVALIDATED = -1;
 export function invalidateSearchIndex() {
-  for (const slot of slots().values()) slot.at = 0;
+  for (const slot of slots().values()) slot.at = INVALIDATED;
 }
 // toda alteração do painel/admin (revalidatePath) refaz o índice na próxima busca
 onPublicCacheClear(invalidateSearchIndex);

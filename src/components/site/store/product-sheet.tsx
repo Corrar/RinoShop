@@ -99,7 +99,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           name={p.name}
           imageUrl={p.imageUrl}
           emoji={p.emoji}
-          className="h-[clamp(200px,36dvh,320px)] w-full sm:absolute sm:inset-0 sm:h-auto"
+          className="h-[clamp(150px,calc(60dvh-200px),320px)] w-full sm:absolute sm:inset-0 sm:h-auto"
           emojiScale={0.56}
         />
         <SheetClose onClick={closeProduct} tone="glass" className="absolute right-3 top-3 z-30 sm:hidden" />

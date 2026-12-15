@@ -247,15 +247,25 @@ export function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-erro` : undefined}
         className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         {...props}
       />
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p id={`${id}-erro`} className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
-/** Bairro da entrega: lista da cidade (com a taxa de cada um quando a loja cobra por bairro) */
+const OTHER = "__outro__";
+
+/**
+ * Bairro da entrega: lista da cidade (com a taxa de cada um quando a loja cobra por bairro).
+ * A lista nunca é completa (loteamento novo, sítio, cidade vizinha): "Outro bairro" abre o campo livre.
+ */
 export function NeighborhoodField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
   const { store } = useStorePage();
   const id = useId();
@@ -264,6 +274,8 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
   const rules = { deliveryFee: store.deliveryFee, deliveryZones: store.deliveryZones, deliveryZonesOnly: store.deliveryZonesOnly };
   // o bairro salvo pode ter vindo do GPS com outra grafia ("vila nova")
   const match = list.find((n) => hoodKey(n) === hoodKey(value));
+  // bairro fora da lista (digitado antes ou vindo do endereço salvo): já abre no campo livre
+  const [other, setOther] = useState(() => Boolean(value) && !match);
   const label = (n: string) => {
     if (!zoned) return n;
     const q = deliveryQuote(rules, n);
@@ -273,6 +285,8 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
     return (
       <TextField field="neighborhood" label="Bairro" value={value} onChange={onChange} placeholder="Ex.: Centro" error={error} maxLength={60} />
     );
+  const allowOther = !(zoned && store.deliveryZonesOnly);
+  const freeText = allowOther && other && !match;
   return (
     <div data-field="neighborhood" className="grid gap-1.5">
       <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
@@ -280,9 +294,18 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
       </label>
       <select
         id={id}
-        value={match ?? ""}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={Boolean(error)}
+        value={freeText ? OTHER : (match ?? "")}
+        onChange={(e) => {
+          if (e.target.value === OTHER) {
+            setOther(true);
+            onChange("");
+          } else {
+            setOther(false);
+            onChange(e.target.value);
+          }
+        }}
+        aria-invalid={Boolean(error) && !freeText}
+        aria-describedby={error && !freeText ? `${id}-erro` : undefined}
         className="h-12 w-full min-w-0 appearance-none rounded-[14px] border border-line-2 bg-card bg-[right_14px_center] bg-no-repeat px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         style={{
           backgroundImage:
@@ -290,15 +313,35 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
         }}
       >
         <option value="" disabled>
-          {value && !match ? `${value} (escolha da lista)` : "Escolha o bairro"}
+          {value && !match && !allowOther ? `${value} (escolha da lista)` : "Escolha o bairro"}
         </option>
         {list.map((n) => (
           <option key={n} value={n}>
             {label(n)}
           </option>
         ))}
+        {/* loja que só entrega nos bairros dela: fora da lista não teria entrega mesmo */}
+        {allowOther && <option value={OTHER}>Outro bairro (digitar)</option>}
       </select>
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {freeText && (
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label="Nome do bairro"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-erro` : undefined}
+          placeholder="Digite o nome do bairro"
+          autoComplete="address-level3"
+          maxLength={60}
+          autoFocus
+          className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        />
+      )}
+      {error && (
+        <p id={`${id}-erro`} className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

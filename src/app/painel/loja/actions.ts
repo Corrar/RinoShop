@@ -73,6 +73,9 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["deliveryTimeMax"], message: "O tempo máximo deve ser maior que o mínimo." });
   });
 
+/** novas conferências automáticas que a edição de uma loja em análise pode pedir */
+const MAX_EDIT_CHECKS = 5;
+
 export async function updateStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
   const parsed = schema.safeParse(formToObject(fd));
@@ -135,6 +138,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       priceLevel: v.priceLevel,
       tags,
       openingHours: JSON.stringify(v.openingHours),
+      // o selo de verificada confere o nome com o CNPJ: trocou o nome, o selo sai até o admin conferir de novo
+      ...(store.verified && v.name !== store.name ? { verified: false } : {}),
     },
   });
 
@@ -143,8 +148,12 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   const KEY_FIELDS = ["name", "tagline", "description", "logoUrl", "coverUrl", "whatsapp", "phone", "instagram", "facebook", "website", "address", "neighborhood"] as const;
   const keyChanged = category.id !== store.categoryId || KEY_FIELDS.some((k) => (store[k] ?? null) !== (v[k] ?? null));
   if (store.status === "PENDING" && keyChanged && verificationEnabled()) {
-    const last = await db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } });
-    if (last?.status !== "RUNNING" && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
+    const [last, edits] = await Promise.all([
+      db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } }),
+      db.storeVerification.count({ where: { storeId: store.id, trigger: "edit" } }),
+    ]);
+    // no máximo algumas novas conferências por loja: depois disso, só o admin decide
+    if (last?.status !== "RUNNING" && edits < MAX_EDIT_CHECKS && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
       const storeId = store.id;
       after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
     }

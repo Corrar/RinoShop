@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { isValidElement, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const control =
@@ -26,6 +26,9 @@ export function Label({ className, ...props }: ComponentProps<"label">) {
   return <label className={cn("text-[13px] font-medium text-fg-2", className)} {...props} />;
 }
 
+const SIMPLE = new Set<unknown>(["input", "select", "textarea", Input, Select, Textarea]);
+const isSimpleControl = (node: ReactNode) => isValidElement(node) && SIMPLE.has(node.type);
+
 /** Rótulo + controle + dica/erro */
 export function Field({
   label,
@@ -43,15 +46,28 @@ export function Field({
   children: ReactNode;
 }) {
   const err = Array.isArray(error) ? error[0] : error;
+  const note = err ? (
+    <p className="text-xs text-danger">{err}</p>
+  ) : hint ? (
+    <p className="text-xs text-fg-3">{hint}</p>
+  ) : null;
+  // sem htmlFor e com um campo simples dentro, o rótulo envolve o campo: o leitor de tela anuncia o
+  // nome do campo. Com grupos (botões, cores, switches) não: o rótulo acionaria o primeiro botão.
+  if (label && !htmlFor && isSimpleControl(children))
+    return (
+      <div className={cn("grid gap-1.5", className)}>
+        <label className="grid gap-1.5">
+          <span className="text-[13px] font-medium text-fg-2">{label}</span>
+          {children}
+        </label>
+        {note}
+      </div>
+    );
   return (
     <div className={cn("grid gap-1.5", className)}>
       {label && <Label htmlFor={htmlFor}>{label}</Label>}
       {children}
-      {err ? (
-        <p className="text-xs text-danger">{err}</p>
-      ) : hint ? (
-        <p className="text-xs text-fg-3">{hint}</p>
-      ) : null}
+      {note}
     </div>
   );
 }

@@ -303,15 +303,32 @@ export function OrderBoard({
           type="button"
           onClick={() => {
             unlockSound();
+            // som ligado mas travado pelo navegador: o toque só libera (não desliga)
+            if (sound && blocked) {
+              window.setTimeout(() => {
+                setBlocked(soundBlocked());
+                playChime();
+              }, 60);
+              return;
+            }
             soundStore.set(!sound);
             if (!sound) window.setTimeout(playChime, 60);
           }}
-          aria-pressed={sound}
-          className={cn(pill, "bg-card text-ink shadow-float hover:bg-hover")}
-          title={sound ? "Desligar o som" : "Ligar o som"}
+          aria-pressed={sound && !blocked}
+          className={cn(
+            pill,
+            sound && blocked ? "border-[1.5px] border-ink text-ink hover:bg-sunken/60" : "bg-card text-ink shadow-float hover:bg-hover",
+          )}
+          title={
+            sound && blocked
+              ? "O navegador só toca o aviso de pedido novo depois de um toque na página"
+              : sound
+                ? "Desligar o som"
+                : "Ligar o som"
+          }
         >
-          {sound ? <Volume2 /> : <VolumeX className="text-fg-3" />}
-          {sound ? "Som ligado" : "Som desligado"}
+          {sound && !blocked ? <Volume2 /> : <VolumeX className={sound ? undefined : "text-fg-3"} />}
+          {sound && blocked ? "Toque para liberar o som" : sound ? "Som ligado" : "Som desligado"}
         </button>
 
         {perm !== "unsupported" && perm !== "granted" && (
@@ -357,28 +374,6 @@ export function OrderBoard({
           {offline ? "Sem conexão — tentando de novo…" : "Atualiza sozinho"}
         </span>
       </div>
-
-      {sound && blocked && (
-        <button
-          type="button"
-          onClick={() => {
-            unlockSound();
-            window.setTimeout(() => {
-              setBlocked(soundBlocked());
-              playChime();
-            }, 60);
-          }}
-          className="flex items-center gap-4 rounded-[24px] bg-card p-4 text-left shadow-float transition-transform active:scale-[.99] sm:p-5"
-        >
-          <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
-            <Volume2 className="size-[18px]" />
-          </span>
-          <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
-            <b className="text-[15px] font-semibold text-ink">Toque aqui para liberar o som</b>
-            <span className="text-[13px] text-fg-2">O navegador só toca o aviso de pedido novo depois de um toque na página.</span>
-          </span>
-        </button>
-      )}
 
       {!storeOpen && (
         <div className="flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-float sm:p-5">
@@ -514,6 +509,8 @@ function OrderCard({
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
 }) {
   const [busy, setBusy] = useState(false);
+  // previsão escolhida antes de aceitar (tocar no tempo só marca; quem aceita é o botão)
+  const [eta, setEta] = useState<number | null>(null);
   const wait = minutesSince(o.createdAt, now);
   const late = o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
   const shown = o.items.slice(0, 3);
@@ -571,16 +568,21 @@ function OrderCard({
 
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
-          <p className="px-1 text-[12px] font-medium text-fg-3">Aceitar com previsão de</p>
-          <div className="grid grid-cols-4 gap-1.5">
+          <p id={`eta-${o.id}`} className="px-1 text-[12px] font-medium text-fg-3">
+            Previsão de entrega (opcional)
+          </p>
+          <div role="group" aria-labelledby={`eta-${o.id}`} className="grid grid-cols-4 gap-1.5">
             {ETAS.map((m) => (
               <button
                 key={m}
                 type="button"
                 disabled={busy}
-                onClick={() => run(m)}
-                className="h-10 whitespace-nowrap rounded-full border-[1.5px] border-line-2 text-[13px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50"
-                title={`Aceitar com previsão de ${m} minutos`}
+                aria-pressed={eta === m}
+                onClick={() => setEta((v) => (v === m ? null : m))}
+                className={cn(
+                  "h-10 whitespace-nowrap rounded-full border-[1.5px] text-[13px] font-semibold transition-colors disabled:opacity-50",
+                  eta === m ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                )}
               >
                 {m} min
               </button>
@@ -589,11 +591,11 @@ function OrderCard({
           <button
             type="button"
             disabled={busy}
-            onClick={() => run()}
+            onClick={() => run(eta ?? undefined)}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
             <ChefHat className="size-[18px]" />
-            {busy ? "Aceitando…" : "Aceitar pedido"}
+            {busy ? "Aceitando…" : eta ? `Aceitar · ${eta} min` : "Aceitar pedido"}
           </button>
         </div>
       ) : (

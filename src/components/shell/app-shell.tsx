@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -48,6 +48,21 @@ export function AppShell({
   const setOpen = (v: boolean | ((p: boolean) => boolean)) =>
     setOpenAt((typeof v === "function" ? v(open) : v) ? pathname : null);
 
+  const drawerRef = useRef<HTMLElement>(null);
+  // gaveta aberta: foco no primeiro item, Esc fecha e devolve o foco para quem abriu
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    drawerRef.current?.querySelector<HTMLElement>("a[href], button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenAt(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+  }, [open]);
   const isActive = (it: ShellNavItem) =>
     it.exact ? pathname === it.href : pathname === it.href || pathname.startsWith(it.href + "/");
 
@@ -85,6 +100,12 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-bg">
+      <a
+        href="#conteudo"
+        className="sr-only z-[60] rounded-full bg-ink px-4 py-2 text-[14px] font-semibold text-white focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Pular para o conteúdo
+      </a>
       {/* topo mobile */}
       <div className="sticky top-0 z-40 flex h-14 items-center justify-between bg-bg/90 px-4 backdrop-blur-md lg:hidden">
         <Logo href={logoHref} suffix={logoSuffix} />
@@ -107,6 +128,8 @@ export function AppShell({
           )}
         />
         <aside
+          ref={drawerRef}
+          aria-label="Menu"
           className={cn(
             "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pt-20 shadow-[8px_0_24px_rgb(0_0_0/.08)]",
             "transition-transform duration-[260ms] ease-[cubic-bezier(.22,1,.36,1)]",
@@ -120,10 +143,11 @@ export function AppShell({
         </aside>
       </div>
 
-      <div className="flex min-h-dvh overflow-clip bg-bg">
+      {/* com a gaveta aberta, o Tab não vai para a página de trás */}
+      <div className="flex min-h-dvh overflow-clip bg-bg" inert={open}>
         {/* sidebar desktop */}
         <aside className="hidden w-[240px] shrink-0 bg-side lg:block">
-          <div className="no-scrollbar sticky top-0 flex max-h-dvh flex-col gap-6 overflow-y-auto px-3 py-5">
+          <div className="sticky top-0 flex max-h-dvh flex-col gap-6 overflow-y-auto px-3 py-5 [scrollbar-width:thin]">
             <div className="px-2">
               <Logo href={logoHref} suffix={logoSuffix} compact />
             </div>
@@ -133,7 +157,7 @@ export function AppShell({
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-x-clip">
+        <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip outline-none">
           <div
             className={cn(
               "mx-auto w-full max-w-[1180px] px-4 pt-6 sm:px-6 lg:px-10 lg:py-10",
@@ -166,7 +190,7 @@ export function AppShell({
                   <span className="relative">
                     {it.icon}
                     {it.badge != null && it.badge !== 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-bg bg-brand px-1 text-[9px] font-bold leading-none text-white">
+                      <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-bg bg-coral px-1 text-[10px] font-bold leading-none text-white">
                         {it.badge}
                       </span>
                     )}

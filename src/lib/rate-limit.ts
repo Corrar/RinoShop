@@ -59,17 +59,24 @@ export async function resetRateLimit(key: string) {
 }
 
 /**
- * IP do cliente para limites de frequência. Usa só cabeçalhos que a borda escreve
- * (o navegador não consegue forjar):
+ * IP do cliente para limites de frequência. Usa só o cabeçalho que a borda da plataforma
+ * escreve (o navegador não consegue forjar):
  * - Vercel: `x-vercel-forwarded-for` / `x-real-ip` (a Vercel sobrescreve o que vier do cliente);
  * - Cloudflare (Render fica atrás dela): `cf-connecting-ip` / `true-client-ip`.
- * O primeiro item de `x-forwarded-for` pode ser forjado pelo cliente: só vale fora de
- * produção (testes e máquina local).
+ * O cabeçalho de uma plataforma é texto livre na outra (na Render, um `x-vercel-forwarded-for`
+ * inventado a cada pedido furaria todos os limites), então só vale o da plataforma em que
+ * rodamos. O primeiro item de `x-forwarded-for` pode ser forjado: só vale fora de produção.
  */
-const IP_HEADERS = ["x-vercel-forwarded-for", "cf-connecting-ip", "true-client-ip", "x-real-ip", "x-forwarded-for"];
+const VERCEL_HEADERS = ["x-vercel-forwarded-for", "x-real-ip"];
+const EDGE_HEADERS = ["cf-connecting-ip", "true-client-ip"];
+const IP_HEADERS = [...VERCEL_HEADERS, ...EDGE_HEADERS, "x-forwarded-for"];
 let reportedHeaders = false;
 
-export function ipFromHeaders(hs: Headers, trustForwardedFor = process.env.NODE_ENV !== "production") {
+export function ipFromHeaders(
+  hs: Headers,
+  trustForwardedFor = process.env.NODE_ENV !== "production",
+  onVercel = Boolean(process.env.VERCEL),
+) {
   if (!reportedHeaders && process.env.NODE_ENV === "production") {
     // uma vez por processo: quais cabeçalhos de IP a plataforma entrega (só os nomes, sem o IP)
     reportedHeaders = true;
@@ -77,11 +84,9 @@ export function ipFromHeaders(hs: Headers, trustForwardedFor = process.env.NODE_
     console.log(JSON.stringify({ event: "ip_headers", headers: seen }));
   }
   const first = (v: string | null) => v?.split(",")[0]?.trim() || "";
+  const trusted = onVercel ? VERCEL_HEADERS : EDGE_HEADERS;
   const ip =
-    first(hs.get("x-vercel-forwarded-for")) ||
-    first(hs.get("cf-connecting-ip")) ||
-    first(hs.get("true-client-ip")) ||
-    first(hs.get("x-real-ip")) ||
+    trusted.map((k) => first(hs.get(k))).find(Boolean) ||
     (trustForwardedFor ? first(hs.get("x-forwarded-for")) : "") ||
     // sem nenhum cabeçalho confiável: o último salto do x-forwarded-for é o do proxy da plataforma
     hs.get("x-forwarded-for")?.split(",").pop()?.trim() ||

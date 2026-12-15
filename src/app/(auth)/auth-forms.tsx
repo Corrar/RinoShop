@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ComponentProps, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserRound, type LucideIcon } from "lucide-react";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,17 @@ const authInput =
   "h-[52px] rounded-[14px] border-[1.5px] border-line-2 bg-white pl-11 text-[15.5px] hover:border-ink/30 " +
   "focus:border-ink focus:bg-white aria-[invalid=true]:border-danger";
 
+/** Depois de enviar com erro: leva o foco ao primeiro campo marcado (ou à mensagem geral) */
+function useFocusFirstError(state: AuthState) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!state || state.ok || !ref.current) return;
+    const field = ref.current.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (field ?? ref.current.querySelector<HTMLElement>('[role="alert"]'))?.focus();
+  }, [state]);
+  return ref;
+}
+
 export function AuthField({
   id,
   label,
@@ -39,6 +50,14 @@ export function AuthField({
   children: ReactNode;
 }) {
   const err = Array.isArray(error) ? error[0] : error;
+  const errId = `${id}-erro`;
+  // liga a mensagem ao campo (o leitor de tela lê o erro junto com o rótulo)
+  useEffect(() => {
+    const input = document.getElementById(id);
+    if (!input) return;
+    if (err) input.setAttribute("aria-describedby", errId);
+    else input.removeAttribute("aria-describedby");
+  }, [id, err, errId]);
   return (
     <div className="grid gap-2">
       <label htmlFor={id} className="flex items-center gap-2 text-[14px] font-semibold text-ink">
@@ -56,7 +75,13 @@ export function AuthField({
         />
         {children}
       </div>
-      {err ? <p className="text-[12.5px] text-danger">{err}</p> : hint}
+      {err ? (
+        <p id={errId} className="text-[12.5px] text-danger">
+          {err}
+        </p>
+      ) : (
+        hint
+      )}
     </div>
   );
 }
@@ -134,8 +159,9 @@ function StrengthMeter({ value }: { value: string }) {
 
 export function LoginForm({ next }: { next?: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeLogin, null);
+  const formRef = useFocusFirstError(state);
   return (
-    <form action={action} className="grid gap-5" noValidate>
+    <form ref={formRef} action={action} className="grid gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       <FormMessage state={state} />
       <AuthField id="email" label="E-mail" icon={Mail} error={state?.errors?.email}>
@@ -172,8 +198,9 @@ export function LoginForm({ next }: { next?: string }) {
 
 export function ResetPasswordForm({ token, cta }: { token: string; cta: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeReset, null);
+  const formRef = useFocusFirstError(state);
   return (
-    <form action={action} className="grid gap-4" noValidate>
+    <form ref={formRef} action={action} className="grid gap-4" noValidate>
       <input type="hidden" name="token" value={token} />
       <FormMessage state={state} />
       <Field label="Nova senha" htmlFor="password" error={state?.errors?.password} hint="Pelo menos 8 caracteres.">
@@ -191,9 +218,10 @@ export function ResetPasswordForm({ token, cta }: { token: string; cta: string }
 
 export function SignupForm({ next }: { next?: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeSignup, null);
+  const formRef = useFocusFirstError(state);
   const [pw, setPw] = useState("");
   return (
-    <form action={action} className="grid gap-5" noValidate>
+    <form ref={formRef} action={action} className="grid gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       <FormMessage state={state} />
       <AuthField id="name" label="Nome" icon={UserRound} error={state?.errors?.name}>

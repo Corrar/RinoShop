@@ -3,22 +3,14 @@
 import { useState } from "react";
 import { Check, Clock, Copy, Tag, X } from "lucide-react";
 import { couponScope } from "@/lib/cart";
-import { date, money } from "@/lib/format";
+import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { copyText } from "@/components/site/copy-code-button";
 import { couponPillText } from "@/components/site/bits";
 import { track } from "@/components/site/track";
+import { expiresLabel } from "@/components/site/coupon-stub";
 import type { StoreCoupon } from "./types";
-
-function expiresLabel(endsAt: Date | null) {
-  if (!endsAt) return "Sem data para acabar";
-  const days = Math.ceil((endsAt.getTime() - Date.now()) / 86_400_000);
-  if (days <= 0) return "Acaba hoje";
-  if (days === 1) return "Acaba amanhã";
-  if (days <= 7) return `Acaba em ${days} dias`;
-  return `Até ${date(endsAt, { day: "2-digit", month: "short" })}`;
-}
 
 /** Cupons da loja em cartões verdes compactos (estilo iFood): copiar código e aplicar na sacola */
 export function CouponStrip() {
@@ -29,7 +21,7 @@ export function CouponStrip() {
       <h2 id="cupons-loja" className="mb-2.5 text-[18px] font-semibold text-ink">
         Cupons da loja
       </h2>
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         {coupons.map((c) => (
           <CouponTicket key={c.id} c={c} />
         ))}

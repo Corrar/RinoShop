@@ -95,7 +95,7 @@ export default async function ErrorsPage() {
       </header>
 
       {groups.length ? (
-        <ul className="grid gap-4">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {groups.map((g) => (
             <CauseCard key={g.cause.key} group={g} />
           ))}
@@ -164,7 +164,7 @@ function ErrorRow({ row: r }: { row: Row }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="break-words text-[14px] font-medium leading-snug text-ink">
-            {call ? <code className="rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[12.5px]">{call}</code> : errorHeadline(r.message)}
+            {call ? <code className="break-all rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[12.5px]">{call}</code> : errorHeadline(r.message)}
           </p>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-fg-2">
             {route && <span className="max-w-full truncate rounded-full bg-sunken px-2 py-0.5 font-mono text-[11.5px] text-ink">{route}</span>}

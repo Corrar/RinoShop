@@ -200,7 +200,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
                 key={t.tag}
                 href={href({ tag: on ? null : t.tag })}
                 scroll={false}
-                aria-pressed={on}
+                aria-current={on ? "true" : undefined}
                 className={cn(chipClass(on), "capitalize")}
               >
                 {t.tag}
