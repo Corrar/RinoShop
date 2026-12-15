@@ -1,5 +1,6 @@
 import { money } from "./format";
 import { normalize } from "./utils";
+import { rewardDiscount, type LoyaltyRules } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
 
 /* ==========================================================================
@@ -295,7 +296,10 @@ export function evaluateCoupon(
 export type CartTotals = {
   count: number;
   subtotal: number;
+  /** desconto do cupom nos itens */
   discount: number;
+  /** desconto do prêmio do cartão fidelidade (não soma com cupom) */
+  loyaltyDiscount: number;
   /** taxa cheia da loja (null = a combinar) — 0 quando retirada */
   deliveryFee: number | null;
   deliveryDiscount: number;
@@ -371,16 +375,19 @@ export function computeTotals(input: {
   /** taxa de entrega da loja (centavos); null = a combinar */
   deliveryFee: number | null;
   coupon: CartCoupon | null;
+  /** prêmio do cartão fidelidade em uso: o cupom sai e entra o desconto do prêmio */
+  reward?: Pick<LoyaltyRules, "rewardPercent" | "maxDiscount"> | null;
 }): CartTotals {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
   const deliveryFee = input.mode === "DELIVERY" ? input.deliveryFee : 0;
-  const coupon = input.coupon ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee }) : null;
+  const coupon = input.coupon && !input.reward ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee }) : null;
+  const loyaltyDiscount = input.reward ? rewardDiscount(input.reward, subtotal) : 0;
   const discount = coupon?.valid ? coupon.discount : 0;
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
   const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
-  const total = Math.max(0, subtotal - discount) + (deliveryCharged ?? 0);
-  return { count, subtotal, discount, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon };
+  const total = Math.max(0, subtotal - discount - loyaltyDiscount) + (deliveryCharged ?? 0);
+  return { count, subtotal, discount, loyaltyDiscount, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon };
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */
@@ -445,6 +452,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("");
   out.push(`Subtotal: ${brl(t.subtotal)}`);
   if (t.coupon?.valid && t.discount > 0) out.push(`Desconto (cupom ${t.coupon.code}): -${brl(t.discount)}`);
+  if (t.loyaltyDiscount > 0) out.push(`Prêmio do cartão fidelidade: -${brl(t.loyaltyDiscount)}`);
   if (o.mode === "DELIVERY") {
     if (t.deliveryFee == null) out.push("Taxa de entrega: a combinar");
     else if (t.deliveryCharged === 0)
@@ -532,9 +540,17 @@ export function validateCheckout(o: {
  * que o cupom pagou (é o quanto o cliente economizou). Para mostrar a conta certa,
  * o desconto dos itens sai do total, e o resto foi a taxa de entrega.
  */
-export function orderDiscounts(o: { subtotal: number; discount: number; deliveryCharged: number | null; total: number }) {
-  const items = Math.max(0, Math.min(o.discount, o.subtotal - (o.total - (o.deliveryCharged ?? 0))));
-  return { items, delivery: Math.max(0, o.discount - items) };
+export function orderDiscounts(o: {
+  subtotal: number;
+  discount: number;
+  deliveryCharged: number | null;
+  total: number;
+  /** parte do desconto nos itens que veio do prêmio do cartão fidelidade */
+  loyaltyDiscount?: number | null;
+}) {
+  const onItems = Math.max(0, Math.min(o.discount, o.subtotal - (o.total - (o.deliveryCharged ?? 0))));
+  const loyalty = Math.max(0, Math.min(o.loyaltyDiscount ?? 0, onItems));
+  return { items: onItems - loyalty, loyalty, delivery: Math.max(0, o.discount - onItems) };
 }
 
 /** Texto da linha de entrega de um pedido já feito */

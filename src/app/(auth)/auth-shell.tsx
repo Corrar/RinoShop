@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronLeft, Store } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
-import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
+import { WORDMARK_TAG_BOX, WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
  * A etiqueta do pingo do "i" do logotipo, pendurada pelo furo (girada 120° em torno
  * dele). viewBox recortado com o furo e a ponta no centro horizontal.
  */
-const TAG_BOX = { x: 72, y: 13, w: 28.8, h: 39.6 };
+const TAG_BOX = WORDMARK_TAG_BOX;
 /** o fio termina na ponta de cima da etiqueta (0,9 abaixo do topo do viewBox), um pouco por trás dela: nada atravessa o furo */
 const TIP_TUCK = 2.2;
 

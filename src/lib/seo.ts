@@ -1,5 +1,6 @@
 import { parseHours } from "./hours";
 import { onlyDigits } from "./utils";
+import { storeSocialLinks } from "@/lib/socials";
 import { FOOD_CATEGORIES } from "./verticals";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -34,6 +35,11 @@ export type SeoStore = {
   ratingCount: number;
   latitude: number | null;
   longitude: number | null;
+  instagram?: string | null;
+  facebook?: string | null;
+  tiktok?: string | null;
+  youtube?: string | null;
+  website?: string | null;
   category: { slug: string; name: string };
   products: SeoProduct[];
 };
@@ -51,6 +57,7 @@ export function storeJsonLd(store: SeoStore, base: string) {
   const food = FOOD_CATEGORIES.has(store.category.slug);
   const type = food ? "Restaurant" : store.category.slug === "farmacias" ? "Pharmacy" : "Store";
   const phone = onlyDigits(store.whatsapp || store.phone);
+  const sameAs = [...storeSocialLinks(store).map((l) => l.href), ...(store.website ? [store.website] : [])];
 
   const hours = parseHours(store.openingHours);
   const openingHoursSpecification = Object.entries(hours).flatMap(([d, slots]) =>
@@ -126,6 +133,8 @@ export function storeJsonLd(store: SeoStore, base: string) {
     ...(store.logoUrl ? { logo: abs(base, store.logoUrl) } : {}),
     ...(phone ? { telephone: `+55${phone}` } : {}),
     priceRange: "$".repeat(Math.min(4, Math.max(1, store.priceLevel))),
+    // perfis da própria loja (redes e site): o Google liga tudo à mesma empresa
+    ...(sameAs.length ? { sameAs } : {}),
     address: {
       "@type": "PostalAddress",
       ...(store.address ? { streetAddress: store.address } : {}),

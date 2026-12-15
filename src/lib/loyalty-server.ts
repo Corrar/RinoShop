@@ -1,0 +1,193 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { addStamp, loyaltyRules, stampCheck, type LoyaltyRules } from "@/lib/loyalty";
+
+/* ==========================================================================
+   Cartão fidelidade no banco: selo ao concluir o pedido, prêmio gasto no
+   pedido e devolvido no cancelamento. As regras ficam em lib/loyalty.ts.
+   ========================================================================== */
+
+export const loyaltyStoreSelect = {
+  ownerId: true,
+  loyaltyEnabled: true,
+  loyaltyGoal: true,
+  loyaltyRewardPercent: true,
+  loyaltyMaxDiscount: true,
+  loyaltyMinOrder: true,
+} satisfies Prisma.StoreSelect;
+
+export type StampResult = { stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
+
+/**
+ * Dá o selo de um pedido concluído (uma vez só por pedido). A linha do cartão é
+ * travada (FOR UPDATE): dois pedidos concluídos juntos não perdem selo.
+ */
+export async function awardStamp(orderId: string): Promise<StampResult> {
+  return db.$transaction(async (tx) => {
+    const o = await tx.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        userId: true,
+        storeId: true,
+        status: true,
+        channel: true,
+        subtotal: true,
+        loyaltyDiscount: true,
+        loyaltyStamped: true,
+        completedAt: true,
+        store: { select: loyaltyStoreSelect },
+      },
+    });
+    if (!o || o.status !== "COMPLETED" || o.channel !== "APP" || o.loyaltyStamped || !o.userId) return null;
+    const rules = loyaltyRules(o.store);
+    if (!rules.enabled) return null;
+
+    const card = await tx.loyaltyCard.upsert({
+      where: { storeId_userId: { storeId: o.storeId, userId: o.userId } },
+      update: {},
+      create: { storeId: o.storeId, userId: o.userId },
+      select: { id: true },
+    });
+    const [locked] = await tx.$queryRaw<{ stamps: number; rewards: number; lastStampAt: Date | null }[]>`
+      SELECT "stamps", "rewards", "lastStampAt" FROM "LoyaltyCard" WHERE "id" = ${card.id} FOR UPDATE`;
+
+    const check = stampCheck(
+      rules,
+      {
+        userId: o.userId,
+        ownerId: o.store.ownerId,
+        subtotal: o.subtotal,
+        usedReward: o.loyaltyDiscount > 0,
+        completedAt: o.completedAt ?? new Date(),
+      },
+      locked?.lastStampAt ?? null,
+    );
+    // marca o pedido mesmo sem selo: a decisão vale para sempre (não reavalia depois)
+    const claimed = await tx.order.updateMany({ where: { id: o.id, loyaltyStamped: false }, data: { loyaltyStamped: true } });
+    if (!claimed.count || !check.ok) return { stamped: false, earned: false, stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0, goal: rules.goal };
+
+    const next = addStamp({ stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0 }, rules.goal);
+    await tx.loyaltyCard.update({
+      where: { id: card.id },
+      data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastStampAt: o.completedAt ?? new Date() },
+    });
+    return { stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
+  });
+}
+
+/** Gasta 1 prêmio dentro da transação do pedido (recusa se acabou de ser usado em outro) */
+export async function spendReward(tx: Prisma.TransactionClient, storeId: string, userId: string) {
+  const res = await tx.loyaltyCard.updateMany({
+    where: { storeId, userId, rewards: { gt: 0 } },
+    data: { rewards: { decrement: 1 }, redeemed: { increment: 1 } },
+  });
+  return res.count > 0;
+}
+
+/** Pedido com prêmio cancelado: o prêmio volta para o cartão */
+export async function refundReward(orderId: string) {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: { storeId: true, userId: true, loyaltyDiscount: true } });
+  if (!o?.userId || o.loyaltyDiscount <= 0) return;
+  await db.loyaltyCard.updateMany({
+    where: { storeId: o.storeId, userId: o.userId, redeemed: { gt: 0 } },
+    data: { rewards: { increment: 1 }, redeemed: { decrement: 1 } },
+  });
+}
+
+export type CustomerCard = { stamps: number; rewards: number; totalStamps: number; lastStampAt: Date | null };
+
+/** Cartão do cliente nesta loja (null = ainda não tem selo nenhum) */
+export async function getLoyaltyCard(storeId: string, userId: string | null | undefined): Promise<CustomerCard | null> {
+  if (!userId) return null;
+  return db.loyaltyCard.findUnique({
+    where: { storeId_userId: { storeId, userId } },
+    select: { stamps: true, rewards: true, totalStamps: true, lastStampAt: true },
+  });
+}
+
+/** Cartões do cliente em todas as lojas (perfil), os com prêmio primeiro */
+export async function getUserLoyaltyCards(userId: string) {
+  const rows = await db.loyaltyCard.findMany({
+    where: { userId, OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }], store: { status: "ACTIVE" } },
+    orderBy: [{ rewards: "desc" }, { updatedAt: "desc" }],
+    take: 30,
+    select: {
+      stamps: true,
+      rewards: true,
+      store: {
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          logoUrl: true,
+          brandColor: true,
+          loyaltyEnabled: true,
+          loyaltyGoal: true,
+          loyaltyRewardPercent: true,
+          loyaltyMaxDiscount: true,
+          loyaltyMinOrder: true,
+        },
+      },
+    },
+  });
+  // prêmio ganho continua valendo mesmo se a loja pausar o programa; cartão sem prêmio de loja pausada some
+  return rows
+    .map((r) => ({ ...r, rules: loyaltyRules(r.store) }))
+    .filter((r) => r.rules.enabled || r.rewards > 0);
+}
+
+export type LoyaltyCustomer = { name: string; stamps: number; rewards: number; totalStamps: number; redeemed: number };
+
+/** Números do programa para o painel do lojista */
+export async function getLoyaltySummary(storeId: string, rules: LoyaltyRules) {
+  const [agg, closeRows, top, rewardOrders] = await Promise.all([
+    db.loyaltyCard.aggregate({
+      where: { storeId },
+      _count: { _all: true },
+      _sum: { rewards: true, redeemed: true, totalStamps: true },
+    }),
+    // a 1 ou 2 selos do prêmio: bons para lembrar
+    db.loyaltyCard.count({ where: { storeId, rewards: 0, stamps: { gte: Math.max(1, rules.goal - 2) } } }),
+    db.loyaltyCard.findMany({
+      where: { storeId, totalStamps: { gt: 0 } },
+      orderBy: [{ totalStamps: "desc" }, { updatedAt: "desc" }],
+      take: 8,
+      select: { stamps: true, rewards: true, totalStamps: true, redeemed: true, user: { select: { name: true } } },
+    }),
+    db.order.aggregate({
+      where: { storeId, channel: "APP", loyaltyDiscount: { gt: 0 }, status: "COMPLETED" },
+      _count: { _all: true },
+      _sum: { total: true, loyaltyDiscount: true },
+    }),
+  ]);
+  return {
+    customers: agg._count._all,
+    stamps: agg._sum.totalStamps ?? 0,
+    rewardsOpen: agg._sum.rewards ?? 0,
+    redeemed: agg._sum.redeemed ?? 0,
+    closeToReward: closeRows,
+    rewardOrders: rewardOrders._count._all,
+    rewardRevenue: rewardOrders._sum.total ?? 0,
+    rewardGiven: rewardOrders._sum.loyaltyDiscount ?? 0,
+    top: top.map<LoyaltyCustomer>((c) => ({
+      // só o primeiro nome: o lojista reconhece o cliente sem expor o nome completo
+      name: c.user.name.trim().split(/\s+/)[0] || "Cliente",
+      stamps: c.stamps,
+      rewards: c.rewards,
+      totalStamps: c.totalStamps,
+      redeemed: c.redeemed,
+    })),
+  };
+}
+
+/** Ticket médio (itens) dos pedidos concluídos pelo app nos últimos 90 dias; null sem pedidos */
+export async function getAvgTicket(storeId: string) {
+  const since = new Date(Date.now() - 90 * 86_400_000);
+  const r = await db.order.aggregate({
+    where: { storeId, channel: "APP", status: "COMPLETED", createdAt: { gte: since } },
+    _avg: { subtotal: true },
+  });
+  return r._avg.subtotal ? Math.round(r._avg.subtotal) : null;
+}

@@ -6,6 +6,7 @@ import { orderNumber } from "./constants";
 import { orderToken } from "./orders";
 import { money } from "./format";
 import { siteUrl } from "./site";
+import { loyaltyRules, progressText } from "./loyalty";
 
 /**
  * Notificação push (Web Push) para o celular do lojista, mesmo com a tela bloqueada.
@@ -107,6 +108,8 @@ export function orderStatusPush(o: {
   etaMinutes: number | null;
   cancelledBy: string | null;
   cancelReason: string | null;
+  /** texto do cartão fidelidade quando este pedido deu selo */
+  loyalty?: string | null;
 }): { title: string; body: string } | null {
   const delivery = o.mode === "DELIVERY";
   switch (o.status) {
@@ -120,7 +123,10 @@ export function orderStatusPush(o: {
         ? { title: "Seu pedido saiu para entrega", body: `${o.storeName} já mandou o seu pedido. Fique de olho na porta!` }
         : { title: "Seu pedido está pronto", body: `Pode retirar na ${o.storeName}.` };
     case "COMPLETED":
-      return { title: delivery ? "Pedido entregue" : "Pedido retirado", body: `Bom apetite! Conte como foi a ${o.storeName}.` };
+      return {
+        title: delivery ? "Pedido entregue" : "Pedido retirado",
+        body: o.loyalty ? `+1 selo no cartão fidelidade. ${o.loyalty}.` : `Bom apetite! Conte como foi a ${o.storeName}.`,
+      };
     case "CANCELLED":
       if (o.cancelledBy === "CUSTOMER") return null;
       return { title: `${o.storeName} cancelou o pedido`, body: o.cancelReason || "Toque para ver os detalhes." };
@@ -147,12 +153,34 @@ export async function notifyOrderStatus(orderId: string) {
         etaMinutes: true,
         cancelledBy: true,
         cancelReason: true,
-        store: { select: { name: true } },
+        userId: true,
+        storeId: true,
+        completedAt: true,
+        loyaltyStamped: true,
+        store: {
+          select: {
+            name: true,
+            loyaltyEnabled: true,
+            loyaltyGoal: true,
+            loyaltyRewardPercent: true,
+            loyaltyMaxDiscount: true,
+            loyaltyMinOrder: true,
+          },
+        },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
     });
     if (!o || !o.watches.length) return;
-    const msg = orderStatusPush({ ...o, storeName: o.store.name });
+    // o selo deste pedido grava lastStampAt = completedAt: assim sabemos que ele contou
+    let loyalty: string | null = null;
+    if (o.status === "COMPLETED" && o.loyaltyStamped && o.userId && o.completedAt) {
+      const card = await db.loyaltyCard.findUnique({
+        where: { storeId_userId: { storeId: o.storeId, userId: o.userId } },
+        select: { stamps: true, rewards: true, lastStampAt: true },
+      });
+      if (card?.lastStampAt?.getTime() === o.completedAt.getTime()) loyalty = progressText(card, loyaltyRules(o.store));
+    }
+    const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty });
     if (msg) {
       const token = o.idemKey ? orderToken(o.idemKey) : null;
       const { dead } = await deliver(o.watches, {

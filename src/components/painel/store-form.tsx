@@ -38,6 +38,8 @@ import {
 import { HoursEditor } from "./hours-editor";
 import { DeliveryZonesEditor } from "./delivery-zones";
 import type { DeliveryZone } from "@/lib/cart";
+import { SOCIAL_NAMES, parseSocial, socialLabel, socialInputValue, socialUrl, type SocialKey } from "@/lib/socials";
+import { SocialIcon } from "@/components/site/icons";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
 import { StoreQuality, type QualityItem } from "./store-quality";
 
@@ -56,6 +58,9 @@ export type StoreFormData = {
   whatsapp: string | null;
   phone: string | null;
   instagram: string | null;
+  facebook: string | null;
+  tiktok: string | null;
+  youtube: string | null;
   website: string | null;
   email: string | null;
   address: string;
@@ -130,7 +135,11 @@ export function StoreForm({
   const [hours, setHours] = useState<OpeningHours>(parseHours(store.openingHours));
   const [previewTab, setPreviewTab] = useState<"lista" | "pagina">("lista");
   const [whatsapp, setWhatsapp] = useState(formatPhone(store.whatsapp));
-  const [instagram, setInstagram] = useState(store.instagram ? `@${store.instagram}` : "");
+  const [instagram, setInstagram] = useState(socialInputValue("instagram", store.instagram));
+  const [facebook, setFacebook] = useState(socialInputValue("facebook", store.facebook));
+  const [tiktok, setTiktok] = useState(socialInputValue("tiktok", store.tiktok));
+  const [youtube, setYoutube] = useState(socialInputValue("youtube", store.youtube));
+  const socialsFilled = [instagram, facebook, tiktok, youtube].filter((v) => v.replace("@", "").trim().length >= 2).length;
 
   const logoUrl = useHiddenInputValue(formRef, "logoUrl", store.logoUrl ?? "");
   const coverUrl = useHiddenInputValue(formRef, "coverUrl", store.coverUrl ?? "");
@@ -170,14 +179,14 @@ export function StoreForm({
     { key: "desc", icon: FileText, label: "Descrição com o que você vende", href: "#sobre", done: description.trim().length >= 40 },
     { key: "tags", icon: Search, label: "3 ou mais palavras-chave", href: "#sobre", done: tags.length >= 3 },
     { key: "zap", icon: MessageCircle, label: "WhatsApp pra receber pedidos", href: "#contato", done: whatsapp.replace(/\D/g, "").length >= 10 },
-    { key: "insta", icon: AtSign, label: "Instagram da loja", href: "#contato", done: instagram.replace("@", "").trim().length >= 2 },
+    { key: "insta", icon: AtSign, label: "Instagram ou outra rede social", href: "#redes", done: socialsFilled > 0 },
     { key: "receber", icon: ShoppingBag, label: "Retirada ou entrega", href: "#entrega", done: pickup || delivery },
     { key: "horas", icon: Clock, label: "Horário de funcionamento", href: "#horarios", done: Object.keys(hours).length > 0 },
   ];
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -410,15 +419,26 @@ export function StoreForm({
             <Field label="Telefone fixo" htmlFor="phone" error={err("phone")}>
               <Input id="phone" name="phone" inputMode="tel" defaultValue={formatPhone(store.phone)} placeholder="(18) 3586-1234" />
             </Field>
-            <Field label="Instagram" htmlFor="instagram" error={err("instagram")} hint="Só o @, sem o link.">
-              <Input id="instagram" name="instagram" value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@sualoja" />
-            </Field>
             <Field label="Site" htmlFor="website" error={err("website")}>
               <Input id="website" name="website" inputMode="url" defaultValue={store.website ?? ""} placeholder="www.sualoja.com.br" />
             </Field>
-            <Field label="E-mail" htmlFor="email" error={err("email")} className="sm:col-span-2">
+            <Field label="E-mail" htmlFor="email" error={err("email")}>
               <Input id="email" name="email" type="email" defaultValue={store.email ?? ""} placeholder="contato@sualoja.com.br" />
             </Field>
+          </div>
+        </FormSection>
+
+        <FormSection
+          id="redes"
+          icon={<AtSign />}
+          title="Redes sociais"
+          description="Cole o link do perfil ou só o @. Elas aparecem como botões na sua página e ajudam o cliente a conhecer a loja."
+        >
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <SocialField network="instagram" value={instagram} onChange={setInstagram} error={err("instagram")} placeholder="@sualoja" />
+            <SocialField network="facebook" value={facebook} onChange={setFacebook} error={err("facebook")} placeholder="facebook.com/sualoja" />
+            <SocialField network="tiktok" value={tiktok} onChange={setTiktok} error={err("tiktok")} placeholder="@sualoja" />
+            <SocialField network="youtube" value={youtube} onChange={setYoutube} error={err("youtube")} placeholder="youtube.com/@sualoja" />
           </div>
         </FormSection>
 
@@ -556,3 +576,41 @@ export function StoreForm({
   );
 }
 
+
+/** Campo de rede social: aceita link, @ ou nome e mostra na hora como vai ficar */
+function SocialField({
+  network,
+  value,
+  onChange,
+  error,
+  placeholder,
+}: {
+  network: SocialKey;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string | string[];
+  placeholder: string;
+}) {
+  const serverError = Array.isArray(error) ? error[0] : error;
+  const parsed = parseSocial(network, value);
+  const href = parsed.ok ? socialUrl(network, parsed.value) : null;
+  const label = parsed.ok ? socialLabel(network, parsed.value) : null;
+  const typed = value.trim();
+  // erro do servidor ou formato inválido (depois de algumas letras, para não brigar com quem ainda digita)
+  const problem = serverError ?? (!parsed.ok && typed.length > 3 ? parsed.message : undefined);
+  return (
+    <Field label={SOCIAL_NAMES[network]} htmlFor={network} error={problem} hint={typed ? undefined : "Opcional."}>
+      <div className="relative">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3">
+          <SocialIcon network={network} className="size-[18px]" />
+        </span>
+        <Input id={network} name={network} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="pl-10" autoComplete="off" />
+      </div>
+      {href && label && (
+        <a href={href} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-[13px] font-medium text-coral hover:underline">
+          Abrir {label}
+        </a>
+      )}
+    </Field>
+  );
+}

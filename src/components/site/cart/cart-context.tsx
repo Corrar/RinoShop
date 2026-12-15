@@ -58,6 +58,8 @@ type Ctx = {
   modes: FulfillmentMode[];
   mode: FulfillmentMode | null;
   coupon: StoreCoupon | null;
+  /** prêmio do cartão fidelidade: tem para usar? está ligado nesta sacola? */
+  reward: { available: boolean; on: boolean; setOn: (on: boolean) => void };
   totals: CartTotals;
   /** bairro do endereço salvo no aparelho */
   neighborhood: string;
@@ -143,9 +145,15 @@ export function StorePageProvider({
   );
   const quote = useMemo(() => deliveryQuote(rules, neighborhood), [rules, neighborhood]);
   const feeRange = useMemo(() => deliveryFeeRange(rules), [rules]);
+  // prêmio guardado no cartão: vem ligado (é o melhor desconto na maioria dos pedidos)
+  const loyalty = store.loyalty;
+  const rewardAvailable = Boolean(loyalty && !loyalty.isOwner && (loyalty.card?.rewards ?? 0) > 0);
+  const [rewardOn, setRewardOn] = useState(true);
+  const useReward = rewardAvailable && rewardOn;
+  const reward = useMemo(() => ({ available: rewardAvailable, on: useReward, setOn: setRewardOn }), [rewardAvailable, useReward]);
   const totals = useMemo(
-    () => computeTotals({ lines, mode, deliveryFee: quote.fee, coupon }),
-    [lines, mode, quote.fee, coupon],
+    () => computeTotals({ lines, mode, deliveryFee: quote.fee, coupon, reward: useReward ? loyalty?.rules : null }),
+    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules],
   );
 
   const write = useCallback(
@@ -356,6 +364,7 @@ export function StorePageProvider({
     modes,
     mode,
     coupon,
+    reward,
     totals,
     neighborhood,
     deliveryServed: quote.served,

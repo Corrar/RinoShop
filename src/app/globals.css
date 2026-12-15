@@ -304,6 +304,26 @@
   animation: rs-tag-sway var(--t, 3.6s) ease-in-out infinite alternate;
 }
 
+/* cartão fidelidade: o selo desce como um carimbo (grande e leve → prensado) */
+@keyframes rs-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.7) rotate(var(--r, 0deg));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.9) rotate(var(--r, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--r, 0deg));
+  }
+}
+.stamp-in {
+  animation: rs-stamp 460ms var(--ease-out-quint) both;
+  animation-delay: var(--d, 0ms);
+}
+
 /* lista de bairros com busca: abre descendo de leve a partir do campo */
 @keyframes rs-hood-pop {
   from {
@@ -737,6 +757,7 @@
   .rise,
   .tag-drop,
   .tag-sway,
+  .stamp-in,
   .hood-pop,
   .stagger > *,
   .reveal,

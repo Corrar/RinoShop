@@ -1,7 +1,10 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { Bike, Check, Plus, Store as StoreIcon, TicketPercent, X } from "lucide-react";
+import Link from "next/link";
+import { Bike, Check, Gift, Plus, Store as StoreIcon, TicketPercent, X } from "lucide-react";
+import { rewardDiscount } from "@/lib/loyalty";
+import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -90,7 +93,7 @@ export function ModeCard({ m, active, onSelect }: { m: FulfillmentMode; active: 
 }
 
 export function CouponBlock() {
-  const { coupons, coupon, totals, applyCoupon, removeCoupon, store } = useStorePage();
+  const { coupons, coupon, totals, applyCoupon, removeCoupon, store, reward } = useStorePage();
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const r = totals.coupon;
@@ -130,7 +133,9 @@ export function CouponBlock() {
                     : r.gift
                       ? `Brinde: ${r.gift}`
                       : "Cupom aplicado"
-                : r?.reason}
+                : reward.on
+                  ? "Não soma com o prêmio do cartão fidelidade. Fica guardado para outro pedido."
+                  : r?.reason}
             </p>
           </div>
           <button
@@ -287,5 +292,86 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
       </select>
       {error && <p className="text-xs text-danger">{error}</p>}
     </div>
+  );
+}
+
+/**
+ * Cartão fidelidade na sacola: com prêmio, a chave para usar (no lugar do cupom);
+ * sem prêmio, quanto falta e se este pedido vale selo.
+ */
+export function LoyaltyBlock() {
+  const { store, reward, totals, coupon } = useStorePage();
+  const loyalty = store.loyalty;
+  if (!loyalty || loyalty.isOwner) return null;
+  const { rules, card } = loyalty;
+
+  if (reward.available) {
+    const saves = rewardDiscount(rules, totals.subtotal);
+    return (
+      <section className="mt-6">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={reward.on}
+          onClick={() => reward.setOn(!reward.on)}
+          className={cn(
+            "flex w-full items-center gap-3 rounded-[18px] p-3.5 text-left transition-colors",
+            reward.on ? "bg-ink text-white" : "bg-card text-ink shadow-float",
+          )}
+        >
+          <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", reward.on ? "bg-brand text-white" : "bg-coral-soft text-coral")}>
+            <Gift className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-[14.5px] font-semibold">Usar prêmio do cartão: {rules.rewardPercent}% off</span>
+            <span className={cn("mt-0.5 block text-[12.5px]", reward.on ? "text-white/70" : "text-fg-2")}>
+              {reward.on ? `Você economiza ${money(saves)} nos itens` : `Economize ${money(saves)} neste pedido`}
+              {coupon ? " · não soma com cupom" : ""}
+            </span>
+          </span>
+          <span
+            aria-hidden
+            className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", reward.on ? "bg-brand" : "bg-raised")}
+          >
+            <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left]", reward.on ? "left-[18px]" : "left-0.5")} />
+          </span>
+        </button>
+      </section>
+    );
+  }
+
+  if (!rules.enabled) return null;
+  if (!loyalty.loggedIn)
+    return (
+      <p className="mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3.5 text-[13px] leading-snug text-fg-2 shadow-float">
+        <Gift className="size-[18px] shrink-0 text-coral" />
+        <span>
+          Esta loja dá {rules.rewardPercent}% off a cada {rules.goal} compras.{" "}
+          <Link href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`} className="font-semibold text-coral underline-offset-2 hover:underline">
+            Entre para juntar selos
+          </Link>
+        </span>
+      </p>
+    );
+
+  const stamps = card?.stamps ?? 0;
+  const short = rules.minOrder && totals.subtotal > 0 && totals.subtotal < rules.minOrder ? rules.minOrder - totals.subtotal : 0;
+  return (
+    <section className="mt-6 rounded-[18px] bg-card p-3.5 shadow-float">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13.5px] font-semibold text-ink">Cartão fidelidade</p>
+        <p className="text-[12.5px] tabular-nums text-fg-2">
+          {stamps} de {rules.goal} selos
+        </p>
+      </div>
+      <StampRow goal={rules.goal} stamps={stamps} tone="light" className="mt-2.5" />
+      <p className="mt-2.5 text-[12.5px] leading-snug text-fg-2">
+        {card?.stampedToday
+          ? "Você já ganhou o selo de hoje nesta loja. O próximo vale a partir de amanhã."
+          : short > 0
+            ? `Faltam ${money(short)} em itens para este pedido valer selo.`
+            : "Este pedido vale 1 selo quando a loja concluir o pedido."}
+      </p>
+    </section>
   );
 }

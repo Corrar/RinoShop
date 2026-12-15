@@ -31,6 +31,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           items: order.items,
           subtotal: order.subtotal,
           discount: order.discount,
+          loyaltyDiscount: order.loyaltyDiscount,
           deliveryCharged: order.deliveryCharged,
           total: order.total,
           couponCode: order.couponCode,

@@ -18,7 +18,7 @@ import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
 import { addressStore, EMPTY_ADDRESS, saveAddress, type AddressParts } from "../address-store";
-import { Block, ModeCard, CouponBlock, TextField, NeighborhoodField } from "./checkout-fields";
+import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { newKey, PlacedView, type Placed } from "./placed-view";
 
 /* ==========================================================================
@@ -110,7 +110,8 @@ function CartBody({ titleId }: { titleId: string }) {
         storeId: store.id,
         lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] })),
         mode,
-        coupon: ctx.cart?.coupon ?? null,
+        coupon: ctx.reward.on ? null : (ctx.cart?.coupon ?? null),
+        useReward: ctx.reward.on,
         neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
         payment: customer.payment,
@@ -252,6 +253,7 @@ function CartBody({ titleId }: { titleId: string }) {
         </Block>
 
         {/* CUPOM */}
+        <LoyaltyBlock />
         <CouponBlock />
 
         {/* DADOS */}

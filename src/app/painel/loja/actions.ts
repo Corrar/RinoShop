@@ -9,6 +9,19 @@ import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
 import { parseZones } from "@/lib/cart";
+import { parseSocial, type SocialKey } from "@/lib/socials";
+
+/** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
+const social = (key: SocialKey) =>
+  z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      const p = parseSocial(key, v);
+      if (p.ok) return p.value;
+      ctx.addIssue({ code: "custom", message: p.message });
+      return z.NEVER;
+    });
 
 const safeJson = (v: FormDataEntryValue | null): unknown => {
   if (typeof v !== "string" || v.length > 20_000) return [];
@@ -34,11 +47,10 @@ const schema = z
     brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida."),
     whatsapp: optionalPhone,
     phone: optionalPhone,
-    instagram: optionalText(80)
-      .transform((v) =>
-        v ? v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "") || null : null,
-      )
-      .refine((v) => !v || /^[A-Za-z0-9._]{1,30}$/.test(v), "Use só o @ do Instagram (letras, números, ponto e _)."),
+    instagram: social("instagram"),
+    facebook: social("facebook"),
+    tiktok: social("tiktok"),
+    youtube: social("youtube"),
     website: optionalText(200)
       .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
       .refine((v) => !v || z.url().safeParse(v).success, "Endereço de site inválido."),
@@ -102,6 +114,9 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       whatsapp: v.whatsapp,
       phone: v.phone,
       instagram: v.instagram,
+      facebook: v.facebook,
+      tiktok: v.tiktok,
+      youtube: v.youtube,
       website: v.website,
       email: v.email,
       address: v.address,

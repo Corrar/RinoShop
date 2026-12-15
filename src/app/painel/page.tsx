@@ -7,7 +7,7 @@ import {
   BadgeCheck,
   Check,
   ChevronRight,
-  Crown,
+  Gift,
   House,
   LayoutGrid,
   Link2,
@@ -128,7 +128,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       label: "Pedidos",
       caption: weekOrders ? `${number(weekOrders)} na semana` : store.whatsapp ? "Nenhum na semana" : "Ativar pedidos",
     },
-    { href: "/painel/plano", icon: <Crown />, label: "Plano", caption: store.subscription?.plan.name ?? "Grátis" },
+    // fidelidade no lugar do plano (que segue no menu): é a ferramenta que traz o cliente de volta
+    {
+      href: "/painel/fidelidade",
+      icon: <Gift />,
+      label: "Cartão fidelidade",
+      caption: store.loyaltyEnabled ? `${store.loyaltyGoal} compras = ${store.loyaltyRewardPercent}% off` : "Ligar cartão",
+    },
   ];
 
   const href = (patch: Record<string, string>) => {

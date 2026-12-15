@@ -1,3 +1,5 @@
+import type { StoreSocialLink } from "@/lib/socials";
+import type { LoyaltyRules } from "@/lib/loyalty";
 import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
@@ -55,6 +57,17 @@ export type StoreBasics = {
   deliveryTimeMax: number | null;
   /** tipo de loja (comida, moda, serviço…) para textos e rótulos */
   kind: StoreKind;
+  /** cartão fidelidade (null = loja sem programa e cliente sem prêmio guardado) */
+  loyalty: StoreLoyalty | null;
+};
+
+export type StoreLoyalty = {
+  rules: LoyaltyRules;
+  /** cartão de quem está vendo (null = sem conta ou sem selo ainda) */
+  card: { stamps: number; rewards: number; stampedToday: boolean } | null;
+  loggedIn: boolean;
+  /** o dono vendo a própria loja (não junta selo nem usa prêmio) */
+  isOwner: boolean;
 };
 
 export type StoreContacts = {
@@ -62,10 +75,10 @@ export type StoreContacts = {
   phone: string | null;
   phoneLabel: string | null;
   whatsappLabel: string | null;
-  instagramLabel: string | null;
   websiteLabel: string | null;
   maps: string | null;
-  instagram: string | null;
+  /** Instagram, Facebook, TikTok e YouTube preenchidos, na ordem fixa */
+  socials: StoreSocialLink[];
   website: string | null;
 };
 

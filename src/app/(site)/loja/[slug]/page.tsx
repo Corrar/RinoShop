@@ -30,6 +30,11 @@ import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoDat
 import { ipFromHeaders } from "@/lib/rate-limit";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
+import { storeSocialLinks } from "@/lib/socials";
+import { loyaltyRules } from "@/lib/loyalty";
+import { localDayKey } from "@/lib/dates";
+import { getLoyaltyCard } from "@/lib/loyalty-server";
+import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
 
 
 export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promise<Metadata> {
@@ -74,18 +79,6 @@ function phoneText(raw: string | null) {
   return d ? d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3") : null;
 }
 
-/** "https://instagram.com/loja/" → "@loja" */
-function instagramHandle(raw: string | null) {
-  if (!raw) return null;
-  const h = raw.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").split(/[/?#]/)[0].trim();
-  return h ? `@${h}` : null;
-}
-
-function instagramUrl(handle: string | null) {
-  if (!handle) return null;
-  if (/^https?:\/\//.test(handle)) return handle;
-  return `https://instagram.com/${handle.replace(/^@/, "").trim()}`;
-}
 
 export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const [{ slug }, sp] = await Promise.all([props.params, props.searchParams]);
@@ -103,7 +96,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   ]);
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
-  const [favorites, ownOld, pastOrder] = await Promise.all([
+  const loyaltyOn = loyaltyRules(store);
+  const [favorites, ownOld, pastOrder, loyaltyCard] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -116,7 +110,26 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     user && pedidoId
       ? db.order.findFirst({ where: { id: pedidoId, userId: user.id, storeId: store.id }, select: { id: true, items: true } })
       : null,
+    getLoyaltyCard(store.id, user?.id),
   ]);
+  // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
+  const isOwner = Boolean(user && user.id === store.ownerId);
+  const loyalty =
+    loyaltyOn.enabled || (loyaltyCard?.rewards ?? 0) > 0
+      ? {
+          rules: loyaltyOn,
+          card:
+            loyaltyCard && !isOwner
+              ? {
+                  stamps: loyaltyCard.stamps,
+                  rewards: loyaltyCard.rewards,
+                  stampedToday: Boolean(loyaltyCard.lastStampAt && localDayKey(loyaltyCard.lastStampAt) === localDayKey(new Date())),
+                }
+              : null,
+          loggedIn: Boolean(user),
+          isOwner,
+        }
+      : null;
   const reorder: ReorderInput | null = pastOrder
     ? {
         orderId: pastOrder.id,
@@ -165,6 +178,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKind(store.category.slug),
+    loyalty,
   };
 
   const contacts: StoreContacts = {
@@ -172,10 +186,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     phone: store.phone ? `tel:+55${onlyDigits(store.phone).replace(/^55/, "")}` : null,
     phoneLabel: phoneText(store.phone),
     whatsappLabel: phoneText(store.whatsapp),
-    instagramLabel: instagramHandle(store.instagram),
     websiteLabel: store.website ? store.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : null,
     maps: store.address ? mapsLink(store.address, store.city, store.state) : null,
-    instagram: instagramUrl(store.instagram),
+    socials: storeSocialLinks(store),
     website: store.website,
   };
 
@@ -249,7 +262,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
         source={source}
         phone={contacts.phone}
         maps={contacts.maps}
-        instagram={contacts.instagram}
+        socials={contacts.socials}
         website={contacts.website}
         layout="grid"
         className="mt-4 !grid-cols-1"
@@ -284,6 +297,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               <p className="mt-5 rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
                 Esta loja ainda não recebe pedidos pela sacola do Vitraa — use os botões de contato acima.
               </p>
+            )}
+
+            {loyalty && (
+              <StoreLoyaltyCard
+                {...loyalty}
+                loginHref={loginHref}
+                className="mt-5"
+              />
             )}
 
             <CouponStrip />

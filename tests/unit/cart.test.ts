@@ -86,6 +86,22 @@ describe("computeTotals", () => {
     expect(t.total).toBe(8270);
   });
 
+  it("prêmio do cartão fidelidade: desconta dos itens, tira o cupom e entra na mensagem", () => {
+    const t = computeTotals({
+      lines: cart(),
+      mode: "DELIVERY",
+      deliveryFee: 500,
+      coupon: coupon({ discountValue: 15 }),
+      reward: { rewardPercent: 40, maxDiscount: null },
+    });
+    expect(t.coupon).toBeNull();
+    expect(t.discount).toBe(0);
+    expect(t.loyaltyDiscount).toBe(Math.round(8270 * 0.4));
+    expect(t.total).toBe(8270 - 3308 + 500);
+    const msg = buildOrderMessage({ storeName: "Loja", lines: cart(), totals: t, mode: "DELIVERY", customer: { name: "Ana" }, payment: "PIX" });
+    expect(msg).toContain("Prêmio do cartão fidelidade: -R$ 33,08");
+  });
+
   it("cupom de % arredonda ao centavo e só desconta dos itens", () => {
     const t = computeTotals({ lines: cart(), mode: "DELIVERY", deliveryFee: 500, coupon: coupon({ discountValue: 15 }) });
     expect(t.discount).toBe(Math.round(8270 * 0.15));
@@ -258,13 +274,19 @@ describe("adicionais e variações", () => {
 describe("orderDiscounts", () => {
   it("separa frete grátis do desconto nos itens", () => {
     // subtotal 33,90, frete 7,50 pago pelo cupom: discount gravado 7,50, total 33,90
-    expect(orderDiscounts({ subtotal: 3390, discount: 750, deliveryCharged: 0, total: 3390 })).toEqual({ items: 0, delivery: 750 });
+    expect(orderDiscounts({ subtotal: 3390, discount: 750, deliveryCharged: 0, total: 3390 })).toEqual({ items: 0, loyalty: 0, delivery: 750 });
   });
   it("desconto só nos itens", () => {
-    expect(orderDiscounts({ subtotal: 5000, discount: 500, deliveryCharged: 300, total: 4800 })).toEqual({ items: 500, delivery: 0 });
+    expect(orderDiscounts({ subtotal: 5000, discount: 500, deliveryCharged: 300, total: 4800 })).toEqual({ items: 500, loyalty: 0, delivery: 0 });
   });
   it("retirada sem entrega", () => {
-    expect(orderDiscounts({ subtotal: 2000, discount: 200, deliveryCharged: null, total: 1800 })).toEqual({ items: 200, delivery: 0 });
+    expect(orderDiscounts({ subtotal: 2000, discount: 200, deliveryCharged: null, total: 1800 })).toEqual({ items: 200, loyalty: 0, delivery: 0 });
+  });
+  it("separa o prêmio do cartão fidelidade", () => {
+    // 40% de 50,00 = 20,00 de prêmio, entrega 5,00
+    expect(
+      orderDiscounts({ subtotal: 5000, discount: 2000, deliveryCharged: 500, total: 3500, loyaltyDiscount: 2000 }),
+    ).toEqual({ items: 0, loyalty: 2000, delivery: 0 });
   });
 });
 
