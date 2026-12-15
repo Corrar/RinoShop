@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -338,6 +340,44 @@ export function OnboardingWizard({
     mounted.current = true;
   }, [step]);
 
+  // rascunho na sessão da aba: ligação ou aba fechada pelo celular no meio não perde o cadastro
+  // (a senha nunca entra no rascunho; quem volta digita de novo)
+  const draft = useFormDraft(
+    "cadastro-empresa",
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    {
+      ownerName: "",
+      email: "",
+      ownerPhone: "",
+      storeName: "",
+      categoryIds: [] as string[],
+      otherOn: false,
+      categoryOther: "",
+      document: "",
+      sameNumber: true,
+      whatsappOwn: "",
+      address: "",
+      neighborhood: "",
+      city: HOME_CITY as City | null,
+    },
+    {
+      ownerName: setOwnerName,
+      email: setEmail,
+      ownerPhone: setOwnerPhone,
+      storeName: setStoreName,
+      categoryIds: setCategoryIds,
+      otherOn: setOtherOn,
+      categoryOther: setCategoryOther,
+      document: setDocument,
+      sameNumber: setSameNumber,
+      whatsappOwn: setWhatsappOwn,
+      address: setAddress,
+      neighborhood: setNeighborhood,
+      // outra cidade: busca os bairros dela de novo
+      city: (c) => (c ? chooseCity(c) : setCity(c)),
+    },
+  );
+
   const chosen = categoryIds.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c));
   const primary = chosen[0];
   const picked = categoryIds.length + (otherOn ? 1 : 0);
@@ -372,11 +412,13 @@ export function OnboardingWizard({
             return;
           }
           setGeneral(null);
+          draft.clear();
           onSubmit(e);
         }}
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8"
       >
         <Steps labels={keys.map((k) => STEP_LABEL[k])} current={step} />
+        <DraftNotice show={draft.restored} onDiscard={draft.discard} title="Cadastro recuperado" label="Confira e continue." />
 
         {/* CONTA */}
         {!loggedUser && (

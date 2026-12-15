@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -142,8 +144,15 @@ export function StoreForm({
   const [youtube, setYoutube] = useState(socialInputValue("youtube", store.youtube));
   const socialsFilled = [instagram, facebook, tiktok, youtube].filter((v) => v.replace("@", "").trim().length >= 2).length;
 
-  const logoUrl = useHiddenInputValue(formRef, "logoUrl", store.logoUrl ?? "");
-  const coverUrl = useHiddenInputValue(formRef, "coverUrl", store.coverUrl ?? "");
+  const [phone, setPhone] = useState(formatPhone(store.phone));
+  const [website, setWebsite] = useState(store.website ?? "");
+  const [email, setEmail] = useState(store.email ?? "");
+  const [address, setAddress] = useState(store.address);
+  // fotos do rascunho: troca a chave do campo para ele abrir já com elas
+  const [logoSeed, setLogoSeed] = useState(store.logoUrl ?? "");
+  const [coverSeed, setCoverSeed] = useState(store.coverUrl ?? "");
+  const logoUrl = useHiddenInputValue(formRef, "logoUrl", logoSeed);
+  const coverUrl = useHiddenInputValue(formRef, "coverUrl", coverSeed);
 
   const category = categories.find((c) => c.id === categoryId) ?? categories[0];
   const suggestions = [
@@ -187,7 +196,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -199,6 +208,72 @@ export function StoreForm({
     }
   }
   const dirty = touched || snapshot !== baseline;
+
+  // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
+  const draft = useFormDraft(
+    `loja:${store.slug}`,
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address, logo: logoUrl, cover: coverUrl },
+    {
+      name: store.name,
+      tagline: store.tagline,
+      description: store.description,
+      categoryId: store.categoryId,
+      extraCategoryId: store.extraCategoryId ?? "",
+      color: store.brandColor,
+      neighborhood: store.neighborhood,
+      delivery: store.deliveryAvailable,
+      pickup: store.pickupAvailable,
+      fee: centsToInput(store.deliveryFee),
+      zones: store.deliveryZones,
+      zonesOnly: store.deliveryZonesOnly,
+      tMin: store.deliveryTimeMin ? String(store.deliveryTimeMin) : "",
+      tMax: store.deliveryTimeMax ? String(store.deliveryTimeMax) : "",
+      priceLevel: store.priceLevel,
+      tags: splitTags(store.tags),
+      hours: parseHours(store.openingHours),
+      whatsapp: formatPhone(store.whatsapp),
+      instagram: socialInputValue("instagram", store.instagram),
+      facebook: socialInputValue("facebook", store.facebook),
+      tiktok: socialInputValue("tiktok", store.tiktok),
+      youtube: socialInputValue("youtube", store.youtube),
+      phone: formatPhone(store.phone),
+      website: store.website ?? "",
+      email: store.email ?? "",
+      address: store.address,
+      logo: store.logoUrl ?? "",
+      cover: store.coverUrl ?? "",
+    },
+    {
+      name: setName,
+      tagline: setTagline,
+      description: setDescription,
+      categoryId: setCategoryId,
+      extraCategoryId: setExtraCategoryId,
+      color: setColor,
+      neighborhood: setNeighborhood,
+      delivery: setDelivery,
+      pickup: setPickup,
+      fee: setFee,
+      zones: setZones,
+      zonesOnly: setZonesOnly,
+      tMin: setTMin,
+      tMax: setTMax,
+      priceLevel: setPriceLevel,
+      tags: setTags,
+      hours: setHours,
+      whatsapp: setWhatsapp,
+      instagram: setInstagram,
+      facebook: setFacebook,
+      tiktok: setTiktok,
+      youtube: setYoutube,
+      phone: setPhone,
+      website: setWebsite,
+      email: setEmail,
+      address: setAddress,
+      logo: setLogoSeed,
+      cover: setCoverSeed,
+    },
+  );
 
   // seção visível agora: a pílula correspondente fica escura
   const [section, setSection] = useState<string>("sobre");
@@ -241,7 +316,10 @@ export function StoreForm({
   return (
     <form
       ref={formRef}
-      onSubmit={onSubmit}
+      onSubmit={(e) => {
+        draft.clear();
+        onSubmit(e);
+      }}
       onInput={(e) => {
         const t = e.target as HTMLElement;
         if (t instanceof HTMLInputElement && !t.type.match(/hidden|checkbox|radio|time/)) setTouched(true);
@@ -249,6 +327,9 @@ export function StoreForm({
       }}
       className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
     >
+      <div className="empty:hidden lg:col-span-2">
+        <DraftNotice show={draft.restored} onDiscard={draft.discard} />
+      </div>
       {/* Qualidade + pré-visualização (no celular ficam em cima) */}
       <aside className="grid gap-3 lg:sticky lg:top-6 lg:order-2">
         <StoreQuality items={quality} />
@@ -389,10 +470,10 @@ export function StoreForm({
         <FormSection id="visual" icon={<Palette />} title="Visual" description="Logo, foto de capa e a cor da sua marca.">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
             <Field label="Logo" hint="Quadrado, de preferência." error={err("logoUrl")}>
-              <ImageInput name="logoUrl" defaultValue={store.logoUrl} aspect="square" label="Enviar logo" />
+              <ImageInput key={logoSeed} name="logoUrl" defaultValue={logoSeed || null} aspect="square" label="Enviar logo" />
             </Field>
             <Field label="Capa ou fachada" hint="Foto horizontal da fachada, do ambiente ou dos produtos." error={err("coverUrl")}>
-              <ImageInput name="coverUrl" defaultValue={store.coverUrl} aspect="wide" label="Enviar foto de capa" />
+              <ImageInput key={coverSeed} name="coverUrl" defaultValue={coverSeed || null} aspect="wide" label="Enviar foto de capa" />
             </Field>
           </div>
           <Field label="Cor da marca" hint="Usada no logo (quando não há imagem), na capa e nos destaques." error={err("brandColor")}>
@@ -413,13 +494,13 @@ export function StoreForm({
               />
             </Field>
             <Field label="Telefone fixo" htmlFor="phone" error={err("phone")}>
-              <Input id="phone" name="phone" inputMode="tel" defaultValue={formatPhone(store.phone)} placeholder="(18) 3586-1234" />
+              <Input id="phone" name="phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(18) 3586-1234" />
             </Field>
             <Field label="Site" htmlFor="website" error={err("website")}>
-              <Input id="website" name="website" inputMode="url" defaultValue={store.website ?? ""} placeholder="www.sualoja.com.br" />
+              <Input id="website" name="website" inputMode="url" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="www.sualoja.com.br" />
             </Field>
             <Field label="E-mail" htmlFor="email" error={err("email")}>
-              <Input id="email" name="email" type="email" defaultValue={store.email ?? ""} placeholder="contato@sualoja.com.br" />
+              <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@sualoja.com.br" />
             </Field>
           </div>
         </FormSection>
@@ -441,7 +522,7 @@ export function StoreForm({
         <FormSection id="entrega" icon={<Bike />} title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_220px]">
             <Field label="Endereço" htmlFor="address" error={err("address")} hint={`Rua e número, em ${store.city ?? "Rinópolis - SP"}.`}>
-              <Input id="address" name="address" defaultValue={store.address} placeholder="Rua Sete de Setembro, 101" />
+              <Input id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua Sete de Setembro, 101" />
             </Field>
             <Field label="Bairro" htmlFor="neighborhood" error={err("neighborhood")}>
               <Input

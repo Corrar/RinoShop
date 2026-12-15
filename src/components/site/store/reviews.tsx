@@ -45,6 +45,7 @@ export function StoreReviews({
   reviews,
   userId,
   isOwner,
+  bought,
   loginHref,
   initialRating = 0,
 }: {
@@ -56,6 +57,8 @@ export function StoreReviews({
   reviews: Review[];
   userId: string | null;
   isOwner: boolean;
+  /** tem pedido concluído nesta loja (só quem comprou avalia) */
+  bought: boolean;
   loginHref: string;
 }) {
   const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
@@ -122,6 +125,7 @@ export function StoreReviews({
           existing={myReview ? { rating: myReview.rating, comment: myReview.comment } : null}
           loggedIn={Boolean(userId)}
           isOwner={isOwner}
+          canReview={bought || Boolean(myReview)}
           loginHref={loginHref}
           initialRating={initialRating}
         />

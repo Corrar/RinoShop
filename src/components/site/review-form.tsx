@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { Star } from "lucide-react";
+import { ShoppingBag, Star } from "lucide-react";
 import { submitReview, type ReviewState } from "@/app/(site)/loja/[slug]/actions";
 import { Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
@@ -19,6 +19,7 @@ export function ReviewForm({
   existing,
   loggedIn,
   isOwner,
+  canReview,
   loginHref,
   initialRating = 0,
 }: {
@@ -26,6 +27,8 @@ export function ReviewForm({
   existing: { rating: number; comment: string } | null;
   loggedIn: boolean;
   isOwner: boolean;
+  /** já comprou aqui (pedido concluído) ou já tem avaliação para atualizar */
+  canReview: boolean;
   loginHref: string;
   /** nota já escolhida em "Meus pedidos" (?nota=) */
   initialRating?: number;
@@ -40,7 +43,7 @@ export function ReviewForm({
       <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[16px] font-semibold text-ink">Já comprou aqui?</p>
-          <p className="text-[14px] text-fg-2">Entre na sua conta para deixar sua avaliação.</p>
+          <p className="text-[14px] text-fg-2">Entre na conta em que você fez o pedido para deixar sua avaliação.</p>
         </div>
         <Link
           href={loginHref}
@@ -56,6 +59,20 @@ export function ReviewForm({
       <p className="rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2">
         Esta é a sua loja — as avaliações são feitas pelos clientes. Responda pelo painel do lojista.
       </p>
+    );
+  }
+
+  if (!canReview) {
+    return (
+      <div className="flex items-center gap-3 rounded-[18px] bg-card p-4 shadow-float">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken" aria-hidden>
+          <ShoppingBag className="size-5 text-fg-2" strokeWidth={2.2} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[16px] font-semibold leading-tight text-ink">Avalie depois do seu pedido</p>
+          <p className="mt-0.5 text-[14px] leading-snug text-fg-2">Só quem comprou aqui pelo Vitraa avalia. Assim a nota é de cliente de verdade.</p>
+        </div>
+      </div>
     );
   }
 

@@ -7,6 +7,8 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { StubValue, couponTone, endsSoon, expiresLabel } from "@/components/site/coupon-stub";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import { ButtonLink } from "@/components/ui/button";
 import { centsToInput, date, money, number, parseMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -87,6 +89,36 @@ export function CouponForm({
   const [oncePerCustomer, setOncePerCustomer] = useState(coupon.oncePerCustomer);
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null);
 
+  // rascunho: uma ligação ou a aba recarregando no meio não apaga o cupom em criação
+  const draft = useFormDraft(
+    `cupom:${coupon.id ?? "novo"}`,
+    { code, title, description, type, value, minOrder, startsAt, endsAt, active, oncePerCustomer },
+    {
+      code: coupon.code,
+      title: coupon.title,
+      description: coupon.description,
+      type: coupon.discountType,
+      value: valueInput(coupon.discountType, coupon.discountValue),
+      minOrder: centsToInput(coupon.minOrder),
+      startsAt: coupon.startsAt,
+      endsAt: coupon.endsAt,
+      active: coupon.active,
+      oncePerCustomer: coupon.oncePerCustomer,
+    },
+    {
+      code: setCode,
+      title: setTitle,
+      description: setDescription,
+      type: setType,
+      value: setValue,
+      minOrder: setMinOrder,
+      startsAt: setStartsAt,
+      endsAt: setEndsAt,
+      active: setActive,
+      oncePerCustomer: setOncePerCustomer,
+    },
+  );
+
   const numeric = type === "FIXED" ? parseMoney(value) || 0 : Number.parseInt(value || "0", 10) || 0;
   const minCents = minOrder ? parseMoney(minOrder) || 0 : 0;
   const tone = couponTone(type);
@@ -103,8 +135,17 @@ export function CouponForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    <form
+      onSubmit={(e) => {
+        draft.clear();
+        onSubmit(e);
+      }}
+      className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
+    >
       {coupon.id && <input type="hidden" name="id" value={coupon.id} />}
+      <div className="lg:col-span-2 empty:hidden">
+        <DraftNotice show={draft.restored} onDiscard={draft.discard} />
+      </div>
 
       {/* prévia: no celular vem primeiro e acompanha o que você digita */}
       <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:sticky lg:top-6 lg:order-2">
