@@ -48,6 +48,7 @@ export function openState(raw: string | null | undefined, at = new Date()): Open
     if (end <= start && minutes < end) return { open: true, label: `Aberto até ${b}` };
   }
   for (const [a, b] of today) {
+    if (a === b) return { open: true, label: "Aberto 24 horas" };
     const start = toMin(a);
     let end = toMin(b);
     if (end <= start) end += 24 * 60; // vira a madrugada

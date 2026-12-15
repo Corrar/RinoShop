@@ -49,7 +49,7 @@ describe("entrar com Google/Apple", () => {
     expect(await db.user.count({ where: { email: p.email } })).toBe(1);
   });
 
-  it("e-mail confirmado de uma conta existente: liga nela (mantém a senha)", async () => {
+  it("e-mail confirmado de uma conta existente: liga nela e desliga a senha que nunca provou o e-mail", async () => {
     const existing = await db.user.create({ data: { name: "Já Tinha", email: mail("existe"), passwordHash: "x", role: "MERCHANT" } });
     const r = await loginWithProfile(profile({ email: mail("existe"), provider: "apple", refreshToken: "rt-1" }));
     expect(r.ok && r.user.id === existing.id && r.user.role === "MERCHANT").toBe(true);
@@ -58,7 +58,15 @@ describe("entrar com Google/Apple", () => {
     // o refresh token não fica legível no banco
     expect(acc.refreshToken).not.toContain("rt-1");
     expect(openToken(acc.refreshToken!)).toBe("rt-1");
-    expect((await db.user.findUniqueOrThrow({ where: { id: existing.id } })).passwordSet).toBe(true);
+    const after = await db.user.findUniqueOrThrow({ where: { id: existing.id } });
+    // quem criou a conta antes com uma senha só dele perde o acesso (senha e sessões)
+    expect(after.passwordSet).toBe(false);
+    expect(after.passwordHash).not.toBe("x");
+    expect(after.sessionVersion).toBe(existing.sessionVersion + 1);
+    expect(r.ok && r.user.sessionVersion).toBe(existing.sessionVersion + 1);
+    // na segunda vez entra pela conta já ligada, sem mexer de novo
+    const again = await loginWithProfile(profile({ email: mail("existe"), provider: "apple" }));
+    expect(again.ok && again.user.sessionVersion).toBe(existing.sessionVersion + 1);
   });
 
   it("e-mail não confirmado pelo provedor não liga em conta de ninguém", async () => {

@@ -29,7 +29,10 @@ export async function POST(request: Request) {
       orderBy: { createdAt: "asc" },
       select: { id: true, status: true },
     });
-    if (store?.status === "PENDING") {
+    // loja recusada, suspensa ou excluída não guarda mais nada
+    if (!store || store.status === "REJECTED" || store.status === "SUSPENDED" || store.status === "DELETED")
+      return NextResponse.json({ error: "Sua loja não está ativa no Vitraa. Fale com o suporte." }, { status: 403 });
+    if (store.status === "PENDING") {
       const quota = await rateLimit(`upload:pending:${store.id}`, PENDING_UPLOADS, 30 * 24 * 60 * 60);
       if (!quota.ok)
         return NextResponse.json(

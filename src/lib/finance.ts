@@ -1,3 +1,4 @@
+import { dayStart, localDayKey } from "./dates";
 /**
  * Matemática financeira do caixa da plataforma (funções PURAS, sem banco).
  *
@@ -90,8 +91,10 @@ export function resolvePeriod(key: string | undefined | null, now: Date = new Da
   const end = new Date(now.getTime() + 1);
   switch (k) {
     case "mes": {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      // meses no fuso de Rinópolis (o servidor roda em UTC: às 22h do dia 30 já seria "dezembro")
+      const { y, m } = localYM(now);
+      const start = localMonthStart(y, m);
+      const prevStart = localMonthStart(y, m - 1);
       const elapsed = end.getTime() - start.getTime();
       const prevEnd = new Date(Math.min(prevStart.getTime() + elapsed, start.getTime()));
       return {
@@ -265,20 +268,34 @@ export function revenueBySource(txs: TxLike[], w: DateWindow, keys: readonly str
 // Séries mensais e DRE
 // ---------------------------------------------------------------------------
 
-const monthFmt = new Intl.DateTimeFormat("pt-BR", { month: "short" });
+const monthFmt = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "America/Sao_Paulo" });
 
-export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+/** ano e mês (0–11) no fuso de Rinópolis */
+export function localYM(d: Date) {
+  const [y, m] = localDayKey(d).split("-").map(Number);
+  return { y, m: m - 1 };
+}
+
+/** meia-noite (fuso de Rinópolis) do dia 1 do mês `m` (0–11; aceita fora da faixa: -1 = dezembro anterior) */
+export function localMonthStart(y: number, m: number) {
+  const first = new Date(Date.UTC(y, m, 1));
+  return dayStart(first.toISOString().slice(0, 10));
+}
+
+export const monthKey = (d: Date) => localDayKey(d).slice(0, 7);
 
 export type MonthBucket = { key: string; label: string; start: Date; end: Date };
 
 /** Os últimos `n` meses-calendário (inclui o atual), do mais antigo ao mais novo. */
 export function lastMonths(n: number, now: Date = new Date()): MonthBucket[] {
   const out: MonthBucket[] = [];
+  const { y, m } = localYM(now);
   for (let i = n - 1; i >= 0; i--) {
-    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+    const start = localMonthStart(y, m - i);
+    const end = localMonthStart(y, m - i + 1);
     const lbl = monthFmt.format(start).replace(".", "");
-    const label = `${lbl}${start.getFullYear() !== now.getFullYear() ? `/${String(start.getFullYear()).slice(2)}` : ""}`;
+    const sy = localYM(start).y;
+    const label = `${lbl}${sy !== y ? `/${String(sy).slice(2)}` : ""}`;
     out.push({ key: monthKey(start), label, start, end });
   }
   return out;

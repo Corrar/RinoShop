@@ -15,7 +15,8 @@ const PROVIDER_KEY = { google: "GOOGLE", apple: "APPLE" } as const;
  * Acha (ou cria) a conta de quem entrou com Google/Apple:
  * 1. conta externa já ligada → entra nela;
  * 2. e-mail confirmado pelo provedor igual ao de uma conta → liga e entra (quem
- *    controla o e-mail já poderia trocar a senha pelo "Esqueci a senha");
+ *    controla o e-mail já poderia trocar a senha pelo "Esqueci a senha"); a senha
+ *    antiga, que nunca provou o e-mail, é desligada;
  * 3. senão, cria uma conta de cliente sem senha (dá para criar uma depois).
  */
 export async function loginWithProfile(profile: OAuthProfile): Promise<SocialLoginResult> {
@@ -39,13 +40,30 @@ export async function loginWithProfile(profile: OAuthProfile): Promise<SocialLog
   if (!profile.email) return { ok: false, reason: "no_email" };
   if (!profile.emailVerified) return { ok: false, reason: "unverified" };
 
-  const existing = await db.user.findUnique({ where: { email: profile.email }, select });
+  const existing = await db.user.findUnique({ where: { email: profile.email }, select: { ...select, passwordSet: true } });
   if (existing) {
     if (!existing.active) return { ok: false, reason: "inactive" };
-    await db.oAuthAccount.create({
-      data: { userId: existing.id, provider, subject: profile.subject, email: profile.email, refreshToken: sealed ?? null },
+    const { passwordSet, ...user } = existing;
+    // O cadastro com senha não confirma o e-mail: alguém pode ter criado a conta antes
+    // com o e-mail da vítima e uma senha só dele. Quem prova ser dono do e-mail (Google ou
+    // Apple) assume a conta: a senha antiga é desligada e as outras sessões caem.
+    // Para voltar a usar senha, basta o "Esqueci a senha".
+    const linked = await db.$transaction(async (tx) => {
+      await tx.oAuthAccount.create({
+        data: { userId: user.id, provider, subject: profile.subject, email: profile.email, refreshToken: sealed ?? null },
+      });
+      if (!passwordSet) return user;
+      return tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: await hashPassword(randomBytes(24).toString("base64url")),
+          passwordSet: false,
+          sessionVersion: { increment: 1 },
+        },
+        select,
+      });
     });
-    return { ok: true, user: existing, created: false };
+    return { ok: true, user: linked, created: false };
   }
 
   const fallbackName = profile.email.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "Cliente";

@@ -184,6 +184,26 @@ describe("cupom", () => {
     expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(0);
     await expect(place("18990000004", c.code, u)).resolves.toBeTruthy();
   });
+
+  it("cancelar pela loja devolve estoque e tira o pedido do 'Mais pedidos'", async () => {
+    const original = (await db.product.findUniqueOrThrow({ where: { id: product.id }, select: { stock: true, available: true } }));
+    await db.product.update({ where: { id: product.id }, data: { stock: 5 } });
+    try {
+      const events = () => db.storeEvent.count({ where: { storeId: store.id, type: "PRODUCT_ORDER", refId: product.id } });
+      const before = await events();
+      const o = await place("18990000007");
+      expect((await db.product.findUniqueOrThrow({ where: { id: product.id } })).stock).toBe(3);
+      expect(await events()).toBe(before + 1);
+      await cancelOrderByStore(store.id, o.id, "Acabou");
+      expect((await db.product.findUniqueOrThrow({ where: { id: product.id } })).stock).toBe(5);
+      expect(await events()).toBe(before);
+      // de novo: já cancelado, nada muda
+      await expect(cancelOrderByStore(store.id, o.id, "Acabou")).rejects.toThrow(/finalizado/);
+      expect((await db.product.findUniqueOrThrow({ where: { id: product.id } })).stock).toBe(5);
+    } finally {
+      await db.product.update({ where: { id: product.id }, data: original });
+    }
+  });
 });
 
 describe("loja fechada", () => {

@@ -20,7 +20,8 @@ describe("imagens aceitas", () => {
   const id = "0b7c8a2e-1111-4222-8333-123456789abc";
   it("só o nosso storage", () => {
     expect(isOwnImage(`/api/uploads/${id}.webp`)).toBe(true);
-    expect(isOwnImage(`https://abc123.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(true);
+    // sem saber qual é o nosso store, nenhum Blob passa na validação
+    expect(isOwnImage(`https://abc123.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(false);
     expect(isOwnImage("https://evil.example.com/x.png")).toBe(false);
     expect(isOwnImage(`/api/uploads/../${id}.webp`)).toBe(false);
     expect(isOwnImage("javascript:alert(1)")).toBe(false);

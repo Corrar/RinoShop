@@ -308,7 +308,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           <div className="min-w-0">
             {!waPhone && (
               <p className="mt-5 rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
-                Esta loja ainda não recebe pedidos pela sacola do Vitraa — use os botões de contato acima.
+                Esta loja ainda não tem WhatsApp no Vitraa. Faça o pedido pela sacola e acompanhe por aqui, ou use os contatos acima.
               </p>
             )}
 

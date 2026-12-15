@@ -118,6 +118,9 @@ function webTools(facts: StoreFacts): Anthropic.Beta.Messages.BetaToolUnion[] {
   ];
 }
 
+/** JSON sem `<` e `>` crus: o texto do lojista não consegue fechar a tag nem forjar outro bloco */
+const safeJson = (v: unknown, space?: number) => JSON.stringify(v, null, space).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+
 function prompt(facts: StoreFacts, images: StoreImage[], ask = "Analise e registre o parecer."): Anthropic.Beta.Messages.BetaContentBlockParam[] {
   const checks = facts.checks.map((c) => `- ${c.label}: ${c.state} · ${c.detail}`).join("\n");
   const flags = facts.hardFlags.length ? facts.hardFlags.map((f) => `- ${f}`).join("\n") : "- nenhum";
@@ -127,14 +130,14 @@ ${checks}
 Bloqueios (impedem aprovação automática):
 ${flags}
 
-Dados da Receita (CNPJ): ${facts.cnpj ? JSON.stringify(facts.cnpj) : "sem consulta"}
+Dados da Receita (CNPJ): ${facts.cnpj ? safeJson(facts.cnpj) : "sem consulta"}
 
-Conta de quem cadastrou: ${JSON.stringify(facts.owner)}
+Conta de quem cadastrou: ${safeJson(facts.owner)}
 
 Páginas da loja que você pode abrir: ${facts.links.length ? facts.links.join(" ") : "nenhuma informada"}
 
 <dados_da_loja>
-${JSON.stringify({ ...facts.store, produtos: facts.products }, null, 2)}
+${safeJson({ ...facts.store, produtos: facts.products }, 2)}
 </dados_da_loja>
 
 ${images.length ? `Seguem ${images.length} imagem(ns) enviadas pelo lojista, cada uma depois do seu rótulo.` : "O lojista ainda não enviou imagens."}`;

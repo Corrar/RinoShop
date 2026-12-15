@@ -105,7 +105,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                       )}
                     </dt>
                     <dd className={cn("text-[13.5px] tabular-nums", slots.length ? "text-ink" : "text-fg-3")}>
-                      {slots.length ? slots.map(([a, b]) => `${a}–${b}`).join(" · ") : "Fechado"}
+                      {slots.length ? slots.map(([a, b]) => (a === b ? "24 horas" : `${a}–${b}`)).join(" · ") : "Fechado"}
                     </dd>
                   </div>
                 );

@@ -6,7 +6,9 @@ import { after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { SUBSCRIPTION_STATUS } from "@/lib/constants";
+import { OPEN_ORDER_STATUS, SUBSCRIPTION_STATUS } from "@/lib/constants";
+import { cancelOrderWhere } from "@/lib/orders";
+import { notifyOrderStatus } from "@/lib/push";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { rateLimit, waitText } from "@/lib/rate-limit";
@@ -118,22 +120,23 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   if (!store || store.status === "DELETED") return fail("Loja não encontrada.");
   // Exclusão lógica: a loja some do app, do painel e das listas, mas pedidos, avaliações e
   // o livro-caixa continuam inteiros. O endereço (slug) fica livre para outra loja.
-  const now = new Date();
-  await db.$transaction([
-    db.order.updateMany({
-      where: { storeId: store.id, status: { in: ["NEW", "ACCEPTED", "READY"] } },
-      data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "STORE", cancelReason: "A loja saiu do Vitraa." },
-    }),
-    db.store.update({
-      where: { id: store.id },
-      data: {
-        status: "DELETED",
-        deletedAt: now,
-        acceptingOrders: false,
-        slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
-      },
-    }),
-  ]);
+  // primeiro a loja sai (não entra pedido novo), depois cada pedido aberto é cancelado
+  // devolvendo cupom, prêmio do cartão e estoque, e o cliente fica sabendo
+  await db.store.update({
+    where: { id: store.id },
+    data: {
+      status: "DELETED",
+      deletedAt: new Date(),
+      acceptingOrders: false,
+      slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
+    },
+  });
+  const open = await db.order.findMany({ where: { storeId: store.id, status: { in: OPEN_ORDER_STATUS } }, select: { id: true } });
+  const cancelled: string[] = [];
+  for (const o of open)
+    if (await cancelOrderWhere({ id: o.id, status: { in: OPEN_ORDER_STATUS } }, { cancelledBy: "STORE", cancelReason: "A loja saiu do Vitraa." }))
+      cancelled.push(o.id);
+  if (cancelled.length) after(() => Promise.all(cancelled.map((id) => notifyOrderStatus(id))).then(() => undefined));
   revalidateStore();
   revalidatePath("/admin");
   redirect("/admin/lojas");

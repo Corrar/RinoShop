@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
+import { HOME_CITY } from "./city-search";
 
 /** Configurações globais: só lê (a linha é criada uma única vez, na primeira chamada). */
 export const getSettings = cache(async () => {
@@ -36,7 +37,8 @@ export const getCityNeighborhoods = cache(async (): Promise<string[]> => {
   const list = parseNeighborhoods(settings.neighborhoods);
   if (list.length) return list;
   const rows = await db.store.findMany({
-    where: { deletedAt: null, status: "ACTIVE" },
+    // só lojas da própria cidade (Piacatu e vizinhas têm a lista delas)
+    where: { deletedAt: null, status: "ACTIVE", city: { equals: HOME_CITY.name, mode: "insensitive" }, state: HOME_CITY.uf },
     distinct: ["neighborhood"],
     select: { neighborhood: true },
   });

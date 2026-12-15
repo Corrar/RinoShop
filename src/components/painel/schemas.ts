@@ -58,7 +58,10 @@ export const hoursSchema = z
   .transform((rec) => {
     const out: Record<string, [string, string][]> = {};
     for (const [k, slots] of Object.entries(rec)) {
-      const clean = (slots ?? []).filter(([a, b]) => a !== b).sort((x, y) => x[0].localeCompare(y[0]));
+      // abre e fecha no mesmo horário (00:00–00:00) = aberto 24 horas: vale sozinho no dia
+      const sorted = [...(slots ?? [])].sort((x, y) => x[0].localeCompare(y[0]));
+      const allDay = sorted.find(([a, b]) => a === b);
+      const clean = allDay ? [allDay] : sorted;
       if (clean.length) out[k] = clean;
     }
     return out;

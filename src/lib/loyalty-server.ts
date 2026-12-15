@@ -87,11 +87,11 @@ export async function spendReward(tx: Prisma.TransactionClient, storeId: string,
 }
 
 /** Pedido com prêmio cancelado: o prêmio volta para o cartão */
-export async function refundReward(orderId: string) {
-  const o = await db.order.findUnique({ where: { id: orderId }, select: { storeId: true, userId: true, loyaltyDiscount: true } });
+export async function refundReward(orderId: string, client: Prisma.TransactionClient = db) {
+  const o = await client.order.findUnique({ where: { id: orderId }, select: { storeId: true, userId: true, loyaltyDiscount: true } });
   if (!o?.userId || o.loyaltyDiscount <= 0) return;
   // devolve o prêmio sem passar do teto de prêmios guardados
-  await db.$executeRaw`UPDATE "LoyaltyCard" SET "rewards" = LEAST("rewards" + 1, ${LOYALTY_MAX_REWARDS}), "redeemed" = "redeemed" - 1, "updatedAt" = NOW() WHERE "storeId" = ${o.storeId} AND "userId" = ${o.userId} AND "redeemed" > 0`;
+  await client.$executeRaw`UPDATE "LoyaltyCard" SET "rewards" = LEAST("rewards" + 1, ${LOYALTY_MAX_REWARDS}), "redeemed" = "redeemed" - 1, "updatedAt" = NOW() WHERE "storeId" = ${o.storeId} AND "userId" = ${o.userId} AND "redeemed" > 0`;
 }
 
 /**

@@ -63,3 +63,16 @@ describe("storeClosedMessage (bloqueio de pedido)", () => {
     expect(storeClosedMessage("{}", at(`${MON}T03:00`))).toBeNull();
   });
 });
+
+describe("aberto 24 horas", () => {
+  it("abre e fecha no mesmo horário vale o dia todo", async () => {
+    const { hoursSchema } = await import("@/components/painel/schemas");
+    const parsed = hoursSchema.parse(JSON.stringify({ "1": [["00:00", "00:00"]] }));
+    expect(parsed).toEqual({ "1": [["00:00", "00:00"]] });
+    const raw = JSON.stringify(parsed);
+    // segunda 23:59 e 00:00: aberto; terça (sem horário): fechado
+    expect(openState(raw, new Date("2026-12-14T23:59:00-03:00"))).toEqual({ open: true, label: "Aberto 24 horas" });
+    expect(openState(raw, new Date("2026-12-14T00:00:00-03:00")).open).toBe(true);
+    expect(openState(raw, new Date("2026-12-15T10:00:00-03:00")).open).toBe(false);
+  });
+});
