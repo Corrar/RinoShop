@@ -283,6 +283,8 @@ export function evaluateCoupon(
       return { ...base, valid: true, discount: Math.min(ctx.subtotal, Math.max(0, coupon.discountValue)) };
     case "FREE_DELIVERY":
       if (ctx.mode !== "DELIVERY") return { ...base, reason: "Este cupom vale só para pedidos com entrega." };
+      // entrega já grátis: o cupom não muda nada e não deve gastar o uso do cliente
+      if (ctx.deliveryFee === 0) return { ...base, reason: "A entrega deste pedido já é grátis." };
       return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee ?? 0) };
     case "GIFT":
       return { ...base, valid: true, gift: coupon.title || "Brinde" };
@@ -357,7 +359,8 @@ export function deliveryQuote(rules: DeliveryRules, neighborhood: string): Deliv
   const key = hoodKey(neighborhood);
   const zone = key ? rules.deliveryZones.find((z) => hoodKey(z.neighborhood) === key) : undefined;
   if (zone) return { fee: zone.fee, served: true };
-  if (rules.deliveryZonesOnly) return { fee: null, served: !key };
+  // só entrega nos bairros da lista: sem bairro escolhido ainda não dá para atender
+  if (rules.deliveryZonesOnly) return { fee: null, served: false };
   return { fee: rules.deliveryFee, served: true };
 }
 
@@ -527,7 +530,8 @@ export function validateCheckout(o: {
     if (d.length < 10 || d.length > 11) e.phone = "Informe seu WhatsApp com DDD.";
   }
   if (o.mode === "DELIVERY" && o.address.trim().length < 5) e.address = "Informe o endereço de entrega.";
-  if (o.mode === "DELIVERY" && o.neighborhoods?.length && !o.neighborhood?.trim()) e.neighborhood = "Escolha o bairro.";
+  if (o.mode === "DELIVERY" && (o.neighborhoods?.length || o.served === false) && !o.neighborhood?.trim())
+    e.neighborhood = "Escolha o bairro.";
   else if (o.mode === "DELIVERY" && o.served === false) e.neighborhood = "A loja não entrega nesse bairro. Escolha retirada ou outro endereço.";
   if (!o.payment) e.payment = "Escolha a forma de pagamento.";
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)

@@ -24,6 +24,8 @@ export async function visibleStoreWhere(): Promise<Prisma.StoreWhereInput> {
       { subscription: { is: null } },
       { subscription: { status: { in: ["FREE", "ACTIVE"] } } },
       { subscription: { status: "TRIAL", currentPeriodEnd: { gte: new Date() } } },
+      // teste num plano de preço zero: acabar o teste não pode tirar a loja do ar
+      { subscription: { status: "TRIAL", plan: { priceMonthly: { lte: 0 } } } },
     ],
   };
 }

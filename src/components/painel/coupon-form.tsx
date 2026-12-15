@@ -362,7 +362,8 @@ export function CouponForm({
           </div>
           <div className="-mt-1 flex flex-wrap gap-1.5" aria-label="Atalhos de validade">
             {DURATIONS.map((d) => {
-              const target = d.days ? addDays(startsAt, d.days) : "";
+              // o dia do início conta: "1 semana" de segunda termina no domingo (7 dias, não 8)
+              const target = d.days ? addDays(startsAt, d.days - 1) : "";
               const on = endsAt === target;
               return (
                 <button

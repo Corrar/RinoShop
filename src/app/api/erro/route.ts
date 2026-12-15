@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recordError } from "@/lib/monitoring";
-import { clientIp, memoryRateLimit } from "@/lib/rate-limit";
+import { clientIp, memoryRateLimit, rateLimit } from "@/lib/rate-limit";
 
 /** Erros que aconteceram no navegador (tela "Ops, algo deu errado") */
 const schema = z.object({
@@ -23,9 +23,13 @@ export async function POST(req: Request) {
   // só do próprio site
   const origin = req.headers.get("origin");
   const host = req.headers.get("host");
-  if (origin && host && originHost(origin) !== host) return new NextResponse(null, { status: 403 });
+  // o navegador sempre manda Origin num POST: sem ele é script, não a tela de erro
+  if (!origin || !host || originHost(origin) !== host) return new NextResponse(null, { status: 403 });
   const ip = await clientIp();
   if (!memoryRateLimit(`client-error:${ip}`, 20, 10 * 60).ok) return new NextResponse(null, { status: 429 });
+  // limite no banco (vale entre servidores): por IP e no total, para a tabela não ser inundada
+  const [byIp, all] = await Promise.all([rateLimit(`client-error:${ip}`, 30, 60 * 60), rateLimit("client-error:all", 300, 60 * 60)]);
+  if (!byIp.ok || !all.ok) return new NextResponse(null, { status: 429 });
   const text = await req.text();
   if (text.length > 6000) return new NextResponse(null, { status: 413 });
   let body: unknown;

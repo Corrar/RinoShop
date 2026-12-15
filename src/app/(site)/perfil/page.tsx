@@ -63,7 +63,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const [favorites, reviewCount, orderCount, cards] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
-    db.order.count({ where: { userId: user.id } }),
+    db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
   ]);
   const counts = { favorites, reviewCount, orderCount };
@@ -298,11 +298,11 @@ async function ActivityTab({
   const storeSel = { name: true, slug: true, logoUrl: true, brandColor: true, category: { select: { name: true } } } as const;
   const [groups, favStores, orders, reviews, avg] = await Promise.all([
     por === "pedidos"
-      ? db.order.groupBy({ by: ["storeId"], where: { userId: user.id, status: { not: "CANCELLED" }, ...when }, _count: { _all: true } })
+      ? db.order.groupBy({ by: ["storeId"], where: { userId: user.id, hiddenAt: null, status: { not: "CANCELLED" }, ...when }, _count: { _all: true } })
       : db.review.groupBy({ by: ["storeId"], where: { userId: user.id, ...when }, _count: { _all: true } }),
     db.favorite.findMany({ where: { userId: user.id }, select: { store: { select: { category: { select: { name: true } } } } } }),
     db.order.findMany({
-      where: { userId: user.id, status: { not: "CANCELLED" } },
+      where: { userId: user.id, hiddenAt: null, status: { not: "CANCELLED" } },
       orderBy: { createdAt: "desc" },
       take: 300,
       select: { createdAt: true, discount: true, store: { select: { category: { select: { name: true } } } } },

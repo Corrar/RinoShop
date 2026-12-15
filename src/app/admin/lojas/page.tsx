@@ -23,10 +23,13 @@ import { UnderlineTabs } from "@/components/painel/ui";
 import { FilterToggle } from "@/components/admin/filter-toggle";
 import { filterItem } from "@/components/admin/bits";
 import { cn } from "@/lib/utils";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Lojas" };
 
 export default async function StoresPage({ searchParams }: PageProps<"/admin/lojas">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const params = await searchParams;
   const f: StoreFilters = {
     q: sp(params.q),

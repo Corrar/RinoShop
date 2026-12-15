@@ -8,12 +8,15 @@ import { Kpi, Meter, sp } from "@/components/admin/bits";
 import { getSearchInsights } from "@/lib/queries/admin";
 import { number, percent, relative } from "@/lib/format";
 import { ChipLinks, IconChip, PALETTE } from "@/components/painel/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Buscas" };
 
 const RANGES = [7, 30, 90] as const;
 
 export default async function SearchInsightsPage({ searchParams }: PageProps<"/admin/buscas">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const params = await searchParams;
   const days = RANGES.find((r) => String(r) === sp(params.dias)) ?? 30;
   const s = await getSearchInsights(days);

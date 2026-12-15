@@ -9,10 +9,13 @@ import { ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
 import { getAdminSettings } from "@/lib/queries/admin";
 import { date } from "@/lib/format";
 import { saveSettings } from "./actions";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Configurações" };
 
 export default async function SettingsPage() {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const s = await getAdminSettings();
   return (
     <div className="grid grid-cols-1 gap-6">

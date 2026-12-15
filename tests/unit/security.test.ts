@@ -26,6 +26,18 @@ describe("imagens aceitas", () => {
     expect(isOwnImage("javascript:alert(1)")).toBe(false);
   });
 
+  it("com BLOB_PUBLIC_HOST, só o nosso store do Vercel Blob passa", () => {
+    const before = process.env.BLOB_PUBLIC_HOST;
+    process.env.BLOB_PUBLIC_HOST = "abc123.public.blob.vercel-storage.com";
+    try {
+      expect(isOwnImage(`https://abc123.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(true);
+      expect(isOwnImage(`https://outrastore.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(false);
+    } finally {
+      if (before === undefined) delete process.env.BLOB_PUBLIC_HOST;
+      else process.env.BLOB_PUBLIC_HOST = before;
+    }
+  });
+
   it("o formulário recusa link de outro site e aceita vazio", () => {
     expect(imageUrl.safeParse("https://evil.example.com/x.png").success).toBe(false);
     expect(imageUrl.safeParse("").data).toBeNull();

@@ -364,7 +364,8 @@ export async function refundTransactionEffects(transactionId: string) {
     }
     if (t.type === "SUBSCRIPTION" && t.storeId) {
       const sub = await tx.subscription.findUnique({ where: { storeId: t.storeId } });
-      if (sub?.status === "ACTIVE" && sub.currentPeriodEnd) {
+      // só encurta se o estorno for do plano em vigor (pagamento antigo de outro plano não mexe)
+      if (sub?.status === "ACTIVE" && sub.currentPeriodEnd && (!t.planId || t.planId === sub.planId)) {
         const end = new Date(sub.currentPeriodEnd.getTime() - 30 * DAY);
         if (end > now) {
           await tx.subscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: end } });

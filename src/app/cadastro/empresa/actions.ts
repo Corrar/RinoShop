@@ -92,6 +92,10 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     const parsed = accountSchema.safeParse(raw);
     if (!parsed.success) return { ...invalid(parsed.error), data: { step: 0 } };
     account = parsed.data;
+    // a resposta "e-mail já cadastrado" revela quem tem conta: limita antes de consultar
+    const check = await rateLimit(`business:check:${await clientIp()}`, 20, 60 * 60);
+    if (!check.ok)
+      return { ok: false, message: `Muitas tentativas seguidas. Tente de novo ${waitText(check.retryAfterSec)}.`, data: { step: 0 } };
     const taken = await db.user.findUnique({ where: { email: account.email }, select: { id: true } });
     if (taken)
       return {

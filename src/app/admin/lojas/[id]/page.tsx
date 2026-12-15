@@ -16,6 +16,7 @@ import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRA
 import { date, money, number, phone, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { ToneStatCard } from "@/components/painel/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -24,6 +25,8 @@ export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]"
 }
 
 export default async function StoreDetailPage({ params }: PageProps<"/admin/lojas/[id]">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const { id } = await params;
   const [detail, plans] = await Promise.all([
     getStoreDetail(id),

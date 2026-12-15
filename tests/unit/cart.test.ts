@@ -120,6 +120,9 @@ describe("computeTotals", () => {
     expect(d).toMatchObject({ deliveryDiscount: 700, deliveryCharged: 0, total: 8270 });
     const p = computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 700, coupon: free });
     expect(p.coupon?.valid).toBe(false);
+    // entrega já grátis: o cupom não vale (não gasta o uso do cliente à toa)
+    const z = computeTotals({ lines: cart(), mode: "DELIVERY", deliveryFee: 0, coupon: free });
+    expect(z.coupon).toMatchObject({ valid: false, reason: expect.stringMatching(/já é grátis/) });
   });
 
   it("pedido mínimo: cupom não vale e diz quanto falta", () => {
@@ -198,7 +201,7 @@ describe("taxa por bairro", () => {
   it("só nos bairros da lista: outro bairro não é atendido", () => {
     const rules = { deliveryFee: 700, deliveryZones: zones, deliveryZonesOnly: true };
     expect(deliveryQuote(rules, "Jardim São José")).toEqual({ fee: null, served: false });
-    expect(deliveryQuote(rules, "")).toEqual({ fee: null, served: true });
+    expect(deliveryQuote(rules, "")).toEqual({ fee: null, served: false });
     expect(deliveryFeeRange(rules)).toEqual({ min: 0, max: 500 });
   });
 
@@ -207,6 +210,8 @@ describe("taxa por bairro", () => {
     expect(validateCheckout({ ...base, neighborhood: "", neighborhoods: ["Centro"] }).neighborhood).toMatch(/bairro/);
     expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"] }).neighborhood).toBeUndefined();
     expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"], served: false }).neighborhood).toMatch(/não entrega/);
+    // loja só entrega em alguns bairros e a cidade não tem lista: bairro vazio pede o bairro
+    expect(validateCheckout({ ...base, neighborhood: "", neighborhoods: [], served: false }).neighborhood).toBe("Escolha o bairro.");
   });
 });
 

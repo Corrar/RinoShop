@@ -96,7 +96,17 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   if (id) {
     const { product } = await ownedProduct(id);
     if (!product) return { ok: false, message: "Produto não encontrado." };
-    await db.product.update({ where: { id: product.id }, data });
+    // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
+    // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
+    const untouched = String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+    if (untouched) {
+      const { stock: _stock, ...rest } = data;
+      void _stock;
+      await db.product.update({
+        where: { id: product.id },
+        data: { ...rest, available: checked(fd, "available") && product.stock !== 0 },
+      });
+    } else await db.product.update({ where: { id: product.id }, data });
   } else {
     const limits = await getStoreLimits(store.id);
     // contagem e criação na mesma transação, com a loja travada: dois envios ao mesmo

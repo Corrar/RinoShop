@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { LaunchFlow } from "@/components/admin/launch-flow";
 import { db } from "@/lib/db";
 import { createManualRevenue } from "../actions";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Lançar receita" };
 
 /** Receita avulsa (patrocínio, parceria…) por etapas */
 export default async function NewRevenuePage() {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const recent = await db.transaction.findMany({
     where: { type: "OTHER", description: { not: "" } },
     orderBy: { createdAt: "desc" },

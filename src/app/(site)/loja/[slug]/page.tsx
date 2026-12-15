@@ -169,6 +169,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     neighborhood: store.neighborhood,
     open: state.open,
     openLabel: state.label,
+    openingHours: store.openingHours,
     deliveryAvailable: store.deliveryAvailable,
     pickupAvailable: store.pickupAvailable,
     deliveryFee: store.deliveryFee,

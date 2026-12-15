@@ -419,6 +419,9 @@ model Order {
   id              String      @id @default(cuid())
   /// null = pedido sem conta (acompanhado pelo link com `token`)
   userId          String?
+  /// o cliente tirou do histórico: some da lista dele, mas segue ligado à conta (LGPD:
+  /// ao excluir a conta, é anonimizado junto com os outros)
+  hiddenAt        DateTime?
   storeId         String
   channel         String      @default("WHATSAPP") // APP | WHATSAPP
   /// número sequencial na loja (#12); só pedidos APP

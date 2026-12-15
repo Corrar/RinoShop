@@ -14,10 +14,13 @@ import { money, number } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deletePlan, saveBillingSettings, savePlan, setBillingEnabled } from "./actions";
 import { ChipLinks, IconChip } from "@/components/painel/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Planos" };
 
 export default async function PlansPage({ searchParams }: PageProps<"/admin/planos">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const params = await searchParams;
   const b = await getPlansBoard();
   const { settings } = b;
