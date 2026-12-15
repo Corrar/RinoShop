@@ -17,6 +17,11 @@ import { date, money, number, phone, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
 import { ToneStatCard } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
+import { VerificationCard } from "@/components/admin/verification-card";
+import { verificationEnabled } from "@/lib/store-verification/run";
+
+// "Verificar de novo" roda o agente depois da resposta (after): até 5 min
+export const maxDuration = 300;
 
 export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -28,9 +33,10 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
   // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
   await requireAdmin();
   const { id } = await params;
-  const [detail, plans] = await Promise.all([
+  const [detail, plans, verification] = await Promise.all([
     getStoreDetail(id),
     db.plan.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceMonthly: true, active: true } }),
+    db.storeVerification.findFirst({ where: { storeId: id }, orderBy: { createdAt: "desc" } }),
   ]);
   if (!detail) notFound();
   const { store: s, metrics, revenue } = detail;
@@ -97,6 +103,10 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           )}
         </div>
       </header>
+
+      {(s.status === "PENDING" || verification) && !deleted && (
+        <VerificationCard storeId={s.id} v={verification} enabled={verificationEnabled()} />
+      )}
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <ToneStatCard

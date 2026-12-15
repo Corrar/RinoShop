@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SUBSCRIPTION_STATUS } from "@/lib/constants";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
+import { rateLimit, waitText } from "@/lib/rate-limit";
+import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 
 /** Mudanças em loja afetam o app público, o caixa e as listas do admin */
 function revalidateStore(id?: string) {
@@ -113,4 +116,23 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   revalidateStore();
   revalidatePath("/admin");
   redirect("/admin/lojas");
+}
+
+/** Roda de novo a verificação automática (depois da resposta: o resultado aparece em instantes) */
+export async function rerunVerification(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const p = idSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null }, select: { id: true } });
+  if (!store) return fail("Loja não encontrada.");
+  if (!verificationEnabled()) return fail("A verificação automática está desligada: falta a chave da Anthropic (ANTHROPIC_API_KEY).");
+  const limit = await rateLimit(`verify:admin:${store.id}`, 5, 60 * 60);
+  if (!limit.ok) return fail(`Muitas verificações seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.`);
+  after(async () => {
+    await verifyStore(store.id, { force: true });
+    try {
+      revalidateStore(store.id);
+    } catch {}
+  });
+  return ok("Verificação iniciada. Atualize a página em cerca de um minuto para ver o parecer.");
 }

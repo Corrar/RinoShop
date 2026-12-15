@@ -16,6 +16,10 @@ import { TagPill } from "@/app/(site)/perfil/parts";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { registerBusiness, saveStoreLook } from "./actions";
+import { verificationEnabled } from "@/lib/store-verification/run";
+
+// a verificação da loja (agente) roda depois da resposta desta página: até 5 min
+export const maxDuration = 300;
 
 export const metadata: Metadata = {
   title: "Cadastre sua empresa",
@@ -31,6 +35,7 @@ const PERKS = [
 ];
 
 export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/cadastro/empresa">) {
+  const autoCheck = verificationEnabled();
   const sp = await searchParams;
   const user = await getCurrentUser();
   const store = user
@@ -139,9 +144,11 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
               <ol className="mt-5 grid">
                 {[
                   ["Você monta a loja", "Logo, fotos, produtos, horários e entrega, direto no painel."],
-                  settings.requireApproval
-                    ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
-                    : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
+                  autoCheck
+                    ? ["A gente confere", "Conferimos os dados na hora. Quase sempre a loja entra no app em poucos minutos. O status fica no seu painel."]
+                    : settings.requireApproval
+                      ? ["A equipe confere", "A loja aparece no app depois que a equipe do Vitraa conferir os dados. O status fica no seu painel."]
+                      : ["A loja já aparece", "Assim que você terminar, a loja entra no app. A equipe pode pedir ajustes depois."],
                   ["Os pedidos chegam no WhatsApp", "O cliente acha a loja no app e fala direto com você, sem intermediário e sem taxa por pedido."],
                 ].map(([t, d], i, all) => (
                   <li key={t} className="relative flex gap-4 pb-6 last:pb-0">

@@ -3,32 +3,12 @@
  * e-mail em minúsculas, CPF/CNPJ só com números, telefone como +55DDDNÚMERO
  * e chave aleatória (EVP) em minúsculas. O admin digita do jeito que quiser.
  */
+import { validCnpj, validCpf } from "./document";
+
 export type PixKeyResult = { ok: true; key: string; type: "email" | "cpf" | "cnpj" | "phone" | "evp" } | { ok: false; error: string };
 
 const EVP = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function validCpf(d: string) {
-  if (!/^\d{11}$/.test(d) || /^(\d)\1{10}$/.test(d)) return false;
-  const dv = (len: number) => {
-    let sum = 0;
-    for (let i = 0; i < len; i++) sum += Number(d[i]) * (len + 1 - i);
-    const r = (sum * 10) % 11;
-    return r === 10 ? 0 : r;
-  };
-  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
-}
-
-function validCnpj(d: string) {
-  if (!/^\d{14}$/.test(d) || /^(\d)\1{13}$/.test(d)) return false;
-  const dv = (len: number) => {
-    const w = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const sum = w.reduce((s, x, i) => s + x * Number(d[i]), 0);
-    const r = sum % 11;
-    return r < 2 ? 0 : 11 - r;
-  };
-  return dv(12) === Number(d[12]) && dv(13) === Number(d[13]);
-}
 
 const phone = (national: string): PixKeyResult =>
   /^[1-9]{2}9?\d{8}$/.test(national)

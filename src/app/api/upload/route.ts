@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { MAX_UPLOAD_BYTES, saveUpload, UploadError } from "@/lib/storage";
+import { db } from "@/lib/db";
+
+/** fotos que uma loja em análise pode enviar antes da aprovação */
+const PENDING_UPLOADS = 8;
 
 export async function POST(request: Request) {
   // confere no banco (conta ativa, papel atual, sessão não revogada) — o token sozinho não basta
@@ -17,6 +21,23 @@ export async function POST(request: Request) {
   const limit = await rateLimit(`upload:${user.id}`, 60, 60 * 60);
   if (!limit.ok)
     return NextResponse.json({ error: `Muitos envios seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.` }, { status: 429 });
+
+  // loja ainda em análise: só algumas fotos (logo e primeiros produtos) até ser aprovada
+  if (user.role === "MERCHANT") {
+    const store = await db.store.findFirst({
+      where: { ownerId: user.id, deletedAt: null },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, status: true },
+    });
+    if (store?.status === "PENDING") {
+      const quota = await rateLimit(`upload:pending:${store.id}`, PENDING_UPLOADS, 30 * 24 * 60 * 60);
+      if (!quota.ok)
+        return NextResponse.json(
+          { error: `Sua loja ainda está em análise: dá para enviar até ${PENDING_UPLOADS} fotos antes da aprovação. Assim que ela for aprovada, o envio fica liberado.` },
+          { status: 429 },
+        );
+    }
+  }
 
   let form: FormData;
   try {

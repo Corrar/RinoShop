@@ -19,6 +19,7 @@
     "render-build": "prisma generate && node scripts/migrate.mjs && next build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@prisma/client": "^6.19.3",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.9.0",

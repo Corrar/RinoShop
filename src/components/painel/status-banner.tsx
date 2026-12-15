@@ -51,20 +51,30 @@ export function Banner({
 /** Avisos de status da loja e da assinatura */
 export function StoreStatusBanner({
   status,
+  checking = false,
   billingEnabled,
   subscription,
 }: {
   status: string;
+  /** a verificação automática ainda está conferindo (sem parecer) */
+  checking?: boolean;
   billingEnabled: boolean;
   subscription: { status: string; currentPeriodEnd: Date | null; plan: { name: string } } | null;
 }) {
   const banners: ReactNode[] = [];
   if (status === "PENDING") {
     banners.push(
-      <Banner key="pending" tone="amber" icon={<Clock />} title="Sua loja está em análise">
-        Nossa equipe confere os dados em até 1 dia útil. Enquanto isso, aproveite para deixar tudo caprichado —
-        assim que for aprovada ela aparece para toda a cidade.
-      </Banner>,
+      checking ? (
+        <Banner key="pending" tone="amber" icon={<Clock />} title="Estamos conferindo os dados da sua loja">
+          Quase sempre leva poucos minutos e você não precisa fazer nada. Enquanto isso, monte o cardápio e as fotos:
+          assim que for aprovada, ela aparece para toda a cidade e você recebe um aviso.
+        </Banner>
+      ) : (
+        <Banner key="pending" tone="amber" icon={<Clock />} title="Sua loja está em análise">
+          Nossa equipe confere os dados em até 1 dia útil. Enquanto isso, aproveite para deixar tudo caprichado —
+          assim que for aprovada ela aparece para toda a cidade.
+        </Banner>
+      ),
     );
   }
   if (status === "SUSPENDED") {

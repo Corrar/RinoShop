@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { revalidatePath } from "@/lib/public-cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -17,6 +18,9 @@ import { MAX_CATEGORIES, OTHER_MAX } from "@/components/painel/onboarding-valida
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { findCity } from "@/lib/cities";
 import { HOME_CITY } from "@/lib/city-search";
+import { documentError } from "@/lib/document";
+import { notifyAdmins } from "@/lib/push";
+import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -47,7 +51,10 @@ const businessSchema = z
       .string()
       .optional()
       .transform((v) => onlyDigits(v) || null)
-      .refine((v) => !v || v.length === 11 || v.length === 14, "CPF tem 11 dígitos e CNPJ tem 14."),
+      .superRefine((v, ctx) => {
+        const err = documentError(v ?? "");
+        if (err) ctx.addIssue({ code: "custom", message: err });
+      }),
     whatsapp: requiredPhone,
     address: z.string().trim().min(3, "Informe a rua e o número.").max(120),
     neighborhood: z.string().trim().min(2, "Selecione o bairro.").max(60),
@@ -128,6 +135,9 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
 
   // O Postgres aborta a transação inteira num conflito de slug: tenta de novo do zero com outro slug.
   let user: { id: string; role: string; name: string; email: string } | null = null;
+  let created: { id: string; status: "PENDING" | "ACTIVE" } | null = null;
+  // com o agente ligado toda loja nova passa pela verificação (aprova sozinha em segundos quando está tudo certo)
+  const status = settings.requireApproval || verificationEnabled() ? "PENDING" : "ACTIVE";
   for (let attempt = 0; attempt < 3 && !user; attempt++) {
     const slug = attempt === 0 ? await uniqueSlug(biz.storeName) : `${slugify(biz.storeName) || "loja"}-${Math.random().toString(36).slice(2, 6)}`;
     try {
@@ -155,7 +165,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
 
         // projeto piloto: as 10 primeiras empresas ganham uma vaga numerada
         const pilotNumber = await claimPilotSeat(tx);
-        await tx.store.create({
+        const store = await tx.store.create({
+          select: { id: true },
           data: {
             slug,
             pilotNumber,
@@ -173,12 +184,13 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             city: biz.cityId.name,
             state: biz.cityId.uf,
             brandColor: category.color || "#EA1D2C",
-            status: settings.requireApproval ? "PENDING" : "ACTIVE",
+            status,
             ...(plan
               ? { subscription: { create: initialSubscription(plan.id, settings) } }
               : {}),
           },
         });
+        created = { id: store.id, status };
         return user;
       });
     } catch (e) {
@@ -195,6 +207,23 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     }
   }
   if (!user) return { ok: false, message: "Não conseguimos concluir o cadastro. Tente de novo.", data: { step: 1 } };
+
+  if (created) {
+    const { id: storeId, status: createdStatus } = created;
+    const storeName = biz.storeName;
+    const cityName = biz.cityId.name;
+    // depois da resposta: o lojista segue para o próximo passo sem esperar o agente
+    after(() =>
+      createdStatus === "PENDING"
+        ? verifyStore(storeId).then(() => undefined)
+        : notifyAdmins({
+            title: `Loja nova no ar · ${storeName}`,
+            body: `${cityName}. Toque para ver o cadastro.`,
+            url: `/admin/lojas/${storeId}`,
+            tag: `vitraa-loja-${storeId}`,
+          }),
+    );
+  }
 
   await createSession(user);
   // passo 3 (visual) já com a sessão de lojista — o upload de logo exige isso
