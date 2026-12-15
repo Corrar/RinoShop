@@ -159,13 +159,17 @@ export async function cancelPromotion(id: string) {
   const promo = await db.promotion.findFirst({ where: { id, storeId: store.id } });
   if (!promo || promo.status !== "PENDING_PAYMENT")
     return { ok: false, message: "Só dá para cancelar destaques que ainda não foram pagos." };
-  await db.$transaction([
-    db.promotion.update({ where: { id: promo.id }, data: { status: "CANCELLED" } }),
-    db.transaction.updateMany({
+  // condicional: se o pagamento confirmou neste meio-tempo, não cancela um destaque pago
+  const done = await db.$transaction(async (tx) => {
+    const res = await tx.promotion.updateMany({ where: { id: promo.id, status: "PENDING_PAYMENT" }, data: { status: "CANCELLED" } });
+    if (res.count === 0) return false;
+    await tx.transaction.updateMany({
       where: { promotionId: promo.id, storeId: store.id, status: "PENDING" },
       data: { status: "CANCELLED" },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!done) return { ok: false, message: "Este destaque acabou de ser pago e não pode mais ser cancelado. Atualize a página." };
   revalidatePath("/painel/destaques");
   revalidatePath("/painel", "layout");
   return { ok: true };

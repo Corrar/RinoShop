@@ -15,6 +15,7 @@ import { centsToInput, date, money, number, percent, relative } from "@/lib/form
 import { occupancy, sum } from "@/lib/finance";
 import { approvePromotion, endPromotion, expirePromotions, rejectPromotion, updateAdProduct } from "./actions";
 import { PALETTE } from "@/components/painel/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Destaques" };
 
@@ -23,6 +24,8 @@ const daysLeft = (d: Date, now: Date) => Math.max(0, Math.ceil((d.getTime() - no
 const ctr = (clicks: number, impressions: number) => (impressions > 0 ? clicks / impressions : 0);
 
 export default async function PromotionsPage() {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const b = await getPromotionsBoard();
   const now = new Date();
   const totalRevenue = sum(b.adProducts.map((a) => a.revenue));

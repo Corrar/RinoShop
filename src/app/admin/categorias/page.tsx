@@ -12,10 +12,13 @@ import { sp } from "@/components/admin/bits";
 import { listCategories } from "@/lib/queries/admin";
 import { cn, readableOn, splitTags } from "@/lib/utils";
 import { deleteCategory, moveCategory, saveCategory, setCategoryActive } from "./actions";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Categorias" };
 
 export default async function CategoriesPage({ searchParams }: PageProps<"/admin/categorias">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const params = await searchParams;
   const cats = await listCategories();
   const editing = cats.find((c) => c.id === sp(params.edit)) ?? null;

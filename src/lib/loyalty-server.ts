@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { addStamp, loyaltyRules, stampCheck, type LoyaltyRules } from "@/lib/loyalty";
+import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules } from "@/lib/loyalty";
 
 /* ==========================================================================
    Cartão fidelidade no banco: selo ao concluir o pedido, prêmio gasto no
@@ -90,10 +90,20 @@ export async function spendReward(tx: Prisma.TransactionClient, storeId: string,
 export async function refundReward(orderId: string) {
   const o = await db.order.findUnique({ where: { id: orderId }, select: { storeId: true, userId: true, loyaltyDiscount: true } });
   if (!o?.userId || o.loyaltyDiscount <= 0) return;
-  await db.loyaltyCard.updateMany({
-    where: { storeId: o.storeId, userId: o.userId, redeemed: { gt: 0 } },
-    data: { rewards: { increment: 1 }, redeemed: { decrement: 1 } },
-  });
+  // devolve o prêmio sem passar do teto de prêmios guardados
+  await db.$executeRaw`UPDATE "LoyaltyCard" SET "rewards" = LEAST("rewards" + 1, ${LOYALTY_MAX_REWARDS}), "redeemed" = "redeemed" - 1, "updatedAt" = NOW() WHERE "storeId" = ${o.storeId} AND "userId" = ${o.userId} AND "redeemed" > 0`;
+}
+
+/**
+ * Meta menor: quem já passou dela ganha o prêmio agora (sem isso o cartão mostra
+ * "prêmio liberado" sem prêmio de verdade). Com o teto de prêmios, o resto fica parado na meta.
+ */
+export async function applyLowerGoal(tx: Prisma.TransactionClient, storeId: string, goal: number) {
+  await tx.$executeRaw`UPDATE "LoyaltyCard" SET
+      "rewards" = LEAST("rewards" + "stamps" / ${goal}, ${LOYALTY_MAX_REWARDS}),
+      "stamps" = CASE WHEN "rewards" + "stamps" / ${goal} <= ${LOYALTY_MAX_REWARDS} THEN "stamps" % ${goal} ELSE ${goal} END,
+      "updatedAt" = NOW()
+    WHERE "storeId" = ${storeId} AND "stamps" >= ${goal}`;
 }
 
 export type CustomerCard = { stamps: number; rewards: number; totalStamps: number; lastStampAt: Date | null };

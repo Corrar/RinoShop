@@ -4,11 +4,14 @@ import { sp } from "@/components/admin/bits";
 import { db } from "@/lib/db";
 import { toDateInput } from "@/lib/format";
 import { saveExpense } from "../actions";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Lançar despesa" };
 
 /** Despesa manual por etapas; com ?edit=<id> abre a despesa já na revisão */
 export default async function NewExpensePage({ searchParams }: PageProps<"/admin/financeiro/despesa">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const params = await searchParams;
   const editId = sp(params.edit);
   const [editing, recent] = await Promise.all([

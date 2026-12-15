@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { LOYALTY_GOAL, LOYALTY_PERCENT } from "@/lib/loyalty";
+import { applyLowerGoal } from "@/lib/loyalty-server";
 import { intField, moneyField } from "@/components/painel/schemas";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 
@@ -38,15 +39,18 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
   const enabled = checked(fd, "enabled");
   const v = parsed.data;
 
-  await db.store.update({
-    where: { id: store.id },
-    data: {
-      loyaltyEnabled: enabled,
-      loyaltyGoal: v.goal,
-      loyaltyRewardPercent: v.rewardPercent,
-      loyaltyMaxDiscount: v.maxDiscount && v.maxDiscount > 0 ? v.maxDiscount : null,
-      loyaltyMinOrder: v.minOrder && v.minOrder > 0 ? v.minOrder : null,
-    },
+  await db.$transaction(async (tx) => {
+    await tx.store.update({
+      where: { id: store.id },
+      data: {
+        loyaltyEnabled: enabled,
+        loyaltyGoal: v.goal,
+        loyaltyRewardPercent: v.rewardPercent,
+        loyaltyMaxDiscount: v.maxDiscount && v.maxDiscount > 0 ? v.maxDiscount : null,
+        loyaltyMinOrder: v.minOrder && v.minOrder > 0 ? v.minOrder : null,
+      },
+    });
+    if (v.goal < store.loyaltyGoal) await applyLowerGoal(tx, store.id, v.goal);
   });
 
   revalidatePath("/painel/fidelidade");

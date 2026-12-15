@@ -28,6 +28,7 @@ import { pixReference } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 import { cancelTransaction, deleteExpense, markTransactionPaid, refundTransaction } from "./actions";
 import { PALETTE } from "@/components/painel/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
@@ -64,6 +65,8 @@ function periodIn(key: string) {
  * como anexos claros, filtros em pílulas e a busca do extrato embaixo.
  */
 export default async function FinancePage({ searchParams }: PageProps<"/admin/financeiro">) {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
   const params = await searchParams;
   const tab = TABS.find((t) => t.key === sp(params.tab))?.key ?? "receitas";
 

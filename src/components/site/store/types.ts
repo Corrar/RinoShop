@@ -45,6 +45,8 @@ export type StoreBasics = {
   neighborhood: string;
   open: boolean;
   openLabel: string;
+  /** horário cru (JSON): a sacola recalcula aberta/fechada enquanto a página fica aberta */
+  openingHours?: string | null;
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;

@@ -16,6 +16,7 @@ import {
   watchOrder,
 } from "@/lib/orders";
 import { notifyOrderStatus, orderStatusPush } from "@/lib/push";
+import { applyLowerGoal } from "@/lib/loyalty-server";
 
 const NAME = "Teste Vitest";
 const allDay = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["00:00", "23:59"]]])));
@@ -479,5 +480,109 @@ describe("cartão fidelidade", () => {
     const r = await order({ useReward: true });
     await complete(r.id);
     expect(await card()).toMatchObject({ stamps: 0, rewards: 0, redeemed: 1 });
+  });
+});
+
+describe("revisão: o pedido nunca muda calado", () => {
+  const base = (extra: Partial<Parameters<typeof createAppOrder>[0]> = {}) =>
+    createAppOrder(
+      {
+        idemKey: randomUUID(),
+        storeId: store.id,
+        lines: [{ productId: product.id, qty: 1, note: "" }],
+        mode: "PICKUP",
+        coupon: null,
+        customer: { name: NAME, phone: "18990000301", address: "", reference: "" },
+        payment: "PIX",
+        changeFor: null,
+        ...extra,
+      },
+      null,
+    );
+
+  it("item que acabou recusa o pedido em vez de sumir da conta", async () => {
+    const second = await db.product.findFirstOrThrow({
+      where: { storeId: store.id, available: true, id: { not: product.id } },
+      select: { id: true },
+    });
+    await db.product.update({ where: { id: second.id }, data: { available: false } });
+    try {
+      await expect(
+        base({ lines: [{ productId: product.id, qty: 1, note: "" }, { productId: second.id, qty: 1, note: "" }] }),
+      ).rejects.toThrow(/acabou ou saiu do cardápio/);
+    } finally {
+      await db.product.update({ where: { id: second.id }, data: { available: true } });
+    }
+  });
+
+  it("total diferente do que o cliente viu recusa; total igual entra", async () => {
+    const priced = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "" }], mode: "PICKUP", coupon: null });
+    await expect(base({ expectedTotal: priced.total - 100 })).rejects.toThrow(/preços da loja mudaram/);
+    await expect(base({ expectedTotal: priced.total })).resolves.toMatchObject({ total: priced.total });
+  });
+
+  it("cupom de uso único: 5 pedidos ao mesmo tempo do mesmo WhatsApp, só 1 entra", async () => {
+    const c = await newCoupon({ maxUses: null, oncePerCustomer: true });
+    const res = await Promise.allSettled([1, 2, 3, 4, 5].map(() => place("18990000302", c.code)));
+    expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+  });
+});
+
+describe("revisão: cartão fidelidade", () => {
+  let user: { id: string };
+  beforeAll(async () => {
+    user = await db.user.create({
+      data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
+      select: { id: true },
+    });
+  });
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { userId: user.id } });
+    await db.user.delete({ where: { id: user.id } });
+  });
+  const setCard = (data: { stamps: number; rewards: number; redeemed?: number }) =>
+    db.loyaltyCard.upsert({
+      where: { storeId_userId: { storeId: store.id, userId: user.id } },
+      create: { storeId: store.id, userId: user.id, ...data },
+      update: data,
+    });
+  const card = () => db.loyaltyCard.findUniqueOrThrow({ where: { storeId_userId: { storeId: store.id, userId: user.id } } });
+
+  it("meta menor converte selos em prêmio, respeitando o teto de 3", async () => {
+    await setCard({ stamps: 7, rewards: 0 });
+    await db.$transaction((tx) => applyLowerGoal(tx, store.id, 3));
+    expect(await card()).toMatchObject({ stamps: 1, rewards: 2 });
+
+    await setCard({ stamps: 9, rewards: 2 });
+    await db.$transaction((tx) => applyLowerGoal(tx, store.id, 3));
+    expect(await card()).toMatchObject({ stamps: 3, rewards: 3 });
+  });
+
+  it("devolver o prêmio de um pedido cancelado não passa de 3 prêmios", async () => {
+    const saved = await db.store.findUniqueOrThrow({ where: { id: store.id }, select: { loyaltyEnabled: true } });
+    await db.store.update({ where: { id: store.id }, data: { loyaltyEnabled: true } });
+    try {
+      await setCard({ stamps: 0, rewards: 1, redeemed: 0 });
+      const o = await createAppOrder(
+        {
+          idemKey: randomUUID(),
+          storeId: store.id,
+          lines: [{ productId: product.id, qty: 1, note: "" }],
+          mode: "PICKUP",
+          coupon: null,
+          useReward: true,
+          customer: { name: NAME, phone: "18990000303", address: "", reference: "" },
+          payment: "PIX",
+          changeFor: null,
+        },
+        user.id,
+      );
+      await setCard({ stamps: 3, rewards: 3, redeemed: 1 });
+      await cancelOrderByStore(store.id, o.id, "Teste");
+      expect(await card()).toMatchObject({ rewards: 3, redeemed: 0 });
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: saved });
+    }
   });
 });

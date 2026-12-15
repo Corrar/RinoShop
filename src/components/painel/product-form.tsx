@@ -177,6 +177,8 @@ export function ProductForm({
               defaultValue={product.stock ?? ""}
               className="sm:max-w-[200px]"
             />
+            {/* estoque quando o formulário abriu: se não mexer, os pedidos de agora não são desfeitos */}
+            <input type="hidden" name="stockBefore" value={product.stock ?? ""} />
           </Field>
         </FormSection>
 

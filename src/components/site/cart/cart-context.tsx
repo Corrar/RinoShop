@@ -26,6 +26,7 @@ import {
   type StoredCart,
 } from "./cart-storage";
 import { useLocalStore } from "./local-store";
+import { openState } from "@/lib/hours";
 import { addressStore } from "../address-store";
 
 /* ==========================================================================
@@ -104,7 +105,7 @@ export function useStorePage() {
 }
 
 export function StorePageProvider({
-  store,
+  store: initialStore,
   products,
   coupons,
   reorder,
@@ -116,6 +117,21 @@ export function StorePageProvider({
   reorder?: ReorderInput | null;
   children: ReactNode;
 }) {
+  // aberta/fechada vem do servidor na hora do render; com a página parada no celular,
+  // recalcula a cada minuto (senão a sacola segue "aberta" depois de fechar e vice-versa)
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (initialStore.openingHours === undefined) return;
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, [initialStore.openingHours]);
+  const store = useMemo(() => {
+    if (now == null || initialStore.openingHours === undefined) return initialStore;
+    const s = openState(initialStore.openingHours, new Date(now));
+    return s.open === initialStore.open && s.label === initialStore.openLabel
+      ? initialStore
+      : { ...initialStore, open: s.open, openLabel: s.label };
+  }, [initialStore, now]);
   const enabled = true;
   const cs = cartStore(store.id);
   const cart = useLocalStore(cs);

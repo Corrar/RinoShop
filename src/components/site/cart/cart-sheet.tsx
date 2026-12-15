@@ -116,6 +116,7 @@ function CartBody({ titleId }: { titleId: string }) {
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
         payment: customer.payment,
         changeFor: draft.changeFor,
+        expectedTotal: totals.total,
       });
       if (!res.ok) {
         toast.error(res.message);

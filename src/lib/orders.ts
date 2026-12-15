@@ -121,6 +121,16 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       throw new OrderError(`As opções de ${p.name} mudaram. Tire da sacola e escolha de novo.`);
   }
   if (!lines.length) throw new OrderError("Nenhum item do pedido está disponível agora.");
+  // item que acabou ou saiu do cardápio: nunca some do pedido calado (o cliente acha que vem)
+  const gone = input.lines.filter((l) => !byId.get(l.productId)?.available);
+  if (gone.length) {
+    const name = byId.get(gone[0].productId)?.name;
+    throw new OrderError(
+      name
+        ? `${name} acabou ou saiu do cardápio. Tire da sacola e envie de novo.`
+        : "Um item da sacola saiu do cardápio. Atualize a página e envie de novo.",
+    );
+  }
 
   const mode: FulfillmentMode | null =
     input.mode === "DELIVERY" && store.deliveryAvailable
@@ -235,6 +245,8 @@ export const checkoutSchema = orderInputSchema.extend({
   }),
   payment: z.enum(["PIX", "CARD", "CASH"]),
   changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
+  /** total que o cliente viu na sacola: se o servidor chegar a outro valor, o pedido não entra */
+  expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
@@ -273,6 +285,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
+  // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
+  if (input.expectedTotal != null && input.expectedTotal !== priced.total)
+    throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
   if (!priced.served)
     throw new OrderError(
@@ -380,6 +395,8 @@ export function storeClosedMessage(openingHours: string, at = new Date()): strin
  * caminho ou se este cliente (conta ou WhatsApp) já usou um cupom de uso único.
  */
 async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, userId: string | null, phone: string) {
+  // trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos
+  await tx.$queryRaw`SELECT 1 FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`;
   const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true } });
   if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
   if (coupon.oncePerCustomer) {
@@ -723,7 +740,7 @@ export const countNewOrders = (storeId: string) => db.order.count({ where: { sto
 /** Histórico do usuário (mais recentes primeiro) com os dados da loja para o cartão */
 export async function getUserOrders(userId: string) {
   const rows = await db.order.findMany({
-    where: { userId },
+    where: { userId, hiddenAt: null },
     orderBy: { createdAt: "desc" },
     take: ORDER_HISTORY_LIMIT,
     include: {

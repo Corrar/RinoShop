@@ -33,16 +33,27 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
     return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors, values };
   }
   const ip = await clientIp();
-  const emailKey = `login:email:${parsed.data.email}`;
-  const [byIp, byEmail] = await Promise.all([rateLimit(`login:ip:${ip}`, 50, 15 * 60), rateLimit(emailKey, 8, 15 * 60)]);
-  if (!byIp.ok || !byEmail.ok) {
-    const wait = Math.max(byIp.ok ? 0 : byIp.retryAfterSec, byEmail.ok ? 0 : byEmail.retryAfterSec);
+  // limite apertado por e-mail + IP (quem erra a senha) e folgado só por e-mail (ataque
+  // distribuído): errar de propósito de outro lugar não tranca o dono da conta
+  const emailKey = `login:email:${parsed.data.email}:${ip}`;
+  const globalKey = `login:email:${parsed.data.email}`;
+  const [byIp, byEmail, byAccount] = await Promise.all([
+    rateLimit(`login:ip:${ip}`, 50, 15 * 60),
+    rateLimit(emailKey, 8, 15 * 60),
+    rateLimit(globalKey, 60, 15 * 60),
+  ]);
+  if (!byIp.ok || !byEmail.ok || !byAccount.ok) {
+    const wait = Math.max(
+      byIp.ok ? 0 : byIp.retryAfterSec,
+      byEmail.ok ? 0 : byEmail.retryAfterSec,
+      byAccount.ok ? 0 : byAccount.retryAfterSec,
+    );
     return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(wait)}.`, values };
   }
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
   const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
-  await resetRateLimit(emailKey);
+  await Promise.all([resetRateLimit(emailKey), resetRateLimit(globalKey)]);
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
 
   await createSession(user);

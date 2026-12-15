@@ -42,7 +42,12 @@ async function alertAdmins(r: { source: string; message: string; path: string; c
     ]);
     const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
     const title = r.count === 1 ? "Erro novo na Vitraa" : `Erro repetido ${r.count} vezes`;
-    const body = `${r.source === "CLIENT" ? "Navegador" : "Servidor"} · ${r.path || "sem página"} · ${r.message.slice(0, 120)}`;
+    // erro do navegador chega de fora (qualquer um posta em /api/erro): o texto dele não vai
+    // no e-mail/push, para ninguém usar o aviso da plataforma como isca
+    const body =
+      r.source === "CLIENT"
+        ? "Navegador · erro novo na tela de um cliente. Detalhes em Admin › Erros."
+        : `Servidor · ${r.path || "sem página"} · ${r.message.slice(0, 120)}`;
     const url = `${siteUrl()}/admin/erros`;
     const mail = buttonEmail({
       title,
