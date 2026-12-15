@@ -396,6 +396,12 @@ model Settings {
   pixKey          String   @default("")
   supportEmail    String   @default("")
   supportPhone    String   @default("")
+  /// responsável legal pela plataforma (termos e privacidade): nome ou razão social
+  legalName       String   @default("")
+  /// CPF ou CNPJ do responsável, só dígitos
+  legalDocument   String   @default("")
+  /// cidade/UF do responsável (ex.: "Rinópolis/SP")
+  legalCity       String   @default("")
   requireApproval Boolean  @default(false) // novas lojas entram como PENDING?
   /// bairros da cidade, um por linha (vazio = usa os bairros das lojas)
   neighborhoods   String   @default("")

@@ -1,50 +1,93 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/site/legal/legal-page";
+import { LegalContact, LegalIdentity } from "@/components/site/legal/legal-info";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Termos de uso", alternates: { canonical: "/termos" } };
 
 export default async function TermsPage() {
   const s = await getSettings();
-  const contact = s.supportEmail || "o suporte pelo WhatsApp informado no app";
   return (
-    <LegalPage title="Termos de uso" updated="10 de dezembro de 2026">
+    <LegalPage title="Termos de uso" updated="15 de dezembro de 2026">
       <p>
         O {s.platformName} é uma vitrine digital que conecta moradores de Rinópolis (SP) às lojas e prestadores de serviço da
         cidade. Ao usar o app você concorda com estes termos.
       </p>
+      <LegalIdentity s={s} />
+
       <h2>1. O que o {s.platformName} faz</h2>
       <ul>
-        <li>Mostra lojas, produtos, preços, horários e cupons informados por cada loja.</li>
+        <li>Mostra lojas, produtos, preços, horários, cupons e cartões fidelidade informados por cada loja.</li>
         <li>Envia o seu pedido para a loja escolhida e mostra o andamento informado por ela.</li>
         <li>
-          Não vende produtos nem faz entregas: a venda, o preparo, a entrega, o pagamento, trocas e garantias são de
-          responsabilidade da loja.
+          Não vende produtos nem faz entregas: a venda, o preparo, a entrega, o pagamento, a nota fiscal, trocas e garantias
+          são de responsabilidade da loja, que responde por eles perante o cliente.
         </li>
       </ul>
+
       <h2>2. Pedidos e pagamentos</h2>
       <ul>
-        <li>O pagamento é feito direto para a loja (Pix, cartão ou dinheiro), na entrega ou retirada.</li>
+        <li>O pagamento é feito direto para a loja (Pix, cartão ou dinheiro), na entrega ou retirada. O {s.platformName} não recebe esse valor.</li>
         <li>A loja pode recusar ou cancelar um pedido (por exemplo, item em falta) e informa o motivo na tela do pedido.</li>
         <li>Você pode cancelar enquanto a loja ainda não aceitou. Depois disso, combine direto com a loja.</li>
         <li>Preços, taxas de entrega e cupons são definidos pela loja e conferidos no momento do pedido.</li>
       </ul>
-      <h2>3. Sua conta</h2>
+
+      <h2>3. Cupons e cartão fidelidade</h2>
       <ul>
-        <li>Informe dados verdadeiros e mantenha sua senha em segredo.</li>
+        <li>Cada cupom segue as regras da loja (validade, valor mínimo, limite de usos). Cupom de uso único vale uma vez por conta e exige login.</li>
+        <li>
+          No cartão fidelidade, você ganha um selo quando a loja conclui um pedido feito pelo app com a sua conta (no máximo
+          um por dia em cada loja e a partir do valor mínimo que ela definir). Completando a meta, ganha o prêmio dela, para
+          usar num próximo pedido naquela loja. O prêmio não soma com cupom.
+        </li>
+        <li>Cupons e selos não valem dinheiro e não podem ser trocados por dinheiro.</li>
+      </ul>
+
+      <h2>4. Sua conta</h2>
+      <ul>
+        <li>Informe dados verdadeiros e mantenha sua senha em segredo. Você também pode entrar com a sua conta Google.</li>
         <li>Avaliações devem refletir a sua experiência real; conteúdo ofensivo ou falso pode ser removido.</li>
         <li>Contas usadas para fraude, abuso ou pedidos falsos podem ser desativadas.</li>
+        <li>Você pode excluir a conta quando quiser em Perfil › Segurança.</li>
       </ul>
-      <h2>4. Para lojistas</h2>
+
+      <h2>5. Para lojistas</h2>
       <ul>
+        <li>
+          Toda loja nova passa por uma verificação antes de aparecer no app. Conferimos o CPF ou CNPJ informado, a situação do
+          CNPJ na Receita Federal, cadastros repetidos e informações públicas do negócio na internet, com ajuda de um sistema
+          automático de inteligência artificial. Quando há dúvida, a decisão é de uma pessoa da equipe.
+        </li>
         <li>A loja é responsável pelas informações publicadas, pelos produtos e pelo atendimento dos pedidos.</li>
+        <li>É proibido anunciar produtos ilegais, falsificados ou de venda controlada sem as exigências da lei.</li>
         <li>Os dados dos clientes recebidos nos pedidos só podem ser usados para atender aquele pedido.</li>
         <li>Destaques pagos e planos seguem as condições mostradas no painel no momento da contratação.</li>
+        <li>Lojas com dados falsos, reclamações graves ou que descumpram estes termos podem ser suspensas.</li>
       </ul>
-      <h2>5. Contato</h2>
+
+      <h2>6. Disponibilidade</h2>
       <p>
-        Dúvidas sobre estes termos: {contact}. Veja também a{" "}
+        Trabalhamos para manter o app no ar, mas ele pode ficar indisponível por manutenção ou falhas de terceiros (internet,
+        hospedagem). Nesses casos, combine o pedido direto com a loja pelo WhatsApp dela.
+      </p>
+
+      <h2>7. Mudanças nestes termos</h2>
+      <p>
+        Podemos atualizar estes termos quando o app mudar. A data no topo mostra a última versão, e mudanças importantes
+        serão avisadas no app. Continuar usando o {s.platformName} depois disso significa concordar com a nova versão.
+      </p>
+
+      <h2>8. Lei e foro</h2>
+      <p>
+        Estes termos seguem as leis do Brasil, incluindo o Código de Defesa do Consumidor. Para o consumidor, vale o foro do
+        seu domicílio. Para lojistas, fica eleito o foro da comarca do responsável pela plataforma.
+      </p>
+
+      <h2>9. Contato</h2>
+      <p>
+        Dúvidas sobre estes termos: <LegalContact s={s} />. Veja também a{" "}
         <Link href="/privacidade" className="font-medium text-coral hover:underline">
           política de privacidade
         </Link>
