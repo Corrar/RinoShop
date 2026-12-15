@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCity } from "./city-context";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingUp } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -75,6 +76,7 @@ export function SearchBox({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cache = useRef(new Map<string, Suggestions>());
+  const city = useCity();
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Suggestions>(EMPTY);
@@ -203,7 +205,7 @@ export function SearchBox({
       : it.kind === "popular"
         ? q
           ? "Buscas populares"
-          : "Em alta em Rinópolis"
+          : `Em alta em ${city.name}`
         : it.kind === "category"
           ? "Categorias"
           : it.kind === "store"

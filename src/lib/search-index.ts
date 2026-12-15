@@ -1,5 +1,6 @@
 import { db } from "./db";
-import { visibleStoreWhere } from "./billing";
+import { currentCity, listingStoreWhere } from "./city";
+import type { ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
 import { activeCouponWhere, couponHasUses, storeCardSelect, type CategoryLite, type StoreCardRow } from "./queries/public";
@@ -103,9 +104,10 @@ export function collectWords(text: string, words: Map<string, number>, display: 
 /** produtos por loja que entram no índice em memória */
 export const MAX_INDEXED_PRODUCTS = 600;
 
-export async function buildIndex(): Promise<SearchIndex> {
+export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
   const now = new Date();
-  const visible = await visibleStoreWhere();
+  // um índice por cidade: a busca só acha lojas da cidade que o cliente está vendo
+  const visible = await listingStoreWhere(city);
   const [rows, categories, promos, popular] = await Promise.all([
     db.store.findMany({
       where: visible,
@@ -265,22 +267,27 @@ export function prettify(normalized: string, display: Map<string, string>) {
 
 export const TTL_MS = 60_000;
 export type CacheSlot = { at: number; promise: Promise<SearchIndex>; last?: SearchIndex };
-export const G = globalThis as unknown as { __rsSearchIndex?: CacheSlot };
+export const G = globalThis as unknown as { __rsSearchIndexes?: Map<string, CacheSlot> };
+const slots = () => (G.__rsSearchIndexes ??= new Map());
 
-/** Índice em memória (60 s). Expirado: devolve o anterior e reconstrói em segundo plano. */
-export async function getSearchIndex(): Promise<SearchIndex> {
-  const slot = G.__rsSearchIndex;
+/** Índice em memória (60 s) da cidade. Expirado: devolve o anterior e reconstrói em segundo plano. */
+export async function getSearchIndex(city?: ServedCity): Promise<SearchIndex> {
+  const c = city ?? (await currentCity());
+  const map = slots();
+  const slot = map.get(c.slug);
   if (slot && Date.now() - slot.at < TTL_MS) return slot.promise;
-  const promise = buildIndex();
+  const promise = buildIndex(c);
   const next: CacheSlot = { at: Date.now(), promise, last: slot?.last };
-  G.__rsSearchIndex = next;
+  map.set(c.slug, next);
   promise.then(
     (idx) => {
       next.last = idx;
     },
     (err) => {
       console.error("search index", err);
-      if (G.__rsSearchIndex === next) G.__rsSearchIndex = slot?.last ? { at: Date.now() - TTL_MS + 5_000, promise: Promise.resolve(slot.last), last: slot.last } : undefined;
+      if (map.get(c.slug) !== next) return;
+      if (slot?.last) map.set(c.slug, { at: Date.now() - TTL_MS + 5_000, promise: Promise.resolve(slot.last), last: slot.last });
+      else map.delete(c.slug);
     },
   );
   if (slot?.last) return slot.last;
@@ -289,8 +296,7 @@ export async function getSearchIndex(): Promise<SearchIndex> {
 
 /** Força reconstrução na próxima busca (ex.: após editar uma loja) */
 export function invalidateSearchIndex() {
-  const slot = G.__rsSearchIndex;
-  if (slot) slot.at = 0;
+  for (const slot of slots().values()) slot.at = 0;
 }
 // toda alteração do painel/admin (revalidatePath) refaz o índice na próxima busca
 onPublicCacheClear(invalidateSearchIndex);

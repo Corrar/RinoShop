@@ -558,7 +558,7 @@ function AppTab({ user }: { user: CurrentUser }) {
           {user.role === "MERCHANT" && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
           {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
           {user.role === "CUSTOMER" && (
-            <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra toda Rinópolis" />
+            <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra cidade toda" />
           )}
           <RowLink href="/termos" icon={<FileText />} title="Termos de uso" />
           <RowLink href="/privacidade" icon={<ShieldCheck />} title="Privacidade" />
@@ -604,7 +604,7 @@ function EverywhereForm() {
 function Footer({ logout: showLogout }: { logout: boolean }) {
   return (
     <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
-      <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio de Rinópolis num só lugar</p>
+      <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio da sua cidade num só lugar</p>
       <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
         {showLogout && <LogoutButton />}
         <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-transform active:scale-[.97]">

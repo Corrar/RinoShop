@@ -20,6 +20,7 @@ export default async function PainelPedidosPage() {
         initial={orders}
         acceptingOrders={store.acceptingOrders}
         storeName={store.name}
+        storeCity={`${store.city} - ${store.state}`}
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
         renderedAt={renderedAt}

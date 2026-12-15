@@ -1,5 +1,7 @@
 "use client";
 
+import { useCity } from "./city-context";
+import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { useState, type FormEvent } from "react";
 import { ChevronRight, Loader2, LocateFixed, MapPin, PenLine, TriangleAlert, X } from "lucide-react";
 import { MapsPin } from "@/components/brand/maps-pin";
@@ -17,6 +19,7 @@ type Reverse = { street: string; number: string; neighborhood: string; city: str
  * a sacola já abre com o endereço preenchido.
  */
 export function AddressSection({ onSaved }: { onSaved: () => void }) {
+  const city = useCity();
   const customer = useLocalStore(customerStore);
   const parts = useLocalStore(addressStore);
   const [mode, setMode] = useState<"idle" | "locating" | "form">("idle");
@@ -71,7 +74,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
               ? a.number
                 ? null
                 : "Confira o número da casa: o mapa nem sempre sabe."
-              : `Você parece estar em ${where || "outra cidade"}. Por enquanto as lojas entregam só em Rinópolis.`,
+              : `Você parece estar em ${where || "outra cidade"}. Por enquanto as lojas entregam só em ${SERVED_CITIES_TEXT}.`,
           );
         } catch {
           setMode("idle");
@@ -180,7 +183,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           <span className="grid min-w-0 flex-1 leading-tight">
             <b className="truncate text-[14.5px] font-semibold text-ink">{shortAddress(saved)}</b>
             <small className="truncate text-[12px] text-fg-2">
-              {[saved.split(" — ")[1], customer.reference].filter(Boolean).join(" · ") || "Rinópolis, SP"}
+              {[saved.split(" — ")[1], customer.reference].filter(Boolean).join(" · ") || `${city.name}, ${city.uf}`}
             </small>
           </span>
           <button

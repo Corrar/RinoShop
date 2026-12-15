@@ -14,6 +14,8 @@ export type PreviewStore = {
   categoryName: string;
   categoryIcon: string;
   neighborhood: string;
+  /** cidade da loja (padrão: a primeira do app) */
+  city?: string;
   openingHours: string;
   ratingAvg: number;
   ratingCount: number;
@@ -167,7 +169,7 @@ export function StoreHeaderPreview({ store, className }: { store: PreviewStore; 
           </div>
         )}
         <p className="mt-3 flex items-center gap-1 text-[12px] text-fg-3">
-          <MapPin className="size-3" /> {store.neighborhood || "Centro"}, Rinópolis
+          <MapPin className="size-3" /> {store.neighborhood || "Centro"}, {store.city || "Rinópolis"}
         </p>
         <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
           <span className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-coral text-[13.5px] font-semibold text-white">

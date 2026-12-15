@@ -46,7 +46,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   if (!store) {
     return ogResponse(
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", fontFamily: "Inter" }}>
-        <BrandBar logo={brand} cta="tudo de Rinópolis num só app" />
+        <BrandBar logo={brand} cta="o comércio da sua cidade num só app" />
       </div>,
     );
   }
@@ -74,7 +74,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
       ? { text: "Retirada na loja", tone: "gray" as const }
       : null;
   const name = clip(store.name, 34);
-  const tagline = clip(store.tagline || store.description || `${store.category.name} em Rinópolis`, 70);
+  const tagline = clip(store.tagline || store.description || `${store.category.name} em ${store.city}`, 70);
 
   return ogResponse(
     <div style={{ width: "100%", height: "100%", display: "flex", background: "#FFFFFF", fontFamily: "Inter" }}>

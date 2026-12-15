@@ -50,7 +50,7 @@ export function DesktopSplash() {
             style={{ transformOrigin: `${WORDMARK_TAG_PIVOT.x}px ${WORDMARK_TAG_PIVOT.y}px` }}
           />
         </svg>
-        <p className="sd-tagline">O comércio de Rinópolis, num só lugar</p>
+        <p className="sd-tagline">O comércio da sua cidade, num só lugar</p>
         <span className="sd-bar">
           <span />
         </span>

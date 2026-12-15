@@ -4,11 +4,14 @@ import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
+import { currentCity, listingStoreWhere } from "@/lib/city";
+import type { ServedCity } from "@/lib/served-cities";
 import { memo } from "@/lib/public-cache";
 import { openState } from "@/lib/hours";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { normalize, splitTags } from "@/lib/utils";
 import { getTopProducts } from "./product-tiles";
+export { listingStoreWhere };
 export { recordStoreView } from "./store-views";
 
 export type { DealData, ProductTileData } from "./product-tiles";
@@ -184,7 +187,7 @@ async function activePromotionWhere(type: AdType, now = new Date()): Promise<Pri
     startsAt: { lte: now },
     endsAt: { gte: now },
     adProduct: { type, active: true },
-    store: await visibleStoreWhere(),
+    store: await listingStoreWhere(),
   };
 }
 
@@ -277,10 +280,13 @@ export const getCategoryTop = (categoryId: string) => promotedStores("CATEGORY_T
 
 export type CategoryWithCount = CategoryLite & { id: string; count: number };
 
-export const getCategories = cache((): Promise<CategoryWithCount[]> => memo("categories", loadCategories));
+export const getCategories = cache(async (): Promise<CategoryWithCount[]> => {
+  const city = await currentCity();
+  return memo(`categories:${city.slug}`, () => loadCategories(city));
+});
 
-async function loadCategories(): Promise<CategoryWithCount[]> {
-  const visible = await visibleStoreWhere();
+async function loadCategories(city: ServedCity): Promise<CategoryWithCount[]> {
+  const visible = await listingStoreWhere(city);
   const cats = await db.category.findMany({
     where: { active: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -303,14 +309,14 @@ async function loadCategories(): Promise<CategoryWithCount[]> {
  * Todas as lojas visíveis em formato de card (o volume de uma cidade é pequeno).
  * Sem filtro, vem do cache curto em memória: não altere o array nem os objetos devolvidos.
  */
-export const getAllStoreCards = cache(
-  (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> =>
-    where ? loadStoreCards(where) : memo("store-cards", () => loadStoreCards()),
-);
+export const getAllStoreCards = cache(async (where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> => {
+  const city = await currentCity();
+  return where ? loadStoreCards(city, where) : memo(`store-cards:${city.slug}`, () => loadStoreCards(city));
+});
 
-async function loadStoreCards(where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> {
+async function loadStoreCards(city: ServedCity, where?: Prisma.StoreWhereInput): Promise<StoreCardData[]> {
   const now = new Date();
-  const visible = await visibleStoreWhere();
+  const visible = await listingStoreWhere(city);
   const rows = await db.store.findMany({
     where: where ? { AND: [visible, where] } : visible,
     select: storeCardSelectFull(now),
@@ -447,9 +453,9 @@ export type CouponCardData = {
   store: { id: string; slug: string; name: string; logoUrl: string | null; brandColor: string; category: CategoryLite };
 };
 
-export async function getActiveCoupons(take = 200, categorySlug?: string): Promise<CouponCardData[]> {
+export async function getActiveCoupons(take = 200, categorySlug?: string, city?: ServedCity): Promise<CouponCardData[]> {
   const now = new Date();
-  const visible = await visibleStoreWhere();
+  const visible = await listingStoreWhere(city);
   const rows = await db.coupon.findMany({
     where: {
       ...activeCouponWhere(now),

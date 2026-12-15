@@ -1,5 +1,6 @@
 "use client";
 
+import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, MapPin } from "lucide-react";
@@ -13,7 +14,7 @@ export type Slide = { tag: string; title: string; body: string; art: ReactNode }
 export const SLIDES: Slide[] = [
   {
     tag: "A cidade",
-    title: "Rinópolis inteira, num só lugar.",
+    title: "Sua cidade inteira, num só lugar.",
     body: "Lojas, restaurantes, farmácias e serviços, com horário e endereço à mão.",
     art: <CityArt />,
   },
@@ -238,7 +239,7 @@ export function CityArt() {
       <div className="ob-item flex items-center justify-between" style={d(0)}>
         <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
           <MapPin className="size-3.5 text-brand" strokeWidth={2.6} />
-          Rinópolis, SP
+          {SERVED_CITIES_TEXT}, SP
         </span>
         <span className="text-[11.5px] text-fg-2">lojas da cidade</span>
       </div>

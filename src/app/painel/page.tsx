@@ -191,7 +191,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             <WelcomeActions slug={store.slug} />
           </PilotCertificate>
         ) : (
-          <WelcomeCard name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
+          <WelcomeCard city={store.city} name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
         ))}
       <StoreStatusBanner
         status={store.status}
@@ -207,7 +207,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         <div>
           <p className="text-[13.5px] font-medium first-letter:uppercase text-fg-3">{today}</p>
           <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Olá, {firstName}</h1>
-          <p className="mt-2 text-[15px] leading-snug text-fg-2">Acompanhe sua loja e atraia mais clientes em Rinópolis.</p>
+          <p className="mt-2 text-[15px] leading-snug text-fg-2">Acompanhe sua loja e atraia mais clientes em {store.city}.</p>
         </div>
         <StoreHero store={store} live={live} hours={hours} />
       </header>
@@ -446,7 +446,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         )}
       </section>
 
-      {activePromos === 0 && <PromoBanner fromPrice={minAdPrice} />}
+      {activePromos === 0 && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
     </div>
   );
 }
@@ -559,7 +559,7 @@ function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChe
 }
 
 /** Convite para anunciar (só aparece quando a loja não tem destaque no ar) */
-function PromoBanner({ fromPrice }: { fromPrice: number | null }) {
+function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: string }) {
   return (
     <Link
       href="/painel/destaques/novo"
@@ -569,7 +569,7 @@ function PromoBanner({ fromPrice }: { fromPrice: number | null }) {
       <p className="text-[13px] font-semibold text-[#ff8a70]">Destaques Vitraa</p>
       <span className="mt-1 flex items-end justify-between gap-4">
         <span className="grid min-w-0 gap-1.5">
-          <b className="text-[22px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[28px]">Apareça no topo pra toda Rinópolis</b>
+          <b className="text-[22px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[28px]">Apareça no topo pra toda {city}</b>
           <span className="text-[14px] leading-snug text-white/60">
             {fromPrice ? `A partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
           </span>
@@ -582,7 +582,7 @@ function PromoBanner({ fromPrice }: { fromPrice: number | null }) {
   );
 }
 
-function WelcomeCard({ name, slug, pending }: { name: string; slug: string; pending: boolean }) {
+function WelcomeCard({ name, slug, pending, city }: { name: string; slug: string; pending: boolean; city: string }) {
   return (
     <section className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
@@ -593,8 +593,8 @@ function WelcomeCard({ name, slug, pending }: { name: string; slug: string; pend
       <h2 className="mt-1.5 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Bem-vindo ao Vitraa, {name}</h2>
       <p className="mt-2.5 max-w-xl text-[15px] leading-relaxed text-white/65">
         {pending
-          ? "Sua loja passa por uma conferência rápida e logo aparece para toda Rinópolis. "
-          : "Toda Rinópolis já pode encontrar sua loja. "}
+          ? `Sua loja passa por uma conferência rápida e logo aparece para toda ${city}. `
+          : `Toda ${city} já pode encontrar sua loja. `}
         Siga os primeiros passos abaixo para deixá-la completa e começar a receber contatos.
       </p>
       <div className="mt-5">

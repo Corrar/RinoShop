@@ -1,4 +1,5 @@
 import "server-only";
+import { findCityByName } from "./cities";
 import { db } from "./db";
 import { getCityNeighborhoods, getSettings, parseNeighborhoods } from "./settings";
 import { HOME_CITY, type City } from "./city-search";
@@ -88,4 +89,30 @@ export async function neighborhoodsFor(
   }
   const neighborhoods = [...seen.values()].sort((a, b) => a.localeCompare(b, "pt-BR")).slice(0, 300);
   return { neighborhoods, fromPostal: postal.length, complete: failed < VIACEP_TERMS.length };
+}
+
+const cityCache = new Map<number, { at: number; ttl: number; list: Promise<string[]> }>();
+
+/**
+ * Bairros da cidade de uma loja (lista de entrega da sacola). A cidade do app usa a lista do
+ * admin; as outras vêm do CEP e das lojas, guardadas em memória (6 h, ou 10 min se o CEP falhou).
+ */
+export async function storeCityNeighborhoods(name: string, uf: string): Promise<string[]> {
+  const city = findCityByName(name, uf);
+  if (!city || city.id === HOME_CITY.id) return getCityNeighborhoods();
+  const hit = cityCache.get(city.id);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.list;
+  const entry = { at: Date.now(), ttl: 6 * 3600_000, list: Promise.resolve([] as string[]) };
+  entry.list = neighborhoodsFor(city).then(
+    (r) => {
+      if (!r.complete) entry.ttl = 10 * 60_000;
+      return r.neighborhoods;
+    },
+    () => {
+      entry.ttl = 60_000;
+      return [];
+    },
+  );
+  cityCache.set(city.id, entry);
+  return entry.list;
 }

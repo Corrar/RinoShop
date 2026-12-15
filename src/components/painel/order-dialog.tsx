@@ -19,7 +19,9 @@ export function OrderDialog({
   onClose,
   onAdvance,
   onCancel,
+  storeCity,
 }: {
+  storeCity: string;
   o: BoardOrder;
   now: number;
   onClose: () => void;
@@ -107,7 +109,7 @@ export function OrderDialog({
                 <p className="text-[14.5px] text-ink">{o.address}</p>
                 {o.reference && <p className="text-[13px] text-fg-2">Ref.: {o.reference}</p>}
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address}, Rinópolis - SP`)}`}
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address}, ${storeCity}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink"

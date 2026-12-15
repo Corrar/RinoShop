@@ -1,3 +1,4 @@
+import { currentCity } from "@/lib/city";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
@@ -58,7 +59,7 @@ export async function generateMetadata(props: PageProps<"/buscar">): Promise<Met
   const { q } = readParams(await props.searchParams);
   // páginas de resultado não entram no Google (evita spam de termos inventados indexados)
   return {
-    title: q ? `“${q.slice(0, 60)}” em Rinópolis` : "Buscar lojas e serviços",
+    title: q ? `“${q.slice(0, 60)}” em ${(await currentCity()).name}` : "Buscar lojas e serviços",
     alternates: { canonical: "/buscar" },
     ...(q ? { robots: { index: false, follow: true } } : {}),
   };
@@ -67,13 +68,14 @@ export async function generateMetadata(props: PageProps<"/buscar">): Promise<Met
 export default async function SearchPage(props: PageProps<"/buscar">) {
   const p = readParams(await props.searchParams);
   const engineSort = p.ordem === "avaliacao" || p.ordem === "nome" ? p.ordem : "relevancia";
-  const [result, categories, popular, user, h, cards] = await Promise.all([
+  const [result, categories, popular, user, h, cards, city] = await Promise.all([
     search(p.q, { category: p.categoria, open: p.aberto, delivery: p.entrega, coupon: p.cupom, sort: engineSort }),
     getCategories(),
     popularSearches(8).catch(() => []),
     getCurrentUser(),
     headers(),
     getAllStoreCards(),
+    currentCity(),
   ]);
   const favoriteIds = user ? [...(await getFavoriteIds(user.id))] : [];
 
@@ -218,7 +220,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             </p>
           </>
         ) : (
-          <h1 className="sr-only text-[24px] font-semibold text-ink md:not-sr-only">Buscar em Rinópolis</h1>
+          <h1 className="sr-only text-[24px] font-semibold text-ink md:not-sr-only">Buscar em {city.name}</h1>
         )}
 
         {result.correctedFrom && (
@@ -279,7 +281,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       )}
 
       {!p.q && (
-        <SectionHeader className="!mb-0 mt-8" title="Todas as lojas" caption={`${storeTotal} em Rinópolis · abertas primeiro`} />
+        <SectionHeader className="!mb-0 mt-8" title="Todas as lojas" caption={`${storeTotal} em ${city.name} · abertas primeiro`} />
       )}
 
       {/* filtros fixos (+ abas Lojas | Itens) */}
@@ -338,7 +340,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           {suggestions.length > 0 && (
             <section className="mt-10">
               <h2 className="text-[18px] font-semibold text-ink">Outras lojas pra você</h2>
-              <p className="mb-1 text-[13px] text-fg-2">As mais bem avaliadas de Rinópolis</p>
+              <p className="mb-1 text-[13px] text-fg-2">As mais bem avaliadas de {city.name}</p>
               <StoreList stores={suggestions} from="SEARCH" columns={2} favoriteIds={favoriteIds} />
             </section>
           )}

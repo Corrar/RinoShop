@@ -6,14 +6,16 @@ import { SiteSidebar } from "@/components/site/site-sidebar";
 import { MobileTabBar } from "@/components/site/mobile-tabbar";
 import { HideOn } from "@/components/site/hide-on";
 import { CustomerSeed } from "@/components/site/cart/customer-seed";
+import { CityProvider } from "@/components/site/city-context";
+import { currentCity } from "@/lib/city";
 
 /** Moldura das telas públicas: barra lateral (desktop), cabeçalho com busca, rodapé e barra inferior (celular) */
 export async function SiteChrome({ children }: { children: React.ReactNode }) {
-  const [user, categories] = await Promise.all([getCurrentUser(), getCategories()]);
+  const [user, categories, city] = await Promise.all([getCurrentUser(), getCategories(), currentCity()]);
   const siteUser = user ? { name: user.name, email: user.email, role: user.role } : null;
   const withStores = categories.filter((c) => c.count > 0);
   return (
-    <>
+    <CityProvider city={city}>
       {/* desktop (lg+): barra lateral fixa; o conteúdo anda 232px para a direita */}
       <SiteSidebar
         user={siteUser}
@@ -29,6 +31,6 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
       </div>
       <MobileTabBar user={siteUser} />
       {user && <CustomerSeed name={user.name} phone={user.phone} />}
-    </>
+    </CityProvider>
   );
 }

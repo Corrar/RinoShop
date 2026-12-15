@@ -1,3 +1,4 @@
+import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,7 +24,7 @@ export const maxDuration = 300;
 
 export const metadata: Metadata = {
   title: "Cadastre sua empresa",
-  description: "Coloque sua loja no Vitraa e seja encontrado por toda Rinópolis.",
+  description: `Coloque sua loja no Vitraa e seja encontrado por toda a cidade: ${SERVED_CITIES_TEXT}.`,
 };
 
 
@@ -202,7 +203,7 @@ function Hero({ liveStores, stats }: { liveStores: number; stats: { value: strin
         <div className="min-w-0">
           <p className="text-[12.5px] font-bold uppercase tracking-[.12em] text-white/80">Vitraa para empresas</p>
           <h1 id="hero-title" className="mt-3 max-w-[17ch] text-balance text-[34px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[52px]">
-            Sua loja no app do comércio de Rinópolis.
+            Sua loja no app do comércio de {SERVED_CITIES_TEXT}.
           </h1>
           <p className="mt-4 max-w-[46ch] text-[15.5px] font-medium leading-relaxed text-white/90 sm:text-[17px]">
             Os clientes encontram sua loja, veem produtos e preços e pedem direto no seu WhatsApp.

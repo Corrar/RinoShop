@@ -65,6 +65,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
             categoryName: store.category.name,
             categoryIcon: store.category.icon,
             neighborhood: store.neighborhood,
+            city: store.city,
             openingHours: store.openingHours,
             ratingAvg: store.ratingAvg,
             ratingCount: store.ratingCount,

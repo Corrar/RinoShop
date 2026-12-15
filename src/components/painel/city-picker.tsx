@@ -3,12 +3,16 @@
 import { useEffect, useId, useMemo, useRef, useState, type AriaAttributes } from "react";
 import { Check, ChevronDown, Loader2, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { cityLabel, cityOf, searchCities, HOME_CITY, type City, type CityRow } from "@/lib/city-search";
+import { cityLabel, cityOf, searchCities, type City, type CityRow } from "@/lib/city-search";
+import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
+
+/** só as cidades onde o Vitraa já funciona (loja de outra cidade não apareceria para ninguém) */
+const SERVED_IDS = new Set(SERVED_CITIES.map((c) => c.id));
 
 /**
- * Cidade com busca na lista do IBGE (carregada na primeira vez que o campo é usado).
- * Antes de digitar, mostra as cidades da região do app; digitando, filtra sem acento
- * ("sao jose rio preto", "tupa sp"). Só aceita cidade da lista.
+ * Cidade com busca na lista do IBGE (carregada na primeira vez que o campo é usado),
+ * limitada às cidades onde o Vitraa funciona; digitando, filtra sem acento. Só aceita
+ * cidade da lista.
  */
 
 let cache: Promise<CityRow[]> | null = null;
@@ -46,7 +50,11 @@ export function CityPicker({
 
   const label = value ? cityLabel(value) : "";
   const query = focused ? draft : label;
-  const items = useMemo(() => (rows ? searchCities(rows, typed ? query : "") : []), [rows, query, typed]);
+  const items = useMemo(() => {
+    if (!rows) return [];
+    const served = rows.filter((r) => SERVED_IDS.has(r[0]));
+    return typed && query.trim() ? searchCities(served, query) : served;
+  }, [rows, query, typed]);
   const activeIdx = Math.min(active, Math.max(0, items.length - 1));
   const showPanel = open;
 
@@ -135,7 +143,7 @@ export function CityPicker({
       {showPanel && (
         <div className="hood-pop absolute left-0 top-[calc(100%+8px)] z-40 w-full min-w-[264px] overflow-hidden rounded-[20px] border border-line bg-card shadow-[0_24px_48px_-20px_rgb(30_28_24/.35)]">
           <p className="border-b border-line px-4 pb-2 pt-3 text-[11.5px] font-semibold uppercase tracking-[.08em] text-fg-3">
-            {typed && query.trim() ? "Cidades" : `Perto de ${HOME_CITY.name}`}
+            Cidades onde o Vitraa já funciona
           </p>
           {!rows ? (
             <p className="flex items-center gap-2.5 px-4 py-4 text-[14px] text-fg-2" role="status">
@@ -149,7 +157,7 @@ export function CityPicker({
             </p>
           ) : items.length === 0 ? (
             <p className="px-4 py-4 text-[14px] text-fg-2" role="status">
-              Nenhuma cidade com “{query.trim()}”. Confira o nome.
+              O Vitraa ainda não chegou em “{query.trim()}”. Por enquanto: {SERVED_CITIES_TEXT}.
             </p>
           ) : (
             <ul
