@@ -10,6 +10,9 @@ export type VerificationView = {
   status: string;
   verdict: string | null;
   confidence: number | null;
+  risk: string | null;
+  prohibited: boolean;
+  trigger: string;
   summary: string;
   checks: unknown;
   sources: unknown;
@@ -19,6 +22,17 @@ export type VerificationView = {
 };
 
 type Point = { label: string; state: string; detail: string };
+
+const RISK: Record<string, { text: string; className: string }> = {
+  baixo: { text: "risco baixo", className: "text-mint" },
+  medio: { text: "risco médio", className: "text-amber" },
+  alto: { text: "risco alto", className: "text-danger" },
+};
+const TRIGGER: Record<string, string> = {
+  retry: "nova tentativa",
+  edit: "depois de o lojista editar a loja",
+  admin: "pedida pelo admin",
+};
 
 const asPoints = (v: unknown): Point[] =>
   Array.isArray(v)
@@ -53,6 +67,11 @@ export function VerificationCard({ storeId, v, enabled }: { storeId: string; v: 
         <Badge tone={tone}>{label}</Badge>
       </CardHeader>
       <CardBody className="grid gap-4 text-[13.5px]">
+        {v?.prohibited && (
+          <p className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 font-semibold text-danger">
+            <XCircle className="size-4 shrink-0" /> O agente acha que a loja pode vender algo proibido.
+          </p>
+        )}
         {v?.summary && <p className="leading-relaxed text-ink">{v.summary}</p>}
         {v?.error && <p className="text-[12.5px] text-fg-3">Erro: {v.error}</p>}
         {points.length > 0 && (
@@ -92,11 +111,19 @@ export function VerificationCard({ storeId, v, enabled }: { storeId: string; v: 
         )}
         <div className={cn("flex flex-wrap items-center justify-between gap-2", (v?.summary || points.length) && "border-t border-line pt-3")}>
           <span className="text-[12px] text-fg-3">
-            {v
-              ? `${date(v.createdAt, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${
-                  v.confidence != null ? ` · certeza ${Math.round(v.confidence * 100)}%` : ""
-                }`
-              : enabled
+            {v ? (
+              <>
+                {date(v.createdAt, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                {TRIGGER[v.trigger] && ` · ${TRIGGER[v.trigger]}`}
+                {v.confidence != null && ` · certeza ${Math.round(v.confidence * 100)}%`}
+                {v.risk && RISK[v.risk] && (
+                  <>
+                    {" · "}
+                    <b className={cn("font-semibold", RISK[v.risk].className)}>{RISK[v.risk].text}</b>
+                  </>
+                )}
+              </>
+            ) : enabled
                 ? "Lojas novas são conferidas sozinhas."
                 : "Desligada: configure ANTHROPIC_API_KEY na Vercel."}
           </span>

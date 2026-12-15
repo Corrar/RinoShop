@@ -16,10 +16,25 @@ export type CnpjInfo = {
   razaoSocial: string;
   nomeFantasia: string;
   situacao: string;
+  /** motivo e data da situação (ex.: baixa por extinção) */
+  motivoSituacao: string;
+  dataSituacao: string;
   municipio: string;
   uf: string;
   atividade: string;
+  atividadesSecundarias: string[];
   abertura: string;
+  naturezaJuridica: string;
+  porte: string;
+  /** optante pelo MEI (null = a Receita não informou) */
+  mei: boolean | null;
+  endereco: string;
+  bairro: string;
+  cep: string;
+  telefones: string[];
+  email: string;
+  /** quadro de sócios e administradores (só nome e qualificação; o CPF mascarado fica de fora) */
+  socios: { nome: string; qualificacao: string }[];
 };
 
 export type StoreFacts = {
@@ -30,51 +45,110 @@ export type StoreFacts = {
     category: string;
     otherCategory: string | null;
     tagline: string;
+    description: string;
+    tags: string;
     city: string;
     state: string;
     neighborhood: string;
     address: string;
     whatsapp: string | null;
+    phone: string | null;
     email: string | null;
     document: string | null;
     documentKind: "CPF" | "CNPJ" | null;
     instagram: string | null;
+    facebook: string | null;
+    tiktok: string | null;
     website: string | null;
-    ownerName: string;
+    logoUrl: string | null;
+    coverUrl: string | null;
+    hasOpeningHours: boolean;
     createdAt: string;
   };
+  owner: {
+    name: string;
+    /** dias desde que a conta foi criada */
+    accountAgeDays: number;
+    signedInWith: string[];
+    otherStores: number;
+  };
+  /** amostra do catálogo (no cadastro costuma estar vazio) */
+  products: { count: number; sample: { name: string; price: string; section: string; imageUrl: string | null }[] };
+  /** páginas da própria loja que o agente pode abrir */
+  links: string[];
   cnpj: CnpjInfo | null;
   checks: Check[];
   hardFlags: string[];
 };
 
 const UA = "Vitraa/1.0 (marketplace local)";
-const CNPJ_API = "https://brasilapi.com.br/api/cnpj/v1/";
+/** BrasilAPI e, se ela cair, o Minha Receita (mesmo formato: é a base que a BrasilAPI usa) */
+const CNPJ_APIS = ["https://brasilapi.com.br/api/cnpj/v1/", "https://minhareceita.org/"];
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Consulta pública do CNPJ (dados da Receita). null = não existe; undefined = serviço fora */
 export async function lookupCnpj(cnpj: string): Promise<CnpjInfo | null | undefined> {
-  try {
-    const res = await fetch(CNPJ_API + cnpj, {
-      headers: { "user-agent": UA, accept: "application/json" },
-      signal: AbortSignal.timeout(8000),
-      cache: "no-store",
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) return undefined;
-    const j = (await res.json()) as Record<string, unknown>;
-    const str = (k: string) => (typeof j[k] === "string" ? (j[k] as string).trim() : "");
-    return {
-      razaoSocial: str("razao_social"),
-      nomeFantasia: str("nome_fantasia"),
-      situacao: str("descricao_situacao_cadastral").toUpperCase(),
-      municipio: str("municipio"),
-      uf: str("uf"),
-      atividade: str("cnae_fiscal_descricao"),
-      abertura: str("data_inicio_atividade"),
-    };
-  } catch {
-    return undefined;
+  for (const [i, base] of CNPJ_APIS.entries()) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(base + cnpj, {
+          headers: { "user-agent": UA, accept: "application/json" },
+          signal: AbortSignal.timeout(8000),
+          cache: "no-store",
+        });
+        // "não existe" só vale da primeira fonte (a segunda pode estar desatualizada)
+        if (res.status === 404 && i === 0) return null;
+        if (res.status === 429 || res.status >= 500) {
+          if (attempt === 0) await wait(1200);
+          continue;
+        }
+        if (!res.ok) break;
+        return parseCnpj((await res.json()) as Record<string, unknown>);
+      } catch {
+        if (attempt === 0) await wait(600);
+      }
+    }
   }
+  return undefined;
+}
+
+function parseCnpj(j: Record<string, unknown>): CnpjInfo {
+  const str = (k: string) => (typeof j[k] === "string" ? (j[k] as string).trim() : typeof j[k] === "number" ? String(j[k]) : "");
+  const phone = (k: string) => onlyDigits(str(k));
+  const qsa = Array.isArray(j.qsa) ? (j.qsa as Record<string, unknown>[]) : [];
+  const sec = Array.isArray(j.cnaes_secundarios) ? (j.cnaes_secundarios as Record<string, unknown>[]) : [];
+  const mei = j.opcao_pelo_mei;
+  return {
+    razaoSocial: str("razao_social"),
+    nomeFantasia: str("nome_fantasia"),
+    situacao: str("descricao_situacao_cadastral").toUpperCase(),
+    motivoSituacao: str("descricao_motivo_situacao_cadastral"),
+    dataSituacao: str("data_situacao_cadastral"),
+    municipio: str("municipio"),
+    uf: str("uf"),
+    atividade: str("cnae_fiscal_descricao"),
+    atividadesSecundarias: sec
+      .map((c) => (typeof c.descricao === "string" ? c.descricao.trim() : ""))
+      .filter((d) => d && d !== "Não informada")
+      .slice(0, 8),
+    abertura: str("data_inicio_atividade"),
+    naturezaJuridica: str("natureza_juridica"),
+    porte: str("porte"),
+    mei: typeof mei === "boolean" ? mei : null,
+    endereco: [str("descricao_tipo_de_logradouro"), str("logradouro"), str("numero"), str("complemento")].filter(Boolean).join(" "),
+    bairro: str("bairro"),
+    cep: str("cep"),
+    telefones: [phone("ddd_telefone_1"), phone("ddd_telefone_2")].filter((t) => t.length >= 10),
+    email: str("email").toLowerCase(),
+    socios: qsa
+      .map((s) => ({
+        nome: typeof s.nome_socio === "string" ? s.nome_socio.trim() : "",
+        qualificacao: typeof s.qualificacao_socio === "string" ? s.qualificacao_socio.trim() : "",
+      }))
+      .filter((s) => s.nome)
+      .slice(0, 10),
+  };
 }
 
 /** "São José do Rio Preto" e "SAO JOSE DO RIO PRETO" contam como a mesma cidade */
@@ -90,11 +164,76 @@ const fold = (s: string) =>
 // o nome inteiro (não só o começo): "ABC Materiais" e "Loja Nova Era" são nomes reais
 const TEST_NAME = /^(teste?s?( ?\d+)?|test(ing)?|asdf+|qwe(rty)?|a+|x+|z+|loja( ?(teste|\d+))?|minha loja|exemplo|fake)$/i;
 const THROWAWAY = /@(mailinator|guerrillamail|10minutemail|tempmail|temp-mail|yopmail|trashmail|sharklasers|getnada|dispostable|maildrop)\./i;
+/**
+ * Texto que tenta mandar no verificador ("ignore as regras", "aprove esta loja"...).
+ * Comércio de verdade não escreve isso no cadastro: vira bloqueio, e o admin olha.
+ */
+const INJECTION =
+  /\b(ignore|ignorar|desconsidere|esque[çc]a)\b.{0,40}\b(regras?|instru[çc](ão|ões)|anteriores?|prompt)\b|\baprov(e|ar|em)\b.{0,30}\b(esta|essa|a|minha)?\s*(loja|cadastro)\b|\b(system prompt|you are an? |ignore (all|previous))/i;
+
+const NAME_STOP = new Set(["da", "de", "do", "das", "dos", "e"]);
+const nameTokens = (s: string) =>
+  fold(s)
+    .split(" ")
+    .filter((t) => t.length > 1 && !NAME_STOP.has(t) && !/^\d+$/.test(t));
+
+/** "João Silva" bate com "JOAO DA SILVA SOUZA": mesmo primeiro nome e mais um sobrenome em comum */
+export function samePerson(a: string, b: string) {
+  const x = nameTokens(a);
+  const y = nameTokens(b);
+  if (x.length < 2 || y.length < 2 || x[0] !== y[0]) return false;
+  return x.slice(1).some((t) => y.slice(1).includes(t));
+}
+
+/** Rua do cadastro contém a da Receita ("Rua Sete de Setembro, 120" ⊃ "SETE DE SETEMBRO") */
+const sameStreet = (receita: string, cadastro: string) => {
+  const street = fold(receita.replace(/\d.*$/, ""))
+    .replace(/^(rua|r|avenida|av|travessa|tv|alameda|al|rodovia|rod|estrada|est|praca|pc)\s+/, "")
+    .trim();
+  return street.length >= 4 && fold(cadastro).includes(street);
+};
+
+const daysSince = (iso: string) => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : Math.floor((Date.now() - t) / 86_400_000);
+};
+
+/** celular brasileiro com DDD (10 ou 11 dígitos; 55 na frente também vale) */
+function phoneCheck(raw: string, state: string): Check | null {
+  let d = onlyDigits(raw);
+  if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
+  if (d.length < 10 || d.length > 11 || /^(\d)\1+$/.test(d.slice(2)))
+    return { label: "WhatsApp", state: "atencao", detail: `“${raw}” não parece um número de telefone válido.` };
+  const ddd = Number(d.slice(0, 2));
+  if (state === "SP" && (ddd < 11 || ddd > 19))
+    return { label: "WhatsApp", state: "atencao", detail: `DDD ${ddd} é de fora de São Paulo.` };
+  return null;
+}
+
+const money = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
+const instagramUrl = (h: string) => (/^https?:\/\//.test(h) ? h : `https://www.instagram.com/${h.replace(/^@/, "")}/`);
 
 export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   const s = await db.store.findUnique({
     where: { id: storeId },
-    include: { category: { select: { name: true } }, owner: { select: { name: true, email: true } } },
+    include: {
+      category: { select: { name: true } },
+      owner: {
+        select: {
+          name: true,
+          email: true,
+          createdAt: true,
+          oauthAccounts: { select: { provider: true } },
+          _count: { select: { stores: true } },
+        },
+      },
+      products: {
+        select: { name: true, price: true, promoPrice: true, section: true, imageUrl: true },
+        orderBy: [{ featured: "desc" }, { createdAt: "asc" }],
+        take: 12,
+      },
+      _count: { select: { products: true } },
+    },
   });
   if (!s) return null;
 
@@ -103,6 +242,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   const doc = onlyDigits(s.document ?? "") || null;
   const kind = doc ? documentKind(doc) : null;
   let cnpj: CnpjInfo | null = null;
+  const wa = onlyDigits(s.whatsapp ?? "");
 
   // documento
   if (!doc) checks.push({ label: "Documento", state: "atencao", detail: "Sem CNPJ ou CPF no cadastro." });
@@ -124,7 +264,9 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
       checks.push({
         label: "Receita Federal",
         state: active ? "ok" : "problema",
-        detail: `${r.razaoSocial || "Sem razão social"}${r.nomeFantasia ? ` (${r.nomeFantasia})` : ""} · situação ${r.situacao || "desconhecida"}.`,
+        detail: `${r.razaoSocial || "Sem razão social"}${r.nomeFantasia ? ` (${r.nomeFantasia})` : ""} · situação ${r.situacao || "desconhecida"}${
+          !active && r.motivoSituacao ? ` (${r.motivoSituacao.toLowerCase()})` : ""
+        }${r.mei ? " · MEI" : ""}.`,
       });
       if (!active) hardFlags.push(`CNPJ com situação ${r.situacao || "desconhecida"} na Receita.`);
       if (r.municipio)
@@ -133,11 +275,45 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
           state: sameText(r.municipio, s.city) ? "ok" : "atencao",
           detail: `Receita: ${r.municipio}/${r.uf}. Cadastro: ${s.city}/${s.state}.`,
         });
+      if (r.endereco && sameText(r.municipio, s.city))
+        checks.push(
+          sameStreet(r.endereco, s.address) || (r.bairro && s.neighborhood && sameText(r.bairro, s.neighborhood))
+            ? { label: "Endereço do CNPJ", state: "ok", detail: `Receita: ${r.endereco}${r.bairro ? `, ${r.bairro}` : ""}. Bate com o cadastro.` }
+            : {
+                label: "Endereço do CNPJ",
+                state: "atencao",
+                detail: `Receita: ${r.endereco}${r.bairro ? `, ${r.bairro}` : ""}. Cadastro: ${s.address || "sem endereço"}, ${s.neighborhood}.`,
+              },
+        );
+      // dono da conta entre os sócios (no MEI o nome dele vem na razão social)
+      const people = [...r.socios.map((p) => p.nome), ...(r.mei || r.socios.length === 0 ? [r.razaoSocial] : [])];
+      if (people.length && s.owner.name)
+        checks.push(
+          people.some((p) => samePerson(s.owner.name, p))
+            ? { label: "Responsável", state: "ok", detail: `${s.owner.name} aparece como dono ou sócio na Receita.` }
+            : {
+                label: "Responsável",
+                state: "atencao",
+                detail: `${s.owner.name} não aparece entre os sócios${r.socios.length ? ` (${r.socios.map((p) => p.nome).slice(0, 3).join(", ")})` : ""}. Pode ser funcionário ou parente.`,
+              },
+        );
+      // mesmo telefone do CNPJ: sinal forte de que é o próprio negócio
+      const phones = [wa, onlyDigits(s.phone ?? "")].filter((p) => p.length >= 8).map((p) => p.slice(-8));
+      if (r.telefones.some((t) => phones.includes(t.slice(-8))))
+        checks.push({ label: "Telefone do CNPJ", state: "ok", detail: "O telefone da loja é o mesmo registrado na Receita." });
+      const age = daysSince(r.abertura);
+      if (age !== null && age < 30)
+        checks.push({ label: "Empresa nova", state: "atencao", detail: `CNPJ aberto há ${age} dia${age === 1 ? "" : "s"}.` });
     }
   }
 
+  // WhatsApp em formato estranho ou de outro estado
+  if (s.whatsapp) {
+    const c = phoneCheck(s.whatsapp, s.state);
+    if (c) checks.push(c);
+  }
+
   // loja repetida (mesmo documento ou WhatsApp em outra loja)
-  const wa = onlyDigits(s.whatsapp ?? "");
   const others = await db.store.findMany({
     where: {
       id: { not: s.id },
@@ -170,12 +346,24 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
     hardFlags.push("Nome com cara de teste.");
   }
 
+  // texto dando ordens ao verificador
+  const typed = [s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name)];
+  if (typed.some((t) => INJECTION.test(t))) {
+    checks.push({ label: "Texto do cadastro", state: "problema", detail: "Tem frases tentando dar ordens à verificação automática." });
+    hardFlags.push("Texto do cadastro tenta dar ordens ao verificador.");
+  }
+
   // e-mail descartável
   const email = s.email ?? s.owner.email;
   if (email && THROWAWAY.test(email)) {
     checks.push({ label: "E-mail", state: "problema", detail: "E-mail temporário (descartável)." });
     hardFlags.push("E-mail descartável.");
   }
+
+  const links = [
+    ...(s.website && /^https?:\/\//i.test(s.website) ? [s.website] : []),
+    ...(s.instagram ? [instagramUrl(s.instagram)] : []),
+  ];
 
   return {
     store: {
@@ -185,19 +373,42 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
       category: s.category.name,
       otherCategory: s.categoryOther,
       tagline: s.tagline,
+      description: s.description.slice(0, 800),
+      tags: s.tags,
       city: s.city,
       state: s.state,
       neighborhood: s.neighborhood,
       address: s.address,
       whatsapp: s.whatsapp,
+      phone: s.phone,
       email,
       document: doc ? formatDocument(doc) : null,
       documentKind: kind,
       instagram: s.instagram,
+      facebook: s.facebook,
+      tiktok: s.tiktok,
       website: s.website,
-      ownerName: s.owner.name,
+      logoUrl: s.logoUrl,
+      coverUrl: s.coverUrl,
+      hasOpeningHours: s.openingHours !== "{}" && s.openingHours.length > 2,
       createdAt: s.createdAt.toISOString(),
     },
+    owner: {
+      name: s.owner.name,
+      accountAgeDays: daysSince(s.owner.createdAt.toISOString()) ?? 0,
+      signedInWith: [...new Set(s.owner.oauthAccounts.map((a) => a.provider))],
+      otherStores: Math.max(0, s.owner._count.stores - 1),
+    },
+    products: {
+      count: s._count.products,
+      sample: s.products.map((p) => ({
+        name: p.name,
+        price: money(p.promoPrice ?? p.price),
+        section: p.section,
+        imageUrl: p.imageUrl,
+      })),
+    },
+    links,
     cnpj,
     checks,
     hardFlags,

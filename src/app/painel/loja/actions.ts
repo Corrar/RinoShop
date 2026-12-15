@@ -10,6 +10,8 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
 import { parseZones } from "@/lib/cart";
 import { parseSocial, type SocialKey } from "@/lib/socials";
+import { rateLimit } from "@/lib/rate-limit";
+import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
 const social = (key: SocialKey) =>
@@ -136,10 +138,24 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     },
   });
 
+  // loja ainda em análise e o lojista mexeu no que a verificação confere: confere de novo
+  // (ex.: colocou o Instagram ou trocou a foto que o agente estranhou)
+  const KEY_FIELDS = ["name", "tagline", "description", "logoUrl", "coverUrl", "whatsapp", "phone", "instagram", "facebook", "website", "address", "neighborhood"] as const;
+  const keyChanged = category.id !== store.categoryId || KEY_FIELDS.some((k) => (store[k] ?? null) !== (v[k] ?? null));
+  if (store.status === "PENDING" && keyChanged && verificationEnabled()) {
+    const last = await db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } });
+    if (last?.status !== "RUNNING" && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
+      const storeId = store.id;
+      after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
+    }
+  }
+
   if (moved && v.address)
     after(() => ensureStoreGeo({ ...store, address: v.address, neighborhood: v.neighborhood, latitude: null, geocodedAt: null }));
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
   revalidatePath("/");
+  if (store.status === "PENDING")
+    return { ok: true, message: "Pronto! Salvamos. Sua loja ainda está em análise: conferimos de novo e avisamos quando entrar no ar." };
   return { ok: true, message: "Pronto! Sua loja foi atualizada e já aparece assim no app." };
 }

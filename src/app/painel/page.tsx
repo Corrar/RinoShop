@@ -85,7 +85,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     checking = !last || last.status === "RUNNING";
     if ((await needsVerification(store.id)) && (await rateLimit(`verify:${store.id}`, 2, 600)).ok) {
       const storeId = store.id;
-      after(() => verifyStore(storeId).then(() => undefined));
+      const trigger = last ? "retry" : "signup";
+      after(() => verifyStore(storeId, { trigger }).then(() => undefined));
     }
   }
   const period = resolvePeriod(sp.periodo);

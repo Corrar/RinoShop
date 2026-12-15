@@ -18,7 +18,9 @@ import { approveStore, deleteStore, setStoreStatus, setStoreVerified, updateStor
 import { ToneStatCard } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { VerificationCard } from "@/components/admin/verification-card";
-import { verificationEnabled } from "@/lib/store-verification/run";
+import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { rateLimit } from "@/lib/rate-limit";
+import { after } from "next/server";
 
 // "Verificar de novo" roda o agente depois da resposta (after): até 5 min
 export const maxDuration = 300;
@@ -42,6 +44,9 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
   const { store: s, metrics, revenue } = detail;
   const now = new Date();
   const deleted = s.status === "DELETED";
+  // loja em análise com verificação perdida ou que falhou: o admin abrindo a página já retoma
+  if (s.status === "PENDING" && (await needsVerification(s.id)) && (await rateLimit(`verify:${s.id}`, 2, 600)).ok)
+    after(() => verifyStore(id, { trigger: "retry" }).then(() => undefined));
 
   return (
     <div className="grid grid-cols-1 gap-6">

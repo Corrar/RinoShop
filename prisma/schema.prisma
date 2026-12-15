@@ -376,9 +376,15 @@ model StoreVerification {
   verdict    String?
   /// 0..1
   confidence Float?
+  /// risco segundo o agente: baixo | medio | alto
+  risk       String?
+  /// o agente viu atividade proibida no Vitraa
+  prohibited Boolean   @default(false)
+  /// por que rodou: signup | retry | edit | admin
+  trigger    String    @default("signup")
   /// resumo para o admin (pt-BR)
   summary    String    @default("")
-  /// pontos conferidos: [{ label, ok, detail }]
+  /// pontos conferidos: [{ label, state, detail }]
   checks     Json      @default("[]")
   /// links que o agente consultou na busca
   sources    Json      @default("[]")
