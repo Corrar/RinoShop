@@ -25,7 +25,10 @@ export function SkeletonStyles() {
 }
 
 export function Bone({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <div aria-hidden className={cn("rs-skel rounded-xl", className)} style={style} />;
+  // o canto padrão só entra se a peça não trouxer o seu: as duas classes juntas deixavam
+  // círculos (rounded-full) quadrados, porque a ordem no CSS fazia o rounded-xl vencer
+  const ownRadius = /(^|\s)rounded(-|\[|\s|$)/.test(className ?? "");
+  return <div aria-hidden className={cn("rs-skel", !ownRadius && "rounded-xl", className)} style={style} />;
 }
 
 /** Linha de loja (logo + 3 linhas de texto) */

@@ -102,6 +102,21 @@ describe("computeTotals", () => {
     expect(msg).toContain("Prêmio do cartão fidelidade: -R$ 33,08");
   });
 
+  it("pedido gravado: mensagem leva o acompanhamento e pede o aceite no painel", () => {
+    const t = computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 0, coupon: null });
+    const msg = buildOrderMessage({
+      storeName: "Loja",
+      lines: cart(),
+      totals: t,
+      mode: "PICKUP",
+      customer: { name: "Ana" },
+      payment: "PIX",
+      placed: { number: "#0042", url: "https://vitraa.com.br/pedido/x?t=y", panelUrl: "https://vitraa.com.br/painel/pedidos" },
+    });
+    expect(msg).toContain("Acompanhe: https://vitraa.com.br/pedido/x?t=y");
+    expect(msg).toContain("aceite o pedido no painel do Vitraa para eu acompanhar o andamento: https://vitraa.com.br/painel/pedidos");
+  });
+
   it("cupom de % arredonda ao centavo e só desconta dos itens", () => {
     const t = computeTotals({ lines: cart(), mode: "DELIVERY", deliveryFee: 500, coupon: coupon({ discountValue: 15 }) });
     expect(t.discount).toBe(Math.round(8270 * 0.15));

@@ -514,6 +514,8 @@ model Order {
   cancelledAt     DateTime?
   cancelledBy     String? // STORE | CUSTOMER
   cancelReason    String?
+  /// quando a loja foi lembrada de um pedido parado sem aceite (um lembrete por pedido)
+  storeRemindedAt DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @default(now()) @updatedAt
 

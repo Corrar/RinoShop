@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
-import { orderStatusLabel } from "@/lib/constants";
+import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -28,6 +28,8 @@ type Snapshot = {
   cancelledAt: string | null;
   cancelledBy: string | null;
   cancelReason: string | null;
+  /** a loja já foi lembrada deste pedido parado */
+  storeReminded?: boolean;
   updatedAt: string;
 };
 
@@ -72,14 +74,19 @@ export function OrderTracker({
   initial,
   token,
   pushKey,
+  renderedAt,
 }: {
   order: OrderView;
   initial: Snapshot;
   token: string | null;
   pushKey: string | null;
+  /** hora em que o servidor montou a tela (ms) */
+  renderedAt: number;
 }) {
   const [snap, setSnap] = useState(initial);
   const [pending, start] = useTransition();
+  // relógio da tela: mostra o aviso de "loja ainda não viu" sem esperar outra resposta
+  const [now, setNow] = useState(renderedAt);
   const router = useRouter();
   const open = OPEN.includes(snap.status);
   const delivery = order.mode === "DELIVERY";
@@ -91,6 +98,17 @@ export function OrderTracker({
     const id = requestAnimationFrame(() => window.scrollTo({ top: 0 }));
     return () => cancelAnimationFrame(id);
   }, []);
+
+  // enquanto espera o aceite, o relógio anda a cada 20 s
+  useEffect(() => {
+    if (snap.status !== "NEW") return;
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
+    const t = window.setInterval(() => setNow(Date.now()), 20_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(t);
+    };
+  }, [snap.status]);
 
   useEffect(() => {
     if (!open) return;
@@ -143,11 +161,17 @@ export function OrderTracker({
     },
     { key: "COMPLETED", label: delivery ? "Entregue" : order.service ? "Concluído" : "Retirado", at: snap.completedAt, icon: Check },
   ];
+  const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
+  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN;
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 
   const waText = `Olá! Sobre o meu pedido ${order.number} feito pelo Vitraa (${order.customerName}).`;
   const wa = whatsappLink(order.store.whatsapp, waText);
+  const waNudge = whatsappLink(
+    order.store.whatsapp,
+    `Olá! Fiz o pedido ${order.number} pelo Vitraa há ${waitedMin} min (${order.customerName}) e ainda aparece como não aceito. Vocês conseguem conferir no painel?`,
+  );
 
   return (
     <div className="grid gap-5">
@@ -186,8 +210,17 @@ export function OrderTracker({
               <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service)}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
-            {snap.status === "NEW" && (
+            {snap.status === "NEW" && !stalled && (
               <p className="mt-1 text-[13.5px] text-fg-2">A loja já recebeu e vai confirmar em instantes.</p>
+            )}
+            {stalled && (
+              <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg" role="status">
+                <Clock className="mt-px size-4 shrink-0 text-[#b7791f]" />
+                <span>
+                  <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {waitedMin} min e{" "}
+                  {snap.storeReminded ? "já avisamos a loja de novo" : "estamos avisando a loja de novo"}. Se preferir, chame no WhatsApp.
+                </span>
+              </p>
             )}
             <ol className="mt-5 grid gap-0">
               {steps.map((s, i) => {
@@ -226,12 +259,15 @@ export function OrderTracker({
         <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
           {wa && (
             <a
-              href={wa}
+              href={stalled && waNudge ? waNudge : wa}
               target="_blank"
               rel="noopener noreferrer"
-              className="press inline-flex h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised"
+              className={cn(
+                "press inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold",
+                stalled ? "bg-ink text-white hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
+              )}
             >
-              <WhatsAppIcon className="size-4 text-[#25D366]" /> Falar com a loja
+              <WhatsAppIcon className="size-4 text-[#25D366]" /> {stalled ? "Chamar a loja" : "Falar com a loja"}
             </a>
           )}
           {order.store.phone && (

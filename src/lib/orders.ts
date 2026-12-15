@@ -515,6 +515,7 @@ const trackingSelect = {
   cancelledAt: true,
   cancelledBy: true,
   cancelReason: true,
+  storeRemindedAt: true,
   createdAt: true,
   updatedAt: true,
   store: {
@@ -579,6 +580,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     cancelledAt: o.cancelledAt?.toISOString() ?? null,
     cancelledBy: o.cancelledBy,
     cancelReason: o.cancelReason,
+    /** a loja já foi lembrada deste pedido parado */
+    storeReminded: o.storeRemindedAt !== null,
     updatedAt: o.updatedAt.toISOString(),
   };
 }
