@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
-import { pushPublicKey } from "@/lib/push";
+import { pushPublicKey, remindStoreLater } from "@/lib/push";
 import { storeKind } from "@/lib/verticals";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
@@ -15,13 +15,17 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const user = await getCurrentUser();
   const order = await getTrackedOrder(id, token, user?.id ?? null);
   if (!order) notFound();
+  remindStoreLater(order);
   const pushKey = ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
+  // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
+  const renderedAt = new Date().getTime();
 
   return (
     <div className="mx-auto max-w-[720px] px-4 pb-10 pt-4 sm:px-6 md:pt-8">
       <OrderTracker
         token={token}
         pushKey={pushKey}
+        renderedAt={renderedAt}
         initial={trackingSnapshot(order)}
         order={{
           id: order.id,

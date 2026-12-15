@@ -14,9 +14,10 @@ import {
   getTrackedOrder,
   hashOrderToken,
   priceOrder,
+  trackingSnapshot,
   watchOrder,
 } from "@/lib/orders";
-import { notifyOrderStatus, orderStatusPush } from "@/lib/push";
+import { notifyOrderStatus, orderStatusPush, remindStoreIfWaiting } from "@/lib/push";
 import { applyLowerGoal } from "@/lib/loyalty-server";
 
 const NAME = "Teste Vitest";
@@ -305,6 +306,22 @@ describe("aviso ao cliente (push)", () => {
     await notifyOrderStatus(o.id);
     expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(0);
     await expect(watchOrder(o.id, o.token, null, sub(2))).rejects.toThrow(/já terminou/);
+  });
+
+  it("pedido parado sem aceite: lembra a loja uma vez, só depois de 5 min e só se ainda estiver novo", async () => {
+    const o = await place("18990000071");
+    expect(await remindStoreIfWaiting(o.id)).toBe(false); // recém-feito
+    await db.order.update({ where: { id: o.id }, data: { createdAt: new Date(Date.now() - 6 * 60_000) } });
+    const [a, b] = await Promise.all([remindStoreIfWaiting(o.id), remindStoreIfWaiting(o.id)]);
+    expect([a, b].filter(Boolean)).toHaveLength(1); // duas consultas juntas: um lembrete só
+    expect(await remindStoreIfWaiting(o.id)).toBe(false);
+    const tracked = await getTrackedOrder(o.id, o.token, null);
+    expect(trackingSnapshot(tracked!).storeReminded).toBe(true);
+
+    const accepted = await place("18990000072");
+    await db.order.update({ where: { id: accepted.id }, data: { createdAt: new Date(Date.now() - 20 * 60_000) } });
+    await advanceOrder(store.id, accepted.id, "NEW");
+    expect(await remindStoreIfWaiting(accepted.id)).toBe(false); // loja já aceitou
   });
 
   it("texto do aviso por status", () => {

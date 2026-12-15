@@ -198,3 +198,6 @@ export const OTHER_CATEGORY_SLUG = "outros";
 
 /** Fase do app: com true, a marca leva a etiqueta "Beta". Para tirar, é só mudar para false. */
 export const APP_BETA = true;
+
+/** Minutos de pedido sem aceite até lembrar a loja e mostrar o aviso ao cliente */
+export const ORDER_WAIT_ALERT_MIN = 5;

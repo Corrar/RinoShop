@@ -1,8 +1,9 @@
 import "server-only";
 import { isPushEndpoint } from "./push-endpoint";
 import webpush, { WebPushError } from "web-push";
+import { after } from "next/server";
 import { db } from "./db";
-import { orderNumber } from "./constants";
+import { ORDER_WAIT_ALERT_MIN, orderNumber } from "./constants";
 import { orderToken } from "./orders";
 import { money } from "./format";
 import { siteUrl } from "./site";
@@ -222,6 +223,62 @@ export async function notifyNewOrder(orderId: string) {
   } catch (e) {
     console.error("push: pedido novo", e);
   }
+}
+
+/**
+ * Pedido parado sem aceite há ORDER_WAIT_ALERT_MIN minutos: lembra o dono da loja uma vez
+ * (push e, sem aparelho inscrito, e-mail). A marca é gravada antes do envio, então duas
+ * consultas ao mesmo tempo não mandam dois lembretes. Devolve true se lembrou agora.
+ */
+export async function remindStoreIfWaiting(orderId: string, now = new Date()): Promise<boolean> {
+  try {
+    const cutoff = new Date(now.getTime() - ORDER_WAIT_ALERT_MIN * 60_000);
+    const claimed = await db.order.updateMany({
+      where: { id: orderId, status: "NEW", storeRemindedAt: null, createdAt: { lte: cutoff } },
+      data: { storeRemindedAt: now },
+    });
+    if (claimed.count === 0) return false;
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: {
+        number: true,
+        customerName: true,
+        createdAt: true,
+        store: { select: { name: true, ownerId: true, owner: { select: { email: true } } } },
+      },
+    });
+    if (!o) return false;
+    const mins = Math.max(ORDER_WAIT_ALERT_MIN, Math.round((now.getTime() - o.createdAt.getTime()) / 60_000));
+    const n = orderNumber(o.number);
+    const title = `Pedido ${n} esperando há ${mins} min`;
+    const body = `${o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
+    const push = await sendPushToUser(o.store.ownerId, { title, body, url: "/painel/pedidos", tag: "rinoshop-order-wait" });
+    if (push.sent === 0 && o.store.owner.email) {
+      const mail = buttonEmail({
+        eyebrow: o.store.name,
+        title,
+        intro: `${o.customerName} fez o pedido ${n} pelo Vitraa e está acompanhando pela tela do pedido. Aceite no painel: a tela mostra na hora que a loja já está preparando.`,
+        button: "Abrir pedidos",
+        url: `${siteUrl()}/painel/pedidos`,
+        outro: "Dica: ative os avisos no celular em Painel → Pedidos para saber na hora de cada pedido novo.",
+      });
+      await sendEmail(o.store.owner.email, title, mail.html, mail.text).catch(() => false);
+    }
+    return true;
+  } catch (e) {
+    console.error("push: lembrete de pedido parado", e);
+    return false;
+  }
+}
+
+/**
+ * Chamado quando o cliente abre ou atualiza a tela do pedido: se o pedido passou do tempo
+ * sem aceite e a loja ainda não foi lembrada, lembra depois da resposta (não atrasa a tela).
+ */
+export function remindStoreLater(o: { id: string; status: string; storeRemindedAt: Date | null; createdAt: Date }) {
+  if (o.status !== "NEW" || o.storeRemindedAt) return;
+  if (Date.now() - o.createdAt.getTime() < ORDER_WAIT_ALERT_MIN * 60_000) return;
+  after(() => remindStoreIfWaiting(o.id));
 }
 
 /**

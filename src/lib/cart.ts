@@ -426,7 +426,8 @@ export type OrderMessageInput = {
   /** loja fechada no momento do envio */
   storeClosed?: boolean;
   /** pedido já registrado no app: número e link de acompanhamento */
-  placed?: { number: string; url: string };
+  /** pedido já gravado: número, link de acompanhamento e link do painel da loja */
+  placed?: { number: string; url: string; panelUrl?: string };
   /** tipo da loja: em serviço a "retirada" é o atendimento no local */
   kind?: StoreKind;
 };
@@ -505,6 +506,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   if (o.placed) {
     out.push("");
     out.push(`Acompanhe: ${o.placed.url}`);
+    // o lojista que só responde pelo WhatsApp não muda o status: o cliente fica sem saber
+    if (o.placed.panelUrl) out.push(`Loja, aceite o pedido no painel do Vitraa para eu acompanhar o andamento: ${o.placed.panelUrl}`);
   }
   return out.join("\n");
 }

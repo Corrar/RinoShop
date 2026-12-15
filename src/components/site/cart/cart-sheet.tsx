@@ -155,7 +155,7 @@ function CartBody({ titleId }: { titleId: string }) {
         payment: draft.payment,
         changeFor: draft.changeFor,
         storeClosed: closed,
-        placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}` },
+        placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
       });
       setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message) });
