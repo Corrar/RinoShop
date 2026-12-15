@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { enabledProviders } from "@/lib/oauth";
 import { AuthCard, AuthHero, BusinessCard, SwitchRow } from "../auth-hero";
 import { SignupForm } from "../auth-forms";
+import { AuthChoices } from "../auth-choices";
+import { AuthSheet, AuthWelcome } from "../auth-shell";
 import { safeNext } from "../safe-next";
-import { SocialButtons } from "../social-buttons";
 
 export const metadata: Metadata = { title: "Criar conta" };
 
@@ -15,12 +17,34 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
   if (await getCurrentUser()) redirect(next ?? "/");
 
   const fav = sp.motivo === "favorito";
-  const params = new URLSearchParams();
-  if (next) params.set("next", next);
-  if (fav) params.set("motivo", "favorito");
-  const loginHref = params.size ? `/entrar?${params}` : "/entrar";
+  const keep = (extra?: Record<string, string>) => {
+    const params = new URLSearchParams();
+    if (next) params.set("next", next);
+    if (fav) params.set("motivo", "favorito");
+    for (const [k, v] of Object.entries(extra ?? {})) params.set(k, v);
+    return params.size ? `?${params}` : "";
+  };
+  const providers = enabledProviders();
+
+  if (sp.com !== "email" && providers.length > 0) {
+    return (
+      <AuthWelcome
+        title={fav ? "Crie sua conta e salve a loja" : "Crie sua conta grátis"}
+        text="Leva menos de um minuto. Sem cartão e sem spam."
+        switchRow={{ text: "Já tem conta?", cta: "Entrar", href: `/entrar${keep()}` }}
+      >
+        <AuthChoices
+          providers={providers}
+          next={next}
+          emailHref={`/cadastro${keep({ com: "email" })}`}
+          emailLabel="Cadastrar com e-mail"
+        />
+      </AuthWelcome>
+    );
+  }
+
   return (
-    <>
+    <AuthSheet back={providers.length > 0 ? { href: `/cadastro${keep()}`, label: "Outras formas de cadastrar" } : { href: "/", label: "Voltar ao início" }}>
       <AuthHero
         eyebrow="Grátis e rapidinho"
         title={fav ? "Crie sua conta e salve a loja" : "Crie sua conta"}
@@ -33,7 +57,6 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
       />
 
       <AuthCard>
-        <SocialButtons next={next} />
         <SignupForm next={next} />
         <p className="mt-4 text-center text-[12.5px] leading-snug text-fg-2">
           Ao criar a conta você concorda com os{" "}
@@ -47,9 +70,9 @@ export default async function SignupPage(props: PageProps<"/cadastro">) {
           .
         </p>
       </AuthCard>
-      <SwitchRow text="Já tem conta?" cta="Entrar" href={loginHref} />
+      <SwitchRow text="Já tem conta?" cta="Entrar" href={`/entrar${keep({ com: "email" })}`} />
 
       <BusinessCard text="Página própria, cupons e pedidos pelo app." />
-    </>
+    </AuthSheet>
   );
 }

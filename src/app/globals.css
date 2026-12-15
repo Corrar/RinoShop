@@ -267,19 +267,41 @@
 .stagger > :nth-child(11) { animation-delay: 400ms; }
 .stagger > :nth-child(n + 12) { animation-delay: 440ms; }
 
-/* login/cadastro: os celulares do app sobem devagar ao abrir a tela */
-@keyframes rs-auth-phones-in {
-  from {
+/* login/cadastro: as etiquetas do logotipo caem no fio e ficam balançando de leve,
+   como numa vitrine (o pivô é o alto do fio, fora da tela) */
+@keyframes rs-tag-drop {
+  0% {
     opacity: 0;
-    transform: translateY(48px) rotate(2deg);
+    transform: translateY(-70px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.4);
   }
-  to {
+  12% {
     opacity: 1;
+  }
+  55% {
+    transform: translateY(6px);
+    animation-timing-function: var(--ease-out-quint);
+  }
+  100% {
     transform: none;
   }
 }
-.auth-phones-in {
-  animation: rs-auth-phones-in 900ms var(--ease-out-quint) 120ms both;
+.tag-drop {
+  transform-origin: 50% 0;
+  animation: rs-tag-drop 1000ms both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes rs-tag-sway {
+  from {
+    transform: rotate(-0.35deg);
+  }
+  to {
+    transform: rotate(0.35deg);
+  }
+}
+.tag-sway {
+  transform-origin: 50% 0;
+  animation: rs-tag-sway var(--t, 3.6s) ease-in-out infinite alternate;
 }
 
 /* lista de bairros com busca: abre descendo de leve a partir do campo */
@@ -696,7 +718,8 @@
   .page-in,
   .bob,
   .rise,
-  .auth-phones-in,
+  .tag-drop,
+  .tag-sway,
   .hood-pop,
   .stagger > *,
   .reveal,

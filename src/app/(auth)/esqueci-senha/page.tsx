@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { AuthSheet } from "../auth-shell";
 import type { Metadata } from "next";
 import { Mail } from "lucide-react";
 import { AuthCard, AuthHero, SwitchRow } from "../auth-hero";
@@ -24,7 +25,7 @@ export default async function ForgotPasswordPage() {
   );
   const mail = s.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
   return (
-    <>
+    <AuthSheet back={{ href: "/entrar?com=email", label: "Voltar para entrar" }}>
       {byEmail ? (
         <ForgotPasswordFlow />
       ) : (
@@ -58,7 +59,7 @@ export default async function ForgotPasswordPage() {
           </AuthCard>
         </>
       )}
-      <SwitchRow text="Lembrou a senha?" cta="Voltar para entrar" href="/entrar" />
+      <SwitchRow text="Lembrou a senha?" cta="Voltar para entrar" href="/entrar?com=email" />
       {byEmail && wa && (
         <a
           href={wa}
@@ -75,6 +76,6 @@ export default async function ForgotPasswordPage() {
           </span>
         </a>
       )}
-    </>
+    </AuthSheet>
   );
 }

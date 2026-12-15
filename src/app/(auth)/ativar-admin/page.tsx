@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AuthSheet } from "../auth-shell";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -17,7 +18,7 @@ export default async function ClaimAdminPage() {
   ]);
 
   return (
-    <>
+    <AuthSheet back={{ href: "/", label: "Voltar ao início" }}>
       <AuthHero
         eyebrow="Primeiro acesso"
         title="Ativar administrador"
@@ -39,6 +40,6 @@ export default async function ClaimAdminPage() {
           <ClaimAdminForm />
         )}
       </AuthCard>
-    </>
+    </AuthSheet>
   );
 }
