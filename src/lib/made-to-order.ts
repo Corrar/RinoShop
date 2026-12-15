@@ -34,6 +34,11 @@ export function orderLeadDays(items: { leadDays?: number | null }[]): number | n
   return max || null;
 }
 
+/** Pedido só com itens sob encomenda: pode ser feito com a loja fechada (ela confirma quando abrir) */
+export function allMadeToOrder(items: { leadDays?: number | null }[]): boolean {
+  return items.length > 0 && items.every((i) => Boolean(i.leadDays));
+}
+
 /** Opções de prazo no aceite: o prazo do produto e os vizinhos (a loja pode ajustar) */
 export function acceptDayChoices(leadDays: number): number[] {
   const all = [...new Set([...LEAD_DAY_OPTIONS, leadDays])].sort((a, b) => a - b);

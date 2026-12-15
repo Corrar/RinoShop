@@ -193,10 +193,17 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           {enabled && closedByHours(store) && p.available && (
             <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
-              <span>
-                <b className="font-semibold text-ink">Loja fechada agora.</b> Você pode guardar na sacola; o pedido só
-                pode ser enviado quando ela abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
-              </span>
+              {p.leadTimeDays ? (
+                <span>
+                  <b className="font-semibold text-ink">Loja fechada, mas encomenda pode.</b> Envie agora: a loja confirma
+                  quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
+                </span>
+              ) : (
+                <span>
+                  <b className="font-semibold text-ink">Loja fechada agora.</b> Você pode guardar na sacola; o pedido só
+                  pode ser enviado quando ela abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -234,7 +241,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     `Escolha: ${missing.name}`
                   ) : single && left === 0 ? (
                     "Já está na sacola"
-                  ) : closedByHours(store) ? (
+                  ) : closedByHours(store) && !p.leadTimeDays ? (
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>

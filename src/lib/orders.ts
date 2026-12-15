@@ -1,5 +1,5 @@
 import "server-only";
-import { cleanLeadDays, orderLeadDays } from "./made-to-order";
+import { allMadeToOrder, cleanLeadDays, orderLeadDays } from "./made-to-order";
 import { TERMS_VERSION } from "./legal";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -298,8 +298,10 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
 
   const priced = await priceOrder(input, userId);
   if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+  // só encomenda (todos os itens): entra mesmo fora do horário; a loja confirma quando abrir.
+  // A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
   const closed = storeClosedMessage(priced.openingHours);
-  if (closed) throw new OrderError(closed);
+  if (closed && !allMadeToOrder(priced.items)) throw new OrderError(closed);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");

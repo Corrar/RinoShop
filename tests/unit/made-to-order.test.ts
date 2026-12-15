@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptDayChoices, cleanLeadDays, etaText, isDaysEta, leadBadge, orderLeadDays } from "@/lib/made-to-order";
+import { acceptDayChoices, allMadeToOrder, cleanLeadDays, etaText, isDaysEta, leadBadge, orderLeadDays } from "@/lib/made-to-order";
 import { orderStatusLabel } from "@/lib/constants";
 import { orderStatusPush } from "@/lib/push";
 
@@ -53,5 +53,12 @@ describe("sob encomenda", () => {
     expect(orderStatusPush({ status: "READY", mode: "PICKUP", storeName: "Loja X", etaMinutes: null, leadTimeDays: 3, cancelledBy: null, cancelReason: null })?.title).toBe(
       "Sua encomenda chegou",
     );
+  });
+
+  it("allMadeToOrder: só quando todos os itens são encomenda", () => {
+    expect(allMadeToOrder([])).toBe(false);
+    expect(allMadeToOrder([{ leadDays: 3 }, { leadDays: 7 }])).toBe(true);
+    expect(allMadeToOrder([{ leadDays: 3 }, {}])).toBe(false);
+    expect(allMadeToOrder([{ leadDays: null }])).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { storeClosedMessage } from "./orders";
 import { etaText } from "./made-to-order";
 import { isPushEndpoint } from "./push-endpoint";
 import webpush, { WebPushError } from "web-push";
@@ -227,14 +228,15 @@ export async function notifyNewOrder(orderId: string) {
         total: true,
         mode: true,
         customerName: true,
+        leadTimeDays: true,
         store: { select: { ownerId: true, name: true } },
       },
     });
     if (!o) return;
     const mode = o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Pedido";
     await sendPushToUser(o.store.ownerId, {
-      title: `Pedido novo ${orderNumber(o.number)} · ${o.store.name}`,
-      body: `${o.customerName} · ${mode} · ${money(o.total)}. Toque para aceitar.`,
+      title: `${o.leadTimeDays ? "Encomenda nova" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
+      body: `${o.customerName} · ${mode} · ${money(o.total)}. ${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para aceitar."}`,
       url: "/painel/pedidos",
       tag: "rinoshop-order",
     });
@@ -251,6 +253,9 @@ export async function notifyNewOrder(orderId: string) {
 export async function remindStoreIfWaiting(orderId: string, now = new Date()): Promise<boolean> {
   try {
     const cutoff = new Date(now.getTime() - ORDER_WAIT_ALERT_MIN * 60_000);
+    // encomenda feita com a loja fechada: não lembra de madrugada; o lembrete vale quando ela abrir
+    const shop = await db.order.findUnique({ where: { id: orderId }, select: { store: { select: { openingHours: true } } } });
+    if (!shop || storeClosedMessage(shop.store.openingHours, now)) return false;
     const claimed = await db.order.updateMany({
       where: { id: orderId, status: "NEW", storeRemindedAt: null, createdAt: { lte: cutoff } },
       data: { storeRemindedAt: now },
