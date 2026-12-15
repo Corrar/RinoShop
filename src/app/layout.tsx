@@ -3,6 +3,8 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { siteUrl } from "@/lib/site";
 import { Toaster } from "@/components/ui/toast";
+import { NavProgress } from "@/components/ui/nav-progress";
+import { Suspense } from "react";
 import { PwaRegister } from "@/components/pwa/pwa";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -43,6 +45,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="min-h-full">
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         {children}
         <Toaster />
         <PwaRegister />

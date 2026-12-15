@@ -3,6 +3,7 @@ import { db } from "./db";
 import { createHash } from "node:crypto";
 import { rateLimit } from "./rate-limit";
 import { normalize } from "./utils";
+import { isNoiseSearch } from "./search-noise";
 import { storeQuality, toStoreCard, type CategoryLite, type StoreCardData } from "./queries/public";
 import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, SYNONYMS, parseIntents, type SearchIntents } from "./search-text";
 import { prettify, getSearchIndex, type Field, type FieldLabel, type StoreDoc, type PopularSearch, type SearchIndex } from "./search-index";
@@ -472,7 +473,8 @@ export async function logSearch(query: string, resultsCount: number, userId?: st
   if (!q) return;
   try {
     const normalized = normalize(q);
-    if (!normalized) return;
+    // "aaaaaa", "asdfgh", termo colado enorme: não diz nada sobre o que a cidade procura
+    if (!normalized || isNoiseSearch(normalized)) return;
     const visitor = ip ? visitorHash(ip) : null;
     if (visitor) {
       // no máx. 40 buscas registradas por visitante a cada 10 min, e o mesmo termo 1x por hora

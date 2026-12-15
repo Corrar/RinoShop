@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { db } from "@/lib/db";
+import { BackLink } from "@/components/ui/back-link";
 import { getCurrentUser } from "@/lib/auth";
 import {
   applyStoreFilters,
@@ -152,9 +153,9 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
       {/* topo no celular: voltar + "Buscar em {categoria}" */}
       <div className="flex items-center gap-1 pt-2 md:hidden">
-        <Link href="/" aria-label="Voltar" className="-ml-2 grid size-10 shrink-0 place-items-center rounded-full text-coral active:bg-sunken">
+        <BackLink href="/" aria-label="Voltar" className="-ml-2 grid size-10 shrink-0 place-items-center rounded-full text-coral active:bg-sunken">
           <ChevronLeft className="size-6" strokeWidth={2} />
-        </Link>
+        </BackLink>
         <SearchBox scope={{ slug, name: cat.name }} placeholder={`Buscar em ${shortName}`} className="min-w-0 flex-1" />
       </div>
 

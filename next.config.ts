@@ -51,6 +51,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: { bodySizeLimit: "6mb" },
+    // páginas já visitadas voltam na hora por 30 s (abas, voltar por link); salvar algo
+    // (revalidatePath) limpa esse cache, então quem edita vê o dado novo
+    staleTimes: { dynamic: 30 },
   },
   async rewrites() {
     // verificação do app nas lojas (Android TWA / iPhone): pastas com ponto não viram rota
