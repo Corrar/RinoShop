@@ -2,6 +2,7 @@ import "server-only";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { onlyDigits, whatsappLink } from "@/lib/utils";
 
 /**
  * Agente do atendimento@vitraa.com.br: lê o e-mail, classifica, escreve a resposta
@@ -86,7 +87,23 @@ export function cleanBody(text: string): string {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 6000);
 }
 
-export async function runSupportAgent(email: IncomingEmail, client: Anthropic = new Anthropic({ maxRetries: 2 })): Promise<SupportDecision> {
+/** WhatsApp de suporte das configurações, em texto para o agente ("(18) 99693-4635 · wa.me/…"); sem número, nada */
+export function supportContactBlock(phone: string | null | undefined): string | null {
+  const link = whatsappLink(phone);
+  if (!link) return null;
+  const d = onlyDigits(phone).replace(/^55(?=\d{10,11}$)/, "");
+  const shown = d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
+  return `CONTATO DO VITRAA
+- WhatsApp de suporte do Vitraa: ${shown} (${link.replace("https://", "")}).
+- Ofereça esse WhatsApp para dúvidas sobre o app, a conta ou o cadastro de loja, e quando a pessoa preferir conversar por WhatsApp. Sobre um pedido, o contato mais rápido continua sendo o WhatsApp da própria loja.`;
+}
+
+export async function runSupportAgent(
+  email: IncomingEmail,
+  client: Anthropic = new Anthropic({ maxRetries: 2 }),
+  opts: { supportPhone?: string | null } = {},
+): Promise<SupportDecision> {
+  const contact = supportContactBlock(opts.supportPhone);
   const content = `<email>
 <remetente>${email.fromName ? `${email.fromName} ` : ""}&lt;${email.fromEmail}&gt;</remetente>
 <mensagens_anteriores_deste_remetente_em_7_dias>${email.recentFromSender}</mensagens_anteriores_deste_remetente_em_7_dias>
@@ -99,7 +116,8 @@ ${email.text || "(vazio)"}
     {
       model: SUPPORT_MODEL,
       max_tokens: 8000,
-      system: SYSTEM,
+      // regras fixas primeiro (cache), contato das configurações depois
+      system: [{ type: "text", text: SYSTEM }, ...(contact ? [{ type: "text" as const, text: contact }] : [])],
       output_config: { effort: "medium" },
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",

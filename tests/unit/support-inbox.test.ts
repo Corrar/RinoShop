@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { cleanBody } from "@/lib/support-inbox/agent";
+import { cleanBody, supportContactBlock } from "@/lib/support-inbox/agent";
 import { automatedSender, parseAddress, toHtml } from "@/lib/support-inbox/handle";
 import { digestRange } from "@/lib/support-inbox/digest";
 import { parseInboxEvent, verifyWebhook } from "@/lib/support-inbox/webhook";
@@ -68,5 +68,15 @@ describe("período do resumo", () => {
     expect(m.label).toContain("dezembro");
     const w = digestRange("semana", new Date("2026-12-21T11:07:00Z"));
     expect(w.to.getTime() - w.from.getTime()).toBe(7 * 86_400_000);
+  });
+});
+
+describe("WhatsApp de suporte no agente", () => {
+  it("formata o número das configurações e some sem número", () => {
+    const b = supportContactBlock("18996934635")!;
+    expect(b).toContain("(18) 99693-4635");
+    expect(b).toContain("wa.me/5518996934635");
+    expect(supportContactBlock("5518996934635")).toContain("(18) 99693-4635");
+    expect(supportContactBlock("")).toBeNull();
   });
 });

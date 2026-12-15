@@ -10,10 +10,12 @@ const OWNER = "dono@exemplo.com";
 const clean = () => db.supportEmail.deleteMany({ where: { emailId: { startsWith: P } } });
 
 type Calls = { reply: string[]; forward: { to: string; text: string }[]; moved: string[]; read: string[] };
-function fakeApi(mail: Partial<ThreadEmail>, opts: { replyFails?: boolean } = {}): { api: InboxApi; calls: Calls } {
+function fakeApi(mail: Partial<ThreadEmail>, opts: { replyFails?: boolean; readFails?: boolean; forwardFails?: boolean } = {}): { api: InboxApi; calls: Calls } {
   const calls: Calls = { reply: [], forward: [], moved: [], read: [] };
   const api: InboxApi = {
-    getEmail: async (_t, id) => ({
+    getEmail: async (_t, id) => {
+      if (opts.readFails) throw new Error('Resend GET: 401 {"message":"This API key is restricted to only send emails"}');
+      return {
       id,
       direction: "inbound",
       from: '"Ana Lima" <ana@exemplo.com>',
@@ -21,12 +23,16 @@ function fakeApi(mail: Partial<ThreadEmail>, opts: { replyFails?: boolean } = {}
       subject: "Meu pedido",
       text: "Oi, meu pedido não chegou.",
       ...mail,
-    }),
+      };
+    },
     reply: async (_t, _e, b) => {
       if (opts.replyFails) throw new Error("falhou");
       calls.reply.push(b.text);
     },
-    forward: async (_t, _e, b) => void calls.forward.push({ to: b.to, text: b.text }),
+    forward: async (_t, _e, b) => {
+      if (opts.forwardFails) throw new Error("403");
+      calls.forward.push({ to: b.to, text: b.text });
+    },
     moveTo: async (t, f) => void calls.moved.push(`${t}:${f}`),
     markRead: async (t) => void calls.read.push(t),
   };
@@ -138,6 +144,48 @@ describe("atendimento por e-mail", () => {
     const r2 = await handleSupportEmail(ev(), { api: b.api, owner: OWNER, agent: async () => decision() });
     expect(r2).toMatchObject({ replied: false, escalated: true });
     expect(b.calls.forward[0].text).toContain("Resposta automática enviada: não");
+  });
+});
+
+describe("aviso quando a caixa falha", () => {
+  it("não deu para ler: avisa o responsável uma vez por hora, com remetente e a dica da chave", async () => {
+    const alerts: { subject: string; text: string }[] = [];
+    const alert = async (m: { subject: string; text: string }) => (alerts.push(m), true);
+    const { api } = fakeApi({}, { readFails: true });
+    const now = new Date();
+    const r1 = await handleSupportEmail({ ...ev(), subject: "Meu pedido" }, { api, owner: OWNER, alert, now, agent: async () => decision() });
+    expect(r1).toEqual({ status: "ERROR", replied: false, escalated: true });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].text).toContain("ana@exemplo.com");
+    expect(alerts[0].text).toContain("Meu pedido");
+    expect(alerts[0].text).toContain("acesso completo");
+    const row = await db.supportEmail.findFirstOrThrow({ where: { emailId: `${P}e${n}` } });
+    expect(row).toMatchObject({ status: "ERROR", escalated: true, subject: "Meu pedido" });
+
+    // a chave quebrada derruba todos: na mesma hora, sem aviso repetido
+    const r2 = await handleSupportEmail(ev(), { api, owner: OWNER, alert, now, agent: async () => decision() });
+    expect(r2.escalated).toBe(false);
+    expect(alerts).toHaveLength(1);
+
+    // passada a hora, avisa de novo
+    const later = new Date(now.getTime() + 61 * 60_000);
+    await handleSupportEmail(ev(), { api, owner: OWNER, alert, now: later, agent: async () => decision() });
+    expect(alerts).toHaveLength(2);
+  });
+
+  it("encaminhar falhou: o resumo vai como e-mail comum", async () => {
+    const alerts: { subject: string; text: string }[] = [];
+    const { api, calls } = fakeApi({}, { forwardFails: true });
+    const r = await handleSupportEmail(ev(), {
+      api,
+      owner: OWNER,
+      alert: async (m) => (alerts.push(m), true),
+      agent: async () => decision({ category: "urgente", escalate: true, note_for_owner: "Pede reembolso." }),
+    });
+    expect(r).toMatchObject({ replied: true, escalated: true });
+    expect(calls.forward).toHaveLength(0);
+    expect(alerts[0].text).toContain("Pede reembolso.");
+    expect(alerts[0].text).toContain("O encaminhamento pela caixa falhou");
   });
 });
 
