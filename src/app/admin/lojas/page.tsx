@@ -178,11 +178,12 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
             <thead>
               <tr>
                 <th>Loja</th>
-                <th>Categoria</th>
+                {/* colunas secundárias só aparecem quando cabem: a tabela não rola de lado no desktop */}
+                <th className="hidden xl:table-cell">Categoria</th>
                 <th>Status</th>
-                <th>Plano</th>
-                <th className="text-right">Visitas 30d</th>
-                <th className="text-right">Receita gerada</th>
+                <th className="hidden xl:table-cell">Plano</th>
+                <th className="hidden text-right 2xl:table-cell">Visitas 30d</th>
+                <th className="hidden text-right xl:table-cell">Receita gerada</th>
                 <th>Cadastro</th>
                 <th />
               </tr>
@@ -212,14 +213,14 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       </span>
                     </Link>
                   </td>
-                  <td className="max-w-[220px] text-fg-2">{categoryText(s)}</td>
+                  <td className="hidden max-w-[220px] text-fg-2 xl:table-cell">{categoryText(s)}</td>
                   <td>
                     <span className="flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={s.status} label={STORE_STATUS_LABEL[s.status as StoreStatus] ?? s.status} />
                       {s.status === "PENDING" && <AgentChip check={checkOf.get(s.id)} />}
                     </span>
                   </td>
-                  <td>
+                  <td className="hidden xl:table-cell">
                     {s.subscription ? (
                       <span className="grid grid-cols-1 leading-tight">
                         <span>{s.subscription.plan.name}</span>
@@ -231,8 +232,8 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       <span className="text-fg-3">—</span>
                     )}
                   </td>
-                  <td className="text-right tabular-nums">{number(s.views30)}</td>
-                  <td className="text-right font-semibold tabular-nums">{s.revenue ? money(s.revenue) : <span className="font-normal text-fg-3">—</span>}</td>
+                  <td className="hidden text-right tabular-nums 2xl:table-cell">{number(s.views30)}</td>
+                  <td className="hidden text-right font-semibold tabular-nums xl:table-cell">{s.revenue ? money(s.revenue) : <span className="font-normal text-fg-3">—</span>}</td>
                   <td className="whitespace-nowrap text-[12.5px] text-fg-3">{date(s.createdAt)}</td>
                   <td>
                     <div className="flex items-center justify-end gap-1">
