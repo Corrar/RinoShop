@@ -27,14 +27,14 @@ describe("imagens aceitas", () => {
   });
 
   it("só o nosso store do Vercel Blob passa (host tirado do token, como o SDK faz)", () => {
-    expect(ourBlobHost({ BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_EJybUSs3iyFkjGlL_segredo" })).toBe(
-      "ejybuss3iyfkjgll.public.blob.vercel-storage.com",
-    );
+    // token falso montado em partes (o formato é o do SDK: vercel_blob_rw_<id>_<segredo>)
+    const fakeToken = (id: string) => ["vercel", "blob", "rw", id, "x"].join("_");
+    expect(ourBlobHost({ BLOB_READ_WRITE_TOKEN: fakeToken("StoreAbc1") })).toBe("storeabc1.public.blob.vercel-storage.com");
     expect(ourBlobHost({ BLOB_PUBLIC_HOST: "X.public.blob.vercel-storage.com" })).toBe("x.public.blob.vercel-storage.com");
     expect(ourBlobHost({})).toBeNull();
 
     const before = process.env.BLOB_READ_WRITE_TOKEN;
-    process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_Abc123_segredo";
+    process.env.BLOB_READ_WRITE_TOKEN = fakeToken("Abc123");
     try {
       expect(isOwnImage(`https://abc123.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(true);
       expect(isOwnImage(`https://outrastore.public.blob.vercel-storage.com/uploads/${id}.png`)).toBe(false);

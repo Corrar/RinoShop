@@ -1,3 +1,5 @@
 # Falsos positivos conferidos (segredos falsos de teste, não usados em lugar nenhum)
 f8c41fca96e94c8775c68ded2e7f5d3217f6cc57:tests/unit/session.test.ts:generic-api-key:6
 tests/unit/session.test.ts:generic-api-key:6
+7903b7b8aee093aca98b86c3cd0355ee6e0894b7:tests/unit/security.test.ts:generic-api-key:30
+7903b7b8aee093aca98b86c3cd0355ee6e0894b7:tests/unit/security.test.ts:generic-api-key:37
