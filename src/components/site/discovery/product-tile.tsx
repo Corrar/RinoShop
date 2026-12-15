@@ -96,7 +96,7 @@ export function ProductTile({
           <Link
             href={storeHref(item.store.slug, from, `add-${item.id}`)}
             aria-label={`Adicionar ${item.name}`}
-            className="press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-card text-ink shadow-[0_4px_12px_-4px_rgb(30_28_24/.25)] transition-colors duration-200 hover:bg-ink hover:text-white"
+            className="hit press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-card text-ink shadow-[0_4px_12px_-4px_rgb(30_28_24/.25)] transition-colors duration-200 hover:bg-ink hover:text-white"
           >
             <Plus className="size-[18px]" strokeWidth={2.2} />
           </Link>

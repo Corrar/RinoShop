@@ -116,6 +116,8 @@ export function InfoPills({ className }: { className?: string }) {
         ? null
         : `${money(shownFee)}${zoned ? ` em ${neighborhood}` : ""}`;
   const pickup = mode === "PICKUP" || (!store.deliveryAvailable && store.pickupAvailable);
+  // o aviso "Loja fechada" (logo acima) já diz quando abre: aqui não repete
+  const closedNoticeShown = !store.open && store.openLabel !== "Horário não informado";
   const row =
     "flex w-full items-center gap-3 px-3.5 py-3 text-left text-[14px] transition-colors hover:bg-sunken first:rounded-t-[10px] last:rounded-b-[10px]";
 
@@ -133,7 +135,7 @@ export function InfoPills({ className }: { className?: string }) {
                 aria-checked={on}
                 onClick={() => setMode(m)}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200",
+                  "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200",
                   on ? "bg-white text-ink shadow-[0_1px_4px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
                 )}
               >
@@ -151,7 +153,8 @@ export function InfoPills({ className }: { className?: string }) {
           ) : (
             <Bike className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           )}
-          <span className="min-w-0 flex-1 truncate text-fg">
+          {/* duas linhas no máximo: a taxa é o que o cliente procura e não pode sumir no "…" */}
+          <span className="line-clamp-2 min-w-0 flex-1 leading-snug text-fg">
             {pickup ? (
               <>
                 <span className="font-medium text-ink">{pickupLabel(store.kind)}</span>
@@ -162,7 +165,7 @@ export function InfoPills({ className }: { className?: string }) {
               <>
                 <span className="font-medium text-ink">Padrão</span>
                 {closedByHours(store) ? (
-                  <span className="text-fg-2"> • {store.openLabel}</span>
+                  !closedNoticeShown && <span className="text-fg-2"> • {store.openLabel}</span>
                 ) : (
                   time && <span className="text-fg-2"> • Hoje, {time}</span>
                 )}

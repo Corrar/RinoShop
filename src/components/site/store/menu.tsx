@@ -277,7 +277,7 @@ export function StoreMenu({ title }: { title: string }) {
                 type="button"
                 onClick={() => onQuery("")}
                 aria-label="Limpar busca"
-                className="absolute right-1.5 grid size-7 place-items-center rounded-full text-fg-3 hover:text-fg"
+                className="hit absolute right-1.5 grid size-7 place-items-center rounded-full text-fg-3 hover:text-fg"
               >
                 <X className="size-4" />
               </button>

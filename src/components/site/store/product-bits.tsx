@@ -27,20 +27,24 @@ export function ProductArt({
   emojiScale?: number;
   children?: React.ReactNode;
 }) {
+  // ilustração: quando não há foto, e também quando a foto não carrega
+  const art = (
+    <span role="img" aria-label={name} className="absolute inset-0 grid place-items-center">
+      <span
+        aria-hidden
+        className="select-none leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.16)]"
+        style={{ fontSize: `min(${emojiScale * 100}cqh, 70cqi, 168px)` }}
+      >
+        <Emoji char={emoji} />
+      </span>
+    </span>
+  );
   return (
     <div className={cn("relative overflow-hidden bg-sunken [container-type:size]", className)}>
       {imageUrl ? (
-        <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" />
+        <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" fallback={art} />
       ) : (
-        <span role="img" aria-label={name} className="absolute inset-0 grid place-items-center">
-          <span
-            aria-hidden
-            className="select-none leading-none drop-shadow-[0_8px_10px_rgb(0_0_0/.16)]"
-            style={{ fontSize: `min(${emojiScale * 100}cqh, 70cqi, 168px)` }}
-          >
-            <Emoji char={emoji} />
-          </span>
-        </span>
+        art
       )}
       {children}
     </div>
@@ -111,7 +115,8 @@ export function QtyStepper({
 }) {
   const btn = cn(
     "grid place-items-center rounded-full text-ink transition-[transform,background-color,color] duration-200 active:scale-90 disabled:text-fg-3 disabled:active:scale-100",
-    size === "sm" ? "size-8" : "size-11",
+    // no tamanho pequeno (sacola) o toque ainda pega 44px: ver .hit em globals.css
+    size === "sm" ? "hit relative size-8" : "size-11",
   );
   const atMin = value <= (removable ? 1 : min);
   const icon = size === "sm" ? "size-4" : "size-[18px]";

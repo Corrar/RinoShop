@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "./lib/csp";
 import { SESSION_COOKIE, verifySession } from "./lib/session";
+import { normalizeBackslashes } from "./lib/url-path";
 
 /**
  * Roda antes de cada página:
@@ -15,6 +16,14 @@ export async function proxy(request: NextRequest) {
   // nenhuma URL do site tem isso, então para aqui
   if (/%00/.test(request.url) || request.url.includes("\0")) {
     return new NextResponse("Endereço inválido.", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  // barra invertida no caminho (/buscar\ ou /buscar%5C, comum em link colado do WhatsApp):
+  // na Vercel isso caía no carregador de páginas antigo e virava 500; leva para o endereço certo
+  const clean = normalizeBackslashes(pathname);
+  if (clean !== null) {
+    const url = request.nextUrl.clone();
+    url.pathname = clean;
+    return NextResponse.redirect(url, 308);
   }
   // APIs com parâmetro na URL: só a checagem acima (sem CSP de página)
   if (pathname.startsWith("/api/")) return NextResponse.next();

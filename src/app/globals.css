@@ -335,6 +335,23 @@
   transition-timing-function: ease-out;
 }
 
+/* Área de toque de 44px (padrão da Apple) sem mudar o desenho: um ::before invisível,
+   centrado no controle, recebe o toque. O controle precisa estar posicionado
+   (relative/absolute); "hit-y" só cresce na vertical (pontos lado a lado). */
+.hit::before,
+.hit-y::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+.hit-y::before {
+  width: 100%;
+}
+
 /* cartão que levanta no hover (desktop) */
 @media (hover: hover) {
   .lift {
