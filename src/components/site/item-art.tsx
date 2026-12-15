@@ -30,6 +30,18 @@ export function ItemArt({
   dim?: boolean;
   children?: ReactNode;
 }) {
+  // ilustração: quando não há foto, e também quando a foto não carrega
+  const art = (
+    <span role="img" aria-label={name} className="absolute inset-0 grid place-items-center">
+      <span
+        aria-hidden
+        className="select-none leading-none drop-shadow-[0_6px_8px_rgb(0_0_0/.14)]"
+        style={{ fontSize: `${Math.round(scale * 100)}cqmin` }}
+      >
+        <Emoji char={emoji} />
+      </span>
+    </span>
+  );
   return (
     <span
       className={cn(
@@ -40,17 +52,9 @@ export function ItemArt({
       )}
     >
       {imageUrl ? (
-        <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" />
+        <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" fallback={art} />
       ) : (
-        <span role="img" aria-label={name} className="absolute inset-0 grid place-items-center">
-          <span
-            aria-hidden
-            className="select-none leading-none drop-shadow-[0_6px_8px_rgb(0_0_0/.14)]"
-            style={{ fontSize: `${Math.round(scale * 100)}cqmin` }}
-          >
-            <Emoji char={emoji} />
-          </span>
-        </span>
+        art
       )}
       {children}
     </span>

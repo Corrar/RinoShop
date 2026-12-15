@@ -275,7 +275,7 @@ export function SearchBox({
               setActive(-1);
               inputRef.current?.focus();
             }}
-            className="mr-1 grid size-8 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg-2"
+            className="hit relative mr-1 grid size-8 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg-2"
             aria-label="Limpar busca"
           >
             <CircleX className="size-5 fill-fg-3/80 text-card" strokeWidth={2} />

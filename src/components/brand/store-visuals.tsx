@@ -18,18 +18,7 @@ export function StoreLogo({
   className?: string;
 }) {
   const style = { width: size, height: size, borderRadius: "9999px" };
-  if (logoUrl) {
-    return (
-      <UploadedImage
-        src={logoUrl}
-        alt={name}
-        size={size}
-        style={style}
-        className={cn("shrink-0 bg-white object-cover ring-1 ring-line-2", className)}
-      />
-    );
-  }
-  return (
+  const mark = (
     <span
       style={{ ...style, background: color, color: readableOn(color), fontSize: size * 0.36 }}
       className={cn(
@@ -41,6 +30,19 @@ export function StoreLogo({
       {initials(name)}
     </span>
   );
+  if (logoUrl) {
+    return (
+      <UploadedImage
+        src={logoUrl}
+        alt={name}
+        size={size}
+        style={style}
+        className={cn("shrink-0 bg-white object-cover ring-1 ring-line-2", className)}
+        fallback={mark}
+      />
+    );
+  }
+  return mark;
 }
 
 /** Capa/fachada da loja: imagem ou gradiente gerado a partir da cor da marca */

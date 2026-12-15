@@ -65,8 +65,9 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const counts = { favorites, reviewCount, orderCount };
   const current = TABS.find((t) => t.key === tab)!;
 
+  // sem o rodapé do site aqui: o espaço da barra de abas (60px + área segura) fica por conta da página
   return (
-    <div className="mx-auto max-w-[1040px] px-4 pb-12 sm:px-6">
+    <div className="mx-auto max-w-[1040px] px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 sm:px-6">
       <div className="md:grid md:grid-cols-[210px_minmax(0,1fr)] md:gap-10 lg:gap-14">
         {/* menu lateral (desktop), como "Configurações" do app de referência */}
         <aside className="hidden md:block">
@@ -572,7 +573,7 @@ function GuestProfile() {
     { tag: "Avaliações", title: "Conte como foi e ajude a cidade", caption: "sua nota aparece na página da loja" },
   ];
   return (
-    <div className="mx-auto grid max-w-[620px] gap-4 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
+    <div className="mx-auto grid max-w-[620px] gap-4 px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:px-6 md:pt-10">
       <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Perfil</h1>
 
       <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
@@ -616,11 +617,11 @@ function GuestProfile() {
       </div>
 
       <p className="mt-2 text-center text-[12px] text-fg-3">
-        <Link href="/termos" className="hover:text-ink hover:underline">
+        <Link href="/termos" className="hit relative inline-block hover:text-ink hover:underline">
           Termos de uso
         </Link>{" "}
         ·{" "}
-        <Link href="/privacidade" className="hover:text-ink hover:underline">
+        <Link href="/privacidade" className="hit relative inline-block hover:text-ink hover:underline">
           Privacidade
         </Link>
       </p>

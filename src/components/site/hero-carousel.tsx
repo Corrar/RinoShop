@@ -173,7 +173,7 @@ export function HeroCarousel({
                   aria-selected={on}
                   aria-label={`Ir para o destaque ${i + 1}`}
                   onClick={() => scrollTo(i)}
-                  className="group grid h-6 min-w-6 place-items-center px-[3px]"
+                  className="hit-y group relative grid h-6 min-w-6 place-items-center px-[3px]"
                 >
                   <span
                     className={cn(
