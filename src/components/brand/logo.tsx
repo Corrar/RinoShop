@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { APP_BETA } from "@/lib/constants";
+import { currentSeason } from "@/lib/season";
 import { WORDMARK_PATH, WORDMARK_VIEWBOX } from "./wordmark-path";
 
 /**
@@ -23,18 +24,27 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/** Logotipo "vitraa" em vetor; a cor vem de `currentColor`. Sem className: 24px, vermelho da marca */
-export function Wordmark({ className, title }: { className?: string; title?: string }) {
+/**
+ * Logotipo "vitraa" em vetor; a cor vem de `currentColor`. Sem className: 24px, vermelho da marca.
+ * No Natal (lib/season) ganha o gorro no "v" e neve no topo das letras: uma camada de imagem
+ * tirada da arte de Natal, alinhada às letras do vetor (que seguem na cor de sempre). O desenho
+ * ganha espaço à esquerda para o gorro; a neve passa um pouco do topo (`overflow-visible`). `plain`: sem enfeite.
+ */
+const NATAL_VIEWBOX = "-29.17 0 402.17 95.3";
+export function Wordmark({ className, title, plain = false }: { className?: string; title?: string; plain?: boolean }) {
+  const natal = !plain && currentSeason() === "natal";
   return (
     <svg
-      viewBox={WORDMARK_VIEWBOX}
+      // no Natal o desenho cresce à esquerda para o gorro caber (as letras ficam do mesmo tamanho)
+      viewBox={natal ? NATAL_VIEWBOX : WORDMARK_VIEWBOX}
       role={title ? "img" : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
       focusable="false"
-      className={cn("w-auto shrink-0", className ?? "h-6 text-brand")}
+      className={cn("w-auto shrink-0", natal && "overflow-visible", className ?? "h-6 text-brand")}
     >
       <path d={WORDMARK_PATH} fill="currentColor" fillRule="evenodd" />
+      {natal && <image href="/brand/vitraa-natal.webp" x="-29.17" y="-6.87" width="404.09" height="104.09" preserveAspectRatio="none" />}
     </svg>
   );
 }
