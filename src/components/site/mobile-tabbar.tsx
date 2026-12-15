@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { CouponLineIcon, HomeLineIcon, ReceiptLineIcon, SearchLineIcon, UserLineIcon } from "./icons";
 import { Avatar, type SiteUser } from "./user-menu";
@@ -20,10 +21,14 @@ type Tab = {
  * até ela.
  */
 export function MobileTabBar({ user }: { user: SiteUser }) {
-  const pathname = usePathname();
+  const realPath = usePathname();
+  // a aba tocada acende na hora; volta a seguir a URL quando a navegação termina
+  const [tap, setTap] = useState<{ from: string; to: string | null }>({ from: realPath, to: null });
+  if (tap.from !== realPath) setTap({ from: realPath, to: null });
+  const pathname = tap.to ?? realPath;
 
   // a página da loja tem a barra "Ver sacola" no lugar (como no iFood)
-  if (pathname.startsWith("/loja/")) return null;
+  if (realPath.startsWith("/loja/")) return null;
 
   const iconCls = "size-[25px]";
   const tabs: Tab[] = [
@@ -79,7 +84,11 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
             <Link
               key={t.key}
               href={t.href}
-              aria-current={on ? "page" : undefined}
+              aria-current={t.match(realPath) ? "page" : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || t.match(realPath)) return;
+                setTap({ from: realPath, to: t.href });
+              }}
               className={cn(
                 "press relative flex flex-1 flex-col items-center justify-center gap-[5px] text-[11px] leading-none transition-colors duration-200",
                 on ? "font-semibold text-ink" : "text-fg-2",
