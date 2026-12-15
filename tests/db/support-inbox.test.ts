@@ -1,0 +1,172 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import type { IncomingEmail, SupportDecision } from "@/lib/support-inbox/agent";
+import { buildDigest } from "@/lib/support-inbox/digest";
+import { handleSupportEmail, MAX_AUTO_REPLIES_PER_DAY, SIGNATURE } from "@/lib/support-inbox/handle";
+import type { InboxApi, ThreadEmail } from "@/lib/support-inbox/resend";
+
+const P = "teste-atend-";
+const OWNER = "dono@exemplo.com";
+const clean = () => db.supportEmail.deleteMany({ where: { emailId: { startsWith: P } } });
+
+type Calls = { reply: string[]; forward: { to: string; text: string }[]; moved: string[]; read: string[] };
+function fakeApi(mail: Partial<ThreadEmail>, opts: { replyFails?: boolean } = {}): { api: InboxApi; calls: Calls } {
+  const calls: Calls = { reply: [], forward: [], moved: [], read: [] };
+  const api: InboxApi = {
+    getEmail: async (_t, id) => ({
+      id,
+      direction: "inbound",
+      from: '"Ana Lima" <ana@exemplo.com>',
+      to: ["atendimento@vitraa.com.br"],
+      subject: "Meu pedido",
+      text: "Oi, meu pedido não chegou.",
+      ...mail,
+    }),
+    reply: async (_t, _e, b) => {
+      if (opts.replyFails) throw new Error("falhou");
+      calls.reply.push(b.text);
+    },
+    forward: async (_t, _e, b) => void calls.forward.push({ to: b.to, text: b.text }),
+    moveTo: async (t, f) => void calls.moved.push(`${t}:${f}`),
+    markRead: async (t) => void calls.read.push(t),
+  };
+  return { api, calls };
+}
+const decision = (d: Partial<SupportDecision> = {}): SupportDecision => ({
+  category: "pedido",
+  escalate: false,
+  reply: "Olá, Ana! Vamos verificar com a loja.",
+  summary: "Pedido não chegou",
+  note_for_owner: "",
+  ...d,
+});
+let n = 0;
+const ev = () => ({ threadId: `${P}t${++n}`, emailId: `${P}e${n}`, from: "ana@exemplo.com" });
+
+beforeEach(clean);
+afterAll(async () => {
+  await clean();
+  await db.$disconnect();
+});
+
+describe("atendimento por e-mail", () => {
+  it("responde na hora, com assinatura, e não incomoda o responsável", async () => {
+    const { api, calls } = fakeApi({});
+    let seen: IncomingEmail | null = null;
+    const r = await handleSupportEmail(ev(), { api, owner: OWNER, agent: async (e) => ((seen = e), decision()) });
+    expect(r).toEqual({ status: "DONE", replied: true, escalated: false });
+    expect(calls.reply[0]).toContain("Olá, Ana!");
+    expect(calls.reply[0].endsWith(SIGNATURE)).toBe(true);
+    expect(calls.forward).toHaveLength(0);
+    expect(calls.read).toHaveLength(1);
+    expect(seen!.fromName).toBe("Ana Lima");
+    const row = await db.supportEmail.findFirstOrThrow({ where: { emailId: `${P}e${n}` } });
+    expect(row).toMatchObject({ status: "DONE", replied: true, escalated: false, category: "pedido", fromEmail: "ana@exemplo.com" });
+  });
+
+  it("caso sensível: responde e encaminha com o resumo", async () => {
+    const { api, calls } = fakeApi({});
+    const r = await handleSupportEmail(ev(), {
+      api,
+      owner: OWNER,
+      agent: async () => decision({ category: "urgente", escalate: true, note_for_owner: "Pede reembolso de R$ 80." }),
+    });
+    expect(r).toMatchObject({ replied: true, escalated: true });
+    expect(calls.forward[0].to).toBe(OWNER);
+    expect(calls.forward[0].text).toContain("Pede reembolso de R$ 80.");
+    expect(calls.forward[0].text).toContain("Resposta automática enviada: sim");
+    expect(calls.read).toHaveLength(0); // fica como não lido para o responsável
+  });
+
+  it("spam vai para a pasta de spam, sem resposta", async () => {
+    const { api, calls } = fakeApi({});
+    const e = ev();
+    const r = await handleSupportEmail(e, { api, owner: OWNER, agent: async () => decision({ category: "spam", reply: "" }) });
+    expect(r).toMatchObject({ replied: false, escalated: false });
+    expect(calls.moved).toEqual([`${e.threadId}:spam`]);
+    expect(calls.reply).toHaveLength(0);
+  });
+
+  it("entrega repetida do webhook não responde duas vezes", async () => {
+    const { api, calls } = fakeApi({});
+    const e = ev();
+    const deps = { api, owner: OWNER, agent: async () => decision() };
+    await handleSupportEmail(e, deps);
+    expect((await handleSupportEmail(e, deps)).status).toBe("DUPLICATE");
+    expect(calls.reply).toHaveLength(1);
+  });
+
+  it("não conversa com robôs, com o próprio Vitraa nem com o responsável", async () => {
+    for (const from of ["no-reply@banco.com", "pedidos@vitraa.com.br", OWNER]) {
+      const { api, calls } = fakeApi({ from });
+      let called = false;
+      const r = await handleSupportEmail(ev(), { api, owner: OWNER, agent: async () => ((called = true), decision()) });
+      expect(r.status, from).toBe("SKIPPED");
+      expect(called).toBe(false);
+      expect(calls.reply).toHaveLength(0);
+    }
+    const { api } = fakeApi({ direction: "outbound" });
+    expect((await handleSupportEmail(ev(), { api, owner: OWNER, agent: async () => decision() })).status).toBe("SKIPPED");
+  });
+
+  it(`depois de ${MAX_AUTO_REPLIES_PER_DAY} respostas no dia, passa para uma pessoa`, async () => {
+    const results = [];
+    let forwards = 0;
+    for (let i = 0; i <= MAX_AUTO_REPLIES_PER_DAY; i++) {
+      const { api, calls } = fakeApi({});
+      results.push(await handleSupportEmail(ev(), { api, owner: OWNER, agent: async () => decision() }));
+      forwards += calls.forward.length;
+    }
+    expect(results.slice(0, -1).every((r) => r.replied)).toBe(true);
+    expect(results.at(-1)).toMatchObject({ replied: false, escalated: true });
+    expect(forwards).toBe(1);
+  });
+
+  it("agente fora do ar ou resposta que não sai: vai para o responsável", async () => {
+    const a = fakeApi({});
+    const r1 = await handleSupportEmail(ev(), {
+      api: a.api,
+      owner: OWNER,
+      agent: async () => {
+        throw new Error("sem chave");
+      },
+    });
+    expect(r1).toEqual({ status: "ERROR", replied: false, escalated: true });
+    expect(a.calls.forward[0].text).toContain("Responda manualmente");
+
+    const b = fakeApi({}, { replyFails: true });
+    const r2 = await handleSupportEmail(ev(), { api: b.api, owner: OWNER, agent: async () => decision() });
+    expect(r2).toMatchObject({ replied: false, escalated: true });
+    expect(b.calls.forward[0].text).toContain("Resposta automática enviada: não");
+  });
+});
+
+describe("resumo do atendimento", () => {
+  it("conta o mês anterior, por assunto, sem os automáticos", async () => {
+    const at = (d: string) => new Date(`2031-03-${d}T15:00:00Z`);
+    const rows = [
+      { category: "pedido", replied: true, escalated: false, status: "DONE", createdAt: at("02"), fromEmail: "a@x.com" },
+      { category: "pedido", replied: true, escalated: true, status: "DONE", createdAt: at("10"), fromEmail: "b@x.com" },
+      { category: "lojista", replied: true, escalated: false, status: "DONE", createdAt: at("20"), fromEmail: "a@x.com" },
+      { category: "spam", replied: false, escalated: false, status: "DONE", createdAt: at("21"), fromEmail: "s@x.com" },
+      { category: "spam", replied: false, escalated: false, status: "SKIPPED", createdAt: at("22"), fromEmail: "no-reply@x.com" },
+      { category: "pedido", replied: true, escalated: false, status: "DONE", createdAt: new Date("2031-04-01T04:00:00Z"), fromEmail: "c@x.com" },
+    ];
+    await db.supportEmail.createMany({
+      data: rows.map((r, i) => ({ ...r, emailId: `${P}d${i}`, threadId: `${P}dt${i}`, subject: "x", summary: `resumo ${i}` })),
+    });
+    let sent: string[] = [];
+    const d = await buildDigest("mes", {
+      now: new Date("2031-04-01T11:23:00Z"),
+      themes: async (s) => ((sent = s), "- Atrasos na entrega"),
+    });
+    expect(d.total).toBe(4);
+    expect(d.text).toContain("março");
+    expect(d.text).toContain("de 2 pessoas");
+    expect(d.text).toContain("3 respondidos");
+    expect(d.text).toContain("1 encaminhado para você");
+    expect(d.text).toContain("Atrasos na entrega");
+    expect(d.text).toContain("b@x.com: resumo 1");
+    expect(sent).toHaveLength(3); // spam fica fora dos temas
+  });
+});

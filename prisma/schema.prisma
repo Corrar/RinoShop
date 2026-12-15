@@ -689,3 +689,30 @@ enum StoreStatus {
   /// cadastro recusado (pelo agente, com segunda opinião, ou pelo admin); o admin pode aprovar depois
   REJECTED
 }
+
+/// E-mail recebido em atendimento@ e o que o agente fez com ele (lib/support-inbox)
+model SupportEmail {
+  id        String   @id @default(cuid())
+  /// id do e-mail no Resend: a mesma entrega repetida não é tratada duas vezes
+  emailId   String   @unique
+  threadId  String
+  fromEmail String
+  fromName  String   @default("")
+  subject   String   @default("")
+  /// pedido | lojista | conta | sugestao | urgente | spam | outros
+  category  String   @default("outros")
+  /// encaminhado ao responsável
+  escalated Boolean  @default(false)
+  /// o agente respondeu ao remetente
+  replied   Boolean  @default(false)
+  /// RECEIVED | DONE | SKIPPED | ERROR
+  status    String   @default("RECEIVED")
+  /// resumo de uma linha para o relatório
+  summary   String   @default("")
+  /// por que não respondeu ou o erro
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([fromEmail, createdAt])
+}
