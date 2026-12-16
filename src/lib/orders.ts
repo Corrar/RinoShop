@@ -240,6 +240,10 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     deliveryCharged: totals.deliveryCharged,
     total: totals.total,
     mode,
+    /** o cliente escolheu entrega/retirada, mas a loja desligou esse modo (a sacola estava aberta) */
+    modeGone: input.mode != null && mode !== input.mode,
+    /** sem modo escolhido, mas a loja oferece algum */
+    modeMissing: input.mode == null && (store.deliveryAvailable || store.pickupAvailable),
     neighborhood,
     /** false = a loja só entrega em alguns bairros e este não está na lista */
     served: mode !== "DELIVERY" || quote.served,
@@ -380,6 +384,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : "Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom e envie de novo.",
     );
   if (priced.couponNotFirst) throw new OrderError(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.`);
+  // entrega virando retirada (ou "a combinar") calada: o cliente esperaria em casa e a loja nem teria o endereço
+  if (priced.modeGone)
+    throw new OrderError(
+      `A loja não está mais fazendo ${input.mode === "DELIVERY" ? "entrega" : "retirada"} agora. Atualize a página e escolha outra forma de receber.`,
+    );
+  if (priced.modeMissing) throw new OrderError("Escolha entrega ou retirada antes de enviar.");
   // prêmio já usado (outra aba, pedido anterior nesta página): diz isso antes de falar em preço
   if (priced.rewardGone)
     throw new OrderError(
@@ -408,9 +418,11 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, agenda, ...data } = priced;
   void _f;
   void _lr;
+  void _mg;
+  void _mm;
   const slot = cleanSlot(input.preferredSlot);
   // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
   const asked = parseSlot(input.preferredSlot);

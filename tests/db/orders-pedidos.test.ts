@@ -78,3 +78,28 @@ describe("dia preferido", () => {
     }
   });
 });
+
+describe("entrega ou retirada nunca muda calada", () => {
+  it("loja desligou a entrega com a sacola aberta: recusa em vez de gravar sem endereço", async () => {
+    await db.store.update({ where: { id: storeId }, data: { deliveryAvailable: false, deliveryFee: 0 } });
+    try {
+      const delivery = input({ mode: "DELIVERY", customer: { name: NAME, phone: "18990001002", address: "Rua das Flores, 123", reference: "" } });
+      await expect(createAppOrder({ ...delivery, expectedTotal: 1000 }, null)).rejects.toThrow(
+        "A loja não está mais fazendo entrega agora. Atualize a página e escolha outra forma de receber.",
+      );
+      expect(await db.order.count({ where: { storeId, customerPhone: "18990001002" } })).toBe(0);
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { deliveryAvailable: true, deliveryFee: 500 } });
+    }
+  });
+
+  it("retirada desligada também recusa; sem escolher o modo, recusa quando a loja oferece algum", async () => {
+    await db.store.update({ where: { id: storeId }, data: { pickupAvailable: false } });
+    try {
+      await expect(createAppOrder(input({ mode: "PICKUP" }), null)).rejects.toThrow("A loja não está mais fazendo retirada agora.");
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { pickupAvailable: true } });
+    }
+    await expect(createAppOrder(input({ mode: null }), null)).rejects.toThrow("Escolha entrega ou retirada antes de enviar.");
+  });
+});
