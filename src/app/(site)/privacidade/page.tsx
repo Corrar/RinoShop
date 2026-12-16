@@ -53,6 +53,12 @@ export default async function PrivacyPage() {
           Com a loja do pedido: ela vê nome, WhatsApp, endereço e itens para preparar e entregar. Não vendemos seus dados.
         </li>
         <li>
+          Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela
+          aceita aparecem na agenda dela com o seu nome, WhatsApp, respostas e, no atendimento em domicílio, o endereço. No
+          Google Agenda, o {s.platformName} só cria e atualiza a agenda &ldquo;Vitraa&rdquo; na conta da própria loja: não lê os
+          outros compromissos dela e não usa dados da conta Google para publicidade nem os repassa a terceiros.
+        </li>
+        <li>
           Com prestadores que mantêm o serviço funcionando, só no necessário: hospedagem e armazenamento de fotos (Vercel),
           banco de dados (Neon), envio de e-mails (Resend) e entrada com Google.
         </li>

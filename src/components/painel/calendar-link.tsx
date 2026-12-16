@@ -14,7 +14,10 @@ type Result = { ok: boolean; url: string | null; message: string };
 export function CalendarLink({
   initialUrl,
   action,
+  alternative = false,
 }: {
+  /** há o botão "Conectar Google Agenda" acima: este vira a opção para outras agendas */
+  alternative?: boolean;
   initialUrl: string | null;
   action: (a: "create" | "rotate" | "disable") => Promise<Result>;
 }) {
@@ -52,9 +55,11 @@ export function CalendarLink({
           <CalendarDays />
         </span>
         <div className="min-w-0">
-          <p className="text-[14.5px] font-semibold text-ink">Ver os atendimentos no Google Agenda</p>
+          <p className="text-[14.5px] font-semibold text-ink">{alternative ? "Outras agendas (iPhone, Outlook)" : "Ver os atendimentos no Google Agenda"}</p>
           <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">
-            Os pedidos que você aceitar, com dia e período, aparecem na sua agenda. Funciona também na agenda do iPhone e no Outlook.
+            {alternative
+              ? "Não usa Google? Assine este link na agenda do iPhone ou no Outlook e veja os pedidos aceitos lá."
+              : "Os pedidos que você aceitar, com dia e período, aparecem na sua agenda. Funciona também na agenda do iPhone e no Outlook."}
           </p>
         </div>
       </div>

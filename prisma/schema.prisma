@@ -166,6 +166,7 @@ model Store {
   extraCategory Category?           @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
   products      Product[]
   coupons       Coupon[]
+  googleCalendar StoreGoogleCalendar?
   reviews       Review[]
   favorites     Favorite[]
   promotions    Promotion[]
@@ -179,6 +180,26 @@ model Store {
   @@index([extraCategoryId])
   @@index([ownerId])
   @@index([status])
+}
+
+/// Google Agenda conectado pela loja: o Vitraa escreve os atendimentos aceitos na agenda
+/// "Vitraa · <loja>" criada na conta do lojista. Fica numa tabela à parte para o segredo
+/// nunca viajar junto com os dados da loja.
+model StoreGoogleCalendar {
+  storeId      String    @id
+  /// conta Google conectada (só para mostrar "Conectado como …")
+  email        String
+  /// id da agenda criada pelo app na conta do lojista
+  calendarId   String
+  /// refresh token cifrado (AES-256-GCM, sealToken)
+  refreshToken String
+  /// último problema (ex.: "revogado"); null = funcionando
+  lastError    String?
+  lastSyncAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 }
 
 model Product {

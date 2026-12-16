@@ -1,0 +1,159 @@
+/**
+ * Sincronização dos pedidos com o Google Agenda da loja (a API do Google é simulada).
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/lib/db";
+import { sealToken } from "@/lib/oauth";
+import { slotDay } from "@/lib/preferred-slot";
+import { googleEventId } from "@/lib/google-calendar";
+import { connectStore, disconnectStore, googleCalendarStatus, syncOrderToGoogle } from "@/lib/google-calendar-sync";
+
+const NAME = "Teste Vitest gcal";
+let store: { id: string; name: string };
+const day = slotDay(new Date(), 3);
+
+type Call = { url: string; method: string; body: string };
+let calls: Call[] = [];
+let respond: (c: Call) => { status: number; json?: unknown };
+const events = () => calls.filter((c) => c.url.includes("/events"));
+
+async function order(status: "NEW" | "ACCEPTED" | "CANCELLED", preferredSlot: string | null) {
+  return db.order.create({
+    data: {
+      storeId: store.id,
+      channel: "APP",
+      status,
+      number: 9500 + Math.floor(Math.random() * 400),
+      idemKey: randomUUID(),
+      items: [{ productId: "p1", name: "Lavagem", qty: 1, unitPrice: 4000, note: "", options: [] }],
+      itemCount: 1,
+      subtotal: 4000,
+      total: 4000,
+      customerName: NAME,
+      customerPhone: "18990001122",
+      preferredSlot,
+      mode: "PICKUP",
+    },
+    select: { id: true },
+  });
+}
+const connect = () =>
+  db.storeGoogleCalendar.upsert({
+    where: { storeId: store.id },
+    create: { storeId: store.id, email: "loja@example.com", calendarId: "cal-1", refreshToken: sealToken("rt-1") },
+    update: { calendarId: "cal-1", refreshToken: sealToken("rt-1"), lastError: null },
+  });
+
+beforeAll(async () => {
+  store = await db.store.findFirstOrThrow({ where: { slug: "acai-tropical" }, select: { id: true, name: true } });
+});
+beforeEach(() => {
+  calls = [];
+  vi.stubEnv("AUTH_SECRET", "segredo-de-teste-com-32-caracteres!!");
+  vi.stubEnv("GOOGLE_CLIENT_ID", "cid");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "cs");
+  vi.stubEnv("GOOGLE_CALENDAR_ENABLED", "1");
+  respond = (c) => (c.url.includes("oauth2.googleapis.com/token") ? { status: 200, json: { access_token: "at" } } : { status: 200, json: { id: "ok" } });
+  vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
+    const c = { url: String(url), method: init?.method ?? "GET", body: init?.body ? String(init.body) : "" };
+    calls.push(c);
+    const r = respond(c);
+    return new Response(r.json === undefined ? null : JSON.stringify(r.json), { status: r.status, headers: { "Content-Type": "application/json" } });
+  });
+});
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await db.storeGoogleCalendar.deleteMany({ where: { storeId: store.id } });
+});
+afterAll(async () => {
+  await db.order.deleteMany({ where: { customerName: NAME } });
+  await db.$disconnect();
+});
+
+describe("syncOrderToGoogle", () => {
+  it("loja sem Google conectado: não chama o Google", async () => {
+    const o = await order("ACCEPTED", `${day}|MORNING`);
+    expect(await syncOrderToGoogle(o.id)).toBe("not-connected");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("pedido aceito com dia vira evento; cancelado é apagado; novo ou sem dia não vai", async () => {
+    await connect();
+    const accepted = await order("ACCEPTED", `${day}|MORNING`);
+    expect(await syncOrderToGoogle(accepted.id)).toBe("saved");
+    expect(events()[0].method).toBe("PUT");
+    expect(events()[0].url).toContain(`/calendars/cal-1/events/${googleEventId(accepted.id)}`);
+
+    calls = [];
+    await db.order.update({ where: { id: accepted.id }, data: { status: "CANCELLED" } });
+    expect(await syncOrderToGoogle(accepted.id)).toBe("removed");
+    expect(events()[0].method).toBe("DELETE");
+
+    calls = [];
+    expect(await syncOrderToGoogle((await order("NEW", `${day}|MORNING`)).id)).toBe("skipped");
+    expect(await syncOrderToGoogle((await order("ACCEPTED", null)).id)).toBe("skipped");
+    expect(events()).toHaveLength(0);
+    expect((await db.storeGoogleCalendar.findUnique({ where: { storeId: store.id } }))?.lastSyncAt).toBeTruthy();
+  });
+
+  it("acesso revogado no Google: marca a conexão e para de tentar", async () => {
+    await connect();
+    respond = () => ({ status: 400, json: { error: "invalid_grant" } });
+    const o = await order("ACCEPTED", `${day}|AFTERNOON`);
+    expect(await syncOrderToGoogle(o.id)).toBe("revoked");
+    expect((await googleCalendarStatus(store.id))?.needsReconnect).toBe(true);
+    calls = [];
+    expect(await syncOrderToGoogle(o.id)).toBe("revoked");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("agenda apagada pelo lojista: recria e grava o evento", async () => {
+    await connect();
+    let created = false;
+    respond = (c) => {
+      if (c.url.includes("oauth2.googleapis.com/token")) return { status: 200, json: { access_token: "at" } };
+      if (c.url.endsWith("/calendars") && c.method === "POST") {
+        created = true;
+        return { status: 200, json: { id: "cal-2" } };
+      }
+      if (c.url.includes("/calendars/cal-1/")) return { status: 404, json: {} };
+      return { status: 200, json: { id: "ok" } };
+    };
+    const o = await order("ACCEPTED", `${day}|EVENING`);
+    expect(await syncOrderToGoogle(o.id)).toBe("saved");
+    expect(created).toBe(true);
+    expect((await db.storeGoogleCalendar.findUnique({ where: { storeId: store.id } }))?.calendarId).toBe("cal-2");
+  });
+
+  it("falha do Google não derruba nada: devolve 'failed' e guarda o motivo", async () => {
+    await connect();
+    respond = (c) => (c.url.includes("oauth2.googleapis.com/token") ? { status: 200, json: { access_token: "at" } } : { status: 500, json: {} });
+    const o = await order("ACCEPTED", `${day}|MORNING`);
+    expect(await syncOrderToGoogle(o.id)).toBe("failed");
+    const row = await db.storeGoogleCalendar.findUnique({ where: { storeId: store.id } });
+    expect(row?.lastError).toContain("500");
+    expect((await googleCalendarStatus(store.id))?.needsReconnect).toBe(false);
+  });
+});
+
+describe("conectar e desconectar", () => {
+  it("conectar cria a agenda, guarda o token cifrado e manda os atendimentos já aceitos", async () => {
+    const future = await order("ACCEPTED", `${day}|MORNING`);
+    await connectStore(store, { email: "Dono@Example.com", accessToken: "at", refreshToken: "rt-novo" });
+    const row = await db.storeGoogleCalendar.findUniqueOrThrow({ where: { storeId: store.id } });
+    expect(row.calendarId).toBe("ok");
+    expect(row.refreshToken).not.toContain("rt-novo");
+    expect(row.refreshToken.startsWith("v1.")).toBe(true);
+    expect(events().some((c) => c.url.includes(googleEventId(future.id)))).toBe(true);
+    expect(await googleCalendarStatus(store.id)).toEqual({ email: "dono@example.com", needsReconnect: false });
+  });
+
+  it("desconectar revoga o acesso no Google e apaga a conexão", async () => {
+    await connect();
+    await disconnectStore(store.id);
+    expect(calls.some((c) => c.url.includes("oauth2.googleapis.com/revoke") && c.body.includes("rt-1"))).toBe(true);
+    expect(await googleCalendarStatus(store.id)).toBeNull();
+  });
+});

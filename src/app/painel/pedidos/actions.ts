@@ -1,5 +1,6 @@
 "use server";
 
+import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { ETA_MAX_MINUTES } from "@/lib/made-to-order";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
@@ -29,6 +30,8 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   try {
     const status = await advanceOrder(store.id, p.data.orderId, p.data.from, p.data.eta ?? null);
     after(() => notifyOrderStatus(p.data.orderId));
+    // Google Agenda conectado: o atendimento aceito aparece lá na hora
+    after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
     return { ok: true, message: "Pedido atualizado.", status };
   } catch (e) {
@@ -49,6 +52,7 @@ export async function cancelOrderAction(raw: unknown): Promise<Result> {
   try {
     await cancelOrderByStore(store.id, p.data.orderId, p.data.reason);
     after(() => notifyOrderStatus(p.data.orderId));
+    after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
     return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED" };
   } catch (e) {
