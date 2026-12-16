@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { cleanPhotoItems, PHOTO_MAX_ROWS, validatePhotoRows, type PhotoRow } from "@/lib/product-photo/rows";
+
+const item = (over: Record<string, unknown> = {}) => ({
+  name: "X-Burger",
+  price: "18,90",
+  priceType: "FIXED",
+  description: "",
+  section: "Lanches",
+  unsure: false,
+  ...over,
+});
+
+const row = (over: Partial<PhotoRow> = {}): PhotoRow => ({
+  key: "r0",
+  name: "X-Burger",
+  price: "18,90",
+  priceType: "FIXED",
+  description: "",
+  section: "Lanches",
+  unsure: false,
+  ...over,
+});
+
+describe("cleanPhotoItems", () => {
+  it("entende o preço escrito de jeitos diferentes", () => {
+    const out = cleanPhotoItems([
+      item({ name: "A1", price: "R$ 12" }),
+      item({ name: "A2", price: "12.90" }),
+      item({ name: "A3", price: "1.250,00" }),
+      item({ name: "A4", price: "", priceType: "NONE" }),
+      item({ name: "A5", price: "12,00", priceType: "NONE" }),
+    ]);
+    expect(out.map((r) => r.price)).toEqual(["12,00", "12,90", "1250,00", "", ""]);
+    expect(out.every((r) => r.priceType === "FIXED")).toBe(true);
+  });
+
+  it("preço ilegível fica em branco e marcado para conferir", () => {
+    const [r] = cleanPhotoItems([item({ price: "doze" })]);
+    expect(r.price).toBe("");
+    expect(r.unsure).toBe(true);
+  });
+
+  it("mantém 'a partir de' e a dúvida da IA", () => {
+    const [r] = cleanPhotoItems([item({ priceType: "FROM", price: "30", unsure: true })]);
+    expect(r).toMatchObject({ priceType: "FROM", price: "30,00", unsure: true });
+  });
+
+  it("limpa espaços, corta tamanhos e põe seção padrão", () => {
+    const [r] = cleanPhotoItems([
+      item({ name: `  Pão   de  ${"q".repeat(100)}`, description: "d".repeat(500), section: "   " }),
+    ]);
+    expect(r.name.startsWith("Pão de q")).toBe(true);
+    expect(r.name).toHaveLength(80);
+    expect(r.description).toHaveLength(400);
+    expect(r.section).toBe("Cardápio");
+    const [s] = cleanPhotoItems([item({ section: "s".repeat(60) })]);
+    expect(s.section).toHaveLength(40);
+  });
+
+  it("descarta nome curto e junta repetidos (sem caixa e acento)", () => {
+    const out = cleanPhotoItems([item({ name: "Pão de Queijo" }), item({ name: "x" }), item({ name: "pao de queijo", price: "9" })]);
+    expect(out).toHaveLength(1);
+    expect(out[0].price).toBe("18,90");
+  });
+
+  it("limita a quantidade, gera chaves únicas e ignora lixo", () => {
+    const out = cleanPhotoItems(Array.from({ length: 350 }, (_, i) => item({ name: `Produto ${i}` })));
+    expect(out).toHaveLength(PHOTO_MAX_ROWS);
+    expect(new Set(out.map((r) => r.key)).size).toBe(PHOTO_MAX_ROWS);
+    expect(cleanPhotoItems("nada")).toEqual([]);
+    expect(cleanPhotoItems([null, 3, { name: 5 }])).toEqual([]);
+  });
+});
+
+describe("validatePhotoRows", () => {
+  it("converte para linhas de importação", () => {
+    const r = validatePhotoRows([row(), row({ key: "r1", name: "Corte", price: "30", priceType: "FROM", section: "" })]);
+    expect(r).toEqual({
+      ok: true,
+      rows: [
+        { line: 1, name: "X-Burger", price: 1890, promoPrice: null, promoGiven: false, description: "", section: "Lanches", priceType: "FIXED" },
+        { line: 2, name: "Corte", price: 3000, promoPrice: null, promoGiven: false, description: "", section: "Cardápio", priceType: "FROM" },
+      ],
+    });
+  });
+
+  it("recusa preço vazio ou zero dizendo qual produto", () => {
+    expect(validatePhotoRows([row({ price: "" })])).toEqual({ ok: false, message: "“X-Burger”: falta o preço." });
+    expect(validatePhotoRows([row({ price: "0" })])).toEqual({ ok: false, message: "“X-Burger”: falta o preço." });
+    expect(validatePhotoRows([row({ price: "-5" })]).ok).toBe(false);
+  });
+
+  it("recusa lista vazia, grande demais ou com forma errada", () => {
+    expect(validatePhotoRows([]).ok).toBe(false);
+    expect(validatePhotoRows(Array.from({ length: 301 }, (_, i) => row({ key: `r${i}`, name: `P ${i}` }))).ok).toBe(false);
+    const bad = { ok: false, message: "Lista inválida. Leia as fotos de novo." };
+    expect(validatePhotoRows("x")).toEqual(bad);
+    expect(validatePhotoRows([{ ...row(), price: 12 }])).toEqual(bad);
+    expect(validatePhotoRows([{ ...row(), priceType: "QUOTE" }])).toEqual(bad);
+  });
+
+  it("corta nome enorme e recusa nome curto", () => {
+    const r = validatePhotoRows([row({ name: "n".repeat(5000) })]);
+    expect(r.ok && r.rows[0].name).toHaveLength(80);
+    expect(validatePhotoRows([row({ name: "A" })]).ok).toBe(false);
+  });
+
+  it("recusa preço acima do máximo", () => {
+    expect(validatePhotoRows([row({ price: "2.000.000,00" })]).ok).toBe(false);
+  });
+
+  it("repetidos entram uma vez só", () => {
+    const r = validatePhotoRows([row(), row({ key: "r1", name: "x-burger" })]);
+    expect(r.ok && r.rows).toHaveLength(1);
+  });
+});

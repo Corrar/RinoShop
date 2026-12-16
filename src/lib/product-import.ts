@@ -11,6 +11,8 @@ export type ImportRow = {
   promoGiven: boolean;
   description: string;
   section: string;
+  /** só o cadastro por foto preenche ("a partir de"); a planilha não usa */
+  priceType?: "FIXED" | "FROM";
 };
 export type ImportIssue = { line: number; message: string };
 export type ImportResult = { rows: ImportRow[]; issues: ImportIssue[]; hasHeader: boolean };
