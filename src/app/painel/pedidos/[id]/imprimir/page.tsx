@@ -53,6 +53,11 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
                   + {o.name}
                 </p>
               ))}
+              {it.answers?.map((a) => (
+                <p key={a.q} className="pl-4">
+                  {a.q}: <b>{a.a}</b>
+                </p>
+              ))}
               {it.note && <p className="pl-4 font-bold">OBS: {it.note}</p>}
             </li>
           ))}

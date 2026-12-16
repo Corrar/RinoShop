@@ -568,6 +568,7 @@ function OrderCard({
             <li key={i} className="truncate">
               <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
               {it.options.length > 0 && <span className="text-fg-2"> ({it.options.map((o) => o.name).join(", ")})</span>}
+              {it.answers?.[0] && <span className="text-fg-2"> · {it.answers[0].a}</span>}
               {it.note && <span className="text-fg-3"> · {it.note}</span>}
               {lead && it.leadDays && <span className="text-fg-3"> · encomendar</span>}
             </li>

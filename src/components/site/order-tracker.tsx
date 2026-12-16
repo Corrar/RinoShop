@@ -37,7 +37,17 @@ type Snapshot = {
   updatedAt: string;
 };
 
-type Item = { productId: string; name: string; qty: number; unitPrice: number; note: string; options: { name: string }[]; priceType?: string };
+type Item = {
+  productId: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  note: string;
+  options: { name: string }[];
+  priceType?: string;
+  /** serviço: o que o cliente respondeu à loja */
+  answers?: { q: string; a: string }[];
+};
 
 type OrderView = {
   id: string;
@@ -339,6 +349,11 @@ export function OrderTracker({
                 {it.options.length > 0 && (
                   <span className="block text-[12.5px] text-fg-2">{it.options.map((o) => o.name).join(", ")}</span>
                 )}
+                {it.answers?.map((a) => (
+                  <span key={a.q} className="block text-[12.5px] text-fg-2">
+                    {a.q}: {a.a}
+                  </span>
+                ))}
                 {it.note && <span className="block text-[12.5px] text-fg-3">Obs.: {it.note}</span>}
               </span>
               <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
