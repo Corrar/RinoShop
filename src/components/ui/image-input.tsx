@@ -8,7 +8,7 @@ import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
 import { ImageSmartPreview } from "./image-smart-preview";
-import { fitAll, frameFromHint, type CropState, type Fill } from "@/lib/image-crop";
+import { fitAll, frameFromHint, withEdges, type CropState, type Fill } from "@/lib/image-crop";
 import { renderFramed } from "@/lib/image-render";
 import { analyzeImage } from "@/lib/image-frame/client";
 
@@ -96,7 +96,9 @@ export function ImageInput({
     abortRef.current = ctl;
     try {
       const a = await analyzeImage(src, type, aspect, ctl.signal);
-      const framing = a.hint ? frameFromHint(a.img, aspect, a.hint) : fitAll(a.img, aspect, a.edge);
+      // fundo transparente vence a cor que a IA disse (ela pode ter visto o vazio como preto)
+      const hint = withEdges(a.hint, a.clear);
+      const framing = hint ? frameFromHint(a.img, aspect, hint) : fitAll(a.img, aspect, a.edge);
       const blob = await renderFramed(a.el, a.img, aspect, framing.state, framing.fill, type);
       if (ctl.signal.aborted) return;
       setSmart({ src, type, phase: "preview", framing, suggested: Boolean(a.hint), result: { url: URL.createObjectURL(blob), blob } });

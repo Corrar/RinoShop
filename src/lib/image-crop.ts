@@ -65,31 +65,39 @@ export function minZoom(img: Size, frame: Size): number {
   return Math.min(frame.w / img.w, frame.h / img.h) / coverScale(img, frame);
 }
 
-/** menor zoom aceito: a imagem inteira; na moldura redonda, inteira dentro do círculo */
-export function zoomFloor(img: Size, frame: Size, round = false): number {
-  return minZoom(img, frame) * (round ? Math.SQRT1_2 : 1);
+/** parte da moldura que aparece em qualquer tela (largura e altura, frações da moldura) */
+export type Safe = { w: number; h: number };
+
+/**
+ * Menor zoom aceito: a imagem inteira, que dá para ver em qualquer tela — dentro da área
+ * segura (capa e banner) e, na moldura redonda, dentro do círculo.
+ */
+export function zoomFloor(img: Size, frame: Size, round = false, safe?: Safe): number {
+  let floor = minZoom(img, frame) * (round ? Math.SQRT1_2 : 1);
+  if (safe) floor = Math.min(floor, Math.min((safe.w * frame.w) / img.w, (safe.h * frame.h) / img.h) / coverScale(img, frame));
+  return floor;
 }
 
 /**
- * Segura o zoom entre "a imagem inteira cabe" e o máximo, e o arrasto dentro da foto.
- * Com zoom 1 ou mais nunca sobra faixa vazia; abaixo de 1, no eixo em que a imagem ficou menor
- * que a moldura ela fica centrada (a faixa que sobra é completada com cor ou foto desfocada).
+ * Segura o zoom entre "a imagem inteira aparece" e o máximo, e o arrasto: com a foto maior que
+ * a moldura ela nunca deixa faixa vazia; no eixo em que ficou menor, anda só dentro da moldura
+ * (a faixa que sobra é completada com cor ou foto desfocada).
  */
-export function clampCrop(img: Size, frame: Size, state: CropState, round = false): CropState {
-  const floor = zoomFloor(img, frame, round);
+export function clampCrop(img: Size, frame: Size, state: CropState, round = false, safe?: Safe): CropState {
+  const floor = zoomFloor(img, frame, round, safe);
   const zoom = Math.min(MAX_ZOOM, Math.max(floor, Number.isFinite(state.zoom) ? state.zoom : 1));
   const s = coverScale(img, frame) * zoom;
-  const maxX = Math.max(0, (img.w * s - frame.w) / 2);
-  const maxY = Math.max(0, (img.h * s - frame.h) / 2);
+  const maxX = Math.abs(img.w * s - frame.w) / 2;
+  const maxY = Math.abs(img.h * s - frame.h) / 2;
   const hold = (v: number, max: number) => (Math.min(max, Math.max(-max, Number.isFinite(v) ? v : 0)) || 0);
   return { zoom, x: hold(state.x, maxX), y: hold(state.y, maxY) };
 }
 
 /** muda o zoom mantendo no centro da moldura o mesmo ponto da foto */
-export function zoomTo(img: Size, frame: Size, state: CropState, zoom: number, round = false): CropState {
-  const next = Math.min(MAX_ZOOM, Math.max(zoomFloor(img, frame, round), zoom));
+export function zoomTo(img: Size, frame: Size, state: CropState, zoom: number, round = false, safe?: Safe): CropState {
+  const next = Math.min(MAX_ZOOM, Math.max(zoomFloor(img, frame, round, safe), zoom));
   const k = next / state.zoom;
-  return clampCrop(img, frame, { zoom: next, x: state.x * k, y: state.y * k }, round);
+  return clampCrop(img, frame, { zoom: next, x: state.x * k, y: state.y * k }, round, safe);
 }
 
 /** posição da foto na tela, em % da moldura (largura e canto superior esquerdo) */
@@ -195,25 +203,46 @@ export function cleanHint(raw: unknown): FrameHint | null {
   };
 }
 
-/** plano B: a imagem inteira, centrada, completando em volta (nunca corta nada) */
+/** plano B: a imagem inteira, centrada, completando em volta (na logo, inteira dentro do círculo) */
 export function fitAll(img: Size, kind: CropKind, color: string | null): { state: CropState; fill: Fill } {
+  const preset = CROP_PRESETS[kind];
   const frame = frameOf(kind);
-  const round = CROP_PRESETS[kind].round;
-  const state = clampCrop(img, frame, { zoom: minZoom(img, frame), x: 0, y: 0 }, round);
+  // no círculo, a diagonal da imagem tem de caber no diâmetro
+  const zoom = preset.round ? frame.w / Math.hypot(img.w, img.h) / coverScale(img, frame) : minZoom(img, frame);
+  const state = clampCrop(img, frame, { zoom, x: 0, y: 0 }, preset.round, preset.safe);
   const fill: Fill = color ? { kind: "color", color } : kind === "square" ? { kind: "none" } : { kind: "blur" };
   return { state, fill };
 }
 
 /**
- * Da dica da IA ao enquadramento: a parte importante (com uma folga) tem de caber na área que
- * aparece em qualquer tela — no círculo, para a logo. Se couber recortando, recorta em volta dela
- * sem ampliar a foto além da resolução; se não couber, diminui e completa o fundo.
+ * Fundo para completar a faixa vazia. Vale também quando a foto cobre a moldura: é o que entra
+ * se o lojista afastar em "Ajustar" (o desenho só completa quando sobra faixa).
+ */
+function fillFor(kind: CropKind, hint: FrameHint): Fill {
+  if (hint.background === "solid" && hint.color) return { kind: "color", color: hint.color };
+  // logo de fundo liso sem cor = fundo transparente: continua transparente
+  if (kind === "square" && hint.background === "solid") return { kind: "none" };
+  return { kind: "blur" };
+}
+
+/** quando as bordas da imagem são transparentes, o fundo é transparente, diga a IA o que disser */
+export function withEdges(hint: FrameHint | null, transparent: boolean): FrameHint | null {
+  if (!hint || !transparent) return hint;
+  return { ...hint, background: "solid", color: null };
+}
+
+/**
+ * Da dica da IA ao enquadramento: a parte importante (com uma folga) tem de ficar na área que
+ * aparece em qualquer tela — no círculo, para a logo. Recorta em volta dela sem ampliar a foto
+ * além da resolução; se ela estiver perto da borda ou não couber, afasta e completa o fundo.
  */
 export function frameFromHint(img: Size, kind: CropKind, hint: FrameHint | null): { state: CropState; fill: Fill } {
   if (!hint) return fitAll(img, kind, null);
   const preset = CROP_PRESETS[kind];
   const frame = frameOf(kind);
   const cover = coverScale(img, frame);
+  const safe = preset.safe;
+  const floor = zoomFloor(img, frame, preset.round, safe);
 
   // caixa em pixels da imagem, com 8% de folga de cada lado (sem sair da imagem)
   const mx = hint.box.w * 0.08;
@@ -222,30 +251,74 @@ export function frameFromHint(img: Size, kind: CropKind, hint: FrameHint | null)
   const by0 = Math.max(0, hint.box.y - my) * img.h;
   const bx1 = Math.min(1, hint.box.x + hint.box.w + mx) * img.w;
   const by1 = Math.min(1, hint.box.y + hint.box.h + my) * img.h;
-  const bw = bx1 - bx0;
-  const bh = by1 - by0;
 
-  const safeW = (preset.safe?.w ?? 1) * frame.w;
-  const safeH = (preset.safe?.h ?? 1) * frame.h;
+  const safeW = (safe?.w ?? 1) * frame.w;
+  const safeH = (safe?.h ?? 1) * frame.h;
   // maior escala em que a caixa cabe: no retângulo seguro, e no círculo quando a moldura é redonda
-  let scale = Math.min(safeW / bw, safeH / bh);
-  if (preset.round) scale = Math.min(scale, frame.w / Math.hypot(bw, bh));
+  let scale = Math.min(safeW / (bx1 - bx0), safeH / (by1 - by0));
+  if (preset.round) scale = Math.min(scale, frame.w / Math.hypot(bx1 - bx0, by1 - by0));
   const ideal = scale / cover;
   // não aproxima a ponto de o arquivo final ficar maior que a foto (ampliaria e borraria)
   const sharp = Math.max(1, frame.w / (cover * preset.out.w));
-  const zoom = ideal >= 1 ? Math.min(ideal, MAX_ZOOM, sharp) : Math.max(zoomFloor(img, frame, preset.round), ideal);
+  const start = ideal >= 1 ? Math.min(ideal, MAX_ZOOM, sharp) : Math.max(floor, ideal);
 
-  const s = cover * zoom;
-  const cx = (bx0 + bx1) / 2;
-  const cy = (by0 + by1) / 2;
-  const state = clampCrop(img, frame, { zoom, x: -(cx - img.w / 2) * s, y: -(cy - img.h / 2) * s }, preset.round);
-
-  let fill: Fill = { kind: "none" };
-  if (state.zoom < 1) {
-    if (hint.background === "solid" && hint.color) fill = { kind: "color", color: hint.color };
-    else fill = { kind: "blur" };
+  // perto da borda, a foto não pode andar o bastante para a caixa ficar no meio: afasta aos
+  // poucos até ela caber; no zoom mínimo a imagem inteira aparece, então sempre cabe
+  let state: CropState | null = null;
+  for (let zoom = start; !state; zoom = Math.max(floor, zoom * 0.97)) {
+    const pos = place(img, frame, cover * zoom, [bx0, by0, bx1, by1], safeW, safeH, preset.round);
+    if (pos) state = clampCrop(img, frame, { ...pos, zoom }, preset.round, safe);
+    else if (zoom <= floor) state = clampCrop(img, frame, { zoom: floor, x: 0, y: 0 }, preset.round, safe);
   }
-  return { state, fill };
+  return { state, fill: fillFor(kind, hint) };
+}
+
+/**
+ * Posição em que a caixa fica inteira na área segura (e no círculo), o mais perto possível do
+ * centro, respeitando o arrasto permitido; nada quando não há.
+ */
+function place(
+  img: Size,
+  frame: Size,
+  s: number,
+  [bx0, by0, bx1, by1]: number[],
+  safeW: number,
+  safeH: number,
+  round: boolean,
+): Omit<CropState, "zoom"> | null {
+  const eps = 1e-6;
+  // por eixo: onde a borda da foto (L) pode ficar; devolve L e a posição da caixa na moldura
+  const axis = (F: number, S: number, I: number, b0: number, b1: number) => {
+    const lo = Math.max(Math.min(0, F - I), (F - S) / 2 - b0 * s);
+    const hi = Math.min(Math.max(0, F - I), (F + S) / 2 - b1 * s);
+    if (lo > hi + eps) return null;
+    const L = Math.min(hi, Math.max(lo, F / 2 - ((b0 + b1) / 2) * s));
+    return { L, a: L + b0 * s, b: L + b1 * s };
+  };
+  const ax = axis(frame.w, safeW, img.w * s, bx0, bx1);
+  const ay = axis(frame.h, safeH, img.h * s, by0, by1);
+  if (!ax || !ay) return null;
+  if (round) {
+    const r = frame.w / 2 + eps;
+    const far = Math.hypot(Math.max(frame.w / 2 - ax.a, ax.b - frame.w / 2), Math.max(frame.h / 2 - ay.a, ay.b - frame.h / 2));
+    if (far > r) return null;
+  }
+  return { x: ax.L - frame.w / 2 + (img.w * s) / 2, y: ay.L - frame.h / 2 + (img.h * s) / 2 };
+}
+
+/** bordas quase todas transparentes (logo em PNG sem fundo) */
+export function edgeTransparent(data: Uint8ClampedArray, w: number, h: number): boolean {
+  if (w < 1 || h < 1 || data.length < w * h * 4) return false;
+  let sum = 0;
+  let n = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (y !== 0 && y !== h - 1 && x !== 0 && x !== w - 1) continue;
+      sum += data[(y * w + x) * 4 + 3];
+      n++;
+    }
+  }
+  return sum / n < 128;
 }
 
 /** cor média das bordas (1 px); nada quando variam demais ou são quase todas transparentes */

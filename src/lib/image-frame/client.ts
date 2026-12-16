@@ -1,4 +1,4 @@
-import { edgeColor, type CropKind, type FrameHint, type Size } from "@/lib/image-crop";
+import { edgeColor, edgeTransparent, type CropKind, type FrameHint, type Size } from "@/lib/image-crop";
 
 /** o navegador espera a dica da IA no máximo isto; depois segue com o plano B */
 export const FRAME_WAIT_MS = 12_000;
@@ -6,7 +6,8 @@ const AI_SIDE = 1024;
 /** abaixo do limite da rota (2 MB em base64), com folga */
 const MAX_DATA_URL = 1_400_000;
 
-export type Analysis = { el: HTMLImageElement; img: Size; hint: FrameHint | null; edge: string | null };
+/** edge: cor lisa das bordas (ou nada); clear: bordas transparentes */
+export type Analysis = { el: HTMLImageElement; img: Size; hint: FrameHint | null; edge: string | null; clear: boolean };
 
 /**
  * Abre a imagem escolhida, mede a cor das bordas e pede à IA a dica de enquadramento.
@@ -16,9 +17,9 @@ export type Analysis = { el: HTMLImageElement; img: Size; hint: FrameHint | null
 export async function analyzeImage(src: string, sourceType: string, kind: CropKind, signal: AbortSignal): Promise<Analysis> {
   const el = await loadImage(src);
   const img = { w: el.naturalWidth, h: el.naturalHeight };
-  const edge = measureEdge(el, img);
+  const { edge, clear } = measureEdge(el, img);
   const hint = await askHint(el, img, sourceType, kind, signal).catch(() => null);
-  return { el, img, hint, edge };
+  return { el, img, hint, edge, clear };
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -31,7 +32,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function measureEdge(el: HTMLImageElement, img: Size): string | null {
+function measureEdge(el: HTMLImageElement, img: Size): { edge: string | null; clear: boolean } {
+  const none = { edge: null, clear: false };
   const k = Math.min(1, 96 / Math.max(img.w, img.h));
   const w = Math.max(1, Math.round(img.w * k));
   const h = Math.max(1, Math.round(img.h * k));
@@ -39,12 +41,13 @@ function measureEdge(el: HTMLImageElement, img: Size): string | null {
   c.width = w;
   c.height = h;
   const ctx = c.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
+  if (!ctx) return none;
   ctx.drawImage(el, 0, 0, w, h);
   try {
-    return edgeColor(ctx.getImageData(0, 0, w, h).data, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    return { edge: edgeColor(data, w, h), clear: edgeTransparent(data, w, h) };
   } catch {
-    return null;
+    return none;
   }
 }
 

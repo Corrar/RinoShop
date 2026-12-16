@@ -38,6 +38,7 @@ export function ImageCropDialog({
 }) {
   const preset = CROP_PRESETS[kind];
   const round = preset.round;
+  const safe = preset.safe;
   const fill: Fill = fillProp ?? (kind === "square" ? { kind: "none" } : { kind: "blur" });
   const frame = useMemo(() => frameOf(kind), [kind]);
   const [img, setImg] = useState<Size | null>(null);
@@ -53,9 +54,9 @@ export function ImageCropDialog({
   // foco na foto ao abrir, Tab preso na janela, Esc fecha, foco volta ao fechar
   useModal(dialogRef, onCancel, busy, frameRef);
 
-  const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }, round));
-  const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom), round));
-  const floor = img ? zoomFloor(img, frame, round) : 1;
+  const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }, round, safe));
+  const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom), round, safe));
+  const floor = img ? zoomFloor(img, frame, round, safe) : 1;
 
   // roda do mouse: ouvinte nativo, porque o do React é passivo e a página rolaria junto
   const zoomRef = useRef(zoom);
@@ -130,7 +131,6 @@ export function ImageCropDialog({
   // posição da foto em % da moldura (mesma conta do recorte: o que se vê é o que sai)
   const box = img ? imageBox(img, frame, state) : null;
   const style = box ? { width: `${box.width}%`, left: `${box.left}%`, top: `${box.top}%` } : { width: "100%", left: 0, top: 0, opacity: 0 };
-  const safe = preset.safe;
 
   return createPortal(
     // o portal ainda faz parte do formulário para o React: sem parar aqui, mexer no zoom marcaria
@@ -198,7 +198,7 @@ export function ImageCropDialog({
                 onLoad={(e) => {
                   const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
                   setImg(size);
-                  if (initial) setState(clampCrop(size, frame, initial, round));
+                  if (initial) setState(clampCrop(size, frame, initial, round, safe));
                 }}
                 onError={() => setFailed(true)}
                 className="pointer-events-none absolute max-w-none"
