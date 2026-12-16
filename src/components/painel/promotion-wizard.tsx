@@ -169,7 +169,14 @@ export function PromotionWizard({
       <ol className="grid grid-cols-4 gap-2 rounded-[28px] bg-card p-4 shadow-float sm:p-5">
         {STEPS.map((label, i) => (
           <li key={label}>
-            <button type="button" onClick={() => go(i)} className="grid w-full gap-2 text-left">
+            {/* no celular o rótulo some: o nome vai no aria-label e o toque ganha altura */}
+            <button
+              type="button"
+              onClick={() => go(i)}
+              aria-label={`Passo ${i + 1}: ${label}`}
+              aria-current={i === step ? "step" : undefined}
+              className="grid min-h-11 w-full content-center gap-2 text-left sm:min-h-0"
+            >
               <span className={cn("h-1.5 rounded-full transition-colors", i <= step ? "bg-ink" : "bg-sunken")} />
               <span
                 className={cn(
