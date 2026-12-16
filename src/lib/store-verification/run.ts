@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "@/lib/public-cache";
 import { notifyAdmins, sendPushToUser } from "@/lib/push";
 import { gatherFacts, type Check } from "./checks";
-import { confirmRejection, CONFIRM_BUDGET_MS, runVerificationAgent, VerificationAgentError, type AgentVerdict } from "./agent";
+import { confirmRejection, CONFIRM_BUDGET_MS, runVerificationAgent, VERIFY_MODEL, VerificationAgentError, type AgentVerdict } from "./agent";
 import { buttonEmail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/site";
 import { loadStoreImages } from "./images";
@@ -64,7 +64,10 @@ const VERDICT_TEXT: Record<AgentVerdict["verdict"], string> = {
   REJECT: "parece suspeita",
 };
 
-/** Falhas desde o último parecer concluído (nas últimas 24 h) */
+/**
+ * Falhas desde o último parecer concluído (nas últimas 24 h). Uma verificação que ficou
+ * "rodando" além do tempo morreu no caminho (função encerrada) e também conta.
+ */
 async function recentErrors(storeId: string) {
   const since = new Date(Date.now() - 24 * 3600_000);
   const lastDone = await db.storeVerification.findFirst({
@@ -73,7 +76,13 @@ async function recentErrors(storeId: string) {
     select: { createdAt: true },
   });
   const from = lastDone && lastDone.createdAt > since ? lastDone.createdAt : since;
-  return db.storeVerification.count({ where: { storeId, status: "ERROR", createdAt: { gt: from } } });
+  return db.storeVerification.count({
+    where: {
+      storeId,
+      createdAt: { gt: from },
+      OR: [{ status: "ERROR" }, { status: "RUNNING", createdAt: { lt: new Date(Date.now() - STALE_MS) } }],
+    },
+  });
 }
 
 /**
@@ -85,17 +94,22 @@ export async function needsVerification(storeId: string) {
   const last = await db.storeVerification.findFirst({ where: { storeId }, orderBy: { createdAt: "desc" } });
   if (!last) return true;
   const age = Date.now() - last.createdAt.getTime();
-  if (last.status === "RUNNING") return age > STALE_MS;
-  if (last.status === "ERROR") {
+  if (last.status === "RUNNING" && age <= STALE_MS) return false;
+  if (last.status === "RUNNING" || last.status === "ERROR") {
     const errors = await recentErrors(storeId);
     return errors < MAX_ATTEMPTS && age > RETRY_STEP_MS * errors;
   }
   return false;
 }
 
-/** Retoma as verificações perdidas ou que falharam (lojas em análise dos últimos 14 dias) */
-export async function resumePendingVerifications(opts: { limit?: number; client?: Anthropic; only?: string[] } = {}) {
+/**
+ * Retoma as verificações perdidas ou que falharam (lojas em análise dos últimos 14 dias).
+ * `budgetMs`: tempo que a função ainda tem. A primeira sempre roda; a próxima só começa se
+ * ainda couber uma verificação inteira, para a função não ser encerrada no meio de uma.
+ */
+export async function resumePendingVerifications(opts: { limit?: number; client?: Anthropic; only?: string[]; budgetMs?: number } = {}) {
   if (!verificationEnabled()) return { checked: 0, ran: 0 };
+  const startedAt = Date.now();
   const stores = await db.store.findMany({
     where: {
       status: "PENDING",
@@ -110,8 +124,9 @@ export async function resumePendingVerifications(opts: { limit?: number; client?
   let ran = 0;
   for (const s of stores) {
     if (ran >= (opts.limit ?? 2)) break;
+    if (ran > 0 && opts.budgetMs !== undefined && Date.now() - startedAt + TOTAL_BUDGET_MS > opts.budgetMs) break;
     if (!(await needsVerification(s.id))) continue;
-    // um de cada vez: cada um leva até ~3 min e a função tem 5
+    // um de cada vez: cada um leva até TOTAL_BUDGET_MS
     await verifyStore(s.id, { trigger: "retry", client: opts.client });
     ran++;
   }
@@ -156,10 +171,19 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
     if (!facts) throw new Error("Loja não encontrada.");
     baseChecks = facts.checks;
 
-    // teto de gasto: cada parecer custa uma chamada ao modelo; cadastros em massa caem na fila do admin
-    const overBudget =
-      !opts.force &&
-      (await db.storeVerification.count({ where: { createdAt: { gt: new Date(Date.now() - DAY_MS) }, model: { not: null } } })) >= dailyLimit();
+    // teto de gasto: cada parecer custa chamadas ao modelo; cadastros em massa caem na fila do admin.
+    // Reserva antes de chamar: a linha ganha o modelo já agora, então conta mesmo se falhar,
+    // passar do tempo ou ainda estiver rodando. Marca e depois conta: com vários cadastros
+    // juntos, no pior caso um a mais fica para o admin, nunca um a mais gasta.
+    let overBudget = false;
+    if (verificationEnabled()) {
+      await db.storeVerification.update({ where: { id: row.id }, data: { model: VERIFY_MODEL } });
+      if (!opts.force) {
+        const used = await db.storeVerification.count({ where: { createdAt: { gt: new Date(Date.now() - DAY_MS) }, model: { not: null } } });
+        overBudget = used > dailyLimit();
+        if (overBudget) await db.storeVerification.update({ where: { id: row.id }, data: { model: null } });
+      }
+    }
     if (!verificationEnabled() || overBudget) {
       await db.storeVerification.update({
         where: { id: row.id },

@@ -517,6 +517,40 @@ describe("novas tentativas", () => {
     expect(await needsVerification(stuck)).toBe(false);
   });
 
+  it("verificação que morreu rodando conta como tentativa: não repete para sempre", async () => {
+    const id = await newStore();
+    for (let i = 0; i < MAX_ATTEMPTS; i++)
+      await db.storeVerification.create({ data: { storeId: id, status: "RUNNING", createdAt: new Date(Date.now() - (i + 1) * 60 * 60_000) } });
+    expect(await needsVerification(id)).toBe(false);
+  });
+
+  it("teto do dia conta também as execuções que chamaram o modelo e falharam", async () => {
+    const used = await db.storeVerification.count({ where: { createdAt: { gt: new Date(Date.now() - 86_400_000) }, model: { not: null } } });
+    process.env.VERIFY_DAILY_LIMIT = String(used + 1);
+    try {
+      const failed = await newStore();
+      expect(await verifyStore(failed, { client: fakeClient([]).client })).toMatchObject({ error: true });
+      const next = await newStore();
+      const { client, calls } = fakeClient([verdict("APPROVE")]);
+      expect(await verifyStore(next, { client })).toMatchObject({ outcome: "REVIEW" });
+      expect(calls).toHaveLength(0);
+      const v = await db.storeVerification.findFirstOrThrow({ where: { storeId: next } });
+      expect(v.summary).toMatch(/Limite diário/);
+    } finally {
+      delete process.env.VERIFY_DAILY_LIMIT;
+    }
+  });
+
+  it("cron só começa a próxima verificação se ela ainda couber no tempo da função", async () => {
+    const review = () => fakeClient([verdict("REVIEW", 0.6), verdict("REVIEW", 0.6)]).client;
+    // a primeira sempre roda; a segunda não caberia nos 200 s que sobram
+    const short = [await newStore(), await newStore()];
+    expect((await resumePendingVerifications({ only: short, limit: 2, budgetMs: 200_000, client: review() })).ran).toBe(1);
+    // a primeira foi rápida: ainda cabe uma verificação inteira
+    const long = [await newStore(), await newStore()];
+    expect((await resumePendingVerifications({ only: long, limit: 2, budgetMs: 290_000, client: review() })).ran).toBe(2);
+  });
+
   it("só o primeiro erro e o primeiro parecer avisam o admin; reverificação por edição fica quieta", async () => {
     const admin = await db.user.create({
       data: { name: NAME, email: `vitest-admin-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x", role: "ADMIN" },
