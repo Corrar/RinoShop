@@ -1,10 +1,25 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
+import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { toast } from "@/components/ui/toast";
+
+/**
+ * A página foi aberta antes de um deploy e chamou uma ação que não existe mais no servidor
+ * (o Next responde "action not found"). Só recarregar a página resolve.
+ */
+export function isNewVersionError(e: unknown) {
+  return unstable_isUnrecognizedActionError(e) || (e instanceof Error && e.name === "UnrecognizedActionError");
+}
+
+/** Versão nova no ar: avisa e recarrega a página (o que estava na tela vem de novo do servidor). */
+export function reloadForNewVersion() {
+  toast("O Vitraa foi atualizado. Recarregando a página…", "info");
+  window.setTimeout(() => window.location.reload(), 1200);
+}
 
 /** Texto amigável para uma falha inesperada (rede, servidor fora, erro interno). */
 export function failureMessage(e: unknown) {
+  if (isNewVersionError(e)) return "O Vitraa foi atualizado. Recarregue a página e tente de novo.";
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return "Sem internet — nada foi salvo. Confira sua conexão e tente de novo.";
   }
@@ -34,6 +49,7 @@ export function safeAction<S extends Result, P>(action: (prev: S, payload: P) =>
 /**
  * Executa uma server action disparada por botão (pausar, excluir, favoritar…). Falhas
  * e respostas { ok: false } aparecem num aviso; retorna o resultado ou null.
+ * Nunca lança erro: dá para usar dentro de startTransition sem cair na tela de erro.
  */
 export async function runAction<T>(fn: () => Promise<T>): Promise<T | null> {
   try {
@@ -45,9 +61,18 @@ export async function runAction<T>(fn: () => Promise<T>): Promise<T | null> {
     }
     return r;
   } catch (e) {
-    unstable_rethrow(e);
-    console.error(e);
-    toast.error(failureMessage(e));
+    reportActionFailure(e);
     return null;
   }
+}
+
+/**
+ * Trata a falha de uma server action chamada à mão (fora de runAction): mostra o aviso ou,
+ * se saiu versão nova, recarrega. Redirecionamentos e notFound seguem adiante.
+ */
+export function reportActionFailure(e: unknown) {
+  unstable_rethrow(e);
+  console.error(e);
+  if (isNewVersionError(e)) reloadForNewVersion();
+  else toast.error(failureMessage(e));
 }

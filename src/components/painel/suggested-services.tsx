@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { priceText } from "@/lib/price-type";
 import { durationText } from "@/lib/service-questions";
 import type { ServiceSuggestion } from "@/lib/service-kinds";
+import { reportActionFailure } from "@/lib/safe-action";
 
 /** Catálogo vazio de quem presta serviço: começa pelos serviços mais comuns do ramo */
 export function SuggestedServices({
@@ -74,7 +75,14 @@ export function SuggestedServices({
           disabled={pending || picked.length === 0}
           onClick={() =>
             start(async () => {
-              const r = await action(picked);
+              let r: Awaited<ReturnType<typeof action>>;
+              try {
+                r = await action(picked);
+              } catch (e) {
+                // falha de rede ou versão nova: aviso na tela, sem derrubar a página
+                reportActionFailure(e);
+                return;
+              }
               setMessage(r.message);
               if (r.ok) router.refresh();
             })

@@ -13,6 +13,7 @@ import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
+import { reportActionFailure, runAction } from "@/lib/safe-action";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
@@ -181,8 +182,18 @@ export function OrderBoard({
   /* --------------------------------- ações --------------------------------- */
   const patch = (id: string, data: Partial<BoardOrder>) => setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...data } : o)));
 
+  // nunca lança erro: falha de rede, erro no servidor ou versão nova depois de um deploy
+  // viram aviso (ou recarregam a página) e o botão destrava
   async function advance(o: BoardOrder, eta?: number | null) {
-    const res = await advanceOrderAction({ orderId: o.id, from: o.status, eta: eta ?? null });
+    let res: Awaited<ReturnType<typeof advanceOrderAction>>;
+    try {
+      res = await advanceOrderAction({ orderId: o.id, from: o.status, eta: eta ?? null });
+    } catch (e) {
+      reportActionFailure(e);
+      version.current = null;
+      void refresh();
+      return false;
+    }
     if (!res.ok) {
       toast.error(res.message);
       version.current = null; // busca a lista inteira de novo
@@ -201,7 +212,13 @@ export function OrderBoard({
   }
 
   async function cancel(o: BoardOrder, reason: string) {
-    const res = await cancelOrderAction({ orderId: o.id, reason });
+    let res: Awaited<ReturnType<typeof cancelOrderAction>>;
+    try {
+      res = await cancelOrderAction({ orderId: o.id, reason });
+    } catch (e) {
+      reportActionFailure(e);
+      return false;
+    }
     if (!res.ok) {
       toast.error(res.message);
       return false;
@@ -217,11 +234,9 @@ export function OrderBoard({
     const next = !accepting;
     if (!next && !confirm("Pausar os pedidos pelo app? Os clientes verão o aviso “Pedidos pausados” na sua loja.")) return;
     startToggle(async () => {
-      const res = await setAcceptingOrders(next);
-      if (res.ok) {
-        setAccepting(next);
-        toast.success(res.message);
-      } else toast.error(res.message);
+      // runAction mostra o aviso de sucesso ou de erro e nunca derruba o quadro
+      const res = await runAction(() => setAcceptingOrders(next));
+      if (res?.ok) setAccepting(next);
     });
   }
 
@@ -257,9 +272,7 @@ export function OrderBoard({
   const [testing, startTest] = useTransition();
   function testPush() {
     startTest(async () => {
-      const res = await sendTestPush();
-      if (res.ok) toast.success(res.message);
-      else toast.error(res.message);
+      await runAction(() => sendTestPush());
     });
   }
 
@@ -532,8 +545,11 @@ function OrderCard({
 
   async function run(eta?: number) {
     setBusy(true);
-    await onAdvance(o, eta);
-    setBusy(false);
+    try {
+      await onAdvance(o, eta);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
