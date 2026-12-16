@@ -52,6 +52,8 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
     (acc, p) => ({ impressions: acc.impressions + p.impressions, clicks: acc.clicks + p.clicks }),
     { impressions: 0, clicks: 0 },
   );
+  // app da Play Store: o histórico não mostra valores nem destaques esperando pagamento
+  const listed = inApp ? promotions.filter((p) => p.status !== "PENDING_PAYMENT") : promotions;
   const minPrice = adProducts.length ? Math.min(...adProducts.map((a) => a.pricePerDay)) : 0;
 
   return (
@@ -142,14 +144,14 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
       </section>}
 
       {/* histórico */}
-      {promotions.length > 0 && (
+      {listed.length > 0 && (
         <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <h2 className="flex items-baseline gap-2 px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
             Seus destaques
-            <span className="text-[14px] font-medium tabular-nums text-fg-3">{promotions.length}</span>
+            <span className="text-[14px] font-medium tabular-nums text-fg-3">{listed.length}</span>
           </h2>
           <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
-            {promotions.map((p) => {
+            {listed.map((p) => {
               const status = p.status as PromotionStatus;
               const scheduled = status === "ACTIVE" && p.startsAt > now;
               const isLive = status === "ACTIVE" && !scheduled && p.endsAt > now;
@@ -183,7 +185,8 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                     <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{p.title}</p>
                     <p className="text-[12.5px] text-fg-2 sm:text-[13px]">
                       {date(p.startsAt, SHORT)} – {date(new Date(p.endsAt.getTime() - 1), SHORT)} · {p.days}{" "}
-                      {p.days === 1 ? "dia" : "dias"} · {money(p.amount)}
+                      {p.days === 1 ? "dia" : "dias"}
+                      {!inApp && ` · ${money(p.amount)}`}
                     </p>
                     {status === "REJECTED" && p.rejectReason && (
                       <p className="text-[13px] font-medium text-danger">Motivo: {p.rejectReason}</p>

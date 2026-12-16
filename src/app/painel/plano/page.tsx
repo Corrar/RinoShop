@@ -19,6 +19,7 @@ import { subscribeToPlan } from "./actions";
 import { SubscribeButton } from "./subscribe-button";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { AppUnavailable } from "@/components/painel/app-unavailable";
+import { planPageView } from "@/lib/painel-app-mode";
 
 export const metadata: Metadata = { title: "Plano" };
 
@@ -46,6 +47,8 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
   const currentPlanId = sub?.planId ?? settings.defaultPlanId;
   const currentPlan = plans.find((p) => p.id === currentPlanId);
   const subStatus = (sub?.status ?? "FREE") as SubscriptionStatus;
+  // app da Play Store: só o plano atual e o uso, sem preços nem convites (ver lib/painel-app-mode.ts)
+  const view = planPageView(inApp, billing);
   const statusTone = !billing || subStatus === "ACTIVE" || subStatus === "FREE" ? "ok" : subStatus === "TRIAL" ? "wait" : "bad";
 
   return (
@@ -53,16 +56,12 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
       <BigHeader
         eyebrow="Crescer"
         title="Seu plano"
-        description={
-          inApp && billing
-            ? "Veja seu plano atual e quanto da sua loja ele já está usando."
-            : "Escolha o plano que combina com o tamanho da sua loja. Sem fidelidade: cancele quando quiser."
-        }
+        description={view.description}
       />
       {sp.pago === "1" && <SavedToast message="Pagamento confirmado! Seu plano já está ativo." />}
 
-      {inApp && billing && <AppUnavailable what="seu plano e seus limites" />}
-      {!billing && <LaunchCard />}
+      {inApp && <AppUnavailable what="seu plano e seus limites" />}
+      {view.launchCard && <LaunchCard />}
 
       {/* plano atual + uso */}
       <section className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-10")}>
@@ -76,7 +75,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
               {sub?.plan.name ?? currentPlan?.name ?? "Grátis"}
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <StatusPill tone={statusTone} label={billing ? SUBSCRIPTION_STATUS_LABEL[subStatus] : "Grátis no lançamento"} />
+              <StatusPill tone={statusTone} label={billing ? SUBSCRIPTION_STATUS_LABEL[subStatus] : inApp ? "Ativo" : "Grátis no lançamento"} />
               {billing && sub?.currentPeriodEnd && (
                 <span className="text-[13px] text-fg-2">
                   {subStatus === "TRIAL" ? "Teste até" : subStatus === "ACTIVE" ? "Renova em" : "Venceu em"}{" "}
@@ -87,17 +86,17 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-5 lg:gap-6">
-          <Usage label="Produtos" used={productCount} max={limits.maxProducts} enforced={limits.enforced} href="/painel/produtos" />
-          <Usage label="Cupons ativos" used={couponCount} max={limits.maxCoupons} enforced={limits.enforced} href="/painel/cupons" />
+          <Usage label="Produtos" used={productCount} max={limits.maxProducts} enforced={limits.enforced} href="/painel/produtos" inApp={inApp} />
+          <Usage label="Cupons ativos" used={couponCount} max={limits.maxCoupons} enforced={limits.enforced} href="/painel/cupons" inApp={inApp} />
         </div>
       </section>
 
       {/* planos */}
-      <section className="grid gap-3">
+      {view.plans && <section className="grid gap-3">
         <div className="px-1">
           <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Planos</h2>
           <p className="mt-0.5 text-[14px] text-fg-2">
-            {inApp && billing ? "Compare o que cada plano inclui." : billing ? "Mude quando quiser. O pagamento é por PIX, mês a mês." : "Os preços valem só depois do lançamento — até lá, tudo é grátis."}
+            {billing ? "Mude quando quiser. O pagamento é por PIX, mês a mês." : "Os preços valem só depois do lançamento — até lá, tudo é grátis."}
           </p>
         </div>
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-3 md:gap-4">
@@ -184,15 +183,6 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                     >
                       Disponível após o lançamento
                     </span>
-                  ) : inApp ? (
-                    <span
-                      className={cn(
-                        "inline-flex h-12 w-full items-center justify-center rounded-full border-[1.5px] border-dashed text-[13.5px] font-medium",
-                        dark ? "border-white/25 text-white/70" : "border-line-2 text-fg-2",
-                      )}
-                    >
-                      Indisponível no app
-                    </span>
                   ) : (
                     <SubscribeButton action={subscribeToPlan.bind(null, plan.id)} onDark={dark}>
                       {plan.priceMonthly > 0 ? `Assinar por ${money(plan.priceMonthly)}/mês` : "Mudar para o grátis"}
@@ -203,10 +193,10 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
             );
           })}
         </ul>
-      </section>
+      </section>}
 
       {/* pagamentos */}
-      <section className={cn(SURFACE, "p-5 sm:p-7")}>
+      {view.payments && <section className={cn(SURFACE, "p-5 sm:p-7")}>
         <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">Pagamentos</h2>
         <p className="mt-1 text-[13.5px] text-fg-2">Destaques e assinaturas pagos pela sua loja.</p>
         {transactions.length === 0 ? (
@@ -240,7 +230,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                     <b className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.01em] text-ink tabular-nums">{money(t.amount)}</b>
                     <TxPill status={status} />
                   </div>
-                  {status === "PENDING" && !inApp ? (
+                  {status === "PENDING" ? (
                     <Link
                       href={`/painel/pagamento/${t.id}`}
                       className="col-span-2 inline-flex h-10 items-center justify-center gap-1 rounded-full bg-ink px-4 sm:col-span-1 sm:w-[96px] text-[13.5px] font-semibold text-white transition-transform active:scale-[.98]"
@@ -255,7 +245,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
             })}
           </ul>
         )}
-      </section>
+      </section>}
     </div>
   );
 }
@@ -291,12 +281,15 @@ function Usage({
   max,
   enforced,
   href,
+  inApp = false,
 }: {
   label: string;
   used: number;
   max: number | null;
   enforced: boolean;
   href: string;
+  /** app da Play Store: sem "no lançamento" (não anuncia cobrança futura) */
+  inApp?: boolean;
 }) {
   const limited = enforced && max != null;
   const pct = limited ? Math.min(100, max > 0 ? (used / max) * 100 : 100) : 0;
@@ -319,7 +312,7 @@ function Usage({
         )}
       </span>
       <span className={cn("mt-2 block truncate text-[12px]", near ? "font-semibold text-coral" : "text-fg-3")}>
-        {!limited ? (enforced ? "Ilimitado no seu plano" : <>Sem limite<span className="max-sm:hidden"> no lançamento</span></>) : used >= (max ?? 0) ? "Limite atingido" : near ? "Quase no limite" : `${max - used} livres no plano`}
+        {!limited ? (enforced ? "Ilimitado no seu plano" : <>Sem limite{!inApp && <span className="max-sm:hidden"> no lançamento</span>}</>) : used >= (max ?? 0) ? "Limite atingido" : near ? "Quase no limite" : `${max - used} livres no plano`}
       </span>
     </Link>
   );
