@@ -1,0 +1,45 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Copy, MessageCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+/** Link da loja para divulgar: copiar e mandar no WhatsApp com um texto pronto */
+export function PromoKitShare({ url, display, whatsappHref }: { url: string; display: string; whatsappHref: string }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
+  const pill = "inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors";
+  return (
+    <div className="grid gap-3">
+      <input
+        readOnly
+        value={url}
+        aria-label="Link da sua loja"
+        onFocus={(e) => e.currentTarget.select()}
+        className="h-12 min-w-0 rounded-[16px] bg-sunken px-4 text-[14px] text-ink outline-none focus:ring-[1.5px] focus:ring-ink"
+      />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={copy} className={cn(pill, "bg-ink text-white")}>
+          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+          {copied ? "Link copiado" : "Copiar link"}
+        </button>
+        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={cn(pill, "border-[1.5px] border-line-2 text-ink hover:border-ink")}>
+          <MessageCircle className="size-4" /> Mandar no WhatsApp
+        </a>
+      </div>
+      <p className="text-[12.5px] leading-snug text-fg-2">
+        No cartaz o endereço aparece como <b className="font-semibold text-ink">{display}</b>.
+        {failed && " Não deu para copiar: toque no link e copie na mão."}
+      </p>
+    </div>
+  );
+}

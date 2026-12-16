@@ -1,0 +1,107 @@
+/* eslint-disable @next/next/no-img-element */
+import type { Metadata } from "next";
+import { Download, QrCode } from "lucide-react";
+import { requireMerchant } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { KIT_PIECES, kitCopy, kitDisplayUrl, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { siteUrl } from "@/lib/site";
+import { storeKindOf } from "@/lib/verticals";
+import { BigHeader } from "@/components/painel/surface";
+import { PromoKitShare } from "@/components/painel/promo-kit-share";
+
+export const metadata: Metadata = { title: "Divulgar" };
+
+const DAYS = 30;
+
+export default async function DivulgarPage() {
+  const { store } = await requireMerchant();
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const base = siteUrl();
+  const url = kitUrl(base, store.slug);
+  const since = new Date();
+  since.setDate(since.getDate() - DAYS);
+  const visits = await db.storeEvent.count({ where: { storeId: store.id, type: "VIEW", source: "QR", createdAt: { gte: since } } });
+  const copy = kitCopy(kind);
+  const active = store.status === "ACTIVE";
+
+  return (
+    <div className="grid gap-6 sm:gap-8">
+      <BigHeader
+        eyebrow="Crescer"
+        title="Divulgue sua loja"
+        description="Peças prontas com o QR code da sua loja. Imprima o cartaz, poste a imagem no status e mande o link para os clientes."
+      />
+
+      {!active && (
+        <p className="rounded-[18px] bg-amber/15 px-4 py-3 text-[13.5px] leading-snug text-fg">
+          Sua loja ainda não está no ar. Você já pode baixar as peças, mas o QR code só abre a loja depois da aprovação.
+        </p>
+      )}
+
+      <section className="grid grid-cols-3 gap-px overflow-hidden rounded-[28px] bg-line shadow-float" aria-label="Resultado do kit">
+        <div className="col-span-3 flex items-center gap-4 bg-card p-5 sm:p-6">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-6">
+            <QrCode />
+          </span>
+          <div>
+            <p className="text-[28px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums">{visits}</p>
+            <p className="mt-1 text-[13.5px] text-fg-2">
+              {visits === 1 ? "visita veio" : "visitas vieram"} do cartaz, da imagem ou do link nos últimos {DAYS} dias
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        {KIT_PIECES.map((p) => (
+          <section key={p.id} className="grid content-start gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+            <div>
+              <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">{p.label}</h2>
+              <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{p.hint}</p>
+            </div>
+            <div className="grid place-items-center rounded-[20px] bg-sunken p-4">
+              <img
+                src={`/api/painel/kit/${p.id}`}
+                width={p.width}
+                height={p.height}
+                alt={`${p.label} da ${store.name}: “${copy.title}”, com o QR code da loja`}
+                loading="lazy"
+                className="h-auto max-h-[460px] w-auto max-w-full rounded-[10px] shadow-pop"
+              />
+            </div>
+            <a
+              href={`/api/painel/kit/${p.id}?baixar=1`}
+              download
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-semibold text-white"
+            >
+              <Download className="size-4" /> Baixar {p.id === "cartaz" ? "cartaz" : "imagem"}
+            </a>
+          </section>
+        ))}
+      </div>
+
+      <section className="grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+        <div>
+          <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">Link da sua loja</h2>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">Cole na bio do Instagram, na legenda do status e nas conversas com clientes.</p>
+        </div>
+        <PromoKitShare url={url} display={kitDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(kitShareText(store.name, kind, url))} />
+      </section>
+
+      <section className="grid gap-3 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+        <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">Onde usar</h2>
+        <ul className="grid gap-2 text-[14px] leading-snug text-fg">
+          <li>
+            <b className="font-semibold text-ink">No balcão e na vitrine:</b> imprima o cartaz em folha A4 e deixe na altura dos olhos.
+          </li>
+          <li>
+            <b className="font-semibold text-ink">Na sacola ou na entrega:</b> um cartaz pequeno junto do pedido traz o cliente de volta.
+          </li>
+          <li>
+            <b className="font-semibold text-ink">No status do WhatsApp:</b> poste a imagem e cole o link na legenda, uma ou duas vezes por semana.
+          </li>
+        </ul>
+      </section>
+    </div>
+  );
+}

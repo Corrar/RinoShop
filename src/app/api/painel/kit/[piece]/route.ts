@@ -1,0 +1,39 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { isKitPiece, kitFilename } from "@/lib/promo-kit";
+import { kitImage } from "@/lib/promo-kit-image";
+import { rateLimit } from "@/lib/rate-limit";
+import { siteUrl } from "@/lib/site";
+import { storeKindOf } from "@/lib/verticals";
+
+/**
+ * Peças do kit de divulgação da loja de quem está logado: /api/painel/kit/cartaz e
+ * /api/painel/kit/status (PNG). `?baixar=1` devolve como arquivo para salvar.
+ */
+export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[piece]">) {
+  const { piece } = await ctx.params;
+  if (!isKitPiece(piece)) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const user = await getCurrentUser();
+  if (!user || (user.role !== "MERCHANT" && user.role !== "ADMIN")) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const store = await db.store.findFirst({
+    where: { ownerId: user.id, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, category: { select: { slug: true } } },
+  });
+  if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
+  // gerar imagem custa processamento: um limite folgado por loja evita abuso
+  if (!(await rateLimit(`kit:${store.id}`, 60, 10 * 60)).ok) return NextResponse.json({ error: "too_many" }, { status: 429 });
+
+  const res = await kitImage(
+    piece,
+    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) },
+    siteUrl(),
+  );
+  if (new URL(request.url).searchParams.get("baixar") === "1") {
+    const headers = new Headers(res.headers);
+    headers.set("Content-Disposition", `attachment; filename="${kitFilename(store.slug, piece)}"`);
+    return new Response(res.body, { status: res.status, headers });
+  }
+  return res;
+}

@@ -112,6 +112,11 @@ export async function ogResponse(node: ReactNode) {
   });
 }
 
+/** Imagem PNG em qualquer tamanho, com as mesmas fontes (cartaz e imagem de status do kit de divulgação) */
+export async function pngResponse(node: ReactNode, size: { width: number; height: number }, headers: Record<string, string>) {
+  return new ImageResponse(node as React.ReactElement, { ...size, fonts: await fonts(), headers });
+}
+
 /* ------------------------------- peças comuns ------------------------------ */
 
 /** Rodapé com a marca: logotipo + chamada. `logo` vem de brandLogoPng (branco se dark) */
