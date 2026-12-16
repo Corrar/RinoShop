@@ -38,7 +38,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
     db.category.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, slug: true, name: true, icon: true, color: true },
+      select: { id: true, slug: true, name: true, icon: true, color: true, keywords: true },
     }),
     // bairros da cidade do app (lista do admin ou, sem ela, lojas + base de CEPs)
     neighborhoodsFor(HOME_CITY).then((r) => r.neighborhoods),

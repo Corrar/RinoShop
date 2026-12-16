@@ -20,6 +20,7 @@ import { CityPicker } from "./city-picker";
 import { HOME_CITY, type City } from "@/lib/city-search";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
+import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
   BUSINESS_FIELDS,
@@ -32,7 +33,7 @@ import {
   type FieldErrors,
 } from "./onboarding-validate";
 
-type Category = { id: string; name: string; icon: string; color: string; slug?: string };
+type Category = { id: string; name: string; icon: string; color: string; slug?: string; keywords?: string };
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
 export type LookStore = {
@@ -223,6 +224,8 @@ export function OnboardingWizard({
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [otherOn, setOtherOn] = useState(false);
   const [categoryOther, setCategoryOther] = useState("");
+  // pesquisa de ramo no topo das categorias (não entra no rascunho)
+  const [nicheQuery, setNicheQuery] = useState("");
   const [services, setServices] = useState(false);
   // produtos sob consulta: null = segue a sugestão do ramo (mercado, farmácia…); o lojista pode trocar
   const [onRequestChoice, setOnRequestChoice] = useState<boolean | null>(null);
@@ -392,6 +395,16 @@ export function OnboardingWizard({
   const serviceCategory = chosen.some((c) => c.slug && SERVICE_CATEGORY_SLUGS.has(c.slug));
   const bigCatalog = chosen.some((c) => c.slug && ON_REQUEST_SUGGESTED.has(c.slug));
   const onRequest = bigCatalog && (onRequestChoice ?? true);
+  const nicheView = useNicheSearch(nicheQuery, categories);
+  const shownCategories = nicheView.ids
+    ? nicheView.ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c))
+    : categories;
+  function pickOtherNiche(name: string) {
+    if (!otherOn && full) return;
+    edit("categories", setOtherOn)(true);
+    edit("categoryOther", setCategoryOther)(name);
+    setNicheQuery("");
+  }
   const categoryLabel = [...chosen.map((c) => c.name), ...(otherOn ? [categoryOther.trim() || "Outro"] : [])].join(" · ");
 
   const firstName = (loggedUser?.name ?? ownerName).trim().split(/\s+/)[0] ?? "";
@@ -622,7 +635,9 @@ export function OnboardingWizard({
             </section>
 
             <section className={show("category")} {...stepProps("category")}>
-              <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Toque em “Outro”.`} />
+              <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Pesquise o seu ramo.`} />
+              <NicheSearchInput value={nicheQuery} onChange={setNicheQuery} />
+              <NicheSearchStatus view={nicheView} onPickOther={pickOtherNiche} blocked={full && !otherOn} />
               <WField
                 group
                 srLabel
@@ -640,7 +655,7 @@ export function OnboardingWizard({
                   aria-labelledby="categories-label"
                   aria-describedby="categories-msg"
                 >
-                  {categories.map((c) => {
+                  {shownCategories.map((c) => {
                     const on = categoryIds.includes(c.id);
                     const off = !on && full;
                     return (
@@ -664,6 +679,7 @@ export function OnboardingWizard({
                       </button>
                     );
                   })}
+                  {(!nicheView.ids || otherOn) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -684,6 +700,7 @@ export function OnboardingWizard({
                     Outro
                     {otherOn && <Picked />}
                   </button>
+                  )}
                 </div>
               </WField>
               <input type="hidden" name="offersServices" value={services && !serviceCategory ? "1" : ""} />
