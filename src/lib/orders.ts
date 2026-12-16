@@ -354,23 +354,67 @@ export const orderToken = (idemKey: string) =>
   createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`order-link:${idemKey}`).digest("base64url").slice(0, 24);
 export const hashOrderToken = (raw: string) => createHash("sha256").update(raw).digest("hex");
 
-export type PlacedOrder = { id: string; number: number; token: string; total: number; status: string };
+export type PlacedOrder = {
+  id: string;
+  number: number;
+  token: string;
+  total: number;
+  status: string;
+  /** reenvio com a mesma chave, mas com a sacola ou os dados mudados: este é o pedido que já tinha chegado */
+  changed?: boolean;
+};
+
+type SavedSubmission = { items: unknown; mode: string | null; address: string; payment: string | null; total: number };
+
+/** itens comparáveis: produto, observação e opções, somando as quantidades das linhas iguais */
+function linesKey(lines: { productId: string; qty: number; note: string; options: string[] }[]) {
+  const sum = new Map<string, number>();
+  for (const l of lines) {
+    const k = [l.productId, cleanNote(l.note), [...new Set(l.options)].sort().join(",")].join("|");
+    sum.set(k, (sum.get(k) ?? 0) + l.qty);
+  }
+  return [...sum].map(([k, q]) => `${k}x${q}`).sort().join(";");
+}
+
+/** O reenvio é o mesmo pedido que já está gravado? (itens, entrega/retirada, endereço, pagamento e total) */
+function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
+  const savedLines = readOrderItems(saved.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note, options: i.options.map((o) => o.id) }));
+  const sentLines = input.lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] }));
+  return (
+    linesKey(savedLines) === linesKey(sentLines) &&
+    saved.mode === input.mode &&
+    (input.mode !== "DELIVERY" || saved.address === input.customer.address) &&
+    saved.payment === input.payment &&
+    (input.expectedTotal == null || saved.total === input.expectedTotal)
+  );
+}
 
 /**
  * Grava o pedido (com ou sem conta). Recalcula preços e cupom no servidor, numera
  * na sequência da loja e devolve o link secreto de acompanhamento. Repetir o mesmo
- * `idemKey` (dois toques, rede instável) devolve o pedido já criado.
+ * `idemKey` (dois toques, rede instável) devolve o pedido já criado; se a sacola mudou
+ * entre um envio e outro, ele vem com `changed` (o aparelho não pode mostrar a sacola nova).
  */
 export async function createAppOrder(input: CheckoutInput, userId: string | null): Promise<PlacedOrder> {
   const existing = await db.order.findUnique({
     where: { idemKey: input.idemKey },
-    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
+    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true, items: true, mode: true, address: true, payment: true },
   });
   if (existing) {
     const token = orderToken(input.idemKey);
-    if (existing.userId !== userId || !existing.number || !tokenMatches(existing.tokenHash, token))
+    // a chave nasce no aparelho: quem a tem fez o pedido. Pedido sem conta que se perdeu e o
+    // cliente entrou na conta antes de reenviar: é o mesmo pedido (antes virava um segundo).
+    // Pedido de uma conta continua fechado para outra.
+    if ((existing.userId !== null && existing.userId !== userId) || !existing.number || !tokenMatches(existing.tokenHash, token))
       throw new OrderError("Pedido inválido.");
-    return { id: existing.id, number: existing.number, token, total: existing.total, status: existing.status };
+    return {
+      id: existing.id,
+      number: existing.number,
+      token,
+      total: existing.total,
+      status: existing.status,
+      ...(sameSubmission(existing, input) ? {} : { changed: true }),
+    };
   }
 
   const priced = await priceOrder(input, userId);

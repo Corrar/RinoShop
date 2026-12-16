@@ -219,6 +219,18 @@ function CartBody({ titleId }: { titleId: string }) {
         createdAt: Date.now(),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
+      // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que
+      // a loja recebeu, sem mensagem do WhatsApp montada com a sacola nova, e a sacola fica como está
+      if (res.changed) {
+        setPlaced({
+          number: res.number,
+          href,
+          whatsapp: null,
+          notice:
+            "Este pedido já tinha chegado na loja no primeiro envio, antes da internet cair, sem as mudanças que você fez depois. Confira em “Acompanhar pedido”. Sua sacola continua aqui: para mudar o pedido, cancele esse e envie de novo.",
+        });
+        return;
+      }
       const message = buildOrderMessage({
         storeName: store.name,
         lines: draft.lines,

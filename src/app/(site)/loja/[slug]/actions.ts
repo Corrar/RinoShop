@@ -102,7 +102,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 /* --------------------------------- pedidos -------------------------------- */
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: string; number: number; token: string; total: number }
+  | { ok: true; orderId: string; number: number; token: string; total: number; changed?: boolean }
   | { ok: false; message: string };
 
 /**
@@ -126,7 +126,7 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     revalidatePath("/pedidos");
     // avisa o celular do lojista depois de responder ao cliente (não atrasa o pedido)
     if (order.status === "NEW") after(() => notifyNewOrder(order.id));
-    return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total };
+    return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total, ...(order.changed ? { changed: true } : {}) };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     console.error("placeOrder", e);

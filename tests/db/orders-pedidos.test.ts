@@ -162,3 +162,41 @@ describe("cancelar devolve só o estoque que o pedido baixou", () => {
     expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(10);
   });
 });
+
+describe("reenvio depois de a rede cair", () => {
+  it("mesma chave com a sacola mudada devolve o pedido que já chegou, avisando que mudou", async () => {
+    const first = input({ customer: { name: NAME, phone: "18990001003", address: "", reference: "" } });
+    const a = await createAppOrder(first, null);
+    // igual: o mesmo pedido, sem aviso
+    const same = await createAppOrder({ ...first, expectedTotal: 1000 }, null);
+    expect(same.id).toBe(a.id);
+    expect(same.changed).toBeFalsy();
+    // o cliente mudou para entrega e pôs mais um item antes de tocar de novo
+    const changed = await createAppOrder(
+      {
+        ...first,
+        mode: "DELIVERY",
+        lines: [{ productId: productA, qty: 2, note: "" }],
+        customer: { name: NAME, phone: "18990001003", address: "Rua das Flores, 123", reference: "" },
+        expectedTotal: 2500,
+      },
+      null,
+    );
+    expect(changed.id).toBe(a.id);
+    expect(changed.changed).toBe(true);
+    expect(await db.order.count({ where: { idemKey: first.idemKey } })).toBe(1);
+  });
+
+  it("pedido sem conta que se perdeu e o cliente entrou na conta: devolve o mesmo, sem duplicar", async () => {
+    const user = await db.user.create({ data: { name: NAME, email: `${TAG}-login@teste.local`, passwordHash: "x" }, select: { id: true } });
+    const first = input({ customer: { name: NAME, phone: "18990001004", address: "", reference: "" } });
+    const a = await createAppOrder(first, null);
+    const again = await createAppOrder(first, user.id);
+    expect(again.id).toBe(a.id);
+    // pedido de outra conta continua fechado para quem não é dono
+    const other = await db.user.create({ data: { name: NAME, email: `${TAG}-outra@teste.local`, passwordHash: "x" }, select: { id: true } });
+    const mine = input({ customer: { name: NAME, phone: "18990001005", address: "", reference: "" } });
+    await createAppOrder(mine, user.id);
+    await expect(createAppOrder(mine, other.id)).rejects.toThrow("Pedido inválido.");
+  });
+});
