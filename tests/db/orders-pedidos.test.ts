@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { createAppOrder, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
+import { cancelOrderByStore, createAppOrder, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
 import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;
@@ -138,5 +138,27 @@ describe("pedidos ao mesmo tempo não travam um ao outro (deadlock)", () => {
     expect(isLockConflict(new Error("Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected`"))).toBe(true);
     expect(isLockConflict(new OrderError("Bolo A acabou de esgotar."))).toBe(false);
     expect(isLockConflict({ code: "P2002" })).toBe(false);
+  });
+});
+
+describe("cancelar devolve só o estoque que o pedido baixou", () => {
+  it("controle de estoque ligado depois do pedido: cancelar não cria unidade que não existe", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Sem controle", price: 300 }, select: { id: true } });
+    const o = await createAppOrder(input({ lines: [{ productId: p.id, qty: 3, note: "" }] }), null);
+    // o lojista passa a controlar o estoque com a contagem real da prateleira
+    await db.product.update({ where: { id: p.id }, data: { stock: 5 } });
+    expect(await db.storeEvent.count({ where: { storeId, type: "PRODUCT_ORDER", refId: p.id } })).toBe(1);
+    await cancelOrderByStore(storeId, o.id, "Teste");
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(5);
+    // mesmo sem estoque baixado, o pedido cancelado sai do "Mais pedidos"
+    expect(await db.storeEvent.count({ where: { storeId, type: "PRODUCT_ORDER", refId: p.id } })).toBe(0);
+  });
+
+  it("o que foi baixado volta", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Com controle", price: 300, stock: 10 }, select: { id: true } });
+    const o = await createAppOrder(input({ lines: [{ productId: p.id, qty: 4, note: "" }] }), null);
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(6);
+    await cancelOrderByStore(storeId, o.id, "Teste");
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(10);
   });
 });

@@ -84,6 +84,11 @@ export type OrderItem = {
   answers?: Answered[];
   /** serviço: duração aproximada (minutos) na hora do pedido */
   durationMin?: number | null;
+  /**
+   * o pedido baixou o estoque deste produto (gravado no JSON do pedido, nunca vai para a tela).
+   * Cancelar devolve só o que foi baixado: o controle pode ter sido ligado depois do pedido.
+   */
+  stocked?: boolean;
 };
 
 export class OrderError extends Error {}
@@ -452,7 +457,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
         if (refusal) throw new OrderError(refusal);
       }
-      await reserveStock(tx, priced.storeId, data.items);
+      const stocked = await reserveStock(tx, priced.storeId, data.items);
+      const items = data.items.map((i) => ({ ...i, stocked: stocked.has(i.productId) }));
       const seq = await tx.store.update({
         where: { id: priced.storeId },
         data: { orderSeq: { increment: 1 } },
@@ -461,6 +467,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       const order = await tx.order.create({
         data: {
           ...data,
+          items,
           userId,
           channel: "APP",
           // o cliente concorda com os termos ao enviar (aviso acima do botão da sacola)
@@ -592,6 +599,8 @@ async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, sto
  * unidade para dois clientes; chegando a 0 o produto sai de venda.
  */
 async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items: { productId: string; qty: number; name: string }[]) {
+  /** produtos que tiveram o estoque baixado */
+  const stocked = new Set<string>();
   const need = new Map<string, { qty: number; name: string }>();
   for (const i of items) {
     const cur = need.get(i.productId);
@@ -602,7 +611,10 @@ async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items
     const done = await tx.$executeRaw`
       UPDATE "Product" SET "stock" = "stock" - ${qty}, "available" = ("stock" - ${qty}) > 0, "updatedAt" = now()
       WHERE "id" = ${productId} AND "storeId" = ${storeId} AND "stock" IS NOT NULL AND "stock" >= ${qty}`;
-    if (done) continue;
+    if (done) {
+      stocked.add(productId);
+      continue;
+    }
     const p = await tx.product.findUnique({ where: { id: productId }, select: { stock: true } });
     if (p?.stock == null) continue; // sem controle de estoque
     throw new OrderError(
@@ -611,11 +623,20 @@ async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items
         : `Só ${p.stock === 1 ? "resta 1 unidade" : `restam ${p.stock} unidades`} de ${name}. Ajuste a quantidade na sacola.`,
     );
   }
+  return stocked;
 }
 
-/** Pedido cancelado devolve o estoque (e volta à venda o que tinha esgotado por isso) */
-async function releaseStock(tx: Prisma.TransactionClient, orderId: string) {
-  const lines = await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
+/**
+ * Pedido cancelado devolve o estoque que ele baixou (e volta à venda o que tinha esgotado por
+ * isso). Pedido antigo, sem a marca `stocked` nos itens, devolve todas as linhas, como antes.
+ */
+async function releaseStock(tx: Prisma.TransactionClient, orderId: string, rawItems: unknown) {
+  const marked = Array.isArray(rawItems) && rawItems.some((i) => i && typeof i === "object" && typeof (i as { stocked?: unknown }).stocked === "boolean");
+  const lines = marked
+    ? (rawItems as Record<string, unknown>[])
+        .filter((i) => i?.stocked === true && typeof i.productId === "string" && typeof i.qty === "number")
+        .map((i) => ({ productId: i.productId as string, qty: i.qty as number }))
+    : await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
   const back = new Map<string, number>();
   for (const l of lines) back.set(l.productId!, (back.get(l.productId!) ?? 0) + l.qty);
   // na ordem do id, igual ao pedido
@@ -624,7 +645,6 @@ async function releaseStock(tx: Prisma.TransactionClient, orderId: string) {
       UPDATE "Product" SET "available" = CASE WHEN "stock" <= 0 THEN true ELSE "available" END,
         "stock" = "stock" + ${qty}, "updatedAt" = now()
       WHERE "id" = ${productId} AND "stock" IS NOT NULL`;
-  return [...back.keys()];
 }
 
 /** Pedido cancelado devolve a unidade do cupom */
@@ -654,14 +674,16 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
  */
 export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
   return db.$transaction(async (tx) => {
-    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true } });
+    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true, items: true } });
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
     if (!res.count) return false;
     await releaseCoupon(tx, o.couponId);
     await refundReward(o.id, tx);
-    const products = await releaseStock(tx, o.id);
-    await dropOrderEvents(tx, o.storeId, o.createdAt, products);
+    await releaseStock(tx, o.id, o.items);
+    // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
+    const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
+    await dropOrderEvents(tx, o.storeId, o.createdAt, [...new Set(lines.map((l) => l.productId!))]);
     return true;
   });
 }
