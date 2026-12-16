@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { createSession, destroySession, getCurrentUser, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
 import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
+import { loginLimits } from "@/lib/login-limits";
 import { destination, safeNext } from "./safe-next";
 
 /** values: o que a pessoa digitou (menos a senha), pra o formulário não voltar vazio depois de um erro */
@@ -35,28 +36,18 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   if (!parsed.success) {
     return { ok: false, message: "Confira os campos destacados.", errors: z.flattenError(parsed.error).fieldErrors, values };
   }
-  const ip = await clientIp();
-  // limite apertado por e-mail + IP (quem erra a senha) e folgado só por e-mail (ataque
-  // distribuído): errar de propósito de outro lugar não tranca o dono da conta
-  const emailKey = `login:email:${parsed.data.email}:${ip}`;
-  const globalKey = `login:email:${parsed.data.email}`;
-  const [byIp, byEmail, byAccount] = await Promise.all([
-    rateLimit(`login:ip:${ip}`, 50, 15 * 60),
-    rateLimit(emailKey, 8, 15 * 60),
-    rateLimit(globalKey, 60, 15 * 60),
-  ]);
-  if (!byIp.ok || !byEmail.ok || !byAccount.ok) {
-    const wait = Math.max(
-      byIp.ok ? 0 : byIp.retryAfterSec,
-      byEmail.ok ? 0 : byEmail.retryAfterSec,
-      byAccount.ok ? 0 : byAccount.retryAfterSec,
-    );
+  // limites por IP, por conta + IP e por conta (ver login-limits.ts)
+  const limits = loginLimits(parsed.data.email, await clientIp());
+  const checks = await Promise.all(limits.map((l) => rateLimit(l.key, l.limit, l.windowSec)));
+  if (checks.some((c) => !c.ok)) {
+    const wait = Math.max(...checks.map((c) => (c.ok ? 0 : c.retryAfterSec)));
     return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(wait)}.`, values };
   }
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
   const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) return { ok: false, message: "E-mail ou senha incorretos.", values };
-  await Promise.all([resetRateLimit(emailKey), resetRateLimit(globalKey)]);
+  // acertou: zera os contadores da conta (o do IP continua, ele vale para todas as contas)
+  await Promise.all(limits.filter((l) => !l.key.startsWith("login:ip:")).map((l) => resetRateLimit(l.key)));
   if (!user.active) return { ok: false, message: "Esta conta está desativada. Fale com o suporte.", values };
 
   await createSession(user);
