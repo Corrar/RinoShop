@@ -42,10 +42,13 @@ export function MenuOrganizer({
   initial,
   action,
   storeSlug,
+  visibleLimit = null,
 }: {
   initial: OrganizerGroup[];
   action: (ids: string[]) => Promise<{ ok: boolean; message?: string }>;
   storeSlug: string;
+  /** plano com menos vagas que produtos: só os primeiros desta ordem aparecem na loja */
+  visibleLimit?: number | null;
 }) {
   const router = useRouter();
   const [groups, setGroups] = useState(initial);
@@ -60,6 +63,9 @@ export function MenuOrganizer({
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  /** produtos que ficam fora da loja pelo limite do plano, na ordem atual da tela */
+  const hidden = useMemo(() => new Set(visibleLimit == null ? [] : flatIds(groups).slice(visibleLimit)), [groups, visibleLimit]);
 
   const sectionOfItem = useMemo(() => {
     const m = new Map<string, string>();
@@ -146,8 +152,18 @@ export function MenuOrganizer({
         <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Organizar cardápio</h1>
         <p className="max-w-2xl text-[15px] leading-snug text-fg-2">
           Arraste pela alça <GripVertical className="inline size-4 align-[-3px] text-fg-3" aria-hidden /> para mudar a ordem das seções e dos
-          produtos. A sua página mostra nesta mesma ordem. Para trocar um produto de seção, abra o produto.
+          produtos. A sua página mostra nesta mesma ordem (os esgotados vão para o fim da seção). Para trocar um produto de seção, abra o
+          produto.
         </p>
+        {visibleLimit != null && (
+          <p className="rounded-[18px] bg-[#FFF5D6] px-4 py-3 text-[14px] leading-snug text-[#6B4E00]">
+            Seu plano mostra {visibleLimit} produtos na loja. Os que ficarem depois deles nesta ordem não aparecem para o cliente:
+            estão marcados com &quot;Fora da loja&quot;.{" "}
+            <Link href="/painel/plano" className="font-semibold underline underline-offset-2">
+              Ver planos
+            </Link>
+          </p>
+        )}
       </header>
 
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
@@ -162,6 +178,7 @@ export function MenuOrganizer({
                 onMove={(to) => moveSection(index, to)}
                 dimmed={active === secId(g.section)}
                 activeItem={active}
+                hidden={hidden}
               />
             ))}
           </ol>
@@ -228,6 +245,7 @@ function SectionCard({
   onMove,
   dimmed,
   activeItem,
+  hidden,
 }: {
   group: OrganizerGroup;
   index: number;
@@ -235,6 +253,7 @@ function SectionCard({
   onMove: (to: number) => void;
   dimmed: boolean;
   activeItem: UniqueIdentifier | null;
+  hidden: Set<string>;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: secId(group.section) });
   return (
@@ -282,7 +301,7 @@ function SectionCard({
       <SortableContext items={group.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
         <ul className="divide-y divide-line border-t border-line px-2 sm:px-3" aria-label={`Produtos de ${group.section}`}>
           {group.items.map((item) => (
-            <SortableItem key={item.id} item={item} dimmed={activeItem === item.id} />
+            <SortableItem key={item.id} item={item} dimmed={activeItem === item.id} offStore={hidden.has(item.id)} />
           ))}
         </ul>
       </SortableContext>
@@ -290,12 +309,13 @@ function SectionCard({
   );
 }
 
-function SortableItem({ item, dimmed }: { item: OrganizerItem; dimmed: boolean }) {
+function SortableItem({ item, dimmed, offStore }: { item: OrganizerItem; dimmed: boolean; offStore: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: item.id });
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(dimmed && "opacity-40")} data-item={item.name}>
       <ItemRow
         item={item}
+        offStore={offStore}
         handle={
           <button
             ref={setActivatorNodeRef}
@@ -313,7 +333,7 @@ function SortableItem({ item, dimmed }: { item: OrganizerItem; dimmed: boolean }
   );
 }
 
-function ItemRow({ item, handle }: { item: OrganizerItem; handle?: React.ReactNode }) {
+function ItemRow({ item, handle, offStore }: { item: OrganizerItem; handle?: React.ReactNode; offStore?: boolean }) {
   return (
     <div className="flex items-center gap-2.5 py-2">
       {handle ?? (
@@ -323,7 +343,11 @@ function ItemRow({ item, handle }: { item: OrganizerItem; handle?: React.ReactNo
       )}
       <ItemArt name={item.name} imageUrl={item.imageUrl} emoji={item.emoji} dim={!item.available} rounded="rounded-[12px]" className="size-11 shrink-0" />
       <span className={cn("min-w-0 flex-1 truncate text-[15px] font-medium", item.available ? "text-ink" : "text-fg-2")}>{item.name}</span>
-      {!item.available && <span className="shrink-0 text-[12.5px] text-fg-3">Esgotado</span>}
+      {offStore ? (
+        <span className="shrink-0 rounded-full bg-[#FFF5D6] px-2 py-0.5 text-[12px] font-medium text-[#6B4E00]">Fora da loja</span>
+      ) : (
+        !item.available && <span className="shrink-0 text-[12.5px] text-fg-3">Esgotado</span>
+      )}
     </div>
   );
 }

@@ -79,3 +79,11 @@ O lojista monta a loja sozinho, quase sempre pelo celular. Hoje dois pontos trav
 - Unidade: contas do recorte; agrupar/ordenar seções; montar a numeração.
 - Banco: `saveMenuOrder` regrava a ordem, ignora ids de outra loja e mantém produtos não listados no fim.
 - Navegador (celular): recortar uma logo e uma capa; mover uma seção e um produto e ver a vitrine na nova ordem.
+
+## Ajustes depois da revisão
+
+- Banner: a foto aparece só na parte direita do banner, num espaço quase quadrado. A moldura passou de 21:8 para 4:3 (arquivo 1200×900), com uma guia tracejada da área que aparece no celular e no computador.
+- Capa: a moldura continua 16:7 (o formato no celular). No computador a capa é bem mais larga e corta em cima e embaixo, então a moldura mostra a faixa do meio que aparece lá ("No computador aparece só esta faixa").
+- Janela de recorte: Tab não sai dela; ao fechar, o foco volta para o botão que a abriu; a roda do mouse dá zoom sem rolar a página.
+- O formulário da loja só conta como alterado quando a foto é enviada ou removida; escolher uma foto e cancelar não pede confirmação ao sair.
+- Organizar: avisa que esgotados vão para o fim da seção na loja; quando o plano mostra menos produtos do que a loja tem, marca os que ficam "Fora da loja".

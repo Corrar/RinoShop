@@ -61,9 +61,15 @@ describe("gravar a ordem do cardápio", () => {
     expect(new Set(after.map((p) => p.sortOrder)).size).toBe(all.length);
   });
 
-  it("lista vazia ou gigante é recusada sem mexer em nada", async () => {
+  it("lista gigante é recusada sem mexer em nada", async () => {
     const ids = (await load()).map((p) => p.id);
     await expect(saveMenuOrderFor(storeId, Array.from({ length: 5001 }, (_, i) => `x${i}`))).rejects.toThrow();
+    expect((await load()).map((p) => p.id)).toEqual(ids);
+  });
+
+  it("lista vazia não bagunça: o cardápio fica na ordem que já tinha", async () => {
+    const ids = (await load()).map((p) => p.id);
+    await saveMenuOrderFor(storeId, []);
     expect((await load()).map((p) => p.id)).toEqual(ids);
   });
 });

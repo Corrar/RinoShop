@@ -195,7 +195,8 @@ export async function saveMenuOrder(ids: string[]) {
     return { ok: false, message: "Não foi possível salvar a ordem. Atualize a página e tente de novo." };
   }
   revalidate(store.slug);
-  return { ok: true, message: "Ordem do cardápio salva." };
+  // o aviso de "salvo" aparece na lista de produtos, para onde a tela volta
+  return { ok: true };
 }
 
 export async function deleteProduct(id: string) {

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Minus, Plus, X } from "lucide-react";
-import { CROP_PRESETS, MAX_ZOOM, clampCrop, cropRect, fallbackType, frameOf, outputSize, zoomTo, type CropKind, type CropState, type Size } from "@/lib/image-crop";
+import { CROP_PRESETS, MAX_ZOOM, clampCrop, cropRect, fallbackType, frameOf, imageBox, outputSize, zoomTo, type CropKind, type CropState, type Size } from "@/lib/image-crop";
 import { cn } from "@/lib/utils";
 
 const TITLES: Record<CropKind, string> = { square: "Enquadrar a logo", wide: "Enquadrar a capa", banner: "Enquadrar o banner" };
@@ -36,23 +36,64 @@ export function ImageCropDialog({
   const [busy, setBusy] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   /** dedos/mouse apoiados na moldura: um arrasta, dois fazem pinça */
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
+  // ao abrir: foco na foto, página parada atrás; ao fechar: foco volta para onde estava ("Trocar")
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onCancel();
-    document.addEventListener("keydown", onKey);
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     frameRef.current?.focus();
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      opener?.focus();
     };
+  }, []);
+
+  // Esc fecha; Tab não sai da janela (o formulário atrás não recebe foco)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onCancel();
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const els = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),[tabindex="0"]')];
+      if (!els.length) return;
+      const first = els[0];
+      const last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!dialogRef.current.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onCancel, busy]);
 
-  const move = (dx: number, dy: number) => img && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }));
-  const zoom = (to: (z: number) => number) => img && setState((s) => zoomTo(img, frame, s, to(s.zoom)));
+  const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }));
+  const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom)));
+
+  // roda do mouse: ouvinte nativo, porque o do React é passivo e a página rolaria junto
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  });
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      zoomRef.current((z) => z * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   /** pixels da tela → unidades da moldura */
   const unit = () => frame.w / (frameRef.current?.getBoundingClientRect().width || frame.w);
 
@@ -122,19 +163,21 @@ export function ImageCropDialog({
     }
   }
 
-  // posição da foto em % da moldura: nada de medir pixels para desenhar
-  const s = img ? Math.max(frame.w / img.w, frame.h / img.h) * state.zoom : 1;
-  const style = img
-    ? {
-        width: `${((img.w * s) / frame.w) * 100}%`,
-        left: `${((frame.w / 2 + state.x - (img.w * s) / 2) / frame.w) * 100}%`,
-        top: `${((frame.h / 2 + state.y - (img.h * s) / 2) / frame.h) * 100}%`,
-      }
-    : { width: "100%", left: 0, top: 0, opacity: 0 };
+  // posição da foto em % da moldura (mesma conta do recorte: o que se vê é o que sai)
+  const box = img ? imageBox(img, frame, state) : null;
+  const style = box ? { width: `${box.width}%`, left: `${box.left}%`, top: `${box.top}%` } : { width: "100%", left: 0, top: 0, opacity: 0 };
+  const safe = preset.safe;
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/55 backdrop-blur-[2px] sm:items-center sm:p-6">
+    // o portal ainda faz parte do formulário para o React: sem parar aqui, mexer no zoom marcaria
+    // o formulário da loja como alterado
+    <div
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/55 backdrop-blur-[2px] sm:items-center sm:p-6"
+      onInput={(e) => e.stopPropagation()}
+      onChange={(e) => e.stopPropagation()}
+    >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={TITLES[kind]}
@@ -143,7 +186,10 @@ export function ImageCropDialog({
         <header className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-6">
           <div className="min-w-0 flex-1">
             <h2 className="text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink">{TITLES[kind]}</h2>
-            <p className="mt-1 text-[13.5px] leading-snug text-fg-2">Arraste a foto para escolher o que aparece. Use o zoom para aproximar.</p>
+            <p className="mt-1 text-[13.5px] leading-snug text-fg-2">
+              Arraste a foto para escolher o que aparece. Use o zoom para aproximar.
+              {safe && " Deixe o mais importante dentro do tracejado."}
+            </p>
           </div>
           <button
             type="button"
@@ -168,7 +214,6 @@ export function ImageCropDialog({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             onKeyDown={onKeyDown}
-            onWheel={(e) => zoom((z) => z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))}
             className="relative w-full cursor-grab touch-none select-none overflow-hidden rounded-[18px] bg-[#111] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 active:cursor-grabbing"
             style={{ aspectRatio: String(preset.aspect) }}
           >
@@ -191,6 +236,16 @@ export function ImageCropDialog({
             {/* guia redonda: a logo aparece em círculo no app; o que fica fora escurece */}
             {preset.round && img && (
               <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_999px_rgba(0,0,0,.45)] ring-1 ring-white/70" />
+            )}
+            {/* guia: o que aparece em todas as telas (fora dela, alguma tela corta) */}
+            {safe && img && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute border-2 border-dashed border-white/90 shadow-[0_0_0_1px_rgba(0,0,0,.25)]"
+                style={{ width: `${safe.w * 100}%`, height: `${safe.h * 100}%`, left: `${((1 - safe.w) / 2) * 100}%`, top: `${((1 - safe.h) / 2) * 100}%` }}
+              >
+                <span className="absolute left-1.5 top-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11.5px] font-medium text-white">{safe.label}</span>
+              </span>
             )}
             {!img && !failed && (
               <span className="absolute inset-0 grid place-items-center">

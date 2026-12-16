@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
+import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { groupBySection } from "@/lib/menu-order";
 import { productEmoji } from "@/lib/visuals";
@@ -10,11 +11,14 @@ export const metadata: Metadata = { title: "Organizar cardápio" };
 
 export default async function OrganizarPage() {
   const { store } = await requireMerchant();
-  const products = await db.product.findMany({
-    where: { storeId: store.id },
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { id: true, name: true, section: true, sortOrder: true, imageUrl: true, available: true, tags: true },
-  });
+  const [products, limits] = await Promise.all([
+    db.product.findMany({
+      where: { storeId: store.id },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: { id: true, name: true, section: true, sortOrder: true, imageUrl: true, available: true, tags: true },
+    }),
+    getStoreLimits(store.id),
+  ]);
   const groups = groupBySection(products).map((g) => ({
     section: g.section,
     items: g.items.map((p) => ({
@@ -25,5 +29,7 @@ export default async function OrganizarPage() {
       emoji: productEmoji(p, store.category),
     })),
   }));
-  return <MenuOrganizer initial={groups} action={saveMenuOrder} storeSlug={store.slug} />;
+  // acima do limite do plano (ex.: plano rebaixado), a loja mostra só os primeiros da ordem
+  const visibleLimit = limits.maxProducts != null && products.length > limits.maxProducts ? limits.maxProducts : null;
+  return <MenuOrganizer initial={groups} action={saveMenuOrder} storeSlug={store.slug} visibleLimit={visibleLimit} />;
 }

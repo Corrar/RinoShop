@@ -3,7 +3,7 @@
 import { failureMessage } from "@/lib/safe-action";
 import { toast } from "@/components/ui/toast";
 /* eslint-disable @next/next/no-img-element */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
@@ -39,6 +39,21 @@ export function ImageInput({
   const ref = useRef<HTMLInputElement>(null);
   /** foto escolhida, esperando o recorte */
   const [cropping, setCropping] = useState<{ src: string; type: string } | null>(null);
+
+  // saiu da tela com o recorte aberto (ex.: formulário recarregado): solta a foto da memória
+  const croppingSrc = useRef<string | null>(null);
+  useEffect(() => {
+    croppingSrc.current = cropping?.src ?? null;
+  }, [cropping]);
+  useEffect(() => () => {
+    if (croppingSrc.current) URL.revokeObjectURL(croppingSrc.current);
+  }, []);
+
+  const hiddenRef = useRef<HTMLInputElement>(null);
+  /** avisa o formulário em volta (que escuta "input") que a imagem mudou de fato */
+  function announceChange() {
+    queueMicrotask(() => hiddenRef.current?.dispatchEvent(new Event("input", { bubbles: true })));
+  }
 
   function closeCrop() {
     if (cropping) URL.revokeObjectURL(cropping.src);
@@ -89,6 +104,7 @@ export function ImageInput({
         );
       }
       setUrl(json.url);
+      announceChange();
     } catch (e) {
       fail(e instanceof Error ? e.message : "Não foi possível enviar a imagem.");
     } finally {
@@ -96,11 +112,13 @@ export function ImageInput({
     }
   }
 
-  const ratio = aspect === "square" ? "aspect-square w-28" : aspect === "wide" ? "aspect-[16/7] w-full" : "aspect-[21/8] w-full";
+  // banner: a foto aparece na parte direita do banner, num espaço quase quadrado (moldura 4:3)
+  const ratio = aspect === "square" ? "aspect-square w-28" : aspect === "wide" ? "aspect-[16/7] w-full" : "aspect-[4/3] w-full max-w-[240px]";
 
   return (
     <div className={cn("grid gap-2", className)}>
-      <input type="hidden" name={name} value={url} />
+      {/* data-touch: o formulário conta como alteração só a foto enviada (ou removida), não a escolha cancelada */}
+      <input ref={hiddenRef} type="hidden" name={name} value={url} data-touch="1" />
       {cropping && (
         <ImageCropDialog
           src={cropping.src}
@@ -145,13 +163,21 @@ export function ImageInput({
         accept="image/png,image/jpeg,image/webp,image/gif"
         className="hidden"
         onChange={(e) => onFile(e.target.files?.[0])}
+        onInput={(e) => e.stopPropagation()}
       />
       <div className="flex items-center gap-3 text-xs">
         <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
           {url ? "Trocar" : "Escolher arquivo"}
         </button>
         {url && (
-          <button type="button" className="inline-flex min-h-8 items-center gap-1 text-danger" onClick={() => setUrl("")}>
+          <button
+            type="button"
+            className="inline-flex min-h-8 items-center gap-1 text-danger"
+            onClick={() => {
+              setUrl("");
+              announceChange();
+            }}
+          >
             <Trash2 className="size-3" /> Remover
           </button>
         )}

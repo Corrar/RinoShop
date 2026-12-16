@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CROP_PRESETS, clampCrop, coverScale, cropRect, fallbackType, frameOf, outputSize, zoomTo } from "@/lib/image-crop";
+import { CROP_PRESETS, DISPLAY_RATIOS, clampCrop, coverScale, cropRect, fallbackType, frameOf, imageBox, outputSize, zoomTo } from "@/lib/image-crop";
 
 const square = frameOf("square"); // 1000 × 1000
 const wide = frameOf("wide"); // 1000 × 437,5
@@ -8,8 +8,47 @@ describe("moldura do recorte", () => {
   it("cada lugar tem o seu formato", () => {
     expect(square).toEqual({ w: 1000, h: 1000 });
     expect(wide.w / wide.h).toBeCloseTo(16 / 7, 5);
-    expect(frameOf("banner").w / frameOf("banner").h).toBeCloseTo(21 / 8, 5);
+    expect(frameOf("banner").w / frameOf("banner").h).toBeCloseTo(4 / 3, 5);
     expect(CROP_PRESETS.square.out).toEqual({ w: 512, h: 512 });
+  });
+
+  it("a moldura do banner fica entre as caixas em que a foto aparece (celular e computador)", () => {
+    const a = CROP_PRESETS.banner.aspect;
+    expect(a).toBeGreaterThanOrEqual(DISPLAY_RATIOS.banner.phone);
+    expect(a).toBeLessThanOrEqual(DISPLAY_RATIOS.banner.desktop);
+  });
+
+  it("guia da capa: no computador aparece a faixa do meio, com a largura toda", () => {
+    const safe = CROP_PRESETS.wide.safe!;
+    expect(safe.w).toBe(1);
+    // a faixa tem a proporção da capa no computador
+    expect((frameOf("wide").w * safe.w) / (frameOf("wide").h * safe.h)).toBeCloseTo(DISPLAY_RATIOS.cover.desktop, 5);
+  });
+
+  it("guia do banner: área visível no celular e no computador, dentro da moldura", () => {
+    const safe = CROP_PRESETS.banner.safe!;
+    const f = frameOf("banner");
+    expect(safe.w).toBeGreaterThan(0.5);
+    expect(safe.w).toBeLessThanOrEqual(1);
+    expect(safe.h).toBeLessThanOrEqual(1);
+    // no celular a caixa mostra a altura toda e a largura da guia
+    expect((f.w * safe.w) / f.h).toBeCloseTo(DISPLAY_RATIOS.banner.phone, 5);
+    // no computador mostra a largura toda e a altura da guia
+    expect(f.w / (f.h * safe.h)).toBeCloseTo(DISPLAY_RATIOS.banner.desktop, 5);
+  });
+});
+
+describe("o que a tela mostra é o que vai para o arquivo", () => {
+  it("posição da foto na moldura bate com o retângulo recortado", () => {
+    const img = { w: 3000, h: 4000 };
+    const frame = frameOf("wide");
+    const state = clampCrop(img, frame, { zoom: 1.7, x: -120, y: 260 });
+    const box = imageBox(img, frame, state);
+    const r = cropRect(img, frame, state);
+    const s = (box.width / 100) * frame.w / img.w; // escala usada na tela
+    expect((-box.left / 100) * frame.w / s).toBeCloseTo(r.sx, 6);
+    expect((-box.top / 100) * frame.h / s).toBeCloseTo(r.sy, 6);
+    expect(frame.w / s).toBeCloseTo(r.sw, 6);
   });
 });
 

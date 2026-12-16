@@ -356,7 +356,7 @@ export function StoreForm({
       }}
       onInput={(e) => {
         const t = e.target as HTMLElement;
-        if (t instanceof HTMLInputElement && !t.type.match(/hidden|checkbox|radio|time/)) setTouched(true);
+        if (t instanceof HTMLInputElement && (t.dataset.touch === "1" || !t.type.match(/hidden|checkbox|radio|time/))) setTouched(true);
         if (t instanceof HTMLTextAreaElement) setTouched(true);
       }}
       className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"

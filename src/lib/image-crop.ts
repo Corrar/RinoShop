@@ -12,14 +12,43 @@ export type CropKind = "square" | "wide" | "banner";
 export const MAX_ZOOM = 4;
 const FRAME_W = 1000;
 
+/**
+ * Área que aparece em qualquer tela, como fração da moldura (centralizada). A imagem é mostrada
+ * com "cobrir" (object-cover) em caixas de formatos diferentes no celular e no computador; fora
+ * desta área ela pode ser cortada em alguma delas.
+ */
+export type SafeArea = { w: number; h: number; label: string };
+
+/** proporção (largura/altura) da caixa em que a imagem aparece, nas telas mais diferentes */
+export const DISPLAY_RATIOS = {
+  // capa da loja: celular ≈ 390×168; computador ≈ 1152×240 (store-header.tsx)
+  cover: { phone: 390 / 168, desktop: 1152 / 240 },
+  // foto do banner no carrossel: só a parte direita do banner (promo-banner.tsx, hero-carousel.tsx)
+  banner: { phone: 183 / 172, desktop: 306 / 212 },
+};
+
 /** formato da moldura e tamanho do arquivo final, por lugar onde a imagem aparece */
-export const CROP_PRESETS: Record<CropKind, { aspect: number; out: Size; round: boolean }> = {
+export const CROP_PRESETS: Record<CropKind, { aspect: number; out: Size; round: boolean; safe?: SafeArea }> = {
   // logo: aparece em círculo no app, então a moldura mostra a guia redonda
   square: { aspect: 1, out: { w: 512, h: 512 }, round: true },
-  // capa da loja
-  wide: { aspect: 16 / 7, out: { w: 1600, h: 700 }, round: false },
-  // banner dos destaques pagos
-  banner: { aspect: 21 / 8, out: { w: 1680, h: 640 }, round: false },
+  // capa da loja: a moldura é a do celular; no computador só a faixa do meio aparece
+  wide: {
+    aspect: 16 / 7,
+    out: { w: 1600, h: 700 },
+    round: false,
+    safe: { w: 1, h: (16 / 7) / DISPLAY_RATIOS.cover.desktop, label: "No computador aparece só esta faixa" },
+  },
+  // banner: a foto ocupa a parte direita do banner, num espaço quase quadrado
+  banner: {
+    aspect: 4 / 3,
+    out: { w: 1200, h: 900 },
+    round: false,
+    safe: {
+      w: DISPLAY_RATIOS.banner.phone / (4 / 3),
+      h: Math.min(1, (4 / 3) / DISPLAY_RATIOS.banner.desktop),
+      label: "Aparece sempre",
+    },
+  },
 };
 
 export function frameOf(kind: CropKind): Size {
@@ -48,6 +77,16 @@ export function zoomTo(img: Size, frame: Size, state: CropState, zoom: number): 
   return clampCrop(img, frame, { zoom: next, x: state.x * k, y: state.y * k });
 }
 
+/** posição da foto na tela, em % da moldura (largura e canto superior esquerdo) */
+export function imageBox(img: Size, frame: Size, state: CropState): { width: number; left: number; top: number } {
+  const s = coverScale(img, frame) * state.zoom;
+  return {
+    width: ((img.w * s) / frame.w) * 100,
+    left: ((frame.w / 2 + state.x - (img.w * s) / 2) / frame.w) * 100,
+    top: ((frame.h / 2 + state.y - (img.h * s) / 2) / frame.h) * 100,
+  };
+}
+
 /** área da foto original (em pixels dela) que está dentro da moldura */
 export function cropRect(img: Size, frame: Size, state: CropState): { sx: number; sy: number; sw: number; sh: number } {
   const s = coverScale(img, frame) * state.zoom;
@@ -62,7 +101,7 @@ export function outputSize(rect: { sw: number; sh: number }, target: Size): Size
   return { w: Math.max(1, Math.round(target.w * k)), h: Math.max(1, Math.round(target.h * k)) };
 }
 
-/** navegador que não gera WebP (Safari antigo): JPEG para foto, PNG para o resto (logo com fundo transparente) */
+/** navegador que não gera WebP (Safari, no iPhone e no Mac): JPEG para foto, PNG para o resto (logo com fundo transparente) */
 export function fallbackType(sourceType: string): "image/jpeg" | "image/png" {
   return sourceType === "image/jpeg" ? "image/jpeg" : "image/png";
 }
