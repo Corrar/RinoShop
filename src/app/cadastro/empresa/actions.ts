@@ -24,6 +24,7 @@ import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { documentError } from "@/lib/document";
 import { notifyAdmins } from "@/lib/push";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { signupVerification } from "@/lib/store-verification/when";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 import { defaultServiceKind } from "@/lib/service-kinds";
 
@@ -230,17 +231,21 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
     const { id: storeId, status: createdStatus } = created;
     const storeName = biz.storeName;
     const cityName = biz.cityId.name;
-    // depois da resposta: o lojista segue para o próximo passo sem esperar o agente
-    after(() =>
-      createdStatus === "PENDING"
-        ? verifyStore(storeId).then(() => undefined)
-        : notifyAdmins({
-            title: `Loja nova no ar · ${storeName}`,
-            body: `${cityName}. Toque para ver o cadastro.`,
-            url: `/admin/lojas/${storeId}`,
-            tag: `vitraa-loja-${storeId}`,
-          }),
-    );
+    // depois da resposta: o lojista segue para o próximo passo sem esperar o agente. Com o agente
+    // ligado, a verificação espera o passo 3 (logo e frase): o painel, para onde ele leva, a dispara
+    // (e o cron diário retoma quem parou no meio). Sem o agente, o admin é avisado já agora.
+    const when = signupVerification(createdStatus, verificationEnabled());
+    if (when !== "after-look")
+      after(() =>
+        when === "now"
+          ? verifyStore(storeId).then(() => undefined)
+          : notifyAdmins({
+              title: `Loja nova no ar · ${storeName}`,
+              body: `${cityName}. Toque para ver o cadastro.`,
+              url: `/admin/lojas/${storeId}`,
+              tag: `vitraa-loja-${storeId}`,
+            }),
+      );
   }
 
   await createSession(user);

@@ -245,14 +245,11 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
 
     let approved = false;
     if (outcome === "AUTO_APPROVED" && pending) {
-      // CNPJ ativo e com o nome batendo: ganha também o selo de verificada,
-      // e quem cadastrou precisa ser do próprio negócio (sócio/MEI ou o mesmo telefone da Receita):
-      // um CNPJ público de outra empresa com o nome copiado não leva o selo
-      const ownBusiness = facts.checks.some((c) => (c.label === "Responsável" || c.label === "Telefone do CNPJ") && c.state === "ok");
-      const badge = facts.cnpj?.situacao === "ATIVA" && result.verdict.cnpj_name_matches === "sim" && ownBusiness;
+      // o selo de verificada não sai daqui: nome do sócio e telefone da Receita são públicos e
+      // não provam que quem cadastrou é o dono. Só o admin concede o selo (Admin › Lojas).
       const done = await db.store.updateMany({
         where: { id: storeId, status: "PENDING" },
-        data: { status: "ACTIVE", ...(badge ? { verified: true } : {}) },
+        data: { status: "ACTIVE" },
       });
       approved = done.count > 0;
       if (approved) {
@@ -276,6 +273,15 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
     }
 
     const reason = facts.hardFlags[0] ?? (result.verdict.prohibited ? "Pode vender algo proibido." : result.verdict.summary);
+    // loja já no ar reconferida depois de editar: nunca sai do ar sozinha; com problema, o admin revisa
+    const flagged = !pending && store.status === "ACTIVE" && (result.verdict.prohibited || result.verdict.verdict === "REJECT");
+    if (flagged)
+      await notifyAdmins({
+        title: `Loja no ar para revisar · ${store.name}`,
+        body: `${store.city}. Depois de uma edição, o agente estranhou: ${reason}`.slice(0, 180),
+        url: link,
+        tag: `vitraa-loja-${storeId}`,
+      });
     if (rejected)
       await notifyAdmins({
         title: `Loja recusada pelo agente · ${store.name}`,
@@ -300,7 +306,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
               tag: `vitraa-loja-${storeId}`,
             },
       );
-    return { outcome, approved, rejected };
+    return { outcome, approved, rejected, flagged };
   } catch (e) {
     console.error("verificação da loja", e);
     await db.storeVerification.update({

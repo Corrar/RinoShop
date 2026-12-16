@@ -16,6 +16,7 @@ import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { liveRecheckNeeded } from "@/lib/store-verification/when";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
@@ -159,6 +160,16 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     ]);
     // no máximo algumas novas conferências por loja: depois disso, só o admin decide
     if (last?.status !== "RUNNING" && edits < MAX_EDIT_CHECKS && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
+      const storeId = store.id;
+      after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
+    }
+  }
+
+  // loja no ar mexeu no que o cliente vê primeiro: reconfere (no máximo 2 por dia). A loja segue
+  // no ar; se o agente estranhar, o admin é chamado (lib/store-verification/run.ts)
+  if (store.status === "ACTIVE" && verificationEnabled() && liveRecheckNeeded(store, v)) {
+    const last = await db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } });
+    if (last?.status !== "RUNNING" && (await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
       const storeId = store.id;
       after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
     }

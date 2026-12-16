@@ -390,7 +390,7 @@ describe("verifyStore", () => {
     expect(v).toMatchObject({ status: "DONE", verdict: "APPROVE", outcome: "AUTO_APPROVED", model: "claude-opus-5-5" });
   });
 
-  it("CNPJ ativo, nome batendo e dono entre os sócios: ganha também o selo de verificada", async () => {
+  it("CNPJ ativo, nome batendo e dono entre os sócios: aprova, mas o selo fica para o admin", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({
         razao_social: "DOCERIA VITEST LTDA",
@@ -403,9 +403,10 @@ describe("verifyStore", () => {
     const id = await newStore({ document: CNPJ });
     const { client } = fakeClient([verdict("APPROVE", 0.95, "sim")]);
     await verifyStore(id, { client });
+    // nome do sócio e telefone da Receita são públicos: não provam que quem cadastrou é o dono
     expect(await db.store.findUniqueOrThrow({ where: { id }, select: { status: true, verified: true } })).toEqual({
       status: "ACTIVE",
-      verified: true,
+      verified: false,
     });
   });
 
@@ -683,5 +684,23 @@ describe("recusa automática", () => {
     const id = await newStore({ whatsapp: wa });
     const f = await gatherFacts(id);
     expect(f?.hardFlags).toContain("Dados iguais aos de uma loja suspensa, recusada ou excluída.");
+  });
+});
+
+describe("loja já no ar reconferida depois de editar", () => {
+  it("parecer com algo proibido: a loja continua no ar e o admin é chamado para revisar", async () => {
+    const id = await newStore({ status: "ACTIVE" });
+    const r = await verifyStore(id, {
+      trigger: "edit",
+      client: fakeClient([verdict("REJECT", 0.9, "sem_cnpj", { risk: "alto", prohibited: true })]).client,
+    });
+    expect(r).toMatchObject({ flagged: true, approved: false, rejected: false });
+    expect((await db.store.findUniqueOrThrow({ where: { id } })).status).toBe("ACTIVE");
+  });
+
+  it("parecer tranquilo: ninguém é chamado", async () => {
+    const id = await newStore({ status: "ACTIVE" });
+    const r = await verifyStore(id, { trigger: "edit", client: fakeClient([verdict("APPROVE")]).client });
+    expect(r).toMatchObject({ flagged: false });
   });
 });
