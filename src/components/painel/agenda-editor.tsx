@@ -35,12 +35,12 @@ export function AgendaEditor({ value, onChange }: { value: Agenda; onChange: (a:
     <div className="grid gap-3">
       <input type="hidden" name="serviceAgenda" value={JSON.stringify(value)} />
       <div className="overflow-x-auto rounded-[20px] border-[1.5px] border-line-2">
-        <table className="w-full min-w-[420px] border-collapse text-[13px]">
+        <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="text-left text-fg-3">
-              <th className="px-3 py-2 font-medium">Dia</th>
+              <th className="py-2 pl-3 pr-1 font-medium">Dia</th>
               {AGENDA_PERIODS.map((p) => (
-                <th key={p} className="px-2 py-2 text-center font-medium">
+                <th key={p} className="px-0.5 py-2 text-center font-medium">
                   {PERIOD_LABEL[p]}
                 </th>
               ))}
@@ -49,14 +49,14 @@ export function AgendaEditor({ value, onChange }: { value: Agenda; onChange: (a:
           <tbody>
             {DAYS.map((d) => (
               <tr key={d.id} className="border-t border-line">
-                <th scope="row" className="px-3 py-1.5 text-left font-semibold text-ink">
+                <th scope="row" className="py-1.5 pl-3 pr-1 text-left font-semibold text-ink">
                   {d.label}
                 </th>
                 {AGENDA_PERIODS.map((p) => {
                   const n = get(d.id, p);
                   const label = `${PERIOD_LABEL[p]} de ${d.label}`;
                   return (
-                    <td key={p} className="px-1 py-1.5">
+                    <td key={p} className="px-0.5 py-1.5">
                       <div className={cn("mx-auto flex w-fit items-center gap-0.5 rounded-full", n > 0 ? "bg-ink/5" : "")}>
                         <button
                           type="button"
@@ -67,7 +67,7 @@ export function AgendaEditor({ value, onChange }: { value: Agenda; onChange: (a:
                         >
                           <Minus />
                         </button>
-                        <span aria-label={`${label}: ${n} vagas`} className={cn("w-6 text-center font-semibold tabular-nums", n ? "text-ink" : "text-fg-3")}>
+                        <span aria-label={`${label}: ${n} vagas`} className={cn("w-4 text-center font-semibold tabular-nums", n ? "text-ink" : "text-fg-3")}>
                           {n || "–"}
                         </span>
                         <button
