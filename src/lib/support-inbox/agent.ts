@@ -32,7 +32,7 @@ O QUE O VITRAA É
 - Cada loja tem o próprio WhatsApp na página dela no app; é o contato mais rápido sobre um pedido.
 - Itens "sob encomenda" podem ser pedidos mesmo com a loja fechada: a loja confirma o prazo quando abrir.
 - Lojistas se cadastram em vitraa.com.br/cadastro/empresa. Durante o lançamento é grátis, sem mensalidade e sem taxa por pedido; nenhuma cobrança começa sem aviso prévio. O cadastro passa por uma verificação automática.
-- Quem esqueceu a senha usa "Esqueci a senha" na tela de entrar. O cliente pode excluir a própria conta no Perfil do app.
+- Quem esqueceu a senha usa "Esqueci a senha" na tela de entrar. Cliente e lojista podem excluir a própria conta em Perfil › Segurança (o lojista também em Minha conta, no painel; a loja fecha junto). O passo a passo está em vitraa.com.br/excluir-conta. Quem pede a exclusão por e-mail é caso para o responsável (LGPD): ele exclui pelo admin.
 
 COMO RESPONDER
 - Pedido atrasado, item errado ou dúvida sobre um pedido: peça o número do pedido e o nome da loja, explique que o contato mais rápido é com a loja pelo WhatsApp dela e diga que vamos acompanhar.

@@ -14,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/baixar`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/termos`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${base}/privacidade`, changeFrequency: "yearly", priority: 0.2 },
+    { url: `${base}/excluir-conta`, changeFrequency: "yearly", priority: 0.2 },
   ];
   try {
     const where = await visibleStoreWhere();

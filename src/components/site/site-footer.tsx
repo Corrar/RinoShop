@@ -78,6 +78,9 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
             <Link href="/privacidade" className="hover:text-fg-2">
               Privacidade
             </Link>{" "}
+            <Link href="/excluir-conta" className="hover:text-fg-2">
+              Excluir conta
+            </Link>{" "}
             <span>Feito com carinho para o comércio local.</span>
           </span>
         </div>
