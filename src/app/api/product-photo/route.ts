@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     },
     {
       enabled,
-      limit: (userId) => takeAiBudget("product-photo", userId, { perHour: 10, perDay: dailyLimit() }),
+      // uma unidade por foto: cada foto vira uma chamada ao modelo
+      limit: (userId, photos) => takeAiBudget("product-photo", userId, { perHour: 10, perDay: dailyLimit() }, photos),
       // mesma regra do envio de fotos: loja recusada, suspensa ou excluída não usa
       active: async (userId) => storeCanUseAi(await ownerStoreStatus(userId)),
       ask: (images, signal) => readProducts(images, undefined, signal),

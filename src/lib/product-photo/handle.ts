@@ -3,8 +3,8 @@ import type { PhotoImage, PhotoReading } from "./agent";
 /** peças trocáveis da rota (nos testes, falsas) */
 export type PhotoDeps = {
   enabled: () => boolean;
-  /** conta uma leitura; false = acima do limite */
-  limit: (userId: string) => Promise<boolean>;
+  /** conta as leituras (uma por foto: cada foto é uma chamada ao modelo); false = acima do limite */
+  limit: (userId: string, photos: number) => Promise<boolean>;
   /** loja do lojista ainda pode usar o Vitraa (não recusada, suspensa nem excluída) */
   active: (userId: string) => Promise<boolean>;
   ask: (images: PhotoImage[], signal?: AbortSignal) => Promise<PhotoReading | null>;
@@ -46,7 +46,7 @@ export async function handlePhotoRequest(user: { id: string; role: string } | nu
     }
   if (!Array.isArray(list) || !images.length || images.length !== list.length) return { status: 400, json: { error: "Fotos inválidas." } };
 
-  if (!(await deps.limit(user.id))) return { status: 429, json: { error: LIMIT } };
+  if (!(await deps.limit(user.id, images.length))) return { status: 429, json: { error: LIMIT } };
   const reading = await deps.ask(images, req.signal);
   if (!reading) return { status: 502, json: { error: FAIL } };
   return { status: 200, json: reading };
