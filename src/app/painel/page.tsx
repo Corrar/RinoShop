@@ -128,7 +128,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
 
   const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
-    { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : "Cadastrar" },
+    { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : store.catalogOnRequest ? "Sob consulta" : "Cadastrar" },
     { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
     {
       href: "/painel/destaques",

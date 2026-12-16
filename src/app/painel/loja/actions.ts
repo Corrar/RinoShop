@@ -135,6 +135,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       deliveryAvailable,
       pickupAvailable,
       offersServices: checked(fd, "offersServices"),
+      catalogOnRequest: checked(fd, "catalogOnRequest"),
       // ramo e agenda do serviço (limpos no servidor; ausentes = não mexe)
       ...readStoreServiceFields(fd),
       deliveryFee: deliveryAvailable ? v.deliveryFee : null,

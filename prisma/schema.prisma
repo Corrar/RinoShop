@@ -117,6 +117,9 @@ model Store {
   /// presta serviços (lavajato, instalador, salão...): textos de atendimento, sem quantidade e
   /// com dia e horário preferido no pedido. As categorias Beleza, Saúde e Serviços já contam como serviço.
   offersServices       Boolean     @default(false)
+  /// "produtos sob consulta": loja com muitos itens (mercado, farmácia) que não cadastra o estoque;
+  /// a página mostra como perguntar e a caixa "Mande sua lista" (WhatsApp) no lugar do catálogo
+  catalogOnRequest     Boolean     @default(false)
   /// ramo do serviço: beauty | auto | install | health | other (null = não escolhido; vale o da categoria)
   serviceKind          String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)

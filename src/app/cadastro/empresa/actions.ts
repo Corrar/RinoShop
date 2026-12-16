@@ -188,6 +188,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             categoryOther: biz.otherOn ? biz.categoryOther : null,
             // "presto serviços" no cadastro (lavajato, instalador...): textos de atendimento desde o primeiro pedido
             offersServices: raw.offersServices === "1",
+            // "produtos sob consulta" (sugerido para mercado, farmácia…): não precisa cadastrar o estoque
+            catalogOnRequest: raw.catalogOnRequest === "1",
             // ramo provável pela categoria; a loja troca no painel
             ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: defaultServiceKind(category.slug) } : {}),
             name: biz.storeName,

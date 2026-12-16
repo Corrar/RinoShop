@@ -24,6 +24,7 @@ import { StoreCard } from "@/components/site/store-card";
 import { CartPanel } from "@/components/site/cart/cart-panel";
 import { CouponStrip } from "@/components/site/store/coupon-strip";
 import { StoreMenu } from "@/components/site/store/menu";
+import { OnRequestPanel } from "@/components/site/store/on-request";
 import { StoreReviews } from "@/components/site/store/reviews";
 import { StoreHeader } from "@/components/site/store/store-header";
 import { StoreShell } from "@/components/site/store/store-shell";
@@ -339,7 +340,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
 
             <CouponStrip />
 
-            {products.length === 0 ? (
+            {store.catalogOnRequest ? (
+              <>
+                <OnRequestPanel maps={contacts.maps} phone={contacts.phone} hasOffers={products.length > 0} />
+                {/* o lojista pode destacar algumas ofertas mesmo sem cadastrar o estoque */}
+                {products.length > 0 && <StoreMenu title="Ofertas" />}
+              </>
+            ) : products.length === 0 ? (
               <section className="mt-8">
                 <h2 className="mb-3 text-[20px] font-semibold text-ink">{menuTitle}</h2>
                 <div className="grid justify-items-center gap-2 rounded-[14px] bg-sunken px-6 py-12 text-center">
