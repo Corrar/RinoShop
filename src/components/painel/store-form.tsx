@@ -47,6 +47,7 @@ import { SocialIcon } from "@/components/site/icons";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
 import { StoreQuality, type QualityItem } from "./store-quality";
 import { AgendaEditor } from "./agenda-editor";
+import { CalendarLink } from "./calendar-link";
 import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
@@ -83,6 +84,8 @@ export type StoreFormData = {
   serviceKind: ServiceKind | null;
   /** vagas por dia e período */
   serviceAgenda: Agenda;
+  /** link secreto da agenda (.ics) já criado; null = ainda não */
+  calendarUrl: string | null;
   deliveryFee: number | null;
   deliveryZones: DeliveryZone[];
   deliveryZonesOnly: boolean;
@@ -121,11 +124,14 @@ export function StoreForm({
   categories,
   neighborhoods,
   action,
+  calendarAction,
 }: {
   store: StoreFormData;
   categories: Category[];
   neighborhoods: string[];
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
+  /** cria, troca ou desativa o link da agenda (fora do salvar da loja) */
+  calendarAction: (a: "create" | "rotate" | "disable") => Promise<{ ok: boolean; url: string | null; message: string }>;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
   const formRef = useRef<HTMLFormElement>(null);
@@ -671,6 +677,7 @@ export function StoreForm({
               <p className="text-[13.5px] font-semibold text-ink">Quantos atendimentos cabem</p>
               <AgendaEditor value={agenda} onChange={setAgenda} />
             </div>
+            <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} />
           </FormSection>
         )}
 

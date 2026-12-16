@@ -121,6 +121,8 @@ model Store {
   serviceKind          String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
   serviceAgenda        Json        @default("{}")
+  /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
+  calendarToken        String?     @unique
   deliveryFee          Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
   deliveryZones        Json        @default("[]")

@@ -68,8 +68,15 @@ async function alertAdmins(r: { source: string; message: string; path: string; c
   }
 }
 
-/** Tira a query (?t=segredo do pedido, ?next=…) e limita o tamanho */
-export const cleanPath = (p: string | undefined) => (p ?? "").split(/[?#]/)[0].slice(0, 300);
+/**
+ * Tira a query (?t=segredo do pedido, ?next=…), esconde o segredo do link da agenda
+ * (/calendario/<segredo>/agenda.ics) e limita o tamanho.
+ */
+export const cleanPath = (p: string | undefined) =>
+  (p ?? "")
+    .split(/[?#]/)[0]
+    .replace(/\/calendario\/[^/]+/g, "/calendario/[segredo]")
+    .slice(0, 300);
 
 /** Ids, números e hashes viram "#" para o mesmo erro agrupar */
 const shape = (msg: string) =>

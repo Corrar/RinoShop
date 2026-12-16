@@ -1,10 +1,11 @@
 "use client";
 
 import { answerLabel, durationText } from "@/lib/service-questions";
+import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
+import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { slotText } from "@/lib/preferred-slot";
@@ -35,6 +36,14 @@ export function OrderDialog({
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
   onCancel: (o: BoardOrder, reason: string) => Promise<boolean>;
 }) {
+  // evento pronto no Google Agenda (pedido cancelado não vai para a agenda)
+  const calendarHref =
+    o.status === "CANCELLED"
+      ? null
+      : googleCalendarLink(
+          { ...o, customerName: o.customerName ?? "", customerPhone: o.customerPhone ?? "", address: o.address ?? "" },
+          `${process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || "https://vitraa.com.br"}/painel/pedidos`,
+        );
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
@@ -111,6 +120,16 @@ export function OrderDialog({
             <Box title="Quando o cliente prefere" icon={<Clock className="size-4" />}>
               <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{slotText(o.preferredSlot)}</p>
               <p className="text-[13px] text-fg-2">É uma preferência. Confirme o dia e o horário com o cliente.</p>
+              {calendarHref && (
+                <a
+                  href={calendarHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-4 text-[13.5px] font-semibold text-ink transition-colors hover:border-ink"
+                >
+                  <CalendarPlus className="size-4" /> Adicionar ao Google Agenda
+                </a>
+              )}
             </Box>
           )}
 
