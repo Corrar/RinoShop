@@ -351,3 +351,40 @@ describe("buildOrderMessage em loja de serviço", () => {
     expect(msg).toContain("Cartão na retirada");
   });
 });
+
+describe("serviço: respostas às perguntas", () => {
+  const svc = {
+    id: "svc",
+    name: "Lavagem",
+    price: 4000,
+    promoPrice: null,
+    available: true,
+    durationMin: 60,
+    questions: [{ id: "car", label: "Modelo do carro", kind: "text" as const, required: true }],
+  };
+  it("respostas diferentes são linhas diferentes; iguais somam", () => {
+    let lines = addLine([], "svc", 1, "", [], { car: "Gol" });
+    lines = addLine(lines, "svc", 1, "", [], { car: "Uno" });
+    expect(lines).toHaveLength(2);
+    lines = addLine(lines, "svc", 1, "", [], { car: " gol " });
+    expect(lines).toHaveLength(2);
+    expect(lines[0].qty).toBe(2);
+    expect(lineKey("svc", "", [], "car=gol")).not.toBe(lineKey("svc", ""));
+  });
+  it("resolve as respostas e marca a linha que precisa de resposta", () => {
+    const map = new Map([["svc", svc]]);
+    const [ok] = resolveLines(addLine([], "svc", 1, "", [], { car: "Gol" }), map);
+    expect(ok.answered).toEqual([{ q: "Modelo do carro", a: "Gol" }]);
+    expect(ok.needsAnswers).toBeFalsy();
+    expect(ok.durationMin).toBe(60);
+    const [missing] = resolveLines(addLine([], "svc", 1), map);
+    expect(missing.needsAnswers).toBe(true);
+    expect(missing.answered).toEqual([]);
+  });
+  it("a mensagem do pedido traz as respostas", () => {
+    const lines = resolveLines(addLine([], "svc", 1, "", [], { car: "Gol" }), new Map([["svc", svc]]));
+    const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: null, coupon: null });
+    const msg = buildOrderMessage({ storeName: "Lava", lines, totals: t, mode: "PICKUP", customer: { name: "Ana" }, payment: "PIX" });
+    expect(msg).toContain("_Modelo do carro:_ Gol");
+  });
+});

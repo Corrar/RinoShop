@@ -792,3 +792,83 @@ describe("serviços: preço em aberto e dia preferido", () => {
     }
   });
 });
+
+describe("serviços: perguntas e agenda", () => {
+  // próximo sábado dentro do prazo de escolha
+  const saturday = Array.from({ length: 7 }, (_, i) => slotDay(new Date(), i + 1)).find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 6)!;
+  const questions = [
+    { id: "car", label: "Modelo do carro", kind: "text", required: true },
+    { id: "size", label: "Porte", kind: "choice", required: false, choices: ["P", "M", "G"] },
+  ];
+  let service: { id: string };
+  const book = (answers: Record<string, string> | undefined, preferredSlot: string | null, productId = service.id) =>
+    createAppOrder(
+      {
+        idemKey: randomUUID(),
+        storeId: store.id,
+        lines: [{ productId, qty: 1, note: "", ...(answers ? { answers } : {}) }],
+        mode: "PICKUP",
+        coupon: null,
+        customer: { name: NAME, phone: "18990000092", address: "", reference: "" },
+        payment: "PIX",
+        changeFor: null,
+        preferredSlot,
+      },
+      null,
+    );
+
+  beforeAll(async () => {
+    service = await db.product.create({
+      data: { storeId: store.id, name: "Teste Vitest lavagem", price: 4000, section: "Teste", durationMin: 60, questions },
+      select: { id: true },
+    });
+  });
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { customerName: NAME, items: { array_contains: [{ productId: service.id }] } } });
+    await db.product.delete({ where: { id: service.id } });
+    await db.store.update({ where: { id: store.id }, data: { offersServices: false, serviceAgenda: {} } });
+  });
+
+  it("pergunta obrigatória sem resposta não passa; com resposta, fica gravada no item", async () => {
+    await expect(book(undefined, null)).rejects.toThrow("Responda as perguntas de Teste Vitest lavagem");
+    await expect(book({ car: "  ", size: "M" }, null)).rejects.toThrow("Responda as perguntas");
+    await expect(book({ car: "Gol", size: "XG" }, null)).rejects.toThrow("Responda as perguntas");
+    const o = await book({ car: "Gol", size: "M" }, null);
+    const saved = await getTrackedOrder(o.id, o.token, null);
+    expect(saved?.items[0].answers).toEqual([
+      { q: "Modelo do carro", a: "Gol" },
+      { q: "Porte", a: "M" },
+    ]);
+    expect(saved?.items[0].durationMin).toBe(60);
+  });
+
+  it("respostas diferentes do mesmo serviço são itens separados", async () => {
+    const p = await priceOrder({
+      storeId: store.id,
+      lines: [
+        { productId: service.id, qty: 1, note: "", answers: { car: "Gol" } },
+        { productId: service.id, qty: 1, note: "", answers: { car: "Uno" } },
+      ],
+      mode: "PICKUP",
+      coupon: null,
+    });
+    expect(p.items).toHaveLength(2);
+  });
+
+  it("período lota, recusa o próximo e o cancelado libera a vaga", async () => {
+    await db.store.update({ where: { id: store.id }, data: { offersServices: true, serviceAgenda: { "6": { MORNING: 1 } } } });
+    const slot = `${saturday}|MORNING`;
+    const first = await book({ car: "Gol" }, slot);
+    await expect(book({ car: "Uno" }, slot)).rejects.toThrow("Esse período acabou de lotar");
+    await expect(book({ car: "Uno" }, `${saturday}|AFTERNOON`)).rejects.toThrow("A loja não atende nesse período");
+    // sem preferência continua valendo
+    await book({ car: "Uno" }, null);
+    await db.order.update({ where: { id: first.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    await book({ car: "Fusca" }, slot);
+  });
+
+  it("agenda de loja que não presta serviço é ignorada", async () => {
+    await db.store.update({ where: { id: store.id }, data: { offersServices: false, serviceAgenda: { "6": { MORNING: 1 } } } });
+    await book({ car: "Gol" }, `${saturday}|EVENING`);
+  });
+});
