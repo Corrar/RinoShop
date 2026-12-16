@@ -5,7 +5,12 @@
  * sacola e o produto abertos o Voltar fecha só o de cima.
  */
 
-type Hist = { readonly state: unknown; pushState(data: unknown, unused: string): void; back(): void };
+type Hist = {
+  readonly state: unknown;
+  pushState(data: unknown, unused: string): void;
+  replaceState?(data: unknown, unused: string): void;
+  back(): void;
+};
 
 const KEY = "vitraaSheet";
 
@@ -29,7 +34,31 @@ export function shouldCloseOnPop(depth: number, landed: unknown): boolean {
   return sheetEntryDepth(landed) < depth;
 }
 
-/** a janela fechou pelo X, arrastando, no fundo ou no Esc: tira a entrada dela, se ainda for a atual */
-export function releaseSheetEntry(h: Hist, depth: number) {
-  if (sheetEntryDepth(h.state) === depth) h.back();
+/**
+ * A janela fechou pelo X, arrastando, no fundo ou no Esc: tira a entrada dela, se ainda for a atual.
+ * Se fechou porque um link dentro dela foi tocado (`navigating`), não volta no histórico: o Voltar
+ * do navegador cancelaria a navegação do link no meio (o Next dá prioridade ao popstate). Só tira a
+ * marca da entrada, que passa a valer como a página.
+ */
+export function releaseSheetEntry(h: Hist, depth: number, opts: { navigating?: boolean } = {}) {
+  if (sheetEntryDepth(h.state) !== depth) return;
+  if (opts.navigating && h.replaceState) {
+    const rest = { ...(h.state as Record<string, unknown>) };
+    if (depth > 1) rest[KEY] = depth - 1;
+    else delete rest[KEY];
+    h.replaceState(rest, "");
+    return;
+  }
+  h.back();
+}
+
+/** clique num link que leva para outra página deste site, na mesma aba (o Next navega) */
+export function isNavigationClick(e: MouseEvent, a: HTMLAnchorElement, origin: string): boolean {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+  if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return false;
+  try {
+    return new URL(a.href, origin).origin === origin;
+  } catch {
+    return false;
+  }
 }
