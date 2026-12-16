@@ -7,6 +7,10 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
+import { ImageSmartPreview } from "./image-smart-preview";
+import { fitAll, frameFromHint, withEdges, type CropState, type Fill } from "@/lib/image-crop";
+import { renderFramed } from "@/lib/image-render";
+import { analyzeImage } from "@/lib/image-frame/client";
 
 /** limite do envio (igual ao do servidor) e da foto original quando ela ainda vai ser recortada */
 const MAX_UPLOAD = 5 * 1024 * 1024;
@@ -15,8 +19,28 @@ const MAX_CROP_SOURCE = 25 * 1024 * 1024;
 /**
  * Campo de imagem para formulários com server actions.
  * Faz upload para /api/upload e grava a URL num <input type="hidden" name={name}>.
- * Com `crop`, a foto passa antes pela janela de recorte no formato de `aspect` (logo, capa, banner).
+ * Com `crop`, a foto é ajustada sozinha ao formato de `aspect` (logo, capa, banner): a IA sugere o
+ * enquadramento, o lojista vê a prévia e usa assim ou ajusta na janela de recorte.
  */
+type Smart = {
+  /** foto original (endereço local) e o tipo do arquivo */
+  src: string;
+  type: string;
+  phase: "analyzing" | "preview" | "adjust";
+  framing?: { state: CropState; fill: Fill };
+  /** a sugestão veio da IA (false = imagem inteira, plano B) */
+  suggested?: boolean;
+  /** imagem final pronta para subir em "Usar assim" */
+  result?: { url: string; blob: Blob };
+};
+
+function revokeSmart(s: Smart) {
+  URL.revokeObjectURL(s.src);
+  if (s.result) URL.revokeObjectURL(s.result.url);
+}
+
+const fileName = (b: Blob) => `recorte.${b.type.split("/")[1] ?? "webp"}`;
+
 export function ImageInput({
   name,
   defaultValue,
@@ -29,7 +53,7 @@ export function ImageInput({
   defaultValue?: string | null;
   aspect?: "square" | "wide" | "banner";
   label?: string;
-  /** abre o recorte antes de enviar (a foto original pode ser maior: só o recorte sobe) */
+  /** ajusta a imagem ao lugar antes de enviar (a original pode ser maior: só o resultado sobe) */
   crop?: boolean;
   className?: string;
 }) {
@@ -37,17 +61,22 @@ export function ImageInput({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
-  /** foto escolhida, esperando o recorte */
-  const [cropping, setCropping] = useState<{ src: string; type: string } | null>(null);
+  /** foto escolhida: sendo ajustada, na prévia ou na janela de ajuste */
+  const [smart, setSmart] = useState<Smart | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // saiu da tela com o recorte aberto (ex.: formulário recarregado): solta a foto da memória
-  const croppingSrc = useRef<string | null>(null);
+  // saiu da tela com a prévia aberta (ex.: formulário recarregado): solta as imagens da memória
+  const smartRef = useRef<Smart | null>(null);
   useEffect(() => {
-    croppingSrc.current = cropping?.src ?? null;
-  }, [cropping]);
-  useEffect(() => () => {
-    if (croppingSrc.current) URL.revokeObjectURL(croppingSrc.current);
-  }, []);
+    smartRef.current = smart;
+  }, [smart]);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      if (smartRef.current) revokeSmart(smartRef.current);
+    },
+    [],
+  );
 
   const hiddenRef = useRef<HTMLInputElement>(null);
   /** avisa o formulário em volta (que escuta "input") que a imagem mudou de fato */
@@ -55,9 +84,30 @@ export function ImageInput({
     queueMicrotask(() => hiddenRef.current?.dispatchEvent(new Event("input", { bubbles: true })));
   }
 
-  function closeCrop() {
-    if (cropping) URL.revokeObjectURL(cropping.src);
-    setCropping(null);
+  function closeSmart() {
+    abortRef.current?.abort();
+    if (smart) revokeSmart(smart);
+    setSmart(null);
+  }
+
+  /** pede a sugestão e monta a imagem final; sem sugestão, a imagem inteira (nunca corta nada) */
+  async function prepare(src: string, type: string) {
+    const ctl = new AbortController();
+    abortRef.current = ctl;
+    try {
+      const a = await analyzeImage(src, type, aspect, ctl.signal);
+      // fundo transparente vence a cor que a IA disse (ela pode ter visto o vazio como preto)
+      const hint = withEdges(a.hint, a.clear);
+      const framing = hint ? frameFromHint(a.img, aspect, hint) : fitAll(a.img, aspect, a.edge);
+      const blob = await renderFramed(a.el, a.img, aspect, framing.state, framing.fill, type);
+      if (ctl.signal.aborted) return;
+      setSmart({ src, type, phase: "preview", framing, suggested: Boolean(a.hint), result: { url: URL.createObjectURL(blob), blob } });
+    } catch {
+      if (ctl.signal.aborted) return;
+      URL.revokeObjectURL(src);
+      setSmart(null);
+      fail("Não foi possível abrir esta imagem. Tente outra foto (JPG ou PNG).");
+    }
   }
 
   function fail(msg: string) {
@@ -74,8 +124,11 @@ export function ImageInput({
     const willCrop = crop && file.type !== "image/gif";
     if (file.size > (willCrop ? MAX_CROP_SOURCE : MAX_UPLOAD))
       return fail(willCrop ? "Imagem grande demais — o limite é 25 MB." : "Imagem grande demais — o limite é 5 MB.");
-    if (willCrop) setCropping({ src: URL.createObjectURL(file), type: file.type });
-    else void upload(file);
+    if (willCrop) {
+      const src = URL.createObjectURL(file);
+      setSmart({ src, type: file.type, phase: "analyzing" });
+      void prepare(src, file.type);
+    } else void upload(file);
   }
 
   async function upload(file: Blob, filename?: string) {
@@ -119,15 +172,33 @@ export function ImageInput({
     <div className={cn("grid gap-2", className)}>
       {/* data-touch: o formulário conta como alteração só a foto enviada (ou removida), não a escolha cancelada */}
       <input ref={hiddenRef} type="hidden" name={name} value={url} data-touch="1" />
-      {cropping && (
-        <ImageCropDialog
-          src={cropping.src}
-          sourceType={cropping.type}
+      {smart && smart.phase !== "adjust" && (
+        <ImageSmartPreview
           kind={aspect}
-          onCancel={closeCrop}
+          result={smart.result?.url ?? null}
+          suggested={Boolean(smart.suggested)}
+          busy={false}
+          onCancel={closeSmart}
+          onAdjust={() => setSmart({ ...smart, phase: "adjust" })}
+          onUse={() => {
+            const blob = smart.result?.blob;
+            closeSmart();
+            if (blob) void upload(blob, fileName(blob));
+          }}
+        />
+      )}
+      {smart?.phase === "adjust" && (
+        <ImageCropDialog
+          src={smart.src}
+          sourceType={smart.type}
+          kind={aspect}
+          initial={smart.framing?.state}
+          fill={smart.framing?.fill}
+          // fechar o ajuste volta para a prévia sugerida
+          onCancel={() => setSmart({ ...smart, phase: "preview" })}
           onDone={(image) => {
-            closeCrop();
-            void upload(image, `recorte.${image.type.split("/")[1] ?? "webp"}`);
+            closeSmart();
+            void upload(image, fileName(image));
           }}
         />
       )}
