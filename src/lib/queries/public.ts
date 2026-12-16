@@ -449,6 +449,8 @@ export type CouponCardData = {
   discountType: string;
   discountValue: number;
   minOrder: number | null;
+  /** boas-vindas: só no primeiro pedido do cliente na loja */
+  firstOrderOnly: boolean;
   endsAt: Date | null;
   store: { id: string; slug: string; name: string; logoUrl: string | null; brandColor: string; category: CategoryLite };
 };
@@ -487,6 +489,7 @@ export async function getActiveCoupons(take = 200, categorySlug?: string, city?:
       discountType: c.discountType,
       discountValue: c.discountValue,
       minOrder: c.minOrder,
+      firstOrderOnly: c.firstOrderOnly,
       endsAt: c.endsAt,
       store: c.store,
     }));

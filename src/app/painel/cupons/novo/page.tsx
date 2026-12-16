@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/misc";
 import { CouponForm } from "@/components/painel/coupon-form";
-import { COUPON_TEMPLATES } from "@/components/painel/coupon-utils";
+import { COUPON_TEMPLATES, newCouponBase } from "@/components/painel/coupon-utils";
 import { todayKey } from "@/lib/queries/merchant";
 import { saveCoupon } from "../actions";
 
@@ -25,17 +25,10 @@ export default async function NovoCupomPage({ searchParams }: PageProps<"/painel
         action={saveCoupon}
         store={{ name: store.name, brandColor: store.brandColor, logoUrl: store.logoUrl }}
         coupon={{
-          code: "",
-          title: "",
-          description: "",
-          discountType: "PERCENT",
-          discountValue: 10,
-          minOrder: null,
-          ...model?.coupon,
+          ...newCouponBase(model),
           startsAt: todayKey(),
           endsAt: "",
           maxUses: null,
-          oncePerCustomer: true,
           active: true,
         }}
       />

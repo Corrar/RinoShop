@@ -35,6 +35,7 @@ export default async function EditarCupomPage({ params }: PageProps<"/painel/cup
           endsAt: c.endsAt ? localDayKey(c.endsAt) : "",
           maxUses: c.maxUses,
           oncePerCustomer: c.oncePerCustomer,
+          firstOrderOnly: c.firstOrderOnly,
           active: c.active,
           uses: c.uses,
         }}

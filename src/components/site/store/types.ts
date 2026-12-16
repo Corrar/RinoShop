@@ -70,6 +70,8 @@ export type StoreBasics = {
   kind: StoreKind;
   /** quem está vendo entrou na conta (cupom de uso único só vale com conta) */
   loggedIn?: boolean;
+  /** quem está vendo já tem pedido (não cancelado) nesta loja: cupom de boas-vindas não vale */
+  returning?: boolean;
   /** cartão fidelidade (null = loja sem programa e cliente sem prêmio guardado) */
   loyalty: StoreLoyalty | null;
 };

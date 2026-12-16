@@ -412,3 +412,38 @@ describe("serviço: mesmo serviço duas vezes e texto das respostas", () => {
     expect(msg).not.toContain("?:");
   });
 });
+
+describe("cupom de boas-vindas (só no primeiro pedido na loja)", () => {
+  const welcome = coupon({ discountType: "PERCENT", discountValue: 10, firstOrderOnly: true, oncePerCustomer: true });
+  const ctx = { subtotal: 5000, mode: "PICKUP" as const, deliveryFee: 0 };
+  it("cliente novo com conta ganha o desconto", () => {
+    const r = evaluateCoupon(welcome, { ...ctx, guest: false, returning: false });
+    expect(r.valid).toBe(true);
+    expect(r.discount).toBe(500);
+  });
+  it("sem conta: pede para entrar (não dá para saber se é o primeiro pedido)", () => {
+    const r = evaluateCoupon(welcome, { ...ctx, guest: true });
+    expect(r.valid).toBe(false);
+    expect(r.needsLogin).toBe(true);
+    expect(r.reason).toMatch(/primeiro pedido/i);
+  });
+  it("quem já comprou na loja não usa, e a sacola diz por quê", () => {
+    const r = evaluateCoupon(welcome, { ...ctx, guest: false, returning: true });
+    expect(r.valid).toBe(false);
+    expect(r.notFirst).toBe(true);
+    expect(r.needsLogin).toBe(false);
+    expect(r.reason).toBe("Este cupom é só para o primeiro pedido nesta loja.");
+  });
+  it("cupom comum não muda para quem já comprou", () => {
+    const r = evaluateCoupon(coupon({ discountType: "FIXED", discountValue: 300 }), { ...ctx, guest: false, returning: true });
+    expect(r.valid).toBe(true);
+  });
+  it("o total da sacola segue a mesma regra", () => {
+    const lines = cart();
+    const novo = computeTotals({ lines, mode: "PICKUP", deliveryFee: null, coupon: welcome, guest: false, returning: false });
+    const antigo = computeTotals({ lines, mode: "PICKUP", deliveryFee: null, coupon: welcome, guest: false, returning: true });
+    expect(novo.discount).toBeGreaterThan(0);
+    expect(antigo.discount).toBe(0);
+    expect(antigo.total).toBe(antigo.subtotal);
+  });
+});

@@ -25,6 +25,7 @@ import {
   deliveryQuote,
   parseZones,
   findCoupon,
+  FIRST_ORDER_ONLY_MESSAGE,
   answersKey,
   cleanLineAnswers,
   lineKey,
@@ -192,10 +193,12 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   if (input.coupon && !hasReward) {
     const coupons = await db.coupon.findMany({
       where: { storeId: store.id, ...activeCouponWhere() },
-      select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true, oncePerCustomer: true },
+      select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true, oncePerCustomer: true, firstOrderOnly: true },
     });
     coupon = findCoupon(coupons, input.coupon);
   }
+  // cupom de boas-vindas: o cliente já tem pedido (não cancelado) nesta loja?
+  const returning = coupon?.firstOrderOnly && userId ? (await db.order.count({ where: { storeId: store.id, userId, status: { not: "CANCELLED" } } })) > 0 : false;
   const neighborhood = mode === "DELIVERY" ? (input.neighborhood ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
   const quote = deliveryQuote(
     { deliveryFee: store.deliveryFee, deliveryZones: parseZones(store.deliveryZones), deliveryZonesOnly: store.deliveryZonesOnly },
@@ -208,6 +211,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     coupon,
     reward: hasReward ? loyaltyRules(store) : null,
     guest: !userId,
+    returning,
   });
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
@@ -245,6 +249,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponGone: Boolean(input.coupon) && !coupon && !hasReward,
     /** cupom de uso único pedido sem conta (o WhatsApp digitado é fácil de trocar) */
     couponNeedsLogin: Boolean(totals.coupon?.needsLogin),
+    /** o motivo dito na sacola (boas-vindas e uso único têm textos diferentes) */
+    couponLoginReason: totals.coupon?.needsLogin ? totals.coupon.reason : null,
+    couponNotFirst: Boolean(totals.coupon?.notFirst),
     /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
     rewardGone: wantsReward && !hasReward,
   };
@@ -367,7 +374,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
   if (priced.couponNeedsLogin)
-    throw new OrderError("Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom e envie de novo.");
+    throw new OrderError(
+      priced.couponLoginReason
+        ? `${priced.couponLoginReason} Ou tire o cupom e envie de novo.`
+        : "Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom e envie de novo.",
+    );
+  if (priced.couponNotFirst) throw new OrderError(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.`);
   // prêmio já usado (outra aba, pedido anterior nesta página): diz isso antes de falar em preço
   if (priced.rewardGone)
     throw new OrderError(
@@ -394,7 +406,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, agenda, ...data } = priced;
+  void _f;
+  void _lr;
   const slot = cleanSlot(input.preferredSlot);
   // loja com agenda: sem dia e período o pedido passaria por fora das vagas
   if (hasAgenda(agenda) && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
@@ -407,7 +421,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   const token = orderToken(input.idemKey);
   try {
     return await db.$transaction(async (tx) => {
-      if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
+      if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId, input.customer.phone);
       if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
@@ -494,14 +508,29 @@ export function storeClosedMessage(openingHours: string, at = new Date()): strin
  * caminho, se o cupom é de uso único e o cliente está sem conta, ou se este cliente
  * (conta ou WhatsApp) já usou o cupom.
  */
-async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, userId: string | null, phone: string) {
+async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, storeId: string, userId: string | null, phone: string) {
+  // boas-vindas: trava a loja antes do cupom. A loja pode ter dois cupons de boas-vindas, e só a
+  // trava de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos. Loja
+  // primeiro, cupom depois: a mesma ordem para todos, sem risco de um esperar o outro para sempre.
+  const flags = await tx.coupon.findUnique({ where: { id: couponId }, select: { firstOrderOnly: true } });
+  if (flags?.firstOrderOnly) await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
   // trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos
   await tx.$queryRaw`SELECT 1 FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`;
-  const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true } });
+  const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true, firstOrderOnly: true } });
   if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
   // sem conta o limite seria só o WhatsApp digitado, fácil de trocar a cada pedido
+  if (coupon.firstOrderOnly && !userId)
+    throw new OrderError("Este cupom é para o primeiro pedido na loja. Entre na sua conta para usar.");
   if (coupon.oncePerCustomer && !userId)
     throw new OrderError("Este cupom vale uma vez por cliente. Entre na sua conta para usar.");
+  // boas-vindas: nenhum pedido anterior (não cancelado) nesta loja, pela conta ou pelo WhatsApp.
+  // Conferido aqui, com o cupom travado, para dois "primeiros pedidos" juntos não passarem.
+  if (coupon.firstOrderOnly) {
+    const before = await tx.order.count({
+      where: { storeId, status: { not: "CANCELLED" }, OR: [{ customerPhone: phone }, ...(userId ? [{ userId }] : [])] },
+    });
+    if (before > 0) throw new OrderError(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.`);
+  }
   if (coupon.oncePerCustomer) {
     const used = await tx.order.count({
       where: {

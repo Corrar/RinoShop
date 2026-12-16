@@ -108,7 +108,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const loyaltyOn = loyaltyRules(store);
-  const [favorites, ownOld, pastOrder, loyaltyCard, bought] = await Promise.all([
+  const hasWelcome = store.coupons.some((c) => c.firstOrderOnly);
+  const [favorites, ownOld, pastOrder, loyaltyCard, bought, priorOrders] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -124,7 +125,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getLoyaltyCard(store.id, user?.id),
     // só quem comprou avalia: libera o formulário de avaliação
     user && user.id !== store.ownerId ? hasBoughtAt(user.id, store.id) : false,
+    // cupom de boas-vindas: já tem pedido (não cancelado) nesta loja? Só consulta se a loja tem um
+    user && hasWelcome
+      ? db.order.count({ where: { storeId: store.id, userId: user.id, status: { not: "CANCELLED" } }, take: 1 })
+      : 0,
   ]);
+  const returning = priorOrders > 0;
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
   const loyalty =
@@ -195,6 +201,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
     loggedIn: Boolean(user),
+    returning,
     loyalty,
   };
 
@@ -263,6 +270,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     discountValue: c.discountValue,
     minOrder: c.minOrder,
     oncePerCustomer: c.oncePerCustomer,
+    firstOrderOnly: c.firstOrderOnly,
     endsAt: c.endsAt ? c.endsAt.toISOString() : null,
   }));
 
