@@ -5,7 +5,7 @@ import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
@@ -17,6 +17,7 @@ import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
+import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
@@ -63,7 +64,28 @@ function CartBody({ titleId }: { titleId: string }) {
   const [slotDayPick, setSlotDayPick] = useState<string | null>(null);
   const [slotPeriod, setSlotPeriod] = useState<SlotPeriod>("ANY");
   const [slotChoices] = useState(() => slotDays());
-  const preferredSlot = store.kind === "service" && slotDayPick ? `${slotDayPick}|${slotPeriod}` : null;
+  // agenda do prestador: períodos fechados ou lotados (null = sem agenda ou ainda não carregou)
+  const [agenda, setAgenda] = useState<DayAvailability[] | null>(null);
+  useEffect(() => {
+    if (store.kind !== "service") return;
+    let alive = true;
+    fetch(`/api/loja/${store.slug}/agenda`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { agenda?: boolean; days?: DayAvailability[] } | null) => {
+        if (alive && d?.agenda && Array.isArray(d.days)) setAgenda(d.days);
+      })
+      // sem rede: o seletor fica livre e o servidor confere no envio
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [store.kind, store.slug]);
+  const slotState = (day: string, period: SlotPeriod) => agenda?.find((d) => d.day === day)?.periods[period] ?? "free";
+  const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
+  // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
+  const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
+  const preferredSlot = store.kind === "service" && slotDayPick && slotOk ? `${slotDayPick}|${slotPeriod}` : null;
+  const pending = lines.find((l) => l.needsAnswers);
   const bodyRef = useRef<HTMLDivElement>(null);
   // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
   const idemKey = useRef<string>("");
@@ -111,6 +133,16 @@ function CartBody({ titleId }: { titleId: string }) {
       toast.error("Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom.");
       return;
     }
+    if (pending) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`Responda as perguntas de ${pending.name} antes de enviar.`);
+      return;
+    }
+    if (slotDayPick && !slotOk) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error("Esse período não está disponível. Escolha outro dia ou horário.");
+      return;
+    }
     if (paused) {
       toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
       return;
@@ -128,7 +160,7 @@ function CartBody({ titleId }: { titleId: string }) {
       const res = await placeOrder({
         idemKey: idemKey.current,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.answers ? { answers: l.answers } : {}) })),
         mode,
         coupon: ctx.reward.on ? null : (ctx.cart?.coupon ?? null),
         useReward: ctx.reward.on,
@@ -257,6 +289,12 @@ function CartBody({ titleId }: { titleId: string }) {
                 color={store.brandColor}
                 onQty={(q) => ctx.setQty(l.key, q)}
                 onNote={(n) => ctx.setNote(l.key, n)}
+                onAnswer={() => {
+                  // tira o item sem resposta e abre a ficha para o cliente responder
+                  ctx.setQty(l.key, 0);
+                  ctx.closeCart();
+                  ctx.openProduct(l.productId);
+                }}
               />
             ))}
           </ul>
@@ -360,20 +398,32 @@ function CartBody({ titleId }: { titleId: string }) {
 
         {/* SERVIÇO: QUANDO PREFERE */}
         {store.kind === "service" && (
-          <Block title="Quando você prefere?" hint="Opcional. A loja confirma o dia e o horário com você.">
+          <Block
+            field="slot"
+            title="Quando você prefere?"
+            hint={agenda ? "Opcional. Mostramos só os períodos com vaga; a loja confirma com você." : "Opcional. A loja confirma o dia e o horário com você."}
+          >
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="radiogroup" aria-label="Dia preferido">
               {[{ day: null as string | null, label: "Tanto faz" }, ...slotChoices].map((d) => {
                 const active = slotDayPick === d.day;
+                const off = d.day != null && !dayOpen(d.day);
                 return (
                   <button
                     key={d.day ?? "any"}
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setSlotDayPick(d.day)}
+                    disabled={off}
+                    onClick={() => {
+                      setSlotDayPick(d.day);
+                      // cai no primeiro período com vaga daquele dia
+                      if (d.day && slotState(d.day, slotPeriod) !== "free")
+                        setSlotPeriod(SLOT_PERIODS.find((p) => slotState(d.day!, p.id) === "free")?.id ?? "ANY");
+                    }}
                     className={cn(
                       "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
                       active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                      off && "cursor-not-allowed border-line bg-sunken text-fg-3 line-through hover:border-line",
                     )}
                   >
                     {d.label}
@@ -385,19 +435,23 @@ function CartBody({ titleId }: { titleId: string }) {
               <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Período preferido">
                 {SLOT_PERIODS.map((p) => {
                   const active = slotPeriod === p.id;
+                  const state = slotState(slotDayPick, p.id);
                   return (
                     <button
                       key={p.id}
                       type="button"
                       role="radio"
                       aria-checked={active}
+                      disabled={state !== "free"}
                       onClick={() => setSlotPeriod(p.id)}
                       className={cn(
-                        "h-10 rounded-[8px] border px-2 text-[13.5px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                        active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                        "min-h-10 rounded-[8px] border px-2 py-1 text-[13.5px] font-medium leading-tight transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
+                        active && state === "free" ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                        state !== "free" && "cursor-not-allowed border-line bg-sunken text-fg-3 hover:border-line",
                       )}
                     >
                       {p.label}
+                      {state !== "free" && <span className="block text-[11.5px] font-normal">{state === "full" ? "Lotado" : "Não atende"}</span>}
                     </button>
                   );
                 })}

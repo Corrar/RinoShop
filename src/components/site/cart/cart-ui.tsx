@@ -126,6 +126,7 @@ export function CartLineRow({
   maxQty = 99,
   onQty,
   onNote,
+  onAnswer,
   compact = false,
   notePlaceholder = "Ex.: sem cebola",
   single = false,
@@ -138,6 +139,8 @@ export function CartLineRow({
   color?: string;
   onQty: (qty: number) => void;
   onNote?: (note: string) => void;
+  /** serviço: falta responder as perguntas da loja (tira o item e abre a ficha de novo) */
+  onAnswer?: () => void;
   compact?: boolean;
   /** exemplo do campo de observação (muda com o tipo de loja) */
   notePlaceholder?: string;
@@ -166,6 +169,25 @@ export function CartLineRow({
         </div>
         {line.chosen.length > 0 && (
           <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug text-fg-2">{optionsText(line.chosen)}</p>
+        )}
+        {(line.answered?.length ?? 0) > 0 && (
+          <ul className="mt-0.5 grid gap-0.5 text-[13px] leading-snug text-fg-2">
+            {line.answered!.map((a) => (
+              <li key={a.q} className="line-clamp-2">
+                {a.q}: <span className="text-ink">{a.a}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {line.needsAnswers && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[13px] leading-snug text-coral">
+            <span>A loja precisa de uma informação para este serviço.</span>
+            {onAnswer && (
+              <button type="button" onClick={onAnswer} className="font-semibold underline underline-offset-2">
+                Responder
+              </button>
+            )}
+          </p>
         )}
         {line.unitPrice < line.listPrice && !compact && (
           <p className="text-[12.5px] text-fg-2 tabular-nums">

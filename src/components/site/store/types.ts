@@ -4,6 +4,7 @@ import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
+import type { ServiceQuestion } from "@/lib/service-questions";
 
 /* Tipos serializáveis passados do servidor para os componentes da página da loja */
 
@@ -29,6 +30,10 @@ export type MenuProduct = {
   emoji: string;
   /** adicionais e variações */
   options: OptionGroup[];
+  /** serviço: duração aproximada em minutos (null = não informada) */
+  durationMin: number | null;
+  /** serviço: perguntas que o cliente responde antes de pôr na sacola */
+  questions: ServiceQuestion[];
 };
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };

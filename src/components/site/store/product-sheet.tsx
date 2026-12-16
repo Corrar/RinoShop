@@ -2,9 +2,10 @@
 
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
-import { Check, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
+import { Check, Clock, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, resolveOptions, unitPrice, type OptionGroup } from "@/lib/cart";
 import { priceText } from "@/lib/price-type";
+import { ANSWER_MAX, NO, YES, cleanAnswers, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -38,6 +39,10 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [tried, setTried] = useState(false);
+  // serviço: respostas às perguntas da loja (id da pergunta → resposta)
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const answered = cleanAnswers(p.questions, answers);
+  const unanswered = answered.ok ? null : (p.questions.find((q) => q.label === answered.missing) ?? null);
   const groupsRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
@@ -82,11 +87,16 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+    if (unanswered) {
+      setTried(true);
+      groupsRef.current?.querySelector(`[data-question="${unanswered.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     if (left === 0) {
       toast(single ? `${p.name} já está na sua sacola.` : `Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
       return;
     }
-    if (add(p.id, Math.min(qty, maxQty), note, opts.ids)) {
+    if (add(p.id, Math.min(qty, maxQty), note, opts.ids, answers)) {
       flyToCart(artRef.current);
       closeProduct();
     }
@@ -132,7 +142,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           </div>
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
-          <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" className="mt-3" />
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" />
+            {p.durationMin && (
+              <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
+                <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {durationText(p.durationMin)}
+              </span>
+            )}
+          </div>
           {p.priceType !== "FIXED" && (
             <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
               {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
@@ -158,8 +175,18 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </p>
           )}
 
-          {p.available && p.options.length > 0 && (
+          {p.available && (p.options.length > 0 || p.questions.length > 0) && (
             <div ref={groupsRef} className="-mx-5 mt-6 grid gap-5 sm:-mx-7">
+              {p.questions.map((q) => (
+                <QuestionBlock
+                  key={q.id}
+                  question={q}
+                  value={answers[q.id] ?? ""}
+                  onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}
+                  disabled={!enabled}
+                  error={tried && unanswered?.id === q.id}
+                />
+              ))}
               {p.options.map((g) => (
                 <OptionGroupBlock
                   key={g.id}
@@ -246,6 +273,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               >
                 <span className="truncate">{missing && tried ? (
                     `Escolha: ${missing.name}`
+                  ) : unanswered && tried ? (
+                    `Responda: ${unanswered.label}`
                   ) : single && left === 0 ? (
                     "Já está na sacola"
                   ) : closedByHours(store) && !p.leadTimeDays ? (
@@ -356,6 +385,83 @@ function OptionGroupBlock({
           );
         })}
       </ul>
+    </fieldset>
+  );
+}
+
+/** Pergunta da loja (serviço): texto curto, sim/não ou uma escolha */
+function QuestionBlock({
+  question: q,
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  question: ServiceQuestion;
+  value: string;
+  onChange: (v: string) => void;
+  disabled: boolean;
+  error: boolean;
+}) {
+  const id = useId();
+  const choices = q.kind === "yesno" ? [YES, NO] : q.kind === "choice" ? (q.choices ?? []) : [];
+  return (
+    <fieldset data-question={q.id} className="min-w-0">
+      <legend className="flex w-full items-center justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+        <label htmlFor={q.kind === "text" ? id : undefined} className="min-w-0">
+          <span className="block text-[15px] font-semibold text-ink">{q.label}</span>
+          <span className="block text-[12.5px] text-fg-2">{q.required ? "A loja precisa saber" : "Opcional"}</span>
+        </label>
+        {q.required && (
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-[.04em]",
+              value.trim() ? "bg-mint-soft text-mint" : error ? "bg-coral text-white" : "bg-ink text-white",
+            )}
+          >
+            {value.trim() ? <Check className="size-3.5" strokeWidth={3} /> : "Obrigatório"}
+          </span>
+        )}
+      </legend>
+      {q.kind === "text" ? (
+        <input
+          id={id}
+          type="text"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value.slice(0, ANSWER_MAX))}
+          maxLength={ANSWER_MAX}
+          autoComplete="off"
+          placeholder="Sua resposta"
+          className={cn(
+            "mx-5 mt-3 block h-12 w-[calc(100%-2.5rem)] rounded-[16px] bg-card px-3.5 text-[14.5px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]",
+            error && "ring-[1.5px] ring-coral",
+          )}
+        />
+      ) : (
+        <div role="radiogroup" aria-label={q.label} className="flex flex-wrap gap-2 px-5 pt-3 sm:px-7">
+          {choices.map((c) => {
+            const on = value === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={disabled}
+                // opcional: tocar de novo desmarca
+                onClick={() => onChange(on && !q.required ? "" : c)}
+                className={cn(
+                  "min-h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors disabled:opacity-50",
+                  on ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                )}
+              >
+                {c}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </fieldset>
   );
 }
