@@ -3,9 +3,10 @@
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChefHat, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
+import { Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
+import { slotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
@@ -101,6 +102,13 @@ export function OrderDialog({
               </a>
             </div>
           </Box>
+
+          {slotText(o.preferredSlot) && (
+            <Box title="Quando o cliente prefere" icon={<Clock className="size-4" />}>
+              <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{slotText(o.preferredSlot)}</p>
+              <p className="text-[13px] text-fg-2">É uma preferência. Confirme o dia e o horário com o cliente.</p>
+            </Box>
+          )}
 
           <Box
             title={o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada no balcão" : "Recebimento"}

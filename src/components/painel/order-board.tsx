@@ -8,6 +8,7 @@ import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from 
 import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
+import { slotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
@@ -551,6 +552,11 @@ function OrderCard({
           )}
         </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
+        {slotText(o.preferredSlot) && (
+          <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
+            <Clock className="size-3.5 shrink-0" /> Prefere {slotText(o.preferredSlot)}
+          </p>
+        )}
         <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
           {shown.map((it, i) => (
             <li key={i} className="truncate">

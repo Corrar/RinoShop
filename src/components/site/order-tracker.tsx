@@ -67,6 +67,8 @@ type OrderView = {
   };
   /** loja de serviço: atendimento no local em vez de preparo e retirada */
   service?: boolean;
+  /** serviço: dia e período preferidos, já por extenso ("sexta, 18/12, à tarde") */
+  preferredWhen?: string;
 };
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
@@ -369,6 +371,15 @@ export function OrderTracker({
               )}
             </span>
           </p>
+          {order.preferredWhen && (
+            <p className="flex items-start gap-2">
+              <Clock className="mt-0.5 size-4 shrink-0 text-fg-3" />
+              <span>
+                Você prefere <b className="font-medium">{order.preferredWhen}</b>
+                <span className="text-fg-2"> · a loja confirma com você</span>
+              </span>
+            </p>
+          )}
           {order.payment && (
             <p className="flex items-start gap-2">
               <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />

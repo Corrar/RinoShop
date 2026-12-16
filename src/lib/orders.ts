@@ -11,6 +11,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
 import { loyaltyRules } from "@/lib/loyalty";
+import { cleanSlot } from "@/lib/preferred-slot";
 import { awardStamp, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import {
   MAX_QTY,
@@ -279,6 +280,8 @@ export const checkoutSchema = orderInputSchema.extend({
   changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
   /** total que o cliente viu na sacola: se o servidor chegar a outro valor, o pedido não entra */
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
+  /** serviço: dia e período em que o cliente prefere ser atendido ("AAAA-MM-DD|PERÍODO") */
+  preferredSlot: z.string().max(24).nullable().optional(),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
@@ -383,6 +386,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
           payment: input.payment,
           changeFor,
+          // preferência do cliente (dia fora do prazo ou texto estranho vira "sem preferência")
+          preferredSlot: cleanSlot(input.preferredSlot),
           lines: {
             create: data.items.map((i) => ({
               productId: i.productId,
@@ -569,6 +574,7 @@ const trackingSelect = {
   changeFor: true,
   etaMinutes: true,
   leadTimeDays: true,
+  preferredSlot: true,
   acceptedAt: true,
   readyAt: true,
   completedAt: true,
@@ -721,6 +727,7 @@ const boardSelect = {
   changeFor: true,
   etaMinutes: true,
   leadTimeDays: true,
+  preferredSlot: true,
   acceptedAt: true,
   readyAt: true,
   completedAt: true,

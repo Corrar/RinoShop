@@ -3,6 +3,7 @@ import { normalize } from "./utils";
 import { rewardDiscount, type LoyaltyRules } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
 import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
+import { slotText } from "./preferred-slot";
 
 /* ==========================================================================
    Sacola (carrinho) — lógica pura: preços, cupons, totais e a mensagem do
@@ -445,6 +446,8 @@ export type OrderMessageInput = {
   changeFor?: number | null;
   /** loja fechada no momento do envio */
   storeClosed?: boolean;
+  /** serviço: dia e período preferidos ("AAAA-MM-DD|PERÍODO") */
+  preferredSlot?: string | null;
   /** pedido já registrado no app: número e link de acompanhamento */
   /** pedido já gravado: número, link de acompanhamento e link do painel da loja */
   placed?: { number: string; url: string; panelUrl?: string };
@@ -522,6 +525,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   } else {
     out.push("*Recebimento:* combinar com a loja");
   }
+  const when = slotText(o.preferredSlot);
+  if (when) out.push(`*Prefiro ser atendido:* ${when}`);
   out.push("");
 
   if (o.payment) {

@@ -19,6 +19,7 @@ import {
 } from "@/lib/orders";
 import { notifyOrderStatus, orderStatusPush, remindStoreIfWaiting } from "@/lib/push";
 import { applyLowerGoal } from "@/lib/loyalty-server";
+import { slotDay } from "@/lib/preferred-slot";
 
 const NAME = "Teste Vitest";
 const allDay = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["00:00", "23:59"]]])));
@@ -730,6 +731,64 @@ describe("sob encomenda", () => {
       await expect(place("18990000092")).rejects.toThrow(/pausou/);
     } finally {
       await db.store.update({ where: { id: store.id }, data: { openingHours: allDay, acceptingOrders: true } });
+    }
+  });
+});
+
+describe("serviços: preço em aberto e dia preferido", () => {
+  const order = (lines: { productId: string; qty: number; note: string }[], preferredSlot?: string | null) =>
+    createAppOrder(
+      {
+        idemKey: randomUUID(),
+        storeId: store.id,
+        lines,
+        mode: "PICKUP",
+        coupon: null,
+        customer: { name: NAME, phone: "18990000091", address: "", reference: "" },
+        payment: "PIX",
+        changeFor: null,
+        preferredSlot,
+      },
+      null,
+    );
+
+  it("sob orçamento entra sem preço e 'a partir de' leva a marca no item", async () => {
+    const before = await db.product.findUniqueOrThrow({ where: { id: product.id }, select: { priceType: true } });
+    try {
+      // sob orçamento: o preço gravado no produto não pode ser cobrado
+      await db.product.update({ where: { id: product.id }, data: { priceType: "QUOTE" } });
+      const lines = [{ productId: product.id, qty: 1, note: "" }];
+      const quote = await priceOrder({ storeId: store.id, lines, mode: "PICKUP", coupon: null });
+      expect(quote.total).toBe(0);
+      expect(quote.items[0].unitPrice).toBe(0);
+      expect(quote.items[0].priceType).toBe("QUOTE");
+      const o = await order(lines);
+      const saved = await getTrackedOrder(o.id, o.token, null);
+      expect(saved?.total).toBe(0);
+      expect(saved?.items[0].priceType).toBe("QUOTE");
+
+      await db.product.update({ where: { id: product.id }, data: { priceType: "FROM" } });
+      const from = await priceOrder({ storeId: store.id, lines, mode: "PICKUP", coupon: null });
+      const unit = product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price;
+      expect(from.total).toBe(unit);
+      expect(from.items[0].priceType).toBe("FROM");
+    } finally {
+      await db.product.update({ where: { id: product.id }, data: { priceType: before.priceType } });
+    }
+    // preço fechado não grava marca nenhuma
+    const fixed = await priceOrder({ storeId: store.id, lines: [{ productId: product.id, qty: 1, note: "" }], mode: "PICKUP", coupon: null });
+    expect(fixed.items[0].priceType).toBeUndefined();
+  });
+
+  it("grava o dia preferido válido e descarta dia passado ou texto estranho", async () => {
+    const lines = [{ productId: product.id, qty: 1, note: "" }];
+    const tomorrow = slotDay(new Date(), 1);
+    const ok = await order(lines, `${tomorrow}|AFTERNOON`);
+    expect((await getTrackedOrder(ok.id, ok.token, null))?.preferredSlot).toBe(`${tomorrow}|AFTERNOON`);
+
+    for (const bad of ["2020-01-01|MORNING", "amanhã cedo", `${tomorrow}|MADRUGADA`, null, undefined]) {
+      const o = await order(lines, bad);
+      expect((await getTrackedOrder(o.id, o.token, null))?.preferredSlot).toBeNull();
     }
   });
 });

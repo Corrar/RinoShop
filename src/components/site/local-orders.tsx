@@ -5,7 +5,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { date, money } from "@/lib/format";
+import { date } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { myOrdersStore, trackingHref } from "@/components/site/cart/my-orders";

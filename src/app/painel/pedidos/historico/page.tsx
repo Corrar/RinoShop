@@ -4,7 +4,7 @@ import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, X 
 import { requireMerchant } from "@/lib/auth";
 import { countNewOrders, searchStoreOrders } from "@/lib/orders";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
-import { date, money } from "@/lib/format";
+import { date } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { SURFACE } from "@/components/painel/surface";
