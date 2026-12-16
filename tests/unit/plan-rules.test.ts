@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_PURCHASE_BLOCKED } from "@/lib/app-mode";
-import { planChangeRefusal, trialNotice } from "@/lib/plan-rules";
+import { couponActiveOnSave, planChangeRefusal, productLimitMessage, trialNotice } from "@/lib/plan-rules";
 
 const base = { inApp: false, billingEnabled: true, storeStatus: "ACTIVE", priceMonthly: 4990 };
 
@@ -54,5 +54,25 @@ describe("trialNotice", () => {
 
   it("fora do teste: nada", () => {
     expect(trialNotice({ status: "ACTIVE", currentPeriodEnd: days(-1), plan: { priceMonthly: 4990 } }, now)).toBeNull();
+  });
+});
+
+describe("limite do plano: cupons e produtos", () => {
+  it("cupom novo com o limite cheio é salvo pausado (como a página promete)", () => {
+    expect(couponActiveOnSave({ wantActive: true, stillValid: true, live: 1, max: 1 })).toEqual({ active: false, paused: true });
+  });
+
+  it("com vaga, ou sem limite, fica como o lojista marcou", () => {
+    expect(couponActiveOnSave({ wantActive: true, stillValid: true, live: 0, max: 1 })).toEqual({ active: true, paused: false });
+    expect(couponActiveOnSave({ wantActive: true, stillValid: true, live: 9, max: null })).toEqual({ active: true, paused: false });
+    expect(couponActiveOnSave({ wantActive: false, stillValid: true, live: 5, max: 1 })).toEqual({ active: false, paused: false });
+    // vencido não conta no limite
+    expect(couponActiveOnSave({ wantActive: true, stillValid: false, live: 5, max: 1 })).toEqual({ active: true, paused: false });
+  });
+
+  it("aviso de limite de produtos: no app sem convite para upgrade", () => {
+    expect(productLimitMessage(15, false)).toMatch(/upgrade/);
+    expect(productLimitMessage(15, true)).not.toMatch(/upgrade|Plano/);
+    expect(productLimitMessage(15, true)).toContain("15");
   });
 });

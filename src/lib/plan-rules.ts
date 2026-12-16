@@ -38,3 +38,30 @@ export function trialNotice(sub: TrialSub, now = new Date()): { kind: "over" } |
   if (daysLeft <= 7) return { kind: "ending", daysLeft };
   return null;
 }
+
+/**
+ * Cupom salvo com o limite de cupons ativos do plano cheio: vai pausado (em vez de recusar),
+ * como a página de cupons promete. Cupom vencido não conta no limite.
+ */
+export function couponActiveOnSave({
+  wantActive,
+  stillValid,
+  live,
+  max,
+}: {
+  wantActive: boolean;
+  stillValid: boolean;
+  /** cupons ativos e não vencidos, sem contar este */
+  live: number;
+  max: number | null;
+}) {
+  const paused = wantActive && stillValid && max != null && live >= max;
+  return { active: wantActive && !paused, paused };
+}
+
+/** Limite de produtos atingido. No app Android, sem convite para upgrade (regra da Play). */
+export function productLimitMessage(max: number | null, inApp: boolean) {
+  return inApp
+    ? `Seu plano permite até ${max} produtos. Exclua um produto para cadastrar outro.`
+    : `Seu plano permite até ${max} produtos. Faça um upgrade em Plano para cadastrar mais.`;
+}

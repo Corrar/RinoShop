@@ -4,6 +4,7 @@ import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
+import { couponActiveOnSave } from "@/lib/plan-rules";
 import { getStoreLimits } from "@/lib/billing";
 import { DISCOUNT_TYPES } from "@/lib/constants";
 import { db } from "@/lib/db";
@@ -93,7 +94,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   const parsed = schema.safeParse(formToObject(fd));
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
-  const active = checked(fd, "active");
+  const wantActive = checked(fd, "active");
   // boas-vindas (só no primeiro pedido) sempre implica uma vez por cliente e conta
   const firstOrderOnly = checked(fd, "firstOrderOnly");
   const oncePerCustomer = checked(fd, "oncePerCustomer") || firstOrderOnly;
@@ -108,15 +109,14 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
 
   const endsAt = v.endsAt ? dayEnd(v.endsAt) : null;
   const stillValid = !endsAt || endsAt >= new Date();
-  if (active && stillValid) {
-    const limits = await getStoreLimits(store.id);
-    if (limits.maxCoupons != null && (await countLiveCoupons(store.id, existing?.id)) >= limits.maxCoupons) {
-      return {
-        ok: false,
-        message: `Seu plano permite ${limits.maxCoupons} cupom(ns) ativo(s) ao mesmo tempo. Pause outro cupom ou faça um upgrade em Plano.`,
-      };
-    }
-  }
+  // limite de cupons ativos do plano cheio: salva pausado em vez de recusar (ver lib/plan-rules.ts)
+  const limits = wantActive && stillValid ? await getStoreLimits(store.id) : null;
+  const { active, paused } = couponActiveOnSave({
+    wantActive,
+    stillValid,
+    live: limits?.maxCoupons != null ? await countLiveCoupons(store.id, existing?.id) : 0,
+    max: limits?.maxCoupons ?? null,
+  });
 
   const data = {
     code: v.code,
@@ -143,7 +143,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   }
 
   revalidate(store.slug);
-  redirect(`/painel/cupons?salvo=${existing ? "editado" : "novo"}`);
+  redirect(`/painel/cupons?salvo=${paused ? "pausado" : existing ? "editado" : "novo"}`);
 }
 
 export async function toggleCouponActive(id: string, next?: boolean) {
