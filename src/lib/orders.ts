@@ -391,6 +391,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
+  // ", s/n — Centro": número ou bairro sem a rua não é endereço que a loja encontre
+  if (priced.mode === "DELIVERY" && !/^[\p{L}\p{N}]/u.test(input.customer.address)) throw new OrderError("Informe a rua do endereço de entrega.");
   if (!priced.served)
     throw new OrderError(
       priced.neighborhood

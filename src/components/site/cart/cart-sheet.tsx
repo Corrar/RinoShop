@@ -22,7 +22,7 @@ import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
-import { addressStore, EMPTY_ADDRESS, saveAddress, type AddressParts } from "../address-store";
+import { addressStore, checkoutAddressParts, saveAddress, streetOk, type AddressParts } from "../address-store";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { newKey, pendingKey, PlacedView, setPendingKey, type Placed } from "./placed-view";
 
@@ -54,8 +54,7 @@ function CartBody({ titleId }: { titleId: string }) {
   const leadDays = orderLeadDays(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const saved = useLocalStore(addressStore);
   // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
-  const parts: AddressParts =
-    saved.street || saved.neighborhood ? saved : { ...EMPTY_ADDRESS, street: customer.address, reference: customer.reference };
+  const parts: AddressParts = checkoutAddressParts(saved, customer);
   const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v });
   const [tried, setTried] = useState(false);
   const router = useRouter();
@@ -103,7 +102,8 @@ function CartBody({ titleId }: { titleId: string }) {
       mode,
       name: customer.name,
       phone: customer.phone,
-      address: parts.street.trim() ? customer.address : "",
+      // a rua vem do campo Rua: número ou complemento sozinhos não são endereço
+      address: streetOk(parts.street) ? customer.address : "",
       // "Outro bairro (digitar)" vale; fora da lista só não vale na loja que entrega só nos bairros dela
       neighborhood: checkoutNeighborhood(parts.neighborhood, store.cityNeighborhoods, store.deliveryZones.length > 0 && store.deliveryZonesOnly),
       neighborhoods: store.cityNeighborhoods,

@@ -21,10 +21,28 @@ export const addressStore = createLocalStore<AddressParts>("rinoshop:address", E
   return { street: clip(o.street, 120), number: clip(o.number, 12), neighborhood: clip(o.neighborhood, 60), reference: clip(o.reference, 140) };
 });
 
-/** "Rua Tiradentes, 88 — Vila Nova" (sem número: "s/n") */
+/** "Rua Tiradentes, 88 — Vila Nova" (sem número: "s/n"; sem rua: vazio) */
 export function formatAddress(a: Pick<AddressParts, "street" | "number" | "neighborhood">) {
+  // sem rua não há endereço: ", 88" iria parar no campo Rua e passaria como endereço
+  if (!a.street.trim()) return "";
   const head = [a.street.trim(), a.number.trim() || "s/n"].join(", ");
   return a.neighborhood.trim() ? `${head} — ${a.neighborhood.trim()}` : head;
+}
+
+/** Rua de verdade: começa por letra ou número e tem pelo menos 3 caracteres (", 1" não vale) */
+export function streetOk(street: string) {
+  const s = street.trim();
+  return s.length >= 3 && /^[\p{L}\p{N}]/u.test(s);
+}
+
+/**
+ * Partes do endereço na sacola. O endereço antigo (só texto) vira a "rua" apenas quando
+ * nada foi separado ainda: com o número ou o complemento já digitados, valem as partes
+ * (senão o texto montado voltava para o campo Rua a cada tecla).
+ */
+export function checkoutAddressParts(saved: AddressParts, legacy: { address: string; reference: string }): AddressParts {
+  if (saved.street || saved.number || saved.neighborhood || saved.reference) return saved;
+  return { ...EMPTY_ADDRESS, street: streetOk(legacy.address) ? legacy.address : "", reference: legacy.reference };
 }
 
 /** Parte curta para o topo: "Rua Tiradentes, 88" */
