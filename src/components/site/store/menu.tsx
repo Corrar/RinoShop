@@ -9,6 +9,7 @@ import { Clock, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
+import { groupBySection } from "@/lib/menu-order";
 import { ItemArt } from "@/components/site/item-art";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
@@ -25,17 +26,16 @@ import type { MenuProduct, MenuSection } from "./types";
 const RAIL_ID = "sec-destaques";
 
 function groupMenu(products: MenuProduct[]) {
-  const map = new Map<string, MenuProduct[]>();
-  for (const p of products) {
-    const key = p.section?.trim() || "Outros";
-    map.set(key, [...(map.get(key) ?? []), p]);
-  }
-  const sections: MenuSection[] = [...map.entries()].map(([label, items]) => ({
-    id: `sec-${slugify(label)}`,
-    label,
-    // disponíveis primeiro, mantendo a ordem da loja
-    items: [...items.filter((i) => i.available), ...items.filter((i) => !i.available)],
-  }));
+  // a consulta já vem na ordem da loja; a posição vira a ordem para agrupar pela mesma regra do painel
+  const sections: MenuSection[] = groupBySection(products.map((p, i) => ({ p, section: p.section, sortOrder: i }))).map(({ section: label, items: rows }) => {
+    const items = rows.map((r) => r.p);
+    return {
+      id: `sec-${slugify(label)}`,
+      label,
+      // disponíveis primeiro, mantendo a ordem da loja
+      items: [...items.filter((i) => i.available), ...items.filter((i) => !i.available)],
+    };
+  });
   // com pedidos suficientes, o trilho vira "Mais pedidos"; senão, os destaques da loja
   const top = products
     .filter((p) => p.topRank != null && p.available)
