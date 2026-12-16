@@ -3,7 +3,8 @@ import { termsAccepted } from "@/lib/legal";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
 import { hashPassword } from "./auth";
-import { sealToken, type OAuthProfile } from "./oauth";
+import { sealToken, type AppleEvent, type OAuthProfile } from "./oauth";
+import { revokeAllSessions } from "./revoke";
 
 export type SocialLoginResult =
   | { ok: true; user: { id: string; role: string; name: string; sessionVersion: number }; created: boolean }
@@ -66,7 +67,9 @@ export async function loginWithProfile(profile: OAuthProfile): Promise<SocialLog
     return { ok: true, user: linked, created: false };
   }
 
-  const fallbackName = profile.email.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "Cliente";
+  const fallbackName = isAppleRelay(profile.email)
+    ? "Cliente" // e-mail oculto da Apple: o começo é um código, não um nome
+    : profile.email.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "Cliente";
   try {
     const user = await db.user.create({
       data: {
@@ -94,4 +97,26 @@ export async function loginWithProfile(profile: OAuthProfile): Promise<SocialLog
     }
     throw e;
   }
+}
+
+/** "Ocultar meu e-mail" da Apple: endereço de encaminhamento com um código no lugar do nome */
+export const isAppleRelay = (email: string) => email.toLowerCase().endsWith("@privaterelay.appleid.com");
+
+/**
+ * Aviso da Apple sobre uma conta ligada pelo "Entrar com a Apple":
+ * - consent-revoked (tirou a permissão nos Ajustes) e account-delete (apagou o Apple ID):
+ *   a ligação com a Apple sai e as sessões caem, como a Apple pede. A conta do Vitraa
+ *   fica (pedidos, histórico); dá para entrar de novo com a Apple ou criar uma senha.
+ * - email-disabled / email-enabled: nada a fazer (o envio de e-mail já trata recusa).
+ */
+export async function appleAccountEvent(event: AppleEvent): Promise<"unlinked" | "ignored"> {
+  if (event.type !== "consent-revoked" && event.type !== "account-delete") return "ignored";
+  const link = await db.oAuthAccount.findUnique({
+    where: { provider_subject: { provider: "APPLE", subject: event.sub } },
+    select: { id: true, userId: true },
+  });
+  if (!link) return "ignored";
+  await db.oAuthAccount.delete({ where: { id: link.id } });
+  await revokeAllSessions(link.userId);
+  return "unlinked";
 }

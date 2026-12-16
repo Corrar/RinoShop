@@ -162,3 +162,39 @@ describe("refresh token guardado", () => {
     expect(oauth.openToken(parts.join("."))).toBeNull();
   });
 });
+
+describe("avisos da Apple (servidor a servidor)", () => {
+  const sign = async (claims: Record<string, unknown>, aud = process.env.APPLE_CLIENT_ID!) =>
+    idToken(appleKey, "a1", claims, { iss: "https://appleid.apple.com", aud });
+
+  it("lê o evento assinado pela Apple (events vem como texto JSON)", async () => {
+    fakeProvider(async () => ({}));
+    const jwt = await sign({ events: JSON.stringify({ type: "consent-revoked", sub: "a-9", event_time: 1 }) });
+    expect(await oauth.verifyAppleEvent(jwt)).toEqual({ type: "consent-revoked", sub: "a-9" });
+  });
+
+  it("aceita events como objeto", async () => {
+    fakeProvider(async () => ({}));
+    const jwt = await sign({ events: { type: "account-delete", sub: "a-8" } });
+    expect(await oauth.verifyAppleEvent(jwt)).toEqual({ type: "account-delete", sub: "a-8" });
+  });
+
+  it("recusa aviso feito para outro app ou sem assinatura válida", async () => {
+    fakeProvider(async () => ({}));
+    await expect(oauth.verifyAppleEvent(await sign({ events: { type: "consent-revoked", sub: "x" } }, "outro.app"))).rejects.toThrow();
+    const forged = await new SignJWT({ events: { type: "consent-revoked", sub: "x" } })
+      .setProtectedHeader({ alg: "RS256", kid: "a1" })
+      .setIssuer("https://appleid.apple.com")
+      .setAudience(process.env.APPLE_CLIENT_ID!)
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(googleKey);
+    await expect(oauth.verifyAppleEvent(forged)).rejects.toThrow();
+  });
+
+  it("recusa evento sem tipo ou sem pessoa", async () => {
+    fakeProvider(async () => ({}));
+    await expect(oauth.verifyAppleEvent(await sign({ events: { type: "consent-revoked" } }))).rejects.toThrow(/evento/);
+    await expect(oauth.verifyAppleEvent(await sign({}))).rejects.toThrow(/evento/);
+  });
+});
