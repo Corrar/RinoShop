@@ -13,6 +13,8 @@ import { parseProductSheet } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
 import { parseOptionGroups } from "@/lib/cart";
 import { cleanPriceType } from "@/lib/price-type";
+import { readServiceFields } from "@/lib/service-product";
+import { storeKindOf } from "@/lib/verticals";
 import type { Prisma } from "@prisma/client";
 
 /** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
@@ -83,6 +85,12 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   const parsed = schema.safeParse(priceType === "QUOTE" ? { ...raw, price: "0", promoPrice: "" } : raw);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
+  // serviço não tem estoque nem encomenda; duração e perguntas vêm limpas do servidor
+  const svc = readServiceFields(fd, storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service");
+  if (svc.clearStock) {
+    v.stock = null;
+    v.leadTimeDays = null;
+  }
   // "a partir de R$ 0,00" não diz nada ao cliente
   if (priceType === "FROM" && v.price <= 0) {
     const message = "Informe o valor mínimo. Sem valor nenhum, escolha Sob orçamento.";
@@ -114,6 +122,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     requiresPrescription: checked(fd, "requiresPrescription"),
     // remédio de receita nunca vira destaque (Anvisa)
     featured: checked(fd, "featured") && !checked(fd, "requiresPrescription"),
+    ...(svc.durationMin !== undefined ? { durationMin: svc.durationMin } : {}),
+    ...(svc.questions !== undefined ? { questions: svc.questions } : {}),
   };
 
   if (id) {
@@ -121,7 +131,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     if (!product) return { ok: false, message: "Produto não encontrado." };
     // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
     // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
-    const untouched = !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+    const untouched = !svc.clearStock && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
     if (untouched) {
       const { stock: _stock, ...rest } = data;
       void _stock;
