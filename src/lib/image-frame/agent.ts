@@ -58,7 +58,11 @@ const tool: Anthropic.Beta.Messages.BetaTool = {
 export type FrameInput = { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp"; kind: CropKind };
 
 /** dica de enquadramento; qualquer problema (recusa, erro, resposta sem sentido) vira null */
-export async function askFrame(input: FrameInput, client: Anthropic = new Anthropic({ maxRetries: 0 })): Promise<FrameHint | null> {
+export async function askFrame(
+  input: FrameInput,
+  client: Anthropic = new Anthropic({ maxRetries: 0 }),
+  signal?: AbortSignal,
+): Promise<FrameHint | null> {
   try {
     const res = await client.beta.messages.create(
       {
@@ -80,13 +84,14 @@ export async function askFrame(input: FrameInput, client: Anthropic = new Anthro
           },
         ],
       },
-      { timeout: TIMEOUT_MS },
+      { timeout: TIMEOUT_MS, signal },
     );
     if (res.stop_reason === "refusal") return null;
     const use = res.content.find((b) => b.type === "tool_use" && b.name === TOOL);
     return use && use.type === "tool_use" ? cleanHint(use.input) : null;
   } catch (e) {
-    console.error("[image-frame] sem dica da IA", e instanceof Error ? e.message : e);
+    // navegador desistiu: não é falha
+    if (!signal?.aborted) console.error("[image-frame] sem dica da IA", e instanceof Error ? e.message : e);
     return null;
   }
 }

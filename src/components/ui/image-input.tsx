@@ -131,7 +131,8 @@ export function ImageInput({
     } else void upload(file);
   }
 
-  async function upload(file: Blob, filename?: string) {
+  /** envia a imagem; true quando deu certo */
+  async function upload(file: Blob, filename?: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
@@ -158,8 +159,10 @@ export function ImageInput({
       }
       setUrl(json.url);
       announceChange();
+      return true;
     } catch (e) {
       fail(e instanceof Error ? e.message : "Não foi possível enviar a imagem.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -177,13 +180,14 @@ export function ImageInput({
           kind={aspect}
           result={smart.result?.url ?? null}
           suggested={Boolean(smart.suggested)}
-          busy={false}
+          busy={busy}
           onCancel={closeSmart}
           onAdjust={() => setSmart({ ...smart, phase: "adjust" })}
-          onUse={() => {
+          onUse={async () => {
             const blob = smart.result?.blob;
-            closeSmart();
-            if (blob) void upload(blob, fileName(blob));
+            if (!blob) return;
+            // a prévia fica aberta (com o botão girando) até a imagem subir; se falhar, dá para tentar de novo
+            if (await upload(blob, fileName(blob))) closeSmart();
           }}
         />
       )}
