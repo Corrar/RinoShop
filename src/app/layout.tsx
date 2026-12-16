@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { siteUrl } from "@/lib/site";
+import { APPLE_SPLASH } from "@/lib/apple-splash";
 import { Toaster } from "@/components/ui/toast";
 import { NavProgress } from "@/components/ui/nav-progress";
 import { Suspense } from "react";
@@ -22,7 +23,8 @@ export const metadata: Metadata = {
   description:
     "Lojas, restaurantes, farmácias, serviços e cupons do comércio da Região reunidos em um só app. Encontre o que a Região oferece em segundos.",
   applicationName: "Vitraa",
-  appleWebApp: { capable: true, title: "Vitraa", statusBarStyle: "default" },
+  // startupImage: tela vermelha com o logotipo ao abrir o app instalado no iPhone (sem ela, fica branca)
+  appleWebApp: { capable: true, title: "Vitraa", statusBarStyle: "default", startupImage: APPLE_SPLASH },
   formatDetection: { telephone: false },
   openGraph: { type: "website", siteName: "Vitraa", locale: "pt_BR" },
   twitter: { card: "summary_large_image" },

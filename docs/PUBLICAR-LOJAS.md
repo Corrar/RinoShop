@@ -32,6 +32,12 @@ app que oferece login com Google (diretriz 4.8).
    - Primary App ID: `br.com.vitraa.app`
    - Domains: `vitraa.com.br`
    - Return URLs: `https://vitraa.com.br/api/auth/apple/callback`
+
+   Ainda no Services ID, em **Server-to-Server Notification Endpoint**, coloque
+   `https://vitraa.com.br/api/apple/notificacoes`. Por ali a Apple avisa quando a
+   pessoa tira a permissão do Vitraa nos Ajustes do iPhone ou apaga o Apple ID: o
+   Vitraa desliga a conta Apple dela e encerra as sessões (a conta e os pedidos
+   ficam; ela pode entrar de novo).
 4. **Keys → +**: nome "Vitraa SIWA", marque Sign in with Apple → Configure →
    `br.com.vitraa.app`. Baixe o arquivo `AuthKey_XXXXXXXXXX.p8` (**só dá para
    baixar uma vez**; guarde num lugar seguro). Anote o *Key ID*.
@@ -39,6 +45,19 @@ app que oferece login com Google (diretriz 4.8).
 
 Quando o cliente apaga a conta no Perfil, o Vitraa avisa a Apple e revoga o
 acesso, como a App Store exige.
+
+6. **E-mail oculto ("Ocultar meu e-mail")**: quem escolhe esconder o e-mail chega
+   com um endereço `@privaterelay.appleid.com`. A Apple só repassa os e-mails do
+   Vitraa (confirmação de pedido, troca de senha) se o remetente estiver
+   cadastrado: **Certificates, IDs & Profiles → Services → Sign in with Apple
+   for Email Communication → Configure → +** e cadastre o domínio
+   `vitraa.com.br` e o endereço que envia os e-mails (o mesmo remetente
+   configurado no Resend). A Apple confere o SPF do domínio, que o Resend já
+   publica.
+7. Coloque os 4 valores na Vercel (passo 3). Quem cola a chave é você: o
+   conteúdo do `.p8` nunca deve ir para conversa, e-mail ou repositório. Com as 4
+   variáveis o botão "Continuar com a Apple" aparece sozinho nas telas de entrar
+   e de cadastro. Sem elas, ele fica escondido.
 
 ## 3. Variáveis na Vercel
 
@@ -114,7 +133,21 @@ site volta ao normal. Para conferir: abra `https://vitraa.com.br/?app=android` n
 celular, vá em Painel → Destaques e veja o aviso; depois abra o site sem o
 `?app=android` numa aba nova.
 
-## 5. App Store (iPhone) — usa a mesma conta do passo 2
+## 5. iPhone sem App Store: o app instalado pelo Safari (já funciona)
+
+Não precisa de conta da Apple. No iPhone, o Vitraa vira app pelo Safari (ou pelo
+Chrome no iOS 16.4+): **Compartilhar → Adicionar à Tela de Início**. A página
+`/baixar` ensina o passo a passo. Instalado, o app tem:
+
+- ícone próprio e abre em tela cheia, sem a barra do navegador;
+- tela de abertura vermelha com o logotipo (para mudar a arte, edite
+  `scripts/gen-apple-splash.mjs` e rode `node scripts/gen-apple-splash.mjs`);
+- notificações de pedido (iOS 16.4 ou mais novo, só no app instalado; o app pede
+  a permissão na hora certa e avisa quem ainda está no Safari);
+- espaço da barra de cima e do traço de baixo do iPhone respeitado (safe area);
+- campos sem o zoom automático do iPhone ao tocar.
+
+## 6. App Store (iPhone) — usa a mesma conta do passo 2
 
 A Apple **não aceita** um app que é só o site embrulhado (diretriz 4.2), e o
 Google **bloqueia** login dentro de WebView embutido no iPhone. O caminho
