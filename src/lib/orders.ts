@@ -437,14 +437,18 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _g;
   const token = orderToken(input.idemKey);
   try {
-    return await db.$transaction(async (tx) => {
+    return await retryLockConflict(() => db.$transaction(async (tx) => {
+      // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
+      // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
+      // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
+      // diferentes, dois envios juntos se esperavam para sempre e o banco derrubava um (deadlock).
+      // Também garante que dois envios juntos não pegam a mesma última vaga da agenda.
+      await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
       if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId, input.customer.phone);
       if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
       if (hasAgenda(agenda)) {
-        // trava a loja antes de contar: dois envios juntos não pegam a mesma última vaga
-        await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
         const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
         if (refusal) throw new OrderError(refusal);
       }
@@ -493,7 +497,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
         });
       return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
-    });
+    }));
   } catch (e) {
     // corrida com o mesmo idemKey: o outro envio venceu, devolve o dele
     if ((e as { code?: string }).code === "P2002") {
@@ -505,6 +509,26 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         return { id: again.id, number: again.number, token, total: again.total, status: again.status };
     }
     throw e;
+  }
+}
+
+/** O banco derrubou a transação por trava (deadlock) ou conflito de serialização: dá para tentar de novo */
+export function isLockConflict(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const err = e as { code?: unknown; meta?: { code?: unknown }; message?: unknown };
+  if (err.code === "P2034") return true;
+  if (err.meta?.code === "40P01" || err.meta?.code === "40001") return true;
+  return typeof err.message === "string" && /\b(40P01|40001)\b|deadlock detected/.test(err.message);
+}
+
+/** Uma segunda tentativa quando o pedido cai por trava do banco (a transação inteira foi desfeita) */
+async function retryLockConflict<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!isLockConflict(e)) throw e;
+    await new Promise((r) => setTimeout(r, 50 + Math.random() * 100));
+    return run();
   }
 }
 
@@ -526,12 +550,9 @@ export function storeClosedMessage(openingHours: string, at = new Date()): strin
  * (conta ou WhatsApp) já usou o cupom.
  */
 async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, storeId: string, userId: string | null, phone: string) {
-  // boas-vindas: trava a loja antes do cupom. A loja pode ter dois cupons de boas-vindas, e só a
-  // trava de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos. Loja
-  // primeiro, cupom depois: a mesma ordem para todos, sem risco de um esperar o outro para sempre.
-  const flags = await tx.coupon.findUnique({ where: { id: couponId }, select: { firstOrderOnly: true } });
-  if (flags?.firstOrderOnly) await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
-  // trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos
+  // A loja já chega travada (createAppOrder): ela pode ter dois cupons de boas-vindas, e só a trava
+  // de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos.
+  // Trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos.
   await tx.$queryRaw`SELECT 1 FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`;
   const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true, firstOrderOnly: true } });
   if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
@@ -576,7 +597,8 @@ async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items
     const cur = need.get(i.productId);
     need.set(i.productId, { qty: (cur?.qty ?? 0) + i.qty, name: i.name });
   }
-  for (const [productId, { qty, name }] of need) {
+  // sempre na ordem do id: duas sacolas [A, B] e [B, A] não travam uma à outra
+  for (const [productId, { qty, name }] of [...need].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
     const done = await tx.$executeRaw`
       UPDATE "Product" SET "stock" = "stock" - ${qty}, "available" = ("stock" - ${qty}) > 0, "updatedAt" = now()
       WHERE "id" = ${productId} AND "storeId" = ${storeId} AND "stock" IS NOT NULL AND "stock" >= ${qty}`;
@@ -596,7 +618,8 @@ async function releaseStock(tx: Prisma.TransactionClient, orderId: string) {
   const lines = await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
   const back = new Map<string, number>();
   for (const l of lines) back.set(l.productId!, (back.get(l.productId!) ?? 0) + l.qty);
-  for (const [productId, qty] of back)
+  // na ordem do id, igual ao pedido
+  for (const [productId, qty] of [...back].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
     await tx.$executeRaw`
       UPDATE "Product" SET "available" = CASE WHEN "stock" <= 0 THEN true ELSE "available" END,
         "stock" = "stock" + ${qty}, "updatedAt" = now()

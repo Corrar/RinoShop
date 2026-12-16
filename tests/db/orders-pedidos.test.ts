@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { createAppOrder, type CheckoutInput } from "@/lib/orders";
+import { createAppOrder, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
 import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;
@@ -101,5 +101,42 @@ describe("entrega ou retirada nunca muda calada", () => {
       await db.store.update({ where: { id: storeId }, data: { pickupAvailable: true } });
     }
     await expect(createAppOrder(input({ mode: null }), null)).rejects.toThrow("Escolha entrega ou retirada antes de enviar.");
+  });
+});
+
+describe("pedidos ao mesmo tempo não travam um ao outro (deadlock)", () => {
+  it("sacolas com os mesmos produtos em ordem diferente e cupom de boas-vindas: todos entram", async () => {
+    const a = await db.product.create({ data: { storeId, name: "Estoque A", price: 500, stock: 1000 }, select: { id: true } });
+    const b = await db.product.create({ data: { storeId, name: "Estoque B", price: 700, stock: 1000 }, select: { id: true } });
+    const welcome = await db.coupon.create({
+      data: { storeId, code: `BV${randomUUID().slice(0, 6).toUpperCase()}`, title: "Boas-vindas", discountType: "FIXED", discountValue: 100, firstOrderOnly: true },
+    });
+    const ab = [
+      { productId: a.id, qty: 1, note: "" },
+      { productId: b.id, qty: 1, note: "" },
+    ];
+    const ba = [...ab].reverse();
+    const failures: string[] = [];
+    for (let round = 0; round < 8; round++) {
+      const user = await db.user.create({ data: { name: NAME, email: `${TAG}-u${round}@teste.local`, passwordHash: "x" }, select: { id: true } });
+      const phone = (n: number) => `1899${String(round).padStart(3, "0")}${String(n).padStart(4, "0")}`;
+      const runs = await Promise.allSettled([
+        createAppOrder(input({ lines: ab, customer: { name: NAME, phone: phone(1), address: "", reference: "" } }), null),
+        createAppOrder(input({ lines: ba, customer: { name: NAME, phone: phone(2), address: "", reference: "" } }), null),
+        createAppOrder(input({ lines: ba, coupon: welcome.code, customer: { name: NAME, phone: phone(3), address: "", reference: "" } }), user.id),
+        createAppOrder(input({ lines: ab, customer: { name: NAME, phone: phone(4), address: "", reference: "" } }), null),
+      ]);
+      for (const r of runs) if (r.status === "rejected") failures.push(String((r.reason as Error).message).slice(0, 120));
+    }
+    expect(failures).toEqual([]);
+    expect((await db.product.findUniqueOrThrow({ where: { id: a.id }, select: { stock: true } })).stock).toBe(1000 - 32);
+  });
+
+  it("reconhece a queda por trava do banco (para tentar de novo) e não repete recusa do pedido", () => {
+    expect(isLockConflict({ code: "P2010", meta: { code: "40P01" } })).toBe(true);
+    expect(isLockConflict({ code: "P2034" })).toBe(true);
+    expect(isLockConflict(new Error("Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected`"))).toBe(true);
+    expect(isLockConflict(new OrderError("Bolo A acabou de esgotar."))).toBe(false);
+    expect(isLockConflict({ code: "P2002" })).toBe(false);
   });
 });
