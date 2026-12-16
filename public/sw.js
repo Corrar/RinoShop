@@ -4,7 +4,7 @@
  *   em cache para abrir mais rápido.
  * - Páginas e dados NUNCA vão para o cache (podem ter dados da conta).
  */
-const VERSION = "rs-v4";
+const VERSION = "rs-v5";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline";

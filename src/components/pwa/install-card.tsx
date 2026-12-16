@@ -121,7 +121,7 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
 export function AppIcon({ className }: { className?: string }) {
   return (
     <img
-      src="/icons/icon-192.png"
+      src="/icons/icon-192.png?v=2"
       alt=""
       width={44}
       height={44}
