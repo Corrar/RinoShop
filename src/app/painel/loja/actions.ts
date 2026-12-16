@@ -10,6 +10,8 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
 import { parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
+import { newCalendarToken } from "@/lib/calendar-feed-server";
+import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
@@ -171,4 +173,31 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   if (store.status === "PENDING")
     return { ok: true, message: "Pronto! Salvamos. Sua loja ainda está em análise: conferimos de novo e avisamos quando entrar no ar." };
   return { ok: true, message: "Pronto! Sua loja foi atualizada e já aparece assim no app." };
+}
+
+/** Endereço da agenda (.ics) para um token; fica só no painel do dono da loja */
+const calendarUrl = (token: string) => `${siteUrl()}/api/calendario/${token}/agenda.ics`;
+
+/**
+ * Link secreto da agenda da loja (para assinar no Google Agenda):
+ * "create" cria se ainda não houver, "rotate" troca (o antigo para de funcionar) e
+ * "disable" desliga. A loja vem sempre da sessão.
+ */
+export async function setCalendarLink(action: "create" | "rotate" | "disable"): Promise<{ ok: boolean; url: string | null; message: string }> {
+  const { store } = await requireMerchant();
+  if (!(await rateLimit(`calendar-link:${store.id}`, 10, 60 * 60)).ok)
+    return { ok: false, url: store.calendarToken ? calendarUrl(store.calendarToken) : null, message: "Muitas trocas de link em pouco tempo. Tente daqui a uma hora." };
+  if (action === "disable") {
+    await db.store.update({ where: { id: store.id }, data: { calendarToken: null } });
+    return { ok: true, url: null, message: "Link desativado. A agenda assinada para de atualizar." };
+  }
+  if (action === "create" && store.calendarToken) return { ok: true, url: calendarUrl(store.calendarToken), message: "" };
+  if (action !== "create" && action !== "rotate") return { ok: false, url: null, message: "Ação inválida." };
+  const token = newCalendarToken();
+  await db.store.update({ where: { id: store.id }, data: { calendarToken: token } });
+  return {
+    ok: true,
+    url: calendarUrl(token),
+    message: action === "rotate" ? "Link novo criado. O antigo parou de funcionar: troque na sua agenda." : "Link criado. Agora é só colar na sua agenda.",
+  };
 }
