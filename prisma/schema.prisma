@@ -255,6 +255,8 @@ model Coupon {
   uses            Int       @default(0)
   /// cada cliente (conta ou WhatsApp) usa uma vez só
   oncePerCustomer Boolean   @default(true)
+  /// boas-vindas: só vale no primeiro pedido (não cancelado) do cliente nesta loja; exige conta
+  firstOrderOnly  Boolean   @default(false)
   active          Boolean   @default(true)
   createdAt       DateTime  @default(now())
 

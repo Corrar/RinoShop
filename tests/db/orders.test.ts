@@ -29,7 +29,7 @@ let product: { id: string; price: number; promoPrice: number | null };
 let other: { id: string };
 const coupons: string[] = [];
 
-async function newCoupon(data: { maxUses?: number | null; oncePerCustomer?: boolean; discountValue?: number }) {
+async function newCoupon(data: { maxUses?: number | null; oncePerCustomer?: boolean; discountValue?: number; firstOrderOnly?: boolean }) {
   const c = await db.coupon.create({
     data: {
       storeId: store.id,
@@ -39,6 +39,7 @@ async function newCoupon(data: { maxUses?: number | null; oncePerCustomer?: bool
       discountValue: data.discountValue ?? 100,
       maxUses: data.maxUses ?? null,
       oncePerCustomer: data.oncePerCustomer ?? true,
+      firstOrderOnly: data.firstOrderOnly ?? false,
     },
   });
   coupons.push(c.id);
@@ -890,5 +891,78 @@ describe("serviços: perguntas e agenda", () => {
   it("agenda de loja que não presta serviço é ignorada", async () => {
     await db.store.update({ where: { id: store.id }, data: { offersServices: false, serviceAgenda: { "6": { MORNING: 1 } } } });
     await book({ car: "Gol" }, `${saturday}|EVENING`);
+  });
+});
+
+describe("cupom de boas-vindas: só no primeiro pedido do cliente na loja", () => {
+  let userId = "";
+  let otherUserId = "";
+  beforeAll(async () => {
+    const make = (tag: string) =>
+      db.user.create({ data: { name: NAME, email: `vitest-welcome-${tag}-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
+    userId = (await make("a")).id;
+    otherUserId = (await make("b")).id;
+  });
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { userId: { in: [userId, otherUserId] } } });
+    await db.user.deleteMany({ where: { id: { in: [userId, otherUserId] } } });
+  });
+
+  it("primeiro pedido leva o desconto; o segundo é recusado com o motivo", async () => {
+    const c = await newCoupon({ firstOrderOnly: true, discountValue: 300 });
+    const first = await place("18990004401", c.code, userId);
+    const saved = await db.order.findUniqueOrThrow({ where: { id: first.id }, select: { discount: true, couponId: true } });
+    expect(saved.discount).toBe(300);
+    expect(saved.couponId).toBe(c.id);
+    await expect(place("18990004401", c.code, userId)).rejects.toThrow("só para o primeiro pedido nesta loja");
+  });
+
+  it("quem já comprou na loja (sem cupom) não usa o cupom de boas-vindas depois", async () => {
+    const c = await newCoupon({ firstOrderOnly: true });
+    await place("18990004402", null, otherUserId);
+    await expect(place("18990004402", c.code, otherUserId)).rejects.toThrow("só para o primeiro pedido nesta loja");
+  });
+
+  it("conta nova com o WhatsApp de quem já comprou também não usa", async () => {
+    const c = await newCoupon({ firstOrderOnly: true });
+    const fresh = await db.user.create({ data: { name: NAME, email: `vitest-welcome-c-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
+    try {
+      // 18990004402 já fez um pedido nesta loja (teste acima)
+      await expect(place("18990004402", c.code, fresh.id)).rejects.toThrow("só para o primeiro pedido nesta loja");
+    } finally {
+      await db.order.deleteMany({ where: { userId: fresh.id } });
+      await db.user.delete({ where: { id: fresh.id } });
+    }
+  });
+
+  it("sem conta não usa", async () => {
+    const c = await newCoupon({ firstOrderOnly: true });
+    await expect(place("18990004403", c.code, null)).rejects.toThrow(/Entre na sua conta/);
+  });
+
+  it("primeiro pedido cancelado não conta: o cliente pode usar de novo", async () => {
+    const c = await newCoupon({ firstOrderOnly: true });
+    const fresh = await db.user.create({ data: { name: NAME, email: `vitest-welcome-d-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
+    try {
+      const o = await place("18990004404", c.code, fresh.id);
+      await db.order.update({ where: { id: o.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+      await db.coupon.update({ where: { id: c.id }, data: { uses: 0 } });
+      await expect(place("18990004404", c.code, fresh.id)).resolves.toBeTruthy();
+    } finally {
+      await db.order.deleteMany({ where: { userId: fresh.id } });
+      await db.user.delete({ where: { id: fresh.id } });
+    }
+  });
+
+  it("dois primeiros pedidos ao mesmo tempo: só um leva o cupom", async () => {
+    const c = await newCoupon({ firstOrderOnly: true });
+    const fresh = await db.user.create({ data: { name: NAME, email: `vitest-welcome-e-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
+    try {
+      const r = await Promise.allSettled([place("18990004405", c.code, fresh.id), place("18990004405", c.code, fresh.id)]);
+      expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    } finally {
+      await db.order.deleteMany({ where: { userId: fresh.id } });
+      await db.user.delete({ where: { id: fresh.id } });
+    }
   });
 });
