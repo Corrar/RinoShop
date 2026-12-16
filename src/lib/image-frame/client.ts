@@ -1,4 +1,5 @@
 import { edgeColor, edgeTransparent, type CropKind, type FrameHint, type Size } from "@/lib/image-crop";
+import { matteFor } from "./messages";
 
 /** o navegador espera a dica da IA no máximo isto; depois segue com o plano B */
 export const FRAME_WAIT_MS = 12_000;
@@ -17,8 +18,9 @@ export type Analysis = { el: HTMLImageElement; img: Size; hint: FrameHint | null
 export async function analyzeImage(src: string, sourceType: string, kind: CropKind, signal: AbortSignal): Promise<Analysis> {
   const el = await loadImage(src);
   const img = { w: el.naturalWidth, h: el.naturalHeight };
-  const { edge, clear } = measureEdge(el, img);
-  const hint = await askHint(el, img, sourceType, kind, signal).catch(() => null);
+  const { edge, clear, matte } = measureEdge(el, img);
+  // logo transparente vai à IA sobre uma cor que contrasta (o vazio pode ser lido como preto)
+  const hint = await askHint(el, img, sourceType, kind, signal, clear ? matte : null).catch(() => null);
   return { el, img, hint, edge, clear };
 }
 
@@ -32,8 +34,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function measureEdge(el: HTMLImageElement, img: Size): { edge: string | null; clear: boolean } {
-  const none = { edge: null, clear: false };
+function measureEdge(el: HTMLImageElement, img: Size): { edge: string | null; clear: boolean; matte: string } {
+  const none = { edge: null, clear: false, matte: "#ffffff" };
   const k = Math.min(1, 96 / Math.max(img.w, img.h));
   const w = Math.max(1, Math.round(img.w * k));
   const h = Math.max(1, Math.round(img.h * k));
@@ -45,20 +47,27 @@ function measureEdge(el: HTMLImageElement, img: Size): { edge: string | null; cl
   ctx.drawImage(el, 0, 0, w, h);
   try {
     const data = ctx.getImageData(0, 0, w, h).data;
-    return { edge: edgeColor(data, w, h), clear: edgeTransparent(data, w, h) };
+    return { edge: edgeColor(data, w, h), clear: edgeTransparent(data, w, h), matte: matteFor(data) };
   } catch {
     return none;
   }
 }
 
-/** imagem reduzida para a IA: PNG quando o original pode ter transparência (e coube), senão JPEG */
-function toDataUrl(el: HTMLImageElement, img: Size, sourceType: string): string | null {
+/**
+ * Imagem reduzida para a IA: PNG quando o original não é foto (e coube), senão JPEG. Com `matte`,
+ * o vazio transparente é pintado dessa cor antes.
+ */
+function toDataUrl(el: HTMLImageElement, img: Size, sourceType: string, matte: string | null): string | null {
   const k = Math.min(1, AI_SIDE / Math.max(img.w, img.h));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(img.w * k));
   c.height = Math.max(1, Math.round(img.h * k));
   const ctx = c.getContext("2d");
   if (!ctx) return null;
+  if (matte) {
+    ctx.fillStyle = matte;
+    ctx.fillRect(0, 0, c.width, c.height);
+  }
   ctx.drawImage(el, 0, 0, c.width, c.height);
   if (sourceType !== "image/jpeg") {
     const png = c.toDataURL("image/png");
@@ -77,8 +86,15 @@ function toDataUrl(el: HTMLImageElement, img: Size, sourceType: string): string 
   return jpeg.length <= MAX_DATA_URL ? jpeg : null;
 }
 
-async function askHint(el: HTMLImageElement, img: Size, sourceType: string, kind: CropKind, signal: AbortSignal): Promise<FrameHint | null> {
-  const image = toDataUrl(el, img, sourceType);
+async function askHint(
+  el: HTMLImageElement,
+  img: Size,
+  sourceType: string,
+  kind: CropKind,
+  signal: AbortSignal,
+  matte: string | null,
+): Promise<FrameHint | null> {
+  const image = toDataUrl(el, img, sourceType, matte);
   if (!image) return null;
   // tempo-limite próprio, somado ao cancelamento de quem chamou (fechar a janela)
   const ctl = new AbortController();

@@ -5,9 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Minus, Plus, X } from "lucide-react";
 import { CROP_PRESETS, MAX_ZOOM, clampCrop, frameOf, imageBox, zoomFloor, zoomTo, type CropKind, type CropState, type Fill, type Size } from "@/lib/image-crop";
-import { renderFramed } from "@/lib/image-render";
+import { BLUR_SHADE, paintBlurThumb, renderFramed } from "@/lib/image-render";
 import { cn } from "@/lib/utils";
 import { useModal } from "./use-modal";
+
+/** xadrez de "fundo transparente": o que fica vazio sai transparente no arquivo */
+const CHECKER = "repeating-conic-gradient(#e7e5e1 0% 25%, #ffffff 0% 50%) 0 0 / 18px 18px";
 
 const TITLES: Record<CropKind, string> = { square: "Enquadrar a logo", wide: "Enquadrar a capa", banner: "Enquadrar o banner" };
 
@@ -46,6 +49,7 @@ export function ImageCropDialog({
   const [state, setState] = useState<CropState>({ zoom: 1, x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
+  const blurRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   /** dedos/mouse apoiados na moldura: um arrasta, dois fazem pinça */
@@ -179,11 +183,16 @@ export function ImageCropDialog({
             onPointerCancel={onPointerUp}
             onKeyDown={onKeyDown}
             className="relative w-full cursor-grab touch-none select-none overflow-hidden rounded-[18px] bg-[#111] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 active:cursor-grabbing"
-            style={{ aspectRatio: String(preset.aspect), background: fill.kind === "color" ? fill.color : undefined }}
+            style={{ aspectRatio: String(preset.aspect), background: fill.kind === "color" ? fill.color : fill.kind === "none" ? CHECKER : undefined }}
           >
-            {/* fundo que completa a faixa ao afastar: a própria foto desfocada (como sai no arquivo) */}
+            {/* fundo que completa a faixa ao afastar: a mesma miniatura desfocada que vai no arquivo */}
+            <canvas
+              ref={blurRef}
+              aria-hidden
+              className={cn("pointer-events-none absolute inset-0 size-full", !(fill.kind === "blur" && img && state.zoom < 1) && "hidden")}
+            />
             {fill.kind === "blur" && img && state.zoom < 1 && (
-              <img aria-hidden src={src} alt="" className="pointer-events-none absolute inset-0 size-full scale-110 object-cover blur-xl brightness-[.88]" />
+              <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: BLUR_SHADE }} />
             )}
             {failed && !img ? (
               <p className="absolute inset-0 grid place-items-center p-6 text-center text-[14px] text-white/80">
@@ -197,6 +206,7 @@ export function ImageCropDialog({
                 draggable={false}
                 onLoad={(e) => {
                   const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
+                  if (blurRef.current) paintBlurThumb(blurRef.current, e.currentTarget, size, preset.aspect);
                   setImg(size);
                   if (initial) setState(clampCrop(size, frame, initial, round, safe));
                 }}

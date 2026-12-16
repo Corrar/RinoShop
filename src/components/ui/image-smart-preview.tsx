@@ -8,6 +8,7 @@ import type { CropKind } from "@/lib/image-crop";
 import { DISPLAY_RATIOS } from "@/lib/image-crop";
 import { cn } from "@/lib/utils";
 import { useModal } from "./use-modal";
+import { previewMessage } from "@/lib/image-frame/messages";
 
 const TITLES: Record<CropKind, string> = { square: "Sua logo", wide: "Sua capa", banner: "Seu banner" };
 
@@ -56,11 +57,7 @@ export function ImageSmartPreview({
           <div className="min-w-0 flex-1">
             <h2 className="text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink">{TITLES[kind]}</h2>
             <p className="mt-1 text-[13.5px] leading-snug text-fg-2" aria-live="polite">
-              {!result
-                ? "Ajustando sua imagem para caber no app…"
-                : suggested
-                  ? "Ajustamos para aparecer bem em todas as telas. Confira como fica."
-                  : "Mostramos a imagem inteira, sem cortar nada. Confira como fica."}
+              {previewMessage(kind, !result ? "analyzing" : suggested ? "suggested" : "whole")}
             </p>
           </div>
           <button

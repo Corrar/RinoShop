@@ -41,22 +41,36 @@ export async function renderFramed(
   return blob;
 }
 
+/** largura da miniatura que vira o fundo desfocado (poucos pixels, ampliados de volta) */
+const BLUR_W = 24;
+
+/**
+ * Desenha a foto cobrindo uma miniatura de poucos pixels; ampliada, ela vira o fundo desfocado.
+ * A janela de ajuste mostra esta mesma miniatura, para o fundo de lá ser o do arquivo.
+ */
+export function paintBlurThumb(tiny: HTMLCanvasElement, el: HTMLImageElement, img: Size, aspect: number) {
+  tiny.width = BLUR_W;
+  tiny.height = Math.max(1, Math.round(BLUR_W / aspect));
+  const t = tiny.getContext("2d");
+  if (!t) return;
+  const k = Math.max(tiny.width / img.w, tiny.height / img.h);
+  t.drawImage(el, (tiny.width - img.w * k) / 2, (tiny.height - img.h * k) / 2, img.w * k, img.h * k);
+}
+
+/** escurecimento leve sobre o fundo desfocado */
+export const BLUR_SHADE = "rgba(0,0,0,.12)";
+
 /**
  * Fundo desfocado: a foto cobrindo tudo, reduzida a poucos pixels e ampliada de volta (funciona
  * em todo navegador, inclusive onde o canvas não tem filtro de desfoque), com leve escurecimento.
  */
 function paintBlur(ctx: CanvasRenderingContext2D, el: HTMLImageElement, img: Size, out: Size) {
   const tiny = document.createElement("canvas");
-  tiny.width = 24;
-  tiny.height = Math.max(1, Math.round((24 * out.h) / out.w));
-  const t = tiny.getContext("2d");
-  if (!t) return;
-  const k = Math.max(tiny.width / img.w, tiny.height / img.h);
-  t.drawImage(el, (tiny.width - img.w * k) / 2, (tiny.height - img.h * k) / 2, img.w * k, img.h * k);
+  paintBlurThumb(tiny, el, img, out.w / out.h);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(tiny, 0, 0, out.w, out.h);
-  ctx.fillStyle = "rgba(0,0,0,.12)";
+  ctx.fillStyle = BLUR_SHADE;
   ctx.fillRect(0, 0, out.w, out.h);
   ctx.restore();
 }
