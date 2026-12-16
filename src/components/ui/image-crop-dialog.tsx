@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Minus, Plus, X } from "lucide-react";
-import { CROP_PRESETS, MAX_ZOOM, clampCrop, cropRect, fallbackType, frameOf, imageBox, outputSize, zoomTo, type CropKind, type CropState, type Size } from "@/lib/image-crop";
+import { CROP_PRESETS, MAX_ZOOM, clampCrop, frameOf, imageBox, zoomFloor, zoomTo, type CropKind, type CropState, type Fill, type Size } from "@/lib/image-crop";
+import { renderFramed } from "@/lib/image-render";
 import { cn } from "@/lib/utils";
 
 const TITLES: Record<CropKind, string> = { square: "Enquadrar a logo", wide: "Enquadrar a capa", banner: "Enquadrar o banner" };
@@ -17,6 +18,8 @@ export function ImageCropDialog({
   src,
   sourceType,
   kind,
+  initial,
+  fill: fillProp,
   onCancel,
   onDone,
 }: {
@@ -25,10 +28,16 @@ export function ImageCropDialog({
   /** tipo do arquivo original: decide o formato reserva quando o navegador não gera WebP */
   sourceType: string;
   kind: CropKind;
+  /** enquadramento sugerido (pela IA ou pelo plano B) de onde começar */
+  initial?: CropState;
+  /** como completar a faixa que sobra ao afastar; padrão: nada na logo, foto desfocada no resto */
+  fill?: Fill;
   onCancel: () => void;
   onDone: (image: Blob) => void;
 }) {
   const preset = CROP_PRESETS[kind];
+  const round = preset.round;
+  const fill: Fill = fillProp ?? (kind === "square" ? { kind: "none" } : { kind: "blur" });
   const frame = useMemo(() => frameOf(kind), [kind]);
   const [img, setImg] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false);
@@ -76,8 +85,9 @@ export function ImageCropDialog({
     return () => document.removeEventListener("keydown", onKey);
   }, [onCancel, busy]);
 
-  const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }));
-  const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom)));
+  const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }, round));
+  const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom), round));
+  const floor = img ? zoomFloor(img, frame, round) : 1;
 
   // roda do mouse: ouvinte nativo, porque o do React é passivo e a página rolaria junto
   const zoomRef = useRef(zoom);
@@ -142,21 +152,7 @@ export function ImageCropDialog({
     if (!img || !el || busy) return;
     setBusy(true);
     try {
-      const rect = cropRect(img, frame, state);
-      const out = outputSize(rect, preset.out);
-      const canvas = document.createElement("canvas");
-      canvas.width = out.w;
-      canvas.height = out.h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("sem canvas");
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(el, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, out.w, out.h);
-      const encode = (type: string) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, 0.9));
-      let blob = await encode("image/webp");
-      // navegador sem WebP devolve PNG calado: foto vira JPEG (PNG de foto fica pesado demais)
-      if (!blob || blob.type !== "image/webp") blob = (await encode(fallbackType(sourceType))) ?? blob;
-      if (!blob) throw new Error("sem imagem");
-      onDone(blob);
+      onDone(await renderFramed(el, img, kind, state, fill, sourceType));
     } catch {
       setFailed(true);
       setBusy(false);
@@ -215,8 +211,12 @@ export function ImageCropDialog({
             onPointerCancel={onPointerUp}
             onKeyDown={onKeyDown}
             className="relative w-full cursor-grab touch-none select-none overflow-hidden rounded-[18px] bg-[#111] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 active:cursor-grabbing"
-            style={{ aspectRatio: String(preset.aspect) }}
+            style={{ aspectRatio: String(preset.aspect), background: fill.kind === "color" ? fill.color : undefined }}
           >
+            {/* fundo que completa a faixa ao afastar: a própria foto desfocada (como sai no arquivo) */}
+            {fill.kind === "blur" && img && state.zoom < 1 && (
+              <img aria-hidden src={src} alt="" className="pointer-events-none absolute inset-0 size-full scale-110 object-cover blur-xl brightness-[.88]" />
+            )}
             {failed && !img ? (
               <p className="absolute inset-0 grid place-items-center p-6 text-center text-[14px] text-white/80">
                 Não foi possível abrir esta imagem. Tente outra foto (JPG ou PNG).
@@ -227,7 +227,11 @@ export function ImageCropDialog({
                 src={src}
                 alt=""
                 draggable={false}
-                onLoad={(e) => setImg({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+                onLoad={(e) => {
+                  const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
+                  setImg(size);
+                  if (initial) setState(clampCrop(size, frame, initial, round));
+                }}
                 onError={() => setFailed(true)}
                 className="pointer-events-none absolute max-w-none"
                 style={style}
@@ -258,7 +262,7 @@ export function ImageCropDialog({
             <button
               type="button"
               onClick={() => zoom((z) => z - 0.25)}
-              disabled={!img || state.zoom <= 1}
+              disabled={!img || state.zoom <= floor + 1e-6}
               aria-label="Afastar"
               className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink disabled:opacity-40"
             >
@@ -266,7 +270,7 @@ export function ImageCropDialog({
             </button>
             <input
               type="range"
-              min={1}
+              min={floor}
               max={MAX_ZOOM}
               step={0.01}
               value={state.zoom}

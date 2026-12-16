@@ -1,0 +1,62 @@
+import { CROP_PRESETS, cropRect, drawPlan, fallbackType, frameOf, outputSize, type CropKind, type CropState, type Fill, type Size } from "@/lib/image-crop";
+
+/**
+ * Desenha o arquivo final de logo, capa ou banner: completa o fundo (cor, a própria foto desfocada
+ * ou nada) e põe a foto no enquadramento escolhido. Usado pela prévia e pela janela de ajuste,
+ * para o que o lojista vê ser o que sobe.
+ */
+export async function renderFramed(
+  el: HTMLImageElement,
+  img: Size,
+  kind: CropKind,
+  state: CropState,
+  fill: Fill,
+  sourceType: string,
+): Promise<Blob> {
+  const frame = frameOf(kind);
+  const out = outputSize(cropRect(img, frame, state), CROP_PRESETS[kind].out);
+  const canvas = document.createElement("canvas");
+  canvas.width = out.w;
+  canvas.height = out.h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("sem canvas");
+  ctx.imageSmoothingQuality = "high";
+
+  const plan = drawPlan(img, frame, state, out);
+  const covers = plan.dx <= 0.5 && plan.dy <= 0.5 && plan.dw >= out.w - 0.5 && plan.dh >= out.h - 0.5;
+  if (!covers && fill.kind === "color") {
+    ctx.fillStyle = fill.color;
+    ctx.fillRect(0, 0, out.w, out.h);
+  } else if (!covers && fill.kind === "blur") {
+    paintBlur(ctx, el, img, out);
+  }
+  ctx.drawImage(el, plan.sx, plan.sy, plan.sw, plan.sh, plan.dx, plan.dy, plan.dw, plan.dh);
+
+  const encode = (type: string) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, 0.9));
+  let blob = await encode("image/webp");
+  // navegador sem WebP (Safari) devolve PNG calado: foto vira JPEG; borda transparente fica PNG
+  const transparent = !covers && fill.kind === "none";
+  if (!blob || blob.type !== "image/webp") blob = (await encode(transparent ? "image/png" : fallbackType(sourceType))) ?? blob;
+  if (!blob) throw new Error("sem imagem");
+  return blob;
+}
+
+/**
+ * Fundo desfocado: a foto cobrindo tudo, reduzida a poucos pixels e ampliada de volta (funciona
+ * em todo navegador, inclusive onde o canvas não tem filtro de desfoque), com leve escurecimento.
+ */
+function paintBlur(ctx: CanvasRenderingContext2D, el: HTMLImageElement, img: Size, out: Size) {
+  const tiny = document.createElement("canvas");
+  tiny.width = 24;
+  tiny.height = Math.max(1, Math.round((24 * out.h) / out.w));
+  const t = tiny.getContext("2d");
+  if (!t) return;
+  const k = Math.max(tiny.width / img.w, tiny.height / img.h);
+  t.drawImage(el, (tiny.width - img.w * k) / 2, (tiny.height - img.h * k) / 2, img.w * k, img.h * k);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(tiny, 0, 0, out.w, out.h);
+  ctx.fillStyle = "rgba(0,0,0,.12)";
+  ctx.fillRect(0, 0, out.w, out.h);
+  ctx.restore();
+}
