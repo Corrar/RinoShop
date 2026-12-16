@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { headers } from "next/headers";
 import { db } from "./db";
 
@@ -11,7 +12,16 @@ export type RateLimitResult = { ok: boolean; remaining: number; retryAfterSec: n
  * passa a contar na memória da instância, com o mesmo limite (o login segue
  * protegido contra força bruta mesmo com o banco fora do ar).
  */
-export async function rateLimit(key: string, limit: number, windowSec: number, weight = 1): Promise<RateLimitResult> {
+/**
+ * Chave como fica gravada no banco: um código (HMAC com o AUTH_SECRET) no lugar do texto, para a
+ * tabela não guardar IP puro nem e-mail. Sem o segredo, não dá para voltar do código ao IP.
+ */
+export function rateLimitStoreKey(key: string) {
+  return createHmac("sha256", process.env.AUTH_SECRET || "vitraa-rate-limit").update(key).digest("base64url");
+}
+
+export async function rateLimit(rawKey: string, limit: number, windowSec: number, weight = 1): Promise<RateLimitResult> {
+  const key = rateLimitStoreKey(rawKey);
   const now = new Date();
   const w = Math.max(1, Math.floor(weight));
   const reset = new Date(now.getTime() + windowSec * 1000);
@@ -23,14 +33,13 @@ export async function rateLimit(key: string, limit: number, windowSec: number, w
         "resetAt" = CASE WHEN "RateLimit"."resetAt" < ${now} THEN ${reset} ELSE "RateLimit"."resetAt" END
       RETURNING "count", "resetAt"`;
     const row = rows[0];
-    // faxina ocasional das janelas vencidas
-    if (Math.random() < 0.01) void db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } }).catch(() => {});
+    // janelas vencidas saem na faxina diária (lib/retention.ts)
     const count = Number(row?.count ?? 1);
     const retryAfterSec = Math.max(1, Math.ceil(((row?.resetAt ?? reset).getTime() - now.getTime()) / 1000));
     return { ok: count <= limit, remaining: Math.max(0, limit - count), retryAfterSec };
   } catch (e) {
     console.error("[rate-limit] banco indisponível, contando na memória", e);
-    return memoryRateLimit(`db:${key}`, limit, windowSec, w);
+    return memoryRateLimit(`db:${rawKey}`, limit, windowSec, w);
   }
 }
 
@@ -57,7 +66,7 @@ export function memoryRateLimit(key: string, limit: number, windowSec: number, w
 
 /** Zera o contador (ex.: login certo depois de errar a senha). */
 export async function resetRateLimit(key: string) {
-  await db.rateLimit.delete({ where: { key } }).catch(() => {});
+  await db.rateLimit.delete({ where: { key: rateLimitStoreKey(key) } }).catch(() => {});
 }
 
 /**

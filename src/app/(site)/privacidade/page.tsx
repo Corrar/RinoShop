@@ -44,14 +44,16 @@ export default async function PrivacyPage() {
           no painel, os dois são apagados.
         </li>
         <li>
-          <b>Uso do app:</b> as buscas feitas no app (com conta, ficam ligadas a ela até você excluir a conta; sem conta, só com
-          um código derivado do endereço IP, nunca o IP em si), as visitas e os cliques nas lojas (WhatsApp, cupons, favoritas,
+          <b>Uso do app:</b> as buscas feitas no app (com conta, ficam ligadas a ela por até 90 dias; sem conta, só com um
+          código derivado do endereço IP, nunca o IP em si; depois disso servem só para estatística e são apagadas em até 1
+          ano), as visitas e os cliques nas lojas (WhatsApp, cupons, favoritas,
           destaques), contados por loja e sem identificar você, e, no site, páginas vistas e tempo de carregamento medidos sem
           cookies (Vercel Web Analytics e Speed Insights).
         </li>
         <li>
           <b>Segurança e erros:</b> o endereço IP é usado para limitar abusos (excesso de tentativas de login, cadastro e
-          outras ações) e fica guardado só durante a janela de cada limite, de minutos a algumas horas, e é apagado depois. Erros
+          outras ações). Guardamos só um código derivado dele, nunca o IP em si, durante a janela de cada limite (de minutos a
+          um dia), e uma faxina diária apaga as janelas vencidas. Erros
           do app são registrados (página e mensagem do erro) e apagados em 30 dias.
         </li>
         <li>
