@@ -90,6 +90,15 @@ vale trocar por capturas do site no ar.
   digitais) **não aparecem dentro do app Android**: o Vitraa esconde essas telas
   quando abre pelo app (ver "Modo app Android" em `docs/PUBLICAR-LOJAS.md`).
 
+## Depois de publicar
+
+Quando a ficha estiver no ar (ou no teste fechado, para os testadores), cadastre na
+Vercel `NEXT_PUBLIC_PLAY_STORE_URL` =
+`https://play.google.com/store/apps/details?id=br.com.vitraa.app` e faça um novo
+deploy. A página `/baixar` passa a mostrar "Baixar na Google Play" e a resposta do
+"Preciso da Play Store?" muda. Sem a variável, a página continua só com a
+instalação pelo navegador.
+
 ## Países
 
 Em **Alcance e dispositivos → Países/regiões**, marque **somente Brasil**. O

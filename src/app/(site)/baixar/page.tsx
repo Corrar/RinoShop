@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { ChevronRight } from "lucide-react";
-import { siteUrl } from "@/lib/site";
+import { playStoreUrl, siteUrl } from "@/lib/site";
 import { Emoji } from "@/components/brand/emoji";
 import { AppIcon } from "@/components/pwa/install-card";
 import { InstallButton, InstallGuide } from "@/components/pwa/install-guide";
@@ -21,12 +21,18 @@ const PERKS: [emoji: string, title: string, text: string][] = [
   ["🔁", "Sempre atualizado", "Novas lojas e cupons aparecem sozinhos, sem precisar atualizar nada."],
 ];
 
-const FAQ: [q: string, a: string][] = [
+/** com a ficha da Play publicada (NEXT_PUBLIC_PLAY_STORE_URL), o Android baixa por lá */
+const faq = (play: boolean): [q: string, a: string][] => [
   ["É grátis?", "Sim. Instalar e usar o Vitraa não custa nada — você só paga o que pedir direto para a loja."],
-  [
-    "Preciso da Play Store ou da App Store?",
-    "Não. O Vitraa é instalado pelo próprio navegador (Chrome, Edge ou Safari), em segundos, e funciona como qualquer app da tela inicial.",
-  ],
+  play
+    ? [
+        "Preciso da Play Store ou da App Store?",
+        "No Android, baixe o Vitraa pela Google Play. No iPhone e no computador, ele é instalado pelo próprio navegador (Safari, Chrome ou Edge), em segundos, e funciona como qualquer app da tela inicial.",
+      ]
+    : [
+        "Preciso da Play Store ou da App Store?",
+        "Não. O Vitraa é instalado pelo próprio navegador (Chrome, Edge ou Safari), em segundos, e funciona como qualquer app da tela inicial.",
+      ],
   [
     "E se a internet cair?",
     "O app avisa que você está sem conexão e volta sozinho quando o sinal retorna. Seu carrinho continua guardado no aparelho.",
@@ -39,6 +45,7 @@ const FAQ: [q: string, a: string][] = [
 
 export default async function DownloadPage() {
   const url = siteUrl();
+  const play = playStoreUrl();
   const qr = await QRCode.toString(`${url}/baixar`, {
     type: "svg",
     margin: 0,
@@ -66,6 +73,16 @@ export default async function DownloadPage() {
             Lojas, restaurantes, serviços e cupons da Região num app leve, que você instala direto do navegador.
           </p>
           <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
+            {play && (
+              <a
+                href={play}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-transform active:scale-[.97] sm:w-auto"
+              >
+                Baixar na Google Play
+              </a>
+            )}
             <InstallButton className="w-full sm:w-auto" />
             <Link
               href="#como-instalar"
@@ -74,7 +91,9 @@ export default async function DownloadPage() {
               Passo a passo <ChevronRight className="size-4" />
             </Link>
           </div>
-          <p className="mt-3 text-[12.5px] text-fg-3">Grátis · Android, iPhone e computador · sem loja de apps</p>
+          <p className="mt-3 text-[12.5px] text-fg-3">
+            {play ? "Grátis · Android pela Google Play · iPhone e computador pelo navegador" : "Grátis · Android, iPhone e computador · sem loja de apps"}
+          </p>
 
           {/* QR: só faz sentido quando a pessoa está no computador */}
           <div className="mt-8 hidden items-center gap-4 rounded-[14px] bg-card p-4 shadow-[0_1px_3px_rgb(0_0_0/.08)] lg:inline-flex">
@@ -141,7 +160,7 @@ export default async function DownloadPage() {
       <section className="mt-10">
         <h2 className="text-[20px] font-semibold text-ink sm:text-[22px]">Dúvidas</h2>
         <div className="mt-3 divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float">
-          {FAQ.map(([q, a]) => (
+          {faq(Boolean(play)).map(([q, a]) => (
             <details key={q} className="group">
               <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-[15px] font-medium text-ink transition-colors hover:bg-sunken [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 flex-1">{q}</span>
