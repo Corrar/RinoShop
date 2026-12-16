@@ -18,7 +18,8 @@ const dailyLimit = () => {
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   const req = {
-    length: Number(request.headers.get("content-length") ?? 0),
+    // sem o cabeçalho vira NaN e o pedido é recusado antes de ler
+    length: Number(request.headers.get("content-length") ?? NaN),
     read: () => request.json(),
     // o navegador desiste em 12 s: a chamada ao Claude para junto
     signal: request.signal,

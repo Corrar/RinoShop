@@ -94,6 +94,22 @@ describe("handleFrameRequest", () => {
     expect((await handleFrameRequest(merchant, req(null), deps())).status).toBe(400);
   });
 
+  it("pedido sem tamanho declarado é recusado sem ler o corpo", async () => {
+    for (const length of [NaN, 0]) {
+      const r = req({ kind: "square", image: IMG }, length);
+      expect((await handleFrameRequest(merchant, r, deps())).status).toBe(411);
+      expect(r.read).not.toHaveBeenCalled();
+    }
+  });
+
+  it("IA desligada responde logo, sem consultar a loja nem ler o corpo", async () => {
+    const d = deps({ enabled: () => false });
+    const r = req({ kind: "square", image: IMG });
+    expect(await handleFrameRequest(merchant, r, d)).toEqual({ status: 200, json: { hint: null } });
+    expect(d.active).not.toHaveBeenCalled();
+    expect(r.read).not.toHaveBeenCalled();
+  });
+
   it("não lê o corpo de quem não pode usar nem de pedido grande demais", async () => {
     const anon = req({ kind: "square", image: IMG });
     expect((await handleFrameRequest(null, anon, deps())).status).toBe(401);
