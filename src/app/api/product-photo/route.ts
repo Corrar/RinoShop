@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
-import { askProducts } from "@/lib/product-photo/agent";
+import { readProducts } from "@/lib/product-photo/agent";
 import { handlePhotoRequest } from "@/lib/product-photo/handle";
 
 export const maxDuration = 90;
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
         });
         return Boolean(store) && store?.status !== "REJECTED" && store?.status !== "SUSPENDED" && store?.status !== "DELETED";
       },
-      ask: (images, signal) => askProducts(images, undefined, signal),
+      ask: (images, signal) => readProducts(images, undefined, signal),
     },
   );
   return NextResponse.json(r.json, { status: r.status });

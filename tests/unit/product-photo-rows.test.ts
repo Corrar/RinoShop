@@ -64,6 +64,18 @@ describe("cleanPhotoItems", () => {
     expect(out[0].price).toBe("18,90");
   });
 
+  it("mesmo nome em outra seção vira outro produto, com a seção no nome", () => {
+    const out = cleanPhotoItems([
+      item({ name: "Calabresa", section: "Pizzas", price: "45" }),
+      item({ name: "Calabresa", section: "Esfihas", price: "7" }),
+      item({ name: "calabresa", section: "pizzas", price: "9" }),
+    ]);
+    expect(out.map((r) => [r.name, r.price])).toEqual([
+      ["Calabresa", "45,00"],
+      ["Calabresa (Esfihas)", "7,00"],
+    ]);
+  });
+
   it("limita a quantidade, gera chaves únicas e ignora lixo", () => {
     const out = cleanPhotoItems(Array.from({ length: 350 }, (_, i) => item({ name: `Produto ${i}` })));
     expect(out).toHaveLength(PHOTO_MAX_ROWS);

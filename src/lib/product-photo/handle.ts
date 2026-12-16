@@ -1,5 +1,4 @@
-import type { PhotoImage } from "./agent";
-import type { PhotoRow } from "./rows";
+import type { PhotoImage, PhotoReading } from "./agent";
 
 /** peças trocáveis da rota (nos testes, falsas) */
 export type PhotoDeps = {
@@ -8,7 +7,7 @@ export type PhotoDeps = {
   limit: (userId: string) => Promise<boolean>;
   /** loja do lojista ainda pode usar o Vitraa (não recusada, suspensa nem excluída) */
   active: (userId: string) => Promise<boolean>;
-  ask: (images: PhotoImage[], signal?: AbortSignal) => Promise<PhotoRow[] | null>;
+  ask: (images: PhotoImage[], signal?: AbortSignal) => Promise<PhotoReading | null>;
 };
 
 export type PhotoRequest = { length: number; read: () => Promise<unknown>; signal?: AbortSignal };
@@ -19,7 +18,7 @@ export const MAX_BODY = 4_000_000;
 const MAX_DATA = 2_000_000;
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
-type Result = { status: number; json: { items: PhotoRow[] } | { error: string } };
+type Result = { status: number; json: PhotoReading | { error: string } };
 
 const OFF = "A leitura por foto está desligada agora. Use a planilha ou cadastre um por um.";
 const LIMIT = "Você usou muitas leituras seguidas. Tente de novo daqui a pouco.";
@@ -48,7 +47,7 @@ export async function handlePhotoRequest(user: { id: string; role: string } | nu
   if (!Array.isArray(list) || !images.length || images.length !== list.length) return { status: 400, json: { error: "Fotos inválidas." } };
 
   if (!(await deps.limit(user.id))) return { status: 429, json: { error: LIMIT } };
-  const items = await deps.ask(images, req.signal);
-  if (!items) return { status: 502, json: { error: FAIL } };
-  return { status: 200, json: { items } };
+  const reading = await deps.ask(images, req.signal);
+  if (!reading) return { status: 502, json: { error: FAIL } };
+  return { status: 200, json: reading };
 }

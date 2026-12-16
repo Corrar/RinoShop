@@ -17,7 +17,7 @@ export default async function CadastrarPorFotoPage() {
     db.product.findMany({ where: { storeId: store.id }, select: { name: true } }),
   ]);
   return (
-    <div className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Link href="/painel/produtos" className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2 hover:text-ink">
         <ChevronLeft className="size-4" /> Produtos
       </Link>

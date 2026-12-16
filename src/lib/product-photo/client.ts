@@ -1,4 +1,6 @@
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { normalize } from "@/lib/utils";
+import type { PhotoReading } from "./agent";
 import type { PhotoRow } from "./rows";
 
 /** Lado do navegador do cadastro por foto: reduz as fotos, pede a leitura e confere as linhas. */
@@ -6,6 +8,8 @@ import type { PhotoRow } from "./rows";
 const MAX_SIDE = 1568;
 /** igual ao MAX_BODY da rota (deixa folga para o JSON) */
 const MAX_TOTAL = 3_990_000;
+/** cada foto até 2 MB em texto (a rota recusa acima disso) */
+const MAX_ONE = 1_990_000;
 const TOO_BIG = "Fotos grandes demais. Envie menos fotos por vez.";
 const FAIL = "Não consegui ler agora. Tente de novo ou use a planilha.";
 
@@ -31,14 +35,19 @@ export async function shrinkPhoto(file: File): Promise<string> {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(bmp, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", 0.85);
+    // foto cheia de detalhe pode passar do limite: baixa a qualidade antes de desistir
+    for (const q of [0.85, 0.72, 0.6]) {
+      const url = canvas.toDataURL("image/jpeg", q);
+      if (url.length <= MAX_ONE) return url;
+    }
+    throw new Error("Essa foto ficou pesada demais. Tire de novo, um pouco mais de longe.");
   } finally {
     bmp.close();
   }
 }
 
 /** pede a leitura; cancelado vira { error: "" } (a tela não mostra mensagem) */
-export async function readPhotos(images: string[], signal: AbortSignal): Promise<{ items: PhotoRow[] } | { error: string }> {
+export async function readPhotos(images: string[], signal: AbortSignal): Promise<PhotoReading | { error: string }> {
   const body = JSON.stringify({ images });
   if (body.length > MAX_TOTAL) return { error: TOO_BIG };
   try {
@@ -48,8 +57,8 @@ export async function readPhotos(images: string[], signal: AbortSignal): Promise
       body,
       signal,
     });
-    const json = (await res.json().catch(() => null)) as { items?: PhotoRow[]; error?: string } | null;
-    if (res.ok && Array.isArray(json?.items)) return { items: json.items };
+    const json = (await res.json().catch(() => null)) as (Partial<PhotoReading> & { error?: string }) | null;
+    if (res.ok && Array.isArray(json?.items)) return { items: json.items, unread: Number(json.unread) || 0, cut: Boolean(json.cut) };
     return { error: json?.error || FAIL };
   } catch {
     return { error: signal.aborted ? "" : FAIL };
@@ -63,4 +72,23 @@ export function rowIssue(row: PhotoRow): string | null {
   const v = parseMoney(row.price);
   if (!Number.isFinite(v) || v <= 0 || v > MAX_MONEY_CENTS) return "Preço inválido";
   return null;
+}
+
+/** junta uma leitura nova na lista que o lojista já está conferindo (o que ele corrigiu fica) */
+export function mergeRows(current: PhotoRow[], incoming: PhotoRow[], batch: number): PhotoRow[] {
+  const names = new Set(current.map((r) => normalize(r.name)));
+  const fresh = incoming.filter((r) => !names.has(normalize(r.name))).map((r) => ({ ...r, key: `b${batch}${r.key}` }));
+  return [...current, ...fresh];
+}
+
+/** nomes (normalizados) que aparecem mais de uma vez na lista */
+export function repeatedNames(rows: PhotoRow[]): Set<string> {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const r of rows) {
+    const k = normalize(r.name);
+    if (seen.has(k)) twice.add(k);
+    seen.add(k);
+  }
+  return twice;
 }

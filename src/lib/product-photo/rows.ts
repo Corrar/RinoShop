@@ -41,16 +41,22 @@ const aiItem = z.object({
 /** resposta da ferramenta (lista de produtos) -> linhas editáveis; itens sem sentido saem */
 export function cleanPhotoItems(raw: unknown): PhotoRow[] {
   if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
+  /** nome normalizado -> seção normalizada */
+  const seen = new Map<string, string>();
   const rows: PhotoRow[] = [];
   for (const it of raw) {
     if (rows.length >= PHOTO_MAX_ROWS) break;
     const p = aiItem.safeParse(it);
     if (!p.success) continue;
-    const name = clean(p.data.name, 80);
+    let name = clean(p.data.name, 80);
+    const section = clean(p.data.section, 40) || DEFAULT_SECTION;
+    if (name.length < 2) continue;
+    // mesmo nome em outra seção (Calabresa da pizza e da esfiha) é outro produto: leva a seção no nome
+    const first = seen.get(normalize(name));
+    if (first != null && first !== normalize(section)) name = `${name} (${section})`.slice(0, 80);
     const key = normalize(name);
-    if (name.length < 2 || seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(key)) continue;
+    seen.set(key, normalize(section));
     const none = p.data.priceType === "NONE";
     const value = none ? null : cents(p.data.price);
     rows.push({
@@ -59,7 +65,7 @@ export function cleanPhotoItems(raw: unknown): PhotoRow[] {
       price: value == null ? "" : centsToInput(value),
       priceType: p.data.priceType === "FROM" ? "FROM" : "FIXED",
       description: p.data.description.trim().slice(0, 400),
-      section: clean(p.data.section, 40) || DEFAULT_SECTION,
+      section,
       // tinha preço escrito, mas não deu para entender: conferir
       unsure: p.data.unsure || (!none && value == null),
     });
