@@ -226,6 +226,8 @@ export function StoreListRow({
   children?: ReactNode;
 }) {
   const href = storeHref(store.slug, sponsored ? "AD" : from);
+  // sem avaliações a linha da nota já diz "Novidade": a etiqueta não repete
+  const newTag = store.isNew && store.ratingCount > 0;
   return (
     <Tracked sponsored={sponsored} promotionId={promotionId} storeId={store.id} from={from} className={cn("min-w-0", className)}>
       <div className="relative">
@@ -246,11 +248,11 @@ export function StoreListRow({
             </div>
             <MetaLine store={store} />
             <DeliveryLine store={store} />
-            {(store.couponCount > 0 || sponsored || store.isNew) && (
+            {(store.couponCount > 0 || sponsored || newTag) && (
               <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <CouponPill store={store} />
                 {/* uma etiqueta por vez: cupom vale mais que "novidade" */}
-                {store.isNew && !sponsored && !store.couponCount && (
+                {newTag && !sponsored && !store.couponCount && (
                   <span className="text-[12.5px] font-medium leading-none text-lavender">
                     Novidade
                   </span>

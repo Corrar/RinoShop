@@ -6,7 +6,8 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
   // 32px de altura: no celular os links em lista ficam fáceis de acertar com o dedo
   const link = "inline-flex min-h-8 items-center text-fg-2 transition-colors hover:text-ink";
   return (
-    <footer className="mt-10 bg-bg pb-24 md:pb-0">
+    // no celular é app: a barra de baixo e o Perfil (termos, privacidade, cadastro de loja) fazem esse papel
+    <footer className="mt-10 hidden bg-bg md:block">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
         <div className="grid gap-8 border-t border-line py-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_2fr_1fr]">
           <div>

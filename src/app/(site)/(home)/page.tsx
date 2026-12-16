@@ -96,7 +96,7 @@ export default async function HomePage(props: PageProps<"/">) {
             </>
           ) : (
             <>
-              <b className="font-semibold text-ink">{data.counts.stores}</b> lojas na Região
+              <b className="font-semibold text-ink">{data.counts.stores}</b> {data.counts.stores === 1 ? "loja" : "lojas"} na Região
             </>
           )}
           {data.counts.coupons > 0 ? (

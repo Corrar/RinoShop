@@ -23,7 +23,8 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
       />
       <div className="flex min-h-dvh flex-col lg:pl-[232px]">
         <SiteHeader user={siteUser} />
-        <main className="flex-1">{children}</main>
+        {/* celular: sem rodapé, o fim da página precisa de folga acima da barra de baixo */}
+        <main className="flex-1 pb-24 md:pb-0">{children}</main>
         {/* o Perfil é uma tela de app: sem o rodapé do site */}
         <HideOn paths={["/perfil"]}>
           <SiteFooter categories={withStores} />
