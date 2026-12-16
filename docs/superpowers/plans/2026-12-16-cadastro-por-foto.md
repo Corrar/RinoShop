@@ -228,7 +228,7 @@
   - **Página.** `requireMerchant`, `getStoreLimits` e nomes existentes, como `importar/page.tsx`. Título "Cadastrar por foto", eyebrow "Produtos". Descrição: "Fotografe seu cardápio, tabela de preços ou prateleira. A gente monta a lista e você confere antes de salvar."
   - **Componente — 4 estados.**
     1. **escolher:**
-       - `<input type="file" accept="image/*" multiple capture` não; deixar o celular oferecer câmera ou galeria;
+       - `<input type="file" accept="image/*" multiple>`, sem o atributo `capture`, para o celular oferecer câmera ou galeria;
        - miniaturas com remover; no máximo 5 fotos;
        - botão "Ler fotos".
     2. **lendo:**
