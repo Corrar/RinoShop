@@ -3,7 +3,7 @@
 import { answerLabel } from "@/lib/service-questions";
 import { useState } from "react";
 import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
-import { FileText, Gift, Pencil, Trash2 } from "lucide-react";
+import { Gift, Pencil, Trash2 } from "lucide-react";
 import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
@@ -179,12 +179,6 @@ export function CartLineRow({
               </li>
             ))}
           </ul>
-        )}
-        {product?.requiresPrescription && (
-          <p className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
-            <FileText className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
-            Precisa apresentar a receita
-          </p>
         )}
         {line.needsAnswers && (
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[13px] leading-snug text-coral">

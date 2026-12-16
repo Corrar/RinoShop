@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveRecheckNeeded, signupVerification } from "@/lib/store-verification/when";
+import { liveRecheckNeeded, lookStepOpen, signupVerification } from "@/lib/store-verification/when";
 
 describe("quando a verificação automática roda", () => {
   it("cadastro em análise com o agente ligado: espera o passo 3 (logo e frase)", () => {
@@ -19,5 +19,11 @@ describe("quando a verificação automática roda", () => {
     expect(liveRecheckNeeded(base, { ...base, coverUrl: "/c.png" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, name: "Doceria da Ana" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, description: "Bolos" })).toBe(true);
+  });
+
+  it("passo 3 do cadastro (logo e frase) só abre com a loja em análise", () => {
+    expect(lookStepOpen("PENDING")).toBe(true);
+    expect(lookStepOpen("ACTIVE")).toBe(false);
+    expect(lookStepOpen("SUSPENDED")).toBe(false);
   });
 });

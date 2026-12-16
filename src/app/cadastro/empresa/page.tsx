@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { lookStepOpen } from "@/lib/store-verification/when";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -33,6 +34,8 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
       })
     : null;
   if (store && sp.etapa !== "visual") redirect("/painel");
+  // loja já no ar (ou fora da análise): logo e frase mudam pelo painel, que reconfere a loja
+  if (store && !lookStepOpen(store.status)) redirect("/painel/loja");
 
   const settings = await getSettings();
   const [categoryRows, neighborhoods, plan] = await Promise.all([

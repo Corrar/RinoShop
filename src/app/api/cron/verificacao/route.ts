@@ -19,12 +19,13 @@ export async function GET(req: Request) {
   const auth = req.headers.get("authorization") ?? "";
   if (!secret || !timingSafeEqual(digest(auth), digest(`Bearer ${secret}`)))
     return NextResponse.json({ ok: false }, { status: 401, headers: { "Cache-Control": "no-store" } });
-  // faxina diária de dados antigos (buscas e limite de tentativas); falhar aqui não para a verificação
+  // folga para a faxina, o banco e a resposta
+  const result = await resumePendingVerifications({ limit: 2, budgetMs: (maxDuration - 20) * 1000 });
+  // faxina diária de dados antigos (buscas e limite de tentativas), depois das verificações
+  // para não comer o tempo delas; falhar aqui não derruba a resposta
   const purged = await purgeOldData().catch((e) => {
     console.error("faxina diária", e);
     return null;
   });
-  // folga de 15 s para o banco e a resposta
-  const result = await resumePendingVerifications({ limit: 2, budgetMs: (maxDuration - 20) * 1000 });
   return NextResponse.json({ ok: true, ...result, purged }, { headers: { "Cache-Control": "no-store" } });
 }

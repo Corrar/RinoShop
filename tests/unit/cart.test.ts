@@ -55,6 +55,13 @@ describe("sacola", () => {
     expect(lines.map((l) => l.unitPrice)).toEqual([2490, 1000]);
   });
 
+  it("descarta remédio com receita (só por consulta, fora da sacola)", () => {
+    const rx = new Map(products);
+    rx.set("losartana", { id: "losartana", name: "Losartana", price: 990, promoPrice: null, available: true, requiresPrescription: true });
+    const lines = resolveLines(addLine(addLine([], "losartana", 1), "smash", 1), rx);
+    expect(lines.map((l) => l.productId)).toEqual(["smash"]);
+  });
+
   it("descarta produto indisponível ou que sumiu do catálogo", () => {
     const lines = resolveLines(addLine(addLine([], "off", 1), "ghost", 1), products);
     expect(lines).toEqual([]);

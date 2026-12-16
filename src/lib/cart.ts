@@ -109,6 +109,8 @@ export type CartProduct = {
   questions?: ServiceQuestion[];
   /** serviço: duração aproximada em minutos */
   durationMin?: number | null;
+  /** remédio com receita: só por consulta na farmácia, nunca entra na sacola */
+  requiresPrescription?: boolean;
 };
 
 /** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
@@ -256,13 +258,13 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
   return next;
 }
 
-/** Resolve linhas guardadas contra o catálogo: descarta produtos removidos/indisponíveis e aplica preço atual */
+/** Resolve linhas guardadas contra o catálogo: descarta produtos removidos/indisponíveis (e remédio com receita) e aplica preço atual */
 export function resolveLines(stored: StoredLine[], products: Map<string, CartProduct>): CartLine[] {
   const out: CartLine[] = [];
   for (const l of stored) {
     const p = products.get(l.productId);
     const qty = clampQty(l.qty);
-    if (!p || !p.available || qty <= 0) continue;
+    if (!p || !p.available || p.requiresPrescription || qty <= 0) continue;
     // opções mudaram no cardápio (escolha sumiu, virou obrigatória…): a linha sai
     const opt = resolveOptions(p.options ?? [], l.options);
     if (!opt.ok) continue;

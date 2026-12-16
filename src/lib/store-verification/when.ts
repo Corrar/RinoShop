@@ -7,6 +7,12 @@
  *   Reconfere, com cota própria; se aparecer problema, o admin é chamado (a loja segue no ar).
  */
 
+/** Passo 3 do cadastro (logo, cor e frase): só enquanto a loja está em análise. Loja no ar
+ * edita pelo painel, onde a mudança de logo e frase é reconferida. */
+export function lookStepOpen(status: string): boolean {
+  return status === "PENDING";
+}
+
 export type SignupVerification = "after-look" | "now" | "announce";
 
 export function signupVerification(status: string, agentOn: boolean): SignupVerification {

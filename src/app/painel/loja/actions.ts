@@ -168,8 +168,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   // loja no ar mexeu no que o cliente vê primeiro: reconfere (no máximo 2 por dia). A loja segue
   // no ar; se o agente estranhar, o admin é chamado (lib/store-verification/run.ts)
   if (store.status === "ACTIVE" && verificationEnabled() && liveRecheckNeeded(store, v)) {
-    const last = await db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } });
-    if (last?.status !== "RUNNING" && (await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
+    // uma conferência já rodando (e não travada) é barrada dentro de verifyStore
+    if ((await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
       const storeId = store.id;
       after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
     }

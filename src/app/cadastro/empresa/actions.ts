@@ -24,7 +24,7 @@ import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { documentError } from "@/lib/document";
 import { notifyAdmins } from "@/lib/push";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
-import { signupVerification } from "@/lib/store-verification/when";
+import { lookStepOpen, signupVerification } from "@/lib/store-verification/when";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 import { defaultServiceKind } from "@/lib/service-kinds";
 
@@ -272,6 +272,8 @@ const lookSchema = z.object({
 /** Passo 3: frase, cor e logo. A loja vem da sessão (requireMerchant), nunca do form. */
 export async function saveStoreLook(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
+  // loja no ar não passa por aqui: pelo painel a troca de logo e frase é reconferida
+  if (!lookStepOpen(store.status)) redirect("/painel/loja");
   const parsed = lookSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { ...invalid(parsed.error), data: { step: 2 } };
   await db.store.update({

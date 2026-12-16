@@ -3,8 +3,8 @@ import { db } from "./db";
 
 /**
  * Faxina diária (cron de /api/cron/verificacao), para guardar só o necessário (LGPD):
- * - buscas: depois de SEARCH_ACCOUNT_DAYS perdem o vínculo com a conta (ficam só para as
- *   estatísticas); depois de SEARCH_KEEP_DAYS são apagadas;
+ * - buscas: depois de SEARCH_ACCOUNT_DAYS perdem o vínculo com a conta e o código do
+ *   visitante (ficam só para as estatísticas); depois de SEARCH_KEEP_DAYS são apagadas;
  * - limite de tentativas: janelas vencidas saem.
  */
 export const SEARCH_ACCOUNT_DAYS = 90;
@@ -13,13 +13,17 @@ const DAY_MS = 86_400_000;
 
 export async function purgeOldData(now = new Date()) {
   const t = now.getTime();
-  const [unlinked, deleted, windows] = await Promise.all([
-    db.searchLog.updateMany({
-      where: { userId: { not: null }, createdAt: { lt: new Date(t - SEARCH_ACCOUNT_DAYS * DAY_MS) } },
-      data: { userId: null },
-    }),
-    db.searchLog.deleteMany({ where: { createdAt: { lt: new Date(t - SEARCH_KEEP_DAYS * DAY_MS) } } }),
-    db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } }),
-  ]);
+  // em sequência (apagar primeiro): as duas mexeriam nas mesmas linhas ao mesmo tempo
+  const deleted = await db.searchLog.deleteMany({ where: { createdAt: { lt: new Date(t - SEARCH_KEEP_DAYS * DAY_MS) } } });
+  // sai a conta e também o código do visitante (derivado do IP): com ele, a busca antiga
+  // ainda daria para religar às buscas novas da mesma pessoa
+  const unlinked = await db.searchLog.updateMany({
+    where: {
+      createdAt: { lt: new Date(t - SEARCH_ACCOUNT_DAYS * DAY_MS) },
+      OR: [{ userId: { not: null } }, { visitor: { not: null } }],
+    },
+    data: { userId: null, visitor: null },
+  });
+  const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   return { searchesUnlinked: unlinked.count, searchesDeleted: deleted.count, rateWindows: windows.count };
 }

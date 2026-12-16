@@ -330,9 +330,16 @@ export function StorePageProvider({
         toastAll("Esta loja não está recebendo pedidos pelo app agora.", "error");
         return;
       }
-      const items = reorder.lines.filter((l) => productsById.get(l.productId)?.available);
-      const skipped = reorder.lines.length - items.length;
+      // remédio com receita não volta para a sacola: é só por consulta na farmácia
+      const rx = reorder.lines.filter((l) => productsById.get(l.productId)?.requiresPrescription).length;
+      const items = reorder.lines.filter((l) => {
+        const p = productsById.get(l.productId);
+        return p?.available && !p.requiresPrescription;
+      });
+      const skipped = reorder.lines.length - items.length - rx;
+      if (rx) toastAll(rx === 1 ? "O remédio com receita ficou de fora: fale com a farmácia pelo WhatsApp." : "Os remédios com receita ficaram de fora: fale com a farmácia pelo WhatsApp.", items.length ? undefined : "error");
       if (!items.length) {
+        if (rx) return;
         toastAll("Os itens desse pedido não estão disponíveis hoje.", "error");
         return;
       }

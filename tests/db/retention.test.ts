@@ -35,7 +35,7 @@ describe("faxina diária", () => {
     const now = Date.now();
     const mk = async (daysAgo: number) => {
       const r = await db.searchLog.create({
-        data: { query: "pizza", normalized: "pizza", resultsCount: 1, userId: user.id, createdAt: new Date(now - daysAgo * DAY) },
+        data: { query: "pizza", normalized: "pizza", resultsCount: 1, userId: user.id, visitor: "vitest-visitante", createdAt: new Date(now - daysAgo * DAY) },
         select: { id: true },
       });
       logIds.push(r.id);
@@ -49,7 +49,11 @@ describe("faxina diária", () => {
     await purgeOldData(new Date(now));
 
     expect((await db.searchLog.findUnique({ where: { id: recent } }))?.userId).toBe(user.id);
-    expect((await db.searchLog.findUnique({ where: { id: old } }))?.userId).toBeNull();
+    expect((await db.searchLog.findUnique({ where: { id: recent } }))?.visitor).toBe("vitest-visitante");
+    // sem a conta e sem o código do visitante: não dá para religar à pessoa pelas buscas novas
+    const oldRow = await db.searchLog.findUnique({ where: { id: old } });
+    expect(oldRow?.userId).toBeNull();
+    expect(oldRow?.visitor).toBeNull();
     expect(await db.searchLog.findUnique({ where: { id: ancient } })).toBeNull();
     expect(await db.rateLimit.count({ where: { key: "vitest-retencao-vencida" } })).toBe(0);
   });

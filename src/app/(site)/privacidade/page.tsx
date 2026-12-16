@@ -39,7 +39,7 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>Lojistas:</b> dados da loja (nome, razão social, endereço, telefone, WhatsApp, e-mail, redes sociais, fotos, CPF ou
-          CNPJ) e o resultado da verificação feita no cadastro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta
+          CNPJ) e o resultado da verificação feita no cadastro e quando a loja muda o que o cliente vê primeiro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta
           Google conectada e uma chave de acesso cifrada, usada só para escrever na agenda &ldquo;Vitraa&rdquo;. Ao desconectar
           no painel, os dois são apagados.
         </li>
@@ -114,7 +114,7 @@ export default async function PrivacyPage() {
               com ajuda de IA. Casos delicados (dados pessoais, reclamações graves, fraude) vão para uma pessoa da equipe.
             </li>
             <li>
-              Verificação de lojas novas: o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
+              Verificação de lojas (no cadastro e quando a loja no ar troca nome, descrição, logo ou capa): o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
               os dados e fotos da loja, junto com o que a própria loja publica na internet (site, Instagram), são analisados por
               IA.
             </li>
