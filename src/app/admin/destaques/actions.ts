@@ -22,28 +22,33 @@ export async function approvePromotion(_prev: ActionState, fd: FormData): Promis
   const promo = await db.promotion.findUnique({ where: { id: p.data.id }, include: { adProduct: true } });
   if (!promo) return fail("Destaque não encontrado.");
   if (promo.status !== "PENDING_REVIEW") return fail("Este destaque não está aguardando análise.");
-  // respeita o limite de vagas simultâneas do produto no período do destaque
-  const overlapping = await db.promotion.count({
-    where: {
-      adProductId: promo.adProductId,
-      status: "ACTIVE",
-      id: { not: promo.id },
-      startsAt: { lt: promo.endsAt },
-      endsAt: { gt: promo.startsAt },
-    },
-  });
-  if (overlapping >= promo.adProduct.maxActive) {
-    return fail(`Sem vaga: ${promo.adProduct.name} já tem ${overlapping}/${promo.adProduct.maxActive} destaques nesse período.`);
-  }
-  // a análise demorou e a data de início passou: a loja não perde dias pagos
+  // a análise demorou e a data de início passou: a loja não perde dias pagos (vai para agora)
   const now = new Date();
   const shifted = promo.startsAt < now;
-  const window = shifted ? { startsAt: now, endsAt: new Date(now.getTime() + promo.days * 86_400_000) } : {};
-  const done = await db.promotion.updateMany({
-    where: { id: promo.id, status: "PENDING_REVIEW" },
-    data: { status: "ACTIVE", rejectReason: null, ...window },
+  const window = shifted ? { startsAt: now, endsAt: new Date(now.getTime() + promo.days * 86_400_000) } : { startsAt: promo.startsAt, endsAt: promo.endsAt };
+  // respeita o limite de vagas simultâneas do produto no período que vai ao ar (já remarcado).
+  // A linha do produto fica travada até o fim: duas aprovações juntas não pegam a mesma vaga.
+  const result = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "AdProduct" WHERE "id" = ${promo.adProductId} FOR UPDATE`;
+    const overlapping = await tx.promotion.count({
+      where: {
+        adProductId: promo.adProductId,
+        status: "ACTIVE",
+        id: { not: promo.id },
+        startsAt: { lt: window.endsAt },
+        endsAt: { gt: window.startsAt },
+      },
+    });
+    if (overlapping >= promo.adProduct.maxActive) return { full: overlapping } as const;
+    const done = await tx.promotion.updateMany({
+      where: { id: promo.id, status: "PENDING_REVIEW" },
+      data: { status: "ACTIVE", rejectReason: null, ...window },
+    });
+    return { changed: done.count > 0 } as const;
   });
-  if (done.count === 0) return fail("Este destaque acabou de mudar de situação. Atualize a página.");
+  if ("full" in result)
+    return fail(`Sem vaga: ${promo.adProduct.name} já tem ${result.full}/${promo.adProduct.maxActive} destaques nesse período.`);
+  if (!result.changed) return fail("Este destaque acabou de mudar de situação. Atualize a página.");
   revalidatePromos();
   return ok(shifted ? `Destaque aprovado e no ar a partir de agora, por ${promo.days} dia(s).` : "Destaque aprovado.");
 }
