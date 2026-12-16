@@ -34,7 +34,7 @@ import { addressStore } from "../address-store";
    e quais sheets estão abertos (produto, sacola, informações).
    ========================================================================== */
 
-type ItemInput = { productId: string; qty: number; note: string; options?: string[] };
+type ItemInput = { productId: string; qty: number; note: string; options?: string[]; answers?: Record<string, string> };
 type Conflict = {
   items: ItemInput[];
   /** "Pedir de novo": a sacola desta loja é trocada pelos itens do pedido */
@@ -72,7 +72,7 @@ type Ctx = {
   feeRange: { min: number | null; max: number | null };
   customer: CustomerPrefs;
   setCustomer: (patch: Partial<CustomerPrefs>) => void;
-  add: (productId: string, qty: number, note?: string, options?: string[]) => boolean;
+  add: (productId: string, qty: number, note?: string, options?: string[], answers?: Record<string, string>) => boolean;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
   clear: () => void;
@@ -247,8 +247,8 @@ export function StorePageProvider({
   const [productId, setProductId] = useState<string | null>(null);
 
   const doAdd = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = []) => {
-      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options) }));
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>) => {
+      write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers) }));
       setBump((b) => b + 1);
       const p = productsById.get(productId);
       toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola");
@@ -263,7 +263,7 @@ export function StorePageProvider({
     (items: ItemInput[]) => {
       write((c) => ({
         ...c,
-        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options), []),
+        lines: items.reduce<StoredLine[]>((acc, it) => addLine(acc, it.productId, it.qty, it.note, it.options, it.answers), []),
         coupon: null,
       }));
       setBump((b) => b + 1);
@@ -283,14 +283,14 @@ export function StorePageProvider({
   }, [store.id]);
 
   const add = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = []) => {
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>) => {
       if (!enabled) return false;
       const other = otherCart();
       if (other) {
-        setConflict({ items: [{ productId, qty, note, options }], reorder: false, ...other });
+        setConflict({ items: [{ productId, qty, note, options, answers }], reorder: false, ...other });
         return false;
       }
-      doAdd(productId, qty, note, options);
+      doAdd(productId, qty, note, options, answers);
       return true;
     },
     [enabled, otherCart, doAdd],
@@ -306,7 +306,7 @@ export function StorePageProvider({
       cartStore(c.otherStoreId).remove();
       activeCartStore.remove();
       if (c.reorder) doReorder(c.items);
-      else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options);
+      else for (const it of c.items) doAdd(it.productId, it.qty, it.note, it.options, it.answers);
     },
     [conflict, doAdd, doReorder],
   );

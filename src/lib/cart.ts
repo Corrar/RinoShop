@@ -4,6 +4,7 @@ import { rewardDiscount, type LoyaltyRules } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
 import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
 import { slotText } from "./preferred-slot";
+import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
    Sacola (carrinho) — lógica pura: preços, cupons, totais e a mensagem do
@@ -104,10 +105,22 @@ export type CartProduct = {
   options?: OptionGroup[];
   /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento); ausente = FIXED */
   priceType?: string | null;
+  /** serviço: perguntas ao cliente (vazio/ausente = sem perguntas) */
+  questions?: ServiceQuestion[];
+  /** serviço: duração aproximada em minutos */
+  durationMin?: number | null;
 };
 
 /** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
-export type StoredLine = { key: string; productId: string; qty: number; note: string; options?: string[] };
+export type StoredLine = {
+  key: string;
+  productId: string;
+  qty: number;
+  note: string;
+  options?: string[];
+  /** serviço: respostas às perguntas, por id da pergunta */
+  answers?: Record<string, string>;
+};
 
 /** Linha resolvida contra o catálogo atual */
 export type CartLine = StoredLine & {
@@ -119,6 +132,11 @@ export type CartLine = StoredLine & {
   chosen: ChosenOption[];
   /** FROM/QUOTE: o valor final a loja combina (ausente = preço fechado) */
   priceType?: PriceType;
+  /** serviço: perguntas e respostas já resolvidas */
+  answered?: Answered[];
+  /** serviço: falta responder (pergunta nova ou obrigatória): a sacola pede antes de enviar */
+  needsAnswers?: boolean;
+  durationMin?: number | null;
 };
 
 export type CartCoupon = {
@@ -149,26 +167,71 @@ export function cleanNote(note: string | null | undefined): string {
   return (note ?? "").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
 }
 
-/** Mesmo produto + mesmas opções + mesma observação = mesma linha (somam as quantidades) */
-export function lineKey(productId: string, note: string, options: readonly string[] = []): string {
+/** Respostas limpas (sem vazias, texto curto) — o que vai guardado na linha */
+export function cleanLineAnswers(answers: Record<string, unknown> | null | undefined): Record<string, string> | undefined {
+  if (!answers || typeof answers !== "object") return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(answers).slice(0, 10)) {
+    const a = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, ANSWER_MAX) : "";
+    if (a && /^[A-Za-z0-9_-]{1,24}$/.test(k)) out[k] = a;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Parte da chave da linha que vem das respostas ("car=gol;size=m") */
+export function answersKey(answers: Record<string, string> | null | undefined): string {
+  if (!answers) return "";
+  return Object.keys(answers)
+    .sort()
+    .map((k) => `${k}=${normalize(answers[k])}`)
+    .join(";");
+}
+
+/** Mesmo produto + mesmas opções + mesmas respostas + mesma observação = mesma linha (somam as quantidades) */
+export function lineKey(productId: string, note: string, options: readonly string[] = [], answers = ""): string {
   const n = normalize(cleanNote(note));
   // a ordem das escolhas não muda o item: "bacon,ao ponto" = "ao ponto,bacon"
-  const base = options.length ? `${productId}|${[...options].sort().join(",")}` : productId;
+  let base = options.length ? `${productId}|${[...options].sort().join(",")}` : productId;
+  if (answers) base = `${base}#${answers}`;
   return n ? `${base}::${n}` : base;
 }
 
 export const clampQty = (q: number) => Math.max(0, Math.min(MAX_QTY, Math.floor(Number.isFinite(q) ? q : 0)));
 
 /** Adiciona (ou soma) uma linha. Retorna NOVA lista. */
-export function addLine(lines: StoredLine[], productId: string, qty: number, note = "", options: readonly string[] = []): StoredLine[] {
+export function addLine(
+  lines: StoredLine[],
+  productId: string,
+  qty: number,
+  note = "",
+  options: readonly string[] = [],
+  answers?: Record<string, string>,
+): StoredLine[] {
   const n = cleanNote(note);
   const opts = options.slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
-  const key = lineKey(productId, n, opts);
+  const ans = cleanLineAnswers(answers);
+  const key = lineKey(productId, n, opts, answersKey(ans));
   const q = clampQty(qty);
   if (q <= 0) return lines;
   const i = lines.findIndex((l) => l.key === key);
-  if (i === -1) return [...lines, { key, productId, qty: q, note: n, ...(opts.length ? { options: [...opts] } : {}) }];
+  if (i === -1)
+    return [...lines, { key, productId, qty: q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}) }];
   return lines.map((l, k) => (k === i ? { ...l, qty: clampQty(l.qty + q) } : l));
+}
+
+/**
+ * Serviço é um por pedido, mas o mesmo serviço com respostas diferentes (dois carros,
+ * dois aparelhos) são atendimentos diferentes: só repete quando tudo é igual.
+ */
+export function serviceInCart(
+  lines: readonly StoredLine[],
+  productId: string,
+  note = "",
+  options: readonly string[] = [],
+  answers?: Record<string, string>,
+): boolean {
+  const key = lineKey(productId, cleanNote(note), options, answersKey(cleanLineAnswers(answers)));
+  return lines.some((l) => l.key === key);
 }
 
 export function setLineQty(lines: StoredLine[], key: string, qty: number): StoredLine[] {
@@ -182,7 +245,7 @@ export function setLineNote(lines: StoredLine[], key: string, note: string): Sto
   if (!line) return lines;
   const rest = lines.filter((l) => l.key !== key);
   const n = cleanNote(note);
-  const newKey = lineKey(line.productId, n, line.options);
+  const newKey = lineKey(line.productId, n, line.options, answersKey(line.answers));
   const at = lines.findIndex((l) => l.key === key);
   const dup = rest.findIndex((l) => l.key === newKey);
   if (dup !== -1) return rest.map((l, k) => (k === dup ? { ...l, qty: clampQty(l.qty + line.qty) } : l));
@@ -205,6 +268,8 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const priceType = cleanPriceType(p.priceType);
     const base = priceType === "QUOTE" ? 0 : unitPrice(p);
     const u = base + opt.extra;
+    // perguntas do serviço: se mudaram e falta resposta, a linha fica e a sacola pede a resposta
+    const ans = cleanAnswers(p.questions ?? [], l.answers);
     out.push({
       ...l,
       qty,
@@ -214,6 +279,9 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       lineTotal: u * qty,
       chosen: opt.chosen,
       ...(priceType === "FIXED" ? {} : { priceType }),
+      answered: ans.ok ? ans.answers : [],
+      ...(ans.ok ? {} : { needsAnswers: true }),
+      ...(p.durationMin ? { durationMin: p.durationMin } : {}),
     });
   }
   return out;
@@ -479,6 +547,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
       name: plain(l.name),
       note: plain(l.note ?? ""),
       chosen: (l.chosen ?? []).map((c) => ({ ...c, name: plain(c.name) })),
+      answered: (l.answered ?? []).map((a) => ({ q: plain(a.q), a: plain(a.a) })),
     })),
     customer: {
       ...input.customer,
@@ -496,6 +565,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   for (const l of o.lines) {
     out.push(`${l.qty}x ${l.name} — ${linePriceText(l)}`);
     if (l.chosen?.length) out.push(`   ${optionsText(l.chosen)}`);
+    for (const a of l.answered ?? []) out.push(`   _${answerLabel(a.q)}_ ${a.a}`);
     if (l.note) out.push(`   _Obs.: ${l.note}_`);
   }
   out.push("");

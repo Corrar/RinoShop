@@ -12,6 +12,10 @@ import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
 import { loyaltyRules } from "@/lib/loyalty";
 import { cleanSlot } from "@/lib/preferred-slot";
+import { storeKindOf } from "@/lib/verticals";
+import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
+import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
+import { countSlots } from "@/lib/service-agenda-server";
 import { awardStamp, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import {
   MAX_QTY,
@@ -21,6 +25,8 @@ import {
   deliveryQuote,
   parseZones,
   findCoupon,
+  answersKey,
+  cleanLineAnswers,
   lineKey,
   parseOptionGroups,
   resolveLines,
@@ -46,6 +52,8 @@ export const orderInputSchema = z.object({
         note: z.string().max(NOTE_MAX).default(""),
         /** ids das opções escolhidas (adicionais/variações) */
         options: z.array(z.string().max(24)).max(80).optional(),
+        /** serviço: respostas às perguntas (id da pergunta → resposta) */
+        answers: z.record(z.string().max(24), z.string().max(ANSWER_MAX * 2)).optional(),
       }),
     )
     .min(1)
@@ -71,6 +79,10 @@ export type OrderItem = {
   leadDays?: number | null;
   /** "a partir de" ou sob orçamento: o valor final a loja combina (ausente = preço fechado) */
   priceType?: "FROM" | "QUOTE";
+  /** serviço: perguntas e respostas do cliente */
+  answers?: Answered[];
+  /** serviço: duração aproximada (minutos) na hora do pedido */
+  durationMin?: number | null;
 };
 
 export class OrderError extends Error {}
@@ -89,10 +101,16 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       pickupAvailable: true,
       acceptingOrders: true,
       openingHours: true,
+      offersServices: true,
+      serviceAgenda: true,
+      category: { select: { slug: true } },
       ...loyaltyStoreSelect,
     },
   });
   if (!store) throw new OrderError("Esta loja não está mais disponível no app.");
+  // agenda só vale para quem presta serviço (a loja pode ter desligado a chave)
+  const agenda: Agenda =
+    storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service" ? parseAgenda(store.serviceAgenda) : {};
 
   // prêmio do cartão fidelidade: precisa de conta e de prêmio no cartão (o dono não usa na própria loja)
   const wantsReward = Boolean(input.useReward);
@@ -114,6 +132,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       options: true,
       requiresPrescription: true,
       leadTimeDays: true,
+      durationMin: true,
+      questions: true,
     },
   });
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
@@ -121,14 +141,22 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const byId = new Map<string, CartProduct>(
     products.map(({ requiresPrescription, ...p }) => [
       p.id,
-      { ...p, promoPrice: requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options) },
+      { ...p, promoPrice: requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options), questions: parseQuestions(p.questions) },
     ]),
   );
   const lines = resolveLines(
     input.lines.map((l) => {
       const note = cleanNote(l.note);
       const options = l.options ?? [];
-      return { key: lineKey(l.productId, note, options), productId: l.productId, qty: l.qty, note, options };
+      const answers = cleanLineAnswers(l.answers);
+      return {
+        key: lineKey(l.productId, note, options, answersKey(answers)),
+        productId: l.productId,
+        qty: l.qty,
+        note,
+        options,
+        ...(answers ? { answers } : {}),
+      };
     }),
     byId,
   );
@@ -137,6 +165,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     const p = byId.get(l.productId);
     if (p?.available && !resolveOptions(p.options ?? [], l.options).ok)
       throw new OrderError(`As opções de ${p.name} mudaram. Tire da sacola e escolha de novo.`);
+    // serviço: resposta obrigatória faltando (ou escolha que não existe mais)
+    if (p?.available && !cleanAnswers(p.questions ?? [], cleanLineAnswers(l.answers)).ok)
+      throw new OrderError(`Responda as perguntas de ${p.name} antes de enviar. Se elas não aparecem, atualize a página.`);
   }
   if (!lines.length) throw new OrderError("Nenhum item do pedido está disponível agora.");
   // item que acabou ou saiu do cardápio: nunca some do pedido calado (o cliente acha que vem)
@@ -187,11 +218,14 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     options: l.chosen,
     ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
     ...(l.priceType && l.priceType !== "FIXED" ? { priceType: l.priceType } : {}),
+    ...(l.answered?.length ? { answers: l.answered } : {}),
+    ...(l.durationMin ? { durationMin: l.durationMin } : {}),
   }));
   return {
     storeId: store.id,
     acceptingOrders: store.acceptingOrders,
     openingHours: store.openingHours,
+    agenda,
     items,
     /** encomenda: maior prazo entre os itens (vai gravado no pedido) */
     leadTimeDays: orderLeadDays(items),
@@ -230,6 +264,14 @@ function readChosen(raw: unknown): ChosenOption[] {
     }));
 }
 
+function readAnswered(raw: unknown): Answered[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as Record<string, unknown>).q === "string")
+    .map((x) => ({ q: String(x.q), a: typeof x.a === "string" ? x.a : "" }))
+    .filter((x) => x.a);
+}
+
 /** Lê os itens gravados (JSON) com segurança */
 export function readOrderItems(raw: unknown): OrderItem[] {
   if (!Array.isArray(raw)) return [];
@@ -247,6 +289,8 @@ export function readOrderItems(raw: unknown): OrderItem[] {
       options: readChosen(o.options),
       ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
       ...(o.priceType === "FROM" || o.priceType === "QUOTE" ? { priceType: o.priceType } : {}),
+      ...(readAnswered(o.answers).length ? { answers: readAnswered(o.answers) } : {}),
+      ...(typeof o.durationMin === "number" && o.durationMin > 0 ? { durationMin: o.durationMin } : {}),
     });
   }
   return out;
@@ -350,7 +394,10 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, agenda, ...data } = priced;
+  const slot = cleanSlot(input.preferredSlot);
+  // loja com agenda: sem dia e período o pedido passaria por fora das vagas
+  if (hasAgenda(agenda) && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
   void _l;
   void _r;
   void _s;
@@ -363,6 +410,13 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       if (data.couponId) await consumeCoupon(tx, data.couponId, userId, input.customer.phone);
       if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
+      // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
+      if (hasAgenda(agenda)) {
+        // trava a loja antes de contar: dois envios juntos não pegam a mesma última vaga
+        await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
+        const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
+        if (refusal) throw new OrderError(refusal);
+      }
       await reserveStock(tx, priced.storeId, data.items);
       const seq = await tx.store.update({
         where: { id: priced.storeId },
@@ -387,7 +441,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           payment: input.payment,
           changeFor,
           // preferência do cliente (dia fora do prazo ou texto estranho vira "sem preferência")
-          preferredSlot: cleanSlot(input.preferredSlot),
+          preferredSlot: slot,
           lines: {
             create: data.items.map((i) => ({
               productId: i.productId,

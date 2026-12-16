@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
+import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { parseQuestions } from "@/lib/service-questions";
 import { parseOptionGroups } from "@/lib/cart";
 import { deleteProduct, saveProduct } from "../actions";
 
@@ -30,7 +32,8 @@ export default async function EditarProdutoPage({ params }: PageProps<"/painel/p
         sections={sections.map((s) => s.section)}
         category={store.category}
         services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
-        product={{ ...product, options: parseOptionGroups(product.options) }}
+        serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
+        product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions) }}
       />
     </div>
   );

@@ -117,6 +117,10 @@ model Store {
   /// presta serviços (lavajato, instalador, salão...): textos de atendimento, sem quantidade e
   /// com dia e horário preferido no pedido. As categorias Beleza, Saúde e Serviços já contam como serviço.
   offersServices       Boolean     @default(false)
+  /// ramo do serviço: beauty | auto | install | health | other (null = não escolhido; vale o da categoria)
+  serviceKind          String?
+  /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
+  serviceAgenda        Json        @default("{}")
   deliveryFee          Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
   deliveryZones        Json        @default("[]")
@@ -193,6 +197,10 @@ model Product {
   leadTimeDays         Int?
   /// FIXED = preço fechado; FROM = "a partir de" (price é o mínimo); QUOTE = sob orçamento (price 0)
   priceType            String   @default("FIXED")
+  /// serviço: duração aproximada em minutos (15 a 480, de 15 em 15); null = não informada
+  durationMin          Int?
+  /// serviço: até 3 perguntas ao cliente [{ id, label, kind: text|yesno|choice, required, choices? }]
+  questions            Json     @default("[]")
   featured             Boolean  @default(false)
   /// medicamento sob prescrição: aparece só no cardápio da loja, nunca em ofertas, rankings ou banners (Anvisa)
   requiresPrescription Boolean  @default(false)

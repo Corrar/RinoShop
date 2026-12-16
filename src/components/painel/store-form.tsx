@@ -46,6 +46,10 @@ import { SOCIAL_NAMES, parseSocial, socialLabel, socialInputValue, socialUrl, ty
 import { SocialIcon } from "@/components/site/icons";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
 import { StoreQuality, type QualityItem } from "./store-quality";
+import { AgendaEditor } from "./agenda-editor";
+import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
+import type { Agenda } from "@/lib/service-agenda";
+import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 
 export type StoreFormData = {
   slug: string;
@@ -75,6 +79,10 @@ export type StoreFormData = {
   pickupAvailable: boolean;
   /** presta serviços (lavajato, instalação, salão...) */
   offersServices: boolean;
+  /** ramo do serviço (null = ainda não escolheu) */
+  serviceKind: ServiceKind | null;
+  /** vagas por dia e período */
+  serviceAgenda: Agenda;
   deliveryFee: number | null;
   deliveryZones: DeliveryZone[];
   deliveryZonesOnly: boolean;
@@ -89,7 +97,7 @@ export type StoreFormData = {
   couponLabel?: string | null;
 };
 
-type Category = { id: string; name: string; icon: string; keywords: string };
+type Category = { id: string; slug: string; name: string; icon: string; keywords: string };
 
 const TAG_FALLBACK = ["entrega", "retirada", "cartão", "pix", "delivery", "promoção"];
 
@@ -132,6 +140,8 @@ export function StoreForm({
   const [delivery, setDelivery] = useState(store.deliveryAvailable);
   const [pickup, setPickup] = useState(store.pickupAvailable);
   const [services, setServices] = useState(store.offersServices);
+  const [serviceKind, setServiceKind] = useState<ServiceKind | null>(store.serviceKind);
+  const [agenda, setAgenda] = useState<Agenda>(store.serviceAgenda);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
   const [zones, setZones] = useState(store.deliveryZones);
   const [zonesOnly, setZonesOnly] = useState(store.deliveryZonesOnly);
@@ -159,6 +169,9 @@ export function StoreForm({
   const coverUrl = useHiddenInputValue(formRef, "coverUrl", coverSeed);
 
   const category = categories.find((c) => c.id === categoryId) ?? categories[0];
+  // Beleza, Saúde e Serviços já são serviço; as outras ligam a chave "presta serviços"
+  const isService = services || SERVICE_CATEGORY_SLUGS.has(category?.slug ?? "");
+  const kind = serviceKind ?? defaultServiceKind(category?.slug);
   const suggestions = [
     ...new Set([...splitTags(category?.keywords).slice(0, 6), ...TAG_FALLBACK]),
   ];
@@ -200,7 +213,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, serviceKind, agenda, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -622,6 +635,44 @@ export function StoreForm({
             )}
           </div>
         </FormSection>
+
+        {isService && (
+          <FormSection
+            id="servico"
+            icon={<Wrench />}
+            title="Seu serviço"
+            description="O ramo adapta o cadastro dos serviços. A agenda limita quantos pedidos cabem em cada período."
+          >
+            <input type="hidden" name="serviceKind" value={kind} />
+            <div className="grid gap-2">
+              <p id="service-kind" className="text-[13.5px] font-semibold text-ink">
+                Qual é o seu ramo
+              </p>
+              <div role="radiogroup" aria-labelledby="service-kind" className="grid gap-2 sm:grid-cols-2">
+                {SERVICE_KINDS.map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind === k.id}
+                    onClick={() => setServiceKind(k.id)}
+                    className={cn(
+                      "rounded-[18px] border-[1.5px] bg-card px-4 py-3 text-left transition-colors focus-visible:ring-4 focus-visible:ring-ink/10",
+                      kind === k.id ? "border-ink" : "border-line-2 hover:border-fg-3",
+                    )}
+                  >
+                    <span className="block text-[14px] font-semibold text-ink">{k.label}</span>
+                    <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{k.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-[13.5px] font-semibold text-ink">Quantos atendimentos cabem</p>
+              <AgendaEditor value={agenda} onChange={setAgenda} />
+            </div>
+          </FormSection>
+        )}
 
         <FormSection
           id="horarios"

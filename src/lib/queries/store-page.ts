@@ -26,6 +26,8 @@ export const getStoreMenu = cache(async (storeId: string) => {
       featured: true,
       stock: true,
       leadTimeDays: true,
+      durationMin: true,
+      questions: true,
       priceType: true,
       options: true,
       requiresPrescription: true,

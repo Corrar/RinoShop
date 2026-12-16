@@ -13,7 +13,9 @@ type DraftGroup = { id: string; name: string; min: number; max: number; choices:
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-const PRESETS = [
+type Preset = { label: string; min: number; max: number; choices: readonly string[] };
+
+const FOOD_PRESETS: Preset[] = [
   { label: "Ponto da carne", min: 1, max: 1, choices: ["Mal passado", "Ao ponto", "Bem passado"] },
   { label: "Tamanho", min: 1, max: 1, choices: ["Pequeno", "Médio", "Grande"] },
   { label: "Adicionais", min: 0, max: 3, choices: ["Bacon", "Cheddar", "Ovo"] },
@@ -49,7 +51,8 @@ function rule(g: DraftGroup) {
  * Grupos de opções do produto (ponto da carne, tamanho, borda, adicionais pagos).
  * Vai para o servidor como JSON no campo escondido "options".
  */
-export function ProductOptionsEditor({ initial }: { initial: OptionGroup[] }) {
+/** presets: botões prontos (o padrão é o de comida; serviço usa os do ramo) */
+export function ProductOptionsEditor({ initial, presets = FOOD_PRESETS }: { initial: OptionGroup[]; presets?: Preset[] }) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => toDraft(initial));
 
   const update = (gid: string, fn: (g: DraftGroup) => DraftGroup) =>
@@ -64,7 +67,7 @@ export function ProductOptionsEditor({ initial }: { initial: OptionGroup[] }) {
       }),
     );
 
-  function addGroup(preset?: (typeof PRESETS)[number]) {
+  function addGroup(preset?: Preset) {
     if (groups.length >= MAX_OPTION_GROUPS) return;
     const g: DraftGroup = preset
       ? {
@@ -197,7 +200,7 @@ export function ProductOptionsEditor({ initial }: { initial: OptionGroup[] }) {
           >
             <ListPlus className="size-4" /> Novo grupo
           </button>
-          {PRESETS.filter((p) => !groups.some((g) => g.name.trim().toLowerCase() === p.label.toLowerCase())).map((p) => (
+          {presets.filter((p) => !groups.some((g) => g.name.trim().toLowerCase() === p.label.toLowerCase())).map((p) => (
             <button
               key={p.label}
               type="button"

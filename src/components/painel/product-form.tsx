@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
-import { FileText, PackageCheck, Star, Store, Trash2, Zap } from "lucide-react";
+import { Clock, FileText, PackageCheck, Star, Store, Trash2, Zap } from "lucide-react";
 import { LEAD_DAY_OPTIONS, daysText, leadBadge } from "@/lib/made-to-order";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
@@ -21,6 +21,12 @@ import { ActionButton } from "./confirm-button";
 import { ProductOptionsEditor } from "./product-options";
 import type { OptionGroup } from "@/lib/cart";
 import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
+import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
+import { durationText, type ServiceQuestion } from "@/lib/service-questions";
+import { ServiceQuestionsEditor } from "./service-questions-editor";
+
+/** durações que o lojista escolhe (minutos); null = não informar */
+const DURATIONS: (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
 
 export type ProductFormData = {
   id?: string;
@@ -41,6 +47,10 @@ export type ProductFormData = {
   requiresPrescription: boolean;
   sortOrder: number;
   options: OptionGroup[];
+  /** serviço: duração aproximada em minutos */
+  durationMin?: number | null;
+  /** serviço: perguntas ao cliente */
+  questions?: ServiceQuestion[];
 };
 
 export function ProductForm({
@@ -48,6 +58,7 @@ export function ProductForm({
   sections,
   category,
   services = false,
+  serviceKind = null,
   action,
   deleteAction,
 }: {
@@ -55,6 +66,8 @@ export function ProductForm({
   sections: string[];
   /** loja que presta serviços: mostra "a partir de" e "sob orçamento" */
   services?: boolean;
+  /** ramo do serviço: escolhe as opções e perguntas prontas */
+  serviceKind?: ServiceKind | null;
   /** categoria da loja: escolhe a ilustração quando o produto não tem foto */
   category: { slug: string; icon: string };
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -75,6 +88,10 @@ export function ProductForm({
   const [lead, setLead] = useState<number | null>(product.leadTimeDays);
   const [priceType, setPriceType] = useState<PriceType>(cleanPriceType(product.priceType));
   const showPriceType = services || priceType !== "FIXED";
+  const [duration, setDuration] = useState<number | null>(product.durationMin ?? null);
+  // a prévia mostra as perguntas como o cliente vai ver
+  const [questionsPreview, setQuestionsPreview] = useState<{ label: string; required: boolean }[]>(product.questions ?? []);
+  const kind: ServiceKind = serviceKind ?? "other";
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
   // foto do rascunho: troca a chave do campo de foto para ele abrir já com ela
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
@@ -140,7 +157,7 @@ export function ProductForm({
           <ImageInput key={imageSeed} name="imageUrl" defaultValue={imageSeed || null} aspect="wide" label="Enviar foto do produto" />
         </FormSection>
         <div className="rounded-[28px] bg-card p-5 shadow-float">
-          <p className="text-[13px] font-medium text-fg-3">Assim aparece no cardápio</p>
+          <p className="text-[13px] font-medium text-fg-3">{services ? "Assim o cliente vê" : "Assim aparece no cardápio"}</p>
           <div className="mt-3 flex gap-3.5 border-t border-line pt-4">
             <div className="min-w-0 flex-1">
               {featured && (
@@ -166,10 +183,30 @@ export function ProductForm({
                   </TagPill>
                 )}
               </p>
-              {lead && available && <p className="mt-1 text-[12.5px] font-medium text-fg-2">{leadBadge(lead)}</p>}
+              {lead && available && !services && <p className="mt-1 text-[12.5px] font-medium text-fg-2">{leadBadge(lead)}</p>}
+              {services && duration && (
+                <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
+                  <Clock className="size-3.5" /> {durationText(duration)}
+                </p>
+              )}
             </div>
             <ItemArt name={name || "Produto"} imageUrl={image || null} emoji={emoji} dim={!available} rounded="rounded-[16px]" className="size-24" />
           </div>
+          {services && questionsPreview.some((q) => q.label.trim()) && (
+            <div className="mt-4 grid gap-1.5 border-t border-line pt-3">
+              <p className="text-[12.5px] font-semibold text-ink">Antes de pedir, o cliente responde:</p>
+              <ul className="grid gap-1 text-[12.5px] text-fg-2">
+                {questionsPreview
+                  .filter((q) => q.label.trim())
+                  .map((q, i) => (
+                    <li key={i}>
+                      · {q.label}
+                      {q.required && <span className="text-fg-3"> (obrigatório)</span>}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -181,7 +218,7 @@ export function ProductForm({
               name="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ex.: X-Salada artesanal"
+              placeholder={services ? "Ex.: Lavagem completa" : "Ex.: X-Salada artesanal"}
               maxLength={80}
               required
             />
@@ -190,7 +227,7 @@ export function ProductForm({
             label="Descrição"
             htmlFor="description"
             error={err("description")}
-            hint={`Ingredientes, tamanho, sabores… ${description.length}/400`}
+            hint={`${services ? "O que está incluso, como funciona…" : "Ingredientes, tamanho, sabores…"} ${description.length}/400`}
           >
             <Textarea
               id="description"
@@ -260,6 +297,33 @@ export function ProductForm({
               <MoneyInput id="promoPrice" name="promoPrice" value={rx ? "" : promo} disabled={rx} onChange={(e) => setPromo(e.target.value)} />
             </Field>
           </div>
+          {services ? (
+            <div className="grid gap-2">
+              <input type="hidden" name="durationMin" value={duration ?? ""} />
+              <p id="duration" className="text-[13.5px] font-semibold text-ink">
+                Quanto tempo leva
+              </p>
+              <div role="radiogroup" aria-labelledby="duration" className="flex flex-wrap gap-1.5">
+                {DURATIONS.map((d) => (
+                  <button
+                    key={d ?? "none"}
+                    type="button"
+                    role="radio"
+                    aria-checked={duration === d}
+                    onClick={() => setDuration(d)}
+                    className={cn(
+                      "h-10 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold transition-colors",
+                      duration === d ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                    )}
+                  >
+                    {d ? durationText(d).replace("≈ ", "") : "Não informar"}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[12.5px] leading-snug text-fg-2">É uma média: o cliente vê &ldquo;≈ 1h&rdquo; e se organiza. Serviço não tem estoque nem prazo de encomenda.</p>
+            </div>
+          ) : (
+            <>
           <div className="grid gap-3">
             <p id="sale-mode" className="text-[13.5px] font-semibold text-ink">
               Como você vende
@@ -348,13 +412,28 @@ export function ProductForm({
               <input type="hidden" name="stockBefore" value={product.stock ?? ""} />
             </Field>
           )}
+            </>
+          )}
         </FormSection>
 
+        {services && (
+          <FormSection
+            title="O que o cliente precisa informar"
+            description="Até 3 perguntas, como o modelo do carro ou se já tem o suporte instalado. Assim você chega sabendo o que fazer."
+          >
+            <ServiceQuestionsEditor initial={product.questions ?? []} presets={questionPresets(kind)} onChange={setQuestionsPreview} />
+          </FormSection>
+        )}
+
         <FormSection
-          title="Opções e adicionais"
-          description="Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
+          title={services ? "Variações e adicionais" : "Opções e adicionais"}
+          description={
+            services
+              ? "Porte do veículo, potência, comprimento do cabelo, adicionais pagos. O cliente escolhe e o preço se ajusta."
+              : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
+          }
         >
-          <ProductOptionsEditor initial={product.options} />
+          <ProductOptionsEditor initial={product.options} {...(services ? { presets: optionPresets(kind) } : {})} />
         </FormSection>
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">

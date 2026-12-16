@@ -7,6 +7,7 @@ import { Crown } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
+import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { saveProduct } from "../actions";
 
 export const metadata: Metadata = { title: "Novo produto" };
@@ -48,6 +49,7 @@ export default async function NovoProdutoPage() {
           sections={sections.map((s) => s.section)}
           category={store.category}
           services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
+          serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
           product={{
             name: "",
             description: "",

@@ -24,6 +24,8 @@ import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { documentError } from "@/lib/document";
 import { notifyAdmins } from "@/lib/push";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
+import { defaultServiceKind } from "@/lib/service-kinds";
 
 const accountSchema = z.object({
   ownerName: z.string().trim().min(3, "Informe seu nome completo.").max(80),
@@ -125,7 +127,7 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
   if (!parsedBiz.success) return { ...invalid(parsedBiz.error), data: { step: 1 } };
   const biz = parsedBiz.data;
   const chosen = biz.categoryIds.length
-    ? await db.category.findMany({ where: { id: { in: biz.categoryIds }, active: true }, select: { id: true, color: true } })
+    ? await db.category.findMany({ where: { id: { in: biz.categoryIds }, active: true }, select: { id: true, color: true, slug: true } })
     : [];
   if (chosen.length !== biz.categoryIds.length)
     return { ok: false, message: "Categoria inválida.", errors: { categories: ["Escolha de novo a categoria."] }, data: { step: 1 } };
@@ -186,6 +188,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             categoryOther: biz.otherOn ? biz.categoryOther : null,
             // "presto serviços" no cadastro (lavajato, instalador...): textos de atendimento desde o primeiro pedido
             offersServices: raw.offersServices === "1",
+            // ramo provável pela categoria; a loja troca no painel
+            ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: defaultServiceKind(category.slug) } : {}),
             name: biz.storeName,
             document: biz.document,
             whatsapp: biz.whatsapp,
@@ -248,7 +252,7 @@ async function otherCategory() {
     where: { slug: OTHER_CATEGORY_SLUG },
     update: {},
     create: { slug: OTHER_CATEGORY_SLUG, name: "Outros", icon: "Store", color: "#BCBAB4", sortOrder: 99, keywords: "outros,diversos,variados" },
-    select: { id: true, color: true },
+    select: { id: true, color: true, slug: true },
   });
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addLine,
+  serviceInCart,
   buildOrderMessage,
   clampQty,
   computeTotals,
@@ -20,6 +21,7 @@ import {
   type OptionGroup,
   type CartProduct,
 } from "@/lib/cart";
+import { answerText } from "@/lib/service-questions";
 
 const products = new Map<string, CartProduct>(
   [
@@ -349,5 +351,64 @@ describe("buildOrderMessage em loja de serviço", () => {
     const msg = buildOrderMessage({ ...base, kind: "food" });
     expect(msg).toContain("*Retirada no local*");
     expect(msg).toContain("Cartão na retirada");
+  });
+});
+
+describe("serviço: respostas às perguntas", () => {
+  const svc = {
+    id: "svc",
+    name: "Lavagem",
+    price: 4000,
+    promoPrice: null,
+    available: true,
+    durationMin: 60,
+    questions: [{ id: "car", label: "Modelo do carro", kind: "text" as const, required: true }],
+  };
+  it("respostas diferentes são linhas diferentes; iguais somam", () => {
+    let lines = addLine([], "svc", 1, "", [], { car: "Gol" });
+    lines = addLine(lines, "svc", 1, "", [], { car: "Uno" });
+    expect(lines).toHaveLength(2);
+    lines = addLine(lines, "svc", 1, "", [], { car: " gol " });
+    expect(lines).toHaveLength(2);
+    expect(lines[0].qty).toBe(2);
+    expect(lineKey("svc", "", [], "car=gol")).not.toBe(lineKey("svc", ""));
+  });
+  it("resolve as respostas e marca a linha que precisa de resposta", () => {
+    const map = new Map([["svc", svc]]);
+    const [ok] = resolveLines(addLine([], "svc", 1, "", [], { car: "Gol" }), map);
+    expect(ok.answered).toEqual([{ q: "Modelo do carro", a: "Gol" }]);
+    expect(ok.needsAnswers).toBeFalsy();
+    expect(ok.durationMin).toBe(60);
+    const [missing] = resolveLines(addLine([], "svc", 1), map);
+    expect(missing.needsAnswers).toBe(true);
+    expect(missing.answered).toEqual([]);
+  });
+  it("a mensagem do pedido traz as respostas", () => {
+    const lines = resolveLines(addLine([], "svc", 1, "", [], { car: "Gol" }), new Map([["svc", svc]]));
+    const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: null, coupon: null });
+    const msg = buildOrderMessage({ storeName: "Lava", lines, totals: t, mode: "PICKUP", customer: { name: "Ana" }, payment: "PIX" });
+    expect(msg).toContain("_Modelo do carro:_ Gol");
+  });
+});
+
+describe("serviço: mesmo serviço duas vezes e texto das respostas", () => {
+  it("só bloqueia o serviço repetido quando as respostas também são iguais", () => {
+    const lines = addLine([], "svc", 1, "", [], { car: "Gol" });
+    expect(serviceInCart(lines, "svc", "", [], { car: "Gol" })).toBe(true);
+    expect(serviceInCart(lines, "svc", "", [], { car: " gol " })).toBe(true);
+    expect(serviceInCart(lines, "svc", "", [], { car: "Uno" })).toBe(false);
+    expect(serviceInCart(lines, "outro", "", [], { car: "Gol" })).toBe(false);
+  });
+  it("pergunta que termina em ? não ganha dois-pontos", () => {
+    expect(answerText({ q: "Já tem o suporte instalado?", a: "Sim" })).toBe("Já tem o suporte instalado? Sim");
+    expect(answerText({ q: "Modelo do carro", a: "Gol" })).toBe("Modelo do carro: Gol");
+  });
+  it("a mensagem usa o mesmo texto e não deixa a resposta virar negrito", () => {
+    const svc = { id: "svc", name: "Instalação", price: 100, promoPrice: null, available: true, questions: [{ id: "s", label: "Já tem o suporte?", kind: "text" as const, required: true }] };
+    const lines = resolveLines(addLine([], "svc", 1, "", [], { s: "*sim* _ok_" }), new Map([["svc", svc]]));
+    const msg = buildOrderMessage({ storeName: "X", lines, totals: computeTotals({ lines, mode: "PICKUP", deliveryFee: null, coupon: null }), mode: "PICKUP", customer: { name: "Ana" }, payment: "PIX" });
+    expect(msg).toContain("_Já tem o suporte?_ ");
+    expect(msg).not.toContain("*sim*");
+    expect(msg).not.toContain("?:");
   });
 });

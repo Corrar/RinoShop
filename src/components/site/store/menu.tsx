@@ -1,10 +1,11 @@
 "use client";
 
 import { daysText } from "@/lib/made-to-order";
+import { durationText } from "@/lib/service-questions";
 import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
+import { Clock, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
@@ -454,6 +455,12 @@ function ProductRow({
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
               <PackageCheck className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
               Encomenda · até {daysText(p.leadTimeDays)}
+            </p>
+          )}
+          {p.available && p.durationMin && (
+            <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
+              <Clock className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+              {durationText(p.durationMin)}
             </p>
           )}
           <div className="mt-auto pt-2.5">

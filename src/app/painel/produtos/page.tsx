@@ -13,7 +13,10 @@ import { ItemArt } from "@/components/site/item-art";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { LimitMeter, SavedToast } from "@/components/painel/limit-meter";
-import { toggleProductAvailable } from "./actions";
+import { addSuggestedServices, toggleProductAvailable } from "./actions";
+import { SuggestedServices } from "@/components/painel/suggested-services";
+import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceSuggestions } from "@/lib/service-kinds";
+import { storeKindOf } from "@/lib/verticals";
 
 export const metadata: Metadata = { title: "Produtos" };
 
@@ -44,6 +47,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     getStoreLimits(store.id),
   ]);
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
+  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const kind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
 
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todos";
   const filter = FILTERS.find((f) => f.key === filterKey)!;
@@ -106,6 +111,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       )}
 
       <LimitMeter used={products.length} max={limits.maxProducts} noun="produtos" />
+
+      {products.length === 0 && service && !reached && (
+        <SuggestedServices kindLabel={serviceKindLabel(kind)} suggestions={serviceSuggestions(kind)} action={addSuggestedServices} />
+      )}
 
       {products.length === 0 ? (
         <EmptyCatalog />

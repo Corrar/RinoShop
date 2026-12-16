@@ -39,6 +39,7 @@ import { getLoyaltyCard } from "@/lib/loyalty-server";
 import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
 
 
+import { cleanDuration, parseQuestions } from "@/lib/service-questions";
 export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
   const store = await getStorePage(slug);
@@ -249,6 +250,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
     emoji: productEmoji(p, store.category),
     options: parseOptionGroups(p.options),
+    durationMin: cleanDuration(p.durationMin),
+    questions: parseQuestions(p.questions),
   }));
 
   const coupons: StoreCoupon[] = store.coupons.map((c) => ({

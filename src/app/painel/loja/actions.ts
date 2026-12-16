@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
 import { parseZones } from "@/lib/cart";
+import { readStoreServiceFields } from "@/lib/service-product";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
@@ -131,6 +132,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       deliveryAvailable,
       pickupAvailable,
       offersServices: checked(fd, "offersServices"),
+      // ramo e agenda do serviço (limpos no servidor; ausentes = não mexe)
+      ...readStoreServiceFields(fd),
       deliveryFee: deliveryAvailable ? v.deliveryFee : null,
       deliveryZones: deliveryAvailable ? zones : [],
       deliveryZonesOnly: deliveryAvailable && zones.length > 0 && checked(fd, "deliveryZonesOnly"),
