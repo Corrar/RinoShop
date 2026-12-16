@@ -13,6 +13,8 @@ export function PromoKitShare({ url, display, whatsappHref }: { url: string; dis
       await navigator.clipboard.writeText(url);
       setCopied(true);
       setFailed(false);
+      // volta ao normal depois de um tempo: o botão serve para copiar de novo
+      window.setTimeout(() => setCopied(false), 2500);
     } catch {
       setFailed(true);
     }
@@ -38,7 +40,10 @@ export function PromoKitShare({ url, display, whatsappHref }: { url: string; dis
       </div>
       <p className="text-[12.5px] leading-snug text-fg-2">
         No cartaz o endereço aparece como <b className="font-semibold text-ink">{display}</b>.
-        {failed && " Não deu para copiar: toque no link e copie na mão."}
+      </p>
+      {/* lido por leitores de tela quando muda */}
+      <p role="status" className="text-[12.5px] leading-snug text-fg-2 empty:hidden">
+        {copied ? "Link copiado." : failed ? "Não deu para copiar: toque no link e copie na mão." : ""}
       </p>
     </div>
   );

@@ -34,22 +34,27 @@ export default async function DivulgarPage() {
 
       {!active && (
         <p className="rounded-[18px] bg-amber/15 px-4 py-3 text-[13.5px] leading-snug text-fg">
-          Sua loja ainda não está no ar. Você já pode baixar as peças, mas o QR code só abre a loja depois da aprovação.
+          Sua loja não está no ar agora. Você já pode baixar as peças, mas o QR code só abre a loja quando ela estiver ativa.
         </p>
       )}
 
-      <section className="grid grid-cols-3 gap-px overflow-hidden rounded-[28px] bg-line shadow-float" aria-label="Resultado do kit">
-        <div className="col-span-3 flex items-center gap-4 bg-card p-5 sm:p-6">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-6">
-            <QrCode />
-          </span>
+      <section className="flex items-center gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6" aria-label="Resultado do kit">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-6">
+          <QrCode />
+        </span>
+        {visits > 0 ? (
           <div>
             <p className="text-[28px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums">{visits}</p>
             <p className="mt-1 text-[13.5px] text-fg-2">
-              {visits === 1 ? "visita veio" : "visitas vieram"} do cartaz, da imagem ou do link nos últimos {DAYS} dias
+              {visits === 1 ? "visita veio" : "visitas vieram"} do cartaz, da imagem ou do link nos últimos {DAYS} dias (contando os seus testes)
             </p>
           </div>
-        </div>
+        ) : (
+          <div>
+            <p className="text-[15.5px] font-semibold text-ink">Ainda nenhuma visita pelo kit</p>
+            <p className="mt-0.5 text-[13.5px] text-fg-2">Imprima o cartaz e poste a imagem para começar. As visitas aparecem aqui.</p>
+          </div>
+        )}
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -64,7 +69,7 @@ export default async function DivulgarPage() {
                 src={`/api/painel/kit/${p.id}`}
                 width={p.width}
                 height={p.height}
-                alt={`${p.label} da ${store.name}: “${copy.title}”, com o QR code da loja`}
+                alt={`${p.label} de ${store.name}: “${copy.title}”, com o QR code da loja`}
                 loading="lazy"
                 className="h-auto max-h-[460px] w-auto max-w-full rounded-[10px] shadow-pop"
               />

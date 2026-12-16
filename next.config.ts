@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
     "/opengraph-image": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],
     "/**/opengraph-image": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],
     "/og/**": ["./src/assets/og/**", "./public/emoji/**", "./public/icons/icon-192.png"],
+    // kit de divulgação (cartaz e imagem de status): fontes e logotipo junto da função
+    "/api/painel/kit/[piece]": ["./src/assets/og/**", "./public/brand/**"],
   },
   turbopack: {
     rules: {

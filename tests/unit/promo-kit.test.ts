@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KIT_PIECES, isKitPiece, kitCopy, kitDisplayUrl, kitFilename, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { KIT_PIECES, fitFont, isKitPiece, kitCopy, kitDisplayUrl, kitFilename, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
 import { EVENT_SOURCES, EVENT_SOURCE_LABEL } from "@/lib/constants";
 import { parseSource } from "@/lib/queries/public";
 
@@ -53,5 +53,29 @@ describe("peças", () => {
   it("nome do arquivo seguro", () => {
     expect(kitFilename("lava-rapido", "cartaz")).toBe("vitraa-cartaz-lava-rapido.png");
     expect(kitFilename('a"b/c', "status")).toBe("vitraa-status-abc.png");
+  });
+});
+
+describe("texto que precisa caber numa linha (cartaz)", () => {
+  it("texto curto usa o tamanho cheio; texto longo encolhe até caber", () => {
+    expect(fitFont("vitraa.com.br/loja/bela", 1080, 44, 22)).toBe(44);
+    const long = "vitraa.com.br/loja/panificadora-e-confeitaria-pao-nosso-de-cada-dia";
+    const size = fitFont(long, 1080, 44, 22);
+    expect(size).toBeLessThan(44);
+    // largura estimada (0,6 do tamanho por caractere, em negrito) não passa da área
+    expect(long.length * size * 0.6).toBeLessThanOrEqual(1080);
+  });
+  it("nunca fica menor que o mínimo legível", () => {
+    expect(fitFont("x".repeat(400), 1080, 44, 22)).toBe(22);
+  });
+});
+
+describe("texto de compartilhar sem artigo fixo", () => {
+  it("não diz 'na' nem 'com a' antes do nome da loja (Mercado do João, Lava Rápido do Zé…)", () => {
+    for (const kind of ["food", "service", "retail"] as const) {
+      const t = kitShareText("Mercado do João", kind, "u");
+      expect(t).not.toMatch(/\b(na|no|com a|com o) Mercado/);
+      expect(t.startsWith("Mercado do João")).toBe(true);
+    }
   });
 });

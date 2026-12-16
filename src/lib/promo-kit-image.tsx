@@ -2,7 +2,7 @@
 import "server-only";
 import QRCode from "qrcode";
 import { brandLogoPng, clip, INK, pngResponse, RED, remotePng } from "./og";
-import { KIT_PIECES, kitCopy, kitDisplayUrl, kitFilename, kitUrl, type KitPiece } from "./promo-kit";
+import { KIT_PIECES, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, type KitPiece } from "./promo-kit";
 import { initials, readableOn } from "./utils";
 import type { StoreKind } from "./verticals";
 
@@ -15,17 +15,31 @@ export type KitStore = { name: string; slug: string; brandColor: string; logoUrl
 
 const validColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : RED);
 
-/** QR code em PNG: preto no branco, com margem (zona de silêncio) e correção média — lê fácil impresso */
-const qrPng = (url: string, px: number) =>
-  QRCode.toDataURL(url, { width: px, margin: 2, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#FFFFFF" } });
+/** margem branca em volta do código, em módulos (a "zona de silêncio" que o leitor precisa) */
+const QR_MARGIN = 2;
+
+/**
+ * QR code em PNG no tamanho exato em que será desenhado: cada módulo ocupa um número inteiro
+ * de pixels (sem reamostragem, as bordas ficam nítidas e a leitura é mais fácil).
+ * Preto no branco, correção de erro média. `px` é o maior lado permitido.
+ */
+async function qrPng(url: string, px: number): Promise<{ src: string; size: number }> {
+  const modules = QRCode.create(url, { errorCorrectionLevel: "M" }).modules.size + QR_MARGIN * 2;
+  const scale = Math.max(1, Math.floor(px / modules));
+  const size = scale * modules;
+  const src = await QRCode.toDataURL(url, { width: size, margin: QR_MARGIN, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#FFFFFF" } });
+  return { src, size };
+}
 
 function Logo({ src, name, size, color, onColor }: { src: string | null; name: string; size: number; color: string; onColor: string }) {
   return src ? (
-    <img src={src} width={size} height={size} alt="" style={{ borderRadius: size / 2, border: "6px solid #FFFFFF" }} />
+    // fundo branco: logo com transparência não some na cor da loja
+    <img src={src} width={size} height={size} alt="" style={{ borderRadius: size / 2, border: "6px solid #FFFFFF", background: "#FFFFFF", flexShrink: 0 }} />
   ) : (
     <div
       style={{
         display: "flex",
+        flexShrink: 0,
         width: size,
         height: size,
         borderRadius: size / 2,
@@ -37,86 +51,103 @@ function Logo({ src, name, size, color, onColor }: { src: string | null; name: s
         fontWeight: 800,
       }}
     >
-      {initials(name)}
+      {initials(name) || "V"}
     </div>
   );
 }
 
-export async function kitImage(piece: KitPiece, store: KitStore, base: string): Promise<Response> {
-  const size = KIT_PIECES.find((p) => p.id === piece)!;
+/** linha única, centralizada, que não encolhe nem quebra (uma linha a mais desmonta o cartaz) */
+const line = { display: "flex", flexShrink: 0, justifyContent: "center", textAlign: "center", whiteSpace: "nowrap" } as const;
+
+async function render(piece: KitPiece, store: KitStore, base: string, showName: boolean): Promise<Response> {
+  const { width, height } = KIT_PIECES.find((p) => p.id === piece)!;
   const color = validColor(store.brandColor);
   const on = readableOn(color);
   const copy = kitCopy(store.kind);
   const display = kitDisplayUrl(base, store.slug);
-  const headers = {
-    "Content-Type": "image/png",
-    "Cache-Control": "private, no-store",
-    "Content-Disposition": `inline; filename="${kitFilename(store.slug, piece)}"`,
-  };
   const poster = piece === "cartaz";
   const [qr, logo, brand] = await Promise.all([
-    qrPng(kitUrl(base, store.slug), poster ? 720 : 560),
+    qrPng(kitUrl(base, store.slug), poster ? 600 : 520),
     remotePng(store.logoUrl, poster ? 180 : 200, poster ? 180 : 200),
     brandLogoPng("vermelho"),
   ]);
-  const name = clip(store.name, poster ? 44 : 38);
+  // nome numa linha só: corta nomes enormes e encolhe a letra dos longos
+  const name = showName ? clip(store.name, 60) : "";
+  const brandBar = (
+    <>
+      {brand ? <img src={brand} width={196} height={50} alt="vitraa" /> : <span style={{ fontSize: 40, fontWeight: 800, color: RED }}>vitraa</span>}
+      {/* margem explícita: dentro de um fragmento o "gap" do pai não vale */}
+      <span style={{ marginLeft: 18, fontSize: poster ? 28 : 30, color: "#6B6B6B" }}>o comércio da cidade no celular</span>
+    </>
+  );
 
-  if (poster)
-    return pngResponse(
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#FFFFFF", fontFamily: "Inter" }}>
-        {/* faixa da loja */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "70px 80px 60px", background: color, color: on }}>
-          <Logo src={logo} name={store.name} size={180} color={color} onColor={on} />
-          <div style={{ display: "flex", marginTop: 28, fontSize: 46, fontWeight: 600, textAlign: "center" }}>{name}</div>
-          <div style={{ display: "flex", marginTop: 26, fontSize: 104, fontWeight: 800, letterSpacing: -3, textAlign: "center", lineHeight: 1.02 }}>{copy.title}</div>
-          <div style={{ display: "flex", marginTop: 22, fontSize: 36, textAlign: "center", opacity: 0.92 }}>{copy.subtitle}</div>
+  const node = poster ? (
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#FFFFFF", fontFamily: "Inter" }}>
+      {/* faixa da loja */}
+      <div style={{ display: "flex", flexShrink: 0, flexDirection: "column", alignItems: "center", padding: "64px 70px 56px", background: color, color: on }}>
+        <Logo src={logo} name={store.name} size={180} color={color} onColor={on} />
+        {name ? <div style={{ ...line, marginTop: 26, fontSize: fitFont(name, 1100, 46, 24), fontWeight: 600 }}>{name}</div> : null}
+        <div style={{ ...line, marginTop: 22, fontSize: 104, fontWeight: 800, letterSpacing: -3, lineHeight: 1.02 }}>{copy.title}</div>
+        <div style={{ ...line, marginTop: 20, fontSize: 36, opacity: 0.92 }}>{copy.subtitle}</div>
+      </div>
+      {/* código */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, padding: "50px 70px 0" }}>
+        <div style={{ display: "flex", flexShrink: 0, padding: 16, borderRadius: 36, border: `8px solid ${INK}`, background: "#FFFFFF" }}>
+          <img src={qr.src} width={qr.size} height={qr.size} alt="" />
         </div>
-        {/* código */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1, padding: "56px 80px 0" }}>
-          <div style={{ display: "flex", padding: 18, borderRadius: 36, border: `8px solid ${INK}`, background: "#FFFFFF" }}>
-            <img src={qr} width={640} height={640} alt="" />
-          </div>
-          <div style={{ display: "flex", marginTop: 30, fontSize: 32, color: "#6B6B6B" }}>ou acesse</div>
-          <div style={{ display: "flex", marginTop: 14, fontSize: display.length > 42 ? 34 : 44, fontWeight: 800, color: INK }}>{display}</div>
-          <div style={{ display: "flex", marginTop: 44, width: "100%", justifyContent: "space-between" }}>
-            {copy.steps.map((s, i) => (
-              <div key={s} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 330 }}>
-                <div style={{ display: "flex", width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", background: INK, color: "#FFFFFF", fontSize: 32, fontWeight: 800 }}>
-                  {i + 1}
-                </div>
-                <div style={{ display: "flex", marginTop: 14, fontSize: 28, color: INK, textAlign: "center", lineHeight: 1.25 }}>{s}</div>
+        <div style={{ ...line, marginTop: 30, fontSize: 30, color: "#6B6B6B" }}>ou acesse</div>
+        <div style={{ ...line, marginTop: 10, fontSize: fitFont(display, 1100, 44, 20), fontWeight: 800, color: INK }}>{display}</div>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 44, width: "100%", justifyContent: "space-between" }}>
+          {copy.steps.map((s, i) => (
+            <div key={s} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 340 }}>
+              <div style={{ display: "flex", width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", background: INK, color: "#FFFFFF", fontSize: 32, fontWeight: 800 }}>
+                {i + 1}
               </div>
-            ))}
-          </div>
+              <div style={{ display: "flex", marginTop: 14, fontSize: 28, color: INK, textAlign: "center", lineHeight: 1.25 }}>{s}</div>
+            </div>
+          ))}
         </div>
-        {/* marca */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 18, padding: "36px 0 48px" }}>
-          {brand ? <img src={brand} width={196} height={50} alt="vitraa" /> : <span style={{ fontSize: 40, fontWeight: 800, color: RED }}>vitraa</span>}
-          <span style={{ fontSize: 28, color: "#6B6B6B" }}>o comércio da cidade no celular</span>
-        </div>
-      </div>,
-      size,
-      headers,
-    );
-
-  return pngResponse(
-    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", background: color, color: on, fontFamily: "Inter", padding: "150px 80px 110px" }}>
+      </div>
+      {/* marca */}
+      <div style={{ display: "flex", flexShrink: 0, alignItems: "center", justifyContent: "center", gap: 18, padding: "30px 0 46px" }}>{brandBar}</div>
+    </div>
+  ) : (
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", background: color, color: on, fontFamily: "Inter", padding: "150px 70px 110px" }}>
       <Logo src={logo} name={store.name} size={200} color={color} onColor={on} />
-      <div style={{ display: "flex", marginTop: 34, fontSize: 50, fontWeight: 600, textAlign: "center" }}>{name}</div>
-      <div style={{ display: "flex", marginTop: 40, fontSize: 116, fontWeight: 800, letterSpacing: -3, textAlign: "center", lineHeight: 1.02 }}>{copy.title}</div>
-      <div style={{ display: "flex", marginTop: 26, fontSize: 40, textAlign: "center", opacity: 0.92 }}>{copy.subtitle}</div>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 70, padding: "34px 34px 30px", borderRadius: 48, background: "#FFFFFF" }}>
-        <img src={qr} width={520} height={520} alt="" />
-        <div style={{ display: "flex", marginTop: 14, fontSize: display.length > 36 ? 30 : 38, fontWeight: 800, color: INK }}>{display}</div>
+      {name ? <div style={{ ...line, marginTop: 34, fontSize: fitFont(name, 940, 50, 26), fontWeight: 600 }}>{name}</div> : null}
+      {/* aqui a chamada pode ocupar duas linhas: a imagem é alta */}
+      <div style={{ display: "flex", flexShrink: 0, marginTop: 40, fontSize: 116, fontWeight: 800, letterSpacing: -3, textAlign: "center", lineHeight: 1.02 }}>{copy.title}</div>
+      <div style={{ display: "flex", flexShrink: 0, marginTop: 26, fontSize: 40, textAlign: "center", opacity: 0.92 }}>{copy.subtitle}</div>
+      <div style={{ display: "flex", flexShrink: 0, flexDirection: "column", alignItems: "center", marginTop: 70, padding: "34px 34px 30px", borderRadius: 48, background: "#FFFFFF" }}>
+        <img src={qr.src} width={qr.size} height={qr.size} alt="" />
+        <div style={{ ...line, marginTop: 14, fontSize: fitFont(display, 780, 38, 18), fontWeight: 800, color: INK }}>{display}</div>
       </div>
       <div style={{ display: "flex", flex: 1 }} />
       {/* marca numa pílula branca: o logo vermelho lê bem sobre qualquer cor de loja */}
-      <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "22px 40px", borderRadius: 60, background: "#FFFFFF" }}>
-        {brand ? <img src={brand} width={196} height={50} alt="vitraa" /> : <span style={{ fontSize: 40, fontWeight: 800, color: RED }}>vitraa</span>}
-        <span style={{ fontSize: 30, color: "#6B6B6B" }}>o comércio da cidade no celular</span>
-      </div>
-    </div>,
-    size,
-    headers,
+      <div style={{ display: "flex", flexShrink: 0, alignItems: "center", gap: 18, padding: "22px 40px", borderRadius: 60, background: "#FFFFFF" }}>{brandBar}</div>
+    </div>
   );
+  // desenha tudo aqui (em vez de entregar o fluxo): um erro do gerador vira exceção tratável
+  const drawn = await pngResponse(node, { width, height }, {});
+  return new Response(await drawn.arrayBuffer(), {
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="${kitFilename(store.slug, piece)}"`,
+    },
+  });
+}
+
+/**
+ * A peça pronta em PNG. Alguns nomes (certas escritas, como o árabe ligado) o gerador de
+ * imagens não sabe desenhar: nesse caso a peça sai sem o nome, só com as iniciais, em vez
+ * de o lojista ficar sem cartaz.
+ */
+export async function kitImage(piece: KitPiece, store: KitStore, base: string): Promise<Response> {
+  try {
+    return await render(piece, store, base, true);
+  } catch (e) {
+    console.error(JSON.stringify({ event: "kit_image_retry", piece, error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
+    return render(piece, { ...store, name: store.name.replace(/[^\p{Script=Latin}\p{N}\s.&'-]/gu, "").trim() }, base, false);
+  }
 }

@@ -38,12 +38,25 @@ export function kitCopy(kind: StoreKind): { title: string; subtitle: string; ste
   };
 }
 
-/** Texto pronto para o lojista mandar no WhatsApp ou colar na legenda */
+/**
+ * Texto pronto para o lojista mandar no WhatsApp ou colar na legenda. O nome vem na frente,
+ * sem artigo: "na Mercado do João" e "com a Lava Rápido" soariam errado para o cliente.
+ */
 export function kitShareText(storeName: string, kind: StoreKind, url: string): string {
   const name = storeName.replace(/\s+/g, " ").trim();
   return kind === "service"
-    ? `Agora você agenda com a ${name} pelo celular, sem ligar. Veja os serviços e escolha o dia:\n${url}`
-    : `Agora você pede na ${name} pelo celular, sem ligar. Veja tudo e faça o pedido:\n${url}`;
+    ? `${name} agora atende pelo celular: veja os serviços e agende sem ligar.\n${url}`
+    : `${name} agora recebe pedidos pelo celular: veja tudo e peça sem ligar.\n${url}`;
+}
+
+/**
+ * Tamanho de letra para um texto caber numa linha só da imagem (o gerador não encolhe
+ * sozinho, e uma linha a mais empurra o resto do cartaz). Estimativa para Inter em negrito:
+ * cada caractere ocupa cerca de 0,6 do tamanho da letra.
+ */
+export function fitFont(text: string, maxWidth: number, maxSize: number, minSize: number): number {
+  const fit = Math.floor(maxWidth / (Math.max(1, text.length) * 0.6));
+  return Math.max(minSize, Math.min(maxSize, fit));
 }
 
 /** Abre o WhatsApp com o texto pronto para escolher a conversa ou o status */
