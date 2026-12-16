@@ -7,6 +7,7 @@ import { Loader2, Minus, Plus, X } from "lucide-react";
 import { CROP_PRESETS, MAX_ZOOM, clampCrop, frameOf, imageBox, zoomFloor, zoomTo, type CropKind, type CropState, type Fill, type Size } from "@/lib/image-crop";
 import { renderFramed } from "@/lib/image-render";
 import { cn } from "@/lib/utils";
+import { useModal } from "./use-modal";
 
 const TITLES: Record<CropKind, string> = { square: "Enquadrar a logo", wide: "Enquadrar a capa", banner: "Enquadrar o banner" };
 
@@ -49,41 +50,8 @@ export function ImageCropDialog({
   /** dedos/mouse apoiados na moldura: um arrasta, dois fazem pinça */
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
-  // ao abrir: foco na foto, página parada atrás; ao fechar: foco volta para onde estava ("Trocar")
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    frameRef.current?.focus();
-    return () => {
-      document.body.style.overflow = prev;
-      opener?.focus();
-    };
-  }, []);
-
-  // Esc fecha; Tab não sai da janela (o formulário atrás não recebe foco)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onCancel();
-      if (e.key !== "Tab" || !dialogRef.current) return;
-      const els = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),[tabindex="0"]')];
-      if (!els.length) return;
-      const first = els[0];
-      const last = els[els.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      } else if (!dialogRef.current.contains(document.activeElement)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onCancel, busy]);
+  // foco na foto ao abrir, Tab preso na janela, Esc fecha, foco volta ao fechar
+  useModal(dialogRef, onCancel, busy, frameRef);
 
   const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }, round));
   const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom), round));
