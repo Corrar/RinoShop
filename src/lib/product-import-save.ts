@@ -1,0 +1,71 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import type { ImportRow } from "@/lib/product-import";
+import { normalize } from "@/lib/utils";
+
+/** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
+export async function lockStore(tx: Prisma.TransactionClient, storeId: string) {
+  await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+}
+
+/**
+ * Grava linhas importadas (planilha ou foto). Nome igual a um produto existente atualiza
+ * preço, promoção e descrição; os novos entram até o limite do plano. Leitura, limite e
+ * gravação na mesma transação com a loja travada (sem passar do plano se rodar duas vezes
+ * ao mesmo tempo).
+ */
+export async function saveImportRows(
+  storeId: string,
+  rows: ImportRow[],
+  maxProducts: number | null,
+): Promise<{ created: number; updated: number; cut: number }> {
+  return db.$transaction(
+    async (tx) => {
+      await lockStore(tx, storeId);
+      const existing = await tx.product.findMany({
+        where: { storeId },
+        select: { id: true, name: true, sortOrder: true, requiresPrescription: true, promoPrice: true },
+      });
+      const byName = new Map(existing.map((p) => [normalize(p.name), p]));
+      const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
+      let toCreate = rows.filter((r) => !byName.has(normalize(r.name)));
+      let cut = 0;
+      if (maxProducts != null) {
+        const room = Math.max(0, maxProducts - existing.length);
+        cut = Math.max(0, toCreate.length - room);
+        toCreate = toCreate.slice(0, room);
+      }
+      const base = existing.reduce((m, p) => Math.max(m, p.sortOrder), 0);
+      for (const r of toUpdate) {
+        const cur = byName.get(normalize(r.name))!;
+        // sem coluna de promoção na planilha: mantém a promoção atual (se ainda for menor que o preço novo)
+        const promo = r.promoGiven ? r.promoPrice : cur.promoPrice != null && cur.promoPrice < r.price ? cur.promoPrice : null;
+        await tx.product.update({
+          where: { id: cur.id },
+          data: {
+            price: r.price,
+            // remédio de receita não pode ter promoção (Anvisa)
+            promoPrice: cur.requiresPrescription ? null : promo,
+            ...(r.description ? { description: r.description } : {}),
+            ...(r.priceType ? { priceType: r.priceType } : {}),
+          },
+        });
+      }
+      await tx.product.createMany({
+        data: toCreate.map((r, i) => ({
+          storeId,
+          name: r.name,
+          price: r.price,
+          promoPrice: r.promoPrice,
+          description: r.description,
+          section: r.section,
+          priceType: r.priceType ?? "FIXED",
+          sortOrder: Math.min(9999, base + (i + 1) * 10),
+        })),
+      });
+      return { created: toCreate.length, updated: toUpdate.length, cut };
+    },
+    { timeout: 30_000 },
+  );
+}

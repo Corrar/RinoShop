@@ -10,7 +10,6 @@ import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas";
 import { parseProductSheet } from "@/lib/product-import";
-import { normalize } from "@/lib/utils";
 import { parseOptionGroups } from "@/lib/cart";
 import { cleanPriceType } from "@/lib/price-type";
 import { pickSuggestions, readServiceFields } from "@/lib/service-product";
@@ -18,12 +17,9 @@ import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
 import { saveMenuOrderFor } from "@/lib/menu-order-server";
 import { sectionOf } from "@/lib/menu-order";
-import type { Prisma } from "@prisma/client";
+import { lockStore, saveImportRows } from "@/lib/product-import-save";
+import { validatePhotoRows } from "@/lib/product-photo/rows";
 
-/** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
-async function lockStore(tx: Prisma.TransactionClient, storeId: string) {
-  await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
-}
 
 const schema = z
   .object({
@@ -257,58 +253,28 @@ export async function importProducts(text: string, defaultSection: string): Prom
   if (!rows.length) return { ok: false, message: "Nenhum produto válido encontrado. Confira o nome e o preço de cada linha." };
 
   const limits = await getStoreLimits(store.id);
-  // leitura, limite e gravação na mesma transação com a loja travada (sem passar do plano
-  // se a importação rodar duas vezes ao mesmo tempo)
-  const { created, updated, cut } = await db.$transaction(
-    async (tx) => {
-      await lockStore(tx, store.id);
-      const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { id: true, name: true, sortOrder: true, requiresPrescription: true, promoPrice: true } });
-      const byName = new Map(existing.map((p) => [normalize(p.name), p]));
-      const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
-      let toCreate = rows.filter((r) => !byName.has(normalize(r.name)));
-      let cut = 0;
-      if (limits.maxProducts != null) {
-        const room = Math.max(0, limits.maxProducts - existing.length);
-        cut = Math.max(0, toCreate.length - room);
-        toCreate = toCreate.slice(0, room);
-      }
-      const base = existing.reduce((m, p) => Math.max(m, p.sortOrder), 0);
-      for (const r of toUpdate) {
-        const cur = byName.get(normalize(r.name))!;
-        // sem coluna de promoção na planilha: mantém a promoção atual (se ainda for menor que o preço novo)
-        const promo = r.promoGiven ? r.promoPrice : cur.promoPrice != null && cur.promoPrice < r.price ? cur.promoPrice : null;
-        await tx.product.update({
-          where: { id: cur.id },
-          // remédio de receita não pode ter promoção (Anvisa)
-          data: { price: r.price, promoPrice: cur.requiresPrescription ? null : promo, ...(r.description ? { description: r.description } : {}) },
-        });
-      }
-      await tx.product.createMany({
-        data: toCreate.map((r, i) => ({
-          storeId: store.id,
-          name: r.name,
-          price: r.price,
-          promoPrice: r.promoPrice,
-          description: r.description,
-          section: r.section,
-          sortOrder: Math.min(9999, base + (i + 1) * 10),
-        })),
-      });
-      return { created: toCreate.length, updated: toUpdate.length, cut };
-    },
-    { timeout: 30_000 },
-  );
+  const { created, updated, cut } = await saveImportRows(store.id, rows, limits.maxProducts);
   revalidate(store.slug);
-  const parts = [
-    created && `${created} produto(s) novo(s)`,
-    updated && `${updated} atualizado(s)`,
-  ].filter(Boolean);
+  return importMessage(created, updated, cut, limits.maxProducts);
+}
+
+function importMessage(created: number, updated: number, cut: number, max: number | null): ImportState {
+  const parts = [created && `${created} produto(s) novo(s)`, updated && `${updated} atualizado(s)`].filter(Boolean);
   return {
     ok: true,
     created,
     updated,
-    message:
-      `Pronto: ${parts.join(" e ") || "nada mudou"}.` +
-      (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${limits.maxProducts} produtos).` : ""),
+    message: `Pronto: ${parts.join(" e ") || "nada mudou"}.` + (cut ? ` ${cut} ficaram de fora pelo limite do seu plano (${max} produtos).` : ""),
   };
+}
+
+/** Salva a lista que o lojista conferiu no cadastro por foto (o servidor confere tudo de novo). */
+export async function importPhotoProducts(rows: unknown): Promise<ImportState> {
+  const { store } = await requireMerchant();
+  const checked = validatePhotoRows(rows);
+  if (!checked.ok) return { ok: false, message: checked.message };
+  const limits = await getStoreLimits(store.id);
+  const { created, updated, cut } = await saveImportRows(store.id, checked.rows, limits.maxProducts);
+  revalidate(store.slug);
+  return importMessage(created, updated, cut, limits.maxProducts);
 }

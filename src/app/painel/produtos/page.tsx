@@ -102,6 +102,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 Organizar
               </Link>
             )}
+            <Link href="/painel/produtos/foto" className={btn("line")}>
+              <Camera />
+              Por foto
+            </Link>
             <Link href="/painel/produtos/importar" className={btn("line")}>
               <FileSpreadsheet />
               Importar
@@ -337,6 +341,9 @@ function EmptyCatalog() {
       <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
         <Link href="/painel/produtos/novo" className={btn("dark")}>
           <Plus /> Cadastrar o primeiro
+        </Link>
+        <Link href="/painel/produtos/foto" className={btn("line")}>
+          <Camera /> Cadastrar por foto
         </Link>
         <Link href="/painel/produtos/importar" className={btn("line")}>
           <FileSpreadsheet /> Importar planilha
