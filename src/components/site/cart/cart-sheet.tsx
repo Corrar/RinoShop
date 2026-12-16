@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
-import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { Banknote, CreditCard, FileText, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
@@ -586,6 +586,17 @@ function CartBody({ titleId }: { titleId: string }) {
             <span>
               <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja providencia depois que confirmar o pedido e ele fica
               pronto em até {daysText(leadDays)}. Você acompanha tudo por aqui.
+            </span>
+          </p>
+        )}
+
+        {lines.some((l) => productsById.get(l.productId)?.requiresPrescription) && (
+          <p className="mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3.5 text-[13px] leading-snug text-fg-2">
+            <FileText className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
+            <span>
+              <b className="font-semibold text-ink">Tem remédio que precisa de receita.</b> Apresente a receita na{" "}
+              {mode === "DELIVERY" ? "entrega" : mode === "PICKUP" ? "retirada" : "entrega ou na retirada"}. Sem ela, a farmácia não pode
+              entregar o remédio.
             </span>
           </p>
         )}

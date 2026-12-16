@@ -261,6 +261,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     options: parseOptionGroups(p.options),
     durationMin: cleanDuration(p.durationMin),
     questions: parseQuestions(p.questions),
+    requiresPrescription: p.requiresPrescription,
   }));
 
   const coupons: StoreCoupon[] = store.coupons.map((c) => ({

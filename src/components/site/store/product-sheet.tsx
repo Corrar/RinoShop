@@ -2,7 +2,7 @@
 
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
-import { Check, Clock, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
+import { Check, Clock, FileText, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { priceText } from "@/lib/price-type";
 import { ANSWER_MAX, NO, YES, cleanAnswers, durationText, type ServiceQuestion } from "@/lib/service-questions";
@@ -167,6 +167,15 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               <span>
                 <b className="font-semibold text-ink">Sob encomenda · até {daysText(p.leadTimeDays)}.</b> A loja providencia depois que você pede e
                 avisa quando ficar pronto.
+              </span>
+            </p>
+          )}
+          {p.requiresPrescription && (
+            <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
+              <FileText className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
+              <span>
+                <b className="font-semibold text-ink">Remédio com receita.</b> Você precisa apresentar a receita na entrega ou na retirada.
+                Sem ela, a farmácia não pode entregar o remédio.
               </span>
             </p>
           )}

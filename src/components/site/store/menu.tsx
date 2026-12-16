@@ -5,7 +5,7 @@ import { durationText } from "@/lib/service-questions";
 import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
+import { Clock, FileText, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
@@ -455,6 +455,12 @@ function ProductRow({
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
               <PackageCheck className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
               Encomenda · até {daysText(p.leadTimeDays)}
+            </p>
+          )}
+          {p.available && p.requiresPrescription && (
+            <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
+              <FileText className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+              Precisa apresentar a receita
             </p>
           )}
           {p.available && p.durationMin && (
