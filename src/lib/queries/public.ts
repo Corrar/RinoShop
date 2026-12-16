@@ -456,12 +456,25 @@ export type CouponCardData = {
 };
 
 export async function getActiveCoupons(take = 200, categorySlug?: string, city?: ServedCity): Promise<CouponCardData[]> {
-  const now = new Date();
   const visible = await listingStoreWhere(city);
+  // a categoria vale como principal ou segunda (igual à página da categoria)
+  const inCategory: Prisma.StoreWhereInput = { OR: [{ category: { slug: categorySlug } }, { extraCategory: { slug: categorySlug } }] };
+  return couponCards(categorySlug ? { AND: [visible, inCategory] } : visible, take);
+}
+
+/** Cupons ativos de lojas escolhidas (favoritas), de qualquer cidade, como a lista de favoritas */
+export async function getCouponsForStores(storeIds: string[], take = 200): Promise<CouponCardData[]> {
+  if (storeIds.length === 0) return [];
+  const visible = await visibleStoreWhere();
+  return couponCards({ AND: [visible, { id: { in: storeIds } }] }, take);
+}
+
+async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise<CouponCardData[]> {
+  const now = new Date();
   const rows = await db.coupon.findMany({
     where: {
       ...activeCouponWhere(now),
-      store: categorySlug ? { AND: [visible, { category: { slug: categorySlug } }] } : visible,
+      store,
     },
     orderBy: [{ endsAt: "asc" }, { createdAt: "desc" }],
     take: take * 2,

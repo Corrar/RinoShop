@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { visibleStoreWhere } from "@/lib/billing";
+import { listingStoreWhere } from "@/lib/city";
 import { db } from "@/lib/db";
+import { DEFAULT_CITY } from "@/lib/served-cities";
 import { siteUrl } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -17,10 +19,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/excluir-conta`, changeFrequency: "yearly", priority: 0.2 },
   ];
   try {
-    const where = await visibleStoreWhere();
+    // robôs não têm o cookie da cidade: a página da categoria mostra a cidade padrão para eles.
+    // Categoria só com lojas de outra cidade sairia vazia; essas lojas entram pelo link /loja/...
+    const [where, listed] = await Promise.all([visibleStoreWhere(), listingStoreWhere(DEFAULT_CITY)]);
     const [stores, categories] = await Promise.all([
       db.store.findMany({ where, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 5000 }),
-      db.category.findMany({ where: { stores: { some: where } }, select: { slug: true } }),
+      db.category.findMany({
+        where: { active: true, OR: [{ stores: { some: listed } }, { extraStores: { some: listed } }] },
+        select: { slug: true },
+      }),
     ]);
     return [
       ...fixed,
