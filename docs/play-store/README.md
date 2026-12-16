@@ -37,7 +37,8 @@ O passo a passo para gerar e enviar o app está em `docs/PUBLICAR-LOJAS.md` (se�
 **Categoria:** Compras. **Tags sugeridas:** Compras, Entrega de comida, Marketplace local.
 
 **E-mail de contato:** atendimento@vitraa.com.br · **Site:** https://vitraa.com.br ·
-**Política de privacidade:** https://vitraa.com.br/privacidade
+**Política de privacidade:** https://vitraa.com.br/privacidade ·
+**Excluir conta:** https://vitraa.com.br/excluir-conta
 
 ## Imagens
 
@@ -73,7 +74,17 @@ vale trocar por capturas do site no ar.
 - **Público-alvo:** 18 anos ou mais (pedidos e pagamentos). Não é voltado a
   crianças.
 - **App de notícias / governo / saúde / financeiro:** não.
-- **Segurança dos dados:** use a lista do fim de `docs/PUBLICAR-LOJAS.md`.
+- **Segurança dos dados:** use a tabela do fim de `docs/PUBLICAR-LOJAS.md`
+  (Local exato, Atividade no app, Histórico de pesquisa, IDs do dispositivo,
+  Diagnóstico etc.). No campo **URL para excluir a conta**, informe
+  `https://vitraa.com.br/excluir-conta` (página pública, sem login). O revisor
+  também confere a exclusão dentro do app: com a conta de cliente em
+  Perfil › Segurança › Excluir conta, e com a de lojista também em
+  Minha conta › Excluir conta e loja (a loja de teste fecha junto, então use
+  uma conta de lojista criada só para isso, não apague a do revisor).
+- **Exclusão de conta pedida por e-mail:** responda em até 15 dias e exclua em
+  Admin › Usuários › Excluir conta (lojista: fecha a loja e cancela pedidos
+  abertos, avisando o cliente).
 - **Pagamentos:** pedidos são de bens físicos e serviços presenciais, pagos fora
   do app, o que a Play permite. O plano e os destaques do lojista (serviços
   digitais) **não aparecem dentro do app Android**: o Vitraa esconde essas telas

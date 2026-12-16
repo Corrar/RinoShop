@@ -166,7 +166,8 @@ recomendado:
    com runner macOS).
 4. Já atendido pelo Vitraa (a revisão da Apple confere):
    - Entrar com a Apple ao lado do Google ✔
-   - Apagar a conta dentro do app (Perfil → Segurança), revogando a Apple ✔
+   - Apagar a conta dentro do app (Perfil → Segurança; lojista também em
+     Minha conta, no painel), revogando a Apple ✔
    - Política de privacidade e termos públicos ✔
    - Contato de suporte ✔
    - Pagamento por PIX/entrega fora da App Store é permitido para bens
@@ -176,15 +177,52 @@ recomendado:
 
 ## Segurança dos dados / Rótulos de privacidade
 
-O que o Vitraa coleta, para preencher igual nas duas lojas:
+Confere com o código e com `/privacidade`. Se mudar o que o app coleta, mude os
+três juntos. Use os nomes das categorias do formulário da Play (na Apple, os
+rótulos equivalentes).
 
-- **Nome, e-mail e telefone**: conta e pedidos. Vinculados ao usuário. Não
-  usados para rastreamento.
-- **Endereço de entrega**: pedidos. Vinculado ao usuário.
-- **Localização aproximada** (opcional, só se o cliente permitir): mostrar lojas
-  perto. Não armazenada no perfil.
-- **Fotos** (só lojistas): produtos e logo da loja.
-- **Histórico de pedidos**: funcionalidade do app.
-- **Diagnóstico** (erros do app): melhorar o app, sem identificar a pessoa.
-- Sem anúncios, sem venda de dados, sem rastreamento entre apps.
-- Dados criptografados em trânsito (HTTPS); o cliente pode apagar a conta no app.
+**Perguntas gerais**
+
+- Coleta ou compartilha dados: **sim**. Criptografados em trânsito: **sim** (HTTPS).
+- Pessoa pode pedir a exclusão dos dados: **sim**.
+- **URL para excluir a conta** (campo obrigatório, apps com criação de conta):
+  `https://vitraa.com.br/excluir-conta`. A página abre sem login, cita o Vitraa,
+  mostra o passo a passo no app e no site (cliente e lojista), o pedido por
+  e-mail para quem não consegue entrar (atendimento@vitraa.com.br, até 15 dias)
+  e o que é apagado ou fica anonimizado. Pedido por e-mail: o admin exclui em
+  **Admin › Usuários › Excluir conta**.
+
+**Dados coletados** (todos vinculados à conta quando a pessoa está logada; nenhum
+usado para publicidade nem rastreamento entre apps; nenhum vendido)
+
+| Categoria da Play | O que é | Finalidade | Obrigatório? |
+|---|---|---|---|
+| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado | Funcionalidade do app | Opcional |
+| Informações pessoais › Nome, E-mail, Telefone | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim (telefone no pedido) |
+| Informações pessoais › Endereço | endereço de entrega; endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
+| Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista | Prevenção de fraude, segurança | Só lojista |
+| Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista) | Funcionalidade | Só lojista |
+| Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
+| Atividade no app › Interações no app | cliques em WhatsApp, cupons, favoritas, destaques; páginas vistas (Vercel Analytics) | Análise, funcionalidade | Sim |
+| Atividade no app › Histórico de pesquisa no app | buscas (ligadas à conta quando logado) | Funcionalidade, análise | Sim |
+| Atividade no app › Outros conteúdos gerados pelo usuário | avaliações com comentário, observações e respostas do pedido | Funcionalidade | Opcional |
+| Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento) | Funcionalidade | Sim |
+| Informações e desempenho do app › Registros de falhas e Diagnóstico | erros do app (30 dias), Speed Insights | Análise | Sim |
+| IDs do dispositivo ou outros IDs | endereço das notificações (push) do navegador | Funcionalidade (avisos) | Opcional |
+
+**Compartilhamento** (a Play não conta como "compartilhar" o envio a prestadores
+que tratam os dados em nome do Vitraa, mas deixe isso claro na política):
+
+- A **loja do pedido** recebe nome, WhatsApp, endereço, itens, respostas e
+  observações: é a finalidade do app (o usuário escolhe a loja). Declare como
+  compartilhado em Nome, Telefone, Endereço, Histórico de compras e Outros
+  conteúdos gerados pelo usuário, finalidade **Funcionalidade do app**.
+- Prestadores (tratamento em nome do Vitraa): Vercel (hospedagem, fotos,
+  analytics), Neon (banco), Resend (e-mails), Google e Apple (login, avisos),
+  OpenStreetMap/Nominatim (localização e endereços), Anthropic (IA: atendimento
+  por e-mail, verificação de lojas, fotos de cardápio, enquadramento de imagens,
+  conferência do ramo no cadastro), BrasilAPI/Minha Receita (CNPJ).
+
+**Anúncios:** o app **contém anúncios** (os "Destaques" pagos pelas lojas; veja
+a resposta do questionário em `docs/play-store/README.md`). Não há redes de
+anúncios, venda de dados nem rastreamento entre apps.
