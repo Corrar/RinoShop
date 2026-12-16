@@ -107,7 +107,7 @@ export function StoreHeader({
 
         <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:items-start xl:gap-10">
           <div className="min-w-0">
-            <InfoTitle verified={store.verified}>{store.name}</InfoTitle>
+            <InfoTitle name={store.name} verified={store.verified} />
 
             {/* uma linha só: nota • categoria • bairro • faixa de preço */}
             <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">

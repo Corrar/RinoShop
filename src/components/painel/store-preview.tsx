@@ -4,7 +4,7 @@ import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { LiveDot } from "@/components/ui/badge";
 import { openState } from "@/lib/hours";
 import { money } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, splitForBadge } from "@/lib/utils";
 
 export type PreviewStore = {
   name: string;
@@ -97,8 +97,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
           <div className="flex items-start gap-2">
             <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">
               <span className="line-clamp-2">
-                {name}
-                {store.verified && <VerifiedBadge className="mb-0.5 ml-1 inline size-4" />}
+                {store.verified ? <NameWithBadge name={name} /> : name}
               </span>
             </h3>
             <Heart className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden />
@@ -182,5 +181,19 @@ export function StoreHeaderPreview({ store, className }: { store: PreviewStore; 
         </div>
       </div>
     </article>
+  );
+}
+
+/** Nome + selo: a última palavra fica presa ao selo, para ele não cair sozinho na linha de baixo */
+function NameWithBadge({ name }: { name: string }) {
+  const [head, tail] = splitForBadge(name);
+  return (
+    <>
+      {head}
+      <span className={tail ? "whitespace-nowrap" : undefined}>
+        {tail}
+        <VerifiedBadge className="mb-0.5 ml-1 inline size-4" />
+      </span>
+    </>
   );
 }

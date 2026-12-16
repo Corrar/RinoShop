@@ -19,6 +19,19 @@ export function slugify(text: string): string {
   return normalize(text).replace(/\s/g, "-").slice(0, 60) || "loja";
 }
 
+/**
+ * Divide o nome para o selo de verificada não cair sozinho na linha de baixo: a última
+ * palavra vai junto com o selo, num trecho que não quebra. Palavra final muito comprida
+ * (mais de 16 letras) não é presa, para não estourar a largura do celular.
+ */
+export function splitForBadge(name: string): [head: string, tail: string] {
+  const text = name.trim();
+  const i = text.lastIndexOf(" ");
+  const tail = text.slice(i + 1);
+  if (tail.length > 16) return [text, ""];
+  return [text.slice(0, i + 1), tail];
+}
+
 export function splitTags(tags: string | null | undefined): string[] {
   return (tags ?? "")
     .split(",")
