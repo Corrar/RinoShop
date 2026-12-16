@@ -8,6 +8,7 @@ import { OrderError, cancelOrderByCustomer, isWatchingOrder, unwatchOrder, watch
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { after } from "next/server";
 import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { notifyCustomerCancelled } from "@/lib/push";
 
 export async function cancelMyOrder(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
   if (typeof orderId !== "string" || orderId.length > 40) return { ok: false, message: "Pedido inválido." };
@@ -17,8 +18,9 @@ export async function cancelMyOrder(orderId: string, token: string | null): Prom
   if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
   try {
     await cancelOrderByCustomer(orderId, token, user?.id ?? null);
-    // o cliente desistiu: o evento sai do Google Agenda da loja
-    after(() => syncOrderToGoogle(orderId).then(() => undefined));
+    // o cliente desistiu: o evento sai do Google Agenda da loja, a loja recebe o aviso e as
+    // inscrições de acompanhamento do pedido somem
+    after(() => Promise.all([syncOrderToGoogle(orderId), notifyCustomerCancelled(orderId)]).then(() => undefined));
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

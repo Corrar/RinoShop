@@ -218,6 +218,30 @@ export async function notifyOrderStatus(orderId: string) {
   }
 }
 
+/**
+ * Cliente cancelou: encerra as inscrições de acompanhamento do pedido (o cliente não recebe
+ * aviso do próprio cancelamento) e avisa o dono da loja, que pode estar com o aviso de
+ * pedido novo fixo na tela. Tag própria: não esconde o aviso de outro pedido novo. Nunca lança.
+ */
+export async function notifyCustomerCancelled(orderId: string) {
+  await notifyOrderStatus(orderId);
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: { number: true, status: true, cancelledBy: true, customerName: true, store: { select: { ownerId: true, name: true } } },
+    });
+    if (!o || o.status !== "CANCELLED" || o.cancelledBy !== "CUSTOMER") return;
+    await sendPushToUser(o.store.ownerId, {
+      title: `Pedido ${orderNumber(o.number)} cancelado pelo cliente · ${o.store.name}`,
+      body: `${o.customerName} desistiu do pedido. Não precisa aceitar.`,
+      url: "/painel/pedidos",
+      tag: "rinoshop-order-cancel",
+    });
+  } catch (e) {
+    console.error("push: pedido cancelado pelo cliente", e);
+  }
+}
+
 /** Pedido novo: avisa o dono da loja (não deixa erro de push afetar o pedido) */
 export async function notifyNewOrder(orderId: string) {
   try {
