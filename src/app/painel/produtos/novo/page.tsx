@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Crown } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
+import { storeKindOf } from "@/lib/verticals";
 import { saveProduct } from "../actions";
 
 export const metadata: Metadata = { title: "Novo produto" };
@@ -46,6 +47,7 @@ export default async function NovoProdutoPage() {
           action={saveProduct}
           sections={sections.map((s) => s.section)}
           category={store.category}
+          services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
           product={{
             name: "",
             description: "",

@@ -68,6 +68,8 @@ export type OrderItem = {
   options: ChosenOption[];
   /** sob encomenda: prazo (dias) do produto na hora do pedido */
   leadDays?: number | null;
+  /** "a partir de" ou sob orçamento: o valor final a loja combina (ausente = preço fechado) */
+  priceType?: "FROM" | "QUOTE";
 };
 
 export class OrderError extends Error {}
@@ -101,7 +103,17 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true, requiresPrescription: true, leadTimeDays: true },
+    select: {
+      id: true,
+      name: true,
+      price: true,
+      promoPrice: true,
+      priceType: true,
+      available: true,
+      options: true,
+      requiresPrescription: true,
+      leadTimeDays: true,
+    },
   });
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
   // remédio de receita é cobrado pelo preço normal, mesmo com promoção antiga gravada
@@ -173,6 +185,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     note: l.note,
     options: l.chosen,
     ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
+    ...(l.priceType && l.priceType !== "FIXED" ? { priceType: l.priceType } : {}),
   }));
   return {
     storeId: store.id,
@@ -232,6 +245,7 @@ export function readOrderItems(raw: unknown): OrderItem[] {
       note: typeof o.note === "string" ? o.note : "",
       options: readChosen(o.options),
       ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
+      ...(o.priceType === "FROM" || o.priceType === "QUOTE" ? { priceType: o.priceType } : {}),
     });
   }
   return out;
@@ -565,7 +579,7 @@ const trackingSelect = {
   createdAt: true,
   updatedAt: true,
   store: {
-    select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, category: { select: { slug: true } } },
+    select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, offersServices: true, category: { select: { slug: true } } },
   },
 } satisfies Prisma.OrderSelect;
 
