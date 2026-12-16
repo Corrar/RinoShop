@@ -28,7 +28,11 @@ type Result = { status: number; json: { hint: FrameHint | null } | { error: stri
 export async function handleFrameRequest(user: { id: string; role: string } | null, req: FrameRequest, deps: FrameDeps): Promise<Result> {
   if (!user) return { status: 401, json: { error: "Sua sessão expirou. Entre de novo." } };
   if (user.role !== "MERCHANT" && user.role !== "ADMIN") return { status: 403, json: { error: "Só lojistas podem enviar imagens." } };
+  // o navegador sempre manda o tamanho; sem ele, o corpo poderia ser lido sem limite
+  if (!Number.isFinite(req.length) || req.length <= 0) return { status: 411, json: { error: "Pedido sem tamanho." } };
   if (req.length > MAX_DATA + 4096) return { status: 413, json: { error: "Imagem muito grande." } };
+  // IA desligada: responde logo, sem consultar o banco nem ler a imagem
+  if (!deps.enabled()) return { status: 200, json: { hint: null } };
   if (user.role === "MERCHANT" && !(await deps.active(user.id)))
     return { status: 403, json: { error: "Sua loja não está ativa no Vitraa. Fale com o suporte." } };
 
@@ -38,7 +42,7 @@ export async function handleFrameRequest(user: { id: string; role: string } | nu
   const m = typeof b.image === "string" && b.image.length <= MAX_DATA ? DATA_URL.exec(b.image) : null;
   if (!kind || !m) return { status: 400, json: { error: "Imagem inválida." } };
 
-  if (!deps.enabled() || !(await deps.limit(user.id))) return { status: 200, json: { hint: null } };
+  if (!(await deps.limit(user.id))) return { status: 200, json: { hint: null } };
   const hint = await deps.ask({ data: m[2], mediaType: m[1] as FrameInput["mediaType"], kind }, req.signal);
   return { status: 200, json: { hint } };
 }

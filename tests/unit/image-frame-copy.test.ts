@@ -30,6 +30,18 @@ describe("fundo para a IA enxergar logo transparente", () => {
     expect(matteFor(px([250, 250, 250, 255]))).toBe("#2b2b2b");
   });
 
+  it("logo de duas cores (parte clara e parte escura): cinza médio, as duas aparecem", () => {
+    const d = new Uint8ClampedArray(20 * 4);
+    for (let i = 0; i < 20; i++) d.set(i < 8 ? [255, 255, 255, 255] : [15, 15, 15, 255], i * 4);
+    expect(matteFor(d)).toBe("#808080");
+  });
+
+  it("letra branca sobre ícone colorido (média escura): fundo escuro, a letra não some", () => {
+    const d = new Uint8ClampedArray(20 * 4);
+    for (let i = 0; i < 20; i++) d.set(i < 5 ? [255, 255, 255, 255] : [200, 40, 40, 255], i * 4);
+    expect(matteFor(d)).toBe("#2b2b2b");
+  });
+
   it("ignora o vazio transparente ao medir; tudo vazio fica branco", () => {
     const d = new Uint8ClampedArray(20 * 4);
     for (let i = 0; i < 20; i++) d.set(i < 15 ? [0, 0, 0, 0] : [255, 255, 255, 255], i * 4);
