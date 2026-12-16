@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { CROP_PRESETS, DISPLAY_RATIOS, clampCrop, coverScale, cropRect, fallbackType, frameOf, imageBox, outputSize, zoomTo } from "@/lib/image-crop";
+import {
+  CROP_PRESETS,
+  DISPLAY_RATIOS,
+  clampCrop,
+  cleanHint,
+  coverScale,
+  cropRect,
+  drawPlan,
+  edgeColor,
+  fallbackType,
+  fitAll,
+  frameFromHint,
+  frameOf,
+  imageBox,
+  minZoom,
+  outputSize,
+  zoomTo,
+  type FrameHint,
+} from "@/lib/image-crop";
 
 const square = frameOf("square"); // 1000 × 1000
 const wide = frameOf("wide"); // 1000 × 437,5
@@ -58,9 +76,10 @@ describe("a foto sempre cobre a moldura", () => {
     expect(coverScale({ w: 500, h: 2000 }, square)).toBe(2); // a largura manda
   });
 
-  it("zoom fica entre 1 e o máximo", () => {
+  it("zoom fica entre a imagem inteira e o máximo (no círculo, inteira dentro dele)", () => {
     const img = { w: 2000, h: 1000 };
-    expect(clampCrop(img, square, { zoom: 0.2, x: 0, y: 0 }).zoom).toBe(1);
+    expect(clampCrop(img, square, { zoom: 0.2, x: 0, y: 0 }).zoom).toBeCloseTo(0.5, 6);
+    expect(clampCrop(img, square, { zoom: 0.2, x: 0, y: 0 }, true).zoom).toBeCloseTo(0.5 * Math.SQRT1_2, 6);
     expect(clampCrop(img, square, { zoom: 99, x: 0, y: 0 }).zoom).toBe(4);
   });
 
@@ -139,5 +158,109 @@ describe("formato do arquivo quando o navegador não gera WebP", () => {
     expect(fallbackType("image/jpeg")).toBe("image/jpeg");
     expect(fallbackType("image/png")).toBe("image/png");
     expect(fallbackType("image/webp")).toBe("image/png");
+  });
+});
+
+describe("diminuir e completar o fundo", () => {
+  it("zoom mínimo: a imagem inteira cabe na moldura", () => {
+    expect(minZoom({ w: 2000, h: 500 }, frameOf("square"))).toBeCloseTo(0.25, 6);
+    expect(minZoom({ w: 1000, h: 1000 }, frameOf("square"))).toBe(1);
+  });
+
+  it("aceita zoom abaixo de 1 e centra no eixo em que a imagem ficou menor", () => {
+    const img = { w: 2000, h: 500 };
+    const s = clampCrop(img, frameOf("square"), { zoom: 0.5, x: 30, y: 300 });
+    expect(s.zoom).toBe(0.5);
+    expect(s.y).toBe(0);
+    expect(clampCrop(img, frameOf("square"), { zoom: 0.01, x: 0, y: 0 }).zoom).toBeCloseTo(0.25, 6);
+  });
+
+  it("desenho com zoom 1 ocupa o arquivo todo; com zoom menor sobra faixa para completar", () => {
+    const img = { w: 2000, h: 500 };
+    const frame = frameOf("square");
+    const out = { w: 512, h: 512 };
+    const full = drawPlan(img, frame, { zoom: 1, x: 0, y: 0 }, out);
+    expect(full).toMatchObject({ dx: 0, dy: 0, dw: 512, dh: 512 });
+    const small = drawPlan(img, frame, { zoom: 0.25, x: 0, y: 0 }, out);
+    expect(small.dw).toBeCloseTo(512, 6);
+    expect(small.dh).toBeLessThan(512);
+    expect(small.dy).toBeCloseTo((512 - small.dh) / 2, 6);
+    expect(small).toMatchObject({ sx: 0, sy: 0, sw: 2000, sh: 500 });
+  });
+});
+
+describe("enquadramento a partir da dica da IA", () => {
+  const solid = (box: FrameHint["box"], text = false): FrameHint => ({ box, text, background: "solid", color: "#ffffff" });
+
+  it("logo larga com texto: diminui e completa com a cor, sem cortar letras", () => {
+    const img = { w: 3000, h: 500 };
+    const { state, fill } = frameFromHint(img, "square", solid({ x: 0.05, y: 0.1, w: 0.9, h: 0.8 }, true));
+    expect(state.zoom).toBeLessThan(1);
+    expect(fill).toEqual({ kind: "color", color: "#ffffff" });
+    const r = cropRect(img, frameOf("square"), state);
+    expect(r.sx).toBeLessThanOrEqual(150);
+    expect(r.sx + r.sw).toBeGreaterThanOrEqual(2850);
+  });
+
+  it("foto com o importante num canto: recorta em volta dele", () => {
+    const img = { w: 4000, h: 3000 };
+    const hint: FrameHint = { box: { x: 0.7, y: 0.4, w: 0.2, h: 0.2 }, text: false, background: "photo", color: null };
+    const { state, fill } = frameFromHint(img, "banner", hint);
+    expect(state.zoom).toBeGreaterThanOrEqual(1);
+    expect(fill).toEqual({ kind: "none" });
+    const r = cropRect(img, frameOf("banner"), state);
+    const cx = r.sx + r.sw / 2;
+    const cy = r.sy + r.sh / 2;
+    expect(cx).toBeGreaterThanOrEqual(2800);
+    expect(cx).toBeLessThanOrEqual(3600);
+    expect(cy).toBeGreaterThanOrEqual(1200);
+    expect(cy).toBeLessThanOrEqual(1800);
+    // a caixa inteira dentro do recorte
+    expect(r.sx).toBeLessThanOrEqual(2800);
+    expect(r.sx + r.sw).toBeGreaterThanOrEqual(3600);
+  });
+
+  it("sem dica: plano B mostra a imagem inteira", () => {
+    const img = { w: 3000, h: 3000 };
+    expect(frameFromHint(img, "wide", null)).toEqual(fitAll(img, "wide", null));
+    expect(fitAll(img, "wide", null).fill).toEqual({ kind: "blur" });
+    expect(fitAll(img, "square", null).fill).toEqual({ kind: "none" });
+    expect(fitAll(img, "square", "#112233").fill).toEqual({ kind: "color", color: "#112233" });
+    expect(fitAll(img, "wide", null).state.zoom).toBeCloseTo(minZoom(img, frameOf("wide")), 6);
+  });
+
+  it("imagem pequena não é ampliada no arquivo final", () => {
+    const img = { w: 200, h: 80 };
+    const { state } = frameFromHint(img, "square", solid({ x: 0, y: 0, w: 1, h: 1 }, true));
+    const plan = drawPlan(img, frameOf("square"), state, { w: 512, h: 512 });
+    expect(plan.dw).toBeLessThanOrEqual(512);
+  });
+});
+
+describe("cor das bordas e limpeza da dica", () => {
+  const pixels = (w: number, h: number, at: (x: number, y: number) => [number, number, number, number]) => {
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.set(at(x, y), (y * w + x) * 4);
+    return d;
+  };
+
+  it("bordas lisas dão a cor; bordas variadas ou transparentes, nada", () => {
+    expect(edgeColor(pixels(20, 10, () => [255, 255, 255, 255]), 20, 10)).toBe("#ffffff");
+    expect(edgeColor(pixels(20, 10, (x) => (x < 10 ? [0, 0, 0, 255] : [255, 255, 255, 255])), 20, 10)).toBeNull();
+    expect(edgeColor(pixels(20, 10, () => [255, 0, 0, 0]), 20, 10)).toBeNull();
+  });
+
+  it("dica absurda vira nada; cor inválida some e o resto fica", () => {
+    expect(cleanHint({ box: { x: -1, y: 0.5, w: 3, h: 0 }, text: false, background: "photo", color: null })).toBeNull();
+    expect(cleanHint("oi")).toBeNull();
+    const h = cleanHint({ box: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, text: true, background: "solid", color: "red" });
+    expect(h).toEqual({ box: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, text: true, background: "solid", color: null });
+    // caixa que passa da borda é cortada na borda
+    expect(cleanHint({ box: { x: 0.8, y: 0, w: 0.5, h: 1 }, text: false, background: "photo", color: "#AABBCC" })).toEqual({
+      box: { x: 0.8, y: 0, w: 0.2, h: 1 },
+      text: false,
+      background: "photo",
+      color: "#aabbcc",
+    });
   });
 });
