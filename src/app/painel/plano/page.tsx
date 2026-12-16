@@ -49,6 +49,11 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
   const subStatus = (sub?.status ?? "FREE") as SubscriptionStatus;
   // app da Play Store: só o plano atual e o uso, sem preços nem convites (ver lib/painel-app-mode.ts)
   const view = planPageView(inApp, billing);
+  // no app só dá para voltar ao plano grátis (não é compra): útil quando o teste ou o
+  // pagamento do plano pago venceu e a loja saiu do ar
+  const freePlan = plans.find((p) => p.priceMonthly <= 0);
+  const paidNow = (sub?.plan.priceMonthly ?? currentPlan?.priceMonthly ?? 0) > 0;
+  const offerFree = inApp && billing && freePlan && freePlan.id !== currentPlanId && paidNow && subStatus !== "ACTIVE" ? freePlan : null;
   const statusTone = !billing || subStatus === "ACTIVE" || subStatus === "FREE" ? "ok" : subStatus === "TRIAL" ? "wait" : "bad";
 
   return (
@@ -61,6 +66,17 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
       {sp.pago === "1" && <SavedToast message="Pagamento confirmado! Seu plano já está ativo." />}
 
       {inApp && <AppUnavailable what="seu plano e seus limites" />}
+      {offerFree && (
+        <section className={cn(SURFACE, "grid gap-4 p-5 sm:flex sm:items-center sm:p-7")}>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-ink">Continuar no plano {offerFree.name}</h2>
+            <p className="mt-1 text-[14px] leading-snug text-fg-2">Sua loja volta a aparecer para os clientes, com os limites desse plano.</p>
+          </div>
+          <div className="sm:w-[260px]">
+            <SubscribeButton action={subscribeToPlan.bind(null, offerFree.id)}>Mudar para o plano {offerFree.name}</SubscribeButton>
+          </div>
+        </section>
+      )}
       {view.launchCard && <LaunchCard />}
 
       {/* plano atual + uso */}

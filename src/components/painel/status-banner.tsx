@@ -3,6 +3,7 @@ import { AlertTriangle, Ban, Clock, CreditCard } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { date } from "@/lib/format";
+import { trialNotice } from "@/lib/plan-rules";
 
 type Tone = "amber" | "danger" | "sky";
 
@@ -66,7 +67,7 @@ export function StoreStatusBanner({
   /** link do WhatsApp do suporte (Configurações), se houver */
   supportHref?: string | null;
   billingEnabled: boolean;
-  subscription: { status: string; currentPeriodEnd: Date | null; plan: { name: string } } | null;
+  subscription: { status: string; currentPeriodEnd: Date | null; plan: { name: string; priceMonthly: number } } | null;
   /** app da Play Store: sem convite para assinar (ver lib/app-mode.ts) */
   inApp?: boolean;
 }) {
@@ -111,31 +112,30 @@ export function StoreStatusBanner({
     );
   }
   if (billingEnabled && subscription) {
-    const end = subscription.currentPeriodEnd;
-    const now = new Date();
-    const daysLeft = end ? Math.ceil((end.getTime() - now.getTime()) / 86_400_000) : null;
-    if (subscription.status === "TRIAL" && daysLeft != null && daysLeft <= 0) {
+    // teste de plano grátis não gera aviso: a loja segue no ar (ver lib/plan-rules.ts)
+    const trial = trialNotice(subscription);
+    if (trial?.kind === "over") {
       banners.push(
         <Banner
           key="trial-over"
           tone="danger"
           icon={<CreditCard />}
           title="Seu período de teste terminou"
-          action={inApp ? undefined : <PlanLink>Escolher plano</PlanLink>}
+          action={inApp ? <PlanLink>Ver meu plano</PlanLink> : <PlanLink>Escolher plano</PlanLink>}
         >
           {inApp ? "Sua loja deixou de aparecer para os clientes." : "Sua loja deixou de aparecer no app. Assine um plano para voltar a receber visitas."}
         </Banner>,
       );
-    } else if (subscription.status === "TRIAL" && daysLeft != null && daysLeft <= 7) {
+    } else if (trial?.kind === "ending") {
       banners.push(
         <Banner
           key="trial"
           tone="amber"
           icon={<CreditCard />}
-          title={`Faltam ${daysLeft} dia${daysLeft === 1 ? "" : "s"} do seu teste grátis`}
+          title={`Faltam ${trial.daysLeft} dia${trial.daysLeft === 1 ? "" : "s"} do seu teste grátis`}
           action={inApp ? undefined : <PlanLink>Ver planos</PlanLink>}
         >
-          O teste termina em {date(end)}.{inApp ? "" : " Assine para continuar aparecendo sem interrupção."}
+          O teste termina em {date(subscription.currentPeriodEnd)}.{inApp ? "" : " Assine para continuar aparecendo sem interrupção."}
         </Banner>,
       );
     } else if (subscription.status === "PAST_DUE" || subscription.status === "CANCELLED") {
@@ -145,7 +145,7 @@ export function StoreStatusBanner({
           tone="danger"
           icon={<AlertTriangle />}
           title={subscription.status === "PAST_DUE" ? "Pagamento do plano pendente" : "Sua assinatura foi cancelada"}
-          action={inApp ? undefined : <PlanLink>Regularizar</PlanLink>}
+          action={inApp ? <PlanLink>Ver meu plano</PlanLink> : <PlanLink>Regularizar</PlanLink>}
         >
           Enquanto isso sua loja fica escondida do app público.
         </Banner>,

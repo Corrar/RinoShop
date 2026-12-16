@@ -123,14 +123,19 @@ digitais pagos por PIX. Por isso, quando o Vitraa abre pelo app Android:
 
 - as telas de plano, destaques e pagamento mostram "Contratação indisponível no
   app", **sem link nem instrução para pagar por fora** (isso também é proibido);
-- as ações de assinar, comprar destaque e gerar novo PIX recusam o pedido;
+- as ações de assinar, comprar destaque e gerar novo PIX recusam o pedido
+  (voltar para um plano grátis continua liberado: não é compra);
+- o menu e a barra de abas não mostram Destaques nem o selo de pagamento
+  pendente, e a Visão geral troca o atalho de Destaques por Divulgar;
+- a tela Plano mostra só o plano atual e o uso, sem lista de planos, preços,
+  pagamentos ou aviso de lançamento; o cadastro de empresa não mostra o preço;
 - o lojista continua vendo o plano atual, os limites e os números dos destaques.
 
 Como o site sabe: o endereço de abertura do app tem `?app=android` (passo 2) e o
 Chrome avisa que veio do app na primeira abertura. O site guarda um cookie de
 sessão. Se o mesmo cookie aparecer numa aba comum do Chrome, ele é apagado e o
 site volta ao normal. Para conferir: abra `https://vitraa.com.br/?app=android` no
-celular, vá em Painel → Destaques e veja o aviso; depois abra o site sem o
+celular, vá em Painel → Plano e veja o aviso, sem preços; depois abra o site sem o
 `?app=android` numa aba nova.
 
 ## 5. iPhone sem App Store: o app instalado pelo Safari (já funciona)
