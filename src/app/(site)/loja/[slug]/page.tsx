@@ -5,18 +5,19 @@ import { after } from "next/server";
 import { MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { hasBoughtAt } from "@/lib/ratings";
-import { date, money } from "@/lib/format";
+import { date } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
+import { cleanPriceType, priceText } from "@/lib/price-type";
 import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
-import { FOOD_CATEGORIES, storeKind } from "@/lib/verticals";
+import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
 import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
@@ -50,7 +51,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const pid = typeof sp.produto === "string" ? sp.produto : null;
   const product = pid ? store.products.find((p) => p.id === pid) : undefined;
   if (product) {
-    const price = money(!product.requiresPrescription && product.promoPrice != null && product.promoPrice < product.price ? product.promoPrice : product.price);
+    const price = priceText({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice });
     const title = `${product.name} · ${price} — ${store.name}`;
     const text = (product.description || `${product.name} na ${store.name}, em ${store.city}.`).slice(0, 160);
     const image = { url: `/og/produto/${product.id}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
@@ -191,7 +192,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     cityNeighborhoods: store.deliveryAvailable ? withZoneNeighborhoods(await storeCityNeighborhoods(store.city, store.state), parseZones(store.deliveryZones)) : [],
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
-    kind: storeKind(store.category.slug),
+    kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
     loggedIn: Boolean(user),
     loyalty,
   };
@@ -238,6 +239,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     description: p.description,
     price: p.price,
     promoPrice: p.requiresPrescription ? null : p.promoPrice,
+    priceType: cleanPriceType(p.priceType),
     imageUrl: p.imageUrl,
     section: p.section,
     available: p.available,

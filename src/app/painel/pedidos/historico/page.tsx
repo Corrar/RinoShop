@@ -4,7 +4,8 @@ import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, X 
 import { requireMerchant } from "@/lib/auth";
 import { countNewOrders, searchStoreOrders } from "@/lib/orders";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
-import { date, money } from "@/lib/format";
+import { date } from "@/lib/format";
+import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { SURFACE } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
@@ -96,7 +97,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                   <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode)} />
                 </span>
                 <div className="grid shrink-0 justify-items-end gap-1.5">
-                  <b className="text-[15.5px] font-semibold tabular-nums text-ink">{money(o.total)}</b>
+                  <b className="text-[15.5px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</b>
                   <Link
                     href={`/painel/pedidos/${o.id}/imprimir`}
                     target="_blank"

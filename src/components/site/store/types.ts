@@ -13,6 +13,8 @@ export type MenuProduct = {
   description: string;
   price: number;
   promoPrice: number | null;
+  /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento) */
+  priceType: string;
   imageUrl: string | null;
   section: string;
   available: boolean;

@@ -315,7 +315,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                   )}
                 </ItemArt>
                 <Highlight parts={p.parts} className="mt-1 line-clamp-2 text-[13px] leading-[1.3] text-fg" />
-                <Price price={p.price} promoPrice={p.promoPrice} className="text-[13px]" />
+                <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[13px]" />
               </Link>
             );
           })}

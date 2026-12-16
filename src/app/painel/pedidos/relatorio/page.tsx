@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { date, money, number, percent } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { PERIODS, getOrderInsights, resolvePeriod, type OrderInsights } from "@/lib/queries/merchant";
 import { Progress } from "@/components/painel/ui";
@@ -322,7 +323,7 @@ function RecentOrders({ data, slug }: { data: OrderInsights; slug: string }) {
                 </p>
               </div>
               <div className="shrink-0 text-right">
-                <b className="text-[15.5px] font-semibold tabular-nums text-ink">{money(o.total)}</b>
+                <b className="text-[15.5px] font-semibold tabular-nums text-ink">{estimateText(o.total, o.estimate, true)}</b>
                 {o.deliveryPending && <span className="block text-[11.5px] text-fg-3">+ entrega</span>}
               </div>
             </li>

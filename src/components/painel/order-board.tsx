@@ -8,7 +8,9 @@ import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from 
 import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
+import { slotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
+import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { TagPill } from "@/app/(site)/perfil/parts";
@@ -43,6 +45,7 @@ export function OrderBoard({
   pushKey,
   renderedAt,
   storeCity = "Rinópolis - SP",
+  service = false,
 }: {
   initial: BoardOrder[];
   acceptingOrders: boolean;
@@ -52,6 +55,8 @@ export function OrderBoard({
   renderedAt: number;
   /** "Piacatu - SP": completa o endereço no link do mapa */
   storeCity?: string;
+  /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
+  service?: boolean;
 }) {
   const router = useRouter();
   const [orders, setOrders] = useState(initial);
@@ -95,15 +100,15 @@ export function OrderBoard({
         lastChime.current = Date.now();
         const first = fresh[0];
         const title = fresh.length > 1 ? `${fresh.length} pedidos novos` : `Novo pedido ${orderNumber(first.number)}`;
-        toast.success(`${title} — ${first.customerName}, ${money(first.total)}`);
+        toast.success(`${title} — ${first.customerName}, ${orderTotalText(first, true)}`);
         if (document.visibilityState !== "visible")
-          void notify(title, `${first.customerName} · ${money(first.total)} · ${first.mode === "DELIVERY" ? "Entrega" : "Retirada"}`);
+          void notify(title, `${first.customerName} · ${orderTotalText(first, true)} · ${first.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : service ? "No local" : "Retirada"}`);
         router.refresh(); // contador do menu
       }
     } catch {
       setOffline(true);
     }
-  }, [router]);
+  }, [router, service]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -433,7 +438,7 @@ export function OrderBoard({
               </div>
             ) : (
               byCol[c.key].map((o) => (
-                <OrderCard key={o.id} o={o} now={now} onOpen={() => setSelected(o.id)} onAdvance={advance} />
+                <OrderCard key={o.id} o={o} now={now} service={service} onOpen={() => setSelected(o.id)} onAdvance={advance} />
               ))
             )}
           </section>
@@ -474,7 +479,7 @@ export function OrderBoard({
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
                       {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
                     </TagPill>
-                    <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
+                    <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</span>
                   </button>
                 </li>
               ))}
@@ -491,7 +496,7 @@ export function OrderBoard({
         .
       </p>
 
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} />}
     </div>
   );
 }
@@ -503,9 +508,12 @@ function OrderCard({
   now,
   onOpen,
   onAdvance,
+  service = false,
 }: {
   o: BoardOrder;
   now: number;
+  /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
+  service?: boolean;
   onOpen: () => void;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
 }) {
@@ -538,7 +546,7 @@ function OrderCard({
           </span>
           <TagPill size="sm" muted className="ml-auto gap-1 [&_svg]:size-3.5">
             {o.mode === "DELIVERY" ? <Bike /> : <StoreIcon />}
-            {o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Combinar"}
+            {o.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}
           </TagPill>
         </div>
         <div className="mt-2 flex items-center gap-2">
@@ -550,6 +558,11 @@ function OrderCard({
           )}
         </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
+        {slotText(o.preferredSlot) && (
+          <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
+            <Clock className="size-3.5 shrink-0" /> Prefere {slotText(o.preferredSlot)}
+          </p>
+        )}
         <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
           {shown.map((it, i) => (
             <li key={i} className="truncate">
@@ -570,7 +583,7 @@ function OrderCard({
             {o.payment ? PAY[o.payment] : "—"}
             {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
           </span>
-          <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{money(o.total)}</b>
+          <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>
         {o.status === "ACCEPTED" && o.etaMinutes && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>

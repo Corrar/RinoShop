@@ -115,6 +115,7 @@ export type ProductHit = {
   section: string;
   price: number;
   promoPrice: number | null;
+  priceType: string;
   score: number;
   store: { id: string; slug: string; name: string; logoUrl: string | null; brandColor: string };
 };
@@ -234,6 +235,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
         section: p.section,
         price: p.price,
         promoPrice: p.promoPrice,
+        priceType: p.priceType,
         score: pSum * (0.3 + 0.7 * pCov * pCov),
         store: storeMini,
       });

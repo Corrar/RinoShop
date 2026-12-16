@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { getOrderBoard } from "@/lib/orders";
+import { storeKindOf } from "@/lib/verticals";
 import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OrderBoard } from "@/components/painel/order-board";
@@ -21,6 +22,7 @@ export default async function PainelPedidosPage() {
         acceptingOrders={store.acceptingOrders}
         storeName={store.name}
         storeCity={`${store.city} - ${store.state}`}
+        service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
         renderedAt={renderedAt}

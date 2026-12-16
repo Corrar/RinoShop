@@ -6,7 +6,7 @@ import type { EventSource } from "@/lib/constants";
 import { WEEKDAYS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
-import { pickupHint, pickupLabel } from "@/lib/verticals";
+import { deliveryLabel, pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 import { deliveryFeeRange } from "@/lib/cart";
 import { SocialIcon, WhatsAppIcon } from "@/components/site/icons";
@@ -51,12 +51,12 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             <InfoTile
               icon={<Bike className="size-[18px]" />}
               tone={!store.deliveryZones.length && store.deliveryFee === 0 ? "mint" : "default"}
-              title="Entrega"
+              title={deliveryLabel(store.kind)}
               text={[
-                deliveryTime(store),
+                store.kind === "service" ? "O profissional vai até você" : deliveryTime(store),
                 store.deliveryZones.length
                   ? `${feeRangeText(deliveryFeeRange(store))}, conforme o bairro`
-                  : deliveryFeeText(store.deliveryFee),
+                  : deliveryFeeText(store.deliveryFee, store.kind),
               ]
                 .filter(Boolean)
                 .join(" · ")}

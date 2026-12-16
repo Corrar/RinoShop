@@ -3,10 +3,12 @@
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChefHat, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
+import { Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
+import { slotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
+import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -21,8 +23,11 @@ export function OrderDialog({
   onAdvance,
   onCancel,
   storeCity,
+  service = false,
 }: {
   storeCity: string;
+  /** loja de serviço: atendimento no endereço ou no local */
+  service?: boolean;
   o: BoardOrder;
   now: number;
   onClose: () => void;
@@ -101,8 +106,25 @@ export function OrderDialog({
             </div>
           </Box>
 
+          {slotText(o.preferredSlot) && (
+            <Box title="Quando o cliente prefere" icon={<Clock className="size-4" />}>
+              <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{slotText(o.preferredSlot)}</p>
+              <p className="text-[13px] text-fg-2">É uma preferência. Confirme o dia e o horário com o cliente.</p>
+            </Box>
+          )}
+
           <Box
-            title={o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada no balcão" : "Recebimento"}
+            title={
+              o.mode === "DELIVERY"
+                ? service
+                  ? "Atendimento no endereço do cliente"
+                  : "Entrega"
+                : o.mode === "PICKUP"
+                  ? service
+                    ? "Atendimento no local"
+                    : "Retirada no balcão"
+                  : "Recebimento"
+            }
             icon={o.mode === "DELIVERY" ? <MapPin className="size-4" /> : <StoreIcon className="size-4" />}
           >
             {o.mode === "DELIVERY" ? (
@@ -119,7 +141,7 @@ export function OrderDialog({
                 </a>
               </>
             ) : (
-              <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? "O cliente vem buscar na loja." : "Combine com o cliente."}</p>
+              <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? (service ? "O cliente vem até você." : "O cliente vem buscar na loja.") : "Combine com o cliente."}</p>
             )}
           </Box>
 
@@ -140,7 +162,7 @@ export function OrderDialog({
                     {it.note && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {it.note}</span>}
                     {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)} — peça ao fornecedor</span>}
                   </span>
-                  <span className="tabular-nums text-fg-2">{money(it.qty * it.unitPrice)}</span>
+                  <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
                 </li>
               ))}
             </ul>
@@ -148,9 +170,12 @@ export function OrderDialog({
               <Line label="Subtotal" value={money(o.subtotal)} />
               {off.items > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(off.items)}`} />}
               {off.loyalty > 0 && <Line label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} />}
-              {o.mode === "DELIVERY" && <Line label="Entrega" value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
+              {o.mode === "DELIVERY" && <Line label={service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
-              <Line label="Total" value={money(o.total)} strong />
+              <Line label="Total" value={orderTotalText(o)} strong />
+              {o.items.some((i) => i.priceType) && (
+                <p className="text-[12.5px] font-medium leading-snug text-[#8a5a00]">Valor em aberto: combine o valor final com o cliente antes de fazer.</p>
+              )}
               <Line
                 label="Pagamento"
                 value={`${o.payment ? PAY[o.payment] : "—"}${o.payment === "CASH" ? (o.changeFor ? ` · troco para ${money(o.changeFor)}` : " · sem troco") : ""}`}

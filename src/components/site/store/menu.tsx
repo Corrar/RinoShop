@@ -458,7 +458,7 @@ function ProductRow({
           )}
           <div className="mt-auto pt-2.5">
             {p.available ? (
-              <PriceTag price={p.price} promoPrice={p.promoPrice} />
+              <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} />
             ) : (
               <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Indisponível</span>
             )}
@@ -508,8 +508,9 @@ function FeaturedCard({
         {canAdd && <AddBadge className="absolute bottom-2 right-2" />}
       </ItemArt>
       <span className="mt-2 flex items-center gap-1.5">
+        {p.priceType === "FROM" && <span className="text-[12px] text-fg-2">a partir de</span>}
         <b className={cn("text-[15px] font-semibold tabular-nums", off ? "text-mint" : "text-ink")}>
-          {money(unitPrice(p))}
+          {p.priceType === "QUOTE" ? "Sob orçamento" : money(unitPrice(p))}
         </b>
         {off > 0 && <OffBadge percent={off} />}
       </span>

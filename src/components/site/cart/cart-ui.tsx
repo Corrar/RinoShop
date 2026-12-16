@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { Gift, Pencil, Trash2 } from "lucide-react";
 import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { ItemArt } from "@/components/site/item-art";
 import { QtyStepper } from "@/components/site/store/product-bits";
@@ -17,9 +19,10 @@ export function deliveryTime(s: Pick<StoreBasics, "deliveryTimeMin" | "deliveryT
   return null;
 }
 
-export function deliveryFeeText(fee: number | null) {
+export function deliveryFeeText(fee: number | null, kind?: StoreKind) {
   if (fee == null) return "Taxa a combinar";
-  return fee === 0 ? "Entrega grátis" : money(fee);
+  if (fee === 0) return kind === "service" ? "Sem taxa de deslocamento" : "Entrega grátis";
+  return money(fee);
 }
 
 /** Taxa de loja que cobra por bairro: "R$ 3,00 a R$ 8,00" (sem bairro escolhido) */
@@ -32,11 +35,14 @@ export function feeRangeText(range: { min: number | null; max: number | null }) 
 export function TotalsList({
   totals,
   mode,
+  kind,
   className,
   compact = false,
 }: {
   totals: CartTotals;
   mode: FulfillmentMode | null;
+  /** serviço: "Taxa de deslocamento" no lugar de "Taxa de entrega" */
+  kind?: StoreKind;
   className?: string;
   compact?: boolean;
 }) {
@@ -66,7 +72,7 @@ export function TotalsList({
       )}
       {mode === "DELIVERY" && (
         <div className={row}>
-          <dt className="text-fg-2">Taxa de entrega</dt>
+          <dt className="text-fg-2">{deliveryFeeLabel(kind ?? "retail")}</dt>
           <dd className="tabular-nums text-ink">
             {totals.deliveryFee == null ? (
               <span className="text-fg-3">a combinar</span>
@@ -92,12 +98,15 @@ export function TotalsList({
       <div className={cn(row, "mt-1.5 border-t border-line pt-2.5")}>
         <dt className="font-semibold text-ink">Total</dt>
         <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[19px]")}>
-          {money(totals.total)}
+          {estimateText(totals.total, totals.estimate)}
           {mode === "DELIVERY" && totals.deliveryFee == null && (
-            <span className="ml-1 text-[11.5px] font-medium text-fg-2">+ entrega</span>
+            <span className="ml-1 text-[11.5px] font-medium text-fg-2">{kind === "service" ? "+ deslocamento" : "+ entrega"}</span>
           )}
         </dd>
       </div>
+      {totals.estimate && (
+        <p className="mt-1 text-right text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
+      )}
     </dl>
   );
 }
@@ -146,7 +155,13 @@ export function CartLineRow({
         <div className="flex items-start justify-between gap-2">
           <p className={cn("font-medium leading-snug text-ink", compact ? "text-[14px]" : "text-[15px]")}>{line.name}</p>
           <span className={cn("shrink-0 font-semibold tabular-nums text-ink", compact ? "text-[13.5px]" : "text-[14px]")}>
-            {money(line.lineTotal)}
+            {line.priceType === "QUOTE"
+              ? line.lineTotal > 0
+                ? `${money(line.lineTotal)} + orçamento`
+                : "Sob orçamento"
+              : line.priceType === "FROM"
+                ? `a partir de ${money(line.lineTotal)}`
+                : money(line.lineTotal)}
           </span>
         </div>
         {line.chosen.length > 0 && (

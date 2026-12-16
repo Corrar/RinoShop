@@ -2,6 +2,8 @@ import { money } from "./format";
 import { normalize } from "./utils";
 import { rewardDiscount, type LoyaltyRules } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
+import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
+import { slotText } from "./preferred-slot";
 
 /* ==========================================================================
    Sacola (carrinho) — lógica pura: preços, cupons, totais e a mensagem do
@@ -100,6 +102,8 @@ export type CartProduct = {
   available: boolean;
   /** grupos de opções (vazio/ausente = produto sem opções) */
   options?: OptionGroup[];
+  /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento); ausente = FIXED */
+  priceType?: string | null;
 };
 
 /** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
@@ -113,6 +117,8 @@ export type CartLine = StoredLine & {
   lineTotal: number;
   /** opções escolhidas (com nome e preço atuais) */
   chosen: ChosenOption[];
+  /** FROM/QUOTE: o valor final a loja combina (ausente = preço fechado) */
+  priceType?: PriceType;
 };
 
 export type CartCoupon = {
@@ -195,8 +201,20 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     // opções mudaram no cardápio (escolha sumiu, virou obrigatória…): a linha sai
     const opt = resolveOptions(p.options ?? [], l.options);
     if (!opt.ok) continue;
-    const u = unitPrice(p) + opt.extra;
-    out.push({ ...l, qty, name: p.name, unitPrice: u, listPrice: p.price + opt.extra, lineTotal: u * qty, chosen: opt.chosen });
+    // sob orçamento: o item entra sem preço (só os adicionais, se houver)
+    const priceType = cleanPriceType(p.priceType);
+    const base = priceType === "QUOTE" ? 0 : unitPrice(p);
+    const u = base + opt.extra;
+    out.push({
+      ...l,
+      qty,
+      name: p.name,
+      unitPrice: u,
+      listPrice: (priceType === "QUOTE" ? 0 : p.price) + opt.extra,
+      lineTotal: u * qty,
+      chosen: opt.chosen,
+      ...(priceType === "FIXED" ? {} : { priceType }),
+    });
   }
   return out;
 }
@@ -317,6 +335,8 @@ export type CartTotals = {
   deliveryCharged: number | null;
   total: number;
   coupon: CouponResult | null;
+  /** QUOTE: tem item sob orçamento; FROM: tem item "a partir de"; null: valor fechado */
+  estimate: "QUOTE" | "FROM" | null;
 };
 
 /* ------------------------------ taxa por bairro ------------------------------ */
@@ -400,7 +420,8 @@ export function computeTotals(input: {
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
   const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
   const total = Math.max(0, subtotal - discount - loyaltyDiscount) + (deliveryCharged ?? 0);
-  return { count, subtotal, discount, loyaltyDiscount, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon };
+  const estimate = priceEstimate(input.lines.map((l) => l.priceType));
+  return { count, subtotal, discount, loyaltyDiscount, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */
@@ -425,12 +446,26 @@ export type OrderMessageInput = {
   changeFor?: number | null;
   /** loja fechada no momento do envio */
   storeClosed?: boolean;
+  /** serviço: dia e período preferidos ("AAAA-MM-DD|PERÍODO") */
+  preferredSlot?: string | null;
   /** pedido já registrado no app: número e link de acompanhamento */
   /** pedido já gravado: número, link de acompanhamento e link do painel da loja */
   placed?: { number: string; url: string; panelUrl?: string };
   /** tipo da loja: em serviço a "retirada" é o atendimento no local */
   kind?: StoreKind;
 };
+
+/** "R$ 50,00", "a partir de R$ 50,00", "sob orçamento" ou "R$ 5,00 + orçamento" (adicionais) */
+export function linePriceText(l: Pick<CartLine, "lineTotal" | "priceType">): string {
+  if (l.priceType === "QUOTE") return l.lineTotal > 0 ? `${brl(l.lineTotal)} + orçamento` : "sob orçamento";
+  return l.priceType === "FROM" ? `a partir de ${brl(l.lineTotal)}` : brl(l.lineTotal);
+}
+
+/** Total como o cliente lê: com item "a partir de" ou sob orçamento o valor ainda não é final */
+export function totalText(t: Pick<CartTotals, "total" | "estimate">): string {
+  if (t.estimate === "QUOTE") return t.total > 0 ? `${brl(t.total)} + orçamento` : "a combinar (orçamento)";
+  return t.estimate === "FROM" ? `a partir de ${brl(t.total)}` : brl(t.total);
+}
 
 /** Texto digitado não pode virar negrito ou itálico no WhatsApp nem quebrar a formatação do pedido */
 const plain = (s: string) => s.replace(/\*/g, "∗").replace(/_/g, "ˍ").replace(/~/g, "∼").replace(/`/g, "ˋ");
@@ -459,7 +494,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push("");
   out.push("*Itens*");
   for (const l of o.lines) {
-    out.push(`${l.qty}x ${l.name} — ${brl(l.lineTotal)}`);
+    out.push(`${l.qty}x ${l.name} — ${linePriceText(l)}`);
     if (l.chosen?.length) out.push(`   ${optionsText(l.chosen)}`);
     if (l.note) out.push(`   _Obs.: ${l.note}_`);
   }
@@ -467,22 +502,22 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   out.push(`Subtotal: ${brl(t.subtotal)}`);
   if (t.coupon?.valid && t.discount > 0) out.push(`Desconto (cupom ${t.coupon.code}): -${brl(t.discount)}`);
   if (t.loyaltyDiscount > 0) out.push(`Prêmio do cartão fidelidade: -${brl(t.loyaltyDiscount)}`);
+  const feeLabel = o.kind === "service" ? "Taxa de deslocamento" : "Taxa de entrega";
   if (o.mode === "DELIVERY") {
-    if (t.deliveryFee == null) out.push("Taxa de entrega: a combinar");
+    if (t.deliveryFee == null) out.push(`${feeLabel}: a combinar`);
     else if (t.deliveryCharged === 0)
-      out.push(
-        t.deliveryDiscount > 0 ? `Taxa de entrega: grátis (cupom ${t.coupon?.code})` : "Taxa de entrega: grátis",
-      );
-    else out.push(`Taxa de entrega: ${brl(t.deliveryCharged ?? 0)}`);
+      out.push(t.deliveryDiscount > 0 ? `${feeLabel}: grátis (cupom ${t.coupon?.code})` : `${feeLabel}: grátis`);
+    else out.push(`${feeLabel}: ${brl(t.deliveryCharged ?? 0)}`);
   }
   if (t.coupon?.valid && t.coupon.gift) out.push(`Brinde (cupom ${t.coupon.code}): ${t.coupon.gift}`);
   if (t.coupon?.valid && t.discount === 0 && t.deliveryDiscount === 0 && !t.coupon.gift)
     out.push(`Cupom: ${t.coupon.code}`);
-  out.push(`*Total: ${brl(t.total)}*${o.mode === "DELIVERY" && t.deliveryFee == null ? " + entrega" : ""}`);
+  out.push(`*Total: ${totalText(t)}*${o.mode === "DELIVERY" && t.deliveryFee == null ? (o.kind === "service" ? " + deslocamento" : " + entrega") : ""}`);
+  if (t.estimate) out.push("_O valor final a loja confirma com você._");
   out.push("");
 
   if (o.mode === "DELIVERY") {
-    out.push("*Entrega*");
+    out.push(o.kind === "service" ? "*Atendimento no seu endereço*" : "*Entrega*");
     out.push(o.customer.address?.trim() || "(endereço não informado)");
     if (o.customer.reference?.trim()) out.push(`Ref.: ${o.customer.reference.trim()}`);
   } else if (o.mode === "PICKUP") {
@@ -490,6 +525,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   } else {
     out.push("*Recebimento:* combinar com a loja");
   }
+  const when = slotText(o.preferredSlot);
+  if (when) out.push(`*Prefiro ser atendido:* ${when}`);
   out.push("");
 
   if (o.payment) {

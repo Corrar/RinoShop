@@ -9,6 +9,7 @@ import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
+import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -36,7 +37,7 @@ type Snapshot = {
   updatedAt: string;
 };
 
-type Item = { productId: string; name: string; qty: number; unitPrice: number; note: string; options: { name: string }[] };
+type Item = { productId: string; name: string; qty: number; unitPrice: number; note: string; options: { name: string }[]; priceType?: string };
 
 type OrderView = {
   id: string;
@@ -66,6 +67,8 @@ type OrderView = {
   };
   /** loja de serviço: atendimento no local em vez de preparo e retirada */
   service?: boolean;
+  /** serviço: dia e período preferidos, já por extenso ("sexta, 18/12, à tarde") */
+  preferredWhen?: string;
 };
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
@@ -161,11 +164,11 @@ export function OrderTracker({
     },
     {
       key: "READY",
-      label: delivery ? "Saiu para entrega" : lead ? "Chegou! Pronto para retirar" : order.service ? "Pronto para atender você" : "Pronto para retirar",
+      label: delivery ? (order.service ? "Profissional a caminho" : "Saiu para entrega") : lead ? "Chegou! Pronto para retirar" : order.service ? "Pronto para atender você" : "Pronto para retirar",
       at: snap.readyAt,
       icon: delivery ? Bike : StoreIcon,
     },
-    { key: "COMPLETED", label: delivery ? "Entregue" : order.service ? "Concluído" : "Retirado", at: snap.completedAt, icon: Check },
+    { key: "COMPLETED", label: order.service ? "Concluído" : delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check },
   ];
   const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
   // encomenda pode ter sido feita com a loja fechada: ela confirma quando abrir (sem alarme)
@@ -338,7 +341,7 @@ export function OrderTracker({
                 )}
                 {it.note && <span className="block text-[12.5px] text-fg-3">Obs.: {it.note}</span>}
               </span>
-              <span className="tabular-nums text-fg-2">{money(it.qty * it.unitPrice)}</span>
+              <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
             </li>
           ))}
         </ul>
@@ -346,8 +349,11 @@ export function OrderTracker({
           <Row label="Subtotal" value={money(order.subtotal)} />
           {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
-          {delivery && <Row label="Entrega" value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
-          <Row label="Total" value={money(order.total)} strong />
+          {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
+          <Row label="Total" value={orderTotalText(order)} strong />
+          {order.items.some((i) => i.priceType) && (
+            <p className="text-right text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
+          )}
         </dl>
         <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3.5 text-[13.5px] text-fg">
           <p className="flex items-start gap-2">
@@ -355,7 +361,7 @@ export function OrderTracker({
             <span>
               {delivery ? (
                 <>
-                  Entrega em <b className="font-medium">{order.address}</b>
+                  {order.service ? "Atendimento em" : "Entrega em"} <b className="font-medium">{order.address}</b>
                   {order.reference && <span className="text-fg-2"> · {order.reference}</span>}
                 </>
               ) : order.mode === "PICKUP" ? (
@@ -365,6 +371,15 @@ export function OrderTracker({
               )}
             </span>
           </p>
+          {order.preferredWhen && (
+            <p className="flex items-start gap-2">
+              <Clock className="mt-0.5 size-4 shrink-0 text-fg-3" />
+              <span>
+                Você prefere <b className="font-medium">{order.preferredWhen}</b>
+                <span className="text-fg-2"> · a loja confirma com você</span>
+              </span>
+            </p>
+          )}
           {order.payment && (
             <p className="flex items-start gap-2">
               <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />

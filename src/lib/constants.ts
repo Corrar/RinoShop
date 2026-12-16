@@ -150,11 +150,11 @@ export function orderStatusLabel(status: string, mode?: string | null, service =
       if (madeToOrder) return "Encomendado";
       return service ? "Confirmado" : "Em preparo";
     case "READY":
-      if (mode === "DELIVERY") return "Saiu para entrega";
+      if (mode === "DELIVERY") return service ? "Profissional a caminho" : "Saiu para entrega";
       return service ? "Pronto para atender" : "Pronto para retirar";
     case "COMPLETED":
-      if (mode === "DELIVERY") return "Entregue";
-      return service ? "Concluído" : "Retirado";
+      if (service) return "Concluído";
+      return mode === "DELIVERY" ? "Entregue" : "Retirado";
     case "CANCELLED":
       return "Cancelado";
     default:

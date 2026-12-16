@@ -6,6 +6,7 @@ import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
+import { priceText } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 import { ItemArt } from "@/components/site/item-art";
@@ -274,7 +275,7 @@ function ProductRow({ product: p, emoji }: { product: Product; emoji: string }) 
                 <span className="text-[12.5px] font-semibold text-[#2e7d4f]">-{off}%</span>
               </>
             ) : (
-              <b className="font-semibold text-ink">{money(p.price)}</b>
+              <b className="font-semibold text-ink">{priceText(p)}</b>
             )}
           </span>
           {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null) && (

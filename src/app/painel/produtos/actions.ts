@@ -12,6 +12,7 @@ import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas
 import { parseProductSheet } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
 import { parseOptionGroups } from "@/lib/cart";
+import { cleanPriceType } from "@/lib/price-type";
 import type { Prisma } from "@prisma/client";
 
 /** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
@@ -76,16 +77,25 @@ function revalidate(slug: string) {
 export async function saveProduct(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
   const id = String(fd.get("id") ?? "");
-  const parsed = schema.safeParse(formToObject(fd));
+  // sob orçamento não tem preço: grava 0 e sem promoção (a loja manda o valor depois)
+  const priceType = cleanPriceType(fd.get("priceType"));
+  const raw = formToObject(fd);
+  const parsed = schema.safeParse(priceType === "QUOTE" ? { ...raw, price: "0", promoPrice: "" } : raw);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
+  // "a partir de R$ 0,00" não diz nada ao cliente
+  if (priceType === "FROM" && v.price <= 0) {
+    const message = "Informe o valor mínimo. Sem valor nenhum, escolha Sob orçamento.";
+    return { ok: false, message, errors: { price: [message] } };
+  }
 
   const data = {
     name: v.name,
     description: v.description,
     price: v.price,
+    priceType,
     // remédio de receita não pode ter promoção (Anvisa)
-    promoPrice: checked(fd, "requiresPrescription") ? null : v.promoPrice,
+    promoPrice: checked(fd, "requiresPrescription") || priceType === "QUOTE" ? null : v.promoPrice,
     imageUrl: v.imageUrl,
     section: v.section,
     tags: v.tags

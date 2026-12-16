@@ -419,8 +419,8 @@ function SuggestionRow({ item }: { item: Item }) {
         <Highlight parts={p.parts} className="truncate" />
         <span className="truncate text-[12px] text-fg-2">{p.store.name}</span>
       </span>
-      <span className={cn("shrink-0 text-[13px] font-semibold", promo || price === 0 ? "text-mint" : "text-ink")}>
-        {price === 0 ? "Grátis" : money(price)}
+      <span className={cn("shrink-0 text-[13px] font-semibold", p.priceType !== "QUOTE" && (promo || price === 0) ? "text-mint" : "text-ink")}>
+        {p.priceType === "QUOTE" ? "Orçamento" : price === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(price)}+` : money(price)}
       </span>
     </>
   );

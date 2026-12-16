@@ -19,6 +19,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       description: true,
       price: true,
       promoPrice: true,
+      priceType: true,
       requiresPrescription: true,
       imageUrl: true,
       section: true,
@@ -75,8 +76,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
           <span style={{ marginTop: 30, fontSize: name.length > 26 ? 52 : 62, fontWeight: 800, color: INK, lineHeight: 1.06, letterSpacing: -1.8 }}>{name}</span>
           {p.description && <span style={{ marginTop: 16, fontSize: 26, color: "#6B6B6B", lineHeight: 1.35 }}>{clip(p.description, 90)}</span>}
           <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 30 }}>
+            {p.priceType === "FROM" && <span style={{ fontSize: 30, color: "#6B6B6B" }}>a partir de</span>}
             <span style={{ fontSize: 54, fontWeight: 800, color: promo ? "#13804B" : INK, letterSpacing: -1 }}>
-              {money(promo ? p.promoPrice : p.price)}
+              {p.priceType === "QUOTE" ? "Sob orçamento" : money(promo ? p.promoPrice : p.price)}
             </span>
             {promo && <span style={{ fontSize: 32, color: "#9A9A9A", textDecoration: "line-through" }}>{money(p.price)}</span>}
           </div>

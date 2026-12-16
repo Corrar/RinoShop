@@ -9,7 +9,9 @@ import { useId, useRef, useState } from "react";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
-import { centsToInput, money, parseMoney } from "@/lib/format";
+import { centsToInput, parseMoney } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
+import { SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
@@ -57,6 +59,11 @@ function CartBody({ titleId }: { titleId: string }) {
   const [sending, setSending] = useState(false);
   const [placed, setPlaced] = useState<Placed | null>(null);
   const [changeText, setChangeText] = useState(() => centsToInput(customer.changeFor));
+  // serviço: dia e período preferidos (opcional; a loja confirma com o cliente)
+  const [slotDayPick, setSlotDayPick] = useState<string | null>(null);
+  const [slotPeriod, setSlotPeriod] = useState<SlotPeriod>("ANY");
+  const [slotChoices] = useState(() => slotDays());
+  const preferredSlot = store.kind === "service" && slotDayPick ? `${slotDayPick}|${slotPeriod}` : null;
   const bodyRef = useRef<HTMLDivElement>(null);
   // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
   const idemKey = useRef<string>("");
@@ -130,6 +137,7 @@ function CartBody({ titleId }: { titleId: string }) {
         payment: customer.payment,
         changeFor: draft.changeFor,
         expectedTotal: totals.total,
+        preferredSlot,
       });
       if (!res.ok) {
         // chave de outra conta (entrou/saiu no meio): a próxima tentativa usa uma nova
@@ -149,6 +157,7 @@ function CartBody({ titleId }: { titleId: string }) {
         storeName: store.name,
         storeSlug: store.slug,
         total: res.total,
+        estimate: draft.totals.estimate,
         createdAt: Date.now(),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
@@ -161,6 +170,7 @@ function CartBody({ titleId }: { titleId: string }) {
         payment: draft.payment,
         changeFor: draft.changeFor,
         storeClosed: closedNow,
+        preferredSlot,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
       });
@@ -348,6 +358,54 @@ function CartBody({ titleId }: { titleId: string }) {
           </div>
         </Block>
 
+        {/* SERVIÇO: QUANDO PREFERE */}
+        {store.kind === "service" && (
+          <Block title="Quando você prefere?" hint="Opcional. A loja confirma o dia e o horário com você.">
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="radiogroup" aria-label="Dia preferido">
+              {[{ day: null as string | null, label: "Tanto faz" }, ...slotChoices].map((d) => {
+                const active = slotDayPick === d.day;
+                return (
+                  <button
+                    key={d.day ?? "any"}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setSlotDayPick(d.day)}
+                    className={cn(
+                      "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
+                      active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                    )}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
+            {slotDayPick && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Período preferido">
+                {SLOT_PERIODS.map((p) => {
+                  const active = slotPeriod === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setSlotPeriod(p.id)}
+                      className={cn(
+                        "h-10 rounded-[8px] border px-2 text-[13.5px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
+                        active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Block>
+        )}
+
         {/* PAGAMENTO */}
         <Block title="Pagamento" field="payment" error={errors.payment} hint={store.kind === "service" ? "Pago direto para a loja, no atendimento." : "Pago direto para a loja, na entrega ou retirada."}>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Forma de pagamento">
@@ -433,7 +491,7 @@ function CartBody({ titleId }: { titleId: string }) {
 
         {/* TOTAIS */}
         <div className="mt-6 rounded-[14px] bg-sunken p-4">
-          <TotalsList totals={totals} mode={mode} />
+          <TotalsList totals={totals} mode={mode} kind={store.kind} />
         </div>
         {!closed && (
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg-2">
@@ -462,7 +520,7 @@ function CartBody({ titleId }: { titleId: string }) {
             {sending ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />}
             {sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : "Fazer pedido"}
           </span>
-          <span className="tabular-nums">{money(totals.total)}</span>
+          <span className="tabular-nums">{estimateText(totals.total, totals.estimate, true)}</span>
         </button>
       </div>
     </>

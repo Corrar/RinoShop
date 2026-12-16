@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { cleanSlot, parseSlot, slotDay, slotDays, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
+
+// quarta, 16/12/2026, 10h em São Paulo
+const NOW = new Date("2026-12-16T13:00:00Z");
+
+describe("dia e horário preferido", () => {
+  it("usa o dia de São Paulo, não o UTC", () => {
+    // 01h UTC de 17/12 ainda é 16/12 às 22h em São Paulo
+    expect(slotDay(new Date("2026-12-17T01:00:00Z"))).toBe("2026-12-16");
+    expect(slotDay(NOW, 1)).toBe("2026-12-17");
+  });
+
+  it("lista os dias com Hoje e Amanhã na frente", () => {
+    const days = slotDays(NOW);
+    expect(days).toHaveLength(SLOT_DAYS_AHEAD);
+    expect(days[0]).toEqual({ day: "2026-12-16", label: "Hoje" });
+    expect(days[1]).toEqual({ day: "2026-12-17", label: "Amanhã" });
+    expect(days[2]).toEqual({ day: "2026-12-18", label: "Sex 18/12" });
+  });
+
+  it("vira o ano sem errar o dia", () => {
+    expect(slotDay(new Date("2026-12-31T15:00:00Z"), 1)).toBe("2027-01-01");
+  });
+
+  it("aceita só dia dentro do prazo e período conhecido", () => {
+    expect(cleanSlot("2026-12-18|AFTERNOON", NOW)).toBe("2026-12-18|AFTERNOON");
+    expect(cleanSlot("2026-12-16|ANY", NOW)).toBe("2026-12-16|ANY");
+    expect(cleanSlot("2026-12-15|MORNING", NOW)).toBeNull(); // ontem
+    expect(cleanSlot("2027-03-01|MORNING", NOW)).toBeNull(); // longe demais
+    expect(cleanSlot("2026-12-18|MIDNIGHT", NOW)).toBeNull();
+    expect(cleanSlot("amanhã cedo", NOW)).toBeNull();
+    expect(cleanSlot("2026-13-45|MORNING", NOW)).toBeNull();
+    expect(cleanSlot(null, NOW)).toBeNull();
+    expect(cleanSlot(42, NOW)).toBeNull();
+  });
+
+  it("escreve do jeito que se fala", () => {
+    expect(slotText("2026-12-16|MORNING", NOW)).toBe("hoje, de manhã");
+    expect(slotText("2026-12-17|EVENING", NOW)).toBe("amanhã, à noite");
+    expect(slotText("2026-12-18|AFTERNOON", NOW)).toBe("sexta, 18/12, à tarde");
+    expect(slotText("2026-12-19|ANY", NOW)).toBe("sábado, 19/12, em qualquer horário");
+    expect(slotText("", NOW)).toBe("");
+    expect(slotText("lixo", NOW)).toBe("");
+  });
+
+  it("lê o que foi gravado", () => {
+    expect(parseSlot("2026-12-18|AFTERNOON")).toEqual({ day: "2026-12-18", period: "AFTERNOON" });
+    expect(parseSlot(null)).toBeNull();
+  });
+});
