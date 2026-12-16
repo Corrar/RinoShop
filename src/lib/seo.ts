@@ -91,7 +91,10 @@ export function storeJsonLd(store: SeoStore, base: string) {
         : {
             offers: {
               "@type": "Offer",
-              price: reais(price),
+              // "a partir de": o valor é o mínimo, não um preço fechado
+              ...(p.priceType === "FROM"
+                ? { priceSpecification: { "@type": "PriceSpecification", minPrice: reais(price), priceCurrency: "BRL" } }
+                : { price: reais(price) }),
               priceCurrency: "BRL",
               availability: "https://schema.org/InStock",
               url: `${url}?produto=${p.id}`,
@@ -123,7 +126,8 @@ export function storeJsonLd(store: SeoStore, base: string) {
             name,
             itemListElement: items.slice(0, 60).map((p) => {
               const { offers, ...product } = menuItem(p);
-              return { ...offers, itemOffered: product };
+              // sob orçamento: Offer sem preço, só com o serviço dentro
+              return { ...(offers ?? { "@type": "Offer", url: `${url}?produto=${p.id}` }), itemOffered: product };
             }),
           })),
         },

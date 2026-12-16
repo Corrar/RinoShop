@@ -48,6 +48,32 @@ describe("storeJsonLd", () => {
     expect(JSON.stringify(d)).not.toContain("Losartana");
   });
 
+  it("catálogo de serviços: sob orçamento vira Offer sem preço e 'a partir de' usa preço mínimo", () => {
+    const d = storeJsonLd(
+      {
+        ...base,
+        category: { slug: "servicos", name: "Serviços" },
+        products: [
+          { id: "q1", name: "Pintura", description: "", price: 0, promoPrice: null, priceType: "QUOTE", imageUrl: null, section: "Serviços", requiresPrescription: false },
+          { id: "f1", name: "Corte", description: "", price: 3000, promoPrice: null, priceType: "FROM", imageUrl: null, section: "Serviços", requiresPrescription: false },
+          { id: "x1", name: "Escova", description: "", price: 4000, promoPrice: null, priceType: "FIXED", imageUrl: null, section: "Serviços", requiresPrescription: false },
+        ],
+      },
+      "https://x.app",
+    ) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const [quote, from, fixed] = d.hasOfferCatalog.itemListElement[0].itemListElement;
+    // todo item da lista é uma Offer com o produto dentro
+    expect(quote["@type"]).toBe("Offer");
+    expect(quote.price).toBeUndefined();
+    expect(quote.itemOffered).toEqual({ "@type": "Product", name: "Pintura" });
+    // "a partir de R$ 30": não anuncia R$ 30 como preço fechado
+    expect(from["@type"]).toBe("Offer");
+    expect(from.price).toBeUndefined();
+    expect(from.priceSpecification).toEqual({ "@type": "PriceSpecification", minPrice: "30.00", priceCurrency: "BRL" });
+    expect(from.itemOffered.name).toBe("Corte");
+    expect(fixed.price).toBe("40.00");
+  });
+
   it("não deixa fechar a tag <script>", () => {
     const txt = jsonLdText(storeJsonLd(base, "https://x.app"));
     expect(txt).not.toContain("<");
