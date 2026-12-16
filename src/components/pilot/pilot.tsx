@@ -123,16 +123,18 @@ export function PilotTicket({
 }
 
 /** Selo na página da loja: "Loja piloto nº 4" */
-export function PilotBadge({ number, className }: { number: number; className?: string }) {
+export function PilotBadge({ number, className, soft = false }: { number: number; className?: string; soft?: boolean }) {
   return (
     <span
       title={`Uma das ${PILOT_SEATS} primeiras empresas do Vitraa`}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#ff6a4d,#c8371f)] pl-2 pr-3 text-[12.5px] font-semibold text-white shadow-[0_6px_14px_-8px_rgb(200_55_31/.9)]",
+        soft
+          ? "inline-flex h-6 items-center gap-1 rounded-full bg-coral/10 pl-1.5 pr-2.5 text-[12px] font-semibold text-coral"
+          : "inline-flex h-7 items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#ff6a4d,#c8371f)] pl-2 pr-3 text-[12.5px] font-semibold text-white shadow-[0_6px_14px_-8px_rgb(200_55_31/.9)]",
         className,
       )}
     >
-      <Sparkles className="size-3.5" strokeWidth={2.4} aria-hidden />
+      <Sparkles className={soft ? "size-3" : "size-3.5"} strokeWidth={2.4} aria-hidden />
       Loja piloto nº {number}
     </span>
   );

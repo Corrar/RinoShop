@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BadgeCheck, Tag } from "lucide-react";
+import { Tag } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
 import type { StoreCardData } from "@/lib/queries/public";
 import type { HighlightPart, StoreHit } from "@/lib/search";
 import { productEmoji } from "@/lib/visuals";
+import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { cn } from "@/lib/utils";
 import { Dot, Highlight, Price, Rating, SponsoredTag, couponPillText, couponShort, deliveryParts } from "./bits";
 import { AdTracker } from "./ad-tracker";
@@ -66,13 +67,7 @@ export function StoreAvatar({
 
 /** Selo vermelho de loja verificada (como o "Super" do iFood) */
 export function VerifiedMark({ className }: { className?: string }) {
-  return (
-    <BadgeCheck
-      className={cn("size-4 shrink-0 fill-coral text-white", className)}
-      strokeWidth={2.2}
-      aria-label="Loja verificada"
-    />
-  );
+  return <VerifiedBadge className={className} />;
 }
 
 /** "★ 4,8 • Pizza • Centro" */

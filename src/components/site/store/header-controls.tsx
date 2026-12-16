@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { catalogWord, pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
+import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { FavoriteButton } from "@/components/site/favorite-button";
 import { deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 
@@ -47,16 +48,63 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
 
 /** Nome da loja (h1) clicável: abre "Informações da loja". O botão fica dentro do título
  *  para o leitor de tela anunciar o nome da loja como título da página. */
-export function InfoTitle({ children }: { children: ReactNode }) {
+export function InfoTitle({ children, verified = false }: { children: ReactNode; verified?: boolean }) {
   const { openInfo } = useStorePage();
   return (
-    <h1 className="mt-2.5 text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[28px]">
-      <button type="button" onClick={openInfo} className="group flex max-w-full flex-wrap items-center gap-x-1.5 rounded-[10px] text-left">
+    <h1 className="relative mt-3 text-[24px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">
+      {/* o nome abre as informações da loja; o selo (ao lado, no fim do nome) explica a verificação */}
+      <button type="button" onClick={openInfo} className="inline rounded-[8px] text-left hover:opacity-80">
         {children}
         <span className="sr-only">: ver informações da loja</span>
-        <ChevronRight className="-ml-0.5 size-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 sm:size-6" strokeWidth={2.2} />
       </button>
+      {verified && <VerifiedButton />}
     </h1>
+  );
+}
+
+/** Selo azul ao lado do nome: um toque mostra o que a verificação quer dizer (como "Sobre esta conta") */
+function VerifiedButton() {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <span ref={wrap} className="ml-1.5 inline-block align-[-0.12em]">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label="Loja verificada: o que isso quer dizer"
+        onClick={() => setOpen((v) => !v)}
+        className="grid place-items-center rounded-full transition-transform active:scale-90"
+      >
+        <VerifiedBadge title={null} className="size-[22px] sm:size-[26px]" />
+      </button>
+      {open && (
+        <span
+          role="dialog"
+          aria-label="Loja verificada"
+          className="absolute left-0 top-full z-30 mt-2 block w-[min(320px,calc(100vw-32px))] popover-in origin-top-left rounded-[20px] bg-card p-4 text-left shadow-[0_18px_40px_-12px_rgb(30_28_24/.35)] ring-1 ring-line"
+        >
+          <span className="flex items-center gap-2.5">
+            <VerifiedBadge title={null} className="size-8" />
+            <b className="text-[16px] font-semibold tracking-normal text-ink">Loja verificada</b>
+          </span>
+          <span className="mt-2 block text-[13.5px] font-normal leading-snug tracking-normal text-fg-2">
+            O Vitraa conferiu os dados desta empresa e confirmou que a página é cuidada pelo próprio negócio.
+          </span>
+        </span>
+      )}
+    </span>
   );
 }
 

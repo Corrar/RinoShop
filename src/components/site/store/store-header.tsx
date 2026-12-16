@@ -1,11 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { PilotBadge } from "@/components/pilot/pilot";
-import { ChevronRight } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Dot, Rating } from "@/components/site/bits";
 import { promoBg } from "@/components/site/promo-banner";
-import { VerifiedMark } from "@/components/site/store-card";
 import { StoreActions } from "@/components/site/store-actions";
 import type { EventSource } from "@/lib/constants";
 import { ClosedNotice, CoverControls, InfoPills, InfoTitle } from "./header-controls";
@@ -109,37 +107,40 @@ export function StoreHeader({
 
         <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:items-start xl:gap-10">
           <div className="min-w-0">
-            <InfoTitle>
-              {store.name}
-              {store.verified && <VerifiedMark className="size-5 sm:size-6" />}
-            </InfoTitle>
-            {store.pilotNumber ? <PilotBadge number={store.pilotNumber} className="mt-2" /> : null}
+            <InfoTitle verified={store.verified}>{store.name}</InfoTitle>
 
+            {/* uma linha só: nota • categoria • bairro • faixa de preço */}
             <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
               {store.ratingCount > 0 ? (
                 <a href="#avaliacoes" className="inline-flex items-center gap-1 font-medium text-ink hover:underline">
                   <Rating value={store.ratingAvg} count={store.ratingCount} />
-                  <span className="font-normal text-fg-2">
-                    ({store.ratingCount} {store.ratingCount === 1 ? "avaliação" : "avaliações"})
-                  </span>
-                  <ChevronRight className="size-4 text-fg-3" />
+                  <span className="font-normal text-fg-2">({store.ratingCount})</span>
                 </a>
               ) : (
                 <Rating value={0} count={0} />
               )}
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
-              <Link href={`/categoria/${store.category.slug}?from=CATEGORY`} className="hover:text-coral">
-                {store.category.name}
-              </Link>
-              <Dot />
-              <span>{store.neighborhood}</span>
-              <Dot />
-              <span title="Faixa de preço" className="tracking-wider">
-                {"$".repeat(store.priceLevel)}
-                <span className="text-fg-3/70">{"$".repeat(Math.max(0, 4 - store.priceLevel))}</span>
+              {/* o "•" anda junto com o item seguinte: nunca sobra no fim da linha */}
+              <span className="inline-flex items-center">
+                <Dot />
+                <Link href={`/categoria/${store.category.slug}?from=CATEGORY`} className="hover:text-coral">
+                  {store.category.name}
+                </Link>
               </span>
+              <span className="inline-flex items-center">
+                <Dot />
+                {store.neighborhood}
+              </span>
+              {store.priceLevel > 0 && (
+                <span className="inline-flex items-center">
+                  <Dot />
+                  <span title="Faixa de preço" className="tracking-wider">
+                    {"$".repeat(store.priceLevel)}
+                    <span className="text-fg-3/70">{"$".repeat(Math.max(0, 4 - store.priceLevel))}</span>
+                  </span>
+                </span>
+              )}
             </p>
+            {store.pilotNumber ? <PilotBadge number={store.pilotNumber} soft className="mt-2.5" /> : null}
             {store.tagline && <p className="mt-1.5 text-[14px] text-fg-2">{store.tagline}</p>}
 
             <div className="mt-5 hidden xl:block">
