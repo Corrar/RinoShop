@@ -397,7 +397,9 @@ export function evaluateCoupon(
       if (ctx.mode !== "DELIVERY") return { ...base, reason: "Este cupom vale só para pedidos com entrega." };
       // entrega já grátis: o cupom não muda nada e não deve gastar o uso do cliente
       if (ctx.deliveryFee === 0) return { ...base, reason: "A entrega deste pedido já é grátis." };
-      return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee ?? 0) };
+      // taxa a combinar: não há valor para zerar, e o pedido não diria que a entrega é grátis
+      if (ctx.deliveryFee == null) return { ...base, reason: "A taxa de entrega aqui é combinada com a loja, então este cupom não vale." };
+      return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee) };
     case "GIFT":
       return { ...base, valid: true, gift: coupon.title || "Brinde" };
     default:

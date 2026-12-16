@@ -142,6 +142,13 @@ describe("computeTotals", () => {
     expect(z.coupon).toMatchObject({ valid: false, reason: expect.stringMatching(/já é grátis/) });
   });
 
+  it("entrega grátis com taxa a combinar não vale (não gasta o uso sem dar desconto)", () => {
+    const free = coupon({ discountType: "FREE_DELIVERY", discountValue: 0 });
+    const t = computeTotals({ lines: cart(), mode: "DELIVERY", deliveryFee: null, coupon: free });
+    expect(t.coupon).toMatchObject({ valid: false, reason: expect.stringMatching(/combinada/) });
+    expect(t.deliveryCharged).toBeNull();
+  });
+
   it("pedido mínimo: cupom não vale e diz quanto falta", () => {
     const t = computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 0, coupon: coupon({ minOrder: 10_000 }) });
     expect(t.discount).toBe(0);
