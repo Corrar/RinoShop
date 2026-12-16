@@ -107,7 +107,7 @@ export const EVENT_TYPES = [
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export const EVENT_SOURCES = ["HOME", "SEARCH", "CATEGORY", "AD", "COUPONS", "DIRECT", "FAVORITES"] as const;
+export const EVENT_SOURCES = ["HOME", "SEARCH", "CATEGORY", "AD", "COUPONS", "DIRECT", "FAVORITES", "QR"] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {
   HOME: "Página inicial",
@@ -117,6 +117,8 @@ export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {
   COUPONS: "Cupons",
   DIRECT: "Direto / link",
   FAVORITES: "Favoritos",
+  // cartaz, imagem de status e link do kit de divulgação (?from=qr)
+  QR: "Cartaz e QR code",
 };
 
 export const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;

@@ -9,6 +9,7 @@ import {
   LifeBuoy,
   LogOut,
   Megaphone,
+  QrCode,
   Package,
   ReceiptText,
   Star,
@@ -67,6 +68,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     {
       title: "Crescer",
       items: [
+        { href: "/painel/divulgar", label: "Divulgar", icon: <QrCode /> },
         { href: "/painel/destaques", label: "Destaques", icon: <Megaphone />, badge: pendingPayments || undefined },
         { href: "/painel/plano", label: "Plano", icon: <Crown /> },
       ],

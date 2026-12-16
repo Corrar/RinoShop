@@ -18,13 +18,18 @@ let calls: Call[] = [];
 let respond: (c: Call) => { status: number; json?: unknown };
 const events = () => calls.filter((c) => c.url.includes("/events"));
 
+// número de pedido sempre diferente: a loja não aceita dois pedidos com o mesmo número,
+// e um sorteio repetido derrubava o teste de vez em quando
+let seq = 1_000_000 + Math.floor(Math.random() * 1_000_000) * 100;
+const nextNumber = () => ++seq;
+
 async function order(status: "NEW" | "ACCEPTED" | "CANCELLED", preferredSlot: string | null) {
   return db.order.create({
     data: {
       storeId: store.id,
       channel: "APP",
       status,
-      number: 9500 + Math.floor(Math.random() * 400),
+      number: nextNumber(),
       idemKey: randomUUID(),
       items: [{ productId: "p1", name: "Lavagem", qty: 1, unitPrice: 4000, note: "", options: [] }],
       itemCount: 1,

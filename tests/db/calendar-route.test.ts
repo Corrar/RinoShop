@@ -18,13 +18,18 @@ let other: { id: string };
 const call = (token: string) => GET(new Request(`http://localhost/calendario/${token}/agenda.ics`), { params: Promise.resolve({ token }) });
 const day = slotDay(new Date(), 2);
 
+// número de pedido sempre diferente: a loja não aceita dois pedidos com o mesmo número,
+// e um sorteio repetido derrubava o teste de vez em quando
+let seq = 1_000_000 + Math.floor(Math.random() * 1_000_000) * 100;
+const nextNumber = () => ++seq;
+
 async function order(storeId: string, status: "NEW" | "ACCEPTED" | "COMPLETED" | "CANCELLED", preferredSlot: string | null, customerName = NAME) {
   return db.order.create({
     data: {
       storeId,
       channel: "APP",
       status,
-      number: 9000 + Math.floor(Math.random() * 900),
+      number: nextNumber(),
       idemKey: randomUUID(),
       items: [{ productId: "p1", name: "Lavagem completa", qty: 1, unitPrice: 4000, note: "", options: [], answers: [{ q: "Modelo do carro", a: "Gol" }] }],
       itemCount: 1,
