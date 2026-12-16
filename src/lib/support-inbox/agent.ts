@@ -11,6 +11,8 @@ import { onlyDigits, whatsappLink } from "@/lib/utils";
 
 export const SUPPORT_MODEL = "claude-opus-5-5";
 const TOOL = "registrar_atendimento";
+/** prazo da chamada ao modelo (sem repetir): cabe no maxDuration da rota do webhook */
+export const AGENT_TIMEOUT_MS = 60_000;
 
 export const CATEGORIES = ["pedido", "lojista", "conta", "sugestao", "urgente", "spam", "outros"] as const;
 export type SupportCategory = (typeof CATEGORIES)[number];
@@ -114,7 +116,7 @@ ${tagSafe(email.text) || "(vazio)"}
 
 export async function runSupportAgent(
   email: IncomingEmail,
-  client: Anthropic = new Anthropic({ maxRetries: 2 }),
+  client: Anthropic = new Anthropic({ maxRetries: 0 }),
   opts: { supportPhone?: string | null } = {},
 ): Promise<SupportDecision> {
   const contact = supportContactBlock(opts.supportPhone);
@@ -132,7 +134,9 @@ export async function runSupportAgent(
       tool_choice: { type: "auto" },
       messages: [{ role: "user", content }],
     },
-    { timeout: 90_000 },
+    // uma tentativa só, com prazo: ler, responder e encaminhar ainda cabem no tempo da função
+    // (maxDuration da rota). Se não der, o e-mail vai para o responsável.
+    { timeout: AGENT_TIMEOUT_MS, maxRetries: 0 },
   );
   if (res.stop_reason === "refusal") throw new SupportAgentError("O modelo recusou responder este e-mail.");
   const call = res.content.find((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === "tool_use" && b.name === TOOL);

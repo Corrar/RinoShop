@@ -7,8 +7,9 @@ import { resendInboxApi, SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 import { parseInboxEvent, verifyWebhook } from "@/lib/support-inbox/webhook";
 
 export const dynamic = "force-dynamic";
-// o agente leva de 10 a 60 s; o Resend recebe o "ok" antes e o resto roda depois
-export const maxDuration = 120;
+// o Resend recebe o "ok" antes e o resto roda depois. Pior caso: ler (20 s) + agente (60 s, sem
+// repetir) + responder (20 s) + encaminhar (20 s) + aviso por fora; 180 s dá folga para tudo
+export const maxDuration = 180;
 
 const json = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
