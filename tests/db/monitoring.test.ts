@@ -13,6 +13,8 @@ afterAll(async () => {
 describe("monitoramento", () => {
   it("tira a query do caminho (o link do pedido leva segredo)", () => {
     expect(cleanPath("/pedido/abc?t=segredo#x")).toBe("/pedido/abc");
+    // o segredo do link da agenda fica no caminho: não pode ir para log, painel de erros nem e-mail
+    expect(cleanPath("/calendario/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/agenda.ics")).toBe("/calendario/[segredo]/agenda.ics");
   });
 
   it("o mesmo erro com ids diferentes agrupa", () => {

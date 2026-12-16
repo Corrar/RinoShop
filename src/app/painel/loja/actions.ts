@@ -176,7 +176,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 }
 
 /** Endereço da agenda (.ics) para um token; fica só no painel do dono da loja */
-const calendarUrl = (token: string) => `${siteUrl()}/api/calendario/${token}/agenda.ics`;
+const calendarUrl = (token: string) => `${siteUrl()}/calendario/${token}/agenda.ics`;
 
 /**
  * Link secreto da agenda da loja (para assinar no Google Agenda):
@@ -185,16 +185,20 @@ const calendarUrl = (token: string) => `${siteUrl()}/api/calendario/${token}/age
  */
 export async function setCalendarLink(action: "create" | "rotate" | "disable"): Promise<{ ok: boolean; url: string | null; message: string }> {
   const { store } = await requireMerchant();
-  if (!(await rateLimit(`calendar-link:${store.id}`, 10, 60 * 60)).ok)
-    return { ok: false, url: store.calendarToken ? calendarUrl(store.calendarToken) : null, message: "Muitas trocas de link em pouco tempo. Tente daqui a uma hora." };
+  // desativar nunca é barrado pelo limite: se o link vazou, tem que dar para desligar na hora
   if (action === "disable") {
     await db.store.update({ where: { id: store.id }, data: { calendarToken: null } });
+    revalidatePath("/painel/loja");
     return { ok: true, url: null, message: "Link desativado. A agenda assinada para de atualizar." };
   }
+  if (!(await rateLimit(`calendar-link:${store.id}`, 10, 60 * 60)).ok)
+    return { ok: false, url: store.calendarToken ? calendarUrl(store.calendarToken) : null, message: "Muitas trocas de link em pouco tempo. Tente daqui a uma hora." };
   if (action === "create" && store.calendarToken) return { ok: true, url: calendarUrl(store.calendarToken), message: "" };
   if (action !== "create" && action !== "rotate") return { ok: false, url: null, message: "Ação inválida." };
   const token = newCalendarToken();
   await db.store.update({ where: { id: store.id }, data: { calendarToken: token } });
+  // a página guardada em cache não pode continuar mostrando o link antigo como ativo
+  revalidatePath("/painel/loja");
   return {
     ok: true,
     url: calendarUrl(token),

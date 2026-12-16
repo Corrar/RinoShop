@@ -8,13 +8,14 @@ import { slotDay } from "@/lib/preferred-slot";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.10" }) }));
 
-import { GET } from "@/app/api/calendario/[token]/agenda.ics/route";
+import { GET } from "@/app/calendario/[token]/agenda.ics/route";
+import robots from "@/app/robots";
 import { calendarOrders, newCalendarToken } from "@/lib/calendar-feed-server";
 
 const NAME = "Teste Vitest agenda";
 let store: { id: string; calendarToken: string | null };
 let other: { id: string };
-const call = (token: string) => GET(new Request(`http://localhost/api/calendario/${token}/agenda.ics`), { params: Promise.resolve({ token }) });
+const call = (token: string) => GET(new Request(`http://localhost/calendario/${token}/agenda.ics`), { params: Promise.resolve({ token }) });
 const day = slotDay(new Date(), 2);
 
 async function order(storeId: string, status: "NEW" | "ACCEPTED" | "COMPLETED" | "CANCELLED", preferredSlot: string | null, customerName = NAME) {
@@ -48,7 +49,7 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-describe("GET /api/calendario/[token]/agenda.ics", () => {
+describe("GET /calendario/[token]/agenda.ics", () => {
   it("token válido devolve a agenda só com os pedidos aceitos da loja", async () => {
     const token = newCalendarToken();
     await db.store.update({ where: { id: store.id }, data: { calendarToken: token } });
@@ -85,6 +86,24 @@ describe("GET /api/calendario/[token]/agenda.ics", () => {
     expect((await call(next)).status).toBe(200);
     await db.store.update({ where: { id: store.id }, data: { calendarToken: null } });
     expect((await call(next)).status).toBe(404);
+  });
+
+  it("o endereço da agenda não é proibido no robots.txt (o Google Agenda respeita o robots)", () => {
+    const rules = [robots().rules].flat();
+    const blocked = rules.flatMap((r) => [r.disallow ?? []].flat());
+    expect(blocked.some((d) => "/calendario/x/agenda.ics".startsWith(d))).toBe(false);
+  });
+
+  it("dono desativado: a agenda para de responder", async () => {
+    const token = newCalendarToken();
+    const s = await db.store.update({ where: { id: store.id }, data: { calendarToken: token }, select: { ownerId: true } });
+    expect((await call(token)).status).toBe(200);
+    await db.user.update({ where: { id: s.ownerId }, data: { active: false } });
+    try {
+      expect((await call(token)).status).toBe(404);
+    } finally {
+      await db.user.update({ where: { id: s.ownerId }, data: { active: true } });
+    }
   });
 
   it("o token tem 43 caracteres seguros para URL e nunca repete", () => {

@@ -24,9 +24,14 @@ export function CalendarLink({
   const [pending, start] = useTransition();
   const run = (a: "create" | "rotate" | "disable") =>
     start(async () => {
-      const r = await action(a);
-      setUrl(r.url);
-      setMessage(r.message);
+      // falha de rede não pode jogar o lojista para a tela de erro no meio da edição da loja
+      try {
+        const r = await action(a);
+        setUrl(r.url);
+        setMessage(r.message);
+      } catch {
+        setMessage("Não deu para falar com o servidor. Confira a internet e tente de novo.");
+      }
       setCopied(false);
     });
   async function copy() {
@@ -83,7 +88,7 @@ export function CalendarLink({
             &ldquo;Adicionar ao Google Agenda&rdquo; dentro do pedido.
           </p>
           <p className="rounded-[14px] bg-amber/15 px-3 py-2 text-[12.5px] leading-snug text-fg">
-            Quem tiver este link vê o nome e o WhatsApp dos seus clientes. Não compartilhe. Se ele vazar, gere um novo.
+            Quem tiver este link vê seus atendimentos: nome, WhatsApp, endereço e respostas dos clientes. Não compartilhe. Se ele vazar, gere um novo.
           </p>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" disabled={pending} onClick={() => run("rotate")} className={cn(pill, "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink")}>

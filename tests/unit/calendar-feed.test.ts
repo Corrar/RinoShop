@@ -27,7 +27,12 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 describe("texto do iCalendar", () => {
   it("escapa barra, vírgula, ponto e vírgula e quebra de linha", () => {
-    expect(icsEscape("a\\b, c; d\ne\r\nf")).toBe("a\\\\b\\, c\; d\\ne\\nf");
+    expect(icsEscape("a\\b, c; d\ne\r\nf")).toBe("a\\\\b\\, c\\; d\\ne\\nf");
+    // ponto e vírgula precisa mesmo da barra (não basta o texto "parecer" escapado)
+    expect(icsEscape("a;b")).toHaveLength(4);
+    expect(icsEscape("a;b").charCodeAt(1)).toBe(92);
+    // separadores de linha "exóticos" também não passam
+    expect(icsEscape("a\u2028b\u2029c\u0085d")).toBe("abcd");
   });
   it("dobra linhas em até 75 octetos sem cortar caractere acentuado", () => {
     const line = `DESCRIPTION:${"ação ".repeat(40)}`;
@@ -84,7 +89,7 @@ describe("calendário", () => {
     expect(cal.split("\r\n").every((l) => bytes(l) <= 75)).toBe(true);
     expect(cal).not.toMatch(/[^\r]\n/);
     expect(cal.match(/BEGIN:VEVENT/g)).toHaveLength(2);
-    expect(cal).toContain("X-WR-CALNAME:Vitraa · Lava\; Rápido");
+    expect(cal).toContain("X-WR-CALNAME:Vitraa · Lava\\; Rápido");
     expect(cal).toContain("UID:pedido-ord1@vitraa.com.br");
     expect(cal).toContain("DTSTART:20261219T110000Z");
     expect(cal).toContain("DTSTART;VALUE=DATE:20261220");
@@ -98,7 +103,23 @@ describe("calendário", () => {
   });
 });
 
+describe("texto do cliente dentro do evento", () => {
+  it("HTML digitado pelo cliente não vira link nem formatação na agenda", () => {
+    const d = eventDescription(order({ items: [{ name: "Corte", qty: 1, note: '<a href="https://golpe.example">Confirmar pagamento</a>', options: [] }] }), PANEL);
+    expect(d).not.toContain("<a");
+    expect(d).not.toContain("</a>");
+    expect(d).toContain("Confirmar pagamento");
+    expect(eventTitle(order({ customerName: "<b>Ana</b>" }))).not.toContain("<");
+  });
+});
+
 describe("link do Google Agenda", () => {
+  it("pedido enorme não gera um endereço gigante", () => {
+    const items = Array.from({ length: 50 }, (_, i) => ({ name: `Serviço ${i} ${"x".repeat(60)}`, qty: 1, note: "n".repeat(140), options: [] }));
+    const link = googleCalendarLink(order({ items }), PANEL)!;
+    expect(link.length).toBeLessThan(2500);
+    expect(new URL(link).searchParams.get("details")).toContain(PANEL);
+  });
   it("abre o evento preenchido", () => {
     const url = new URL(googleCalendarLink(order(), PANEL)!);
     expect(url.origin + url.pathname).toBe("https://calendar.google.com/calendar/render");

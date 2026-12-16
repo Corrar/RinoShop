@@ -87,7 +87,7 @@ export default async function LojaPage() {
           offersServices: store.offersServices,
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
-          calendarUrl: store.calendarToken ? `${siteUrl()}/api/calendario/${store.calendarToken}/agenda.ics` : null,
+          calendarUrl: store.calendarToken ? `${siteUrl()}/calendario/${store.calendarToken}/agenda.ics` : null,
           deliveryFee: store.deliveryFee,
           deliveryZones: parseZones(store.deliveryZones),
           deliveryZonesOnly: store.deliveryZonesOnly,

@@ -22,6 +22,8 @@ export type CalendarOrder = {
 
 /** Período → horas de São Paulo (início, fim). "ANY" é dia inteiro. */
 const PERIOD_HOURS = { MORNING: [8, 12], AFTERNOON: [13, 18], EVENING: [18, 21] } as const;
+/** tamanho máximo do texto no link "Adicionar ao Google Agenda" */
+const LINK_DETAILS_MAX = 600;
 /** São Paulo é UTC−3 o ano todo (sem horário de verão desde 2019) */
 const SP_OFFSET_HOURS = 3;
 
@@ -36,8 +38,9 @@ export function icsEscape(text: string): string {
     .replace(/\\/g, "\\\\")
     .replace(/\r\n|\r|\n/g, "\\n")
     .replace(/,/g, "\\,")
-    .replace(/;/g, "\;")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+    .replace(/;/g, "\\;")
+    // controles (C0, C1) e os separadores de linha Unicode: nenhum deles pode sobrar no arquivo
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/g, "");
 }
 
 /** Dobra a linha em pedaços de até 75 octetos (continuação começa com espaço), sem partir um caractere */
@@ -76,7 +79,11 @@ export function slotTimes(slot: string | null | undefined): { allDay: boolean; s
   };
 }
 
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+/**
+ * Texto digitado por loja ou cliente numa linha só. "<" e ">" viram aspas angulares: o Google
+ * Agenda mostra HTML na descrição, e um cliente não pode plantar um link disfarçado ali.
+ */
+const oneLine = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›").replace(/\s+/g, " ").trim();
 
 /** "#0012 Lavagem completa +1 — Ana" */
 export function eventTitle(o: Omit<CalendarOrder, "updatedAt">): string {
@@ -144,12 +151,10 @@ export function buildCalendar(storeName: string, orders: CalendarOrder[], panelU
 export function googleCalendarLink(o: Omit<CalendarOrder, "updatedAt">, panelUrl: string): string | null {
   const t = slotTimes(o.preferredSlot);
   if (!t) return null;
-  const p = new URLSearchParams({
-    action: "TEMPLATE",
-    text: eventTitle(o),
-    dates: `${t.start}/${t.end}`,
-    details: eventDescription(o, panelUrl),
-  });
+  // o endereço tem limite prático: pedido muito grande vai resumido, sempre com o link do painel
+  const full = eventDescription(o, panelUrl);
+  const details = full.length <= LINK_DETAILS_MAX ? full : `${full.slice(0, LINK_DETAILS_MAX).trimEnd()}…\n\nPedido no Vitraa: ${panelUrl}`;
+  const p = new URLSearchParams({ action: "TEMPLATE", text: eventTitle(o), dates: `${t.start}/${t.end}`, details });
   if (o.mode === "DELIVERY" && o.address) p.set("location", oneLine(o.address));
   if (!t.allDay) p.set("ctz", "America/Sao_Paulo");
   return `https://calendar.google.com/calendar/render?${p.toString()}`;

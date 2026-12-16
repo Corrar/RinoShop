@@ -46,7 +46,7 @@ export function newCalendarToken(): string;                          // 32 bytes
 
 ### Tarefa 2: coluna, rota e ações
 
-**Arquivos:** `prisma/schema.prisma`, migração, `src/app/api/calendario/[token]/agenda.ics/route.ts`, `src/lib/calendar-feed-server.ts` (`calendarOrders(storeId, now)`, `newCalendarToken`), `src/app/painel/loja/actions.ts` (`setCalendarLink(action: "create" | "rotate" | "disable")`), teste `tests/db/calendar-route.test.ts`.
+**Arquivos:** `prisma/schema.prisma`, migração, `src/app/calendario/[token]/agenda.ics/route.ts`, `src/lib/calendar-feed-server.ts` (`calendarOrders(storeId, now)`, `newCalendarToken`), `src/app/painel/loja/actions.ts` (`setCalendarLink(action: "create" | "rotate" | "disable")`), teste `tests/db/calendar-route.test.ts`.
 
 - [ ] Testes de banco: token válido devolve `text/calendar` com o pedido aceito e sem o novo, o cancelado e o de outra loja; token inválido → 404; depois de trocar o token o antigo dá 404.
 - [ ] Rodar (falha), implementar, rodar (passa), commit.

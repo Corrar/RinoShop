@@ -45,7 +45,7 @@ lá, ele não precisa abrir o painel para saber o que tem no sábado de manhã.
 ## Decisões de construção (do Claude)
 
 - `Store.calendarToken` (texto, único, nulo = desativado), 32 bytes aleatórios em base64url.
-- Rota `GET /api/calendario/[token]/agenda.ics`: `text/calendar; charset=utf-8`, `Cache-Control: no-store`,
+- Rota `GET /calendario/[token]/agenda.ics` (fora de `/api/`, que o robots.txt proíbe e o Google Agenda respeita): `text/calendar; charset=utf-8`, `Cache-Control: no-store`,
   `X-Robots-Tag: noindex`, limite de 60 acessos por minuto por IP; token inválido → 404.
 - Horários gravados em UTC (São Paulo é UTC−3 fixo, sem horário de verão).
 - Texto do evento escapado e linhas dobradas em 75 octetos (RFC 5545).
