@@ -4,27 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import Link from "next/link";
-import {
-  ArrowRight,
-  ArrowLeft,
-  AtSign,
-  Check,
-  CircleAlert,
-  Eye,
-  EyeOff,
-  Loader2,
-  Mail,
-  MessageCircle,
-  PenLine,
-  Pencil,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Eye, EyeOff, Loader2, PenLine, Pencil, X } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
-import { ColorField, PendingButton, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
+import { ColorField, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 import { HoodPicker, exactHood } from "./hood-picker";
 import { CityPicker } from "./city-picker";
@@ -77,34 +64,23 @@ function maskDocument(v: string) {
     .replace(/(\d{4})(\d)/, "$1-$2");
 }
 
-/** "Passo 1 de 2 · Seu negócio" com segmentos finos, um por passo */
-function Steps({ labels, current }: { labels: string[]; current: number }) {
-  return (
-    <div className="grid gap-2.5">
-      <p className="flex items-center justify-between gap-3 text-[13px]">
-        <span className="font-semibold text-ink">
-          Passo {current + 1} de {labels.length}
-        </span>
-        <span className="font-medium text-fg-2">{labels[current]}</span>
-      </p>
-      <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }} aria-hidden>
-        {labels.map((l, i) => (
-          <li key={l} className="h-1.5 overflow-hidden rounded-full bg-sunken">
-            <span
-              className={cn("block h-full rounded-full bg-ink transition-[width] duration-500 ease-soft", i <= current ? "w-full" : "w-0")}
-            />
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 function StepTitle({ title, text }: { title: string; text: string }) {
   return (
     <div className="grid gap-1">
       <h2 className="text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[30px]">{title}</h2>
       <p className="text-[14.5px] leading-snug text-fg-2">{text}</p>
+    </div>
+  );
+}
+
+/** Pergunta de cada tela do cadastro (uma por vez, como nos apps de banco) */
+function Question({ title, text, id }: { title: string; text?: React.ReactNode; id: string }) {
+  return (
+    <div className="grid gap-2">
+      <h1 id={id} className="text-balance text-[28px] font-bold leading-[1.08] tracking-[-0.035em] text-ink sm:text-[32px]">
+        {title}
+      </h1>
+      {text && <p className="text-[15px] leading-snug text-fg-2">{text}</p>}
     </div>
   );
 }
@@ -125,7 +101,7 @@ function PlanNote({ plan }: { plan: { headline: string; detail: string } }) {
 
 /* campos do cadastro no estilo das telas de conta: rótulo forte, caixa cinza sem borda; erro = borda vermelha */
 const wInput =
-  "h-[52px] w-full min-w-0 rounded-[16px] border-[1.5px] border-transparent bg-sunken px-4 text-[16px] text-ink outline-none " +
+  "h-14 w-full min-w-0 rounded-[16px] border-[1.5px] border-transparent bg-sunken px-4 text-[17px] text-ink outline-none " +
   "placeholder:text-fg-3 transition-[background-color,border-color,box-shadow] focus:border-ink focus:bg-card focus:ring-4 focus:ring-ink/[.06] " +
   "aria-[invalid=true]:border-danger aria-[invalid=true]:bg-danger/[.04] aria-[invalid=true]:focus:ring-danger/10";
 
@@ -147,6 +123,7 @@ function WField({
   optional,
   group,
   labelFor,
+  srLabel,
   children,
 }: {
   label: string;
@@ -158,6 +135,8 @@ function WField({
   group?: boolean;
   /** input do rótulo, quando não é o mesmo id da mensagem */
   labelFor?: string;
+  /** a pergunta da tela já diz o que é: o rótulo fica só para leitores de tela */
+  srLabel?: boolean;
   children: React.ReactNode;
 }) {
   const Label = group ? "p" : "label";
@@ -165,13 +144,13 @@ function WField({
     <div className="grid min-w-0 gap-2">
       <Label
         {...(group ? { id: `${htmlFor}-label` } : { htmlFor: labelFor ?? htmlFor })}
-        className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"
+        className={cn("flex items-center gap-2 text-[14.5px] font-semibold text-ink", srLabel && "sr-only")}
       >
         {label}
         {optional && <span className="rounded-full border border-line-2 px-2 text-[11.5px] font-medium text-fg-2">opcional</span>}
       </Label>
       {children}
-      <p id={`${htmlFor}-msg`} className={cn("min-w-0 text-[12.5px] leading-snug", error ? "flex items-start gap-1.5 font-medium text-danger" : "text-fg-2", !error && !hint && "hidden")}>
+      <p id={`${htmlFor}-msg`} className={cn("min-w-0 text-[13px] leading-snug", error ? "flex items-start gap-1.5 font-medium text-danger" : "text-fg-2", !error && !hint && "hidden")}>
         {error ? (
           <>
             <CircleAlert className="mt-px size-3.5 shrink-0" strokeWidth={2.4} aria-hidden />
@@ -185,9 +164,27 @@ function WField({
   );
 }
 
-type StepKey = "account" | "business" | "review";
-const STEP_LABEL: Record<StepKey, string> = { account: "Sua conta", business: "Seu negócio", review: "Revisão" };
-/** campos que o servidor devolve por passo (data.step: 0 = conta, 1 = negócio) */
+/**
+ * Uma pergunta por tela: conta (nome, e-mail, senha, celular), loja (nome, o que vende,
+ * WhatsApp, endereço, documento) e a revisão. Quem já entrou pula a conta.
+ */
+type StepKey = "name" | "email" | "password" | "phone" | "store" | "category" | "whatsapp" | "place" | "document" | "review";
+const ACCOUNT_STEPS: StepKey[] = ["name", "email", "password", "phone"];
+const BUSINESS_STEPS: StepKey[] = ["store", "category", "whatsapp", "place", "document"];
+/** campos validados em cada tela */
+const STEP_FIELDS: Record<StepKey, readonly string[]> = {
+  name: ["ownerName"],
+  email: ["email"],
+  password: ["password"],
+  phone: ["ownerPhone"],
+  store: ["storeName"],
+  category: ["categories", "categoryOther"],
+  whatsapp: ["whatsapp"],
+  place: ["city", "neighborhood", "address"],
+  document: ["document"],
+  review: [],
+};
+/** campos que o servidor devolve com outro nome */
 const SERVER_KEY: Record<string, string> = { categoryId: "categories", categoryIds: "categories", cityId: "city" };
 
 export function OnboardingWizard({
@@ -197,25 +194,23 @@ export function OnboardingWizard({
   plan,
   action,
   support,
-  afterNote,
   socialProviders = [],
 }: {
   loggedUser: { name: string; email: string; phone?: string | null } | null;
   categories: Category[];
   neighborhoods: string[];
-  plan: { headline: string; detail: string };
+  plan: { headline: string; detail: string; pill?: string };
   action: Action;
   /** contato do suporte (Configurações do admin) */
   support: { phone: string; email: string };
-  /** o que acontece depois do lançamento */
-  afterNote: string;
-  /** login social disponível (Google/Apple): pula o passo da conta */
+  /** login social disponível (Google/Apple): pula as telas da conta */
   socialProviders?: Provider[];
 }) {
   const { state, pending, onSubmit } = useActionForm(action);
-  const keys: StepKey[] = loggedUser ? ["business", "review"] : ["account", "business", "review"];
+  const keys: StepKey[] = [...(loggedUser ? [] : ACCOUNT_STEPS), ...BUSINESS_STEPS, "review"];
   const [step, setStep] = useState(0);
   const current = keys[step];
+  const stepOf = (field: string) => keys.find((k) => STEP_FIELDS[k].includes(field)) ?? keys[0];
 
   const [showPass, setShowPass] = useState(false);
   const [ownerName, setOwnerName] = useState("");
@@ -255,7 +250,7 @@ export function OnboardingWizard({
       });
   }
 
-  // um telefone só: o WhatsApp da loja começa igual ao celular do passo 1 (ou da conta)
+  // um telefone só: o WhatsApp da loja começa igual ao celular da conta
   const ownerNumber = loggedUser ? maskPhone(loggedUser.phone ?? "") : ownerPhone;
   const canShare = ownerNumber.replace(/\D/g, "").length >= 10;
   const whatsapp = sameNumber && canShare ? ownerNumber : whatsappOwn;
@@ -280,7 +275,7 @@ export function OnboardingWizard({
     };
   }
 
-  // erro do servidor: volta para o passo do campo e mostra a mensagem embaixo dele
+  // erro do servidor: volta para a tela do campo e mostra a mensagem embaixo dele
   const [seenState, setSeenState] = useState(state);
   if (state !== seenState) {
     setSeenState(state);
@@ -295,50 +290,52 @@ export function OnboardingWizard({
       const first = firstError(fe, order);
       if (first) {
         setGeneral(null);
-        const target: StepKey = (ACCOUNT_FIELDS as readonly string[]).includes(first) ? "account" : "business";
-        setStep(Math.max(0, keys.indexOf(target)));
+        setStep(keys.indexOf(stepOf(first)));
         setFocusKey({ key: first });
       } else setGeneral(state.message ?? "Não conseguimos concluir o cadastro. Tente de novo.");
     }
   }
 
+  // ao trocar de tela, o foco vai para o campo da pergunta (teclado aberto, como nos apps)
+  const [autoFocus, setAutoFocus] = useState(false);
   function goTo(i: number) {
     setFlagged(new Set());
     setGeneral(null);
-    setStep(i);
+    setAutoFocus(true);
+    setStep(Math.max(0, Math.min(keys.length - 1, i)));
   }
 
-  /** valida o passo inteiro de uma vez; avança só sem erros */
-  function advance(): boolean {
-    const fields: readonly string[] = current === "account" ? ACCOUNT_FIELDS : current === "business" ? BUSINESS_FIELDS : [];
-    const errs = current === "account" ? checkAccount(accountValues) : current === "business" ? checkBusiness(businessValues) : {};
-    const bad = fields.filter((k) => errs[k] || serverErrors[k]);
+  /** valida só a tela atual; avança sem erros */
+  function advance() {
+    const fields = STEP_FIELDS[current];
+    const bad = fields.filter((k) => live[k] || serverErrors[k]);
     if (bad.length) {
       setFlagged(new Set(bad));
       setFocusKey({ key: bad[0] });
-      return false;
+      return;
     }
     goTo(step + 1);
-    return true;
   }
 
   // leva o foco (e a tela) até o primeiro campo com erro
   useEffect(() => {
     if (!focusKey) return;
-    const id = focusKey.key;
-    const el = window.document.getElementById(id);
+    const el = window.document.getElementById(focusKey.key);
     const target = (el?.matches("input,select,textarea,button") ? el : el?.querySelector<HTMLElement>("button,input")) ?? el;
     if (!target) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [focusKey]);
 
-  const topRef = useRef<HTMLDivElement>(null);
-  const mounted = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (mounted.current) scrollToTopOf(topRef.current);
-    mounted.current = true;
-  }, [step]);
+    window.scrollTo({ top: 0 });
+    // na tela do endereço, cidade e bairro são listas: focar abriria a lista por cima da tela
+    if (!autoFocus || current === "place") return;
+    const field = formRef.current?.querySelector<HTMLInputElement>(`[data-step="${current}"] input:not([type=hidden]):not([type=checkbox])`);
+    // no celular o teclado só abre com toque; no computador o cursor já fica no campo
+    field?.focus({ preventScroll: true });
+  }, [current, autoFocus]);
 
   // rascunho na sessão da aba: ligação ou aba fechada pelo celular no meio não perde o cadastro
   // (a senha nunca entra no rascunho; quem volta digita de novo)
@@ -384,421 +381,546 @@ export function OnboardingWizard({
   const full = picked >= MAX_CATEGORIES;
   const categoryLabel = [...chosen.map((c) => c.name), ...(otherOn ? [categoryOther.trim() || "Outro"] : [])].join(" · ");
 
+  const firstName = (loggedUser?.name ?? ownerName).trim().split(/\s+/)[0] ?? "";
+  const shop = storeName.trim() || "sua loja";
+  const isAccount = ACCOUNT_STEPS.includes(current);
+  const group = isAccount ? "Sua conta" : current === "review" ? "Revisão" : "Sua loja";
+  const progress = (step + 1) / keys.length;
+  const help = support.phone.replace(/\D/g, "");
+  const helpHref = help
+    ? `https://wa.me/55${help}?text=${encodeURIComponent("Olá! Tenho uma dúvida sobre o cadastro de empresa no Vitraa.")}`
+    : `https://instagram.com/${INSTAGRAM}`;
+  const show = (k: StepKey) => cn("grid gap-6", current !== k && "hidden");
+  const stepProps = (k: StepKey) => ({ "data-step": k, "aria-hidden": current !== k, "aria-labelledby": `q-${k}` });
+
+  const perks = (
+    <ul className="flex flex-wrap gap-1.5">
+      {[plan.pill ?? "Grátis", "Sem taxa por pedido", "Leva 2 minutos"].map((t) => (
+        <li key={t} className="inline-flex h-7 items-center gap-1 rounded-full bg-mint-soft px-2.5 text-[12.5px] font-semibold text-mint">
+          <Check className="size-3.5" strokeWidth={2.8} /> {t}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <div
-      ref={topRef}
-      id="cadastro"
-      className="grid scroll-mt-20 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
-    >
-      <form
-        noValidate
-        onSubmit={(e) => {
-          if (current !== "review") {
-            e.preventDefault();
-            advance();
-            return;
-          }
-          // revisão: confere tudo de novo antes de enviar (dados podem ter mudado ao voltar)
-          const acc = loggedUser ? {} : checkAccount(accountValues);
-          const biz = checkBusiness(businessValues);
-          const firstAcc = firstError(acc, ACCOUNT_FIELDS);
-          const firstBiz = firstError(biz, BUSINESS_FIELDS);
-          if (firstAcc || firstBiz) {
-            e.preventDefault();
-            const target: StepKey = firstAcc ? "account" : "business";
-            setStep(keys.indexOf(target));
-            setFlagged(new Set(Object.keys(firstAcc ? acc : biz)));
-            setFocusKey({ key: (firstAcc ?? firstBiz)! });
-            return;
-          }
-          setGeneral(null);
-          draft.clear();
-          onSubmit(e);
-        }}
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7 rounded-[28px] bg-card p-5 shadow-float sm:p-8"
-      >
-        <Steps labels={keys.map((k) => STEP_LABEL[k])} current={step} />
-        <DraftNotice show={draft.restored} onDiscard={draft.discard} title="Cadastro recuperado" label="Confira e continue." />
-
-        {/* CONTA */}
-        {!loggedUser && (
-          <section className={cn("grid gap-5", current !== "account" && "hidden")} aria-hidden={current !== "account"}>
-            <StepTitle title="Primeiro, sua conta" text="É com ela que você entra no painel da loja." />
-            {/* com o Google, a conta já sai pronta e o cadastro volta direto para os dados da loja */}
-            <SocialLinks providers={socialProviders} next="/cadastro/empresa" divider="ou crie com e-mail" />
-            <WField label="Seu nome" htmlFor="ownerName" error={errorOf("ownerName")}>
-              <WInput
-                id="ownerName"
-                name="ownerName"
-                value={ownerName}
-                onChange={(e) => edit("ownerName", setOwnerName)(e.target.value)}
-                autoComplete="name"
-                placeholder="Maria da Silva"
-                {...invalidProps("ownerName", errorOf("ownerName"))}
-              />
-            </WField>
-            <WField label="E-mail" htmlFor="email" error={errorOf("email")}>
-              <WInput
-                id="email"
-                name="email"
-                type="email"
-                inputMode="email"
-                value={email}
-                onChange={(e) => edit("email", setEmail)(e.target.value)}
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="voce@email.com"
-                {...invalidProps("email", errorOf("email"))}
-              />
-            </WField>
-            <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-4">
-              <WField label="Crie uma senha" htmlFor="password" error={errorOf("password")} hint="Mínimo de 8 caracteres.">
-                <div className="relative">
-                  <WInput
-                    id="password"
-                    name="password"
-                    type={showPass ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => edit("password", setPassword)(e.target.value)}
-                    autoComplete="new-password"
-                    className="pr-12"
-                    {...invalidProps("password", errorOf("password"))}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    className="absolute right-1.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:text-fg"
-                    aria-label={showPass ? "Esconder senha" : "Mostrar senha"}
-                  >
-                    {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
-              </WField>
-              <WField label="Seu celular" htmlFor="ownerPhone" error={errorOf("ownerPhone")} hint="Com DDD. Vira o WhatsApp da loja, se quiser.">
-                <WInput
-                  id="ownerPhone"
-                  name="ownerPhone"
-                  type="tel"
-                  inputMode="tel"
-                  value={ownerPhone}
-                  onChange={(e) => edit("ownerPhone", setOwnerPhone)(maskPhone(e.target.value))}
-                  autoComplete="tel-national"
-                  placeholder="(18) 99876-5432"
-                  {...invalidProps("ownerPhone", errorOf("ownerPhone"))}
-                />
-              </WField>
-            </div>
-            <p className="text-[13px] text-fg-2">
-              Já tem conta no Vitraa?{" "}
-              <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-ink underline underline-offset-4">
-                Entre
-              </Link>{" "}
-              e continue daqui.
-            </p>
-          </section>
-        )}
-
-        {/* NEGÓCIO */}
-        <section className={cn("grid gap-5", current !== "business" && "hidden")} aria-hidden={current !== "business"}>
-          <StepTitle
-            title="Agora, seu negócio"
-            text={`${loggedUser ? `Olá, ${loggedUser.name.split(" ")[0]}! ` : ""}Conte como os clientes conhecem a sua loja.`}
-          />
-          <WField label="Nome da loja" hint="O nome que os clientes conhecem." htmlFor="storeName" error={errorOf("storeName")}>
-            <WInput
-              id="storeName"
-              name="storeName"
-              value={storeName}
-              onChange={(e) => edit("storeName", setStoreName)(e.target.value)}
-              maxLength={60}
-              placeholder="Ex.: Padaria Pão Quente"
-              {...invalidProps("storeName", errorOf("storeName"))}
-            />
-          </WField>
-
-          <WField
-            group
-            label="Categoria"
-            htmlFor="categories"
-            error={errorOf("categories")}
-            hint={full ? "Pronto: 2 escolhidas. Toque numa escolhida para trocar." : `Escolha até ${MAX_CATEGORIES}. Se não achar a sua, use “Outro”.`}
-          >
-            <input type="hidden" name="categoryIds" value={categoryIds.join(",")} />
-            <input type="hidden" name="otherOn" value={otherOn ? "1" : ""} />
-            <div
-              id="categories"
-              className={cn("-m-1 flex flex-wrap gap-2 rounded-[18px] p-1", errorOf("categories") && "ring-[1.5px] ring-danger")}
-              role="group"
-              aria-labelledby="categories-label"
-              aria-describedby="categories-msg"
-            >
-              {categories.map((c) => {
-                const on = categoryIds.includes(c.id);
-                const off = !on && full;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn))}
-                    aria-pressed={on}
-                    aria-disabled={off || undefined}
-                    className={cn(
-                      "inline-flex h-11 max-w-full items-center gap-2 rounded-full border-[1.5px] pl-[7px] pr-4 text-[14px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
-                      on ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
-                      off && "opacity-40",
-                    )}
-                  >
-                    <span className={cn("grid size-[26px] shrink-0 place-items-center rounded-full", on ? "bg-white/15" : "bg-sunken")}>
-                      <CategoryIcon name={c.icon} className="size-[15px]" />
-                    </span>
-                    <span className="truncate">{c.name}</span>
-                    {on && <Check className="-mr-1 size-4 shrink-0" strokeWidth={2.6} />}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!otherOn && full) return;
-                  edit("categories", setOtherOn)(!otherOn);
-                }}
-                aria-pressed={otherOn}
-                aria-disabled={(!otherOn && full) || undefined}
-                className={cn(
-                  "inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-dashed pl-[7px] pr-4 text-[14px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
-                  otherOn ? "border-solid border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
-                  !otherOn && full && "opacity-40",
-                )}
-              >
-                <span className={cn("grid size-[26px] place-items-center rounded-full", otherOn ? "bg-white/15" : "bg-sunken")}>
-                  <PenLine className="size-[14px]" strokeWidth={2.2} />
-                </span>
-                Outro
-                {otherOn && <Check className="-mr-1 size-4" strokeWidth={2.6} />}
-              </button>
-            </div>
-          </WField>
-          {otherOn && (
-            <WField label="Qual é o seu ramo?" htmlFor="categoryOther" error={errorOf("categoryOther")} hint={`Em poucas palavras · ${categoryOther.length}/${OTHER_MAX}`}>
-              <WInput
-                id="categoryOther"
-                name="categoryOther"
-                value={categoryOther}
-                onChange={(e) => edit("categoryOther", setCategoryOther)(e.target.value)}
-                maxLength={OTHER_MAX}
-                placeholder="Ex.: Artesanato, Bicicletaria"
-                {...invalidProps("categoryOther", errorOf("categoryOther"))}
-              />
-            </WField>
-          )}
-
-          <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-4">
-            <WField label="WhatsApp da loja" htmlFor="whatsapp" error={errorOf("whatsapp")} hint="Os clientes vão chamar neste número.">
-              <WInput
-                id="whatsapp"
-                name="whatsapp"
-                type="tel"
-                inputMode="tel"
-                value={whatsapp}
-                onChange={(e) => {
-                  // mexeu no número: deixa de ser "o mesmo" e vira um número próprio da loja
-                  setSameNumber(false);
-                  edit("whatsapp", setWhatsappOwn)(maskPhone(e.target.value));
-                }}
-                placeholder="(18) 99876-5432"
-                {...invalidProps("whatsapp", errorOf("whatsapp"))}
-              />
-              {canShare && (
-                <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-ink">
-                  <input
-                    type="checkbox"
-                    checked={sameNumber}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      setSameNumber(on);
-                      // desligou: o campo fica com o número atual, pronto para editar
-                      if (!on) setWhatsappOwn(whatsapp);
-                      if (serverErrors.whatsapp) setServerErrors((e) => without(e, "whatsapp"));
-                    }}
-                    className="size-[18px] shrink-0 accent-[var(--color-ink)]"
-                  />
-                  Usar o mesmo número do meu celular
-                </label>
-              )}
-            </WField>
-            <WField label="CNPJ ou CPF" optional htmlFor="document" error={errorOf("document")} hint="Não aparece para os clientes.">
-              <WInput
-                id="document"
-                name="document"
-                inputMode="numeric"
-                value={document}
-                onChange={(e) => edit("document", setDocument)(maskDocument(e.target.value))}
-                placeholder="00.000.000/0000-00"
-                {...invalidProps("document", errorOf("document"))}
-              />
-            </WField>
-          </div>
-          <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-4">
-            <WField label="Cidade" htmlFor="city" error={errorOf("city")}>
-              <input type="hidden" name="cityId" value={city?.id ?? ""} />
-              <CityPicker
-                id="city"
-                value={city}
-                onChange={(c) => {
-                  if (serverErrors.city) setServerErrors((e) => without(e, "city"));
-                  chooseCity(c);
-                }}
-                className={wInput}
-                {...invalidProps("city", errorOf("city"))}
-              />
-            </WField>
-            <WField
-              label="Bairro"
-              htmlFor="neighborhood"
-              error={errorOf("neighborhood")}
-              hint={
-                hoodsLoading
-                  ? `Buscando os bairros de ${city?.name}…`
-                  : hoods.length
-                    ? `${hoods.length} bairros de ${city?.name}. Não achou o seu? Digite o nome.`
-                    : `Digite o nome do bairro.`
-              }
-            >
-              <input type="hidden" name="neighborhood" value={neighborhood} />
-              <HoodPicker
-                id="neighborhood"
-                value={neighborhood}
-                onChange={edit("neighborhood", setNeighborhood)}
-                options={hoods}
-                loading={hoodsLoading}
-                title={`Bairros de ${city?.name ?? "sua cidade"}`}
-                placeholder={hoods.length || hoodsLoading ? "Digite ou escolha" : "Nome do bairro"}
-                className={wInput}
-                {...invalidProps("neighborhood", errorOf("neighborhood"))}
-              />
-            </WField>
-          </div>
-          <WField
-            label="Endereço"
-            htmlFor="address"
-            error={errorOf("address")}
-            hint={city ? `Rua e número, em ${city.name} - ${city.uf}.` : "Rua e número."}
-          >
-            <WInput
-              id="address"
-              name="address"
-              value={address}
-              onChange={(e) => edit("address", setAddress)(e.target.value)}
-              autoComplete="street-address"
-              placeholder="Rua XV de Novembro, 250"
-              {...invalidProps("address", errorOf("address"))}
-            />
-          </WField>
-        </section>
-
-        {/* REVISÃO */}
-        <section className={cn("grid gap-5", current !== "review" && "hidden")} aria-hidden={current !== "review"}>
-          <StepTitle title="Confira antes de concluir" text="Toque em Editar para corrigir. Nada vai para o app antes de você concluir." />
-          <div className="grid overflow-hidden rounded-[20px] border border-line">
-            <ReviewGroup title="Seu negócio" onEdit={() => goTo(keys.indexOf("business"))}>
-              <ReviewRow label="Loja" value={storeName.trim()} />
-              <ReviewRow label={chosen.length + (otherOn ? 1 : 0) > 1 ? "Categorias" : "Categoria"} value={categoryLabel} />
-              <ReviewRow label="WhatsApp" value={whatsapp} />
-              <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
-              <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />
-              <ReviewRow label="CNPJ ou CPF" value={document || "Não informado"} muted={!document} />
-            </ReviewGroup>
-            {!loggedUser && (
-              <ReviewGroup title="Sua conta" onEdit={() => goTo(keys.indexOf("account"))}>
-                <ReviewRow label="Nome" value={ownerName.trim()} />
-                <ReviewRow label="E-mail" value={email.trim()} />
-                <ReviewRow label="Celular" value={ownerPhone} />
-              </ReviewGroup>
-            )}
-          </div>
-          <PlanNote plan={plan} />
-          <p className="text-[13px] leading-snug text-fg-2">
-            Ao concluir, você aceita os{" "}
-            <Link href="/termos" target="_blank" className="font-semibold text-ink underline underline-offset-2">
-              termos de uso
-            </Link>{" "}
-            e a{" "}
-            <Link href="/privacidade" target="_blank" className="font-semibold text-ink underline underline-offset-2">
-              política de privacidade
-            </Link>{" "}
-            do Vitraa.
-          </p>
-        </section>
-
-        {general && current === "review" && <FormMessage state={{ ok: false, message: general }} />}
-
-        <div className="flex items-center gap-2.5">
-          {step > 0 && (
+    <div className="flex min-h-dvh flex-col bg-card">
+      {/* topo: voltar, a marca e a ajuda; embaixo, a barra de progresso */}
+      <header className="sticky top-0 z-30 bg-card/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 w-full max-w-[1040px] items-center justify-between gap-3 px-2 sm:h-16 sm:px-5">
+          {step > 0 ? (
             <button
               type="button"
               onClick={() => goTo(step - 1)}
-              className="grid size-12 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink/40 active:scale-[.97]"
-              aria-label="Voltar"
+              aria-label="Voltar para a tela anterior"
+              className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken active:scale-[.96]"
             >
-              <ArrowLeft className="size-[18px]" />
+              <ArrowLeft className="size-[22px]" strokeWidth={2.2} />
             </button>
-          )}
-          {current !== "review" ? (
-            <Button type="submit" variant="ink" size="lg" className="ml-auto min-w-0 flex-1 font-semibold sm:flex-none sm:px-8">
-              {current === "business" ? "Revisar cadastro" : "Continuar"} <ArrowRight className="size-4" />
-            </Button>
           ) : (
-            <button
-              type="submit"
-              disabled={pending}
-              className="ml-auto inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 text-balance rounded-full bg-ink px-5 py-2.5 text-center text-[15px] font-semibold leading-tight text-white transition-[background-color,transform,opacity] hover:bg-black active:scale-[.98] disabled:opacity-60 sm:flex-none sm:px-7"
-            >
-              {pending ? (
-                <>
-                  <Loader2 className="size-4 shrink-0 animate-spin" /> Concluindo cadastro…
-                </>
-              ) : (
-                <>
-                  <Check className="size-4 shrink-0" strokeWidth={2.6} /> Concluir cadastro e aceitar os termos
-                </>
-              )}
-            </button>
+            <Link href="/" aria-label="Sair do cadastro" className="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-sunken">
+              <X className="size-[22px]" strokeWidth={2.2} />
+            </Link>
           )}
+          <Logo suffix="empresas" />
+          <a
+            href={helpHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken"
+          >
+            <CircleHelp className="size-[18px]" strokeWidth={2.2} />
+            <span className="max-sm:sr-only">Ajuda</span>
+          </a>
         </div>
+        <div
+          className="h-1 w-full bg-sunken"
+          role="progressbar"
+          aria-label="Progresso do cadastro"
+          aria-valuemin={1}
+          aria-valuemax={keys.length}
+          aria-valuenow={step + 1}
+          aria-valuetext={`Tela ${step + 1} de ${keys.length}: ${group}`}
+        >
+          <span className="block h-full bg-ink transition-[width] duration-500 ease-soft" style={{ width: `${progress * 100}%` }} />
+        </div>
+      </header>
 
-        <TrustNote support={support} afterNote={afterNote} />
-      </form>
-
-      <aside className="hidden gap-3 lg:sticky lg:top-24 lg:grid">
-        <span className="eyebrow">Assim sua loja aparece no app</span>
-        <StoreListingPreview
-          store={{
-            name: storeName,
-            tagline: "",
-            logoUrl: null,
-            coverUrl: null,
-            brandColor: primary?.color ?? "#EA1D2C",
-            categoryName: primary?.name ?? (otherOn && categoryOther.trim() ? categoryOther.trim() : "Categoria"),
-            categoryIcon: primary?.icon ?? "Store",
-            neighborhood: neighborhood || "Bairro",
-            openingHours: "{}",
-            ratingAvg: 0,
-            ratingCount: 0,
-            priceLevel: 2,
-            deliveryAvailable: false,
-            pickupAvailable: true,
-            deliveryFee: null,
-            deliveryTimeMin: null,
-            deliveryTimeMax: null,
-            tags: [],
+      <div className="mx-auto grid w-full max-w-[1040px] flex-1 grid-cols-[minmax(0,1fr)] gap-10 px-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-16">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(e) => {
+            if (current !== "review") {
+              e.preventDefault();
+              advance();
+              return;
+            }
+            // revisão: confere tudo de novo antes de enviar (dados podem ter mudado ao voltar)
+            const order = [...(loggedUser ? [] : ACCOUNT_FIELDS), ...BUSINESS_FIELDS];
+            const first = firstError(live, order);
+            if (first) {
+              e.preventDefault();
+              const target = stepOf(first);
+              goTo(keys.indexOf(target));
+              setFlagged(new Set(STEP_FIELDS[target].filter((k) => live[k])));
+              setFocusKey({ key: first });
+              return;
+            }
+            setGeneral(null);
+            draft.clear();
+            onSubmit(e);
           }}
-        />
-      </aside>
+          className="mx-auto flex w-full max-w-[480px] flex-col pt-7 sm:pt-12 lg:mx-0"
+        >
+          <p className="mb-3 text-[13px] font-semibold text-fg-2">
+            {group} · <span className="tabular-nums">{step + 1} de {keys.length}</span>
+          </p>
+          <DraftNotice show={draft.restored} onDiscard={draft.discard} title="Cadastro recuperado" label="Confira e continue." />
+
+          <div key={current} className="stagger grid">
+            {/* CONTA */}
+            {!loggedUser && (
+              <>
+                <section className={show("name")} {...stepProps("name")}>
+                  <Question id="q-name" title="Vamos colocar sua loja no Vitraa" text="Primeiro, como você se chama?" />
+                  {perks}
+                  {/* com o Google, a conta já sai pronta e o cadastro volta direto para os dados da loja */}
+                  <SocialLinks providers={socialProviders} next="/cadastro/empresa" divider="ou crie com e-mail" />
+                  <WField srLabel label="Seu nome" htmlFor="ownerName" error={errorOf("ownerName")} hint="Nome e sobrenome.">
+                    <WInput
+                      id="ownerName"
+                      name="ownerName"
+                      value={ownerName}
+                      onChange={(e) => edit("ownerName", setOwnerName)(e.target.value)}
+                      autoComplete="name"
+                      enterKeyHint="next"
+                      placeholder="Maria da Silva"
+                      {...invalidProps("ownerName", errorOf("ownerName"))}
+                    />
+                  </WField>
+                  <p className="text-[14px] text-fg-2">
+                    Já tem conta no Vitraa?{" "}
+                    <Link href="/entrar?next=/cadastro/empresa" className="font-semibold text-ink underline underline-offset-4">
+                      Entre
+                    </Link>{" "}
+                    e continue daqui.
+                  </p>
+                </section>
+
+                <section className={show("email")} {...stepProps("email")}>
+                  <Question id="q-email" title={firstName ? `Prazer, ${firstName}! Qual é o seu e-mail?` : "Qual é o seu e-mail?"} text="É com ele que você entra no painel da loja." />
+                  <WField srLabel label="E-mail" htmlFor="email" error={errorOf("email")}>
+                    <WInput
+                      id="email"
+                      name="email"
+                      type="email"
+                      inputMode="email"
+                      value={email}
+                      onChange={(e) => edit("email", setEmail)(e.target.value)}
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      placeholder="voce@email.com"
+                      {...invalidProps("email", errorOf("email"))}
+                    />
+                  </WField>
+                </section>
+
+                <section className={show("password")} {...stepProps("password")}>
+                  <Question id="q-password" title="Crie uma senha" text="Para entrar no painel da loja." />
+                  <WField
+                    srLabel
+                    label="Senha"
+                    htmlFor="password"
+                    error={errorOf("password")}
+                    hint={
+                      <span className={cn("inline-flex items-center gap-1.5", password.length >= 8 && "font-medium text-mint")}>
+                        <Check className={cn("size-3.5", password.length < 8 && "opacity-40")} strokeWidth={2.8} aria-hidden />
+                        Pelo menos 8 caracteres
+                      </span>
+                    }
+                  >
+                    <div className="relative">
+                      <WInput
+                        id="password"
+                        name="password"
+                        type={showPass ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => edit("password", setPassword)(e.target.value)}
+                        autoComplete="new-password"
+                        enterKeyHint="next"
+                        className="pr-12"
+                        {...invalidProps("password", errorOf("password"))}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPass((v) => !v)}
+                        className="absolute right-1.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:text-fg"
+                        aria-label={showPass ? "Esconder senha" : "Mostrar senha"}
+                      >
+                        {showPass ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+                      </button>
+                    </div>
+                  </WField>
+                </section>
+
+                <section className={show("phone")} {...stepProps("phone")}>
+                  <Question id="q-phone" title="Qual é o seu celular?" text="Com DDD. Só usamos para falar com você sobre a loja." />
+                  <WField srLabel label="Seu celular" htmlFor="ownerPhone" error={errorOf("ownerPhone")}>
+                    <WInput
+                      id="ownerPhone"
+                      name="ownerPhone"
+                      type="tel"
+                      inputMode="tel"
+                      value={ownerPhone}
+                      onChange={(e) => edit("ownerPhone", setOwnerPhone)(maskPhone(e.target.value))}
+                      autoComplete="tel-national"
+                      enterKeyHint="next"
+                      placeholder="(18) 99876-5432"
+                      {...invalidProps("ownerPhone", errorOf("ownerPhone"))}
+                    />
+                  </WField>
+                </section>
+              </>
+            )}
+
+            {/* LOJA */}
+            <section className={show("store")} {...stepProps("store")}>
+              <Question
+                id="q-store"
+                title="Qual é o nome da sua loja?"
+                text={loggedUser ? `Olá, ${firstName}! Do jeito que os clientes conhecem.` : "Do jeito que os clientes conhecem."}
+              />
+              {loggedUser && perks}
+              <WField srLabel label="Nome da loja" htmlFor="storeName" error={errorOf("storeName")}>
+                <WInput
+                  id="storeName"
+                  name="storeName"
+                  value={storeName}
+                  onChange={(e) => edit("storeName", setStoreName)(e.target.value)}
+                  maxLength={60}
+                  enterKeyHint="next"
+                  placeholder="Ex.: Padaria Pão Quente"
+                  {...invalidProps("storeName", errorOf("storeName"))}
+                />
+              </WField>
+            </section>
+
+            <section className={show("category")} {...stepProps("category")}>
+              <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Toque em “Outro”.`} />
+              <WField
+                group
+                srLabel
+                label="Categoria"
+                htmlFor="categories"
+                error={errorOf("categories")}
+                hint={full ? "Pronto: 2 escolhidas. Toque numa escolhida para trocar." : undefined}
+              >
+                <input type="hidden" name="categoryIds" value={categoryIds.join(",")} />
+                <input type="hidden" name="otherOn" value={otherOn ? "1" : ""} />
+                <div
+                  id="categories"
+                  className={cn("-m-1 grid grid-cols-2 gap-2 rounded-[18px] p-1", errorOf("categories") && "ring-[1.5px] ring-danger")}
+                  role="group"
+                  aria-labelledby="categories-label"
+                  aria-describedby="categories-msg"
+                >
+                  {categories.map((c) => {
+                    const on = categoryIds.includes(c.id);
+                    const off = !on && full;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn))}
+                        aria-pressed={on}
+                        aria-disabled={off || undefined}
+                        className={cn(
+                          "relative flex min-h-[58px] min-w-0 items-center gap-2.5 rounded-[16px] border-[1.5px] p-2.5 pr-2 text-left text-[14.5px] font-semibold leading-tight transition-[color,background-color,border-color,opacity] active:scale-[.98]",
+                          on ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
+                          off && "opacity-40",
+                        )}
+                      >
+                        <span className={cn("grid size-9 shrink-0 place-items-center rounded-[12px]", on ? "bg-white/15" : "bg-sunken")}>
+                          <CategoryIcon name={c.icon} className="size-[18px]" />
+                        </span>
+                        <span className="min-w-0 hyphens-auto">{c.name}</span>
+                        {on && <Picked />}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!otherOn && full) return;
+                      edit("categories", setOtherOn)(!otherOn);
+                    }}
+                    aria-pressed={otherOn}
+                    aria-disabled={(!otherOn && full) || undefined}
+                    className={cn(
+                      "relative flex min-h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-dashed p-2.5 pr-2 text-left text-[14.5px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
+                      otherOn ? "border-solid border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
+                      !otherOn && full && "opacity-40",
+                    )}
+                  >
+                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-[12px]", otherOn ? "bg-white/15" : "bg-sunken")}>
+                      <PenLine className="size-[17px]" strokeWidth={2.2} />
+                    </span>
+                    Outro
+                    {otherOn && <Picked />}
+                  </button>
+                </div>
+              </WField>
+              {otherOn && (
+                <WField label="Qual é o seu ramo?" htmlFor="categoryOther" error={errorOf("categoryOther")} hint={`Em poucas palavras · ${categoryOther.length}/${OTHER_MAX}`}>
+                  <WInput
+                    id="categoryOther"
+                    name="categoryOther"
+                    value={categoryOther}
+                    onChange={(e) => edit("categoryOther", setCategoryOther)(e.target.value)}
+                    maxLength={OTHER_MAX}
+                    placeholder="Ex.: Artesanato, Bicicletaria"
+                    {...invalidProps("categoryOther", errorOf("categoryOther"))}
+                  />
+                </WField>
+              )}
+            </section>
+
+            <section className={show("whatsapp")} {...stepProps("whatsapp")}>
+              <Question id="q-whatsapp" title="Em qual WhatsApp chegam os pedidos?" text="Os clientes vão chamar a loja neste número." />
+              {canShare && (
+                <div className="grid gap-2" role="radiogroup" aria-label="Número do WhatsApp da loja">
+                  {[
+                    { on: true, title: "Meu celular", detail: ownerNumber },
+                    { on: false, title: "Outro número", detail: "Da loja ou de um funcionário" },
+                  ].map((o) => {
+                    const checked = sameNumber === o.on;
+                    return (
+                      <button
+                        key={o.title}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        onClick={() => {
+                          setSameNumber(o.on);
+                          // escolheu outro número: o campo começa vazio, pronto para digitar
+                          if (!o.on && sameNumber) setWhatsappOwn("");
+                          if (serverErrors.whatsapp) setServerErrors((e) => without(e, "whatsapp"));
+                          if (!o.on) setFocusKey({ key: "whatsapp" });
+                        }}
+                        className={cn(
+                          "flex min-h-[64px] items-center gap-3 rounded-[18px] border-[1.5px] px-4 text-left transition-colors",
+                          checked ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",
+                        )}
+                      >
+                        <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]", checked ? "border-ink bg-ink" : "border-line-2")}>
+                          {checked && <span className="size-2 rounded-full bg-white" />}
+                        </span>
+                        <span className="grid min-w-0">
+                          <b className="text-[15.5px] font-semibold text-ink">{o.title}</b>
+                          <span className="truncate text-[13.5px] tabular-nums text-fg-2">{o.detail}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className={cn(canShare && sameNumber && "hidden")}>
+                <WField srLabel={!canShare} label="Número do WhatsApp" htmlFor="whatsapp" error={errorOf("whatsapp")}>
+                  <WInput
+                    id="whatsapp"
+                    name="whatsapp"
+                    type="tel"
+                    inputMode="tel"
+                    value={whatsapp}
+                    onChange={(e) => {
+                      setSameNumber(false);
+                      edit("whatsapp", setWhatsappOwn)(maskPhone(e.target.value));
+                    }}
+                    enterKeyHint="next"
+                    placeholder="(18) 99876-5432"
+                    {...invalidProps("whatsapp", errorOf("whatsapp"))}
+                  />
+                </WField>
+              </div>
+            </section>
+
+            <section className={show("place")} {...stepProps("place")}>
+              <Question id="q-place" title="Onde fica a loja?" text="Para os clientes da Região acharem você." />
+              <WField label="Cidade" htmlFor="city" error={errorOf("city")}>
+                <input type="hidden" name="cityId" value={city?.id ?? ""} />
+                <CityPicker
+                  id="city"
+                  value={city}
+                  onChange={(c) => {
+                    if (serverErrors.city) setServerErrors((e) => without(e, "city"));
+                    chooseCity(c);
+                  }}
+                  className={wInput}
+                  {...invalidProps("city", errorOf("city"))}
+                />
+              </WField>
+              <WField
+                label="Bairro"
+                htmlFor="neighborhood"
+                error={errorOf("neighborhood")}
+                hint={hoodsLoading ? `Buscando os bairros de ${city?.name}…` : hoods.length ? "Não achou o seu? Digite o nome." : undefined}
+              >
+                <input type="hidden" name="neighborhood" value={neighborhood} />
+                <HoodPicker
+                  id="neighborhood"
+                  value={neighborhood}
+                  onChange={edit("neighborhood", setNeighborhood)}
+                  options={hoods}
+                  loading={hoodsLoading}
+                  title={`Bairros de ${city?.name ?? "sua cidade"}`}
+                  placeholder={hoods.length || hoodsLoading ? "Digite ou escolha" : "Nome do bairro"}
+                  className={wInput}
+                  {...invalidProps("neighborhood", errorOf("neighborhood"))}
+                />
+              </WField>
+              <WField label="Rua e número" htmlFor="address" error={errorOf("address")}>
+                <WInput
+                  id="address"
+                  name="address"
+                  value={address}
+                  onChange={(e) => edit("address", setAddress)(e.target.value)}
+                  autoComplete="street-address"
+                  enterKeyHint="next"
+                  placeholder="Rua XV de Novembro, 250"
+                  {...invalidProps("address", errorOf("address"))}
+                />
+              </WField>
+            </section>
+
+            <section className={show("document")} {...stepProps("document")}>
+              <Question id="q-document" title="Tem CNPJ ou CPF da loja?" text="É opcional e não aparece para os clientes. Ajuda a gente a conferir a loja." />
+              <WField srLabel label="CNPJ ou CPF" optional htmlFor="document" error={errorOf("document")}>
+                <WInput
+                  id="document"
+                  name="document"
+                  inputMode="numeric"
+                  value={document}
+                  onChange={(e) => edit("document", setDocument)(maskDocument(e.target.value))}
+                  enterKeyHint="next"
+                  placeholder="00.000.000/0000-00"
+                  {...invalidProps("document", errorOf("document"))}
+                />
+              </WField>
+            </section>
+
+            {/* REVISÃO */}
+            <section className={show("review")} {...stepProps("review")}>
+              <Question id="q-review" title="Tudo certo?" text="Confira e conclua. Nada vai para o app antes disso." />
+              <div className="grid overflow-hidden rounded-[20px] border border-line">
+                <ReviewGroup title="Sua loja" onEdit={() => goTo(keys.indexOf("store"))}>
+                  <ReviewRow label="Loja" value={storeName.trim()} />
+                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel} />
+                  <ReviewRow label="WhatsApp" value={whatsapp} />
+                  <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
+                  <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />
+                  <ReviewRow label="CNPJ ou CPF" value={document || "Não informado"} muted={!document} />
+                </ReviewGroup>
+                {!loggedUser && (
+                  <ReviewGroup title="Sua conta" onEdit={() => goTo(keys.indexOf("name"))}>
+                    <ReviewRow label="Nome" value={ownerName.trim()} />
+                    <ReviewRow label="E-mail" value={email.trim()} />
+                    <ReviewRow label="Celular" value={ownerPhone} />
+                  </ReviewGroup>
+                )}
+              </div>
+              <PlanNote plan={plan} />
+              {general && <FormMessage state={{ ok: false, message: general }} />}
+            </section>
+          </div>
+
+          {/* botão de avançar sempre à mão: preso no pé da tela no celular */}
+          <div className="sticky bottom-0 z-20 -mx-5 mt-auto bg-card/95 px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-4 backdrop-blur-md sm:static sm:mx-0 sm:mt-9 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+            {current === "review" ? (
+              <>
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-white transition-[background-color,transform,opacity] hover:bg-black active:scale-[.98] disabled:opacity-60"
+                >
+                  {pending ? (
+                    <>
+                      <Loader2 className="size-[18px] animate-spin" /> Concluindo…
+                    </>
+                  ) : (
+                    <>
+                      <Check className="size-[18px]" strokeWidth={2.6} /> Concluir cadastro
+                    </>
+                  )}
+                </button>
+                <p className="mt-3 text-center text-[12.5px] leading-snug text-fg-2">
+                  Ao concluir, você aceita os{" "}
+                  <Link href="/termos" target="_blank" className="font-semibold text-ink underline underline-offset-2">
+                    termos de uso
+                  </Link>{" "}
+                  e a{" "}
+                  <Link href="/privacidade" target="_blank" className="font-semibold text-ink underline underline-offset-2">
+                    política de privacidade
+                  </Link>
+                  .
+                </p>
+              </>
+            ) : (
+              <div className="grid gap-2">
+                <button
+                  type="submit"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-white transition-[background-color,transform] hover:bg-black active:scale-[.98]"
+                >
+                  {current === "document" && !document ? "Pular esta etapa" : "Continuar"}
+                  <ArrowRight className="size-[18px]" strokeWidth={2.4} />
+                </button>
+              </div>
+            )}
+          </div>
+        </form>
+
+        {/* no computador, a loja vai tomando forma ao lado enquanto a pessoa responde */}
+        <aside className="hidden content-start gap-3 pt-12 lg:sticky lg:top-24 lg:grid">
+          <span className="text-[13px] font-semibold text-fg-2">Assim sua loja aparece no app</span>
+          <StoreListingPreview
+            store={{
+              name: storeName,
+              tagline: "",
+              logoUrl: null,
+              coverUrl: null,
+              brandColor: primary?.color ?? "#EA1D2C",
+              categoryName: primary?.name ?? (otherOn && categoryOther.trim() ? categoryOther.trim() : "Categoria"),
+              categoryIcon: primary?.icon ?? "Store",
+              neighborhood: neighborhood || "Bairro",
+              openingHours: "{}",
+              ratingAvg: 0,
+              ratingCount: 0,
+              priceLevel: 2,
+              deliveryAvailable: false,
+              pickupAvailable: true,
+              deliveryFee: null,
+              deliveryTimeMin: null,
+              deliveryTimeMax: null,
+              tags: [],
+            }}
+          />
+        </aside>
+      </div>
     </div>
   );
 }
 
+
+/** selo de escolhida no canto do cartão (não rouba espaço do nome da categoria) */
+function Picked() {
+  return (
+    <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-mint text-white ring-2 ring-card">
+      <Check className="size-3" strokeWidth={3.2} />
+    </span>
+  );
+}
 
 function without(errors: FieldErrors, key: string): FieldErrors {
   const next = { ...errors };
@@ -833,54 +955,8 @@ function ReviewRow({ label, value, muted }: { label: string; value: string; mute
   );
 }
 
-/** Rodapé do formulário: quem somos, o que vem depois do lançamento e como falar com a equipe */
+/** Instagram do Vitraa: a ajuda quando o WhatsApp de suporte não está configurado */
 const INSTAGRAM = "vitraa.app";
-
-function TrustNote({ support, afterNote }: { support: { phone: string; email: string }; afterNote: string }) {
-  const phone = support.phone.replace(/\D/g, "");
-  return (
-    <footer className="grid gap-3.5 border-t border-line pt-6 text-[13px] leading-relaxed text-fg-2">
-      <p>
-        <b className="font-semibold text-ink">Quem somos. </b>
-        O Vitraa é o app do comércio da Região: os clientes encontram sua loja e falam direto com você pelo WhatsApp.
-      </p>
-      <p>
-        <b className="font-semibold text-ink">Depois do lançamento. </b>
-        {afterNote}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-          <b className="mr-1 font-semibold text-ink">Dúvidas?</b>
-          {phone && (
-            <a
-              href={`https://wa.me/55${phone}?text=${encodeURIComponent("Olá! Tenho uma dúvida sobre o cadastro de empresa no Vitraa.")}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3 font-semibold text-ink transition-colors hover:border-ink/40"
-            >
-              <MessageCircle className="size-4 text-[#25a35a]" strokeWidth={2.2} /> WhatsApp {maskPhone(phone)}
-            </a>
-          )}
-          {support.email && (
-            <a
-              href={`mailto:${support.email}?subject=${encodeURIComponent("Cadastro de empresa no Vitraa")}`}
-              className="inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3 font-semibold text-ink transition-colors hover:border-ink/40"
-            >
-              <Mail className="size-4 shrink-0 text-coral" strokeWidth={2.2} /> <span className="truncate">{support.email}</span>
-            </a>
-          )}
-          {/* Instagram sempre: o contato que existe mesmo sem WhatsApp/e-mail configurados */}
-          <a
-            href={`https://instagram.com/${INSTAGRAM}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3 font-semibold text-ink transition-colors hover:border-ink/40"
-          >
-            <AtSign className="size-4 text-coral" strokeWidth={2.2} /> {INSTAGRAM}
-          </a>
-      </div>
-    </footer>
-  );
-}
 
 /** Passo 3: visual (a loja já existe e a sessão já é de lojista) */
 export function OnboardingLook({
