@@ -28,7 +28,10 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
   const sp = await searchParams;
   const { store } = await requireMerchant();
   // "Conectar Google Agenda": só aparece quando o recurso está ligado neste servidor
-  const googleCalendar = calendarConnectEnabled() ? await googleCalendarStatus(store.id) : undefined;
+  // Com o recurso desligado, quem já estava conectado continua vendo a conexão (e pode desconectar).
+  const googleEnabled = calendarConnectEnabled();
+  const googleStatus = await googleCalendarStatus(store.id);
+  const googleCalendar = googleEnabled ? googleStatus : (googleStatus ?? undefined);
   const now = new Date();
   const [categories, neighborhoods, coupon] = await Promise.all([
     db.category.findMany({
@@ -98,7 +101,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           serviceAgenda: parseAgenda(store.serviceAgenda),
           calendarUrl: store.calendarToken ? `${siteUrl()}/calendario/${store.calendarToken}/agenda.ics` : null,
           googleCalendar,
-          googleCalendarHref: CONNECT_PATH,
+          googleCalendarHref: googleEnabled ? CONNECT_PATH : undefined,
           googleCalendarResult: typeof sp.agenda === "string" ? sp.agenda.slice(0, 30) : undefined,
           deliveryFee: store.deliveryFee,
           deliveryZones: parseZones(store.deliveryZones),

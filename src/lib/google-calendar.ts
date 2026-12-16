@@ -96,10 +96,15 @@ export async function finishCalendarFlow(flow: CalendarFlow, code: string): Prom
   });
   const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; id_token?: string; scope?: string; error?: string };
   if (!res.ok || !data.access_token) throw new CalendarError(`token: ${res.status} ${data.error ?? ""}`.trim());
+  // conexão recusada depois da troca: o acesso recém-dado não fica pendurado na conta do lojista
+  const refuse = async (why: string) => {
+    await revokeRaw(data.refresh_token ?? data.access_token ?? "");
+    return new CalendarError(why);
+  };
   // o Google deixa a pessoa desmarcar permissões: sem a da agenda não há o que conectar
-  if (!(data.scope ?? "").split(/\s+/).includes(CALENDAR_SCOPE)) throw new CalendarError("scope");
-  if (!data.refresh_token) throw new CalendarError("refresh");
-  if (!data.id_token) throw new CalendarError("id_token");
+  if (!(data.scope ?? "").split(/\s+/).includes(CALENDAR_SCOPE)) throw await refuse("scope");
+  if (!data.refresh_token) throw await refuse("refresh");
+  if (!data.id_token) throw await refuse("id_token");
   const { payload } = await jwtVerify(data.id_token, jwks, {
     issuer: ["https://accounts.google.com", "accounts.google.com"],
     audience: env("GOOGLE_CLIENT_ID"),
@@ -125,8 +130,10 @@ export async function freshAccessToken(sealedRefreshToken: string): Promise<stri
     signal: AbortSignal.timeout(10_000),
   });
   const data = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
-  // invalid_grant: o lojista tirou o acesso do Vitraa na conta Google (ou o token expirou)
-  if (data.error === "invalid_grant" || res.status === 401) throw new CalendarAuthError("invalid_grant");
+  // invalid_grant: o lojista tirou o acesso do Vitraa na conta Google (ou o token expirou).
+  // Outros erros (ex.: invalid_client, chave do servidor errada num deploy) NÃO são culpa do
+  // lojista: são falha passageira, e a loja não pode ficar marcada como "revogada" por isso.
+  if (data.error === "invalid_grant") throw new CalendarAuthError("invalid_grant");
   if (!res.ok || !data.access_token) throw new CalendarError(`refresh: ${res.status} ${data.error ?? ""}`.trim());
   return data.access_token;
 }
@@ -134,6 +141,10 @@ export async function freshAccessToken(sealedRefreshToken: string): Promise<stri
 /** Tira o acesso do Vitraa na conta Google (ao desconectar) */
 export async function revokeGoogleToken(sealedRefreshToken: string): Promise<boolean> {
   const token = openToken(sealedRefreshToken);
+  return token ? revokeRaw(token) : false;
+}
+
+async function revokeRaw(token: string): Promise<boolean> {
   if (!token) return false;
   const res = await fetch(REVOKE, {
     method: "POST",
@@ -146,13 +157,24 @@ export async function revokeGoogleToken(sealedRefreshToken: string): Promise<boo
 
 /* ---------- API da agenda ---------- */
 
+/** espera antes da segunda tentativa (o teste zera para não atrasar) */
+const RETRY_WAIT_MS = process.env.VITEST ? 0 : 600;
+/** limite de uso (403/429) e erro do lado do Google (5xx): vale tentar mais uma vez */
+const transient = (status: number) => status === 403 || status === 429 || status >= 500;
+
 async function api(accessToken: string, method: string, path: string, body?: unknown): Promise<Response> {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(10_000),
-  });
+  const call = () =>
+    fetch(`${API}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(10_000),
+    });
+  let res = await call();
+  if (transient(res.status)) {
+    await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
+    res = await call();
+  }
   // 401: acesso revogado. (403 pode ser limite de uso ou API desligada: não desconecta a loja)
   if (res.status === 401) throw new CalendarAuthError("api 401");
   return res;
@@ -178,6 +200,8 @@ const isoTime = (stamp: string) => `${iso(stamp)}T${stamp.slice(9, 11)}:${stamp.
 
 export type GoogleEvent = {
   id: string;
+  /** sempre "confirmed": um evento que o lojista apagou na mão volta quando o pedido muda */
+  status: "confirmed";
   summary: string;
   description: string;
   location?: string;
@@ -192,6 +216,7 @@ export function googleEvent(o: CalendarOrder, panelUrl: string): GoogleEvent | n
   if (!t) return null;
   return {
     id: googleEventId(o.id),
+    status: "confirmed",
     summary: eventTitle(o),
     description: eventDescription(o, panelUrl),
     ...(o.mode === "DELIVERY" && o.address ? { location: o.address.replace(/\s+/g, " ").trim() } : {}),
@@ -201,21 +226,47 @@ export function googleEvent(o: CalendarOrder, panelUrl: string): GoogleEvent | n
   };
 }
 
+/** A agenda guardada ainda existe na conta do lojista? */
+export async function calendarExists(accessToken: string, calendarId: string): Promise<boolean> {
+  const res = await api(accessToken, "GET", `/calendars/${encodeURIComponent(calendarId)}`);
+  return res.ok;
+}
+
 /**
- * Grava o evento do pedido (atualiza; se não existe, cria com o mesmo id).
+ * Grava o evento do pedido com um id estável: atualiza (PUT) e, se não existe, cria (POST).
+ * `fresh`: agenda recém-criada ou envio em lote — cria direto e só atualiza se já existir (409).
  * "calendar-gone": o lojista apagou a agenda Vitraa — quem chama recria e tenta de novo.
  */
-export async function upsertEvent(accessToken: string, calendarId: string, o: CalendarOrder, panelUrl: string): Promise<"ok" | "skipped" | "calendar-gone"> {
+export async function upsertEvent(
+  accessToken: string,
+  calendarId: string,
+  o: CalendarOrder,
+  panelUrl: string,
+  opts: { fresh?: boolean } = {},
+): Promise<"ok" | "skipped" | "calendar-gone"> {
   const event = googleEvent(o, panelUrl);
   if (!event) return "skipped";
   const base = `/calendars/${encodeURIComponent(calendarId)}/events`;
-  const put = await api(accessToken, "PUT", `${base}/${event.id}`, event);
-  if (put.ok) return "ok";
-  if (put.status !== 404) throw new CalendarError(`event put: ${put.status}`);
-  const post = await api(accessToken, "POST", base, event);
-  if (post.ok) return "ok";
-  if (post.status === 404) return "calendar-gone";
-  throw new CalendarError(`event post: ${post.status}`);
+  const put = () => api(accessToken, "PUT", `${base}/${event.id}`, event);
+  const post = () => api(accessToken, "POST", base, event);
+  if (opts.fresh) {
+    const created = await post();
+    if (created.ok) return "ok";
+    if (created.status === 404) return "calendar-gone";
+    if (created.status !== 409) throw new CalendarError(`event post: ${created.status}`);
+    const updated = await put();
+    if (updated.ok) return "ok";
+    throw new CalendarError(`event put: ${updated.status}`);
+  }
+  const updated = await put();
+  if (updated.ok) return "ok";
+  if (updated.status !== 404) throw new CalendarError(`event put: ${updated.status}`);
+  const created = await post();
+  if (created.ok) return "ok";
+  if (created.status === 404) return "calendar-gone";
+  // dois envios do mesmo pedido ao mesmo tempo: o outro criou primeiro; atualiza por cima
+  if (created.status === 409 && (await put()).ok) return "ok";
+  throw new CalendarError(`event post: ${created.status}`);
 }
 
 /** Tira o evento do pedido (cancelado). Evento ou agenda que já não existem não são erro. */

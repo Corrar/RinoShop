@@ -1,5 +1,6 @@
 "use server";
 
+import { disconnectStore, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -137,6 +138,12 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
     if (await cancelOrderWhere({ id: o.id, status: { in: OPEN_ORDER_STATUS } }, { cancelledBy: "STORE", cancelReason: "A loja saiu do Vitraa." }))
       cancelled.push(o.id);
   if (cancelled.length) after(() => Promise.all(cancelled.map((id) => notifyOrderStatus(id))).then(() => undefined));
+  // loja saiu do Vitraa: os atendimentos cancelados saem do Google Agenda dela e o acesso
+  // do Vitraa à conta Google é desfeito (não fica um acesso guardado de ex-lojista)
+  after(async () => {
+    for (const id of cancelled) await syncOrderToGoogle(id);
+    await disconnectStore(store.id);
+  });
   revalidateStore();
   revalidatePath("/admin");
   redirect("/admin/lojas");

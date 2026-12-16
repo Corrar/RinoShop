@@ -28,7 +28,8 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>Lojistas:</b> dados da loja (nome, endereço, WhatsApp, fotos, CPF ou CNPJ) e o resultado da verificação feita no
-          cadastro.
+          cadastro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta Google conectada e uma chave de acesso
+          cifrada, usada só para escrever na agenda &ldquo;Vitraa&rdquo;. Ao desconectar no painel, os dois são apagados.
         </li>
         <li>
           <b>Uso do app:</b> buscas e visitas às lojas, de forma agregada, para mostrar resultados melhores e métricas às lojas.
@@ -54,7 +55,8 @@ export default async function PrivacyPage() {
         </li>
         <li>
           Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela
-          aceita aparecem na agenda dela com o seu nome, WhatsApp, respostas e, no atendimento em domicílio, o endereço. No
+          aceita aparecem na agenda dela com o seu nome, WhatsApp, os itens do pedido, suas respostas e observações e, no
+          atendimento em domicílio, o endereço. Pedido cancelado é retirado da agenda. No
           Google Agenda, o {s.platformName} só cria e atualiza a agenda &ldquo;Vitraa&rdquo; na conta da própria loja: não lê os
           outros compromissos dela e não usa dados da conta Google para publicidade nem os repassa a terceiros.
         </li>

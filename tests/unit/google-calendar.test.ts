@@ -3,6 +3,7 @@ import {
   CALENDAR_SCOPE,
   CalendarAuthError,
   calendarConnectEnabled,
+  calendarExists,
   createVitraaCalendar,
   deleteEvent,
   finishCalendarFlow,
@@ -111,6 +112,12 @@ describe("token de acesso", () => {
     mockFetch({ status: 400, json: { error: "invalid_grant" } });
     await expect(freshAccessToken(sealToken("rt"))).rejects.toBeInstanceOf(CalendarAuthError);
   });
+  it("erro das chaves do servidor (invalid_client) NÃO é tratado como acesso revogado pelo lojista", async () => {
+    mockFetch({ status: 401, json: { error: "invalid_client" } });
+    const err = await freshAccessToken(sealToken("rt")).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(CalendarAuthError);
+  });
   it("token guardado ilegível também", async () => {
     await expect(freshAccessToken("v1.x.y.z")).rejects.toBeInstanceOf(CalendarAuthError);
   });
@@ -151,6 +158,34 @@ describe("API da agenda", () => {
     expect(calls[0].url).toBe(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent("cal 1@g")}/events/${googleEventId("ord1")}`);
     expect(calls[1].method).toBe("POST");
     expect(JSON.parse(calls[1].body).id).toBe(googleEventId("ord1"));
+  });
+  it("o evento vai sempre como confirmado (reaparece se o lojista tinha apagado na mão)", async () => {
+    mockFetch({ status: 200, json: { id: "x" } });
+    await upsertEvent("at", "cal", order(), PANEL);
+    expect(JSON.parse(calls[0].body).status).toBe("confirmed");
+  });
+  it("falha passageira do Google (500 ou limite de uso) é tentada mais uma vez", async () => {
+    mockFetch({ status: 500, json: {} }, { status: 200, json: { id: "x" } });
+    expect(await upsertEvent("at", "cal", order(), PANEL)).toBe("ok");
+    expect(calls).toHaveLength(2);
+    calls = [];
+    mockFetch({ status: 429, json: {} }, { status: 200, json: { id: "x" } });
+    expect(await upsertEvent("at", "cal", order(), PANEL)).toBe("ok");
+  });
+  it("agenda nova: cria direto (POST); se o evento já existe (409), atualiza", async () => {
+    mockFetch({ status: 200, json: { id: "x" } });
+    expect(await upsertEvent("at", "cal", order(), PANEL, { fresh: true })).toBe("ok");
+    expect(calls.map((c) => c.method)).toEqual(["POST"]);
+    calls = [];
+    mockFetch({ status: 409, json: {} }, { status: 200, json: { id: "x" } });
+    expect(await upsertEvent("at", "cal", order(), PANEL, { fresh: true })).toBe("ok");
+    expect(calls.map((c) => c.method)).toEqual(["POST", "PUT"]);
+  });
+  it("confere se a agenda guardada ainda existe", async () => {
+    mockFetch({ status: 200, json: { id: "cal" } });
+    expect(await calendarExists("at", "cal")).toBe(true);
+    mockFetch({ status: 404, json: {} });
+    expect(await calendarExists("at", "cal")).toBe(false);
   });
   it("agenda apagada pelo lojista: avisa para recriar", async () => {
     mockFetch({ status: 404, json: {} }, { status: 404, json: {} });

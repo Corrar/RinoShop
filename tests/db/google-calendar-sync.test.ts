@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { sealToken } from "@/lib/oauth";
 import { slotDay } from "@/lib/preferred-slot";
 import { googleEventId } from "@/lib/google-calendar";
-import { connectStore, disconnectStore, googleCalendarStatus, syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { backfillStore, connectStore, disconnectStore, googleCalendarStatus, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 
 const NAME = "Teste Vitest gcal";
 let store: { id: string; name: string };
@@ -98,6 +98,41 @@ describe("syncOrderToGoogle", () => {
     expect((await db.storeGoogleCalendar.findUnique({ where: { storeId: store.id } }))?.lastSyncAt).toBeTruthy();
   });
 
+  it("recurso desligado no servidor: nada vai para o Google, mesmo com a loja conectada", async () => {
+    await connect();
+    vi.stubEnv("GOOGLE_CALENDAR_ENABLED", "");
+    const o = await order("ACCEPTED", `${day}|MORNING`);
+    expect(await syncOrderToGoogle(o.id)).toBe("disabled");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("depois de uma falha, a próxima sincronização que dá certo reenvia os atendimentos que ficaram para trás", async () => {
+    await connect();
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    const missed = await order("ACCEPTED", `${day}|MORNING`);
+    await db.storeGoogleCalendar.update({ where: { storeId: store.id }, data: { lastError: "event put: 500" } });
+    const next = await order("ACCEPTED", `${day}|AFTERNOON`);
+    expect(await syncOrderToGoogle(next.id)).toBe("saved");
+    expect(events().some((c) => c.url.includes(googleEventId(missed.id)))).toBe(true);
+    const st = await googleCalendarStatus(store.id);
+    expect(st).toMatchObject({ needsReconnect: false, failing: false });
+  });
+
+  it("falha que não é revogação aparece como aviso, sem pedir para conectar de novo", async () => {
+    await connect();
+    await db.storeGoogleCalendar.update({ where: { storeId: store.id }, data: { lastError: "event put: 500" } });
+    expect(await googleCalendarStatus(store.id)).toMatchObject({ needsReconnect: false, failing: true });
+  });
+
+  it("marca de revogado tenta de novo depois de um dia (uma marca errada se conserta sozinha)", async () => {
+    await connect();
+    await db.storeGoogleCalendar.update({ where: { storeId: store.id }, data: { lastError: "revogado" } });
+    await db.$executeRaw`UPDATE "StoreGoogleCalendar" SET "updatedAt" = now() - interval '25 hours' WHERE "storeId" = ${store.id}`;
+    const o = await order("ACCEPTED", `${day}|EVENING`);
+    expect(await syncOrderToGoogle(o.id)).toBe("saved");
+    expect((await googleCalendarStatus(store.id))?.needsReconnect).toBe(false);
+  });
+
   it("acesso revogado no Google: marca a conexão e para de tentar", async () => {
     await connect();
     respond = () => ({ status: 400, json: { error: "invalid_grant" } });
@@ -139,15 +174,61 @@ describe("syncOrderToGoogle", () => {
 });
 
 describe("conectar e desconectar", () => {
-  it("conectar cria a agenda, guarda o token cifrado e manda os atendimentos já aceitos", async () => {
+  it("conectar cria a agenda e guarda o token cifrado; os atendimentos já aceitos vão num passo à parte", async () => {
     const future = await order("ACCEPTED", `${day}|MORNING`);
     await connectStore(store, { email: "Dono@Example.com", accessToken: "at", refreshToken: "rt-novo" });
     const row = await db.storeGoogleCalendar.findUniqueOrThrow({ where: { storeId: store.id } });
     expect(row.calendarId).toBe("ok");
     expect(row.refreshToken).not.toContain("rt-novo");
     expect(row.refreshToken.startsWith("v1.")).toBe(true);
-    expect(events().some((c) => c.url.includes(googleEventId(future.id)))).toBe(true);
-    expect(await googleCalendarStatus(store.id)).toEqual({ email: "dono@example.com", needsReconnect: false });
+    // conectar não espera o envio dos atendimentos (a volta do Google precisa ser rápida)
+    expect(events()).toHaveLength(0);
+    expect(await googleCalendarStatus(store.id)).toEqual({ email: "dono@example.com", needsReconnect: false, failing: false });
+    await backfillStore(store.id);
+    const sent = events().filter((c) => c.body.includes(googleEventId(future.id)));
+    expect(sent[0]?.method).toBe("POST");
+  });
+
+  it("um atendimento com problema não impede o envio dos outros", async () => {
+    await connect();
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    const a = await order("ACCEPTED", `${day}|MORNING`);
+    const b = await order("ACCEPTED", `${day}|AFTERNOON`);
+    respond = (c) => {
+      if (c.url.includes("oauth2.googleapis.com/token")) return { status: 200, json: { access_token: "at" } };
+      return c.body.includes(googleEventId(a.id)) ? { status: 400, json: {} } : { status: 200, json: { id: "ok" } };
+    };
+    await backfillStore(store.id);
+    expect(events().some((c) => c.body.includes(googleEventId(b.id)))).toBe(true);
+  });
+
+  it("conectar de novo com a MESMA conta reaproveita a agenda e não revoga o acesso (o Google revoga por conta)", async () => {
+    await connect();
+    await connectStore(store, { email: "loja@example.com", accessToken: "at", refreshToken: "rt-2" });
+    const row = await db.storeGoogleCalendar.findUniqueOrThrow({ where: { storeId: store.id } });
+    expect(row.calendarId).toBe("cal-1");
+    expect(calls.some((c) => c.url.endsWith("/calendars") && c.method === "POST")).toBe(false);
+    expect(calls.some((c) => c.url.includes("oauth2.googleapis.com/revoke"))).toBe(false);
+  });
+
+  it("conectar com OUTRA conta cria agenda nova e revoga o acesso da conta antiga", async () => {
+    await connect();
+    await connectStore(store, { email: "outra@example.com", accessToken: "at", refreshToken: "rt-2" });
+    expect((await db.storeGoogleCalendar.findUniqueOrThrow({ where: { storeId: store.id } })).calendarId).toBe("ok");
+    expect(calls.some((c) => c.url.includes("oauth2.googleapis.com/revoke") && c.body.includes("rt-1"))).toBe(true);
+  });
+
+  it("desconectar não revoga quando outra loja usa a mesma conta Google", async () => {
+    await connect();
+    const other = await db.store.findFirstOrThrow({ where: { id: { not: store.id } }, select: { id: true } });
+    await db.storeGoogleCalendar.create({ data: { storeId: other.id, email: "loja@example.com", calendarId: "cal-o", refreshToken: sealToken("rt-o") } });
+    try {
+      await disconnectStore(store.id);
+      expect(calls.some((c) => c.url.includes("oauth2.googleapis.com/revoke"))).toBe(false);
+      expect(await googleCalendarStatus(store.id)).toBeNull();
+    } finally {
+      await db.storeGoogleCalendar.deleteMany({ where: { storeId: other.id } });
+    }
   });
 
   it("desconectar revoga o acesso no Google e apaga a conexão", async () => {

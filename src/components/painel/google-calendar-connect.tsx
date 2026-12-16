@@ -27,10 +27,13 @@ export function GoogleCalendarConnect({
   connectHref,
   disconnectAction,
 }: {
-  /** rota de servidor que leva à tela de permissão do Google (navegação completa, não é página do app) */
-  connectHref: string;
+  /**
+   * rota de servidor que leva à tela de permissão do Google (navegação completa, não é página do app).
+   * null = recurso pausado no servidor: só dá para ver a conexão e desconectar
+   */
+  connectHref: string | null;
   /** conta conectada (null = não conectado) */
-  status: { email: string; needsReconnect: boolean } | null;
+  status: { email: string; needsReconnect: boolean; failing: boolean } | null;
   /** valor de ?agenda= na volta do Google */
   result?: string;
   disconnectAction: () => Promise<{ ok: boolean; message: string }>;
@@ -38,7 +41,7 @@ export function GoogleCalendarConnect({
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [pending, start] = useTransition();
-  const back = result ? RESULT[result] : undefined;
+  const back = result && Object.hasOwn(RESULT, result) ? RESULT[result] : undefined;
   const button =
     "inline-flex h-12 items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line-2 bg-white px-5 text-[14.5px] font-semibold text-ink transition-colors hover:border-ink";
 
@@ -74,8 +77,19 @@ export function GoogleCalendarConnect({
               O Google parou de aceitar a conexão (o acesso foi removido na sua conta). Conecte de novo para os atendimentos voltarem a aparecer.
             </p>
           )}
+          {status.failing && (
+            <p className="rounded-[14px] bg-amber/15 px-3 py-2 text-[13px] leading-snug text-fg">
+              O último envio para o Google Agenda falhou. O Vitraa tenta de novo no próximo pedido e reenvia o que ficou para trás. Confira seus
+              atendimentos no painel de pedidos.
+            </p>
+          )}
+          {!connectHref && (
+            <p className="rounded-[14px] bg-sunken px-3 py-2 text-[13px] leading-snug text-fg-2">
+              A conexão com o Google Agenda está pausada no momento: novos atendimentos não estão sendo enviados.
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5">
-            {status.needsReconnect && (
+            {status.needsReconnect && connectHref && (
               <a href={connectHref} className={button}>
                 <GoogleLogo className="size-[18px]" /> Conectar de novo
               </a>
@@ -100,7 +114,7 @@ export function GoogleCalendarConnect({
             </button>
           </div>
         </>
-      ) : (
+      ) : !connectHref ? null : (
         <>
           <a href={connectHref} className={cn(button, "justify-self-start")}>
             <GoogleLogo className="size-[18px]" /> Conectar Google Agenda

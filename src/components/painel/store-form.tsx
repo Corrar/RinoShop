@@ -88,7 +88,7 @@ export type StoreFormData = {
   /** link secreto da agenda (.ics) já criado; null = ainda não */
   calendarUrl: string | null;
   /** "Conectar Google Agenda": undefined = recurso desligado neste servidor; null = não conectado */
-  googleCalendar?: { email: string; needsReconnect: boolean } | null;
+  googleCalendar?: { email: string; needsReconnect: boolean; failing: boolean } | null;
   /** resultado da volta do Google (?agenda=…) */
   googleCalendarResult?: string;
   /** rota de servidor que começa a conexão com o Google */
@@ -690,7 +690,7 @@ export function StoreForm({
               <GoogleCalendarConnect
                 status={store.googleCalendar}
                 result={store.googleCalendarResult}
-                connectHref={store.googleCalendarHref ?? ""}
+                connectHref={store.googleCalendarHref ?? null}
                 disconnectAction={googleDisconnectAction}
               />
             )}

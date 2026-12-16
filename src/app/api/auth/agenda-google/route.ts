@@ -19,6 +19,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(request.nextUrl.pathname, official), 307);
   }
   const origin = request.nextUrl.origin;
+  // só começa a partir do próprio painel: um link em outro site não joga o lojista na tela do Google
+  const from = request.headers.get("sec-fetch-site");
+  if (from && from !== "same-origin" && from !== "none") return NextResponse.redirect(new URL("/painel/loja#servico", origin), 303);
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL("/entrar?next=/painel/loja", origin), 303);
   if (!calendarConnectEnabled()) return back(origin, "indisponivel");

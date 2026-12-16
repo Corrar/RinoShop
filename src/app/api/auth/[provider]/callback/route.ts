@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createSession, getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { GCAL_COOKIE, calendarConnectEnabled, finishCalendarFlow, readCalendarFlow } from "@/lib/google-calendar";
-import { connectStore } from "@/lib/google-calendar-sync";
+import { backfillStore, connectStore } from "@/lib/google-calendar-sync";
+import { after } from "next/server";
 import { FLOW_COOKIE, finishFlow, isProvider, providerEnabled, readFlow, type Provider } from "@/lib/oauth";
 import { loginWithProfile } from "@/lib/social-login";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -75,6 +76,8 @@ async function calendarReturn(origin: string, state: string | null, code: string
   if (!store) return back("erro");
   try {
     await connectStore(store, await finishCalendarFlow(flow, code));
+    // os atendimentos já aceitos vão depois da resposta: a volta do Google não fica esperando
+    after(() => backfillStore(store.id));
     return back("conectada");
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);

@@ -33,6 +33,9 @@ O endereço de retorno é o mesmo do login (`https://vitraa.com.br/api/auth/goog
 Enquanto o app não é verificado, o lojista vê "O Google não verificou este app" e precisa tocar em
 "Avançado" → "Acessar vitraa.com.br". Nesse período o limite é de **100 contas no total**.
 
+Atenção ao **status de publicação** da tela de permissão: em "Teste", as conexões costumam expirar em poucos
+dias e o lojista teria que conectar de novo. Deixe o app "Em produção" (mesmo ainda sem verificação).
+
 Para enviar a verificação, o Google pede:
 
 - página inicial em domínio verificado (`https://vitraa.com.br`, verificado no Search Console);
@@ -68,7 +71,11 @@ Depois dos passos 1 e 2 (o 3 pode estar em andamento), crie a variável de ambie
 GOOGLE_CALENDAR_ENABLED=1
 ```
 
-e faça um novo deploy. Sem essa variável, o botão não aparece e nada muda para os lojistas.
+e faça um novo deploy. Sem essa variável, o botão não aparece.
+
+A variável também funciona como **chave geral**: se for removida depois, nenhum atendimento é mais enviado ao
+Google, mesmo para as lojas já conectadas. Elas continuam vendo a conexão no painel (como "pausada") e podem
+desconectar.
 
 ## Teste depois de ligar
 
@@ -76,6 +83,10 @@ e faça um novo deploy. Sem essa variável, o botão não aparece e nada muda pa
 2. Aceite um pedido com dia e período: o evento precisa aparecer na agenda "Vitraa".
 3. Cancele o pedido: o evento precisa sumir.
 4. Desconecte: o acesso do Vitraa some da conta Google (em "Apps de terceiros com acesso à conta").
+5. Conecte de novo com a **mesma** conta: não pode aparecer uma segunda agenda "Vitraa", e o próximo pedido
+   aceito precisa chegar normalmente.
+6. Apague um evento na mão no Google Agenda e mude o status do pedido no painel: o evento precisa voltar.
+7. Se tiver duas lojas na mesma conta Google: desconectar uma não pode parar a outra.
 
 Este teste com conta real ainda não foi feito: em desenvolvimento a API do Google foi simulada.
 

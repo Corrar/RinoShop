@@ -212,5 +212,8 @@ export async function disconnectGoogleCalendar(): Promise<{ ok: boolean; message
   const { store } = await requireMerchant();
   await disconnectStore(store.id);
   revalidatePath("/painel/loja");
-  return { ok: true, message: "Google Agenda desconectado. A agenda Vitraa continua na sua conta, sem novas atualizações." };
+  return {
+    ok: true,
+    message: "Google Agenda desconectado. A agenda Vitraa continua na sua conta, sem novas atualizações. Para conferir os acessos, abra as permissões da sua conta Google.",
+  };
 }
