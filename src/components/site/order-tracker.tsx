@@ -161,11 +161,11 @@ export function OrderTracker({
     },
     {
       key: "READY",
-      label: delivery ? (order.service ? "Profissional a caminho" : "Saiu para entrega") : lead ? "Chegou! Pronto para retirar" : order.service ? "Pronto para atender você" : "Pronto para retirar",
+      label: delivery ? "Saiu para entrega" : lead ? "Chegou! Pronto para retirar" : order.service ? "Pronto para atender você" : "Pronto para retirar",
       at: snap.readyAt,
       icon: delivery ? Bike : StoreIcon,
     },
-    { key: "COMPLETED", label: order.service ? "Concluído" : delivery ? "Entregue" : "Retirado", at: snap.completedAt, icon: Check },
+    { key: "COMPLETED", label: delivery ? "Entregue" : order.service ? "Concluído" : "Retirado", at: snap.completedAt, icon: Check },
   ];
   const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
   // encomenda pode ter sido feita com a loja fechada: ela confirma quando abrir (sem alarme)
@@ -346,7 +346,7 @@ export function OrderTracker({
           <Row label="Subtotal" value={money(order.subtotal)} />
           {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
-          {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
+          {delivery && <Row label="Entrega" value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={money(order.total)} strong />
         </dl>
         <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3.5 text-[13.5px] text-fg">
@@ -355,7 +355,7 @@ export function OrderTracker({
             <span>
               {delivery ? (
                 <>
-                  {order.service ? "Atendimento em" : "Entrega em"} <b className="font-medium">{order.address}</b>
+                  Entrega em <b className="font-medium">{order.address}</b>
                   {order.reference && <span className="text-fg-2"> · {order.reference}</span>}
                 </>
               ) : order.mode === "PICKUP" ? (

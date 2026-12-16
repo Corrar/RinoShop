@@ -20,7 +20,6 @@ import { FormSection, MoneyInput, OptionCard, PendingButton, TagInput, useAction
 import { ActionButton } from "./confirm-button";
 import { ProductOptionsEditor } from "./product-options";
 import type { OptionGroup } from "@/lib/cart";
-import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
 
 export type ProductFormData = {
   id?: string;
@@ -35,8 +34,6 @@ export type ProductFormData = {
   stock: number | null;
   /** sob encomenda: prazo em dias (null = pronta entrega) */
   leadTimeDays: number | null;
-  /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento) */
-  priceType?: string | null;
   featured: boolean;
   requiresPrescription: boolean;
   sortOrder: number;
@@ -47,14 +44,11 @@ export function ProductForm({
   product,
   sections,
   category,
-  services = false,
   action,
   deleteAction,
 }: {
   product: ProductFormData;
   sections: string[];
-  /** loja que presta serviços: mostra "a partir de" e "sob orçamento" */
-  services?: boolean;
   /** categoria da loja: escolhe a ilustração quando o produto não tem foto */
   category: { slug: string; icon: string };
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -73,8 +67,6 @@ export function ProductForm({
   const [rx, setRx] = useState(product.requiresPrescription);
   // sob encomenda: sem estoque; o prazo conta a partir do aceite do pedido
   const [lead, setLead] = useState<number | null>(product.leadTimeDays);
-  const [priceType, setPriceType] = useState<PriceType>(cleanPriceType(product.priceType));
-  const showPriceType = services || priceType !== "FIXED";
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
   // foto do rascunho: troca a chave do campo de foto para ele abrir já com ela
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
@@ -83,7 +75,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { name, price, promo, tags, description, section, available, featured, rx, image, lead, priceType },
+    { name, price, promo, tags, description, section, available, featured, rx, image, lead },
     {
       name: product.name,
       price: centsToInput(product.price),
@@ -96,7 +88,6 @@ export function ProductForm({
       rx: product.requiresPrescription,
       image: product.imageUrl ?? "",
       lead: product.leadTimeDays,
-      priceType: cleanPriceType(product.priceType),
     },
     {
       name: setName,
@@ -110,14 +101,12 @@ export function ProductForm({
       rx: setRx,
       image: setImageSeed,
       lead: setLead,
-      priceType: setPriceType,
     },
   );
 
   const priceCents = price ? parseMoney(price) || 0 : 0;
   const promoCents = promo ? parseMoney(promo) || 0 : 0;
-  const quote = priceType === "QUOTE";
-  const hasPromo = !rx && !quote && promoCents > 0 && promoCents < priceCents;
+  const hasPromo = !rx && promoCents > 0 && promoCents < priceCents;
   const emoji = productEmoji({ name, section, tags: tags.join(",") }, category);
 
   return (
@@ -153,9 +142,7 @@ export function ProductForm({
               </p>
               {description && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-fg-2">{description}</p>}
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[14px]">
-                <b className="font-semibold text-ink">
-                  {priceType === "FIXED" ? money(hasPromo ? promoCents : priceCents) : priceText({ price: priceCents, promoPrice: hasPromo ? promoCents : null, priceType })}
-                </b>
+                <b className="font-semibold text-ink">{money(hasPromo ? promoCents : priceCents)}</b>
                 {hasPromo && <s className="text-xs text-fg-3">{money(priceCents)}</s>}
                 {hasPromo && priceCents > 0 && (
                   <span className="text-[12.5px] font-semibold text-[#2e7d4f]">-{Math.round((1 - promoCents / priceCents) * 100)}%</span>
@@ -201,48 +188,9 @@ export function ProductForm({
               rows={3}
             />
           </Field>
-          {showPriceType && (
-            <div className="grid gap-2">
-              <input type="hidden" name="priceType" value={priceType} />
-              <p id="price-type" className="text-[13.5px] font-semibold text-ink">
-                Como você cobra
-              </p>
-              <div role="radiogroup" aria-labelledby="price-type" className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ["FIXED", "Preço fixo"],
-                    ["FROM", "A partir de"],
-                    ["QUOTE", "Sob orçamento"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={priceType === value}
-                    onClick={() => setPriceType(value)}
-                    className={cn(
-                      "h-10 whitespace-nowrap rounded-full border-[1.5px] px-4 text-[13px] font-semibold transition-colors",
-                      priceType === value ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[12.5px] leading-snug text-fg-2">
-                {priceType === "FROM"
-                  ? "O cliente vê “a partir de” e o valor mínimo. O valor final você combina com ele."
-                  : priceType === "QUOTE"
-                    ? "Sem preço na vitrine: o cliente pede, você vê o serviço e manda o valor."
-                    : "O cliente paga o valor que aparece na vitrine."}
-              </p>
-            </div>
-          )}
-          <div className={cn("grid items-start gap-4 sm:grid-cols-2", quote && "hidden")}>
-            <Field label={priceType === "FROM" ? "Valor mínimo" : "Preço"} htmlFor="price" error={err("price")}>
-              {/* sob orçamento: campo escondido e fora do formulário; o servidor grava 0 */}
-              <MoneyInput id="price" name="price" value={price} disabled={quote} onChange={(e) => setPrice(e.target.value)} required={!quote} />
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <Field label="Preço" htmlFor="price" error={err("price")}>
+              <MoneyInput id="price" name="price" value={price} onChange={(e) => setPrice(e.target.value)} required />
             </Field>
             <Field
               label="Preço promocional (opcional)"

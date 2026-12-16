@@ -73,7 +73,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">Sua sacola fica guardada. Você finaliza o pedido quando a loja {closed ? "abrir" : "voltar"}.</p>
               </div>
             )}
-            <TotalsList totals={totals} mode={mode} kind={store.kind} compact />
+            <TotalsList totals={totals} mode={mode} compact />
             <button
               type="button"
               onClick={blocked ? undefined : openCart}

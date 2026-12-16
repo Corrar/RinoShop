@@ -130,7 +130,6 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       ...(moved ? { latitude: null, longitude: null, geocodedAt: null } : {}),
       deliveryAvailable,
       pickupAvailable,
-      offersServices: checked(fd, "offersServices"),
       deliveryFee: deliveryAvailable ? v.deliveryFee : null,
       deliveryZones: deliveryAvailable ? zones : [],
       deliveryZonesOnly: deliveryAvailable && zones.length > 0 && checked(fd, "deliveryZonesOnly"),

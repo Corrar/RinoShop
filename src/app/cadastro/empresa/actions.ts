@@ -184,8 +184,6 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             categoryId: category.id,
             extraCategoryId,
             categoryOther: biz.otherOn ? biz.categoryOther : null,
-            // "presto serviços" no cadastro (lavajato, instalador...): textos de atendimento desde o primeiro pedido
-            offersServices: raw.offersServices === "1",
             name: biz.storeName,
             document: biz.document,
             whatsapp: biz.whatsapp,

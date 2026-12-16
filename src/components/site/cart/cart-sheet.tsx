@@ -433,7 +433,7 @@ function CartBody({ titleId }: { titleId: string }) {
 
         {/* TOTAIS */}
         <div className="mt-6 rounded-[14px] bg-sunken p-4">
-          <TotalsList totals={totals} mode={mode} kind={store.kind} />
+          <TotalsList totals={totals} mode={mode} />
         </div>
         {!closed && (
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg-2">

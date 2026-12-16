@@ -11,7 +11,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { track } from "@/components/site/track";
 import { useStorePage } from "./cart-context";
-import { deliveryHint, deliveryLabel, pickupHint, pickupLabel } from "@/lib/verticals";
+import { pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "./cart-ui";
 
 /* Blocos do checkout na sacola: seção, entrega/retirada, cupom, campos e bairro */
@@ -61,10 +61,10 @@ export function ModeCard({
   const zoned = store.deliveryZones.length > 0;
   const fee = !zoned ? store.deliveryFee : neighborhood && deliveryServed ? quoteFee : undefined;
   const feeText =
-    fee !== undefined ? deliveryFeeText(fee, store.kind) : neighborhood ? `Não entrega em ${neighborhood}` : feeRangeText(feeRange);
+    fee !== undefined ? deliveryFeeText(fee) : neighborhood ? `Não entrega em ${neighborhood}` : feeRangeText(feeRange);
   // tempo e taxa em linhas separadas: no celular estreito o "a R$ 8,00" sumia no corte
   const sub = delivery
-    ? [leadDays ? `Até ${daysText(leadDays)}` : store.kind === "service" ? deliveryHint(store.kind) : deliveryTime(store), feeText].filter(Boolean)
+    ? [leadDays ? `Até ${daysText(leadDays)}` : deliveryTime(store), feeText].filter(Boolean)
     : [store.address || pickupHint(store.kind)];
   return (
     <button
@@ -81,7 +81,7 @@ export function ModeCard({
         <Icon className="size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
-        <b className="text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? deliveryLabel(store.kind) : pickupLabel(store.kind)}</b>
+        <b className="text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? "Entrega" : pickupLabel(store.kind)}</b>
         {sub.map((line, i) => (
           <span
             key={i}

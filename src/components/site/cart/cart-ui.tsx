@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { Gift, Pencil, Trash2 } from "lucide-react";
 import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
@@ -18,10 +17,9 @@ export function deliveryTime(s: Pick<StoreBasics, "deliveryTimeMin" | "deliveryT
   return null;
 }
 
-export function deliveryFeeText(fee: number | null, kind?: StoreKind) {
+export function deliveryFeeText(fee: number | null) {
   if (fee == null) return "Taxa a combinar";
-  if (fee === 0) return kind === "service" ? "Sem taxa de deslocamento" : "Entrega grátis";
-  return money(fee);
+  return fee === 0 ? "Entrega grátis" : money(fee);
 }
 
 /** Taxa de loja que cobra por bairro: "R$ 3,00 a R$ 8,00" (sem bairro escolhido) */
@@ -34,14 +32,11 @@ export function feeRangeText(range: { min: number | null; max: number | null }) 
 export function TotalsList({
   totals,
   mode,
-  kind,
   className,
   compact = false,
 }: {
   totals: CartTotals;
   mode: FulfillmentMode | null;
-  /** serviço: "Taxa de deslocamento" no lugar de "Taxa de entrega" */
-  kind?: StoreKind;
   className?: string;
   compact?: boolean;
 }) {
@@ -71,7 +66,7 @@ export function TotalsList({
       )}
       {mode === "DELIVERY" && (
         <div className={row}>
-          <dt className="text-fg-2">{deliveryFeeLabel(kind ?? "retail")}</dt>
+          <dt className="text-fg-2">Taxa de entrega</dt>
           <dd className="tabular-nums text-ink">
             {totals.deliveryFee == null ? (
               <span className="text-fg-3">a combinar</span>

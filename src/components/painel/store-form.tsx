@@ -20,7 +20,6 @@ import {
   ShoppingBag,
   Sparkles,
   Store,
-  Wrench,
 } from "lucide-react";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
@@ -73,8 +72,6 @@ export type StoreFormData = {
   city?: string;
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
-  /** presta serviços (lavajato, instalação, salão...) */
-  offersServices: boolean;
   deliveryFee: number | null;
   deliveryZones: DeliveryZone[];
   deliveryZonesOnly: boolean;
@@ -131,7 +128,6 @@ export function StoreForm({
   const [neighborhood, setNeighborhood] = useState(store.neighborhood);
   const [delivery, setDelivery] = useState(store.deliveryAvailable);
   const [pickup, setPickup] = useState(store.pickupAvailable);
-  const [services, setServices] = useState(store.offersServices);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
   const [zones, setZones] = useState(store.deliveryZones);
   const [zonesOnly, setZonesOnly] = useState(store.deliveryZonesOnly);
@@ -200,7 +196,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -216,7 +212,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -227,7 +223,6 @@ export function StoreForm({
       neighborhood: store.neighborhood,
       delivery: store.deliveryAvailable,
       pickup: store.pickupAvailable,
-      services: store.offersServices,
       fee: centsToInput(store.deliveryFee),
       zones: store.deliveryZones,
       zonesOnly: store.deliveryZonesOnly,
@@ -258,7 +253,6 @@ export function StoreForm({
       neighborhood: setNeighborhood,
       delivery: setDelivery,
       pickup: setPickup,
-      services: setServices,
       fee: setFee,
       zones: setZones,
       zonesOnly: setZonesOnly,
@@ -546,31 +540,23 @@ export function StoreForm({
             </Field>
           </div>
           <div className="grid gap-3">
-            <OptionCard
-              name="offersServices"
-              checked={services}
-              onChange={setServices}
-              icon={<Wrench />}
-              title="Minha loja presta serviços"
-              text="Lavajato, salão, instalação, conserto, aulas… O cliente escolhe o serviço sem quantidade e diz o melhor dia e horário."
-            />
-            <p className="text-[13px] font-medium text-fg">{services ? "Onde você atende" : "Como o cliente recebe"}</p>
+            <p className="text-[13px] font-medium text-fg">Como o cliente recebe</p>
             <div className="grid grid-cols-2 gap-3">
               <OptionCard
                 name="pickupAvailable"
                 checked={pickup}
                 onChange={setPickup}
                 icon={<ShoppingBag />}
-                title={services ? "No meu endereço" : "Retirada"}
-                text={services ? "O cliente vem até você." : "O cliente busca no balcão."}
+                title="Retirada"
+                text="O cliente busca no balcão."
               />
               <OptionCard
                 name="deliveryAvailable"
                 checked={delivery}
                 onChange={setDelivery}
                 icon={<Bike />}
-                title={services ? "Na casa do cliente" : "Entrega"}
-                text={services ? "Você vai até o cliente." : "Você leva até o cliente."}
+                title="Entrega"
+                text="Você leva até o cliente."
               />
             </div>
             {!pickup && !delivery && (
@@ -580,12 +566,7 @@ export function StoreForm({
             )}
             {delivery && (
               <div className="grid gap-4 rounded-[20px] bg-sunken/70 p-4 sm:grid-cols-3">
-                <Field
-                  label={services ? "Taxa de deslocamento" : "Taxa de entrega"}
-                  htmlFor="deliveryFee"
-                  hint={services ? "Deixe 0,00 se não cobra para ir até o cliente." : "Deixe 0,00 para entrega grátis."}
-                  error={err("deliveryFee")}
-                >
+                <Field label="Taxa de entrega" htmlFor="deliveryFee" hint="Deixe 0,00 para entrega grátis." error={err("deliveryFee")}>
                   <MoneyInput id="deliveryFee" name="deliveryFee" value={fee} onChange={(e) => setFee(e.target.value)} />
                 </Field>
                 <Field label="Tempo mínimo (min)" htmlFor="deliveryTimeMin" error={err("deliveryTimeMin")}>

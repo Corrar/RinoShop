@@ -16,7 +16,7 @@ import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStor
 import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
-import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
+import { FOOD_CATEGORIES, storeKind } from "@/lib/verticals";
 import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
@@ -191,7 +191,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     cityNeighborhoods: store.deliveryAvailable ? withZoneNeighborhoods(await storeCityNeighborhoods(store.city, store.state), parseZones(store.deliveryZones)) : [],
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
-    kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
+    kind: storeKind(store.category.slug),
     loggedIn: Boolean(user),
     loyalty,
   };

@@ -5,7 +5,7 @@ import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
 import { pushPublicKey, remindStoreLater } from "@/lib/push";
-import { storeKindOf } from "@/lib/verticals";
+import { storeKind } from "@/lib/verticals";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
 
@@ -53,7 +53,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
             phone: order.store.phone,
             address: order.store.address,
           },
-          service: storeKindOf({ categorySlug: order.store.category?.slug, offersServices: order.store.offersServices }) === "service",
+          service: storeKind(order.store.category?.slug) === "service",
         }}
       />
     </div>
