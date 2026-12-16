@@ -10,6 +10,8 @@ import { eraseAccount, isErasedEmail, REMOVED_CUSTOMER } from "@/lib/account-del
 const TAG = `erase-${randomUUID().slice(0, 8)}`;
 let categoryId: string;
 let n = 0;
+/** a conta de lojista apagada perde e-mail e nome: a faxina vai pelo id */
+const users: string[] = [];
 
 beforeAll(async () => {
   categoryId = (await db.category.findFirstOrThrow({ select: { id: true } })).id;
@@ -20,12 +22,15 @@ afterAll(async () => {
   const ids = stores.map((s) => s.id);
   await db.order.deleteMany({ where: { OR: [{ storeId: { in: ids } }, { customerName: { startsWith: TAG } }, { idemKey: { startsWith: TAG } }] } });
   await db.store.deleteMany({ where: { id: { in: ids } } });
-  await db.user.deleteMany({ where: { OR: [{ email: { startsWith: TAG } }, { name: { startsWith: TAG } }] } });
+  await db.user.deleteMany({ where: { OR: [{ id: { in: users } }, { email: { startsWith: TAG } }] } });
   await db.$disconnect();
 });
 
-const newUser = (role: "CUSTOMER" | "MERCHANT" = "CUSTOMER") =>
-  db.user.create({ data: { email: `${TAG}-${++n}@teste.vitraa`, name: `${TAG} pessoa`, phone: "18999990000", passwordHash: "x", role } });
+async function newUser(role: "CUSTOMER" | "MERCHANT" = "CUSTOMER") {
+  const u = await db.user.create({ data: { email: `${TAG}-${++n}@teste.vitraa`, name: `${TAG} pessoa`, phone: "18999990000", passwordHash: "x", role } });
+  users.push(u.id);
+  return u;
+}
 
 const newStore = (ownerId: string, extra: { status?: "ACTIVE" | "DELETED"; deletedAt?: Date } = {}) =>
   db.store.create({
