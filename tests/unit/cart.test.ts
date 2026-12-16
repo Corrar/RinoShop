@@ -3,6 +3,7 @@ import {
   addLine,
   serviceInCart,
   buildOrderMessage,
+  checkoutNeighborhood,
   clampQty,
   computeTotals,
   deliveryFeeRange,
@@ -255,6 +256,19 @@ describe("taxa por bairro", () => {
     expect(validateCheckout({ ...base, neighborhood: "Centro", neighborhoods: ["Centro"], served: false }).neighborhood).toMatch(/não entrega/);
     // loja só entrega em alguns bairros e a cidade não tem lista: bairro vazio pede o bairro
     expect(validateCheckout({ ...base, neighborhood: "", neighborhoods: [], served: false }).neighborhood).toBe("Escolha o bairro.");
+  });
+
+  it("'Outro bairro (digitar)' vale; só a loja que entrega só nos bairros dela exige a lista", () => {
+    const base = { lines: [], modes: ["DELIVERY" as const], mode: "DELIVERY" as const, name: "Ana", address: "Rua A, 1", payment: "PIX" as const, changeFor: null, total: 0 };
+    const list = ["Centro", "Vila Nova"];
+    const typed = checkoutNeighborhood("Chácara Boa Vista", list, false);
+    expect(typed).toBe("Chácara Boa Vista");
+    expect(validateCheckout({ ...base, neighborhood: typed, neighborhoods: list }).neighborhood).toBeUndefined();
+    // grafia diferente da lista continua valendo
+    expect(checkoutNeighborhood("vila nova", list, true)).toBe("vila nova");
+    // só nos bairros da lista: fora dela conta como "não escolhido"
+    expect(checkoutNeighborhood("Chácara Boa Vista", list, true)).toBe("");
+    expect(checkoutNeighborhood("Chácara Boa Vista", [], true)).toBe("Chácara Boa Vista");
   });
 });
 

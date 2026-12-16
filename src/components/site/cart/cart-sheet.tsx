@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
-import { buildOrderMessage, FIRST_ORDER_ONLY_MESSAGE, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
+import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
@@ -104,11 +104,8 @@ function CartBody({ titleId }: { titleId: string }) {
       name: customer.name,
       phone: customer.phone,
       address: parts.street.trim() ? customer.address : "",
-      // bairro fora da lista da cidade conta como "não escolhido"
-      neighborhood:
-        !store.cityNeighborhoods.length || store.cityNeighborhoods.some((n) => hoodKey(n) === hoodKey(parts.neighborhood))
-          ? parts.neighborhood
-          : "",
+      // "Outro bairro (digitar)" vale; fora da lista só não vale na loja que entrega só nos bairros dela
+      neighborhood: checkoutNeighborhood(parts.neighborhood, store.cityNeighborhoods, store.deliveryZones.length > 0 && store.deliveryZonesOnly),
       neighborhoods: store.cityNeighborhoods,
       served: ctx.deliveryServed,
       payment: customer.payment,

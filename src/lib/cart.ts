@@ -470,6 +470,16 @@ export type DeliveryQuote = {
   served: boolean;
 };
 
+/**
+ * Bairro que conta no checkout. A lista da cidade nunca é completa (loteamento novo, sítio):
+ * o bairro digitado em "Outro bairro" vale. Só a loja que entrega apenas nos bairros dela
+ * (`onlyListed`) trata o que está fora da lista como "não escolhido".
+ */
+export function checkoutNeighborhood(value: string, list: string[], onlyListed: boolean): string {
+  if (!list.length || !onlyListed) return value;
+  return list.some((n) => hoodKey(n) === hoodKey(value)) ? value : "";
+}
+
 /** Taxa de entrega para o bairro escolhido */
 export function deliveryQuote(rules: DeliveryRules, neighborhood: string): DeliveryQuote {
   const key = hoodKey(neighborhood);
