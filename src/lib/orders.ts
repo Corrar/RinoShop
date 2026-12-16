@@ -11,7 +11,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
 import { loyaltyRules } from "@/lib/loyalty";
-import { cleanSlot } from "@/lib/preferred-slot";
+import { cleanSlot, parseSlot, periodOver } from "@/lib/preferred-slot";
 import { storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
@@ -412,6 +412,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _f;
   void _lr;
   const slot = cleanSlot(input.preferredSlot);
+  // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
+  const asked = parseSlot(input.preferredSlot);
+  if (asked && !slot && periodOver(asked.day, asked.period)) throw new OrderError("Esse período de hoje já passou. Escolha outro dia ou horário.");
   // loja com agenda: sem dia e período o pedido passaria por fora das vagas
   if (hasAgenda(agenda) && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
   void _l;

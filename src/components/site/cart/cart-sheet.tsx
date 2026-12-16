@@ -12,7 +12,7 @@ import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, Q
 import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
-import { SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
+import { periodOver, SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
@@ -85,7 +85,10 @@ function CartBody({ titleId }: { titleId: string }) {
   }, [store.kind, store.slug, agendaTick]);
   // nenhuma vaga nos próximos dias
   const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
-  const slotState = (day: string, period: SlotPeriod) => agenda?.find((d) => d.day === day)?.periods[period] ?? "free";
+  // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
+  const [slotNow] = useState(() => new Date());
+  const slotState = (day: string, period: SlotPeriod) =>
+    periodOver(day, period, slotNow) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
   const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
@@ -481,7 +484,9 @@ function CartBody({ titleId }: { titleId: string }) {
                       )}
                     >
                       {p.label}
-                      {state !== "free" && <span className="block text-[11.5px] font-normal">{state === "full" ? "Lotado" : "Não atende"}</span>}
+                      {state !== "free" && (
+                        <span className="block text-[11.5px] font-normal">{state === "full" ? "Lotado" : state === "past" ? "Já passou" : "Não atende"}</span>
+                      )}
                     </button>
                   );
                 })}

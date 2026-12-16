@@ -47,14 +47,25 @@ export function parseSlot(raw: string | null | undefined): { day: string; period
   return { day, period };
 }
 
+/** hora em que cada período termina (Noite e "qualquer horário" valem até o fim do dia) */
+const PERIOD_END_HOUR: Record<SlotPeriod, number> = { MORNING: 12, AFTERNOON: 18, EVENING: 24, ANY: 24 };
+
+/** O período de hoje já acabou? ("Hoje, Manhã" às 21h), no fuso das lojas */
+export function periodOver(day: string, period: SlotPeriod, now = new Date()): boolean {
+  if (day !== slotDay(now)) return false;
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
+  return hour >= PERIOD_END_HOUR[period];
+}
+
 /**
- * Valida o que veio do aparelho: dia entre hoje e o limite, período conhecido.
- * Devolve o valor a gravar, ou null (sem preferência / inválido).
+ * Valida o que veio do aparelho: dia entre hoje e o limite, período conhecido e que
+ * ainda não acabou. Devolve o valor a gravar, ou null (sem preferência / inválido).
  */
 export function cleanSlot(raw: unknown, now = new Date()): string | null {
   const s = parseSlot(typeof raw === "string" ? raw : null);
   if (!s) return null;
   if (s.day < slotDay(now) || s.day > slotDay(now, SLOT_DAYS_AHEAD - 1)) return null;
+  if (periodOver(s.day, s.period, now)) return null;
   return `${s.day}|${s.period}`;
 }
 

@@ -3,9 +3,10 @@
  * compartilhado): tudo leva o prefixo "pedidos-vt" e é apagado no fim.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { createAppOrder, type CheckoutInput } from "@/lib/orders";
+import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;
 const NAME = "Pedidos Vitest";
@@ -58,5 +59,22 @@ describe("endereço de entrega", () => {
       null,
     );
     expect((await db.order.findUniqueOrThrow({ where: { id: ok.id } })).address).toBe("Rua das Flores, 123");
+  });
+});
+
+describe("dia preferido", () => {
+  it("'Hoje, Manhã' às 21h é recusado com o motivo; a noite de hoje entra", async () => {
+    const today = slotDay(new Date());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${today}T21:30:00-03:00`));
+    try {
+      await expect(createAppOrder(input({ preferredSlot: `${today}|MORNING` }), null)).rejects.toThrow(
+        "Esse período de hoje já passou. Escolha outro dia ou horário.",
+      );
+      const ok = await createAppOrder(input({ preferredSlot: `${today}|EVENING` }), null);
+      expect((await db.order.findUniqueOrThrow({ where: { id: ok.id } })).preferredSlot).toBe(`${today}|EVENING`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
