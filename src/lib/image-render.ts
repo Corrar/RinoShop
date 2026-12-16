@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_BYTES, SHRINK_SIDE } from "@/lib/upload-limits";
 import { CROP_PRESETS, cropRect, drawPlan, fallbackType, frameOf, outputSize, type CropKind, type CropState, type Fill, type Size } from "@/lib/image-crop";
 
 /**
@@ -73,4 +74,31 @@ function paintBlur(ctx: CanvasRenderingContext2D, el: HTMLImageElement, img: Siz
   ctx.fillStyle = BLUR_SHADE;
   ctx.fillRect(0, 0, out.w, out.h);
   ctx.restore();
+}
+
+/**
+ * Reduz uma foto grande (sem recorte) para no máximo SHRINK_SIDE px antes de subir, para caber
+ * no limite do envio. WebP mantém a transparência; sem WebP (Safari), foto vira JPEG e PNG fica PNG.
+ */
+export async function shrinkForUpload(file: Blob, maxBytes = MAX_UPLOAD_BYTES): Promise<Blob> {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const s = Math.min(1, SHRINK_SIDE / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * s);
+    canvas.height = Math.round(bmp.height * s);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("sem canvas");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const encode = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));
+    for (const q of [0.88, 0.75, 0.6]) {
+      let blob = await encode("image/webp", q);
+      if (!blob || blob.type !== "image/webp") blob = await encode(fallbackType(file.type), q);
+      if (blob && blob.size <= maxBytes) return blob;
+    }
+    throw new Error("pesada demais");
+  } finally {
+    bmp.close();
+  }
 }

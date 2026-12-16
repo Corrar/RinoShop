@@ -9,12 +9,10 @@ import { cn } from "@/lib/utils";
 import { ImageCropDialog } from "./image-crop-dialog";
 import { ImageSmartPreview } from "./image-smart-preview";
 import { fitAll, frameFromHint, withEdges, type CropState, type Fill } from "@/lib/image-crop";
-import { renderFramed } from "@/lib/image-render";
+import { renderFramed, shrinkForUpload } from "@/lib/image-render";
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_BIG, uploadPlan } from "@/lib/upload-limits";
 import { analyzeImage } from "@/lib/image-frame/client";
 
-/** limite do envio (igual ao do servidor) e da foto original quando ela ainda vai ser recortada */
-const MAX_UPLOAD = 5 * 1024 * 1024;
-const MAX_CROP_SOURCE = 25 * 1024 * 1024;
 
 /**
  * Campo de imagem para formulários com server actions.
@@ -119,16 +117,28 @@ export function ImageInput({
     if (ref.current) ref.current.value = "";
     if (!file || busy) return;
     setError(null);
-    if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) return fail("Formato não aceito. Envie JPG, PNG, WEBP ou GIF.");
-    // GIF não é recortado (perderia a animação): segue direto, como sempre
-    const willCrop = crop && file.type !== "image/gif";
-    if (file.size > (willCrop ? MAX_CROP_SOURCE : MAX_UPLOAD))
-      return fail(willCrop ? "Imagem grande demais — o limite é 25 MB." : "Imagem grande demais — o limite é 5 MB.");
-    if (willCrop) {
+    // GIF não é recortado nem reduzido (perderia a animação); foto grande sem recorte é reduzida aqui
+    const plan = uploadPlan(file, crop);
+    if (plan.kind === "error") return fail(plan.message);
+    if (plan.kind === "crop") {
       const src = URL.createObjectURL(file);
       setSmart({ src, type: file.type, phase: "analyzing" });
       void prepare(src, file.type);
-    } else void upload(file);
+    } else if (plan.kind === "shrink") void shrinkThenUpload(file);
+    else void upload(file);
+  }
+
+  /** foto de celular acima do limite: reduz no navegador (o servidor guardaria do mesmo tamanho) */
+  async function shrinkThenUpload(file: File) {
+    setBusy(true);
+    let blob: Blob;
+    try {
+      blob = await shrinkForUpload(file);
+    } catch {
+      setBusy(false);
+      return fail("Não foi possível preparar esta foto. Tente outra (JPG ou PNG).");
+    }
+    await upload(blob, fileName(blob));
   }
 
   /** envia a imagem; true quando deu certo */
@@ -136,7 +146,7 @@ export function ImageInput({
     setBusy(true);
     setError(null);
     try {
-      if (file.size > MAX_UPLOAD) throw new Error("Imagem grande demais — o limite é 5 MB.");
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error(UPLOAD_TOO_BIG);
       const body = new FormData();
       if (filename) body.append("file", file, filename);
       else body.append("file", file);
@@ -151,7 +161,7 @@ export function ImageInput({
         throw new Error(
           json?.error ??
             (res.status === 413
-              ? "Imagem grande demais — o limite é 5 MB."
+              ? UPLOAD_TOO_BIG
               : res.status === 401 || res.status === 403
                 ? "Sua sessão expirou. Entre de novo para enviar imagens."
                 : "Não foi possível enviar a imagem. Tente de novo."),
