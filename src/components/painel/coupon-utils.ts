@@ -57,6 +57,8 @@ export type CouponTemplate = {
     /** % ou centavos */
     discountValue: number;
     minOrder: number | null;
+    /** só no primeiro pedido do cliente na loja */
+    firstOrderOnly?: boolean;
   };
 };
 
@@ -70,10 +72,11 @@ export const COUPON_TEMPLATES: CouponTemplate[] = [
     coupon: {
       code: "BEMVINDO10",
       title: "10% OFF na primeira compra",
-      description: "Válido para clientes novos, uma vez por pessoa.",
+      description: "Válido no primeiro pedido de cada cliente na loja.",
       discountType: "PERCENT",
       discountValue: 10,
       minOrder: null,
+      firstOrderOnly: true,
     },
   },
   {

@@ -36,6 +36,7 @@ export default async function NovoCupomPage({ searchParams }: PageProps<"/painel
           endsAt: "",
           maxUses: null,
           oncePerCustomer: true,
+          firstOrderOnly: false,
           active: true,
         }}
       />

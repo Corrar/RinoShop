@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Clock, Copy, Pause, Power, Trash2, UserCheck } from "lucide-react";
+import { ChevronRight, Clock, Copy, Pause, Power, Sparkles, Trash2, UserCheck } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { StubValue, couponTone, endsSoon, expiresLabel } from "@/components/site/coupon-stub";
@@ -31,6 +31,8 @@ export type CouponFormData = {
   endsAt: string;
   maxUses: number | null;
   oncePerCustomer: boolean;
+  /** boas-vindas: só no primeiro pedido do cliente na loja */
+  firstOrderOnly: boolean;
   active: boolean;
   uses?: number;
 };
@@ -87,12 +89,13 @@ export function CouponForm({
   const [endsAt, setEndsAt] = useState(coupon.endsAt);
   const [active, setActive] = useState(coupon.active);
   const [oncePerCustomer, setOncePerCustomer] = useState(coupon.oncePerCustomer);
+  const [firstOrderOnly, setFirstOrderOnly] = useState(coupon.firstOrderOnly);
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null);
 
   // rascunho: uma ligação ou a aba recarregando no meio não apaga o cupom em criação
   const draft = useFormDraft(
     `cupom:${coupon.id ?? "novo"}`,
-    { code, title, description, type, value, minOrder, startsAt, endsAt, active, oncePerCustomer },
+    { code, title, description, type, value, minOrder, startsAt, endsAt, active, oncePerCustomer, firstOrderOnly },
     {
       code: coupon.code,
       title: coupon.title,
@@ -104,6 +107,7 @@ export function CouponForm({
       endsAt: coupon.endsAt,
       active: coupon.active,
       oncePerCustomer: coupon.oncePerCustomer,
+      firstOrderOnly: coupon.firstOrderOnly,
     },
     {
       code: setCode,
@@ -116,6 +120,7 @@ export function CouponForm({
       endsAt: setEndsAt,
       active: setActive,
       oncePerCustomer: setOncePerCustomer,
+      firstOrderOnly: setFirstOrderOnly,
     },
   );
 
@@ -132,6 +137,9 @@ export function CouponForm({
     setType(t.coupon.discountType);
     setValue(valueInput(t.coupon.discountType, t.coupon.discountValue));
     setMinOrder(centsToInput(t.coupon.minOrder));
+    // o modelo "Boas-vindas" liga a regra de primeiro pedido (que também exige conta)
+    setFirstOrderOnly(Boolean(t.coupon.firstOrderOnly));
+    if (t.coupon.firstOrderOnly) setOncePerCustomer(true);
   }
 
   return (
@@ -436,11 +444,26 @@ export function CouponForm({
             />
             <OptionCard
               name="oncePerCustomer"
-              checked={oncePerCustomer}
-              onChange={setOncePerCustomer}
+              checked={oncePerCustomer || firstOrderOnly}
+              onChange={(v) => {
+                setOncePerCustomer(v);
+                // primeiro pedido só faz sentido com conta e uma vez por cliente
+                if (!v) setFirstOrderOnly(false);
+              }}
               icon={<UserCheck />}
               title="Uma vez por cliente"
               text="Só clientes com conta usam, e cada um usa uma vez. Desmarque para valer também sem conta."
+            />
+            <OptionCard
+              name="firstOrderOnly"
+              checked={firstOrderOnly}
+              onChange={(v) => {
+                setFirstOrderOnly(v);
+                if (v) setOncePerCustomer(true);
+              }}
+              icon={<Sparkles />}
+              title="Só no primeiro pedido"
+              text="Cupom de boas-vindas: vale para quem ainda não comprou na sua loja. Quem já é cliente não vê nem usa."
             />
           </div>
         </FormSection>

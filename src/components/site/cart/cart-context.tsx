@@ -176,8 +176,9 @@ export function StorePageProvider({
         coupon,
         reward: useReward ? loyalty?.rules : null,
         guest: store.loggedIn === false,
+        returning: store.returning === true,
       }),
-    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules, store.loggedIn],
+    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules, store.loggedIn, store.returning],
   );
 
   const write = useCallback(
@@ -373,6 +374,13 @@ export function StorePageProvider({
 
   const setCustomer = useCallback((patch: Partial<CustomerPrefs>) => customerStore.set((p) => ({ ...p, ...patch })), []);
 
+  // quem já comprou na loja não vê o cupom de boas-vindas (não usaria); digitando o código,
+  // a sacola ainda acha o cupom e explica por que não vale
+  const shownCoupons = useMemo(
+    () => (store.returning ? coupons.filter((c) => !c.firstOrderOnly) : coupons),
+    [coupons, store.returning],
+  );
+
   /* -------------------------------- sheets ------------------------------- */
   const [infoOpen, setInfoOpen] = useState(false);
 
@@ -381,7 +389,7 @@ export function StorePageProvider({
     enabled,
     products,
     productsById,
-    coupons,
+    coupons: shownCoupons,
     cart,
     lines,
     qtyByProduct,

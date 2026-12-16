@@ -63,7 +63,13 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
                 {couponScope(c.discountType)}
               </span>
             )}
-            {c.oncePerCustomer && store.loggedIn === false && (
+            {c.firstOrderOnly && (
+              <span className="whitespace-nowrap font-medium text-ink">
+                <span aria-hidden className="mr-1.5">•</span>
+                Primeiro pedido
+              </span>
+            )}
+            {(c.oncePerCustomer || c.firstOrderOnly) && store.loggedIn === false && (
               <span className="whitespace-nowrap">
                 <span aria-hidden className="mr-1.5">•</span>
                 Só com conta

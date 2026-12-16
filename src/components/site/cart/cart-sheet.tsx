@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
-import { buildOrderMessage, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
+import { buildOrderMessage, FIRST_ORDER_ONLY_MESSAGE, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
@@ -136,7 +136,13 @@ function CartBody({ titleId }: { titleId: string }) {
     // cupom de uso único sem conta: avisa aqui em vez de o servidor recusar o pedido
     if (totals.coupon?.needsLogin && !ctx.reward.on) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast.error("Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom.");
+      toast.error(`${totals.coupon.reason ?? "Este cupom vale uma vez por cliente. Entre na sua conta para usar."} Ou tire o cupom.`);
+      return;
+    }
+    // boas-vindas para quem já comprou: o servidor recusaria o pedido inteiro
+    if (totals.coupon?.notFirst && !ctx.reward.on) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom para enviar.`);
       return;
     }
     if (pending) {

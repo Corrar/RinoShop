@@ -270,6 +270,12 @@ function CouponRow({ c }: { c: Row }) {
             </span>
             <span aria-hidden className="text-fg-3">·</span>
             <span>{c.minOrder ? `Mín. ${money(c.minOrder)}` : "Sem mínimo"}</span>
+            {c.firstOrderOnly && (
+              <>
+                <span aria-hidden className="text-fg-3">·</span>
+                <span className="font-medium text-ink">Só 1º pedido</span>
+              </>
+            )}
             {c.maxUses != null && (
               <>
                 <span aria-hidden className="text-fg-3">·</span>

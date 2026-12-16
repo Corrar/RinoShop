@@ -107,6 +107,12 @@ export function CouponCard({
               {couponScope(coupon.discountType)}
             </span>
           )}
+          {coupon.firstOrderOnly && (
+            <span className="whitespace-nowrap font-medium text-ink">
+              <span aria-hidden className="mr-1 text-fg-3">•</span>
+              Primeiro pedido
+            </span>
+          )}
         </p>
         <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-11 w-full" />
       </div>
@@ -149,6 +155,12 @@ export function CouponSpotlight({ coupon, source = "COUPONS", className }: { cou
             <>
               <span aria-hidden className="text-fg-3">•</span>
               {couponScope(coupon.discountType)!.toLowerCase()}
+            </>
+          )}
+          {coupon.firstOrderOnly && (
+            <>
+              <span aria-hidden className="text-fg-3">•</span>
+              <span className="font-medium text-ink">primeiro pedido</span>
             </>
           )}
         </p>
