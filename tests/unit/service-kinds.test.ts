@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import {
+  SERVICE_KINDS,
+  cleanServiceKind,
+  defaultServiceKind,
+  optionPresets,
+  questionPresets,
+  serviceSuggestions,
+} from "@/lib/service-kinds";
+import { cleanDuration, parseQuestions } from "@/lib/service-questions";
+
+describe("ramos de serviço", () => {
+  it("ramo sugerido pela categoria", () => {
+    expect(defaultServiceKind("automotivo")).toBe("auto");
+    expect(defaultServiceKind("beleza")).toBe("beauty");
+    expect(defaultServiceKind("saude")).toBe("health");
+    expect(defaultServiceKind("servicos")).toBe("install");
+    expect(defaultServiceKind("moda")).toBe("other");
+    expect(defaultServiceKind(null)).toBe("other");
+  });
+  it("só aceita ramos conhecidos", () => {
+    expect(cleanServiceKind("x")).toBeNull();
+    expect(cleanServiceKind(undefined)).toBeNull();
+    expect(cleanServiceKind("auto")).toBe("auto");
+  });
+  it("opções e perguntas prontas de cada ramo", () => {
+    expect(optionPresets("auto")[0]).toMatchObject({ label: "Porte do veículo", min: 1, max: 1 });
+    expect(optionPresets("install")[0].choices).toContain("12.000 BTUs");
+    expect(optionPresets("beauty")[0].label).toBe("Comprimento do cabelo");
+    expect(optionPresets("other")).toEqual([]);
+    expect(questionPresets("auto")[0]).toMatchObject({ label: "Modelo do carro", kind: "text", required: true });
+    expect(questionPresets("install")[0]).toMatchObject({ kind: "yesno" });
+    expect(questionPresets("health")[0].label).toBe("É primeira consulta?");
+  });
+  it("todo modelo é válido pelas regras do próprio app", () => {
+    for (const { id } of SERVICE_KINDS) {
+      const sug = serviceSuggestions(id);
+      expect(sug.length).toBeLessThanOrEqual(6);
+      for (const s of sug) {
+        expect(s.name.length).toBeLessThanOrEqual(80);
+        if (s.durationMin != null) expect(cleanDuration(s.durationMin)).toBe(s.durationMin);
+        if (s.priceType === "QUOTE") expect(s.price).toBe(0);
+        else expect(s.price).toBeGreaterThan(0);
+      }
+      const qs = questionPresets(id).map((q, i) => ({ ...q, id: `p${i}` }));
+      expect(parseQuestions(qs)).toHaveLength(qs.length);
+      for (const p of optionPresets(id)) expect(p.choices.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
