@@ -1,0 +1,175 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { db } from "./db";
+import { hashPassword } from "./auth";
+import { OPEN_ORDER_STATUS } from "./constants";
+import { recalcStoreRating } from "./ratings";
+import { closeStore } from "./store-removal";
+
+/** nome que fica no histórico da loja depois que o cliente apaga a conta */
+export const REMOVED_CUSTOMER = "Cliente removido";
+/** nome que fica na conta de lojista apagada (a linha fica: a loja e os pedidos dela apontam para ela) */
+export const ERASED_USER_NAME = "Conta excluída";
+/** domínio que nunca recebe e-mail (RFC 2606): a conta apagada não entra nem recupera senha */
+const ERASED_DOMAIN = "excluida.vitraa.invalid";
+
+export const isErasedEmail = (email: string) => email.endsWith(`@${ERASED_DOMAIN}`);
+
+export type EraseResult =
+  | { ok: false; message: string }
+  | {
+      ok: true;
+      /** pedidos feitos como cliente que ficaram sem nome, telefone e endereço */
+      anonymizedOrders: string[];
+      /** pedidos abertos da loja cancelados (só quando o admin força) */
+      cancelledOrders: string[];
+      /** lojas que estavam no ar e foram fechadas agora */
+      closedStores: string[];
+      /** refresh tokens (selados) do "Entrar com a Apple", para revogar depois */
+      appleTokens: string[];
+      reviews: number;
+      /** deleted = a linha do usuário saiu; anonymized = ficou sem dados pessoais (tinha loja) */
+      mode: "deleted" | "anonymized";
+    };
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+
+/**
+ * LGPD e Play Store: apaga a conta. Serve ao próprio cliente, ao lojista e ao admin.
+ *
+ * - Pedidos feitos como cliente continuam no histórico da loja (relatórios, financeiro), mas
+ *   sem nome, telefone, endereço, observações, respostas às perguntas do serviço nem link de
+ *   acompanhamento. As respostas também saem do link da agenda (.ics), que lê o mesmo JSON.
+ * - Favoritas, avaliações, cartões fidelidade, aparelhos de aviso, logins com Google/Apple
+ *   e links de senha vão embora.
+ * - Quem tem (ou teve) loja: a loja é fechada (exclusão lógica, como faz o admin), perde
+ *   CNPJ/CPF, razão social, contatos e endereço, e a conta fica anonimizada e desativada.
+ *   A linha não é apagada porque os pedidos da loja apontam para ela (caixa e histórico).
+ *
+ * Recusa: conta de admin, pedido em andamento como cliente e, a não ser que
+ * `cancelStoreOrders` (admin), pedido em andamento na loja.
+ */
+export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: boolean } = {}): Promise<EraseResult> {
+  const row = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      role: true,
+      stores: { select: { id: true, slug: true, status: true } },
+      oauthAccounts: { where: { provider: "APPLE", refreshToken: { not: null } }, select: { refreshToken: true } },
+    },
+  });
+  if (!row) return { ok: false, message: "Conta não encontrada." };
+  if (row.role === "ADMIN") return { ok: false, message: "Conta de administrador não pode ser excluída. Mude o papel dela antes." };
+
+  const open = await db.order.count({ where: { userId, status: { in: OPEN_ORDER_STATUS } } });
+  if (open > 0) {
+    return {
+      ok: false,
+      message: `Há ${plural(open, "um pedido", "pedidos")} em andamento feito${open === 1 ? "" : "s"} por esta conta. A loja ainda precisa do endereço e do telefone: espere concluir e tente de novo.`,
+    };
+  }
+  const live = row.stores.filter((s) => s.status !== "DELETED");
+  if (live.length && !opts.cancelStoreOrders) {
+    const storeOpen = await db.order.count({ where: { storeId: { in: live.map((s) => s.id) }, status: { in: OPEN_ORDER_STATUS } } });
+    if (storeOpen > 0) {
+      return {
+        ok: false,
+        message: `Sua loja tem ${plural(storeOpen, "um pedido", "pedidos")} em andamento. Conclua ou cancele no painel e tente de novo.`,
+      };
+    }
+  }
+
+  // a loja sai do ar primeiro (não entra pedido novo enquanto a conta é apagada)
+  const cancelledOrders: string[] = [];
+  for (const s of live) cancelledOrders.push(...(await closeStore(s)));
+
+  const storeIds = row.stores.map((s) => s.id);
+  const reviewed = await db.review.findMany({ where: { userId }, select: { storeId: true } });
+  // conta sem loja some de vez; com loja, a linha fica sem nenhum dado pessoal
+  const unusable = storeIds.length ? await hashPassword(randomUUID()) : "";
+
+  const anonymizedOrders = await db.$transaction(async (tx) => {
+    const orders = await tx.order.findMany({ where: { userId }, select: { id: true } });
+    const ids = orders.map((o) => o.id);
+    if (ids.length) {
+      await tx.orderWatch.deleteMany({ where: { orderId: { in: ids } } });
+      await tx.orderItem.updateMany({ where: { orderId: { in: ids } }, data: { note: "" } });
+      // a cópia dos itens no pedido também leva as observações e as respostas em texto livre
+      // às perguntas do serviço (ex.: alergia); é dela que saem o quadro, o histórico e o .ics
+      await tx.$executeRaw`
+        UPDATE "Order" SET "items" = COALESCE((SELECT jsonb_agg(e - 'note' - 'answers') FROM jsonb_array_elements("items") e), '[]'::jsonb)
+        WHERE "userId" = ${userId} AND jsonb_typeof("items") = 'array'`;
+      await tx.order.updateMany({
+        where: { id: { in: ids } },
+        data: {
+          userId: null,
+          customerName: REMOVED_CUSTOMER,
+          customerPhone: "",
+          address: "",
+          reference: "",
+          tokenHash: null,
+          idemKey: null,
+        },
+      });
+    }
+
+    if (!storeIds.length) {
+      // favoritos, avaliações, sessões de recuperação e aparelhos de aviso caem em cascata
+      await tx.user.delete({ where: { id: userId } });
+    } else {
+      await tx.store.updateMany({
+        where: { id: { in: storeIds } },
+        data: {
+          legalName: null,
+          document: null,
+          phone: null,
+          whatsapp: null,
+          email: null,
+          instagram: null,
+          facebook: null,
+          tiktok: null,
+          youtube: null,
+          website: null,
+          address: "",
+          latitude: null,
+          longitude: null,
+          calendarToken: null,
+          acceptingOrders: false,
+        },
+      });
+      // o parecer da verificação cita nome, documento e contatos do dono
+      await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
+      await tx.favorite.deleteMany({ where: { userId } });
+      await tx.review.deleteMany({ where: { userId } });
+      await tx.loyaltyCard.deleteMany({ where: { userId } });
+      await tx.pushSubscription.deleteMany({ where: { userId } });
+      await tx.authToken.deleteMany({ where: { userId } });
+      await tx.oAuthAccount.deleteMany({ where: { userId } });
+      await tx.searchLog.updateMany({ where: { userId }, data: { userId: null } });
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          name: ERASED_USER_NAME,
+          email: `${userId}@${ERASED_DOMAIN}`,
+          phone: null,
+          passwordHash: unusable,
+          passwordSet: false,
+          active: false,
+          sessionVersion: { increment: 1 },
+        },
+      });
+    }
+    for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
+    return ids;
+  });
+
+  return {
+    ok: true,
+    anonymizedOrders,
+    cancelledOrders,
+    closedStores: live.map((s) => s.id),
+    appleTokens: row.oauthAccounts.map((a) => a.refreshToken).filter((t): t is string => !!t),
+    reviews: reviewed.length,
+    mode: storeIds.length ? "anonymized" : "deleted",
+  };
+}

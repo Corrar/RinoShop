@@ -7,8 +7,8 @@ import { after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { OPEN_ORDER_STATUS, SUBSCRIPTION_STATUS } from "@/lib/constants";
-import { cancelOrderWhere } from "@/lib/orders";
+import { SUBSCRIPTION_STATUS } from "@/lib/constants";
+import { closeStore } from "@/lib/store-removal";
 import { notifyOrderStatus } from "@/lib/push";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
@@ -119,24 +119,9 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   if (!p.success) return invalid(p.error);
   const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true, slug: true, status: true } });
   if (!store || store.status === "DELETED") return fail("Loja não encontrada.");
-  // Exclusão lógica: a loja some do app, do painel e das listas, mas pedidos, avaliações e
-  // o livro-caixa continuam inteiros. O endereço (slug) fica livre para outra loja.
-  // primeiro a loja sai (não entra pedido novo), depois cada pedido aberto é cancelado
-  // devolvendo cupom, prêmio do cartão e estoque, e o cliente fica sabendo
-  await db.store.update({
-    where: { id: store.id },
-    data: {
-      status: "DELETED",
-      deletedAt: new Date(),
-      acceptingOrders: false,
-      slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
-    },
-  });
-  const open = await db.order.findMany({ where: { storeId: store.id, status: { in: OPEN_ORDER_STATUS } }, select: { id: true } });
-  const cancelled: string[] = [];
-  for (const o of open)
-    if (await cancelOrderWhere({ id: o.id, status: { in: OPEN_ORDER_STATUS } }, { cancelledBy: "STORE", cancelReason: "A loja saiu do Vitraa." }))
-      cancelled.push(o.id);
+  // exclusão lógica: a loja some do app, mas pedidos, avaliações e o caixa ficam; os pedidos
+  // abertos são cancelados devolvendo cupom, prêmio e estoque, e o cliente fica sabendo
+  const cancelled = await closeStore(store);
   if (cancelled.length) after(() => Promise.all(cancelled.map((id) => notifyOrderStatus(id))).then(() => undefined));
   // loja saiu do Vitraa: os atendimentos cancelados saem do Google Agenda dela e o acesso
   // do Vitraa à conta Google é desfeito (não fica um acesso guardado de ex-lojista)

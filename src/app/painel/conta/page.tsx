@@ -8,6 +8,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
+import { DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
+import Link from "next/link";
 import { changePassword, logout, updateProfile } from "./actions";
 import { logoutEverywhere } from "@/app/(auth)/actions";
 
@@ -67,6 +69,33 @@ export default async function ContaPage() {
               Sair de todos os aparelhos
             </SubmitButton>
           </form>
+          <Card id="excluir">
+            <CardHeader>
+              <div>
+                <CardTitle>Excluir conta e loja</CardTitle>
+                <p className="mt-1 text-[13px] text-fg-3">Seus dados saem do Vitraa. Não dá para desfazer.</p>
+              </div>
+            </CardHeader>
+            <CardBody className="grid gap-4">
+              <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
+                <li>· A loja sai do app e perde CNPJ/CPF, razão social, contatos e endereço.</li>
+                <li>· Os pedidos ficam no caixa (relatórios), sem os seus dados.</li>
+                <li>· Pedidos em andamento precisam ser concluídos ou cancelados antes.</li>
+              </ul>
+              {user.role === "MERCHANT" ? (
+                <DeleteAccountForm hasPassword={user.passwordSet} withStore />
+              ) : (
+                <p className="text-[13.5px] text-fg-2">Conta de administrador não se exclui por aqui.</p>
+              )}
+              <p className="text-[12.5px] text-fg-3">
+                Prefere pedir por e-mail? Veja{" "}
+                <Link href="/excluir-conta" className="font-medium text-ink underline underline-offset-2">
+                  como excluir sua conta
+                </Link>
+                .
+              </p>
+            </CardBody>
+          </Card>
         </div>
       </div>
     </div>

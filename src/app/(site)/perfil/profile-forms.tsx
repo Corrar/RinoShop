@@ -123,8 +123,8 @@ export function PasswordForm() {
   );
 }
 
-/** LGPD: excluir a própria conta (senha, se tiver, + digitar EXCLUIR) */
-export function DeleteAccountForm({ hasPassword = true }: { hasPassword?: boolean }) {
+/** LGPD: excluir a própria conta (senha, se tiver, + digitar EXCLUIR). Lojista: a loja fecha junto. */
+export function DeleteAccountForm({ hasPassword = true, withStore = false }: { hasPassword?: boolean; withStore?: boolean }) {
   const [state, action] = useActionState<ProfileState, FormData>(safeDeleteAccount, null);
   const [open, setOpen] = useState(false);
   if (!open) {
@@ -134,7 +134,7 @@ export function DeleteAccountForm({ hasPassword = true }: { hasPassword?: boolea
         onClick={() => setOpen(true)}
         className="inline-flex h-10 items-center gap-2 rounded-full border border-line-2 px-4 text-[14px] font-medium text-danger transition-colors hover:bg-coral-soft"
       >
-        <Trash2 className="size-4" /> Quero excluir minha conta
+        <Trash2 className="size-4" /> {withStore ? "Quero excluir minha conta e a loja" : "Quero excluir minha conta"}
       </button>
     );
   }
@@ -159,7 +159,7 @@ export function DeleteAccountForm({ hasPassword = true }: { hasPassword?: boolea
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <SubmitButton variant="danger" className="w-full sm:w-auto sm:px-6" pendingText="Excluindo…">
-          Excluir minha conta
+          {withStore ? "Excluir conta e loja" : "Excluir minha conta"}
         </SubmitButton>
         <button
           type="button"
