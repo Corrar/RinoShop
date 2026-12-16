@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ReplyForm } from "@/components/painel/reply-form";
+import { ReportButton } from "@/components/site/report-button";
 import { replyReview } from "./actions";
 
 export const metadata: Metadata = { title: "Avaliações" };
@@ -16,7 +17,8 @@ type Review = Awaited<ReturnType<typeof loadReviews>>[number];
 
 function loadReviews(storeId: string) {
   return db.review.findMany({
-    where: { storeId },
+    // oculta pela moderação já saiu do ar
+    where: { storeId, hiddenAt: null },
     include: { user: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
   });
@@ -227,6 +229,8 @@ function ReviewCard({ review: r, storeName }: { review: Review; storeName: strin
             </span>
           </div>
         </div>
+        {/* ofensa, dados pessoais, avaliação falsa: o admin analisa e pode tirar do ar */}
+        <ReportButton target="REVIEW" id={r.id} className="shrink-0" />
       </div>
       {r.comment.trim() ? (
         <p className="text-[15px] leading-relaxed text-fg">{r.comment}</p>

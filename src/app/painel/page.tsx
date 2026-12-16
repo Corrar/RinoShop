@@ -102,7 +102,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
-    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
+    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     db.adProduct.findFirst({ where: { active: true }, orderBy: { pricePerDay: "asc" }, select: { pricePerDay: true } }),

@@ -507,6 +507,8 @@ export const getStorePage = cache(async (slug: string) => {
       products: { where: { available: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       coupons: { where: activeCouponWhere(now), orderBy: { endsAt: "asc" } },
       reviews: {
+        // oculta pela moderação não aparece
+        where: { hiddenAt: null },
         orderBy: { createdAt: "desc" },
         take: 30,
         include: { user: { select: { id: true, name: true } } },

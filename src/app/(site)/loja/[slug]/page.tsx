@@ -26,6 +26,7 @@ import { CouponStrip } from "@/components/site/store/coupon-strip";
 import { StoreMenu } from "@/components/site/store/menu";
 import { OnRequestPanel } from "@/components/site/store/on-request";
 import { StoreReviews } from "@/components/site/store/reviews";
+import { ReportButton } from "@/components/site/report-button";
 import { StoreHeader } from "@/components/site/store/store-header";
 import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
@@ -114,8 +115,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
-      ? db.review.findUnique({
-          where: { storeId_userId: { storeId: store.id, userId: user.id } },
+      ? db.review.findFirst({
+          where: { storeId: store.id, userId: user.id, hiddenAt: null },
           include: { user: { select: { id: true, name: true } } },
         })
       : null,
@@ -371,6 +372,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               loginHref={loginHref}
               initialRating={nota}
             />
+
+            {/* política de conteúdo: qualquer pessoa denuncia uma loja pelo próprio app */}
+            {user?.id !== store.ownerId && (
+              <p className="mt-8 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[13px] text-fg-3">
+                Viu algo errado nesta loja?
+                <ReportButton target="STORE" id={store.id} label="Denunciar loja" className="text-[13px]" />
+              </p>
+            )}
           </div>
 
           <aside className="hidden pt-6 xl:block" aria-label="Sua sacola">

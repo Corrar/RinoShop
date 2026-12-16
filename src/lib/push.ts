@@ -310,7 +310,7 @@ export function remindStoreLater(o: { id: string; status: string; storeRemindedA
  * ligar nada: e-mail sempre (quando o Resend está configurado) e push nos aparelhos que já
  * permitiram avisos. Erro de envio não atrapalha quem chamou.
  */
-export async function notifyAdmins(payload: PushPayload) {
+export async function notifyAdmins(payload: PushPayload, outro = "Aviso automático da verificação de lojas do Vitraa.") {
   try {
     const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
     const url = payload.url ? `${siteUrl()}${payload.url}` : siteUrl();
@@ -320,7 +320,7 @@ export async function notifyAdmins(payload: PushPayload) {
       intro: payload.body,
       button: "Abrir no admin",
       url,
-      outro: "Aviso automático da verificação de lojas do Vitraa.",
+      outro,
     });
     await Promise.all(
       admins.flatMap((a) => [

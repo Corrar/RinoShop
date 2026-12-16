@@ -37,7 +37,7 @@ export const metadata: Metadata = {
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
   const [unanswered, pendingPayments, newOrders, settings] = await Promise.all([
-    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
+    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
     getSettings(),

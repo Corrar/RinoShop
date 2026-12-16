@@ -3,6 +3,7 @@ import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ratingText } from "@/components/site/bits";
 import { ReviewForm } from "@/components/site/review-form";
+import { ReportButton } from "@/components/site/report-button";
 
 type Review = {
   id: string;
@@ -189,6 +190,7 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
           </b>
           <Stars value={r.rating} size="size-3" />
           <span className="text-fg-3">{relative(r.createdAt)}</span>
+          {!mine && <ReportButton target="REVIEW" id={r.id} className="ml-auto min-h-6 text-[12px]" />}
         </div>
         {/* comentário num balão cinza, como as mensagens do chat */}
         <p

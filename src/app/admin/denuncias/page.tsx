@@ -1,0 +1,152 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Flag, Star } from "lucide-react";
+import { requireAdmin } from "@/lib/auth";
+import { listReports, type ReportRow } from "@/lib/reports";
+import { reportReasonLabel } from "@/lib/report-reasons";
+import { relative } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ActionButton } from "@/components/admin/action-form";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState, PageHeader } from "@/components/ui/misc";
+import { dismissReport, hideReportedReview, restoreReportedReview, suspendReportedStore } from "./actions";
+
+export const metadata: Metadata = { title: "Denúncias" };
+
+const RESOLUTION: Record<string, string> = {
+  HIDE_REVIEW: "Avaliação oculta",
+  SUSPEND_STORE: "Loja suspensa",
+  NONE: "Sem ação",
+};
+
+function who(r: ReportRow) {
+  if (!r.reporter) return "Visitante sem conta";
+  const role = r.reporter.role === "MERCHANT" ? " (lojista)" : r.reporter.role === "ADMIN" ? " (admin)" : "";
+  return `${r.reporter.name}${role} · ${r.reporter.email}`;
+}
+
+export default async function ReportsPage() {
+  // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
+  await requireAdmin();
+  const { open, resolved } = await listReports();
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
+      <PageHeader
+        eyebrow="Moderação"
+        emoji="🚩"
+        title="Denúncias"
+        description="Avaliações e lojas que clientes, visitantes e lojistas denunciaram pelo app. Oculte a avaliação ou suspenda a loja quando quebrar as regras; se não houver problema, marque como resolvida."
+      />
+
+      <section className="grid gap-3" aria-labelledby="abertas">
+        <h2 id="abertas" className="flex items-center gap-2 text-[17px] font-semibold text-ink">
+          Abertas <Badge tone={open.length ? "coral" : "neutral"}>{open.length}</Badge>
+        </h2>
+        {open.length === 0 ? (
+          <EmptyState icon={<Flag />} title="Nenhuma denúncia aberta" description="Quando alguém denunciar uma avaliação ou loja, ela aparece aqui." />
+        ) : (
+          <ul className="grid gap-3">
+            {open.map((r) => (
+              <ReportCard key={r.id} r={r} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {resolved.length > 0 && (
+        <section className="grid gap-3" aria-labelledby="resolvidas">
+          <h2 id="resolvidas" className="text-[17px] font-semibold text-ink">
+            Resolvidas há pouco
+          </h2>
+          <ul className="grid gap-3">
+            {resolved.map((r) => (
+              <ReportCard key={r.id} r={r} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ReportCard({ r }: { r: ReportRow }) {
+  const isOpen = r.status === "OPEN";
+  const review = r.review;
+  return (
+    <li className={cn("grid gap-3 rounded-[22px] bg-card p-5 shadow-float", !isOpen && "opacity-80")}>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <Badge tone={r.target === "REVIEW" ? "amber" : "lavender"}>{r.target === "REVIEW" ? "Avaliação" : "Loja"}</Badge>
+        <b className="font-semibold text-ink">{reportReasonLabel(r.reason)}</b>
+        <span className="text-fg-3">· {relative(r.createdAt)}</span>
+        {!isOpen && r.resolution && <Badge tone="mint">{RESOLUTION[r.resolution] ?? "Resolvida"}</Badge>}
+      </div>
+      {r.details && <p className="rounded-2xl bg-sunken px-4 py-2.5 text-[14px] leading-relaxed text-ink">“{r.details}”</p>}
+      <p className="text-[12.5px] text-fg-2">Denunciado por {who(r)}</p>
+
+      {review ? (
+        <div className="rounded-2xl border border-line p-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+            <b className="font-semibold text-ink">{review.user.name}</b>
+            <span className="inline-flex items-center gap-0.5 text-ink" aria-label={`${review.rating} de 5 estrelas`}>
+              {review.rating} <Star className="size-3.5 fill-amber text-amber" aria-hidden />
+            </span>
+            <span className="text-fg-3">em</span>
+            <Link href={`/admin/lojas/${r.store.id}`} className="font-medium text-ink underline underline-offset-2">
+              {r.store.name}
+            </Link>
+            {review.hiddenAt && <Badge tone="danger">Oculta</Badge>}
+          </div>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-fg">{review.comment || "Avaliou sem comentar."}</p>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line p-4 text-[14px]">
+          <Link href={`/admin/lojas/${r.store.id}`} className="font-semibold text-ink underline underline-offset-2">
+            {r.store.name}
+          </Link>
+          <Link href={`/loja/${r.store.slug}`} target="_blank" className="text-[13px] text-fg-2 underline underline-offset-2">
+            ver no app
+          </Link>
+          {r.store.status !== "ACTIVE" && <Badge tone="danger">{r.store.status === "SUSPENDED" ? "Suspensa" : r.store.status}</Badge>}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {review && !review.hiddenAt && (
+          <ActionButton
+            action={hideReportedReview}
+            fields={{ id: r.id }}
+            variant="ink"
+            confirm="Tirar esta avaliação do ar?"
+            confirmLabel="Ocultar"
+            className="rounded-full"
+          >
+            Ocultar avaliação
+          </ActionButton>
+        )}
+        {review?.hiddenAt && (
+          <ActionButton action={restoreReportedReview} fields={{ id: r.id }} variant="outline" className="rounded-full">
+            Mostrar de novo
+          </ActionButton>
+        )}
+        {r.target === "STORE" && r.store.status !== "SUSPENDED" && r.store.status !== "DELETED" && (
+          <ActionButton
+            action={suspendReportedStore}
+            fields={{ id: r.id }}
+            variant="danger"
+            confirm={`Suspender ${r.store.name}? Ela sai do app.`}
+            confirmLabel="Suspender"
+            className="rounded-full"
+          >
+            Suspender loja
+          </ActionButton>
+        )}
+        {isOpen && (
+          <ActionButton action={dismissReport} fields={{ id: r.id }} variant="secondary" className="rounded-full">
+            Resolver sem ação
+          </ActionButton>
+        )}
+      </div>
+    </li>
+  );
+}

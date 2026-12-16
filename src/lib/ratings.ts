@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 
 /**
- * Recalcula nota média e total da loja.
+ * Recalcula nota média e total da loja (sem as avaliações ocultas pela moderação).
  *
  * Primeiro trava a linha da loja (comando separado) e só depois faz a conta: em READ COMMITTED
  * cada comando enxerga o que já foi confirmado quando ele começa. Se a conta viesse no mesmo
@@ -18,8 +18,8 @@ export async function recalcStoreRating(client: Prisma.TransactionClient | typeo
   await client.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR NO KEY UPDATE`;
   await client.$executeRaw`
     UPDATE "Store" s SET
-      "ratingAvg" = COALESCE((SELECT ROUND(AVG(r."rating")::numeric, 1) FROM "Review" r WHERE r."storeId" = ${storeId}), 0),
-      "ratingCount" = (SELECT COUNT(*) FROM "Review" r WHERE r."storeId" = ${storeId})
+      "ratingAvg" = COALESCE((SELECT ROUND(AVG(r."rating")::numeric, 1) FROM "Review" r WHERE r."storeId" = ${storeId} AND r."hiddenAt" IS NULL), 0),
+      "ratingCount" = (SELECT COUNT(*) FROM "Review" r WHERE r."storeId" = ${storeId} AND r."hiddenAt" IS NULL)
     WHERE s."id" = ${storeId}`;
 }
 
