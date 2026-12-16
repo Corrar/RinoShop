@@ -1,0 +1,78 @@
+# Ficha do Vitraa na Google Play
+
+Tudo para preencher a ficha da loja no Play Console. As imagens estão nesta pasta.
+O passo a passo para gerar e enviar o app está em `docs/PUBLICAR-LOJAS.md` (seção 4).
+
+## Textos
+
+**Nome do app** (até 30 caracteres)
+
+> Vitraa: comércio da Região
+
+**Descrição curta** (até 80 caracteres)
+
+> Peça e encomende das lojas de Rinópolis e Piacatu, direto pelo celular.
+
+**Descrição completa** (até 4.000 caracteres)
+
+> O Vitraa reúne o comércio de Rinópolis e Piacatu num app só. Encontre lojas, restaurantes, docerias, farmácias e prestadores de serviço da sua cidade, veja o que está aberto agora e faça o pedido direto com a loja.
+>
+> O QUE VOCÊ FAZ NO VITRAA
+> • Peça com entrega ou retirada, com a taxa e o prazo de cada loja à vista.
+> • Encomende bolos, salgados e outros itens feitos sob encomenda, escolhendo o dia.
+> • Agende serviços (como manicure, mecânico ou lavagem) com dia e período preferidos.
+> • Acompanhe o pedido em tempo real e receba um aviso quando ele mudar de etapa.
+> • Use cupons de desconto das lojas da cidade e junte selos no cartão fidelidade.
+> • Fale com a loja pelo WhatsApp, ligue ou abra o caminho no mapa com um toque.
+> • Salve suas lojas favoritas e veja o Top 10 do que a cidade mais pede.
+>
+> PARA QUEM TEM LOJA
+> Cadastre sua loja de graça e monte o cardápio em minutos: dá até para tirar foto do cardápio impresso e o Vitraa preenche os produtos para você. Receba os pedidos com aviso no celular, organize o quadro de pedidos e acompanhe quantas pessoas visitaram sua loja.
+>
+> FEITO PARA A NOSSA REGIÃO
+> O Vitraa nasceu em Rinópolis/SP para fortalecer o comércio local. O pagamento é combinado direto com a loja (PIX, cartão na entrega ou dinheiro), sem intermediários.
+>
+> Dúvidas ou sugestões: atendimento@vitraa.com.br
+
+**Categoria:** Compras. **Tags sugeridas:** Compras, Entrega de comida, Marketplace local.
+
+**E-mail de contato:** atendimento@vitraa.com.br · **Site:** https://vitraa.com.br ·
+**Política de privacidade:** https://vitraa.com.br/privacidade
+
+## Imagens
+
+| Onde no Play Console | Arquivo |
+|---|---|
+| Ícone do app (512 x 512) | `icone-512.png` |
+| Gráfico de recursos (1024 x 500) | `feature-graphic-1024x500.png` |
+| Capturas de tela do telefone (2 a 8; 1080 x 1920) | `celular-1.jpg` a `celular-6.jpg` |
+
+As capturas 2 a 6 usam as lojas de demonstração do ambiente de testes, porque a
+produção ainda tem poucas lojas com cardápio. Quando houver lojas reais com fotos,
+vale trocar por capturas do site no ar.
+
+## Questionários do Play Console
+
+- **Anúncios:** não, o app não mostra anúncios de terceiros. ("Destaques" são
+  lojas da própria plataforma em evidência, não anúncios de rede.)
+- **Acesso ao app:** a maior parte funciona sem login. Para o revisor, crie uma
+  conta de cliente de teste e informe e-mail e senha no campo de instruções.
+  Nunca use a conta de administrador.
+- **Classificação do conteúdo:** categoria "Utilitários, produtividade,
+  comunicação ou outros" → sem violência, sem conteúdo sexual, sem jogos de azar.
+  Marque que há **interação entre usuários** (avaliações de lojas) e **compra de
+  bens físicos**.
+- **Público-alvo:** 18 anos ou mais (pedidos e pagamentos). Não é voltado a
+  crianças.
+- **App de notícias / governo / saúde / financeiro:** não.
+- **Segurança dos dados:** use a lista do fim de `docs/PUBLICAR-LOJAS.md`.
+- **Pagamentos:** pedidos são de bens físicos e serviços presenciais, pagos fora
+  do app, o que a Play permite. O plano e os destaques do lojista (serviços
+  digitais) **não aparecem dentro do app Android**: o Vitraa esconde essas telas
+  quando abre pelo app (ver "Modo app Android" em `docs/PUBLICAR-LOJAS.md`).
+
+## Países
+
+Em **Alcance e dispositivos → Países/regiões**, marque **somente Brasil**. Isso
+mantém válida a declaração de "não comerciante" feita na criação da conta (ela só
+vale fora da União Europeia e do Reino Unido).
