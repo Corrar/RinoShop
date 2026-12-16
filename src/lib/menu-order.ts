@@ -46,3 +46,13 @@ export function renumber<T extends { id: string; section?: string | null; sortOr
     .flatMap((s) => s.items)
     .map((p, i) => ({ id: p.id, sortOrder: i }));
 }
+
+/**
+ * Produtos que ficam fora da loja pelo limite do plano (a vitrine pega os N primeiros pela
+ * ordem gravada, `sortOrder`). Sem mudanças na tela vale a ordem gravada (`raw`), que pode
+ * intercalar seções; depois de mexer, vale a ordem da tela (`shown`), que é a que será gravada.
+ */
+export function hiddenByPlan({ raw, shown, limit, dirty }: { raw: string[]; shown: string[]; limit: number | null; dirty: boolean }): Set<string> {
+  if (limit == null) return new Set();
+  return new Set((dirty ? shown : raw).slice(limit));
+}

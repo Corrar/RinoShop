@@ -21,6 +21,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowLeft, ChevronDown, ChevronUp, GripVertical, Loader2, Undo2 } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
 import { runAction } from "@/lib/safe-action";
+import { hiddenByPlan } from "@/lib/menu-order";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,7 @@ export function MenuOrganizer({
   action,
   storeSlug,
   visibleLimit = null,
+  storedOrder,
   inApp = false,
 }: {
   initial: OrganizerGroup[];
@@ -50,6 +52,8 @@ export function MenuOrganizer({
   storeSlug: string;
   /** plano com menos vagas que produtos: só os primeiros desta ordem aparecem na loja */
   visibleLimit?: number | null;
+  /** ids na ordem gravada (a da vitrine), que pode intercalar seções */
+  storedOrder: string[];
   /** app da Play Store: sem convite para trocar de plano */
   inApp?: boolean;
 }) {
@@ -67,8 +71,11 @@ export function MenuOrganizer({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  /** produtos que ficam fora da loja pelo limite do plano, na ordem atual da tela */
-  const hidden = useMemo(() => new Set(visibleLimit == null ? [] : flatIds(groups).slice(visibleLimit)), [groups, visibleLimit]);
+  /** produtos fora da loja pelo limite do plano: hoje (ordem gravada) ou depois de salvar (ordem da tela) */
+  const hidden = useMemo(
+    () => hiddenByPlan({ raw: storedOrder, shown: flatIds(groups), limit: visibleLimit, dirty }),
+    [groups, visibleLimit, dirty, storedOrder],
+  );
 
   const sectionOfItem = useMemo(() => {
     const m = new Map<string, string>();

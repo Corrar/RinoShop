@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupBySection, renumber } from "@/lib/menu-order";
+import { groupBySection, hiddenByPlan, renumber } from "@/lib/menu-order";
 
 const p = (id: string, section: string, sortOrder: number) => ({ id, section, sortOrder });
 
@@ -53,5 +53,23 @@ describe("numeração nova a partir da ordem escolhida", () => {
     // a vitrine monta a seção na primeira vez que ela aparece: seção picada confundiria a ordem
     const r = renumber(current, ["a", "c", "b", "d"]);
     expect(r.map((x) => x.id)).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("produtos fora da loja pelo limite do plano", () => {
+  // vitrine: A1(0) B1(1) A2(2); organizador agrupa A:[A1, A2] B:[B1]
+  const raw = ["A1", "B1", "A2"];
+  const grouped = ["A1", "A2", "B1"];
+
+  it("sem mexer na ordem: marca o que a vitrine esconde hoje (ordem gravada)", () => {
+    expect([...hiddenByPlan({ raw, shown: grouped, limit: 2, dirty: false })]).toEqual(["A2"]);
+  });
+
+  it("depois de mexer: marca o que ficará de fora ao salvar (ordem da tela)", () => {
+    expect([...hiddenByPlan({ raw, shown: grouped, limit: 2, dirty: true })]).toEqual(["B1"]);
+  });
+
+  it("sem limite: ninguém fica de fora", () => {
+    expect(hiddenByPlan({ raw, shown: grouped, limit: null, dirty: false }).size).toBe(0);
   });
 });
