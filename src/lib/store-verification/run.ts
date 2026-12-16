@@ -260,12 +260,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
         try {
           revalidatePath("/", "layout");
         } catch {}
-        await sendPushToUser(store.ownerId, {
-          title: "Sua loja foi aprovada!",
-          body: `${store.name} já aparece no Vitraa. Capriche nas fotos e nos produtos.`,
-          url: "/painel",
-          tag: "vitraa-loja-aprovada",
-        });
+        await notifyOwnerApproved(store);
       }
     }
 
@@ -344,8 +339,18 @@ function errorText(e: unknown) {
   return e instanceof Error ? e.message.slice(0, 300) : "Erro desconhecido";
 }
 
+/** Avisa o lojista que a loja entrou no ar (pelo agente ou pelo admin). Nunca lança. */
+export async function notifyOwnerApproved(store: { name: string; ownerId: string }) {
+  await sendPushToUser(store.ownerId, {
+    title: "Sua loja foi aprovada!",
+    body: `${store.name} já aparece no Vitraa. Capriche nas fotos e nos produtos.`,
+    url: "/painel",
+    tag: "vitraa-loja-aprovada",
+  }).catch((e) => console.error("push: loja aprovada", e));
+}
+
 /** Avisa o lojista da recusa (celular e e-mail), com o motivo e o caminho para pedir revisão */
-async function notifyOwnerRejected(store: { name: string; ownerId: string; owner: { email: string } }, reason: string) {
+export async function notifyOwnerRejected(store: { name: string; ownerId: string; owner: { email: string } }, reason: string) {
   await sendPushToUser(store.ownerId, {
     title: "Não conseguimos aprovar sua loja",
     body: `${reason} Se for engano, fale com o suporte.`.slice(0, 180),

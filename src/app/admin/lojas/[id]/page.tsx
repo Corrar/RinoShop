@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowUpRight, BadgeCheck, Eye, MessageCircle, Wallet, Packag
 import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
 import { Table } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
@@ -80,16 +80,27 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
             </ActionButton>
           )}
           {s.status === "PENDING" && (
-            <ActionButton
-              action={rejectStore}
-              fields={{ id: s.id }}
-              variant="outline"
-              size="md"
-              confirm="O cadastro sai da fila e o lojista vê que foi recusado. Recusar?"
-              confirmLabel="Recusar"
-            >
-              Recusar
-            </ActionButton>
+            <details className="group open:w-full open:rounded-xl open:border open:border-line open:px-4 open:py-3">
+              <summary className="inline-flex h-10 cursor-pointer list-none items-center rounded-xl border border-line px-4 text-[14px] font-medium text-fg-2 hover:text-fg group-open:h-auto group-open:border-0 group-open:px-0">
+                Recusar com motivo…
+              </summary>
+              <ActionForm action={rejectStore} className="mt-3 grid gap-3">
+                <input type="hidden" name="id" value={s.id} />
+                <Textarea
+                  name="reason"
+                  rows={2}
+                  maxLength={300}
+                  className="min-h-16"
+                  placeholder="O que o lojista precisa corrigir. Ex.: o CNPJ informado está baixado na Receita."
+                />
+                <p className="text-[12.5px] text-fg-3">O lojista recebe o motivo no celular e por e-mail. Em branco, vai uma mensagem genérica.</p>
+                <div>
+                  <ConfirmSubmit variant="danger" size="sm" confirm="O cadastro sai da fila e o lojista recebe o motivo. Recusar?" confirmLabel="Recusar">
+                    Recusar
+                  </ConfirmSubmit>
+                </div>
+              </ActionForm>
+            </details>
           )}
           {s.status === "ACTIVE" && (
             <ActionButton

@@ -13,7 +13,7 @@ import { notifyOrderStatus } from "@/lib/push";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { rateLimit, waitText } from "@/lib/rate-limit";
-import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { notifyOwnerApproved, notifyOwnerRejected, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 
 /** Mudanças em loja afetam o app público, o caixa e as listas do admin */
 function revalidateStore(id?: string) {
@@ -32,6 +32,8 @@ export async function approveStore(_prev: ActionState, fd: FormData): Promise<Ac
   // recusada (pelo agente ou pelo admin) também pode ser aprovada: o admin tem a palavra final
   if (store.status !== "PENDING" && store.status !== "REJECTED") return fail("Esta loja não está aguardando aprovação.");
   await db.store.update({ where: { id: store.id }, data: { status: "ACTIVE", rejectReason: null } });
+  // o lojista estava esperando "em análise": avisa no celular
+  after(() => notifyOwnerApproved(store));
   revalidateStore(store.id);
   return ok(`${store.name} aprovada e já aparece no app.`);
 }
@@ -48,12 +50,15 @@ export async function rejectStore(_prev: ActionState, fd: FormData): Promise<Act
   await requireAdmin();
   const p = rejectSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const store = await db.store.findFirst({ where: { id: p.data.id, deletedAt: null, status: "PENDING" }, select: { id: true, name: true } });
-  if (!store) return fail("Esta loja não está aguardando aprovação.");
-  await db.store.update({
-    where: { id: store.id },
-    data: { status: "REJECTED", rejectReason: p.data.reason || "Não conseguimos confirmar os dados do cadastro." },
+  const store = await db.store.findFirst({
+    where: { id: p.data.id, deletedAt: null, status: "PENDING" },
+    select: { id: true, name: true, ownerId: true, owner: { select: { email: true } } },
   });
+  if (!store) return fail("Esta loja não está aguardando aprovação.");
+  const reason = p.data.reason || "Não conseguimos confirmar os dados do cadastro.";
+  await db.store.update({ where: { id: store.id }, data: { status: "REJECTED", rejectReason: reason } });
+  // o lojista recebe o motivo no celular e por e-mail, com o caminho para pedir revisão
+  after(() => notifyOwnerRejected(store, reason));
   revalidateStore(store.id);
   return ok(`Cadastro de ${store.name} recusado.`);
 }
