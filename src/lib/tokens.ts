@@ -36,6 +36,15 @@ export async function findAuthToken(raw: string) {
   return t;
 }
 
+/**
+ * Invalida os links pendentes da conta (convite e troca de senha). Usado quando a conta muda
+ * de papel (um link mandado a um lojista não pode virar porta de entrada de um admin) e ao
+ * derrubar as sessões.
+ */
+export async function revokeAuthLinks(userId: string) {
+  await db.authToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } });
+}
+
 /** Marca como usado (condicional: dois envios simultâneos não usam o mesmo link) */
 export async function consumeAuthToken(id: string) {
   const res = await db.authToken.updateMany({ where: { id, usedAt: null }, data: { usedAt: new Date() } });

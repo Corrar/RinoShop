@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ROLES } from "@/lib/constants";
+import { revokeAuthLinks } from "@/lib/tokens";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { eraseAccount, isErasedEmail } from "@/lib/account-deletion";
@@ -21,11 +22,21 @@ export async function setUserRole(_prev: ActionState, fd: FormData): Promise<Act
   const user = await db.user.findUnique({ where: { id: p.data.id }, select: { id: true, role: true } });
   if (!user) return fail("Usuário não encontrado.");
   if (user.role === p.data.role) return ok("Nada mudou.");
+  // consumidor não entra no painel: a loja seguiria no ar recebendo pedidos que ninguém vê
+  if (p.data.role === "CUSTOMER") {
+    const store = await db.store.findFirst({
+      where: { ownerId: user.id, deletedAt: null, status: { not: "DELETED" } },
+      select: { name: true },
+    });
+    if (store) return fail(`Esta conta é dona da loja ${store.name}. Suspenda ou exclua a loja antes de tirar o acesso ao painel.`);
+  }
   // rebaixar um admin derruba as sessões abertas dele
   await db.user.update({
     where: { id: user.id },
     data: { role: p.data.role, ...(user.role === "ADMIN" ? { sessionVersion: { increment: 1 } } : {}) },
   });
+  // link de convite ou de troca de senha mandado antes não vale para o papel novo
+  await revokeAuthLinks(user.id);
   revalidatePath("/admin/usuarios");
   return ok("Papel atualizado.");
 }
