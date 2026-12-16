@@ -941,12 +941,13 @@ describe("cupom de boas-vindas: só no primeiro pedido do cliente na loja", () =
   });
 
   it("primeiro pedido cancelado não conta: o cliente pode usar de novo", async () => {
-    const c = await newCoupon({ firstOrderOnly: true });
+    // sem "uma vez por cliente": quem segura (e depois solta) é só a regra de primeiro pedido
+    const c = await newCoupon({ firstOrderOnly: true, oncePerCustomer: false });
     const fresh = await db.user.create({ data: { name: NAME, email: `vitest-welcome-d-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
     try {
       const o = await place("18990004404", c.code, fresh.id);
+      await expect(place("18990004404", c.code, fresh.id)).rejects.toThrow(/primeiro pedido/);
       await db.order.update({ where: { id: o.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
-      await db.coupon.update({ where: { id: c.id }, data: { uses: 0 } });
       await expect(place("18990004404", c.code, fresh.id)).resolves.toBeTruthy();
     } finally {
       await db.order.deleteMany({ where: { userId: fresh.id } });
@@ -955,7 +956,7 @@ describe("cupom de boas-vindas: só no primeiro pedido do cliente na loja", () =
   });
 
   it("dois primeiros pedidos ao mesmo tempo: só um leva o cupom", async () => {
-    const c = await newCoupon({ firstOrderOnly: true });
+    const c = await newCoupon({ firstOrderOnly: true, oncePerCustomer: false });
     const fresh = await db.user.create({ data: { name: NAME, email: `vitest-welcome-e-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
     try {
       const r = await Promise.allSettled([place("18990004405", c.code, fresh.id), place("18990004405", c.code, fresh.id)]);
@@ -964,5 +965,25 @@ describe("cupom de boas-vindas: só no primeiro pedido do cliente na loja", () =
       await db.order.deleteMany({ where: { userId: fresh.id } });
       await db.user.delete({ where: { id: fresh.id } });
     }
+  });
+
+  it("loja com dois cupons de boas-vindas: pedidos juntos, um com cada, só um passa", async () => {
+    const [a, b] = [await newCoupon({ firstOrderOnly: true }), await newCoupon({ firstOrderOnly: true })];
+    const fresh = await db.user.create({ data: { name: NAME, email: `vitest-welcome-f-${randomUUID().slice(0, 8)}@example.com`, passwordHash: "x" }, select: { id: true } });
+    try {
+      for (let i = 0; i < 3; i++) {
+        const r = await Promise.allSettled([place("18990004406", a.code, fresh.id), place("18990004406", b.code, fresh.id)]);
+        expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+        await db.order.deleteMany({ where: { userId: fresh.id } });
+      }
+    } finally {
+      await db.order.deleteMany({ where: { userId: fresh.id } });
+      await db.user.delete({ where: { id: fresh.id } });
+    }
+  });
+
+  it("sem conta, o motivo fala do primeiro pedido (igual à sacola)", async () => {
+    const c = await newCoupon({ firstOrderOnly: true });
+    await expect(place("18990004407", c.code, null)).rejects.toThrow(/primeiro pedido/);
   });
 });

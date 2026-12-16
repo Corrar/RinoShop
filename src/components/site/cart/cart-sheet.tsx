@@ -195,7 +195,12 @@ function CartBody({ titleId }: { titleId: string }) {
           idemKey.current = "";
           setPendingKey(store.id, null);
         }
-        toast.error(res.message);
+        // boas-vindas recusado pelo servidor (ex.: o WhatsApp já tem pedido na loja, e a vitrine só
+        // conhece a conta): tira o cupom para o total ficar certo, em vez de ele seguir "valendo"
+        if (res.message.startsWith(FIRST_ORDER_ONLY_MESSAGE)) {
+          ctx.removeCoupon();
+          toast.error(`${FIRST_ORDER_ONLY_MESSAGE} Tiramos o cupom da sacola: confira o total e envie de novo.`);
+        } else toast.error(res.message);
         // a recusa pode vir de algo que mudou na loja (vaga que lotou, pergunta nova): busca de novo
         setAgendaTick((t) => t + 1);
         router.refresh();

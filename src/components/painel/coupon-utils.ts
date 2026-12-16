@@ -44,6 +44,26 @@ export function couponBenefit(c: Pick<CouponLike, "discountType" | "discountValu
   }
 }
 
+/**
+ * Campos com que o formulário de cupom novo abre: do zero, ou já preenchido por um modelo.
+ * O modelo "Boas-vindas" precisa chegar com a regra de primeiro pedido ligada, senão o título
+ * promete "primeira compra" e o cupom vale para todo mundo.
+ */
+export function newCouponBase(model?: CouponTemplate | null) {
+  const firstOrderOnly = Boolean(model?.coupon.firstOrderOnly);
+  return {
+    code: "",
+    title: "",
+    description: "",
+    discountType: "PERCENT",
+    discountValue: 10,
+    minOrder: null as number | null,
+    ...model?.coupon,
+    oncePerCustomer: true,
+    firstOrderOnly,
+  };
+}
+
 export type CouponTemplate = {
   key: string;
   emoji: string;
