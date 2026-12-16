@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalPage } from "@/components/site/legal/legal-page";
 import { LegalContact, LegalIdentity } from "@/components/site/legal/legal-info";
 import { getSettings } from "@/lib/settings";
@@ -20,20 +21,50 @@ export default async function PrivacyPage() {
       <ul>
         <li>
           <b>Conta:</b> nome, e-mail, telefone (opcional) e senha (guardada só como código criptográfico, nunca em texto). Se
-          você entra com Google, recebemos dele só o seu nome e e-mail.
+          você entra com Google ou com Apple, recebemos deles só o seu nome e e-mail (na Apple, pode ser um e-mail oculto).
         </li>
         <li>
-          <b>Pedidos:</b> itens, valores, forma de pagamento, nome, WhatsApp e, na entrega, endereço e referência. Com conta,
-          também os cupons usados e os selos do cartão fidelidade.
+          <b>Pedidos:</b> itens, valores, forma de pagamento, nome, WhatsApp e, na entrega, endereço e referência. Em serviços,
+          também o dia e o horário preferidos e as suas respostas às perguntas da loja (ex.: modelo do carro). Com conta, também
+          os cupons usados e os selos do cartão fidelidade.
         </li>
         <li>
-          <b>Lojistas:</b> dados da loja (nome, endereço, WhatsApp, fotos, CPF ou CNPJ) e o resultado da verificação feita no
-          cadastro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta Google conectada e uma chave de acesso
-          cifrada, usada só para escrever na agenda &ldquo;Vitraa&rdquo;. Ao desconectar no painel, os dois são apagados.
+          <b>Localização (opcional):</b> só quando você toca em &ldquo;Usar minha localização&rdquo; no endereço de entrega. O
+          celular informa a posição exata (GPS), que usamos uma única vez para achar a rua e o bairro e preencher o endereço. A
+          posição não fica guardada.
         </li>
         <li>
-          <b>Uso do app:</b> buscas e visitas às lojas, de forma agregada, para mostrar resultados melhores e métricas às lojas.
-          O endereço IP é guardado apenas cifrado, para limitar abusos.
+          <b>Avaliações:</b> a nota e o comentário que você escreve sobre uma loja aparecem na página dela, com o seu primeiro
+          nome.
+        </li>
+        <li>
+          <b>Lojistas:</b> dados da loja (nome, razão social, endereço, telefone, WhatsApp, e-mail, redes sociais, fotos, CPF ou
+          CNPJ) e o resultado da verificação feita no cadastro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta
+          Google conectada e uma chave de acesso cifrada, usada só para escrever na agenda &ldquo;Vitraa&rdquo;. Ao desconectar
+          no painel, os dois são apagados.
+        </li>
+        <li>
+          <b>Uso do app:</b> as buscas feitas no app (com conta, ficam ligadas a ela até você excluir a conta; sem conta, só com
+          um código derivado do endereço IP, nunca o IP em si), as visitas e os cliques nas lojas (WhatsApp, cupons, favoritas,
+          destaques), contados por loja e sem identificar você, e, no site, páginas vistas e tempo de carregamento medidos sem
+          cookies (Vercel Web Analytics e Speed Insights).
+        </li>
+        <li>
+          <b>Segurança e erros:</b> o endereço IP é usado para limitar abusos (excesso de tentativas de login, cadastro e
+          outras ações) e fica guardado só durante a janela de cada limite, de minutos a algumas horas, e é apagado depois. Erros
+          do app são registrados (página e mensagem do erro) e apagados em 30 dias.
+        </li>
+        <li>
+          <b>Avisos no celular:</b> se você permitir as notificações, guardamos o endereço de entrega dos avisos que o seu
+          navegador cria (um identificador do aparelho no serviço de notificações do Google, da Apple ou da Mozilla). Os avisos
+          de um pedido param quando ele termina.
+        </li>
+        <li>
+          <b>Atendimento:</b> as mensagens que você manda para o nosso e-mail de atendimento (nome, e-mail, assunto e texto).
+        </li>
+        <li>
+          <b>No aparelho:</b> um cookie de sessão para manter você conectado e, no próprio navegador, a sacola, as buscas
+          recentes e preferências da tela. Não usamos cookies de publicidade.
         </li>
       </ul>
 
@@ -42,16 +73,19 @@ export default async function PrivacyPage() {
         <li>Enviar o seu pedido à loja escolhida e mostrar o andamento a você.</li>
         <li>Manter sua conta, histórico, favoritas, cupons e cartões fidelidade.</li>
         <li>Mandar avisos no celular (só se você permitir) e e-mails sobre a sua conta.</li>
+        <li>Mostrar resultados de busca melhores e métricas de visitas às lojas.</li>
+        <li>Responder às mensagens enviadas ao atendimento.</li>
         <li>
           Verificar lojas novas antes de aparecerem no app, para proteger os clientes de cadastros falsos (legítimo interesse).
         </li>
-        <li>Prevenir fraudes e abusos (limite de tentativas, bloqueio de contas).</li>
+        <li>Prevenir fraudes e abusos (limite de tentativas, bloqueio de contas) e corrigir erros do app.</li>
       </ul>
 
       <h2>Com quem compartilhamos</h2>
       <ul>
         <li>
-          Com a loja do pedido: ela vê nome, WhatsApp, endereço e itens para preparar e entregar. Não vendemos seus dados.
+          Com a loja do pedido: ela vê nome, WhatsApp, endereço, itens, suas respostas e observações para preparar e entregar.
+          Não vendemos seus dados.
         </li>
         <li>
           Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela
@@ -61,18 +95,36 @@ export default async function PrivacyPage() {
           outros compromissos dela e não usa dados da conta Google para publicidade nem os repassa a terceiros.
         </li>
         <li>
-          Com prestadores que mantêm o serviço funcionando, só no necessário: hospedagem e armazenamento de fotos (Vercel),
-          banco de dados (Neon), envio de e-mails (Resend) e entrada com Google.
+          Com prestadores que mantêm o serviço funcionando, só no necessário: hospedagem, armazenamento de fotos e medição de
+          visitas e desempenho (Vercel), banco de dados (Neon), envio e recebimento de e-mails (Resend), entrada com Google e com
+          Apple, e os serviços de notificação do navegador (Google, Apple, Mozilla), que recebem só o aviso a entregar.
         </li>
         <li>
-          Na verificação de lojas novas: o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
-          os dados e fotos da loja, junto com o que a própria loja publica na internet (site, Instagram), são analisados por
-          inteligência artificial da Anthropic, que não usa esses dados para treinar seus modelos. Dados de clientes não entram
-          nessa verificação.
+          Mapas e endereços: a posição do &ldquo;Usar minha localização&rdquo; e o endereço das lojas são enviados ao serviço
+          de mapas do OpenStreetMap (Nominatim) para achar a rua ou o ponto no mapa; os mapas das lojas são carregados do
+          OpenStreetMap; a busca de bairro consulta os Correios pelo ViaCEP (só cidade e nome do bairro).
         </li>
         <li>
-          Alguns desses prestadores guardam dados fora do Brasil (principalmente nos Estados Unidos), com contratos e medidas de
-          segurança exigidos pela LGPD.
+          Inteligência artificial da Anthropic (Claude), que não usa esses dados para treinar seus modelos, nestes casos:
+          <ul className="mt-1.5">
+            <li>
+              Atendimento por e-mail: as mensagens enviadas ao atendimento, de clientes e de lojistas, são lidas e respondidas
+              com ajuda de IA. Casos delicados (dados pessoais, reclamações graves, fraude) vão para uma pessoa da equipe.
+            </li>
+            <li>
+              Verificação de lojas novas: o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
+              os dados e fotos da loja, junto com o que a própria loja publica na internet (site, Instagram), são analisados por
+              IA.
+            </li>
+            <li>
+              Ferramentas do painel do lojista: a leitura de fotos de cardápio ou produtos para cadastrar itens, o enquadramento
+              automático de logo, capa e banner, e a conferência do ramo digitado no cadastro da empresa.
+            </li>
+          </ul>
+        </li>
+        <li>
+          Alguns desses prestadores guardam ou processam dados fora do Brasil (principalmente nos Estados Unidos e, no caso do
+          OpenStreetMap, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.
         </li>
         <li>Com autoridades, quando a lei ou uma ordem judicial exigir.</li>
       </ul>
@@ -80,16 +132,20 @@ export default async function PrivacyPage() {
       <h2>Por quanto tempo</h2>
       <p>
         Enquanto sua conta estiver ativa e pelo tempo necessário para obrigações legais. Pedidos feitos sem conta ficam
-        acessíveis só por quem tem o link do pedido.
+        acessíveis só por quem tem o link do pedido. Os prazos menores (IP, erros, localização) estão descritos acima.
       </p>
 
       <h2>Seus direitos</h2>
       <p>
         Você pode corrigir seus dados em Perfil, tirar pedidos do seu histórico em Meus pedidos e excluir a conta você
-        mesmo em Perfil › Segurança. Ao excluir, apagamos cadastro, favoritas, avaliações e avisos no celular; os pedidos
-        ficam no histórico da loja (obrigação fiscal e financeira), mas sem seu nome, telefone, endereço e observações.
-        Para pedir acesso aos dados, saber com quem foram compartilhados ou tirar outra dúvida, fale com <LegalContact s={s} />.
-        Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
+        mesmo em Perfil › Segurança (lojista também em Minha conta, no painel). Ao excluir, apagamos cadastro, favoritas,
+        avaliações, cartões fidelidade e avisos no celular; os pedidos ficam no histórico da loja (obrigação fiscal e
+        financeira), mas sem seu nome, telefone, endereço, observações e respostas. Se não conseguir entrar, veja{" "}
+        <Link href="/excluir-conta" className="font-medium text-coral hover:underline">
+          como excluir sua conta
+        </Link>{" "}
+        sem o app. Para pedir acesso aos dados, saber com quem foram compartilhados ou tirar outra dúvida, fale com{" "}
+        <LegalContact s={s} />. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
       </p>
     </LegalPage>
   );
