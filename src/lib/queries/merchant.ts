@@ -192,24 +192,34 @@ export async function getRefBreakdown(storeId: string, days: number | null) {
 // ---------------------------------------------------------------------------
 export type ChecklistItem = { key: string; label: string; hint: string; done: boolean; href: string };
 
-export async function getStoreChecklist(store: {
-  id: string;
+type ChecklistStore = {
   logoUrl: string | null;
   coverUrl: string | null;
   description: string;
   openingHours: string;
-}) {
+  /** "Produtos sob consulta": a loja não precisa cadastrar o estoque */
+  catalogOnRequest: boolean;
+};
+
+export async function getStoreChecklist(store: ChecklistStore & { id: string }) {
   const [products, coupons] = await Promise.all([
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id } }),
   ]);
+  return checklistItems(store, { products, coupons });
+}
+
+export function checklistItems(store: ChecklistStore, { products, coupons }: { products: number; coupons: number }) {
   const hours = parseHours(store.openingHours);
   const items: ChecklistItem[] = [
     { key: "logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja#visual" },
     { key: "capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja#visual" },
     { key: "descricao", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja#sobre" },
     { key: "horarios", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja#horarios" },
-    { key: "produtos", label: "Cadastre 3 produtos ou serviços", hint: "Mostre preços e fotos.", done: products >= 3, href: "/painel/produtos" },
+    // produtos sob consulta: o painel diz que não precisa cadastrar o estoque, então o item sai da lista
+    ...(store.catalogOnRequest
+      ? []
+      : [{ key: "produtos", label: "Cadastre 3 produtos ou serviços", hint: "Mostre preços e fotos.", done: products >= 3, href: "/painel/produtos" }]),
     { key: "cupom", label: "Crie um cupom", hint: "Cupons aparecem na aba Cupons do app.", done: coupons > 0, href: "/painel/cupons/novo" },
   ];
   return { items, done: items.filter((i) => i.done).length, total: items.length };
