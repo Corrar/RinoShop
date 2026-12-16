@@ -18,9 +18,9 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#F4F4F2",
     categories: ["food", "shopping", "lifestyle"],
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png?v=2", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-maskable-512.png?v=2", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     // capturas para o diálogo de instalação "rico" do Chrome/Android
     screenshots: [
@@ -29,9 +29,9 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/screenshots/app-wide.jpg", sizes: "1280x800", type: "image/jpeg", form_factor: "wide", label: "Vitraa no computador" },
     ],
     shortcuts: [
-      { name: "Buscar", url: "/buscar", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Cupons", url: "/cupons", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Meus pedidos", url: "/pedidos", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Buscar", url: "/buscar", icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192" }] },
+      { name: "Cupons", url: "/cupons", icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192" }] },
+      { name: "Meus pedidos", url: "/pedidos", icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192" }] },
     ],
   };
 }
