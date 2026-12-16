@@ -30,7 +30,7 @@ import {
   txDate,
 } from "@/lib/finance";
 import { safeJson } from "@/lib/utils";
-import { dayStart } from "@/lib/dates";
+import { dayStart, localDayKey } from "@/lib/dates";
 
 const DAY = 86_400_000;
 
@@ -590,7 +590,7 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
       SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero, COUNT(DISTINCT "normalized") AS uniq
         FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}`,
     db.$queryRaw<{ day: string; total: bigint; zero: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
+      SELECT to_char(("createdAt" - interval '3 hours')::date, 'YYYY-MM-DD') AS day,
              COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero
         FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
        GROUP BY 1`,
@@ -607,7 +607,7 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
   const perDay = new Map<string, { total: number; zero: number }>();
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getTime() - i * DAY);
-    perDay.set(d.toISOString().slice(0, 10), { total: 0, zero: 0 });
+    perDay.set(localDayKey(d), { total: 0, zero: 0 });
   }
   for (const d of daily) {
     const cur = perDay.get(d.day);
@@ -634,10 +634,14 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
 /** Erros registrados (/admin/erros) */
 export async function getErrorLog() {
   const since = new Date(Date.now() - 86_400_000);
-  const [rows, last24, total] = await Promise.all([
+  const [rows, last24, bySource] = await Promise.all([
     db.errorLog.findMany({ orderBy: { lastAt: "desc" }, take: 100 }),
     db.errorLog.count({ where: { lastAt: { gte: since } } }),
-    db.errorLog.aggregate({ _sum: { count: true } }),
+    // por origem, em todos os registros (a lista só traz as 100 linhas mais recentes)
+    db.errorLog.groupBy({ by: ["source"], _sum: { count: true } }),
   ]);
-  return { rows, last24, occurrences: total._sum.count ?? 0 };
+  const sumOf = (src: string) => bySource.filter((g) => g.source === src).reduce((n, g) => n + (g._sum.count ?? 0), 0);
+  const server = sumOf("SERVER");
+  const occurrences = bySource.reduce((n, g) => n + (g._sum.count ?? 0), 0);
+  return { rows, last24, occurrences, server, browser: occurrences - server };
 }
