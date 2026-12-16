@@ -23,8 +23,11 @@ export function OrderDialog({
   onAdvance,
   onCancel,
   storeCity,
+  service = false,
 }: {
   storeCity: string;
+  /** loja de serviço: atendimento no endereço ou no local */
+  service?: boolean;
   o: BoardOrder;
   now: number;
   onClose: () => void;
@@ -111,7 +114,17 @@ export function OrderDialog({
           )}
 
           <Box
-            title={o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada no balcão" : "Recebimento"}
+            title={
+              o.mode === "DELIVERY"
+                ? service
+                  ? "Atendimento no endereço do cliente"
+                  : "Entrega"
+                : o.mode === "PICKUP"
+                  ? service
+                    ? "Atendimento no local"
+                    : "Retirada no balcão"
+                  : "Recebimento"
+            }
             icon={o.mode === "DELIVERY" ? <MapPin className="size-4" /> : <StoreIcon className="size-4" />}
           >
             {o.mode === "DELIVERY" ? (
@@ -128,7 +141,7 @@ export function OrderDialog({
                 </a>
               </>
             ) : (
-              <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? "O cliente vem buscar na loja." : "Combine com o cliente."}</p>
+              <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? (service ? "O cliente vem até você." : "O cliente vem buscar na loja.") : "Combine com o cliente."}</p>
             )}
           </Box>
 
@@ -157,7 +170,7 @@ export function OrderDialog({
               <Line label="Subtotal" value={money(o.subtotal)} />
               {off.items > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(off.items)}`} />}
               {off.loyalty > 0 && <Line label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} />}
-              {o.mode === "DELIVERY" && <Line label="Entrega" value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
+              {o.mode === "DELIVERY" && <Line label={service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
               <Line label="Total" value={orderTotalText(o)} strong />
               {o.items.some((i) => i.priceType) && (

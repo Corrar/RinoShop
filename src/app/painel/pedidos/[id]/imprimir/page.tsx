@@ -8,6 +8,7 @@ import { date, money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { PrintButton } from "@/components/painel/print-button";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { storeKindOf } from "@/lib/verticals";
 
 export const metadata: Metadata = { title: "Comanda" };
 
@@ -18,6 +19,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
   const { id } = await params;
   const { store } = await requireMerchant();
   const o = await getBoardOrder(store.id, id);
+  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   if (!o) notFound();
   const off = orderDiscounts(o);
   const phone = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
@@ -33,7 +35,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
         <div className="border-b border-dashed border-black py-2 text-center">
           <p className="text-[22px] font-bold">{orderNumber(o.number)}</p>
           <p>{date(o.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
-          <p className="font-bold uppercase">{o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Combinar"}</p>
+          <p className="font-bold uppercase">{o.mode === "DELIVERY" ? (service ? "No endereço do cliente" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}</p>
           {slotText(o.preferredSlot) && <p className="font-bold">PREFERE: {slotText(o.preferredSlot).toUpperCase()}</p>}
           {o.status === "CANCELLED" && <p className="font-bold">*** CANCELADO ***</p>}
         </div>
