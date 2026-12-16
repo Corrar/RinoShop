@@ -8,6 +8,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
 import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
+import { suggestRequest } from "@/lib/suggest-request";
 import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
 import { track } from "./track";
@@ -84,25 +85,29 @@ export function SearchBox({
   const [active, setActive] = useState(-1);
   const [recent, setRecent] = useState<string[]>([]);
 
-  const fetchSuggest = useCallback(async (q: string, signal?: AbortSignal) => {
-    const key = q.trim().toLowerCase();
-    const hit = cache.current.get(key);
-    if (hit) {
-      setData(hit);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`, { signal });
-      const json = (await res.json()) as Suggestions;
-      cache.current.set(key, json);
-      setData(json);
-    } catch {
-      /* abortado ou offline */
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
+  const fetchSuggest = useCallback(
+    async (q: string, signal?: AbortSignal) => {
+      // a cidade entra na chave e na URL: depois de trocar de cidade não volta a da antiga
+      const { key, url } = suggestRequest(q, city.slug);
+      const hit = cache.current.get(key);
+      if (hit) {
+        setData(hit);
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch(url, { signal });
+        const json = (await res.json()) as Suggestions;
+        cache.current.set(key, json);
+        setData(json);
+      } catch {
+        /* abortado ou offline */
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [city.slug],
+  );
 
   // busca com debounce enquanto digita
   useEffect(() => {
