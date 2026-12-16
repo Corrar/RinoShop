@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Eye, EyeOff, Loader2, PenLine, Pencil, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Eye, EyeOff, Loader2, PenLine, Pencil, Wrench, X } from "lucide-react";
+import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 import { Logo } from "@/components/brand/logo";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ImageInput } from "@/components/ui/image-input";
@@ -30,7 +31,7 @@ import {
   type FieldErrors,
 } from "./onboarding-validate";
 
-type Category = { id: string; name: string; icon: string; color: string };
+type Category = { id: string; name: string; icon: string; color: string; slug?: string };
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
 export type LookStore = {
@@ -221,6 +222,7 @@ export function OnboardingWizard({
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [otherOn, setOtherOn] = useState(false);
   const [categoryOther, setCategoryOther] = useState("");
+  const [services, setServices] = useState(false);
   const [document, setDocument] = useState("");
   const [sameNumber, setSameNumber] = useState(true);
   const [whatsappOwn, setWhatsappOwn] = useState("");
@@ -341,7 +343,7 @@ export function OnboardingWizard({
   // (a senha nunca entra no rascunho; quem volta digita de novo)
   const draft = useFormDraft(
     "cadastro-empresa",
-    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, services, document, sameNumber, whatsappOwn, address, neighborhood, city },
     {
       ownerName: "",
       email: "",
@@ -350,6 +352,7 @@ export function OnboardingWizard({
       categoryIds: [] as string[],
       otherOn: false,
       categoryOther: "",
+      services: false,
       document: "",
       sameNumber: true,
       whatsappOwn: "",
@@ -365,6 +368,7 @@ export function OnboardingWizard({
       categoryIds: setCategoryIds,
       otherOn: setOtherOn,
       categoryOther: setCategoryOther,
+      services: setServices,
       document: setDocument,
       sameNumber: setSameNumber,
       whatsappOwn: setWhatsappOwn,
@@ -379,6 +383,8 @@ export function OnboardingWizard({
   const primary = chosen[0];
   const picked = categoryIds.length + (otherOn ? 1 : 0);
   const full = picked >= MAX_CATEGORIES;
+  // Beleza, Saúde e Serviços já são serviço; nas outras (Automotivo, Casa...) a pessoa diz se presta serviço
+  const serviceCategory = chosen.some((c) => c.slug && SERVICE_CATEGORY_SLUGS.has(c.slug));
   const categoryLabel = [...chosen.map((c) => c.name), ...(otherOn ? [categoryOther.trim() || "Outro"] : [])].join(" · ");
 
   const firstName = (loggedUser?.name ?? ownerName).trim().split(/\s+/)[0] ?? "";
@@ -673,6 +679,30 @@ export function OnboardingWizard({
                   </button>
                 </div>
               </WField>
+              <input type="hidden" name="offersServices" value={services && !serviceCategory ? "1" : ""} />
+              {!serviceCategory && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={services}
+                  onClick={() => setServices((v) => !v)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-[18px] border-[1.5px] p-3.5 text-left transition-colors",
+                    services ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",
+                  )}
+                >
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", services ? "bg-ink text-white" : "bg-sunken text-ink")}>
+                    <Wrench className="size-[18px]" strokeWidth={2.2} />
+                  </span>
+                  <span className="grid min-w-0 flex-1">
+                    <b className="text-[15px] font-semibold text-ink">Eu presto serviços</b>
+                    <span className="text-[13px] leading-snug text-fg-2">Lavajato, instalação, conserto, aulas…</span>
+                  </span>
+                  <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", services ? "bg-ink" : "bg-raised")}>
+                    <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", services ? "left-6" : "left-1")} />
+                  </span>
+                </button>
+              )}
               {otherOn && (
                 <WField label="Qual é o seu ramo?" htmlFor="categoryOther" error={errorOf("categoryOther")} hint={`Em poucas palavras · ${categoryOther.length}/${OTHER_MAX}`}>
                   <WInput
@@ -817,7 +847,7 @@ export function OnboardingWizard({
               <div className="grid overflow-hidden rounded-[20px] border border-line">
                 <ReviewGroup title="Sua loja" onEdit={() => goTo(keys.indexOf("store"))}>
                   <ReviewRow label="Loja" value={storeName.trim()} />
-                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel} />
+                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (services && !serviceCategory ? " · presta serviços" : "")} />
                   <ReviewRow label="WhatsApp" value={whatsapp} />
                   <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
                   <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />

@@ -80,6 +80,7 @@ export default async function LojaPage() {
           city: `${store.city} - ${store.state}`,
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
+          offersServices: store.offersServices,
           deliveryFee: store.deliveryFee,
           deliveryZones: parseZones(store.deliveryZones),
           deliveryZonesOnly: store.deliveryZonesOnly,

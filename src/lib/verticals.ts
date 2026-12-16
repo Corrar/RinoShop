@@ -51,3 +51,26 @@ export function emptyBagHint(kind: StoreKind): string {
   if (kind === "service") return "Escolha um serviço no catálogo e toque em “Adicionar”.";
   return "Escolha um produto no catálogo e toque em “Adicionar”.";
 }
+
+/** Categorias que já contam como serviço (a loja de outra categoria liga "presta serviços" no painel) */
+export const SERVICE_CATEGORY_SLUGS: ReadonlySet<string> = SERVICE;
+
+/** Tipo da loja levando em conta a chave "presta serviços" do painel */
+export function storeKindOf(s: { categorySlug?: string | null; offersServices?: boolean | null }): StoreKind {
+  return s.offersServices ? "service" : storeKind(s.categorySlug);
+}
+
+/** Nome do modo "entrega": em serviço o profissional vai até o cliente */
+export function deliveryLabel(kind: StoreKind): string {
+  return kind === "service" ? "No seu endereço" : "Entrega";
+}
+
+/** Linha curta que explica o modo "entrega" */
+export function deliveryHint(kind: StoreKind): string {
+  return kind === "service" ? "O profissional vai até você" : "No seu endereço";
+}
+
+/** "Taxa de entrega" ou, em serviço, "Taxa de deslocamento" */
+export function deliveryFeeLabel(kind: StoreKind): string {
+  return kind === "service" ? "Taxa de deslocamento" : "Taxa de entrega";
+}

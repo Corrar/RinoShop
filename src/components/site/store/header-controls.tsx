@@ -6,7 +6,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { closedByHours } from "@/lib/hours";
 import { BackLink } from "@/components/ui/back-link";
-import { catalogWord, pickupLabel } from "@/lib/verticals";
+import { catalogWord, deliveryLabel, pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { FavoriteButton } from "@/components/site/favorite-button";
@@ -128,7 +128,7 @@ export function InfoPills({ className }: { className?: string }) {
                 )}
               >
                 {m === "DELIVERY" ? <Bike className="size-4" strokeWidth={1.9} /> : <StoreIcon className="size-4" strokeWidth={1.9} />}
-                {m === "DELIVERY" ? "Entrega" : pickupLabel(store.kind)}
+                {m === "DELIVERY" ? deliveryLabel(store.kind) : pickupLabel(store.kind)}
               </button>
             );
           })}
@@ -151,7 +151,7 @@ export function InfoPills({ className }: { className?: string }) {
               </>
             ) : store.deliveryAvailable ? (
               <>
-                <span className="font-medium text-ink">Padrão</span>
+                <span className="font-medium text-ink">{store.kind === "service" ? deliveryLabel(store.kind) : "Padrão"}</span>
                 {closedByHours(store) ? (
                   !closedNoticeShown && <span className="text-fg-2"> • {store.openLabel}</span>
                 ) : (
