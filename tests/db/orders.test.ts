@@ -861,10 +861,30 @@ describe("serviços: perguntas e agenda", () => {
     const first = await book({ car: "Gol" }, slot);
     await expect(book({ car: "Uno" }, slot)).rejects.toThrow("Esse período acabou de lotar");
     await expect(book({ car: "Uno" }, `${saturday}|AFTERNOON`)).rejects.toThrow("A loja não atende nesse período");
-    // sem preferência continua valendo
-    await book({ car: "Uno" }, null);
+    // com agenda, o cliente precisa escolher: "tanto faz" passaria por fora das vagas
+    await expect(book({ car: "Uno" }, null)).rejects.toThrow("Escolha o dia e o período");
     await db.order.update({ where: { id: first.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
     await book({ car: "Fusca" }, slot);
+  });
+
+  it("dois clientes ao mesmo tempo não pegam a mesma última vaga", async () => {
+    await db.order.deleteMany({ where: { customerName: NAME, preferredSlot: { not: null } } });
+    await db.store.update({ where: { id: store.id }, data: { offersServices: true, serviceAgenda: { "6": { EVENING: 1 } } } });
+    const slot = `${saturday}|EVENING`;
+    const results = await Promise.allSettled([book({ car: "A" }, slot), book({ car: "B" }, slot), book({ car: "C" }, slot)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("'qualquer horário' é recusado quando o dia inteiro encheu", async () => {
+    await db.order.deleteMany({ where: { customerName: NAME, preferredSlot: { not: null } } });
+    await db.store.update({ where: { id: store.id }, data: { offersServices: true, serviceAgenda: { "6": { MORNING: 1 } } } });
+    await book({ car: "Gol" }, `${saturday}|ANY`);
+    await expect(book({ car: "Uno" }, `${saturday}|ANY`)).rejects.toThrow("Esse período acabou de lotar");
+  });
+
+  it("a recusa por pergunta sem resposta manda atualizar a página", async () => {
+    await db.store.update({ where: { id: store.id }, data: { offersServices: false, serviceAgenda: {} } });
+    await expect(book(undefined, null)).rejects.toThrow(/atualize a página/i);
   });
 
   it("agenda de loja que não presta serviço é ignorada", async () => {

@@ -3,7 +3,7 @@
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
 import { Check, Clock, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
-import { NOTE_MAX, resolveOptions, unitPrice, type OptionGroup } from "@/lib/cart";
+import { NOTE_MAX, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { priceText } from "@/lib/price-type";
 import { ANSWER_MAX, NO, YES, cleanAnswers, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { money } from "@/lib/format";
@@ -34,7 +34,7 @@ export function ProductSheet() {
 }
 
 function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: string }) {
-  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast } = useStorePage();
+  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast, cart } = useStorePage();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<Record<string, string[]>>({});
@@ -54,7 +54,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
   // serviço (corte, visita técnica…) é um por pedido: sem seletor de quantidade
   const single = store.kind === "service";
-  const cap = single ? Math.min(1, p.stock ?? 1) : p.stock;
+  // …mas o mesmo serviço com respostas diferentes (dois carros) são atendimentos diferentes
+  const perAnswer = single && p.questions.length > 0;
+  const cap = perAnswer ? p.stock : single ? Math.min(1, p.stock ?? 1) : p.stock;
   const left = cap == null ? null : Math.max(0, cap - inCart);
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
@@ -92,11 +94,15 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-question="${unanswered.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+    if (perAnswer && serviceInCart(cart?.lines ?? [], p.id, note, opts.ids, answers)) {
+      toast(`${p.name} com essas respostas já está na sua sacola.`, "info");
+      return;
+    }
     if (left === 0) {
       toast(single ? `${p.name} já está na sua sacola.` : `Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
       return;
     }
-    if (add(p.id, Math.min(qty, maxQty), note, opts.ids, answers)) {
+    if (add(p.id, single ? 1 : Math.min(qty, maxQty), note, opts.ids, answers)) {
       flyToCart(artRef.current);
       closeProduct();
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { answerLabel } from "@/lib/service-questions";
 import { useState } from "react";
 import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { Gift, Pencil, Trash2 } from "lucide-react";
@@ -174,7 +175,7 @@ export function CartLineRow({
           <ul className="mt-0.5 grid gap-0.5 text-[13px] leading-snug text-fg-2">
             {line.answered!.map((a) => (
               <li key={a.q} className="line-clamp-2">
-                {a.q}: <span className="text-ink">{a.a}</span>
+                {answerLabel(a.q)} <span className="text-ink">{a.a}</span>
               </li>
             ))}
           </ul>

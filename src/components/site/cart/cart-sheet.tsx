@@ -6,6 +6,7 @@ import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
@@ -57,6 +58,7 @@ function CartBody({ titleId }: { titleId: string }) {
     saved.street || saved.neighborhood ? saved : { ...EMPTY_ADDRESS, street: customer.address, reference: customer.reference };
   const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v });
   const [tried, setTried] = useState(false);
+  const router = useRouter();
   const [sending, setSending] = useState(false);
   const [placed, setPlaced] = useState<Placed | null>(null);
   const [changeText, setChangeText] = useState(() => centsToInput(customer.changeFor));
@@ -66,20 +68,24 @@ function CartBody({ titleId }: { titleId: string }) {
   const [slotChoices] = useState(() => slotDays());
   // agenda do prestador: períodos fechados ou lotados (null = sem agenda ou ainda não carregou)
   const [agenda, setAgenda] = useState<DayAvailability[] | null>(null);
+  // muda para buscar as vagas de novo (o servidor recusou: lotou, ou a loja mudou algo)
+  const [agendaTick, setAgendaTick] = useState(0);
   useEffect(() => {
     if (store.kind !== "service") return;
     let alive = true;
     fetch(`/api/loja/${store.slug}/agenda`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { agenda?: boolean; days?: DayAvailability[] } | null) => {
-        if (alive && d?.agenda && Array.isArray(d.days)) setAgenda(d.days);
+        if (alive && d) setAgenda(d.agenda && Array.isArray(d.days) ? d.days : null);
       })
       // sem rede: o seletor fica livre e o servidor confere no envio
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [store.kind, store.slug]);
+  }, [store.kind, store.slug, agendaTick]);
+  // nenhuma vaga nos próximos dias
+  const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
   const slotState = (day: string, period: SlotPeriod) => agenda?.find((d) => d.day === day)?.periods[period] ?? "free";
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
@@ -138,6 +144,12 @@ function CartBody({ titleId }: { titleId: string }) {
       toast.error(`Responda as perguntas de ${pending.name} antes de enviar.`);
       return;
     }
+    // loja com agenda: o dia e o período entram na contagem das vagas, então são obrigatórios
+    if (agenda && !slotDayPick) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(agendaFull ? "A agenda da loja está cheia nos próximos dias. Fale com a loja pelo WhatsApp." : "Escolha o dia e o período do atendimento.");
+      return;
+    }
     if (slotDayPick && !slotOk) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error("Esse período não está disponível. Escolha outro dia ou horário.");
@@ -178,6 +190,9 @@ function CartBody({ titleId }: { titleId: string }) {
           setPendingKey(store.id, null);
         }
         toast.error(res.message);
+        // a recusa pode vir de algo que mudou na loja (vaga que lotou, pergunta nova): busca de novo
+        setAgendaTick((t) => t + 1);
+        router.refresh();
         return;
       }
       idemKey.current = "";
@@ -401,10 +416,17 @@ function CartBody({ titleId }: { titleId: string }) {
           <Block
             field="slot"
             title="Quando você prefere?"
-            hint={agenda ? "Opcional. Mostramos só os períodos com vaga; a loja confirma com você." : "Opcional. A loja confirma o dia e o horário com você."}
+            hint={
+              agendaFull
+                ? "A agenda está cheia nos próximos dias. Fale com a loja pelo WhatsApp."
+                : agenda
+                  ? "Escolha um dia e um período com vaga. A loja confirma com você."
+                  : "Opcional. A loja confirma o dia e o horário com você."
+            }
           >
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="radiogroup" aria-label="Dia preferido">
-              {[{ day: null as string | null, label: "Tanto faz" }, ...slotChoices].map((d) => {
+              {/* com agenda não existe "tanto faz": o pedido precisa ocupar uma vaga */}
+              {[...(agenda ? [] : [{ day: null as string | null, label: "Tanto faz" }]), ...slotChoices].map((d) => {
                 const active = slotDayPick === d.day;
                 const off = d.day != null && !dayOpen(d.day);
                 return (

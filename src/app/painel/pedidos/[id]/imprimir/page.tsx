@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { answerLabel } from "@/lib/service-questions";
 import { notFound } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { getBoardOrder } from "@/lib/orders";
@@ -55,7 +56,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
               ))}
               {it.answers?.map((a) => (
                 <p key={a.q} className="pl-4">
-                  {a.q}: <b>{a.a}</b>
+                  {answerLabel(a.q)} <b>{a.a}</b>
                 </p>
               ))}
               {it.note && <p className="pl-4 font-bold">OBS: {it.note}</p>}

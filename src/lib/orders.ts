@@ -167,7 +167,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       throw new OrderError(`As opções de ${p.name} mudaram. Tire da sacola e escolha de novo.`);
     // serviço: resposta obrigatória faltando (ou escolha que não existe mais)
     if (p?.available && !cleanAnswers(p.questions ?? [], cleanLineAnswers(l.answers)).ok)
-      throw new OrderError(`Responda as perguntas de ${p.name} antes de enviar.`);
+      throw new OrderError(`Responda as perguntas de ${p.name} antes de enviar. Se elas não aparecem, atualize a página.`);
   }
   if (!lines.length) throw new OrderError("Nenhum item do pedido está disponível agora.");
   // item que acabou ou saiu do cardápio: nunca some do pedido calado (o cliente acha que vem)
@@ -396,6 +396,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
 
   const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, agenda, ...data } = priced;
   const slot = cleanSlot(input.preferredSlot);
+  // loja com agenda: sem dia e período o pedido passaria por fora das vagas
+  if (hasAgenda(agenda) && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
   void _l;
   void _r;
   void _s;
@@ -410,6 +412,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
       if (hasAgenda(agenda)) {
+        // trava a loja antes de contar: dois envios juntos não pegam a mesma última vaga
+        await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
         const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
         if (refusal) throw new OrderError(refusal);
       }

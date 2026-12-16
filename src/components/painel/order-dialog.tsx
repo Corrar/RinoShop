@@ -1,6 +1,6 @@
 "use client";
 
-import { durationText } from "@/lib/service-questions";
+import { answerLabel, durationText } from "@/lib/service-questions";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -162,7 +162,7 @@ export function OrderDialog({
                     ))}
                     {it.answers?.map((a) => (
                       <span key={a.q} className="block text-[12.5px] text-fg-2">
-                        {a.q}: <b className="font-semibold text-ink">{a.a}</b>
+                        {answerLabel(a.q)} <b className="font-semibold text-ink">{a.a}</b>
                       </span>
                     ))}
                     {it.durationMin && <span className="block text-[12.5px] text-fg-2">Duração: {durationText(it.durationMin).replace("≈ ", "")}</span>}

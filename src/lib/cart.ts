@@ -4,7 +4,7 @@ import { rewardDiscount, type LoyaltyRules } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
 import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
 import { slotText } from "./preferred-slot";
-import { ANSWER_MAX, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
+import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
    Sacola (carrinho) — lógica pura: preços, cupons, totais e a mensagem do
@@ -217,6 +217,21 @@ export function addLine(
   if (i === -1)
     return [...lines, { key, productId, qty: q, note: n, ...(opts.length ? { options: [...opts] } : {}), ...(ans ? { answers: ans } : {}) }];
   return lines.map((l, k) => (k === i ? { ...l, qty: clampQty(l.qty + q) } : l));
+}
+
+/**
+ * Serviço é um por pedido, mas o mesmo serviço com respostas diferentes (dois carros,
+ * dois aparelhos) são atendimentos diferentes: só repete quando tudo é igual.
+ */
+export function serviceInCart(
+  lines: readonly StoredLine[],
+  productId: string,
+  note = "",
+  options: readonly string[] = [],
+  answers?: Record<string, string>,
+): boolean {
+  const key = lineKey(productId, cleanNote(note), options, answersKey(cleanLineAnswers(answers)));
+  return lines.some((l) => l.key === key);
 }
 
 export function setLineQty(lines: StoredLine[], key: string, qty: number): StoredLine[] {
@@ -550,7 +565,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   for (const l of o.lines) {
     out.push(`${l.qty}x ${l.name} — ${linePriceText(l)}`);
     if (l.chosen?.length) out.push(`   ${optionsText(l.chosen)}`);
-    for (const a of l.answered ?? []) out.push(`   _${a.q}:_ ${a.a}`);
+    for (const a of l.answered ?? []) out.push(`   _${answerLabel(a.q)}_ ${a.a}`);
     if (l.note) out.push(`   _Obs.: ${l.note}_`);
   }
   out.push("");

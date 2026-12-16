@@ -1,5 +1,6 @@
 "use client";
 
+import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -351,7 +352,7 @@ export function OrderTracker({
                 )}
                 {it.answers?.map((a) => (
                   <span key={a.q} className="block text-[12.5px] text-fg-2">
-                    {a.q}: {a.a}
+                    {answerText(a)}
                   </span>
                 ))}
                 {it.note && <span className="block text-[12.5px] text-fg-3">Obs.: {it.note}</span>}

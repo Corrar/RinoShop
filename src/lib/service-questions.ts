@@ -60,6 +60,10 @@ export function durationText(min: number | null | undefined): string {
   return m ? `≈ ${h}h${String(m).padStart(2, "0")}` : `≈ ${h}h`;
 }
 
+/** Rótulo da pergunta ao lado da resposta: "Modelo do carro:" ou "Já tem o suporte?" (sem "?:") */
+export const answerLabel = (q: string) => (/[?:]$/.test(q.trim()) ? q.trim() : `${q.trim()}:`);
+export const answerText = (a: Answered) => `${answerLabel(a.q)} ${a.a}`;
+
 /** Confere as respostas do cliente contra as perguntas atuais do serviço */
 export function cleanAnswers(
   qs: ServiceQuestion[],
