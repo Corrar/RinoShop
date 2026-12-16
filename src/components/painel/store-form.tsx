@@ -48,6 +48,7 @@ import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
 import { StoreQuality, type QualityItem } from "./store-quality";
 import { AgendaEditor } from "./agenda-editor";
 import { CalendarLink } from "./calendar-link";
+import { GoogleCalendarConnect } from "./google-calendar-connect";
 import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
@@ -86,6 +87,12 @@ export type StoreFormData = {
   serviceAgenda: Agenda;
   /** link secreto da agenda (.ics) já criado; null = ainda não */
   calendarUrl: string | null;
+  /** "Conectar Google Agenda": undefined = recurso desligado neste servidor; null = não conectado */
+  googleCalendar?: { email: string; needsReconnect: boolean; failing: boolean } | null;
+  /** resultado da volta do Google (?agenda=…) */
+  googleCalendarResult?: string;
+  /** rota de servidor que começa a conexão com o Google */
+  googleCalendarHref?: string;
   deliveryFee: number | null;
   deliveryZones: DeliveryZone[];
   deliveryZonesOnly: boolean;
@@ -125,6 +132,7 @@ export function StoreForm({
   neighborhoods,
   action,
   calendarAction,
+  googleDisconnectAction,
 }: {
   store: StoreFormData;
   categories: Category[];
@@ -132,6 +140,7 @@ export function StoreForm({
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   /** cria, troca ou desativa o link da agenda (fora do salvar da loja) */
   calendarAction: (a: "create" | "rotate" | "disable") => Promise<{ ok: boolean; url: string | null; message: string }>;
+  googleDisconnectAction: () => Promise<{ ok: boolean; message: string }>;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
   const formRef = useRef<HTMLFormElement>(null);
@@ -677,7 +686,15 @@ export function StoreForm({
               <p className="text-[13.5px] font-semibold text-ink">Quantos atendimentos cabem</p>
               <AgendaEditor value={agenda} onChange={setAgenda} />
             </div>
-            <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} />
+            {store.googleCalendar !== undefined && (
+              <GoogleCalendarConnect
+                status={store.googleCalendar}
+                result={store.googleCalendarResult}
+                connectHref={store.googleCalendarHref ?? null}
+                disconnectAction={googleDisconnectAction}
+              />
+            )}
+            <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} alternative={store.googleCalendar !== undefined} />
           </FormSection>
         )}
 

@@ -11,6 +11,7 @@ import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyFiel
 import { parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
+import { disconnectStore } from "@/lib/google-calendar-sync";
 import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { rateLimit } from "@/lib/rate-limit";
@@ -203,5 +204,16 @@ export async function setCalendarLink(action: "create" | "rotate" | "disable"): 
     ok: true,
     url: calendarUrl(token),
     message: action === "rotate" ? "Link novo criado. O antigo parou de funcionar: troque na sua agenda." : "Link criado. Agora é só colar na sua agenda.",
+  };
+}
+
+/** Desconecta o Google Agenda da loja (tira o acesso do Vitraa na conta Google) */
+export async function disconnectGoogleCalendar(): Promise<{ ok: boolean; message: string }> {
+  const { store } = await requireMerchant();
+  await disconnectStore(store.id);
+  revalidatePath("/painel/loja");
+  return {
+    ok: true,
+    message: "Google Agenda desconectado. A agenda Vitraa continua na sua conta, sem novas atualizações. Para conferir os acessos, abra as permissões da sua conta Google.",
   };
 }

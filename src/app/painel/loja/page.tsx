@@ -10,7 +10,9 @@ import { ExternalLink } from "lucide-react";
 import { BigHeader } from "@/components/painel/surface";
 import { StoreForm } from "@/components/painel/store-form";
 import { couponBenefit } from "@/components/painel/coupon-utils";
-import { setCalendarLink, updateStore } from "./actions";
+import { disconnectGoogleCalendar, setCalendarLink, updateStore } from "./actions";
+import { calendarConnectEnabled } from "@/lib/google-calendar";
+import { googleCalendarStatus } from "@/lib/google-calendar-sync";
 import { siteUrl } from "@/lib/site";
 
 import { cleanServiceKind } from "@/lib/service-kinds";
@@ -19,8 +21,17 @@ export const metadata: Metadata = { title: "Como sua loja aparece" };
 // loja em análise editada: a verificação roda de novo depois da resposta (after), até ~3 min
 export const maxDuration = 300;
 
-export default async function LojaPage() {
+/** rota de servidor que leva o lojista à tela de permissão do Google */
+const CONNECT_PATH = "/api/auth/agenda-google";
+
+export default async function LojaPage({ searchParams }: PageProps<"/painel/loja">) {
+  const sp = await searchParams;
   const { store } = await requireMerchant();
+  // "Conectar Google Agenda": só aparece quando o recurso está ligado neste servidor
+  // Com o recurso desligado, quem já estava conectado continua vendo a conexão (e pode desconectar).
+  const googleEnabled = calendarConnectEnabled();
+  const googleStatus = await googleCalendarStatus(store.id);
+  const googleCalendar = googleEnabled ? googleStatus : (googleStatus ?? undefined);
   const now = new Date();
   const [categories, neighborhoods, coupon] = await Promise.all([
     db.category.findMany({
@@ -58,6 +69,7 @@ export default async function LojaPage() {
       <StoreForm
         action={updateStore}
         calendarAction={setCalendarLink}
+        googleDisconnectAction={disconnectGoogleCalendar}
         categories={categories}
         neighborhoods={neighborhoods}
         store={{
@@ -88,6 +100,9 @@ export default async function LojaPage() {
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
           calendarUrl: store.calendarToken ? `${siteUrl()}/calendario/${store.calendarToken}/agenda.ics` : null,
+          googleCalendar,
+          googleCalendarHref: googleEnabled ? CONNECT_PATH : undefined,
+          googleCalendarResult: typeof sp.agenda === "string" ? sp.agenda.slice(0, 30) : undefined,
           deliveryFee: store.deliveryFee,
           deliveryZones: parseZones(store.deliveryZones),
           deliveryZonesOnly: store.deliveryZonesOnly,

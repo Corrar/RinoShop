@@ -5,18 +5,32 @@ import { storeKindOf } from "@/lib/verticals";
 import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { OrderBoard } from "@/components/painel/order-board";
+import Link from "next/link";
+import { googleCalendarStatus } from "@/lib/google-calendar-sync";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
 export default async function PainelPedidosPage() {
   const { store } = await requireMerchant();
-  const [orders, pushKey] = await Promise.all([getOrderBoard(store.id), pushPublicKey()]);
+  const [orders, pushKey, gcal] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id)]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
   const renderedAt = new Date().getTime();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <OrdersHeader active="ao-vivo" newCount={newCount} />
+      {/* Google Agenda parou de receber: o lojista precisa saber aqui, onde ele trabalha, e não só nas configurações */}
+      {gcal && (gcal.needsReconnect || gcal.failing) && (
+        <p role="status" className="rounded-[18px] bg-amber/15 px-4 py-3 text-[13.5px] leading-snug text-fg">
+          <b className="font-semibold text-ink">Google Agenda fora de sincronia.</b>{" "}
+          {gcal.needsReconnect
+            ? "O Google parou de aceitar a conexão, e os atendimentos novos não estão indo para a sua agenda."
+            : "O último envio falhou. O Vitraa reenvia no próximo pedido; por enquanto, confira os atendimentos por aqui."}{" "}
+          <Link href="/painel/loja#servico" className="font-semibold text-ink underline underline-offset-2">
+            {gcal.needsReconnect ? "Conectar de novo" : "Ver a conexão"}
+          </Link>
+        </p>
+      )}
       <OrderBoard
         initial={orders}
         acceptingOrders={store.acceptingOrders}
