@@ -13,7 +13,8 @@ import { parseProductSheet } from "@/lib/product-import";
 import { normalize } from "@/lib/utils";
 import { parseOptionGroups } from "@/lib/cart";
 import { cleanPriceType } from "@/lib/price-type";
-import { readServiceFields } from "@/lib/service-product";
+import { pickSuggestions, readServiceFields } from "@/lib/service-product";
+import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
 import type { Prisma } from "@prisma/client";
 
@@ -180,6 +181,41 @@ export async function deleteProduct(id: string) {
   await db.product.delete({ where: { id: product.id } });
   revalidate(store.slug);
   redirect("/painel/produtos?salvo=removido");
+}
+
+/**
+ * Cria os serviços sugeridos do ramo que a loja escolheu (só nomes da lista do ramo,
+ * sem repetir e dentro do limite do plano). A loja ajusta preço e detalhes depois.
+ */
+export async function addSuggestedServices(names: string[]): Promise<{ ok: boolean; message: string }> {
+  const { store } = await requireMerchant();
+  if (storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) !== "service")
+    return { ok: false, message: "Disponível para lojas que prestam serviços." };
+  if (!Array.isArray(names)) return { ok: false, message: "Escolha pelo menos um serviço." };
+  const kind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category?.slug);
+  const wanted = names.filter((n): n is string => typeof n === "string").slice(0, 12);
+  const limits = await getStoreLimits(store.id);
+  const created = await db.$transaction(async (tx) => {
+    await lockStore(tx, store.id);
+    const existing = await tx.product.findMany({ where: { storeId: store.id }, select: { name: true } });
+    const picked = pickSuggestions(kind, wanted, { count: existing.length, max: limits.maxProducts, existing: existing.map((p) => p.name) });
+    if (picked.length)
+      await tx.product.createMany({
+        data: picked.map((s, i) => ({
+          storeId: store.id,
+          name: s.name,
+          section: s.section,
+          price: s.price,
+          priceType: s.priceType,
+          durationMin: s.durationMin,
+          sortOrder: i,
+        })),
+      });
+    return picked.length;
+  });
+  if (!created) return { ok: false, message: "Nenhum serviço novo para adicionar (já existem ou o plano chegou ao limite)." };
+  revalidate(store.slug);
+  return { ok: true, message: created === 1 ? "1 serviço adicionado. Confira o preço." : `${created} serviços adicionados. Confira os preços.` };
 }
 
 export type ImportState = { ok: boolean; message: string; created?: number; updated?: number } | null;

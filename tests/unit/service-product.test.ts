@@ -28,3 +28,29 @@ describe("readServiceFields (formulário do serviço)", () => {
     expect(readServiceFields(form({ durationMin: "" }), true).durationMin).toBeNull();
   });
 });
+
+import { pickSuggestions, readStoreServiceFields } from "@/lib/service-product";
+
+describe("readStoreServiceFields (ramo e agenda da loja)", () => {
+  it("limpa a agenda (99 vira 20) e o ramo desconhecido vira null", () => {
+    const r = readStoreServiceFields(form({ serviceKind: "hack", serviceAgenda: JSON.stringify({ "1": { MORNING: 99 } }) }));
+    expect(r).toEqual({ serviceKind: null, serviceAgenda: { "1": { MORNING: 20 } } });
+  });
+  it("ramo válido passa; campos ausentes não mexem", () => {
+    expect(readStoreServiceFields(form({ serviceKind: "auto" }))).toEqual({ serviceKind: "auto" });
+    expect(readStoreServiceFields(form({}))).toEqual({});
+    expect(readStoreServiceFields(form({ serviceAgenda: "{" }))).toEqual({ serviceAgenda: {} });
+  });
+});
+
+describe("pickSuggestions (serviços sugeridos)", () => {
+  it("só cria nomes que existem no ramo e que a loja ainda não tem", () => {
+    const r = pickSuggestions("auto", ["Lavagem simples", "Polimento", "Hackeado", "Polimento"], { count: 0, max: null, existing: ["polimento"] });
+    expect(r.map((s) => s.name)).toEqual(["Lavagem simples"]);
+  });
+  it("respeita o limite de produtos do plano", () => {
+    const names = ["Lavagem simples", "Lavagem completa", "Polimento"];
+    expect(pickSuggestions("auto", names, { count: 14, max: 15, existing: [] }).map((s) => s.name)).toEqual(["Lavagem simples"]);
+    expect(pickSuggestions("auto", names, { count: 15, max: 15, existing: [] })).toEqual([]);
+  });
+});

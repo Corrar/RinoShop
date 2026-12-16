@@ -12,6 +12,8 @@ import { StoreForm } from "@/components/painel/store-form";
 import { couponBenefit } from "@/components/painel/coupon-utils";
 import { updateStore } from "./actions";
 
+import { cleanServiceKind } from "@/lib/service-kinds";
+import { parseAgenda } from "@/lib/service-agenda";
 export const metadata: Metadata = { title: "Como sua loja aparece" };
 // loja em análise editada: a verificação roda de novo depois da resposta (after), até ~3 min
 export const maxDuration = 300;
@@ -23,7 +25,7 @@ export default async function LojaPage() {
     db.category.findMany({
       where: { OR: [{ active: true }, { id: store.categoryId }, ...(store.extraCategoryId ? [{ id: store.extraCategoryId }] : [])] },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, icon: true, keywords: true },
+      select: { id: true, slug: true, name: true, icon: true, keywords: true },
     }),
     // bairros da cidade da loja (a do app usa a lista do admin)
     (async () => {
@@ -81,6 +83,8 @@ export default async function LojaPage() {
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
           offersServices: store.offersServices,
+          serviceKind: cleanServiceKind(store.serviceKind),
+          serviceAgenda: parseAgenda(store.serviceAgenda),
           deliveryFee: store.deliveryFee,
           deliveryZones: parseZones(store.deliveryZones),
           deliveryZonesOnly: store.deliveryZonesOnly,
