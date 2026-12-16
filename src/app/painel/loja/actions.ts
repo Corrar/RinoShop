@@ -16,6 +16,7 @@ import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { deliveryFieldsOnSave } from "@/lib/store-delivery";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
 const social = (key: SocialKey) =>
@@ -132,17 +133,13 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       neighborhood: v.neighborhood,
       // endereço mudou: o pino do mapa é procurado de novo
       ...(moved ? { latitude: null, longitude: null, geocodedAt: null } : {}),
-      deliveryAvailable,
+      // entrega desligada não apaga bairros, taxa nem tempos (ver lib/store-delivery.ts)
+      ...deliveryFieldsOnSave(deliveryAvailable, v, zones, checked(fd, "deliveryZonesOnly")),
       pickupAvailable,
       offersServices: checked(fd, "offersServices"),
       catalogOnRequest: checked(fd, "catalogOnRequest"),
       // ramo e agenda do serviço (limpos no servidor; ausentes = não mexe)
       ...readStoreServiceFields(fd),
-      deliveryFee: deliveryAvailable ? v.deliveryFee : null,
-      deliveryZones: deliveryAvailable ? zones : [],
-      deliveryZonesOnly: deliveryAvailable && zones.length > 0 && checked(fd, "deliveryZonesOnly"),
-      deliveryTimeMin: deliveryAvailable ? v.deliveryTimeMin : null,
-      deliveryTimeMax: deliveryAvailable ? v.deliveryTimeMax : null,
       priceLevel: v.priceLevel,
       tags,
       openingHours: JSON.stringify(v.openingHours),

@@ -17,7 +17,7 @@ export function FavoriteRail({ stores }: { stores: StoreCardData[] }) {
           <span className="grid w-full leading-tight">
             <span className="truncate text-[12.5px] text-fg">{s.name}</span>
             <span className="truncate text-[11.5px] text-fg-3">
-              {s.open ? (s.deliveryTimeMin ? `${s.deliveryTimeMin} min` : "Aberta") : "Fechada"}
+              {s.open ? (s.deliveryAvailable && s.deliveryTimeMin ? `${s.deliveryTimeMin} min` : "Aberta") : "Fechada"}
             </span>
           </span>
         </Link>
