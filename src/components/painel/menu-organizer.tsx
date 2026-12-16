@@ -43,12 +43,15 @@ export function MenuOrganizer({
   action,
   storeSlug,
   visibleLimit = null,
+  inApp = false,
 }: {
   initial: OrganizerGroup[];
   action: (ids: string[]) => Promise<{ ok: boolean; message?: string }>;
   storeSlug: string;
   /** plano com menos vagas que produtos: só os primeiros desta ordem aparecem na loja */
   visibleLimit?: number | null;
+  /** app da Play Store: sem convite para trocar de plano */
+  inApp?: boolean;
 }) {
   const router = useRouter();
   const [groups, setGroups] = useState(initial);
@@ -159,9 +162,11 @@ export function MenuOrganizer({
           <p className="rounded-[18px] bg-[#FFF5D6] px-4 py-3 text-[14px] leading-snug text-[#6B4E00]">
             Seu plano mostra {visibleLimit} produtos na loja. Os que ficarem depois deles nesta ordem não aparecem para o cliente:
             estão marcados com &quot;Fora da loja&quot;.{" "}
-            <Link href="/painel/plano" className="font-semibold underline underline-offset-2">
-              Ver planos
-            </Link>
+            {!inApp && (
+              <Link href="/painel/plano" className="font-semibold underline underline-offset-2">
+                Ver planos
+              </Link>
+            )}
           </p>
         )}
       </header>

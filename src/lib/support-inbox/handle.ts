@@ -19,7 +19,10 @@ export const SIGNATURE = "Atenciosamente,\nAtendimento Vitraa\nvitraa.com.br";
 export const MAX_AUTO_REPLIES_PER_DAY = 3;
 /** e-mails do mesmo remetente em 24 h que ainda passam pelo agente; depois, só o resumo */
 export const MAX_EMAILS_PER_SENDER_PER_DAY = 6;
-const AGENT_CAP_NOTE = "Limite diário do atendimento automático";
+/** notas dos tetos começam com "Limite": não contam como uso do agente */
+const CAP_PREFIX = "Limite";
+const AGENT_CAP_NOTE = `${CAP_PREFIX} diário do atendimento automático`;
+const SENDER_CAP_NOTE = `${CAP_PREFIX} por remetente`;
 const envInt = (v: string | undefined, d: number) => {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) && n >= 0 ? n : d;
@@ -151,7 +154,7 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
       where: {
         createdAt: { gte: dayAgo },
         status: { in: ["DONE", "ERROR"] },
-        OR: [{ note: null }, { NOT: { note: { startsWith: AGENT_CAP_NOTE } } }],
+        OR: [{ note: null }, { NOT: { note: { startsWith: CAP_PREFIX } } }],
       },
     }),
     db.supportEmail.count({ where: { escalated: true, createdAt: { gte: dayAgo } } }),
@@ -159,8 +162,8 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
 
   // enxurrada do mesmo remetente: não gasta o agente nem a caixa do responsável (fica no resumo)
   if (fromSenderToday >= MAX_EMAILS_PER_SENDER_PER_DAY) {
-    await save({ status: "SKIPPED", summary: subject.slice(0, 200), note: `Já mandou ${fromSenderToday} e-mails hoje: sem resposta automática, aparece no resumo.` });
-    return { status: "SKIPPED", replied: false, escalated: false };
+    await save({ status: "DONE", summary: subject.slice(0, 200), note: `${SENDER_CAP_NOTE}: já mandou ${fromSenderToday} e-mails hoje; sem resposta automática, aparece no resumo.` });
+    return { status: "DONE", replied: false, escalated: false };
   }
   // encaminhamento com teto diário: passou dele, o caso fica no resumo
   const canForward = forwardsToday < forwardsPerDay;

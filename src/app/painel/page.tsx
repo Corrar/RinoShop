@@ -196,6 +196,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           <WelcomeCard city={store.city} name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
         ))}
       <StoreStatusBanner
+        inApp={inApp}
         status={store.status}
         checking={checking}
         rejectReason={store.rejectReason}

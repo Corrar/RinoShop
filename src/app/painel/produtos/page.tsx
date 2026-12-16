@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
 import { ArrowDownUp, Camera, ChevronRight, FileSpreadsheet, Plus, Search, X } from "lucide-react";
@@ -41,6 +42,7 @@ const FILTERS = [
 export default async function ProdutosPage({ searchParams }: PageProps<"/painel/produtos">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
+  const inApp = await isAndroidApp();
   const [products, limits] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
@@ -90,9 +92,11 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
               <ArrowDownUp />
               Organizar
             </Link>
-            <Link href="/painel/plano" className={cn(btn("dark"), "flex-1 sm:flex-none")}>
-              Aumentar limite
-            </Link>
+            {!inApp && (
+              <Link href="/painel/plano" className={cn(btn("dark"), "flex-1 sm:flex-none")}>
+                Aumentar limite
+              </Link>
+            )}
           </div>
         ) : (
           <div className="flex flex-wrap gap-2.5 sm:shrink-0">
@@ -128,7 +132,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         </div>
       )}
 
-      <LimitMeter used={products.length} max={limits.maxProducts} noun="produtos" />
+      <LimitMeter used={products.length} max={limits.maxProducts} noun="produtos" inApp={inApp} />
 
       {products.length === 0 && service && !reached && (
         <SuggestedServices kindLabel={serviceKindLabel(kind)} suggestions={serviceSuggestions(kind)} action={addSuggestedServices} />

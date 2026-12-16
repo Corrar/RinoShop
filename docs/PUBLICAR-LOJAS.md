@@ -89,8 +89,8 @@ sem barra do navegador, e se atualiza sozinho a cada deploy.
    (ícone, gráfico 1024 x 500, 6 capturas 1080 x 1920, descrições, questionários),
    a **Segurança dos dados** (abaixo) e o link da política:
    `https://vitraa.com.br/privacidade`.
-6. Em **Países/regiões**, marque **somente Brasil** (mantém válida a declaração de
-   "não comerciante" da conta).
+6. Em **Países/regiões**, marque **somente Brasil** (o app fica fora da União
+   Europeia e do Reino Unido, onde a Play exige mais dados de quem publica).
 
 O login com Google e Apple funciona normalmente dentro da TWA, porque ela usa o
 Chrome do aparelho.

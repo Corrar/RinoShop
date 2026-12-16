@@ -98,8 +98,8 @@ export function supportContactBlock(phone: string | null | undefined): string | 
 - Ofereça esse WhatsApp para dúvidas sobre o app, a conta ou o cadastro de loja, e quando a pessoa preferir conversar por WhatsApp. Sobre um pedido, o contato mais rápido continua sendo o WhatsApp da própria loja.`;
 }
 
-/** Texto do remetente vira dado: sem "<" e ">", ele não fecha nem abre as marcações do prompt. */
-const tagSafe = (v: string) => v.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Texto do remetente vira dado: sem "<", ">" e "&" crus, ele não fecha, abre nem imita as marcações do prompt. */
+const tagSafe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function buildSupportPrompt(email: IncomingEmail): string {
   return `<email>

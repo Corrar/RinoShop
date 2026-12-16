@@ -138,8 +138,12 @@ describe("atendimento por e-mail", () => {
       forwards += calls.forward.length;
     }
     expect(agentCalls).toBe(MAX_EMAILS_PER_SENDER_PER_DAY);
-    expect(last).toMatchObject({ status: "SKIPPED", replied: false, escalated: false });
+    expect(last).toMatchObject({ status: "DONE", replied: false, escalated: false });
     expect(forwards).toBe(MAX_EMAILS_PER_SENDER_PER_DAY - MAX_AUTO_REPLIES_PER_DAY);
+    // não some: aparece no resumo como sem resposta
+    const d = await buildDigest("semana", { now: new Date(Date.now() + 60_000) });
+    expect(d.text).toContain("Sem resposta");
+    expect(d.text).toContain("ana@exemplo.com: Meu pedido");
   });
 
   it("limite do dia do atendimento automático: não chama o agente e encaminha para uma pessoa", async () => {

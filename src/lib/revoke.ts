@@ -10,6 +10,8 @@ export async function revokeAllSessions(userId: string, data: { active?: boolean
   await db.$transaction([
     db.user.update({ where: { id: userId }, data: { ...data, sessionVersion: { increment: 1 } } }),
     db.pushSubscription.deleteMany({ where: { userId } }),
+    // avisos de "seu pedido mudou" ficam por pedido: também param no aparelho perdido
+    db.orderWatch.deleteMany({ where: { order: { userId } } }),
   ]);
 }
 

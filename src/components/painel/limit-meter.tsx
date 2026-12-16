@@ -8,11 +8,14 @@ export function LimitMeter({
   max,
   noun,
   className,
+  inApp = false,
 }: {
   used: number;
   max: number | null;
   noun: string;
   className?: string;
+  /** app da Play Store: só o medidor, sem convite para trocar de plano */
+  inApp?: boolean;
 }) {
   if (max == null) return null;
   const reached = used >= max;
@@ -36,7 +39,7 @@ export function LimitMeter({
           <div className={cn("h-full rounded-full", reached ? "bg-coral" : "bg-ink")} style={{ width: `${pct}%` }} />
         </div>
       </div>
-      <Link
+      {!inApp && <Link
         href="/painel/plano"
         className={cn(
           "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold transition-colors",
@@ -44,7 +47,7 @@ export function LimitMeter({
         )}
       >
         <Crown className="size-4" /> {reached ? "Aumentar limite" : "Ver planos"}
-      </Link>
+      </Link>}
     </div>
   );
 }

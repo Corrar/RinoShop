@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isAndroidApp } from "@/lib/app-mode-server";
 import Link from "next/link";
 import { ArrowUpRight, Clock, Copy, Plus, RotateCcw, Ticket } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
@@ -38,6 +39,7 @@ type Row = Awaited<ReturnType<typeof db.coupon.findMany>>[number] & { status: Co
 export default async function CuponsPage({ searchParams }: PageProps<"/painel/cupons">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
+  const inApp = await isAndroidApp();
   const [coupons, copies, limits] = await Promise.all([
     db.coupon.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "desc" } }),
     getCouponCopies(store.id),
@@ -83,7 +85,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
       <SavedToast message={SAVED[String(sp.salvo)]} />
       {limits.maxCoupons != null && (
         <div className="grid gap-2">
-          <LimitMeter used={live} max={limits.maxCoupons} noun="cupons ativos" />
+          <LimitMeter used={live} max={limits.maxCoupons} noun="cupons ativos" inApp={inApp} />
           {reached && (
             <p className="px-1 text-[13px] text-fg-2">Você ainda pode criar cupons, mas eles ficam pausados até liberar uma vaga.</p>
           )}

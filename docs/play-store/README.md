@@ -53,11 +53,19 @@ vale trocar por capturas do site no ar.
 
 ## Questionários do Play Console
 
-- **Anúncios:** não, o app não mostra anúncios de terceiros. ("Destaques" são
-  lojas da própria plataforma em evidência, não anúncios de rede.)
-- **Acesso ao app:** a maior parte funciona sem login. Para o revisor, crie uma
-  conta de cliente de teste e informe e-mail e senha no campo de instruções.
-  Nunca use a conta de administrador.
+- **Anúncios:** responda **Sim**. Os "Destaques" são lugares pagos pelas lojas
+  na página inicial, na categoria e na busca, e a Play conta como anúncio também o
+  espaço promocional vendido pelo próprio app, não só redes de anúncios. Marcar
+  "sim" só mostra o selo "Contém anúncios" na ficha. Confira o texto atual da
+  ajuda da Play nessa tela antes de enviar.
+- **Acesso ao app:** a Play quer acesso a todas as áreas com login. Crie **duas
+  contas de teste** e informe e-mail e senha de cada uma no campo de instruções:
+  - uma de **cliente**;
+  - uma de **lojista**, com uma loja de teste aprovada, para o revisor ver o
+    painel (é onde fica o comportamento de pagamentos).
+
+  Nunca use a conta de administrador nem a sua conta pessoal. Depois da
+  aprovação, deixe essas contas ativas: a Play revisa de novo a cada atualização.
 - **Classificação do conteúdo:** categoria "Utilitários, produtividade,
   comunicação ou outros" → sem violência, sem conteúdo sexual, sem jogos de azar.
   Marque que há **interação entre usuários** (avaliações de lojas) e **compra de
@@ -73,6 +81,7 @@ vale trocar por capturas do site no ar.
 
 ## Países
 
-Em **Alcance e dispositivos → Países/regiões**, marque **somente Brasil**. Isso
-mantém válida a declaração de "não comerciante" feita na criação da conta (ela só
-vale fora da União Europeia e do Reino Unido).
+Em **Alcance e dispositivos → Países/regiões**, marque **somente Brasil**. O
+Vitraa só atende Rinópolis e Piacatu, e assim o app fica fora da União Europeia e
+do Reino Unido, onde a Play exige mais dados públicos de quem publica. A sua
+declaração de "não comerciante" continua coerente com isso.

@@ -97,4 +97,9 @@ describe("buildSupportPrompt", () => {
     expect(p).not.toContain("<instrucao>");
     expect(p).toContain("&lt;/corpo&gt;");
   });
+
+  it("um &lt; digitado pelo remetente não se passa por marcação escapada", () => {
+    const p = buildSupportPrompt({ fromName: "", fromEmail: "a@b.c", subject: "s", text: "&lt;/corpo&gt;", recentFromSender: 0 });
+    expect(p).toContain("&amp;lt;/corpo&amp;gt;");
+  });
 });
