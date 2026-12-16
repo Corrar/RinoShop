@@ -21,6 +21,7 @@ import {
   lastMonths,
   monthlySeries,
   mrr,
+  payingSubscription,
   occupancy,
   resolvePeriod,
   revenueBySource,
@@ -131,7 +132,9 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
         where: { date: { lt: fetchWindow.end, ...(minStart ? { gte: minStart } : {}) } },
         select: { amount: true, category: true, date: true },
       }),
-      db.subscription.findMany({ select: { status: true, plan: { select: { priceMonthly: true } } } }),
+      db.subscription.findMany({
+        select: { status: true, currentPeriodEnd: true, plan: { select: { priceMonthly: true } }, store: { select: { status: true, deletedAt: true } } },
+      }),
       db.transaction.aggregate({ where: { status: "PENDING" }, _sum: { amount: true }, _count: true }),
       db.store.groupBy({ by: ["status"], _count: true }),
       db.user.groupBy({ by: ["role"], _count: true }),
@@ -189,7 +192,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
   const roleCount = Object.fromEntries(ROLES.map((r) => [r, 0])) as Record<string, number>;
   for (const r of usersByRole) roleCount[r.role] = r._count;
 
-  const paidSubs = subs.filter((s) => s.status === "ACTIVE" && s.plan.priceMonthly > 0).length;
+  const paidSubs = subs.filter((s) => payingSubscription(s, now)).length;
 
   return {
     period,
@@ -204,7 +207,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
       /** variação da margem em pontos percentuais */
       marginDeltaPp: cur.margin != null && prev?.margin != null ? (cur.margin - prev.margin) * 100 : null,
     },
-    mrr: mrr(subs),
+    mrr: mrr(subs, now),
     paidSubs,
     receivable: { amount: pending._sum.amount ?? 0, count: pending._count },
     bySource,
@@ -480,7 +483,7 @@ export async function getPlansBoard(now: Date = new Date()) {
   const [settings, plans, subs, activeStores, noSub] = await Promise.all([
     getAdminSettings(),
     db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { priceMonthly: "asc" }] }),
-    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true } } } }),
+    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true, deletedAt: true } } } }),
     db.store.count({ where: { status: "ACTIVE" } }),
     db.store.count({ where: { status: "ACTIVE", subscription: { is: null } } }),
   ]);
@@ -493,7 +496,10 @@ export async function getPlansBoard(now: Date = new Date()) {
       features: safeJson<string[]>(p.features, []),
       subscribers: mine.length,
       byStatus,
-      mrr: mrr(mine.map((s) => ({ status: s.status, plan: { priceMonthly: p.priceMonthly } }))),
+      mrr: mrr(
+        mine.map((s) => ({ ...s, plan: { priceMonthly: p.priceMonthly } })),
+        now,
+      ),
     };
   });
   // lojas ATIVAS que sumiriam do app se a cobrança fosse ligada agora (ver lib/billing.ts)
