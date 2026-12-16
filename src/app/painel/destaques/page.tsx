@@ -11,6 +11,8 @@ import { ActionButton } from "@/components/painel/confirm-button";
 import { SavedToast } from "@/components/painel/limit-meter";
 import { getAdRemainingSlots } from "@/lib/queries/merchant";
 import { cancelPromotion } from "./actions";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { AppUnavailable } from "@/components/painel/app-unavailable";
 
 export const metadata: Metadata = { title: "Destaques" };
 
@@ -26,6 +28,7 @@ const ICONS: Record<string, typeof House> = {
 export default async function DestaquesPage({ searchParams }: PageProps<"/painel/destaques">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
+  const inApp = await isAndroidApp();
   const now = new Date();
   const [adProducts, promotions] = await Promise.all([
     db.adProduct.findMany({ where: { active: true } }),
@@ -56,14 +59,18 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
       <BigHeader
         eyebrow="Crescer"
         title="Destaques"
-        description="Apareça primeiro para quem está procurando: na página inicial, na sua categoria ou no topo da busca. Pague só pelos dias que quiser."
+        description={
+          inApp
+            ? "Acompanhe onde sua loja aparece e quantas pessoas viram e clicaram."
+            : "Apareça primeiro para quem está procurando: na página inicial, na sua categoria ou no topo da busca. Pague só pelos dias que quiser."
+        }
       >
-        <Link
+        {!inApp && <Link
           href="/painel/destaques/novo"
           className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] max-lg:w-full sm:max-lg:w-fit"
         >
           <Plus className="size-[18px]" /> Novo destaque
-        </Link>
+        </Link>}
       </BigHeader>
 
       {sp.pago === "1" && (
@@ -82,11 +89,14 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
           />
         </div>
       ) : (
-        <FirstPromo minPrice={minPrice} />
+        !inApp && <FirstPromo minPrice={minPrice} />
       )}
 
+      {/* app da Play Store: sem compra de destaque aqui dentro (ver lib/app-mode.ts) */}
+      {inApp && <AppUnavailable what="seus destaques" />}
+
       {/* lugares */}
-      <section className="grid gap-3">
+      {!inApp && <section className="grid gap-3">
         <div className="px-1">
           <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Onde você pode aparecer</h2>
           <p className="mt-0.5 text-[14px] text-fg-2">Toque num lugar para montar o anúncio e ver a prévia.</p>
@@ -129,7 +139,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
             );
           })}
         </ul>
-      </section>
+      </section>}
 
       {/* histórico */}
       {promotions.length > 0 && (
@@ -190,7 +200,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                       >
                         <X className="size-4" /> Cancelar
                       </ActionButton>
-                      {pendingTx && (
+                      {pendingTx && !inApp && (
                         <Link
                           href={`/painel/pagamento/${pendingTx.id}`}
                           className={cn(

@@ -6,10 +6,14 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { freePlanId, getPaymentProvider, paymentsUnavailable } from "@/lib/payments";
 import { getSettings } from "@/lib/settings";
+import { blockPurchaseInApp } from "@/lib/app-mode-server";
 
 /** Inicia a assinatura de um plano pago: cria a cobrança PIX e leva para o pagamento. */
 export async function subscribeToPlan(planId: string) {
   const { store } = await requireMerchant();
+  // app da Play Store: sem compra de plano dentro do app (ver lib/app-mode.ts)
+  const inApp = await blockPurchaseInApp();
+  if (inApp) return inApp;
   const settings = await getSettings();
   if (!settings.billingEnabled)
     return { ok: false, message: "Durante o lançamento o Vitraa é gratuito — não há nada para pagar." };

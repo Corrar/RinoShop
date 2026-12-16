@@ -17,6 +17,8 @@ import { SavedToast } from "@/components/painel/limit-meter";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { subscribeToPlan } from "./actions";
 import { SubscribeButton } from "./subscribe-button";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { AppUnavailable } from "@/components/painel/app-unavailable";
 
 export const metadata: Metadata = { title: "Plano" };
 
@@ -38,6 +40,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
     db.coupon.count({ where: { storeId: store.id, active: true, OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] } }),
     getStoreLimits(store.id),
   ]);
+  const inApp = await isAndroidApp();
   const sub = store.subscription;
   const billing = settings.billingEnabled;
   const currentPlanId = sub?.planId ?? settings.defaultPlanId;
@@ -50,10 +53,15 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
       <BigHeader
         eyebrow="Crescer"
         title="Seu plano"
-        description="Escolha o plano que combina com o tamanho da sua loja. Sem fidelidade: cancele quando quiser."
+        description={
+          inApp && billing
+            ? "Veja seu plano atual e quanto da sua loja ele já está usando."
+            : "Escolha o plano que combina com o tamanho da sua loja. Sem fidelidade: cancele quando quiser."
+        }
       />
       {sp.pago === "1" && <SavedToast message="Pagamento confirmado! Seu plano já está ativo." />}
 
+      {inApp && billing && <AppUnavailable what="seu plano e seus limites" />}
       {!billing && <LaunchCard />}
 
       {/* plano atual + uso */}
@@ -89,7 +97,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
         <div className="px-1">
           <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Planos</h2>
           <p className="mt-0.5 text-[14px] text-fg-2">
-            {billing ? "Mude quando quiser. O pagamento é por PIX, mês a mês." : "Os preços valem só depois do lançamento — até lá, tudo é grátis."}
+            {inApp && billing ? "Compare o que cada plano inclui." : billing ? "Mude quando quiser. O pagamento é por PIX, mês a mês." : "Os preços valem só depois do lançamento — até lá, tudo é grátis."}
           </p>
         </div>
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-3 md:gap-4">
@@ -176,6 +184,15 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                     >
                       Disponível após o lançamento
                     </span>
+                  ) : inApp ? (
+                    <span
+                      className={cn(
+                        "inline-flex h-12 w-full items-center justify-center rounded-full border-[1.5px] border-dashed text-[13.5px] font-medium",
+                        dark ? "border-white/25 text-white/70" : "border-line-2 text-fg-2",
+                      )}
+                    >
+                      Indisponível no app
+                    </span>
                   ) : (
                     <SubscribeButton action={subscribeToPlan.bind(null, plan.id)} onDark={dark}>
                       {plan.priceMonthly > 0 ? `Assinar por ${money(plan.priceMonthly)}/mês` : "Mudar para o grátis"}
@@ -223,7 +240,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                     <b className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.01em] text-ink tabular-nums">{money(t.amount)}</b>
                     <TxPill status={status} />
                   </div>
-                  {status === "PENDING" ? (
+                  {status === "PENDING" && !inApp ? (
                     <Link
                       href={`/painel/pagamento/${t.id}`}
                       className="col-span-2 inline-flex h-10 items-center justify-center gap-1 rounded-full bg-ink px-4 sm:col-span-1 sm:w-[96px] text-[13.5px] font-semibold text-white transition-transform active:scale-[.98]"

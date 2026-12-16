@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "./lib/csp";
 import { SESSION_COOKIE, verifySession } from "./lib/session";
 import { normalizeBackslashes } from "./lib/url-path";
+import { APP_COOKIE, androidAppSignal, androidPackage } from "./lib/app-mode";
 
 /**
  * Roda antes de cada página:
@@ -28,12 +29,17 @@ export async function proxy(request: NextRequest) {
   // APIs com parâmetro na URL: só a checagem acima (sem CSP de página)
   if (pathname.startsWith("/api/")) return NextResponse.next();
 
+  // aberto pelo app Android (Play Store): marca a sessão para esconder as telas de pagamento
+  const markApp =
+    androidAppSignal(request.nextUrl, request.headers.get("referer"), androidPackage()) === "on" &&
+    request.cookies.get(APP_COOKIE)?.value !== "android";
+
   if (pathname.startsWith("/admin") || pathname.startsWith("/painel")) {
     const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
     if (!session) {
       const url = new URL("/entrar", request.url);
       url.searchParams.set("next", pathname);
-      return NextResponse.redirect(url);
+      return withAppCookie(NextResponse.redirect(url), markApp);
     }
     // O papel é conferido no banco por requireAdmin (o do token pode estar desatualizado).
   }
@@ -43,8 +49,25 @@ export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
+  if (markApp) {
+    // já vale nesta primeira página (o cookie da resposta só chega na próxima)
+    const jar = requestHeaders.get("cookie");
+    requestHeaders.set("cookie", jar ? `${jar}; ${APP_COOKIE}=android` : `${APP_COOKIE}=android`);
+  }
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+  return withAppCookie(response, markApp);
+}
+
+/** Cookie de sessão (sem validade): some quando o app/navegador fecha. Lido no cliente pelo AppModeSync. */
+function withAppCookie(response: NextResponse, on: boolean) {
+  if (on) {
+    response.cookies.set(APP_COOKIE, "android", {
+      path: "/",
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
+  }
   return response;
 }
 

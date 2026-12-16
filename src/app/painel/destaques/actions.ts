@@ -4,6 +4,7 @@ import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
+import { blockPurchaseInApp } from "@/lib/app-mode-server";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { getPaymentProvider, paymentsUnavailable } from "@/lib/payments";
@@ -77,6 +78,9 @@ const checkoutSchema = periodSchema.extend({
 /** Cria o destaque (aguardando pagamento) + a cobrança PIX e leva para o pagamento. */
 export async function createPromotionCheckout(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
+  // app da Play Store: sem compra de destaque dentro do app (ver lib/app-mode.ts)
+  const inApp = await blockPurchaseInApp();
+  if (inApp) return inApp;
   if (store.status === "SUSPENDED" || store.status === "REJECTED")
     return { ok: false, message: "Lojas suspensas não podem comprar destaques. Fale com o suporte." };
   if (store.status !== "ACTIVE")

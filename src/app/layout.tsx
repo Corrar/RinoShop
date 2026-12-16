@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toast";
 import { NavProgress } from "@/components/ui/nav-progress";
 import { Suspense } from "react";
 import { PwaRegister } from "@/components/pwa/pwa";
+import { AppModeSync } from "@/components/pwa/app-mode-sync";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <Toaster />
         <PwaRegister />
+        <AppModeSync />
         {onVercel && (
           <>
             <Analytics />

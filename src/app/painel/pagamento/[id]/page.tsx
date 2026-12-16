@@ -9,6 +9,8 @@ import { PageHeader } from "@/components/ui/misc";
 import { Banner } from "@/components/painel/status-banner";
 import { PixPayment } from "@/components/painel/pix-payment";
 import { cancelPayment, confirmPayment, renewCharge } from "../actions";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { AppUnavailable } from "@/components/painel/app-unavailable";
 
 export const metadata: Metadata = { title: "Pagamento" };
 
@@ -19,6 +21,24 @@ export default async function PagamentoPage({ params }: PageProps<"/painel/pagam
   if (!tx) notFound();
   const back = tx.type === "SUBSCRIPTION" ? "/painel/plano" : "/painel/destaques";
   if (tx.status === "PAID") redirect(`${back}?pago=1`);
+
+  // app da Play Store: nada de PIX aqui dentro (ver lib/app-mode.ts)
+  if (await isAndroidApp()) {
+    return (
+      <div className="grid gap-6">
+        <PageHeader
+          eyebrow={tx.type === "SUBSCRIPTION" ? "Plano" : "Destaques"}
+          title="Pagamento"
+          actions={
+            <ButtonLink href={back} variant="ghost">
+              <ArrowLeft className="size-4" /> Voltar
+            </ButtonLink>
+          }
+        />
+        <AppUnavailable what={tx.type === "SUBSCRIPTION" ? "seu plano" : "seus destaques"} />
+      </div>
+    );
+  }
 
   const { charge, error } =
     tx.status === "PENDING" && tx.externalId ? await safeGetCharge(tx.externalId) : { charge: null, error: null };
