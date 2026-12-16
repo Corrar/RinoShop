@@ -87,8 +87,9 @@ vale trocar por capturas do site no ar.
   abertos, avisando o cliente).
 - **Pagamentos:** pedidos são de bens físicos e serviços presenciais, pagos fora
   do app, o que a Play permite. O plano e os destaques do lojista (serviços
-  digitais) **não aparecem dentro do app Android**: o Vitraa esconde essas telas
-  quando abre pelo app (ver "Modo app Android" em `docs/PUBLICAR-LOJAS.md`).
+  digitais) **não são vendidos dentro do app Android**: pelo app não há preço,
+  valor a pagar nem botão de contratar; o lojista só vê o plano atual e o uso
+  (ver "Modo app Android" em `docs/PUBLICAR-LOJAS.md`).
 
 ## Depois de publicar
 
