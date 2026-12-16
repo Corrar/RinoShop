@@ -460,7 +460,7 @@ function ProductRow({
           {p.available && p.requiresPrescription && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
               <FileText className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
-              Precisa apresentar a receita
+              Com receita · consulte a farmácia
             </p>
           )}
           {p.available && p.durationMin && (
@@ -486,7 +486,7 @@ function ProductRow({
             className="size-[96px] sm:size-[108px]"
           />
           {qty > 0 && <QtyBadge qty={qty} className="absolute -left-1.5 -top-1.5" />}
-          {p.available && canAdd && <AddBadge className="absolute bottom-1.5 right-1.5" />}
+          {p.available && canAdd && !p.requiresPrescription && <AddBadge className="absolute bottom-1.5 right-1.5" />}
         </span>
       </button>
     </li>

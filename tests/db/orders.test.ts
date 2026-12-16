@@ -94,15 +94,23 @@ describe("priceOrder", () => {
     expect(p.total).toBe(unit * 3);
   });
 
-  it("remédio de receita é cobrado pelo preço normal, mesmo com promoção gravada", async () => {
+  it("remédio de receita não é vendido pelo app: o pedido é recusado e manda falar com a farmácia", async () => {
     const rx = await db.product.create({
       data: { storeId: store.id, name: "Teste Vitest receita", price: 1000, promoPrice: 500, requiresPrescription: true, section: "Teste" },
       select: { id: true },
     });
     try {
-      const p = await priceOrder({ storeId: store.id, lines: [{ productId: rx.id, qty: 2, note: "" }], mode: "PICKUP", coupon: null });
-      expect(p.items[0].unitPrice).toBe(1000);
-      expect(p.subtotal).toBe(2000);
+      await expect(
+        priceOrder({
+          storeId: store.id,
+          lines: [
+            { productId: product.id, qty: 1, note: "" },
+            { productId: rx.id, qty: 2, note: "" },
+          ],
+          mode: "PICKUP",
+          coupon: null,
+        }),
+      ).rejects.toThrow(/Teste Vitest receita precisa de receita.*WhatsApp/);
     } finally {
       await db.product.delete({ where: { id: rx.id } });
     }
