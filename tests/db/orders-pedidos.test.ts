@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { cancelOrderByStore, createAppOrder, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
+import { cancelOrderByStore, createAppOrder, GUEST_STOCK_MAX, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
 import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;
@@ -198,5 +198,21 @@ describe("reenvio depois de a rede cair", () => {
     const mine = input({ customer: { name: NAME, phone: "18990001005", address: "", reference: "" } });
     await createAppOrder(mine, user.id);
     await expect(createAppOrder(mine, other.id)).rejects.toThrow("Pedido inválido.");
+  });
+});
+
+describe("visitante sem conta e estoque", () => {
+  it("sem conta não baixa mais que o limite de um produto com estoque; com conta pode", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Bolo de pote", price: 800, stock: 50 }, select: { id: true } });
+    const many = (qty: number) => input({ lines: [{ productId: p.id, qty, note: "" }], customer: { name: NAME, phone: "18990001006", address: "", reference: "" } });
+    await expect(createAppOrder(many(GUEST_STOCK_MAX + 1), null)).rejects.toThrow(
+      `Sem conta, dá para pedir até ${GUEST_STOCK_MAX} unidades de Bolo de pote. Entre na sua conta para pedir mais.`,
+    );
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(50);
+    await createAppOrder(many(GUEST_STOCK_MAX), null);
+    const user = await db.user.create({ data: { name: NAME, email: `${TAG}-estoque@teste.local`, passwordHash: "x" }, select: { id: true } });
+    await createAppOrder(many(GUEST_STOCK_MAX + 5), user.id);
+    // produto sem controle de estoque não tem limite
+    await createAppOrder(input({ lines: [{ productId: productA, qty: 40, note: "" }] }), null);
   });
 });

@@ -93,6 +93,12 @@ export type OrderItem = {
 
 export class OrderError extends Error {}
 
+/**
+ * Sem conta (nome e WhatsApp digitados, fáceis de inventar), um pedido baixa no máximo isto de
+ * cada produto com controle de estoque: um visitante não esgota a vitrine da loja com pedidos falsos.
+ */
+export const GUEST_STOCK_MAX = 10;
+
 /** Monta o pedido com preços do servidor (sem gravar) */
 export async function priceOrder(input: OrderInput, userId: string | null = null) {
   const visible = await visibleStoreWhere();
@@ -137,6 +143,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       available: true,
       options: true,
       requiresPrescription: true,
+      stock: true,
       leadTimeDays: true,
       durationMin: true,
       questions: true,
@@ -145,7 +152,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
   // remédio de receita é cobrado pelo preço normal, mesmo com promoção antiga gravada
   const byId = new Map<string, CartProduct>(
-    products.map(({ requiresPrescription, ...p }) => [
+    products.map(({ requiresPrescription, stock: _stock, ...p }) => [
       p.id,
       { ...p, promoPrice: requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options), questions: parseQuestions(p.questions) },
     ]),
@@ -186,6 +193,17 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         : "Um item da sacola saiu do cardápio. Atualize a página e envie de novo.",
     );
   }
+
+  // visitante: quanto de cada produto com estoque o pedido baixaria
+  let guestTooMany: string | null = null;
+  if (!userId)
+    for (const p of products) {
+      const qty = input.lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.qty, 0);
+      if (p.stock != null && qty > GUEST_STOCK_MAX) {
+        guestTooMany = p.name;
+        break;
+      }
+    }
 
   const mode: FulfillmentMode | null =
     input.mode === "DELIVERY" && store.deliveryAvailable
@@ -263,6 +281,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponNotFirst: Boolean(totals.coupon?.notFirst),
     /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
     rewardGone: wantsReward && !hasReward,
+    /** sem conta, passou do limite de um produto com estoque (nome do produto) */
+    guestTooMany,
   };
 }
 
@@ -439,6 +459,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       `A loja não está mais fazendo ${input.mode === "DELIVERY" ? "entrega" : "retirada"} agora. Atualize a página e escolha outra forma de receber.`,
     );
   if (priced.modeMissing) throw new OrderError("Escolha entrega ou retirada antes de enviar.");
+  if (priced.guestTooMany)
+    throw new OrderError(`Sem conta, dá para pedir até ${GUEST_STOCK_MAX} unidades de ${priced.guestTooMany}. Entre na sua conta para pedir mais.`);
   // prêmio já usado (outra aba, pedido anterior nesta página): diz isso antes de falar em preço
   if (priced.rewardGone)
     throw new OrderError(
@@ -467,7 +489,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, agenda, ...data } = priced;
+  void _gt;
   void _f;
   void _lr;
   void _mg;
