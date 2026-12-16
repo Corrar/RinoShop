@@ -52,6 +52,8 @@ export async function buildDigest(
   for (const r of rows) byCat.set(r.category, (byCat.get(r.category) ?? 0) + 1);
   const replied = rows.filter((r) => r.replied).length;
   const escalated = rows.filter((r) => r.escalated);
+  // sem resposta automática e sem encaminhamento (tetos do dia): ficam aqui para uma pessoa ver
+  const waiting = real.filter((r) => r.status === "DONE" && !r.replied && !r.escalated);
   const errors = rows.filter((r) => r.status === "ERROR").length;
   const senders = new Set(real.map((r) => r.fromEmail)).size;
 
@@ -73,6 +75,11 @@ export async function buildDigest(
   if (escalated.length) {
     lines.push("", "Encaminhados para você:");
     for (const r of escalated.slice(-15)) lines.push(`- ${day(r.createdAt)} · ${r.fromEmail}: ${r.summary || r.subject || "(sem resumo)"}`);
+  }
+  if (waiting.length) {
+    lines.push("", "Sem resposta (responda pela caixa):");
+    for (const r of waiting.slice(-15)) lines.push(`- ${day(r.createdAt)} · ${r.fromEmail}: ${r.summary || r.subject || "(sem resumo)"}`);
+    if (waiting.length > 15) lines.push(`- e mais ${waiting.length - 15}.`);
   }
   lines.push("", "Caixa: atendimento@vitraa.com.br (painel do Resend).");
   const text = lines.join("\n");

@@ -15,6 +15,12 @@ describe("monitoramento", () => {
     expect(cleanPath("/pedido/abc?t=segredo#x")).toBe("/pedido/abc");
     // o segredo do link da agenda fica no caminho: não pode ir para log, painel de erros nem e-mail
     expect(cleanPath("/calendario/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/agenda.ics")).toBe("/calendario/[segredo]/agenda.ics");
+    // link de redefinir senha / convite: quem lê o log não pode tomar a conta
+    expect(cleanPath("/redefinir-senha/Zx8_kq-31abcdefghijklmnop")).toBe("/redefinir-senha/[segredo]");
+    // qualquer pedaço longo e aleatório do caminho também some
+    expect(cleanPath("/qualquer/abcDEF123456ghiJKL789_-xyzQ/fim")).toBe("/qualquer/[segredo]/fim");
+    // caminhos comuns ficam como estão
+    expect(cleanPath("/loja/doceria-da-ana/produto/bolo-de-cenoura-com-chocolate")).toBe("/loja/doceria-da-ana/produto/bolo-de-cenoura-com-chocolate");
   });
 
   it("o mesmo erro com ids diferentes agrupa", () => {

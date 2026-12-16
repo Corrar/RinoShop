@@ -98,20 +98,27 @@ export function supportContactBlock(phone: string | null | undefined): string | 
 - Ofereça esse WhatsApp para dúvidas sobre o app, a conta ou o cadastro de loja, e quando a pessoa preferir conversar por WhatsApp. Sobre um pedido, o contato mais rápido continua sendo o WhatsApp da própria loja.`;
 }
 
+/** Texto do remetente vira dado: sem "<", ">" e "&" crus, ele não fecha, abre nem imita as marcações do prompt. */
+const tagSafe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export function buildSupportPrompt(email: IncomingEmail): string {
+  return `<email>
+<remetente>${email.fromName ? `${tagSafe(email.fromName)} ` : ""}&lt;${tagSafe(email.fromEmail)}&gt;</remetente>
+<mensagens_anteriores_deste_remetente_em_7_dias>${email.recentFromSender}</mensagens_anteriores_deste_remetente_em_7_dias>
+<assunto>${tagSafe(email.subject)}</assunto>
+<corpo>
+${tagSafe(email.text) || "(vazio)"}
+</corpo>
+</email>`;
+}
+
 export async function runSupportAgent(
   email: IncomingEmail,
   client: Anthropic = new Anthropic({ maxRetries: 2 }),
   opts: { supportPhone?: string | null } = {},
 ): Promise<SupportDecision> {
   const contact = supportContactBlock(opts.supportPhone);
-  const content = `<email>
-<remetente>${email.fromName ? `${email.fromName} ` : ""}&lt;${email.fromEmail}&gt;</remetente>
-<mensagens_anteriores_deste_remetente_em_7_dias>${email.recentFromSender}</mensagens_anteriores_deste_remetente_em_7_dias>
-<assunto>${email.subject}</assunto>
-<corpo>
-${email.text || "(vazio)"}
-</corpo>
-</email>`;
+  const content = buildSupportPrompt(email);
   const res = await client.beta.messages.create(
     {
       model: SUPPORT_MODEL,

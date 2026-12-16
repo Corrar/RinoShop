@@ -1,5 +1,6 @@
 "use server";
 
+import { removeOrdersFromGoogle } from "@/lib/google-calendar-sync";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -155,14 +156,16 @@ export async function deleteAccount(_prev: ProfileState, formData: FormData): Pr
     // favoritos, avaliações, sessões de recuperação e aparelhos de aviso caem em cascata
     await tx.user.delete({ where: { id: user.id } });
     for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
-    return ids.length;
+    return ids;
   });
 
   // exigência da Apple: revogar o "Entrar com a Apple" de quem apagou a conta
   const appleTokens = row.oauthAccounts.map((a) => a.refreshToken).filter((t): t is string => !!t);
+  // o lojista que usa o Google Agenda tinha nome, telefone e endereço no evento: sai de lá também
+  if (anonymized.length) after(() => removeOrdersFromGoogle(anonymized));
   if (appleTokens.length) after(() => Promise.all(appleTokens.map((t) => revokeApple(t))).then(() => undefined));
   await destroySession();
-  console.log(JSON.stringify({ event: "account_deleted", role: user.role, orders: anonymized, reviews: reviewed.length }));
+  console.log(JSON.stringify({ event: "account_deleted", role: user.role, orders: anonymized.length, reviews: reviewed.length }));
   revalidatePath("/", "layout");
   redirect("/?conta=excluida");
 }

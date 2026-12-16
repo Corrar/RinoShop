@@ -8,12 +8,22 @@ import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { PromotionWizard } from "@/components/painel/promotion-wizard";
 import { getAdRemainingSlots, localDayKey, todayKey } from "@/lib/queries/merchant";
 import { checkAvailability, createPromotionCheckout } from "../actions";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { AppUnavailable } from "@/components/painel/app-unavailable";
 
 export const metadata: Metadata = { title: "Novo destaque" };
 
 export default async function NovoDestaquePage({ searchParams }: PageProps<"/painel/destaques/novo">) {
   const sp = await searchParams;
   const { store } = await requireMerchant();
+  if (await isAndroidApp()) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+        <BigHeader eyebrow="Crescer" title="Novo destaque" />
+        <AppUnavailable what="seus destaques" />
+      </div>
+    );
+  }
   const now = new Date();
   const [adProducts, coupons] = await Promise.all([
     db.adProduct.findMany({ where: { active: true } }),

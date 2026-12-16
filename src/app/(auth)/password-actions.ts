@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession } from "@/lib/auth";
@@ -36,22 +37,9 @@ export async function requestPasswordReset(_prev: AuthState, fd: FormData): Prom
       values: { email },
     };
   }
-  const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true, active: true } });
-  if (user?.active) {
-    const { url } = await createAuthLink(user.id, "RESET");
-    const s = await getSettings();
-    const mail = buttonEmail({
-      title: "Trocar sua senha",
-      intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta na ${s.platformName}.`,
-      button: "Criar nova senha",
-      url,
-      outro: "O link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.",
-      eyebrow: "Sua conta",
-      preheader: "Use o link para criar uma nova senha. Ele vale por 2 horas.",
-      support: s.supportEmail,
-    });
-    await sendEmail(email, `Trocar sua senha · ${s.platformName}`, mail.html, mail.text);
-  }
+  // link e e-mail saem depois da resposta: o tempo de resposta é o mesmo com ou sem conta
+  // (senão, dava para descobrir quais e-mails têm conta medindo a demora)
+  after(() => sendResetLink(email).catch((e) => console.error("[senha] link não enviado", e)));
   return {
     ok: true,
     message: "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira a caixa de entrada e o spam.",
@@ -79,4 +67,22 @@ export async function resetPassword(_prev: AuthState, fd: FormData): Promise<Aut
     return { ok: false, message: "Este link expirou ou já foi usado. Peça um novo." };
   await setPasswordAndRotateSession(token.userId, parsed.data.password);
   redirect(destination(token.user.role, token.type === "INVITE" && token.user.role === "MERCHANT" ? "/painel?bem-vindo=1" : null));
+}
+
+async function sendResetLink(email: string) {
+  const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true, active: true } });
+  if (!user?.active) return;
+  const { url } = await createAuthLink(user.id, "RESET");
+  const s = await getSettings();
+  const mail = buttonEmail({
+    title: "Trocar sua senha",
+    intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta na ${s.platformName}.`,
+    button: "Criar nova senha",
+    url,
+    outro: "O link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.",
+    eyebrow: "Sua conta",
+    preheader: "Use o link para criar uma nova senha. Ele vale por 2 horas.",
+    support: s.supportEmail,
+  });
+  await sendEmail(email, `Trocar sua senha · ${s.platformName}`, mail.html, mail.text);
 }

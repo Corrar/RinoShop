@@ -56,6 +56,7 @@ export function StoreStatusBanner({
   supportHref,
   billingEnabled,
   subscription,
+  inApp = false,
 }: {
   status: string;
   /** a verificação automática ainda está conferindo (sem parecer) */
@@ -66,6 +67,8 @@ export function StoreStatusBanner({
   supportHref?: string | null;
   billingEnabled: boolean;
   subscription: { status: string; currentPeriodEnd: Date | null; plan: { name: string } } | null;
+  /** app da Play Store: sem convite para assinar (ver lib/app-mode.ts) */
+  inApp?: boolean;
 }) {
   const banners: ReactNode[] = [];
   if (status === "PENDING") {
@@ -118,9 +121,9 @@ export function StoreStatusBanner({
           tone="danger"
           icon={<CreditCard />}
           title="Seu período de teste terminou"
-          action={<PlanLink>Escolher plano</PlanLink>}
+          action={inApp ? undefined : <PlanLink>Escolher plano</PlanLink>}
         >
-          Sua loja deixou de aparecer no app. Assine um plano para voltar a receber visitas.
+          {inApp ? "Sua loja deixou de aparecer para os clientes." : "Sua loja deixou de aparecer no app. Assine um plano para voltar a receber visitas."}
         </Banner>,
       );
     } else if (subscription.status === "TRIAL" && daysLeft != null && daysLeft <= 7) {
@@ -130,9 +133,9 @@ export function StoreStatusBanner({
           tone="amber"
           icon={<CreditCard />}
           title={`Faltam ${daysLeft} dia${daysLeft === 1 ? "" : "s"} do seu teste grátis`}
-          action={<PlanLink>Ver planos</PlanLink>}
+          action={inApp ? undefined : <PlanLink>Ver planos</PlanLink>}
         >
-          O teste termina em {date(end)}. Assine para continuar aparecendo sem interrupção.
+          O teste termina em {date(end)}.{inApp ? "" : " Assine para continuar aparecendo sem interrupção."}
         </Banner>,
       );
     } else if (subscription.status === "PAST_DUE" || subscription.status === "CANCELLED") {
@@ -142,7 +145,7 @@ export function StoreStatusBanner({
           tone="danger"
           icon={<AlertTriangle />}
           title={subscription.status === "PAST_DUE" ? "Pagamento do plano pendente" : "Sua assinatura foi cancelada"}
-          action={<PlanLink>Regularizar</PlanLink>}
+          action={inApp ? undefined : <PlanLink>Regularizar</PlanLink>}
         >
           Enquanto isso sua loja fica escondida do app público.
         </Banner>,

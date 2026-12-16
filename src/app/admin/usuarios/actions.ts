@@ -1,5 +1,6 @@
 "use server";
 
+import { revokeAllSessions } from "@/lib/revoke";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
@@ -37,10 +38,8 @@ export async function setUserActive(_prev: ActionState, fd: FormData): Promise<A
   const user = await db.user.findUnique({ where: { id: p.data.id }, select: { id: true } });
   if (!user) return fail("Usuário não encontrado.");
   // usuário inativo perde a sessão: getCurrentUser() ignora contas inativas
-  await db.user.update({
-    where: { id: user.id },
-    data: { active: p.data.active === "true", ...(p.data.active === "false" ? { sessionVersion: { increment: 1 } } : {}) },
-  });
+  if (p.data.active === "false") await revokeAllSessions(user.id, { active: false });
+  else await db.user.update({ where: { id: user.id }, data: { active: true } });
   revalidatePath("/admin/usuarios");
   return ok(p.data.active === "true" ? "Conta reativada." : "Conta desativada.");
 }

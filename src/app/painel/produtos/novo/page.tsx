@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: "Novo produto" };
 
 export default async function NovoProdutoPage() {
   const { store } = await requireMerchant();
+  const inApp = await isAndroidApp();
   const [limits, count, sections] = await Promise.all([
     getStoreLimits(store.id),
     db.product.count({ where: { storeId: store.id } }),
@@ -30,12 +32,18 @@ export default async function NovoProdutoPage() {
         <EmptyState
           icon={<Crown />}
           title={`Seu plano permite até ${limits.maxProducts} produtos`}
-          description="Para cadastrar mais, escolha um plano maior. Você também pode excluir produtos que não vende mais."
+          description={
+            inApp
+              ? "Para cadastrar outro, exclua um produto que você não vende mais."
+              : "Para cadastrar mais, escolha um plano maior. Você também pode excluir produtos que não vende mais."
+          }
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <ButtonLink href="/painel/plano" variant="coral">
-                Ver planos
-              </ButtonLink>
+              {!inApp && (
+                <ButtonLink href="/painel/plano" variant="coral">
+                  Ver planos
+                </ButtonLink>
+              )}
               <ButtonLink href="/painel/produtos" variant="secondary">
                 Voltar
               </ButtonLink>

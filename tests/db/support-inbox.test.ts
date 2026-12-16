@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { IncomingEmail, SupportDecision } from "@/lib/support-inbox/agent";
 import { buildDigest } from "@/lib/support-inbox/digest";
-import { handleSupportEmail, MAX_AUTO_REPLIES_PER_DAY, SIGNATURE } from "@/lib/support-inbox/handle";
+import { handleSupportEmail, MAX_AUTO_REPLIES_PER_DAY, MAX_EMAILS_PER_SENDER_PER_DAY, SIGNATURE } from "@/lib/support-inbox/handle";
 import type { InboxApi, ThreadEmail } from "@/lib/support-inbox/resend";
 
 const P = "teste-atend-";
@@ -126,6 +126,49 @@ describe("atendimento por e-mail", () => {
     expect(results.slice(0, -1).every((r) => r.replied)).toBe(true);
     expect(results.at(-1)).toMatchObject({ replied: false, escalated: true });
     expect(forwards).toBe(1);
+  });
+
+  it(`mais de ${MAX_EMAILS_PER_SENDER_PER_DAY} e-mails do mesmo remetente no dia: nem agente nem encaminhamento`, async () => {
+    let agentCalls = 0;
+    let forwards = 0;
+    let last;
+    for (let i = 0; i <= MAX_EMAILS_PER_SENDER_PER_DAY; i++) {
+      const { api, calls } = fakeApi({});
+      last = await handleSupportEmail(ev(), { api, owner: OWNER, agent: async () => (agentCalls++, decision()) });
+      forwards += calls.forward.length;
+    }
+    expect(agentCalls).toBe(MAX_EMAILS_PER_SENDER_PER_DAY);
+    expect(last).toMatchObject({ status: "DONE", replied: false, escalated: false });
+    expect(forwards).toBe(MAX_EMAILS_PER_SENDER_PER_DAY - MAX_AUTO_REPLIES_PER_DAY);
+    // não some: aparece no resumo como sem resposta
+    const d = await buildDigest("semana", { now: new Date(Date.now() + 60_000) });
+    expect(d.text).toContain("Sem resposta");
+    expect(d.text).toContain("ana@exemplo.com: Meu pedido");
+  });
+
+  it("limite do dia do atendimento automático: não chama o agente e encaminha para uma pessoa", async () => {
+    let agentCalls = 0;
+    const results = [];
+    const forwarded: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const { api, calls } = fakeApi({ from: `"P${i}" <pessoa${i}@exemplo.com>` });
+      results.push(await handleSupportEmail(ev(), { api, owner: OWNER, limits: { agentPerDay: 2 }, agent: async () => (agentCalls++, decision()) }));
+      forwarded.push(...calls.forward.map((f) => f.text));
+    }
+    expect(agentCalls).toBe(2);
+    expect(results[2]).toMatchObject({ replied: false, escalated: true });
+    expect(forwarded.at(-1)).toContain("Limite diário");
+  });
+
+  it("encaminhamentos ao responsável têm teto diário; o resto fica para o resumo", async () => {
+    const results = [];
+    for (let i = 0; i < 3; i++) {
+      const { api } = fakeApi({ from: `"P${i}" <outra${i}@exemplo.com>` });
+      results.push(await handleSupportEmail(ev(), { api, owner: OWNER, limits: { forwardsPerDay: 2 }, agent: async () => decision({ escalate: true }) }));
+    }
+    expect(results.map((r) => r.escalated)).toEqual([true, true, false]);
+    const row = await db.supportEmail.findUnique({ where: { emailId: `${P}e${n}` } });
+    expect(row?.note).toContain("resumo");
   });
 
   it("agente fora do ar ou resposta que não sai: vai para o responsável", async () => {

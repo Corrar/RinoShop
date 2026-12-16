@@ -3,6 +3,7 @@
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
+import { blockPurchaseInApp } from "@/lib/app-mode-server";
 import { db } from "@/lib/db";
 import { getPaymentProvider, paymentsUnavailable, settleTransaction, SettleError } from "@/lib/payments";
 import type { ActionState } from "@/components/painel/action-state";
@@ -63,6 +64,8 @@ export async function confirmPayment(id: string): Promise<ActionState> {
 export async function renewCharge(id: string): Promise<ActionState> {
   const { store, tx } = await ownedTransaction(id);
   if (!tx || tx.status !== "PENDING") return { ok: false, message: "Esta cobrança não está mais aberta." };
+  const inApp = await blockPurchaseInApp();
+  if (inApp) return inApp;
   const blocked = await paymentsUnavailable();
   if (blocked) return { ok: false, message: blocked };
   const charge = await getPaymentProvider().createCharge({

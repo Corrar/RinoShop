@@ -65,10 +65,16 @@ sem barra do navegador, e se atualiza sozinho a cada deploy.
 
 1. Crie a conta em play.google.com/console. Contas pessoais novas precisam de
    um **teste fechado com 12 testadores por 14 dias** antes da produção; contas
-   de empresa (CNPJ) não.
+   de empresa (CNPJ) não. Guia e mensagem de convite: `docs/play-store/TESTADORES.md`.
 2. Em pwabuilder.com, digite `https://vitraa.com.br` → **Package for stores →
-   Android**. Package ID: `br.com.vitraa.app`. Baixe o `.aab` e a chave de
-   assinatura (guarde a chave e a senha).
+   Android → Google Play**. Em *Options*:
+   - **Package ID:** `br.com.vitraa.app`
+   - **App name:** `Vitraa` · **Short name:** `Vitraa`
+   - **Start URL / Launch URL:** `/?app=android` (é assim que o site sabe que
+     abriu pelo app; ver "Modo app Android" abaixo)
+   - **Signing key:** *Create new*. Baixe o pacote, que traz o `.aab`, a chave
+     de assinatura e um arquivo com as senhas. **Guarde a chave e as senhas**
+     num lugar seguro (sem elas não dá para publicar atualizações do invólucro).
 3. No Play Console: crie o app, envie o `.aab`, ative **Assinatura de apps do
    Google Play**. Em *Integridade do app → Assinatura do app*, copie a impressão
    digital **SHA-256** da chave de assinatura do app.
@@ -79,12 +85,34 @@ sem barra do navegador, e se atualiza sozinho a cada deploy.
 
    Redeploy e confira `https://vitraa.com.br/.well-known/assetlinks.json`. Sem
    isso o app abre com a barra de endereço no topo.
-5. Preencha a ficha: descrição, capturas (já existem em `public/screenshots`),
-   classificação de conteúdo, público-alvo, **Segurança dos dados** (abaixo) e
-   link da política: `https://vitraa.com.br/privacidade`.
+5. Preencha a ficha com os textos e imagens de `docs/play-store/README.md`
+   (ícone, gráfico 1024 x 500, 6 capturas 1080 x 1920, descrições, questionários),
+   a **Segurança dos dados** (abaixo) e o link da política:
+   `https://vitraa.com.br/privacidade`.
+6. Em **Países/regiões**, marque **somente Brasil** (o app fica fora da União
+   Europeia e do Reino Unido, onde a Play exige mais dados de quem publica).
 
 O login com Google e Apple funciona normalmente dentro da TWA, porque ela usa o
 Chrome do aparelho.
+
+### Modo app Android (regra de pagamentos da Play)
+
+A Play exige o faturamento dela para venda de bens ou serviços **digitais** dentro
+do app. Os pedidos dos clientes são bens físicos e serviços presenciais, então
+seguem normais. Mas o **plano** e os **destaques** do lojista são serviços
+digitais pagos por PIX. Por isso, quando o Vitraa abre pelo app Android:
+
+- as telas de plano, destaques e pagamento mostram "Contratação indisponível no
+  app", **sem link nem instrução para pagar por fora** (isso também é proibido);
+- as ações de assinar, comprar destaque e gerar novo PIX recusam o pedido;
+- o lojista continua vendo o plano atual, os limites e os números dos destaques.
+
+Como o site sabe: o endereço de abertura do app tem `?app=android` (passo 2) e o
+Chrome avisa que veio do app na primeira abertura. O site guarda um cookie de
+sessão. Se o mesmo cookie aparecer numa aba comum do Chrome, ele é apagado e o
+site volta ao normal. Para conferir: abra `https://vitraa.com.br/?app=android` no
+celular, vá em Painel → Destaques e veja o aviso; depois abra o site sem o
+`?app=android` numa aba nova.
 
 ## 5. App Store (iPhone) — usa a mesma conta do passo 2
 

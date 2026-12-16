@@ -20,6 +20,7 @@ import {
   TicketPercent,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
@@ -78,6 +79,7 @@ const contactsOf = (s: ChannelStats) => s.whatsapp + s.phone;
 export default async function PainelPage({ searchParams }: PageProps<"/painel">) {
   const sp = await searchParams;
   const { user, store } = await requireMerchant();
+  const inApp = await isAndroidApp();
   const settings = await getSettings();
   // loja em análise: retoma a verificação automática se ela se perdeu (função encerrada no meio)
   let checking = false;
@@ -194,6 +196,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           <WelcomeCard city={store.city} name={firstName} slug={store.slug} pending={store.status === "PENDING"} />
         ))}
       <StoreStatusBanner
+        inApp={inApp}
         status={store.status}
         checking={checking}
         rejectReason={store.rejectReason}
@@ -414,8 +417,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
                   <EmptyState
                     icon={<Megaphone />}
                     title="Nenhum destaque no período"
-                    description="Coloque sua loja no topo da página inicial a partir de poucos reais por dia."
-                    action={<ButtonLink href="/painel/destaques/novo" size="sm">Destacar minha loja</ButtonLink>}
+                    description={inApp ? "Quando houver destaques no período, os números aparecem aqui." : "Coloque sua loja no topo da página inicial a partir de poucos reais por dia."}
+                    action={inApp ? undefined : <ButtonLink href="/painel/destaques/novo" size="sm">Destacar minha loja</ButtonLink>}
                   />
                 ) : (
                   <ul className="divide-y divide-line">
@@ -446,7 +449,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         )}
       </section>
 
-      {activePromos === 0 && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+      {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
     </div>
   );
 }

@@ -174,6 +174,34 @@ export async function syncOrderToGoogle(orderId: string): Promise<SyncResult> {
 }
 
 /**
+ * Cliente apagou a conta: tira da agenda do lojista os eventos dos pedidos dele (nome, telefone
+ * e endereço iam no evento). Vale para qualquer status, inclusive os concluídos. Nunca lança.
+ */
+export async function removeOrdersFromGoogle(orderIds: string[]): Promise<void> {
+  try {
+    if (!orderIds.length || !calendarConnectEnabled()) return;
+    const orders = await db.order.findMany({
+      where: { id: { in: orderIds }, preferredSlot: { not: null } },
+      select: { id: true, storeId: true },
+    });
+    const byStore = new Map<string, string[]>();
+    for (const o of orders) byStore.set(o.storeId, [...(byStore.get(o.storeId) ?? []), o.id]);
+    for (const [storeId, ids] of byStore) {
+      try {
+        const conn = await db.storeGoogleCalendar.findUnique({ where: { storeId }, select: { calendarId: true, refreshToken: true } });
+        if (!conn) continue;
+        const token = await freshAccessToken(conn.refreshToken);
+        for (const id of ids) await deleteEvent(token, conn.calendarId, id).catch((e) => console.error(JSON.stringify({ event: "gcal_scrub_failed", orderId: id, error: reason(e) })));
+      } catch (e) {
+        console.error(JSON.stringify({ event: "gcal_scrub_failed", storeId, error: reason(e) }));
+      }
+    }
+  } catch (e) {
+    console.error(JSON.stringify({ event: "gcal_scrub_failed", error: reason(e) }));
+  }
+}
+
+/**
  * Conclui a conexão: guarda o refresh token cifrado e a agenda "Vitraa · <loja>".
  * Mesma conta de antes: reaproveita a agenda que já existe (não cria uma segunda).
  * Os atendimentos já aceitos vão depois, com backfillStore, para a volta do Google ser rápida.
