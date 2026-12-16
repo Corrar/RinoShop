@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { revokePush } from "./revoke";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
@@ -61,6 +62,8 @@ export async function setPasswordAndRotateSession(userId: string, plain: string)
     data: { passwordHash: await hashPassword(plain), passwordSet: true, sessionVersion: { increment: 1 } },
     select: { id: true, role: true, name: true, sessionVersion: true },
   });
+  // avisos (push) dos outros aparelhos também param; este se inscreve de novo ao abrir o painel
+  await revokePush(userId);
   await createSession(updated);
 }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { revokeAllSessions } from "@/lib/revoke";
 import { SIGNUP_EMAIL_HINT, SIGNUP_EMAIL_UNAVAILABLE } from "@/lib/auth-messages";
 import { redirect } from "next/navigation";
 import { termsAccepted } from "@/lib/legal";
@@ -119,7 +120,8 @@ export async function logout() {
 /** Celular perdido ou emprestado: derruba a sessão em todos os aparelhos (inclusive este) */
 export async function logoutEverywhere() {
   const user = await getCurrentUser();
-  if (user) await db.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+  // também corta os avisos no aparelho perdido
+  if (user) await revokeAllSessions(user.id);
   await destroySession();
   redirect("/entrar");
 }

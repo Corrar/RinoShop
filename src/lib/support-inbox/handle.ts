@@ -17,6 +17,13 @@ import type { InboxApi } from "./resend";
 export const SIGNATURE = "Atenciosamente,\nAtendimento Vitraa\nvitraa.com.br";
 /** respostas automáticas para o mesmo remetente em 24 h; depois, só uma pessoa responde */
 export const MAX_AUTO_REPLIES_PER_DAY = 3;
+/** e-mails do mesmo remetente em 24 h que ainda passam pelo agente; depois, só o resumo */
+export const MAX_EMAILS_PER_SENDER_PER_DAY = 6;
+const AGENT_CAP_NOTE = "Limite diário do atendimento automático";
+const envInt = (v: string | undefined, d: number) => {
+  const n = Number.parseInt(v ?? "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : d;
+};
 
 export type HandleDeps = {
   api: InboxApi;
@@ -29,6 +36,8 @@ export type HandleDeps = {
    */
   alert?: (msg: { subject: string; text: string }) => Promise<boolean>;
   now?: Date;
+  /** tetos de 24 h (custo e caixa do responsável); padrão vem do ambiente */
+  limits?: { agentPerDay?: number; forwardsPerDay?: number };
 };
 
 /** Um aviso de "não deu para ler" por hora: com a chave quebrada, todo e-mail falharia igual */
@@ -132,10 +141,43 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
 
   const dayAgo = new Date(now.getTime() - 86_400_000);
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
-  const [repliedToday, recent] = await Promise.all([
+  const agentPerDay = deps.limits?.agentPerDay ?? envInt(process.env.SUPPORT_AGENT_DAILY_LIMIT, 100);
+  const forwardsPerDay = deps.limits?.forwardsPerDay ?? envInt(process.env.SUPPORT_FORWARDS_DAILY_LIMIT, 20);
+  const [repliedToday, recent, fromSenderToday, agentToday, forwardsToday] = await Promise.all([
     db.supportEmail.count({ where: { fromEmail: from.email, replied: true, createdAt: { gte: dayAgo } } }),
     db.supportEmail.count({ where: { fromEmail: from.email, createdAt: { gte: weekAgo }, NOT: { emailId: ev.emailId } } }),
+    db.supportEmail.count({ where: { fromEmail: from.email, createdAt: { gte: dayAgo }, NOT: { emailId: ev.emailId } } }),
+    db.supportEmail.count({
+      where: {
+        createdAt: { gte: dayAgo },
+        status: { in: ["DONE", "ERROR"] },
+        OR: [{ note: null }, { NOT: { note: { startsWith: AGENT_CAP_NOTE } } }],
+      },
+    }),
+    db.supportEmail.count({ where: { escalated: true, createdAt: { gte: dayAgo } } }),
   ]);
+
+  // enxurrada do mesmo remetente: não gasta o agente nem a caixa do responsável (fica no resumo)
+  if (fromSenderToday >= MAX_EMAILS_PER_SENDER_PER_DAY) {
+    await save({ status: "SKIPPED", summary: subject.slice(0, 200), note: `Já mandou ${fromSenderToday} e-mails hoje: sem resposta automática, aparece no resumo.` });
+    return { status: "SKIPPED", replied: false, escalated: false };
+  }
+  // encaminhamento com teto diário: passou dele, o caso fica no resumo
+  const canForward = forwardsToday < forwardsPerDay;
+  const FORWARD_CAP = "Teto diário de encaminhamentos atingido: fica para o resumo.";
+  const escalate = (info: Parameters<typeof forward>[4]) => (canForward ? forward(deps, ev, from.email, subject, info) : Promise.resolve(false));
+
+  // teto de custo do dia: uma pessoa responde
+  if (agentToday >= agentPerDay) {
+    const escalated = await escalate({
+      category: "outros",
+      summary: subject || "(sem assunto)",
+      note: `${AGENT_CAP_NOTE} atingido: responda manualmente.`,
+      replied: false,
+    });
+    await save({ status: "DONE", escalated, summary: subject.slice(0, 200), note: `${AGENT_CAP_NOTE} atingido.${canForward ? "" : ` ${FORWARD_CAP}`}` });
+    return { status: "DONE", replied: false, escalated };
+  }
   const text = cleanBody(mail.text || (mail.html ?? "").replace(/<[^>]+>/g, " "));
 
   let decision: SupportDecision;
@@ -143,7 +185,7 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
     decision = await deps.agent({ fromName: from.name, fromEmail: from.email, subject, text, recentFromSender: recent });
   } catch (e) {
     // sem parecer: ninguém fica sem resposta, vai para o responsável
-    const escalated = await forward(deps, ev, from.email, subject, {
+    const escalated = await escalate({
       category: "outros",
       summary: "O atendimento automático falhou neste e-mail.",
       note: `Erro: ${String(e).slice(0, 200)}. Responda manualmente.`,
@@ -173,8 +215,9 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
   }
 
   const needsOwner = decision.escalate || tooMany || !replied;
+  if (needsOwner && !canForward) note = [note, FORWARD_CAP].filter(Boolean).join(" ");
   const escalated = needsOwner
-    ? await forward(deps, ev, from.email, subject, {
+    ? await escalate({
         category: decision.category,
         summary: decision.summary,
         note: [decision.note_for_owner, note].filter(Boolean).join(" "),

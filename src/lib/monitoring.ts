@@ -69,13 +69,16 @@ async function alertAdmins(r: { source: string; message: string; path: string; c
 }
 
 /**
- * Tira a query (?t=segredo do pedido, ?next=…), esconde o segredo do link da agenda
- * (/calendario/<segredo>/agenda.ics) e limita o tamanho.
+ * Tira a query (?t=segredo do pedido, ?next=…), esconde segredos do caminho (link da agenda,
+ * link de redefinir senha/convite, qualquer token longo) e limita o tamanho.
  */
 export const cleanPath = (p: string | undefined) =>
   (p ?? "")
     .split(/[?#]/)[0]
     .replace(/\/calendario\/[^/]+/g, "/calendario/[segredo]")
+    .replace(/\/redefinir-senha\/[^/]+/g, "/redefinir-senha/[segredo]")
+    // trecho longo e aleatório (base64url com maiúscula ou "_"): token; slugs e ids do banco são minúsculos
+    .replace(/\/(?=[A-Za-z0-9_-]*[A-Z_])[A-Za-z0-9_-]{20,}(?=\/|$)/g, "/[segredo]")
     .slice(0, 300);
 
 /** Ids, números e hashes viram "#" para o mesmo erro agrupar */

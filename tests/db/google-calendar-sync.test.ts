@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { sealToken } from "@/lib/oauth";
 import { slotDay } from "@/lib/preferred-slot";
 import { googleEventId } from "@/lib/google-calendar";
-import { backfillStore, connectStore, disconnectStore, googleCalendarStatus, syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { backfillStore, connectStore, disconnectStore, googleCalendarStatus, removeOrdersFromGoogle, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 
 const NAME = "Teste Vitest gcal";
 let store: { id: string; name: string };
@@ -241,5 +241,28 @@ describe("conectar e desconectar", () => {
     await disconnectStore(store.id);
     expect(calls.some((c) => c.url.includes("oauth2.googleapis.com/revoke") && c.body.includes("rt-1"))).toBe(true);
     expect(await googleCalendarStatus(store.id)).toBeNull();
+  });
+});
+
+describe("removeOrdersFromGoogle (cliente apagou a conta)", () => {
+  it("apaga da agenda os eventos dos pedidos com dia, inclusive concluídos; sem dia não chama o Google", async () => {
+    await connect();
+    const done = await order("ACCEPTED", `${day}|MORNING`);
+    await db.order.update({ where: { id: done.id }, data: { status: "COMPLETED" } });
+    const noSlot = await order("ACCEPTED", null);
+    await removeOrdersFromGoogle([done.id, noSlot.id]);
+    const del = events().filter((c) => c.method === "DELETE");
+    expect(del).toHaveLength(1);
+    expect(del[0].url).toContain(`/events/${googleEventId(done.id)}`);
+  });
+
+  it("recurso desligado ou loja sem Google: não chama nada e não lança", async () => {
+    const o = await order("ACCEPTED", `${day}|MORNING`);
+    await removeOrdersFromGoogle([o.id]);
+    expect(calls).toHaveLength(0);
+    await connect();
+    vi.stubEnv("GOOGLE_CALENDAR_ENABLED", "0");
+    await removeOrdersFromGoogle([o.id]);
+    expect(calls).toHaveLength(0);
   });
 });

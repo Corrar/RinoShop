@@ -1,0 +1,26 @@
+import "server-only";
+import { db } from "./db";
+import { rateLimit } from "./rate-limit";
+import { aiBudgetRules, type AiTool } from "./ai-budget";
+
+/** Situação da primeira loja da pessoa (null = sem loja). */
+export async function ownerStoreStatus(userId: string): Promise<string | null> {
+  const store = await db.store.findFirst({
+    where: { ownerId: userId, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { status: true },
+  });
+  return store?.status ?? null;
+}
+
+/** Loja recusada, suspensa ou excluída não usa as ferramentas de IA. */
+export const storeCanUseAi = (status: string | null) => status !== null && status !== "REJECTED" && status !== "SUSPENDED" && status !== "DELETED";
+
+/** Gasta uma unidade de cada cota que vale para a pessoa; false se alguma acabou. */
+export async function takeAiBudget(tool: AiTool, userId: string, limits: { perHour: number; perDay: number }): Promise<boolean> {
+  const status = (await ownerStoreStatus(userId)) ?? "PENDING";
+  for (const rule of aiBudgetRules(tool, userId, status, limits)) {
+    if (!(await rateLimit(rule.key, rule.max, rule.windowSec)).ok) return false;
+  }
+  return true;
+}

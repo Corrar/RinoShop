@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { rateLimit } from "@/lib/rate-limit";
-import { db } from "@/lib/db";
+import { ownerStoreStatus, storeCanUseAi, takeAiBudget } from "@/lib/ai-budget-server";
 import { askFrame } from "@/lib/image-frame/agent";
 import { handleFrameRequest } from "@/lib/image-frame/handle";
 
@@ -26,17 +25,9 @@ export async function POST(request: Request) {
   };
   const r = await handleFrameRequest(user, req, {
     enabled,
-    limit: async (userId) =>
-      (await rateLimit(`image-frame:${userId}`, 30, 60 * 60)).ok && (await rateLimit("image-frame:day", dailyLimit(), 24 * 60 * 60)).ok,
+    limit: (userId) => takeAiBudget("image-frame", userId, { perHour: 30, perDay: dailyLimit() }),
     // mesma regra do envio de fotos: loja recusada, suspensa ou excluída não usa
-    active: async (userId) => {
-      const store = await db.store.findFirst({
-        where: { ownerId: userId, deletedAt: null },
-        orderBy: { createdAt: "asc" },
-        select: { status: true },
-      });
-      return Boolean(store) && store?.status !== "REJECTED" && store?.status !== "SUSPENDED" && store?.status !== "DELETED";
-    },
+    active: async (userId) => storeCanUseAi(await ownerStoreStatus(userId)),
     ask: (input, signal) => askFrame(input, undefined, signal),
   });
   return NextResponse.json(r.json, { status: r.status });
