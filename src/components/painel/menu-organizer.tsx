@@ -11,6 +11,7 @@ import {
   closestCenter,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
   type UniqueIdentifier,
@@ -70,6 +71,22 @@ export function MenuOrganizer({
   const targetSection = (id: UniqueIdentifier) => {
     const s = String(id);
     return s.startsWith(SEC) ? s.slice(SEC.length) : sectionOfItem.get(s);
+  };
+
+  /**
+   * Alvos possíveis: seção arrastada só mira seções; produto só mira produtos da mesma seção.
+   * Sem isso, o "mais perto" de um produto costuma ser a própria seção (um alvo enorme) e nada muda.
+   */
+  const collision: CollisionDetection = (args) => {
+    const id = String(args.active.id);
+    const isSection = id.startsWith(SEC);
+    const section = isSection ? null : sectionOfItem.get(id);
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) =>
+        isSection ? String(c.id).startsWith(SEC) : sectionOfItem.get(String(c.id)) === section,
+      ),
+    });
   };
 
   function moveSection(from: number, to: number) {
@@ -133,7 +150,7 @@ export function MenuOrganizer({
         </p>
       </header>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
+      <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <SortableContext items={groups.map((g) => secId(g.section))} strategy={verticalListSortingStrategy}>
           <ol className="grid gap-4" aria-label="Seções do cardápio">
             {groups.map((g, index) => (

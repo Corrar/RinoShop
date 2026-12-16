@@ -31,6 +31,7 @@ O lojista monta a loja sozinho, quase sempre pelo celular. Hoje dois pontos trav
 - Tela nova `/painel/produtos/organizar`, aberta por um botão "Organizar" na lista de produtos.
 - Mostra as seções na ordem da vitrine, cada uma com seus produtos. Seções e produtos têm uma alça para arrastar;
   pelo teclado, a alça também move (espaço pega, setas movem, espaço solta).
+- Cada seção também tem setas subir/descer, para quem prefere tocar a arrastar.
 - Produto só muda de posição dentro da própria seção. Trocar de seção continua no formulário do produto.
 - "Salvar ordem" grava tudo de uma vez; sair sem salvar não muda nada.
 - A lista de produtos do painel passa a usar a mesma ordem da vitrine.

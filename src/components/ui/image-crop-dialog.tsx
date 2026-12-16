@@ -149,7 +149,7 @@ export function ImageCropDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            aria-label="Cancelar"
+            aria-label="Fechar sem usar a foto"
             className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink"
           >
             <X className="size-5" />
