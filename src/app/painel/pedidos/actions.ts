@@ -3,6 +3,7 @@
 import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { ETA_MAX_MINUTES } from "@/lib/made-to-order";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
+import { rememberPushDevice } from "@/lib/push-device";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
@@ -91,6 +92,8 @@ export async function savePushSubscription(raw: unknown, userAgent = ""): Promis
     update: { userId: user.id, p256dh: keys.p256dh, auth: keys.auth, userAgent: ua, lastUsedAt: new Date() },
     create: { userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent: ua },
   });
+  // sair da conta neste aparelho apaga esta inscrição
+  await rememberPushDevice(endpoint);
   // limite de aparelhos por conta: mantém os 10 mais recentes
   const extra = await db.pushSubscription.findMany({
     where: { userId: user.id },

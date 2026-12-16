@@ -3,6 +3,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
+import { rememberPushDevice } from "@/lib/push-device";
 import { sendPushToUser } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
@@ -20,6 +21,8 @@ export async function saveAdminPushSubscription(raw: unknown, userAgent = ""): P
     update: { userId: user.id, p256dh: keys.p256dh, auth: keys.auth, userAgent: ua, lastUsedAt: new Date() },
     create: { userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent: ua },
   });
+  // sair da conta neste aparelho apaga esta inscrição
+  await rememberPushDevice(endpoint);
   return { ok: true, message: "Pronto! Loja nova avisa neste aparelho." };
 }
 
