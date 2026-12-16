@@ -1,4 +1,5 @@
-import { BadgeCheck, Heart, MapPin, MessageCircle, Phone, Star, TicketPercent } from "lucide-react";
+import { Heart, MapPin, MessageCircle, Phone, Star, TicketPercent } from "lucide-react";
+import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { LiveDot } from "@/components/ui/badge";
 import { openState } from "@/lib/hours";
@@ -97,7 +98,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
             <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">
               <span className="line-clamp-2">
                 {name}
-                {store.verified && <BadgeCheck className="mb-0.5 ml-1 inline size-4 fill-coral text-white" />}
+                {store.verified && <VerifiedBadge className="mb-0.5 ml-1 inline size-4" />}
               </span>
             </h3>
             <Heart className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden />
@@ -136,7 +137,7 @@ export function StoreHeaderPreview({ store, className }: { store: PreviewStore; 
         />
         <h3 className="mt-2 flex items-center gap-1.5 text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">
           {name}
-          {store.verified && <BadgeCheck className="size-5 shrink-0 fill-coral text-white" />}
+          {store.verified && <VerifiedBadge className="size-5" />}
         </h3>
         <RatingLine store={store} />
         {store.tagline && <p className="mt-2 text-[13.5px] leading-relaxed text-fg-2">{store.tagline}</p>}
