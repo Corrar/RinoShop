@@ -2,6 +2,7 @@ import "server-only";
 
 import { type EventSource } from "@/lib/constants";
 import { trackEvent } from "@/lib/analytics";
+import { BOT_UA } from "@/lib/search-popular";
 
 /* Visitas às páginas de loja (sem robôs e sem contar de novo a mesma pessoa em 30 min) */
 
@@ -9,7 +10,6 @@ const VISIT_MS = 30 * 60_000;
 const g = globalThis as unknown as { __rsViews?: Map<string, number> };
 const views = (g.__rsViews ??= new Map());
 
-const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|lighthouse/i;
 
 /**
  * Registra VIEW de forma idempotente por "visita" (mesmo visitante + loja em 30 min).

@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { Prisma } from "@prisma/client";
 import { NOISE_SEARCH_SQL } from "./search-noise";
+import { pickPopular } from "./search-popular";
 import { currentCity, listingStoreWhere } from "./city";
 import type { ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
@@ -112,7 +113,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
   const now = new Date();
   // um índice por cidade: a busca só acha lojas da cidade que o cliente está vendo
   const visible = await listingStoreWhere(city);
-  const [rows, categories, promos, popular] = await Promise.all([
+  const [rows, categories, promos, popular, hiddenTerms] = await Promise.all([
     db.store.findMany({
       where: visible,
       select: {
@@ -166,7 +167,9 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       GROUP BY "normalized"
       HAVING COUNT(DISTINCT COALESCE("visitor", "userId", "id")) >= ${MIN_POPULAR_PEOPLE}
       ORDER BY people DESC
-      LIMIT 16`,
+      LIMIT 80`,
+    // termos que o admin tirou das populares
+    db.hiddenSearchTerm.findMany({ select: { normalized: true } }),
   ]);
 
   const words = new Map<string, number>();
@@ -248,14 +251,11 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
     words,
     display,
     sponsored,
-    // só termos que ainda acham alguma coisa no catálogo de hoje
-    popular: popular
-      .filter((p) => p.normalized.split(" ").some((w) => vocabSet.has(w)))
-      .map((p) => ({
-        normalized: p.normalized,
-        query: prettify(p.normalized, display),
-        count: Number(p.people),
-      })),
+    // aparece para todo mundo: só termo inteiro do catálogo de hoje, sem ofensa nem termo escondido
+    popular: pickPopular(popular, vocabSet, new Set(hiddenTerms.map((h) => h.normalized)), MIN_POPULAR_PEOPLE).map((p) => ({
+      ...p,
+      query: prettify(p.normalized, display),
+    })),
   };
 }
 
@@ -312,5 +312,5 @@ onPublicCacheClear(invalidateSearchIndex);
 /* Consulta                                                                  */
 /* ------------------------------------------------------------------------ */
 
-/** Pessoas diferentes que precisam ter buscado o termo para ele virar "popular" */
-export const MIN_POPULAR_PEOPLE = Number(process.env.MIN_POPULAR_PEOPLE ?? 2);
+/** Pessoas (aparelhos/contas) diferentes que precisam ter buscado o termo para ele virar "popular" */
+export const MIN_POPULAR_PEOPLE = Number(process.env.MIN_POPULAR_PEOPLE ?? 3);
