@@ -504,10 +504,10 @@ export function StoreForm({
         <FormSection id="visual" icon={<Palette />} title="Visual" description="Logo, foto de capa e a cor da sua marca.">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
             <Field label="Logo" hint="Quadrado, de preferência." error={err("logoUrl")}>
-              <ImageInput key={logoSeed} name="logoUrl" defaultValue={logoSeed || null} aspect="square" label="Enviar logo" />
+              <ImageInput key={logoSeed} name="logoUrl" defaultValue={logoSeed || null} aspect="square" label="Enviar logo" crop />
             </Field>
             <Field label="Capa ou fachada" hint="Foto horizontal da fachada, do ambiente ou dos produtos." error={err("coverUrl")}>
-              <ImageInput key={coverSeed} name="coverUrl" defaultValue={coverSeed || null} aspect="wide" label="Enviar foto de capa" />
+              <ImageInput key={coverSeed} name="coverUrl" defaultValue={coverSeed || null} aspect="wide" label="Enviar foto de capa" crop />
             </Field>
           </div>
           <Field label="Cor da marca" hint="Usada no logo (quando não há imagem), na capa e nos destaques." error={err("brandColor")}>
