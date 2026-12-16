@@ -4,6 +4,7 @@ import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
 import { Check, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, resolveOptions, unitPrice, type OptionGroup } from "@/lib/cart";
+import { priceText } from "@/lib/price-type";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
@@ -42,7 +43,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const noteId = useId();
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
-  const total = (unitPrice(p) + opts.extra) * qty;
+  const quote = p.priceType === "QUOTE";
+  const total = ((quote ? 0 : unitPrice(p)) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
   // serviço (corte, visita técnica…) é um por pedido: sem seletor de quantidade
@@ -52,12 +54,12 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
-    const price = money(p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price);
+    const price = priceText(p);
     const r = await shareLink({
       storeId: store.id,
       productId: p.id,
       title: `${p.name} — ${store.name}`,
-      text: `${p.name} por ${price} na ${store.name}, no Vitraa`,
+      text: quote ? `${p.name} (sob orçamento) na ${store.name}, no Vitraa` : `${p.name} por ${price} na ${store.name}, no Vitraa`,
       path: `/loja/${store.slug}?produto=${p.id}`,
     });
     if (r === "copied") toast("Link do produto copiado", "info");
@@ -130,7 +132,12 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           </div>
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
-          <PriceTag price={p.price} promoPrice={p.promoPrice} size="lg" className="mt-3" />
+          <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" className="mt-3" />
+          {p.priceType !== "FIXED" && (
+            <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
+              {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
+            </p>
+          )}
           {p.available && p.leadTimeDays != null && (
             <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
               <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
@@ -248,7 +255,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   ) : (
                     "Adicionar"
                   )}</span>
-                <span className="shrink-0 tabular-nums">{total === 0 ? "Grátis" : money(total)}</span>
+                <span className="shrink-0 tabular-nums">
+                  {quote ? (total > 0 ? `${money(total)} +` : "Orçamento") : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total)}
+                </span>
               </button>
             </div>
           ) : (

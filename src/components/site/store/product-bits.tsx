@@ -69,12 +69,15 @@ export function OffBadge({ percent, className }: { percent: number; className?: 
 export function PriceTag({
   price,
   promoPrice,
+  priceType,
   size = "md",
   className,
   badge = true,
 }: {
   price: number;
   promoPrice: number | null;
+  /** FROM ("a partir de") ou QUOTE (sob orçamento); ausente = preço fechado */
+  priceType?: string | null;
   size?: "sm" | "md" | "lg";
   className?: string;
   badge?: boolean;
@@ -82,9 +85,11 @@ export function PriceTag({
   const u = unitPrice({ price, promoPrice });
   const off = discountPercent({ price, promoPrice });
   const main = size === "lg" ? "text-[20px]" : size === "sm" ? "text-[14px]" : "text-[15px]";
+  if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", main, className)}>Sob orçamento</span>;
   if (u === 0) return <span className={cn("font-semibold text-mint", main, className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5", className)}>
+      {priceType === "FROM" && <span className={cn("text-fg-2", size === "lg" ? "text-[14px]" : "text-[13px]")}>a partir de</span>}
       <b className={cn("font-semibold tabular-nums", off ? "text-mint" : "text-ink", main)}>{money(u)}</b>
       {off > 0 && <s className={cn("tabular-nums text-fg-3", size === "lg" ? "text-[14px]" : "text-[13px]")}>{money(price)}</s>}
       {badge && <OffBadge percent={off} />}

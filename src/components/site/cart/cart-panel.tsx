@@ -6,7 +6,7 @@ import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import type { ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
-import { money } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useStorePage } from "./cart-context";
@@ -86,7 +86,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
               )}
             >
               <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : "Finalizar pedido"}</span>
-              <span className="shrink-0 tabular-nums">{money(totals.total)}</span>
+              <span className="shrink-0 tabular-nums">{estimateText(totals.total, totals.estimate, true)}</span>
             </button>
           </div>
         </>

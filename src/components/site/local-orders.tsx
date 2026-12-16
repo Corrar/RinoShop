@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { date, money } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { myOrdersStore, trackingHref } from "@/components/site/cart/my-orders";
 
@@ -46,7 +47,7 @@ export function LocalOrders({
                 <span className="grid min-w-0 flex-1 leading-tight">
                   <span className="flex items-baseline justify-between gap-3">
                     <b className="min-w-0 truncate text-[15.5px] font-semibold text-ink">{o.storeName}</b>
-                    <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
+                    <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{estimateText(o.total, o.estimate ?? null, true)}</span>
                   </span>
                   <small className="mt-1 flex min-w-0 items-center gap-2 text-[12.5px] text-fg-2">
                     <span className="truncate">

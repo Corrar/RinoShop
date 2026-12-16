@@ -66,8 +66,9 @@ export function ProductTile({
           )}
         </ItemArt>
         <span className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          {item.priceType === "FROM" && <span className="text-[12px] leading-tight text-fg-2">a partir de</span>}
           <b className={cn("text-[15px] font-bold leading-tight", promo ? "text-mint" : "text-ink")}>
-            {money(promo ? (item.promoPrice as number) : item.price)}
+            {item.priceType === "QUOTE" ? "Sob orçamento" : money(promo ? (item.promoPrice as number) : item.price)}
           </b>
           {promo && <s className="text-[12px] leading-tight text-fg-3">{money(item.price)}</s>}
           <OffPill pct={item.offPct} />

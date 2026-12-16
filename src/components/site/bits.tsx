@@ -143,11 +143,24 @@ export function deliveryParts(s: {
 export { Rail } from "./rail";
 
 /** Preço com promoção (promo em verde negrito + cheio riscado) */
-export function Price({ price, promoPrice, className }: { price: number; promoPrice?: number | null; className?: string }) {
+export function Price({
+  price,
+  promoPrice,
+  priceType,
+  className,
+}: {
+  price: number;
+  promoPrice?: number | null;
+  /** FROM ("a partir de") ou QUOTE (sob orçamento); ausente = preço fechado */
+  priceType?: string | null;
+  className?: string;
+}) {
   const promo = promoPrice != null && promoPrice < price;
+  if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", className)}>Sob orçamento</span>;
   if (price === 0 && !promo) return <span className={cn("font-semibold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5", className)}>
+      {priceType === "FROM" && <span className="text-[12px] font-normal text-fg-2">a partir de</span>}
       <b className={cn("font-semibold", promo ? "text-mint" : "text-ink")}>{money(promo ? promoPrice : price)}</b>
       {promo && <s className="text-[12px] text-fg-3">{money(price)}</s>}
     </span>

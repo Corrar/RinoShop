@@ -4,6 +4,7 @@ import type { EventSource } from "@/lib/constants";
 import { parseHours } from "@/lib/hours";
 import { dayStart, localDayKey } from "@/lib/dates";
 import { readOrderItems } from "@/lib/orders";
+import { priceEstimate } from "@/lib/price-type";
 
 export { localDayKey };
 
@@ -277,6 +278,8 @@ export type OrderInsights = {
     id: string;
     createdAt: Date;
     items: { name: string; qty: number }[];
+    /** valor em aberto: tem item "a partir de" (FROM) ou sob orçamento (QUOTE) */
+    estimate: "QUOTE" | "FROM" | null;
     itemCount: number;
     total: number;
     mode: string | null;
@@ -415,6 +418,7 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
       id: o.id,
       createdAt: o.createdAt,
       items: list.map((i) => ({ name: i.name, qty: i.qty })),
+      estimate: priceEstimate(list.map((i) => i.priceType)),
       itemCount: o.itemCount,
       total: o.total,
       mode: o.mode,

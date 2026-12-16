@@ -1,7 +1,7 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
-import { money } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "./cart-context";
 
@@ -25,7 +25,7 @@ export function CartBar() {
       <button
         type="button"
         onClick={openCart}
-        aria-label={`Ver sacola: ${items}, total ${money(totals.total)}`}
+        aria-label={`Ver sacola: ${items}, total ${estimateText(totals.total, totals.estimate)}`}
         className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.99] md:shadow-pop"
       >
         <span data-cart-target className="relative grid size-7 shrink-0 place-items-center">
@@ -41,7 +41,7 @@ export function CartBar() {
           Ver sacola
           {!store.open && <span className="font-normal text-white/80"> · loja fechada</span>}
         </span>
-        <b className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular-nums">{money(totals.total)}</b>
+        <b className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular-nums">{estimateText(totals.total, totals.estimate, true)}</b>
       </button>
     </div>
   );

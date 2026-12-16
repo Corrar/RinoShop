@@ -26,3 +26,29 @@ export function priceEstimate(types: readonly (string | null | undefined)[]): "Q
   const t = types.map(cleanPriceType);
   return t.includes("QUOTE") ? "QUOTE" : t.includes("FROM") ? "FROM" : null;
 }
+
+type Estimate = "QUOTE" | "FROM" | null;
+
+/**
+ * Total de um pedido como se lê: fechado, "a partir de" ou dependendo de orçamento.
+ * `short` é para colunas estreitas (listas do painel): "R$ 50,00+" e "Orçamento".
+ */
+export function estimateText(total: number, estimate: Estimate, short = false): string {
+  if (!estimate) return money(total);
+  if (estimate === "QUOTE" && total <= 0) return short ? "Orçamento" : "A combinar";
+  if (short) return `${money(total)}+`;
+  return estimate === "QUOTE" ? `${money(total)} + orçamento` : `a partir de ${money(total)}`;
+}
+
+/** Total de um pedido já feito, a partir dos itens gravados nele */
+export function orderTotalText(o: { total: number; items: readonly { priceType?: string | null }[] }, short = false): string {
+  return estimateText(o.total, priceEstimate(o.items.map((i) => i.priceType)), short);
+}
+
+/** Valor de uma linha de pedido já feito (qty × unitário) */
+export function itemPriceText(i: { qty: number; unitPrice: number; priceType?: string | null }): string {
+  const value = i.qty * i.unitPrice;
+  const type = cleanPriceType(i.priceType);
+  if (type === "QUOTE") return value > 0 ? `${money(value)} + orçamento` : "Sob orçamento";
+  return type === "FROM" ? `a partir de ${money(value)}` : money(value);
+}

@@ -20,6 +20,7 @@ export type ProductRowData = {
   imageUrl: string | null;
   price: number;
   promoPrice: number | null;
+  priceType?: string | null;
   store: {
     slug: string;
     name: string;
@@ -53,7 +54,7 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
         <Highlight parts={p.parts} className="line-clamp-2 text-[15px] leading-snug text-ink" />
         {p.description && <span className="line-clamp-2 text-[13px] leading-snug text-fg-2">{p.description}</span>}
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Price price={p.price} promoPrice={p.promoPrice} className="text-[15px]" />
+          <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[15px]" />
           <OffPill pct={off} />
         </span>
       </span>

@@ -135,6 +135,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         imageUrl: ex?.imageUrl ?? null,
         price: prod.price,
         promoPrice: prod.promoPrice,
+        priceType: prod.priceType,
         store: {
           slug: store.slug,
           name: store.name,

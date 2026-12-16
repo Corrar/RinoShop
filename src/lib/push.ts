@@ -6,8 +6,8 @@ import webpush, { WebPushError } from "web-push";
 import { after } from "next/server";
 import { db } from "./db";
 import { ORDER_WAIT_ALERT_MIN, orderNumber } from "./constants";
-import { orderToken } from "./orders";
-import { money } from "./format";
+import { orderToken, readOrderItems } from "./orders";
+import { orderTotalText } from "./price-type";
 import { siteUrl } from "./site";
 import { loyaltyRules, progressText } from "./loyalty";
 import { buttonEmail, sendEmail } from "./email";
@@ -226,6 +226,7 @@ export async function notifyNewOrder(orderId: string) {
       select: {
         number: true,
         total: true,
+        items: true,
         mode: true,
         customerName: true,
         leadTimeDays: true,
@@ -236,7 +237,7 @@ export async function notifyNewOrder(orderId: string) {
     const mode = o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Pedido";
     await sendPushToUser(o.store.ownerId, {
       title: `${o.leadTimeDays ? "Encomenda nova" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
-      body: `${o.customerName} · ${mode} · ${money(o.total)}. ${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para aceitar."}`,
+      body: `${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items: readOrderItems(o.items) }, true)}. ${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para aceitar."}`,
       url: "/painel/pedidos",
       tag: "rinoshop-order",
     });

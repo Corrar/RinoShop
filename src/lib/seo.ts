@@ -11,6 +11,8 @@ type SeoProduct = {
   description: string;
   price: number;
   promoPrice: number | null;
+  /** FIXED | FROM | QUOTE (sob orçamento não tem preço para anunciar) */
+  priceType?: string | null;
   imageUrl: string | null;
   section: string;
   requiresPrescription: boolean;
@@ -83,13 +85,18 @@ export function storeJsonLd(store: SeoStore, base: string) {
       name: p.name,
       ...(p.description ? { description: p.description.slice(0, 300) } : {}),
       ...(p.imageUrl ? { image: abs(base, p.imageUrl) } : {}),
-      offers: {
-        "@type": "Offer",
-        price: reais(price),
-        priceCurrency: "BRL",
-        availability: "https://schema.org/InStock",
-        url: `${url}?produto=${p.id}`,
-      },
+      // sob orçamento: sem preço para anunciar (R$ 0 pareceria grátis)
+      ...(p.priceType === "QUOTE"
+        ? {}
+        : {
+            offers: {
+              "@type": "Offer",
+              price: reais(price),
+              priceCurrency: "BRL",
+              availability: "https://schema.org/InStock",
+              url: `${url}?produto=${p.id}`,
+            },
+          }),
     };
   };
 

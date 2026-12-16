@@ -32,6 +32,8 @@ export type ProductDoc = {
   section: string;
   price: number;
   promoPrice: number | null;
+  /** FIXED | FROM | QUOTE */
+  priceType: string;
   /** remédio de receita: ajuda a achar a loja, mas não aparece como item na busca */
   rx: boolean;
   fields: Field[];
@@ -124,7 +126,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         categoryOther: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, requiresPrescription: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, requiresPrescription: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -190,7 +192,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       ];
       addVocab(fields);
       collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
-      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, rx: p.requiresPrescription, fields };
+      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, priceType: p.priceType, rx: p.requiresPrescription, fields };
     });
     const fields: Field[] = [
       mkField("name", r.name),

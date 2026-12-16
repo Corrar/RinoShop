@@ -9,6 +9,7 @@ import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPu
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { money } from "@/lib/format";
+import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { TagPill } from "@/app/(site)/perfil/parts";
@@ -95,9 +96,9 @@ export function OrderBoard({
         lastChime.current = Date.now();
         const first = fresh[0];
         const title = fresh.length > 1 ? `${fresh.length} pedidos novos` : `Novo pedido ${orderNumber(first.number)}`;
-        toast.success(`${title} — ${first.customerName}, ${money(first.total)}`);
+        toast.success(`${title} — ${first.customerName}, ${orderTotalText(first, true)}`);
         if (document.visibilityState !== "visible")
-          void notify(title, `${first.customerName} · ${money(first.total)} · ${first.mode === "DELIVERY" ? "Entrega" : "Retirada"}`);
+          void notify(title, `${first.customerName} · ${orderTotalText(first, true)} · ${first.mode === "DELIVERY" ? "Entrega" : "Retirada"}`);
         router.refresh(); // contador do menu
       }
     } catch {
@@ -474,7 +475,7 @@ export function OrderBoard({
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
                       {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
                     </TagPill>
-                    <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{money(o.total)}</span>
+                    <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</span>
                   </button>
                 </li>
               ))}
@@ -570,7 +571,7 @@ function OrderCard({
             {o.payment ? PAY[o.payment] : "—"}
             {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
           </span>
-          <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{money(o.total)}</b>
+          <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>
         {o.status === "ACCEPTED" && o.etaMinutes && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>

@@ -4,6 +4,7 @@ import { requireMerchant } from "@/lib/auth";
 import { getBoardOrder } from "@/lib/orders";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
+import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { PrintButton } from "@/components/painel/print-button";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 
@@ -41,7 +42,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
                 <span>
                   <b>{it.qty}x</b> {it.name}
                 </span>
-                <span className="shrink-0">{money(it.qty * it.unitPrice)}</span>
+                <span className="shrink-0">{itemPriceText(it)}</span>
               </div>
               {it.options.map((o) => (
                 <p key={o.id || o.name} className="pl-4">
@@ -67,7 +68,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
               <dd className="text-right">{o.gift}</dd>
             </div>
           )}
-          <div className="flex justify-between text-[15px] font-bold"><dt>TOTAL</dt><dd>{money(o.total)}</dd></div>
+          <div className="flex justify-between text-[15px] font-bold"><dt>TOTAL</dt><dd>{orderTotalText(o)}</dd></div>
           <div className="flex justify-between">
             <dt>Pagamento</dt>
             <dd>{o.payment ? PAY[o.payment] : "-"}</dd>

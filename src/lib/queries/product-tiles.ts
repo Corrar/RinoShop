@@ -16,6 +16,8 @@ export type DealData = {
   imageUrl: string | null;
   price: number;
   promoPrice: number;
+  /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento) */
+  priceType: string;
   offPct: number;
   store: {
     id: string;
@@ -40,6 +42,7 @@ export const tileSelect = {
   imageUrl: true,
   price: true,
   promoPrice: true,
+  priceType: true,
   store: {
     select: {
       id: true,
@@ -71,6 +74,7 @@ export function toTile(r: TileRow, now: Date): ProductTileData {
     imageUrl: r.imageUrl,
     price: r.price,
     promoPrice: promo,
+    priceType: r.priceType,
     offPct: promo != null ? Math.round((1 - promo / r.price) * 100) : 0,
     store: {
       id: r.store.id,

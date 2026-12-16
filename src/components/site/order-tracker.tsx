@@ -9,6 +9,7 @@ import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
+import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -36,7 +37,7 @@ type Snapshot = {
   updatedAt: string;
 };
 
-type Item = { productId: string; name: string; qty: number; unitPrice: number; note: string; options: { name: string }[] };
+type Item = { productId: string; name: string; qty: number; unitPrice: number; note: string; options: { name: string }[]; priceType?: string };
 
 type OrderView = {
   id: string;
@@ -338,7 +339,7 @@ export function OrderTracker({
                 )}
                 {it.note && <span className="block text-[12.5px] text-fg-3">Obs.: {it.note}</span>}
               </span>
-              <span className="tabular-nums text-fg-2">{money(it.qty * it.unitPrice)}</span>
+              <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
             </li>
           ))}
         </ul>
@@ -347,7 +348,10 @@ export function OrderTracker({
           {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
-          <Row label="Total" value={money(order.total)} strong />
+          <Row label="Total" value={orderTotalText(order)} strong />
+          {order.items.some((i) => i.priceType) && (
+            <p className="text-right text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
+          )}
         </dl>
         <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3.5 text-[13.5px] text-fg">
           <p className="flex items-start gap-2">

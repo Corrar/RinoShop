@@ -8,6 +8,7 @@ import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { date, money } from "@/lib/format";
+import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -255,7 +256,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
 
       <div className="mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-4">
         <p className="min-w-0 truncate text-[14px] text-fg-2">{itemsLine(o)}</p>
-        <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{money(o.total)}</p>
+        <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</p>
       </div>
 
       <Link
@@ -292,7 +293,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
           <div className="flex items-baseline justify-between gap-3">
             <p className={cn("truncate text-[15.5px] font-semibold", live ? "text-ink" : "text-fg-2")}>{o.store.name}</p>
             <p className={cn("flex shrink-0 items-center text-[15px] font-semibold tabular-nums", cancelled ? "text-fg-3 line-through" : "text-ink")}>
-              {money(o.total)}
+              {orderTotalText(o, true)}
               {app && <ChevronRight className="-mr-1 ml-0.5 size-4 self-center text-fg-3" />}
             </p>
           </div>

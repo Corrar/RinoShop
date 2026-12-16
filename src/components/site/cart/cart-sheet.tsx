@@ -10,6 +10,7 @@ import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, money, parseMoney } from "@/lib/format";
+import { estimateText } from "@/lib/price-type";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
@@ -149,6 +150,7 @@ function CartBody({ titleId }: { titleId: string }) {
         storeName: store.name,
         storeSlug: store.slug,
         total: res.total,
+        estimate: draft.totals.estimate,
         createdAt: Date.now(),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
@@ -462,7 +464,7 @@ function CartBody({ titleId }: { titleId: string }) {
             {sending ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />}
             {sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : "Fazer pedido"}
           </span>
-          <span className="tabular-nums">{money(totals.total)}</span>
+          <span className="tabular-nums">{estimateText(totals.total, totals.estimate, true)}</span>
         </button>
       </div>
     </>

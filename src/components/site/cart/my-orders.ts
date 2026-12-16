@@ -11,6 +11,8 @@ export type LocalOrder = {
   storeName: string;
   storeSlug: string;
   total: number;
+  /** valor em aberto: tem item "a partir de" (FROM) ou sob orçamento (QUOTE) */
+  estimate?: "QUOTE" | "FROM" | null;
   createdAt: number;
 };
 
