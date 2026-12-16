@@ -246,14 +246,17 @@
     transform: none;
   }
 }
+/* "backwards" (e não "both"): depois de entrar, o elemento não guarda o transform da animação.
+   Com "both" ele virava uma camada própria e tudo dentro dele (como a lista de bairros)
+   ficava por baixo de barras fixas, como a do "Continuar" no cadastro da loja */
 .rise {
-  animation: rs-rise 560ms var(--ease-out-quint) both;
+  animation: rs-rise 560ms var(--ease-out-quint) backwards;
   animation-delay: calc(var(--d, 0) * 70ms);
 }
 
 /* filhos entram em cascata (trilhos, grades); só os 12 primeiros atrasam */
 .stagger > * {
-  animation: rs-rise 520ms var(--ease-out-quint) both;
+  animation: rs-rise 520ms var(--ease-out-quint) backwards;
 }
 .stagger > :nth-child(2) { animation-delay: 40ms; }
 .stagger > :nth-child(3) { animation-delay: 80ms; }
