@@ -79,7 +79,7 @@ export function slotTimes(slot: string | null | undefined): { allDay: boolean; s
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** "#0012 Lavagem completa +1 — Ana" */
-export function eventTitle(o: CalendarOrder): string {
+export function eventTitle(o: Omit<CalendarOrder, "updatedAt">): string {
   const first = o.items[0]?.name ? oneLine(o.items[0].name) : "Atendimento";
   const more = o.items.length > 1 ? ` +${o.items.length - 1}` : "";
   const who = oneLine(o.customerName);
@@ -87,7 +87,7 @@ export function eventTitle(o: CalendarOrder): string {
 }
 
 /** Texto do evento (linhas separadas por \n; o escape é feito na hora de montar o arquivo) */
-export function eventDescription(o: CalendarOrder, panelUrl: string): string {
+export function eventDescription(o: Omit<CalendarOrder, "updatedAt">, panelUrl: string): string {
   const lines: string[] = [];
   for (const it of o.items) {
     const opts = it.options.length ? ` (${it.options.map((x) => oneLine(x.name)).join(", ")})` : "";
@@ -141,7 +141,7 @@ export function buildCalendar(storeName: string, orders: CalendarOrder[], panelU
 }
 
 /** Link que abre o Google Agenda com o evento deste pedido preenchido */
-export function googleCalendarLink(o: CalendarOrder, panelUrl: string): string | null {
+export function googleCalendarLink(o: Omit<CalendarOrder, "updatedAt">, panelUrl: string): string | null {
   const t = slotTimes(o.preferredSlot);
   if (!t) return null;
   const p = new URLSearchParams({

@@ -10,7 +10,8 @@ import { ExternalLink } from "lucide-react";
 import { BigHeader } from "@/components/painel/surface";
 import { StoreForm } from "@/components/painel/store-form";
 import { couponBenefit } from "@/components/painel/coupon-utils";
-import { updateStore } from "./actions";
+import { setCalendarLink, updateStore } from "./actions";
+import { siteUrl } from "@/lib/site";
 
 import { cleanServiceKind } from "@/lib/service-kinds";
 import { parseAgenda } from "@/lib/service-agenda";
@@ -56,6 +57,7 @@ export default async function LojaPage() {
       </BigHeader>
       <StoreForm
         action={updateStore}
+        calendarAction={setCalendarLink}
         categories={categories}
         neighborhoods={neighborhoods}
         store={{
@@ -85,6 +87,7 @@ export default async function LojaPage() {
           offersServices: store.offersServices,
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
+          calendarUrl: store.calendarToken ? `${siteUrl()}/api/calendario/${store.calendarToken}/agenda.ics` : null,
           deliveryFee: store.deliveryFee,
           deliveryZones: parseZones(store.deliveryZones),
           deliveryZonesOnly: store.deliveryZonesOnly,
