@@ -26,6 +26,8 @@ export const metadata: Metadata = {
   // startupImage: tela vermelha com o logotipo ao abrir o app instalado no iPhone (sem ela, fica branca)
   appleWebApp: { capable: true, title: "Vitraa", statusBarStyle: "default", startupImage: APPLE_SPLASH },
   formatDetection: { telephone: false },
+  // Google Search Console: o código da meta tag vai em GOOGLE_SITE_VERIFICATION (sem ele, nada)
+  ...(process.env.GOOGLE_SITE_VERIFICATION?.trim() ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION.trim() } } : {}),
   openGraph: { type: "website", siteName: "Vitraa", locale: "pt_BR" },
   twitter: { card: "summary_large_image" },
 };

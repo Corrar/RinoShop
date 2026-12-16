@@ -105,6 +105,12 @@ export default async function DivulgarPage() {
           <li>
             <b className="font-semibold text-ink">No status do WhatsApp:</b> poste a imagem e cole o link na legenda, uma ou duas vezes por semana.
           </li>
+          <li>
+            <b className="font-semibold text-ink">No Google (Perfil da Empresa / Google Maps):</b> no seu perfil, em{" "}
+            <b className="font-semibold text-ink">Site</b> ou <b className="font-semibold text-ink">Link para pedidos</b>, coloque{" "}
+            <span className="font-mono text-[13px] break-all text-ink">{`${base}/loja/${store.slug}`}</span>. Quem acha sua loja no Google
+            cai direto no seu cardápio. Ainda não tem perfil? Crie grátis em business.google.com.
+          </li>
         </ul>
       </section>
     </div>
