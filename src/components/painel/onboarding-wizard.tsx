@@ -1026,7 +1026,7 @@ export function OnboardingLook({
           />
         </WField>
         <WField group htmlFor="logo" label="Logo" optional hint="PNG ou JPG, de preferência quadrado. Sem logo, usamos as iniciais na cor da marca." error={err("logoUrl")?.[0]}>
-          <ImageInput name="logoUrl" defaultValue={store.logoUrl} aspect="square" label="Enviar logo" />
+          <ImageInput name="logoUrl" defaultValue={store.logoUrl} aspect="square" label="Enviar logo" crop />
         </WField>
         <WField group htmlFor="brandColor" label="Cor da marca" error={err("brandColor")?.[0]}>
           <ColorField name="brandColor" value={color} onChange={setColor} />

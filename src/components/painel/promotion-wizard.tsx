@@ -295,7 +295,7 @@ export function PromotionWizard({
             </Field>
             <div className={cn(ad?.type !== "HOME_HERO" && "hidden")}>
               <Field label="Imagem de fundo (opcional)" hint="Foto do produto ou da fachada. Se enviar, ela substitui a cor de fundo." error={err("imageUrl")}>
-                <ImageInput name="imageUrl" aspect="banner" label="Enviar imagem do banner" />
+                <ImageInput name="imageUrl" aspect="banner" label="Enviar imagem do banner" crop />
               </Field>
             </div>
           </section>

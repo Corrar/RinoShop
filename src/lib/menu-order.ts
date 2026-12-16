@@ -1,0 +1,48 @@
+/**
+ * Ordem do cardápio. Não existe tabela de seções: a seção é um texto no produto e a ordem é um
+ * número só (`sortOrder`) por loja. A vitrine percorre os produtos por esse número e abre cada
+ * seção na primeira vez que ela aparece, então numerar os produtos em sequência, seção por
+ * seção, define de uma vez a ordem das seções e a dos produtos dentro delas.
+ */
+
+export const NO_SECTION = "Outros";
+
+export function sectionOf(p: { section?: string | null }): string {
+  return p.section?.trim() || NO_SECTION;
+}
+
+/** Agrupa por seção na ordem da vitrine (seção do produto de menor `sortOrder` primeiro) */
+export function groupBySection<T extends { section?: string | null; sortOrder: number }>(products: T[]): { section: string; items: T[] }[] {
+  const sorted = products.map((p, i) => ({ p, i })).sort((a, b) => a.p.sortOrder - b.p.sortOrder || a.i - b.i);
+  const map = new Map<string, T[]>();
+  for (const { p } of sorted) {
+    const key = sectionOf(p);
+    const list = map.get(key);
+    if (list) list.push(p);
+    else map.set(key, [p]);
+  }
+  return [...map.entries()].map(([section, items]) => ({ section, items }));
+}
+
+/**
+ * Numeração nova a partir da ordem escolhida na tela (ids em sequência). Só entram produtos da
+ * loja (`current`); cada seção fica inteira no lugar em que apareceu primeiro; os produtos que não
+ * vieram (criados em outra aba) vão para o fim da própria seção, e seção nova para o fim do cardápio.
+ */
+export function renumber<T extends { id: string; section?: string | null; sortOrder: number }>(current: T[], wanted: string[]): { id: string; sortOrder: number }[] {
+  const byId = new Map(current.map((p) => [p.id, p]));
+  const seen = new Set<string>();
+  const picked: T[] = [];
+  for (const id of wanted) {
+    const p = byId.get(id);
+    if (!p || seen.has(id)) continue;
+    seen.add(id);
+    picked.push(p);
+  }
+  const rest = current.filter((p) => !seen.has(p.id)).sort((a, b) => a.sortOrder - b.sortOrder);
+  // posição na lista vira a ordem provisória; groupBySection junta cada seção onde ela começou
+  const ordered = [...picked, ...rest].map((p, i) => ({ id: p.id, section: p.section, sortOrder: i }));
+  return groupBySection(ordered)
+    .flatMap((s) => s.items)
+    .map((p, i) => ({ id: p.id, sortOrder: i }));
+}

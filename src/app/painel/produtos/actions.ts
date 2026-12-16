@@ -16,6 +16,8 @@ import { cleanPriceType } from "@/lib/price-type";
 import { pickSuggestions, readServiceFields } from "@/lib/service-product";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
+import { saveMenuOrderFor } from "@/lib/menu-order-server";
+import { sectionOf } from "@/lib/menu-order";
 import type { Prisma } from "@prisma/client";
 
 /** Trava a linha da loja até o fim da transação (serializa cadastros da mesma loja) */
@@ -133,6 +135,13 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     // estoque igual ao de quando abriu o formulário: não regrava (pedidos que baixaram o
     // estoque nesse meio-tempo não voltam). Só o número digitado de novo substitui.
     const untouched = !svc.clearStock && !v.leadTimeDays && String(fd.get("stockBefore") ?? "") === String(v.stock ?? "");
+    // a ordem é arrumada em "Organizar cardápio": editar o produto não mexe nela. Só quando ele
+    // troca de seção vai para o fim (senão cairia num ponto qualquer da seção nova)
+    if (sectionOf(product) === sectionOf(data)) data.sortOrder = product.sortOrder;
+    else {
+      const max = await db.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
+      data.sortOrder = (max._max.sortOrder ?? -1) + 1;
+    }
     if (untouched) {
       const { stock: _stock, ...rest } = data;
       void _stock;
@@ -149,7 +158,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       await lockStore(tx, store.id);
       if (limits.maxProducts != null && (await tx.product.count({ where: { storeId: store.id } })) >= limits.maxProducts)
         return false;
-      await tx.product.create({ data: { ...data, storeId: store.id } });
+      // produto novo entra no fim do cardápio (a loja está travada: dois cadastros não pegam o mesmo número)
+      const max = await tx.product.aggregate({ where: { storeId: store.id }, _max: { sortOrder: true } });
+      await tx.product.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? -1) + 1, storeId: store.id } });
       return true;
     });
     if (!created)
@@ -172,6 +183,19 @@ export async function toggleProductAvailable(id: string, next?: boolean) {
     return { ok: false, message: "O estoque está zerado. Abra o produto e informe a quantidade para voltar à venda." };
   await db.product.update({ where: { id: product.id }, data: { available } });
   revalidate(store.slug);
+  return { ok: true };
+}
+
+/** Grava a ordem arrumada em "Organizar cardápio": ids dos produtos na sequência escolhida */
+export async function saveMenuOrder(ids: string[]) {
+  const { store } = await requireMerchant();
+  try {
+    await saveMenuOrderFor(store.id, ids);
+  } catch {
+    return { ok: false, message: "Não foi possível salvar a ordem. Atualize a página e tente de novo." };
+  }
+  revalidate(store.slug);
+  // o aviso de "salvo" aparece na lista de produtos, para onde a tela volta
   return { ok: true };
 }
 

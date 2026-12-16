@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
-import { Camera, ChevronRight, FileSpreadsheet, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Camera, ChevronRight, FileSpreadsheet, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
@@ -17,6 +17,7 @@ import { addSuggestedServices, toggleProductAvailable } from "./actions";
 import { SuggestedServices } from "@/components/painel/suggested-services";
 import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceSuggestions } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
+import { groupBySection } from "@/lib/menu-order";
 
 export const metadata: Metadata = { title: "Produtos" };
 
@@ -24,6 +25,7 @@ const SAVED: Record<string, string> = {
   novo: "Produto cadastrado! Ele já aparece na sua página.",
   editado: "Produto atualizado.",
   removido: "Produto excluído.",
+  ordem: "Ordem do cardápio salva. A sua página já mostra assim.",
 };
 
 type Product = Awaited<ReturnType<typeof db.product.findMany>>[number];
@@ -42,7 +44,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   const [products, limits] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
-      orderBy: [{ section: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+      // a mesma ordem da vitrine: o lojista vê aqui o que o cliente vê lá
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     }),
     getStoreLimits(store.id),
   ]);
@@ -58,8 +61,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     (p) => filter.test(p) && (!nq || normalize(`${p.name} ${p.section} ${p.tags}`).includes(nq)),
   );
 
-  const sections = new Map<string, Product[]>();
-  for (const p of shown) sections.set(p.section, [...(sections.get(p.section) ?? []), p]);
+  const sections = new Map<string, Product[]>(groupBySection(shown).map((g) => [g.section, g.items]));
   const noPhoto = products.filter((p) => !p.imageUrl);
 
   const href = (filtro: string, busca = q) => {
@@ -83,11 +85,23 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           </p>
         </div>
         {reached ? (
-          <Link href="/painel/plano" className={btn("dark")}>
-            Aumentar limite
-          </Link>
+          <div className="flex flex-wrap gap-2.5 sm:shrink-0">
+            <Link href="/painel/produtos/organizar" className={btn("line")}>
+              <ArrowDownUp />
+              Organizar
+            </Link>
+            <Link href="/painel/plano" className={cn(btn("dark"), "flex-1 sm:flex-none")}>
+              Aumentar limite
+            </Link>
+          </div>
         ) : (
-          <div className="flex gap-2.5 sm:shrink-0">
+          <div className="flex flex-wrap gap-2.5 sm:shrink-0">
+            {products.length > 1 && (
+              <Link href="/painel/produtos/organizar" className={btn("line")}>
+                <ArrowDownUp />
+                Organizar
+              </Link>
+            )}
             <Link href="/painel/produtos/importar" className={btn("line")}>
               <FileSpreadsheet />
               Importar

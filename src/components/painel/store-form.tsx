@@ -356,7 +356,7 @@ export function StoreForm({
       }}
       onInput={(e) => {
         const t = e.target as HTMLElement;
-        if (t instanceof HTMLInputElement && !t.type.match(/hidden|checkbox|radio|time/)) setTouched(true);
+        if (t instanceof HTMLInputElement && (t.dataset.touch === "1" || !t.type.match(/hidden|checkbox|radio|time/))) setTouched(true);
         if (t instanceof HTMLTextAreaElement) setTouched(true);
       }}
       className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
@@ -504,10 +504,10 @@ export function StoreForm({
         <FormSection id="visual" icon={<Palette />} title="Visual" description="Logo, foto de capa e a cor da sua marca.">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
             <Field label="Logo" hint="Quadrado, de preferência." error={err("logoUrl")}>
-              <ImageInput key={logoSeed} name="logoUrl" defaultValue={logoSeed || null} aspect="square" label="Enviar logo" />
+              <ImageInput key={logoSeed} name="logoUrl" defaultValue={logoSeed || null} aspect="square" label="Enviar logo" crop />
             </Field>
             <Field label="Capa ou fachada" hint="Foto horizontal da fachada, do ambiente ou dos produtos." error={err("coverUrl")}>
-              <ImageInput key={coverSeed} name="coverUrl" defaultValue={coverSeed || null} aspect="wide" label="Enviar foto de capa" />
+              <ImageInput key={coverSeed} name="coverUrl" defaultValue={coverSeed || null} aspect="wide" label="Enviar foto de capa" crop />
             </Field>
           </div>
           <Field label="Cor da marca" hint="Usada no logo (quando não há imagem), na capa e nos destaques." error={err("brandColor")}>

@@ -437,7 +437,7 @@ export function ProductForm({
         </FormSection>
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
-          <div className="grid items-start gap-4 sm:grid-cols-[1fr_140px]">
+          <div className="grid items-start gap-4">
             <Field label="Seção" htmlFor="section" error={err("section")} hint="Ex.: Lanches, Bebidas, Sobremesas, Serviços.">
               <Input
                 id="section"
@@ -452,9 +452,6 @@ export function ProductForm({
                   <option key={s} value={s} />
                 ))}
               </datalist>
-            </Field>
-            <Field label="Ordem" htmlFor="sortOrder" hint="Menor aparece antes.">
-              <Input id="sortOrder" name="sortOrder" type="number" min={0} defaultValue={product.sortOrder} />
             </Field>
           </div>
           {sections.length > 0 && (
