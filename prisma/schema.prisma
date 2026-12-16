@@ -41,6 +41,7 @@ model User {
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
   loyaltyCards      LoyaltyCard[]
+  reports           Report[]
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -117,6 +118,9 @@ model Store {
   /// presta serviços (lavajato, instalador, salão...): textos de atendimento, sem quantidade e
   /// com dia e horário preferido no pedido. As categorias Beleza, Saúde e Serviços já contam como serviço.
   offersServices       Boolean     @default(false)
+  /// "produtos sob consulta": loja com muitos itens (mercado, farmácia) que não cadastra o estoque;
+  /// a página mostra como perguntar e a caixa "Mande sua lista" (WhatsApp) no lugar do catálogo
+  catalogOnRequest     Boolean     @default(false)
   /// ramo do serviço: beauty | auto | install | health | other (null = não escolhido; vale o da categoria)
   serviceKind          String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
@@ -160,21 +164,22 @@ model Store {
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
 
-  owner         User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  verifications StoreVerification[]
-  category      Category            @relation("StoreCategory", fields: [categoryId], references: [id])
-  extraCategory Category?           @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
-  products      Product[]
-  coupons       Coupon[]
+  owner          User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  verifications  StoreVerification[]
+  category       Category             @relation("StoreCategory", fields: [categoryId], references: [id])
+  extraCategory  Category?            @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
+  products       Product[]
+  coupons        Coupon[]
   googleCalendar StoreGoogleCalendar?
-  reviews       Review[]
-  favorites     Favorite[]
-  promotions    Promotion[]
-  subscription  Subscription?
-  transactions  Transaction[]
-  events        StoreEvent[]
-  orders        Order[]
-  loyaltyCards  LoyaltyCard[]
+  reviews        Review[]
+  favorites      Favorite[]
+  promotions     Promotion[]
+  subscription   Subscription?
+  transactions   Transaction[]
+  events         StoreEvent[]
+  orders         Order[]
+  loyaltyCards   LoyaltyCard[]
+  reports        Report[]
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -277,11 +282,41 @@ model Review {
   reply     String?
   createdAt DateTime  @default(now())
   editedAt  DateTime?
+  /// oculta pela moderação (denúncia aceita no admin): some da loja e da nota média
+  hiddenAt  DateTime?
 
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports Report[]
 
   @@unique([storeId, userId])
+}
+
+/// Denúncia de conteúdo (avaliação ou loja) feita por cliente, visitante ou lojista.
+/// Cai na fila de /admin/denuncias (política de conteúdo de usuário das lojas de apps).
+model Report {
+  id         String    @id @default(cuid())
+  target     String // REVIEW | STORE
+  storeId    String
+  reviewId   String?
+  reason     String // códigos em lib/report-reasons
+  details    String    @default("")
+  reporterId String?
+  /// hash do IP de quem denunciou sem conta (nunca o IP puro)
+  visitor    String?
+  status     String    @default("OPEN") // OPEN | RESOLVED
+  /// o que o admin fez: HIDE_REVIEW | SUSPEND_STORE | NONE
+  resolution String?
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  store    Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  review   Review? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporter User?   @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([storeId])
+  @@index([reviewId])
 }
 
 model Favorite {
@@ -477,6 +512,12 @@ model SearchLog {
 
   @@index([normalized])
   @@index([createdAt])
+}
+
+/// Termo que o admin tirou das "buscas populares" (já normalizado, como em SearchLog)
+model HiddenSearchTerm {
+  normalized String   @id
+  createdAt  DateTime @default(now())
 }
 
 // Métricas por loja (alimenta o painel do empresário)

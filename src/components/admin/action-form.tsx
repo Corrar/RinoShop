@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
-import type { ActionState, FormAction } from "./action-state";
+import { keepValuesOnError, type ActionState, type FormAction } from "./action-state";
 
 /**
  * Formulário ligado a uma server action com feedback (FormMessage).
@@ -29,8 +29,8 @@ export function ActionForm({
   onSuccess?: () => void;
   hideMessage?: boolean;
 }) {
-  const safe = useMemo(() => safeAction(action), [action]);
-  const [state, formAction, pending] = useActionState(safe, null);
+  const guard = useMemo(() => keepValuesOnError(safeAction(action)), [action]);
+  const [state, formAction, pending] = useActionState(guard.action, null);
   const last = useRef<ActionState>(null);
   useEffect(() => {
     if (state && state !== last.current) {
@@ -38,8 +38,16 @@ export function ActionForm({
       if (state.ok) onSuccess?.();
     }
   }, [state, onSuccess]);
+  // erro do servidor: o formulário não se limpa (o React chama form.reset() depois da action)
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    form.addEventListener("reset", guard.onReset);
+    return () => form.removeEventListener("reset", guard.onReset);
+  }, [guard]);
   return (
-    <form action={formAction} className={className}>
+    <form ref={formRef} action={formAction} className={className}>
       {typeof children === "function" ? children(state, pending) : children}
       {!hideMessage && state?.message && (
         <div className={cn("mt-3", messageClassName)}>

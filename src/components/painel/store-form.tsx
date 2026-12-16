@@ -9,6 +9,7 @@ import {
   AtSign,
   Bike,
   Check,
+  ClipboardList,
   Clock,
   ExternalLink,
   FileText,
@@ -81,6 +82,8 @@ export type StoreFormData = {
   pickupAvailable: boolean;
   /** presta serviços (lavajato, instalação, salão...) */
   offersServices: boolean;
+  /** produtos sob consulta: loja com muitos itens não precisa cadastrar o estoque */
+  catalogOnRequest: boolean;
   /** ramo do serviço (null = ainda não escolheu) */
   serviceKind: ServiceKind | null;
   /** vagas por dia e período */
@@ -155,6 +158,7 @@ export function StoreForm({
   const [delivery, setDelivery] = useState(store.deliveryAvailable);
   const [pickup, setPickup] = useState(store.pickupAvailable);
   const [services, setServices] = useState(store.offersServices);
+  const [onRequest, setOnRequest] = useState(store.catalogOnRequest);
   const [serviceKind, setServiceKind] = useState<ServiceKind | null>(store.serviceKind);
   const [agenda, setAgenda] = useState<Agenda>(store.serviceAgenda);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
@@ -228,7 +232,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, serviceKind, agenda, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -244,7 +248,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -256,6 +260,7 @@ export function StoreForm({
       delivery: store.deliveryAvailable,
       pickup: store.pickupAvailable,
       services: store.offersServices,
+      onRequest: store.catalogOnRequest,
       fee: centsToInput(store.deliveryFee),
       zones: store.deliveryZones,
       zonesOnly: store.deliveryZonesOnly,
@@ -287,6 +292,7 @@ export function StoreForm({
       delivery: setDelivery,
       pickup: setPickup,
       services: setServices,
+      onRequest: setOnRequest,
       fee: setFee,
       zones: setZones,
       zonesOnly: setZonesOnly,
@@ -581,6 +587,14 @@ export function StoreForm({
               icon={<Wrench />}
               title="Minha loja presta serviços"
               text="Lavajato, salão, instalação, conserto, aulas… O cliente escolhe o serviço sem quantidade e diz o melhor dia e horário."
+            />
+            <OptionCard
+              name="catalogOnRequest"
+              checked={onRequest}
+              onChange={setOnRequest}
+              icon={<ClipboardList />}
+              title="Produtos sob consulta"
+              text="Para quem tem muitos itens, como mercado e farmácia. Você não precisa cadastrar o estoque: o cliente pergunta pelo WhatsApp ou manda a lista de compras. Pode destacar algumas ofertas se quiser."
             />
             <p className="text-[13px] font-medium text-fg">{services ? "Onde você atende" : "Como o cliente recebe"}</p>
             <div className="grid grid-cols-2 gap-3">

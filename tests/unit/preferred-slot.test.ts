@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSlot, parseSlot, slotDay, slotDays, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
+import { cleanSlot, parseSlot, periodOver, slotDay, slotDays, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
 
 // quarta, 16/12/2026, 10h em São Paulo
 const NOW = new Date("2026-12-16T13:00:00Z");
@@ -33,6 +33,20 @@ describe("dia e horário preferido", () => {
     expect(cleanSlot("2026-13-45|MORNING", NOW)).toBeNull();
     expect(cleanSlot(null, NOW)).toBeNull();
     expect(cleanSlot(42, NOW)).toBeNull();
+  });
+
+  it("período de hoje que já acabou não vale ('Hoje, Manhã' às 21h)", () => {
+    const night = new Date("2026-12-17T00:00:00Z"); // 21h de 16/12 em São Paulo
+    expect(cleanSlot("2026-12-16|MORNING", night)).toBeNull();
+    expect(cleanSlot("2026-12-16|AFTERNOON", night)).toBeNull();
+    expect(cleanSlot("2026-12-16|EVENING", night)).toBe("2026-12-16|EVENING");
+    expect(cleanSlot("2026-12-16|ANY", night)).toBe("2026-12-16|ANY");
+    expect(cleanSlot("2026-12-17|MORNING", night)).toBe("2026-12-17|MORNING");
+    // meio-dia em ponto: a manhã acabou, a tarde vale
+    const noon = new Date("2026-12-16T15:00:00Z");
+    expect(periodOver("2026-12-16", "MORNING", noon)).toBe(true);
+    expect(periodOver("2026-12-16", "AFTERNOON", noon)).toBe(false);
+    expect(periodOver("2026-12-16", "MORNING", NOW)).toBe(false);
   });
 
   it("escreve do jeito que se fala", () => {

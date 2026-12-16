@@ -3,9 +3,19 @@
  * uma mensagem por campo. As mesmas regras valem no servidor (actions.ts, com zod).
  */
 import { documentError } from "@/lib/document";
+import { isNoiseSearch } from "@/lib/search-noise";
+import { normalize } from "@/lib/utils";
 
 export const MAX_CATEGORIES = 2;
 export const OTHER_MAX = 40;
+
+/** "Outro": o ramo escrito pelo lojista (vira palavra de busca da loja); sem texto sem sentido */
+export function otherError(text: string): string | undefined {
+  const t = text.trim();
+  if (t.length < 2) return "Conte em poucas palavras o que você vende.";
+  if (isNoiseSearch(normalize(t))) return "Escreva o nome do ramo, por exemplo: Floricultura, Bicicletaria.";
+  return undefined;
+}
 
 export type AccountValues = { ownerName: string; email: string; password: string; ownerPhone: string };
 export type BusinessValues = {
@@ -46,7 +56,7 @@ export function checkBusiness(v: BusinessValues): FieldErrors {
   const picked = v.categoryIds.length + (v.otherOn ? 1 : 0);
   if (picked === 0) e.categories = "Escolha pelo menos uma categoria.";
   else if (picked > MAX_CATEGORIES) e.categories = `Escolha no máximo ${MAX_CATEGORIES} categorias.`;
-  if (v.otherOn && v.categoryOther.trim().length < 2) e.categoryOther = "Conte em poucas palavras o que você vende.";
+  if (v.otherOn) e.categoryOther = otherError(v.categoryOther) ?? e.categoryOther;
   if (digits(v.whatsapp).length < 10) e.whatsapp = "Informe o WhatsApp da loja com DDD.";
   const doc = digits(v.document);
   const docErr = documentError(doc);

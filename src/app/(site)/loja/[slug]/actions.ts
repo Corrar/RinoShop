@@ -81,6 +81,8 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     const prev = await tx.review.findUnique({ where: { storeId_userId: { storeId, userId: user.id } } });
     // avaliação nova exige compra concluída; quem já avaliou pode só atualizar a sua
     if (!prev && !(await hasBoughtAt(user.id, storeId, tx))) return "not-buyer" as const;
+    // avaliação tirada do ar pela moderação não volta editando
+    if (prev?.hiddenAt) return "hidden" as const;
     if (!prev) {
       await tx.review.createMany({ data: [{ storeId, userId: user.id, rating, comment }], skipDuplicates: true });
     } else if (prev.rating !== rating || prev.comment !== comment) {
@@ -91,6 +93,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     return "ok" as const;
   });
   if (outcome === "not-buyer") return { ok: false, message: notBuyer };
+  if (outcome === "hidden") return { ok: false, message: "Sua avaliação desta loja foi removida por não seguir as regras do Vitraa." };
 
   revalidatePath(`/loja/${store.slug}`);
   return { ok: true, message: "Avaliação publicada. Obrigado por ajudar o comércio da Região!" };
@@ -99,7 +102,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 /* --------------------------------- pedidos -------------------------------- */
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: string; number: number; token: string; total: number }
+  | { ok: true; orderId: string; number: number; token: string; total: number; changed?: boolean }
   | { ok: false; message: string };
 
 /**
@@ -123,7 +126,7 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     revalidatePath("/pedidos");
     // avisa o celular do lojista depois de responder ao cliente (não atrasa o pedido)
     if (order.status === "NEW") after(() => notifyNewOrder(order.id));
-    return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total };
+    return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total, ...(order.changed ? { changed: true } : {}) };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     console.error("placeOrder", e);

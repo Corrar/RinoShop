@@ -16,7 +16,7 @@ import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits, slugify } from "@/lib/utils";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl, requiredPhone } from "@/components/painel/schemas";
-import { MAX_CATEGORIES, OTHER_MAX } from "@/components/painel/onboarding-validate";
+import { MAX_CATEGORIES, OTHER_MAX, otherError } from "@/components/painel/onboarding-validate";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { findCity } from "@/lib/cities";
 import { HOME_CITY } from "@/lib/city-search";
@@ -87,8 +87,8 @@ const businessSchema = z
     if (picked === 0) ctx.addIssue({ code: "custom", path: ["categories"], message: "Escolha pelo menos uma categoria." });
     if (picked > MAX_CATEGORIES)
       ctx.addIssue({ code: "custom", path: ["categories"], message: `Escolha no máximo ${MAX_CATEGORIES} categorias.` });
-    if (v.otherOn && v.categoryOther.length < 2)
-      ctx.addIssue({ code: "custom", path: ["categoryOther"], message: "Conte em poucas palavras o que você vende." });
+    const other = v.otherOn ? otherError(v.categoryOther) : undefined;
+    if (other) ctx.addIssue({ code: "custom", path: ["categoryOther"], message: other });
   });
 
 /**
@@ -188,6 +188,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             categoryOther: biz.otherOn ? biz.categoryOther : null,
             // "presto serviços" no cadastro (lavajato, instalador...): textos de atendimento desde o primeiro pedido
             offersServices: raw.offersServices === "1",
+            // "produtos sob consulta" (sugerido para mercado, farmácia…): não precisa cadastrar o estoque
+            catalogOnRequest: raw.catalogOnRequest === "1",
             // ramo provável pela categoria; a loja troca no painel
             ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: defaultServiceKind(category.slug) } : {}),
             name: biz.storeName,

@@ -41,7 +41,20 @@ describe("availability", () => {
     expect(day(list, SAT).periods.ANY).toBe("free");
     const full = availability(agenda, { [`${SAT}|ANY`]: 1, [`${SAT}|MORNING`]: 1 }, now);
     expect(day(full, SAT).periods.ANY).toBe("full");
-    expect(day(full, SAT).periods.MORNING).toBe("free");
+    // o dia inteiro encheu: a vaga que sobrava na manhã já é do pedido "qualquer horário"
+    expect(day(full, SAT).periods.MORNING).toBe("full");
+  });
+  it("pedidos 'qualquer horário' ocupam as vagas dos períodos quando o dia enche", () => {
+    // quarta (3): manhã 1 + tarde 1 = 2 atendimentos no dia
+    const wed = parseAgenda({ "3": { MORNING: 1, AFTERNOON: 1 } });
+    const WED = "2026-12-23";
+    expect(slotRefusal(wed, { [`${WED}|ANY`]: 2 }, `${WED}|MORNING`, now)).toBe("Esse período acabou de lotar. Escolha outro dia ou horário.");
+    expect(slotRefusal(wed, { [`${WED}|MORNING`]: 1, [`${WED}|ANY`]: 1 }, `${WED}|AFTERNOON`, now)).toBe(
+      "Esse período acabou de lotar. Escolha outro dia ou horário.",
+    );
+    // ainda cabe: 1 "qualquer horário" e a tarde livre
+    expect(slotRefusal(wed, { [`${WED}|ANY`]: 1 }, `${WED}|MORNING`, now)).toBeNull();
+    expect(day(availability(wed, { [`${WED}|ANY`]: 2 }, now), WED).periods).toEqual({ MORNING: "full", AFTERNOON: "full", EVENING: "closed", ANY: "full" });
   });
   it("sem agenda: tudo livre", () => {
     expect(day(availability({}, {}, now), SUN).periods.EVENING).toBe("free");

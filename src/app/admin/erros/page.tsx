@@ -34,10 +34,8 @@ const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1
 
 export default async function ErrorsPage() {
   await requireAdmin();
-  const { rows, last24, occurrences } = await getErrorLog();
+  const { rows, last24, occurrences, server, browser } = await getErrorLog();
   const groups = groupByCause(rows);
-  const server = rows.filter((r) => r.source === "SERVER").reduce((s, r) => s + r.count, 0);
-  const browser = occurrences - server;
 
   return (
     <div className="mx-auto grid w-full max-w-[1000px] grid-cols-[minmax(0,1fr)] gap-6 pb-10">

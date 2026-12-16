@@ -129,7 +129,7 @@ export function InstallGuide() {
         )}
         {tab === "ios" && (
           <>
-            <Lead>No iPhone e no iPad a instalação é pelo Safari.</Lead>
+            <Lead>No iPhone e no iPad, instale pelo Safari (ou pelo Chrome, no iOS 16.4 ou mais novo).</Lead>
             <ol className="mt-4 grid gap-3.5">
               <Step n={1}>
                 Abra <b className="font-semibold">Vitraa</b> no <b className="font-semibold">Safari</b>.
@@ -144,7 +144,8 @@ export function InstallGuide() {
             </ol>
             {s.device === "ios" && !s.ios && (
               <p className="mt-4 rounded-[10px] bg-amber/15 px-3.5 py-2.5 text-[13.5px] text-ink">
-                Você está em outro navegador: copie o endereço e abra no Safari para instalar.
+                No Chrome do iPhone também dá: toque em <ShareGlyph /> Compartilhar, na barra de endereço, e em{" "}
+                <b className="font-semibold">Adicionar à Tela de Início</b>. Em outro navegador, abra o Vitraa no Safari.
               </p>
             )}
           </>

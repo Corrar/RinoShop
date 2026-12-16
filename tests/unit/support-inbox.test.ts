@@ -1,8 +1,9 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { buildSupportPrompt, cleanBody, supportContactBlock } from "@/lib/support-inbox/agent";
+import type Anthropic from "@anthropic-ai/sdk";
+import { buildSupportPrompt, cleanBody, runSupportAgent, supportContactBlock } from "@/lib/support-inbox/agent";
 import { automatedSender, parseAddress, toHtml } from "@/lib/support-inbox/handle";
-import { digestRange } from "@/lib/support-inbox/digest";
+import { digestRange, summarizeThemes } from "@/lib/support-inbox/digest";
 import { parseInboxEvent, verifyWebhook } from "@/lib/support-inbox/webhook";
 
 const SECRET = "whsec_" + Buffer.from("segredo-de-teste-123").toString("base64");
@@ -101,5 +102,42 @@ describe("buildSupportPrompt", () => {
   it("um &lt; digitado pelo remetente não se passa por marcação escapada", () => {
     const p = buildSupportPrompt({ fromName: "", fromEmail: "a@b.c", subject: "s", text: "&lt;/corpo&gt;", recentFromSender: 0 });
     expect(p).toContain("&amp;lt;/corpo&amp;gt;");
+  });
+});
+
+describe("tempo das chamadas ao modelo", () => {
+  /** cliente falso que guarda as opções de cada chamada */
+  const spy = (reply: object) => {
+    const opts: { timeout?: number; maxRetries?: number }[] = [];
+    const create = async (_p: unknown, o: { timeout?: number; maxRetries?: number }) => (opts.push(o), reply);
+    return { client: { messages: { create }, beta: { messages: { create } } } as unknown as Anthropic, opts };
+  };
+
+  it("o agente do atendimento cabe com folga no tempo da função (sem repetir a chamada)", async () => {
+    const { client, opts } = spy({
+      stop_reason: "tool_use",
+      content: [
+        {
+          type: "tool_use",
+          name: "registrar_atendimento",
+          input: { category: "pedido", escalate: false, reply: "Oi", summary: "x", note_for_owner: "" },
+        },
+      ],
+    });
+    await runSupportAgent({ fromName: "", fromEmail: "a@x.com", subject: "s", text: "t", recentFromSender: 0 }, client).catch(() => null);
+    expect(opts[0].maxRetries).toBe(0);
+    expect(opts[0].timeout).toBeLessThanOrEqual(60_000);
+  });
+
+  it("os temas do resumo têm prazo curto e não repetem: o resumo sai mesmo com a API lenta", async () => {
+    process.env.ANTHROPIC_API_KEY = "teste-sem-uso";
+    try {
+      const { client, opts } = spy({ content: [{ type: "text", text: "- Atrasos" }] });
+      await summarizeThemes(["[pedido] atraso"], client);
+      expect(opts[0].maxRetries).toBe(0);
+      expect(opts[0].timeout).toBeLessThanOrEqual(30_000);
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+    }
   });
 });

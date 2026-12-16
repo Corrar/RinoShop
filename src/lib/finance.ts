@@ -32,7 +32,13 @@ export type TxLike = {
 
 export type ExpenseLike = { amount: number; category: string; date: Date };
 
-export type SubscriptionLike = { status: string; plan: { priceMonthly: number } };
+export type SubscriptionLike = {
+  status: string;
+  plan: { priceMonthly: number };
+  /** fim do período pago; null = ajuste manual sem data de fim */
+  currentPeriodEnd?: Date | null;
+  store?: { status: string; deletedAt?: Date | null };
+};
 
 /** Janela de tempo [start, end). start null = desde sempre. */
 export type DateWindow = { start: Date | null; end: Date };
@@ -173,9 +179,20 @@ export function compare(current: number, previous: number | null | undefined): C
   return { current, previous, change: pctChange(current, previous) };
 }
 
-/** MRR = Σ preço mensal das assinaturas ACTIVE de planos pagos */
-export function mrr(subs: SubscriptionLike[]): number {
-  return sum(subs.filter((s) => s.status === "ACTIVE" && s.plan.priceMonthly > 0).map((s) => s.plan.priceMonthly));
+/**
+ * Assinatura paga em dia: ACTIVE, plano pago, período ainda correndo (nada marca PAST_DUE
+ * sozinho quando vence) e loja no ar (suspensa ou excluída não paga mais).
+ */
+export function payingSubscription(s: SubscriptionLike, now: Date = new Date()): boolean {
+  if (s.status !== "ACTIVE" || s.plan.priceMonthly <= 0) return false;
+  if (s.currentPeriodEnd && s.currentPeriodEnd.getTime() <= now.getTime()) return false;
+  if (s.store && (s.store.status !== "ACTIVE" || s.store.deletedAt)) return false;
+  return true;
+}
+
+/** MRR = Σ preço mensal das assinaturas pagas em dia (payingSubscription) */
+export function mrr(subs: SubscriptionLike[], now: Date = new Date()): number {
+  return sum(subs.filter((s) => payingSubscription(s, now)).map((s) => s.plan.priceMonthly));
 }
 
 /** Ticket médio (centavos) — null se não houver vendas */

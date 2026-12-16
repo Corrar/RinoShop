@@ -29,6 +29,9 @@ describe("cadastro de empresa: validação no navegador", () => {
     expect(checkBusiness({ ...ok, categoryIds: ["a", "b"], otherOn: true, categoryOther: "Arte" }).categories).toMatch(/no máximo 2/);
     expect(checkBusiness({ ...ok, otherOn: true }).categoryOther).toBeTruthy();
     expect(checkBusiness({ ...ok, otherOn: true, categoryOther: "Artesanato" })).toEqual({});
+    // "Outro" com texto sem sentido não passa (o ramo vira palavra de busca da loja)
+    for (const junk of ["asdfgh", "kkkkkk", "123", "xzqwrt"])
+      expect(checkBusiness({ ...ok, otherOn: true, categoryOther: junk }).categoryOther).toMatch(/ramo/);
     expect(checkBusiness({ ...ok, categoryIds: ["a"], document: "123" }).document).toMatch(/CPF/);
   });
 

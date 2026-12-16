@@ -171,6 +171,48 @@ describe("atendimento por e-mail", () => {
     expect(row?.note).toContain("resumo");
   });
 
+  it("muitos e-mails juntos não furam o teto do agente nem o de encaminhamentos", async () => {
+    let agentCalls = 0;
+    let forwards = 0;
+    // o agente demora: todos chegam antes de algum terminar
+    let release!: () => void;
+    const slow = new Promise<void>((r) => (release = r));
+    const runs = Array.from({ length: 5 }, (_, i) => {
+      const { api, calls } = fakeApi({ from: `"R${i}" <rajada${i}@exemplo.com>` });
+      return handleSupportEmail(ev(), {
+        api,
+        owner: OWNER,
+        limits: { agentPerDay: 2, forwardsPerDay: 1 },
+        agent: async () => (agentCalls++, await slow, decision({ escalate: true })),
+      }).then((r) => ((forwards += calls.forward.length), r));
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await Promise.all(runs);
+    expect(agentCalls).toBeLessThanOrEqual(2);
+    expect(forwards).toBeLessThanOrEqual(1);
+  });
+
+  it("e-mail parado no meio (função encerrada) avisa o responsável e aparece no resumo", async () => {
+    const stuck = ev();
+    await db.supportEmail.create({
+      data: { emailId: stuck.emailId, threadId: stuck.threadId, fromEmail: "parado@exemplo.com", subject: "Cadê meu pedido", createdAt: new Date(Date.now() - 30 * 60_000) },
+    });
+    // o resumo já mostra como sem resposta
+    const d = await buildDigest("semana", { now: new Date(Date.now() + 60_000) });
+    expect(d.text).toContain("parado@exemplo.com: Cadê meu pedido");
+
+    const alerts: string[] = [];
+    const { api } = fakeApi({});
+    await handleSupportEmail(ev(), { api, owner: OWNER, agent: async () => decision(), alert: async (m) => (alerts.push(m.text), true) });
+    expect(alerts.join("\n")).toContain("parado@exemplo.com");
+    const row = await db.supportEmail.findUniqueOrThrow({ where: { emailId: stuck.emailId } });
+    expect(row.status).toBe("ERROR");
+    // o próximo e-mail não avisa de novo
+    await handleSupportEmail(ev(), { api, owner: OWNER, agent: async () => decision(), alert: async (m) => (alerts.push(m.text), true) });
+    expect(alerts).toHaveLength(1);
+  });
+
   it("agente fora do ar ou resposta que não sai: vai para o responsável", async () => {
     const a = fakeApi({});
     const r1 = await handleSupportEmail(ev(), {

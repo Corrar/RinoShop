@@ -354,7 +354,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   }
 
   // texto dando ordens ao verificador
-  const typed = [s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name)];
+  const typed = [s.owner.name, s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name)];
   if (typed.some((t) => INJECTION.test(t))) {
     checks.push({ label: "Texto do cadastro", state: "problema", detail: "Tem frases tentando dar ordens à verificação automática." });
     hardFlags.push("Texto do cadastro tenta dar ordens ao verificador.");

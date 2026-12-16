@@ -46,6 +46,9 @@ export type HandleDeps = {
 /** Um aviso de "não deu para ler" por hora: com a chave quebrada, todo e-mail falharia igual */
 export const READ_ALERT_WINDOW_MS = 60 * 60_000;
 const READ_FAIL = "Não deu para ler o e-mail";
+/** e-mail ainda "recebido" depois disso parou no meio (função encerrada pela Vercel) */
+export const STUCK_MS = 10 * 60_000;
+const STUCK_NOTE = "O atendimento automático parou no meio (função encerrada): ninguém respondeu.";
 
 export type HandleResult = { status: "DONE" | "SKIPPED" | "ERROR" | "DUPLICATE"; replied: boolean; escalated: boolean };
 
@@ -77,13 +80,18 @@ export const toHtml = (text: string) =>
 export async function handleSupportEmail(ev: { threadId: string; emailId: string; from?: string; subject?: string }, deps: HandleDeps): Promise<HandleResult> {
   const now = deps.now ?? new Date();
   const hint = parseAddress(ev.from ?? "");
+  let mine: { createdAt: Date };
   try {
-    await db.supportEmail.create({ data: { emailId: ev.emailId, threadId: ev.threadId, fromEmail: hint.email, fromName: hint.name } });
+    mine = await db.supportEmail.create({
+      data: { emailId: ev.emailId, threadId: ev.threadId, fromEmail: hint.email, fromName: hint.name },
+      select: { createdAt: true },
+    });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { status: "DUPLICATE", replied: false, escalated: false };
     throw e;
   }
   const save = (data: Prisma.SupportEmailUpdateInput) => db.supportEmail.update({ where: { emailId: ev.emailId }, data });
+  await sweepStuck(deps, now, ev.emailId).catch((e) => console.error("[atendimento] varredura dos parados falhou", e));
 
   let mail;
   try {
@@ -146,18 +154,20 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
   const agentPerDay = deps.limits?.agentPerDay ?? envInt(process.env.SUPPORT_AGENT_DAILY_LIMIT, 100);
   const forwardsPerDay = deps.limits?.forwardsPerDay ?? envInt(process.env.SUPPORT_FORWARDS_DAILY_LIMIT, 20);
-  const [repliedToday, recent, fromSenderToday, agentToday, forwardsToday] = await Promise.all([
+  const [repliedToday, recent, fromSenderToday, agentToday] = await Promise.all([
     db.supportEmail.count({ where: { fromEmail: from.email, replied: true, createdAt: { gte: dayAgo } } }),
     db.supportEmail.count({ where: { fromEmail: from.email, createdAt: { gte: weekAgo }, NOT: { emailId: ev.emailId } } }),
     db.supportEmail.count({ where: { fromEmail: from.email, createdAt: { gte: dayAgo }, NOT: { emailId: ev.emailId } } }),
+    // uso do agente: os que chegaram antes deste, incluindo os que ainda estão no meio
+    // (RECEIVED). Numa rajada, os primeiros pela ordem de chegada passam e o resto não fura o teto.
     db.supportEmail.count({
       where: {
-        createdAt: { gte: dayAgo },
-        status: { in: ["DONE", "ERROR"] },
+        createdAt: { gte: dayAgo, lte: mine.createdAt },
+        status: { in: ["DONE", "ERROR", "RECEIVED"] },
         OR: [{ note: null }, { NOT: { note: { startsWith: CAP_PREFIX } } }],
+        NOT: { emailId: ev.emailId },
       },
     }),
-    db.supportEmail.count({ where: { escalated: true, createdAt: { gte: dayAgo } } }),
   ]);
 
   // enxurrada do mesmo remetente: não gasta o agente nem a caixa do responsável (fica no resumo)
@@ -165,10 +175,18 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
     await save({ status: "DONE", summary: subject.slice(0, 200), note: `${SENDER_CAP_NOTE}: já mandou ${fromSenderToday} e-mails hoje; sem resposta automática, aparece no resumo.` });
     return { status: "DONE", replied: false, escalated: false };
   }
-  // encaminhamento com teto diário: passou dele, o caso fica no resumo
-  const canForward = forwardsToday < forwardsPerDay;
+  // encaminhamento com teto diário: passou dele, o caso fica no resumo. Reserva antes de enviar
+  // (marca e depois conta): e-mails chegando juntos não passam do teto
   const FORWARD_CAP = "Teto diário de encaminhamentos atingido: fica para o resumo.";
-  const escalate = (info: Parameters<typeof forward>[4]) => (canForward ? forward(deps, ev, from.email, subject, info) : Promise.resolve(false));
+  let forwardCapped = false;
+  const escalate = async (info: Parameters<typeof forward>[4]) => {
+    if (!deps.owner) return false;
+    await save({ escalated: true });
+    const used = await db.supportEmail.count({ where: { escalated: true, createdAt: { gte: dayAgo } } });
+    const sent = used <= forwardsPerDay ? await forward(deps, ev, from.email, subject, info) : ((forwardCapped = true), false);
+    if (!sent) await save({ escalated: false });
+    return sent;
+  };
 
   // teto de custo do dia: uma pessoa responde
   if (agentToday >= agentPerDay) {
@@ -178,7 +196,7 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
       note: `${AGENT_CAP_NOTE} atingido: responda manualmente.`,
       replied: false,
     });
-    await save({ status: "DONE", escalated, summary: subject.slice(0, 200), note: `${AGENT_CAP_NOTE} atingido.${canForward ? "" : ` ${FORWARD_CAP}`}` });
+    await save({ status: "DONE", escalated, summary: subject.slice(0, 200), note: `${AGENT_CAP_NOTE} atingido.${forwardCapped ? ` ${FORWARD_CAP}` : ""}` });
     return { status: "DONE", replied: false, escalated };
   }
   const text = cleanBody(mail.text || (mail.html ?? "").replace(/<[^>]+>/g, " "));
@@ -218,7 +236,6 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
   }
 
   const needsOwner = decision.escalate || tooMany || !replied;
-  if (needsOwner && !canForward) note = [note, FORWARD_CAP].filter(Boolean).join(" ");
   const escalated = needsOwner
     ? await escalate({
         category: decision.category,
@@ -227,6 +244,7 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
         replied,
       })
     : false;
+  if (forwardCapped) note = [note, FORWARD_CAP].filter(Boolean).join(" ");
   if (replied && !escalated) await deps.api.markRead(ev.threadId).catch(() => {});
 
   await save({
@@ -238,6 +256,34 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
     note: note ?? (decision.escalate ? decision.note_for_owner.slice(0, 500) || null : null),
   });
   return { status: "DONE", replied, escalated };
+}
+
+/**
+ * E-mails que ficaram "recebidos" além de STUCK_MS: a função foi encerrada no meio e ninguém
+ * respondeu. Viram ERROR (uma vez só: quem marcar primeiro avisa) e o responsável recebe a lista.
+ * Roda a cada e-mail novo; o resumo também lista os parados.
+ */
+async function sweepStuck(deps: HandleDeps, now: Date, self: string) {
+  const stuck = await db.supportEmail.findMany({
+    where: { status: "RECEIVED", createdAt: { lt: new Date(now.getTime() - STUCK_MS), gte: new Date(now.getTime() - 7 * 86_400_000) }, NOT: { emailId: self } },
+    select: { id: true, fromEmail: true, subject: true },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+  });
+  const mine: typeof stuck = [];
+  for (const r of stuck) {
+    const claimed = await db.supportEmail.updateMany({ where: { id: r.id, status: "RECEIVED" }, data: { status: "ERROR", note: STUCK_NOTE } });
+    if (claimed.count) mine.push(r);
+  }
+  if (!mine.length || !deps.owner || !deps.alert) return;
+  const text = [
+    `${mine.length === 1 ? "Um e-mail" : `${mine.length} e-mails`} em atendimento@vitraa.com.br ficou sem resposta: o atendimento automático parou no meio.`,
+    "",
+    ...mine.map((r) => `- ${r.fromEmail || "(remetente não informado)"}: ${r.subject || "(sem assunto)"}`),
+    "",
+    "Abra a caixa atendimento@ no painel do Resend e responda por lá.",
+  ].join("\n");
+  await deps.alert({ subject: "Atendimento: e-mail sem resposta", text }).catch(() => false);
 }
 
 async function forward(

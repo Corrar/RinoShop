@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, Eye, EyeOff, Loader2, PenLine, Pencil, Wrench, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, ClipboardList, Eye, EyeOff, Loader2, PenLine, Pencil, Wrench, X } from "lucide-react";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
+import { ON_REQUEST_SUGGESTED } from "@/lib/catalog-mode";
 import { Logo } from "@/components/brand/logo";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ImageInput } from "@/components/ui/image-input";
@@ -19,6 +20,7 @@ import { CityPicker } from "./city-picker";
 import { HOME_CITY, type City } from "@/lib/city-search";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
+import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
   BUSINESS_FIELDS,
@@ -31,7 +33,7 @@ import {
   type FieldErrors,
 } from "./onboarding-validate";
 
-type Category = { id: string; name: string; icon: string; color: string; slug?: string };
+type Category = { id: string; name: string; icon: string; color: string; slug?: string; keywords?: string };
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
 export type LookStore = {
@@ -222,7 +224,11 @@ export function OnboardingWizard({
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [otherOn, setOtherOn] = useState(false);
   const [categoryOther, setCategoryOther] = useState("");
+  // pesquisa de ramo no topo das categorias (não entra no rascunho)
+  const [nicheQuery, setNicheQuery] = useState("");
   const [services, setServices] = useState(false);
+  // produtos sob consulta: null = segue a sugestão do ramo (mercado, farmácia…); o lojista pode trocar
+  const [onRequestChoice, setOnRequestChoice] = useState<boolean | null>(null);
   const [document, setDocument] = useState("");
   const [sameNumber, setSameNumber] = useState(true);
   const [whatsappOwn, setWhatsappOwn] = useState("");
@@ -343,7 +349,7 @@ export function OnboardingWizard({
   // (a senha nunca entra no rascunho; quem volta digita de novo)
   const draft = useFormDraft(
     "cadastro-empresa",
-    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, services, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, services, onRequestChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
     {
       ownerName: "",
       email: "",
@@ -353,6 +359,7 @@ export function OnboardingWizard({
       otherOn: false,
       categoryOther: "",
       services: false,
+      onRequestChoice: null as boolean | null,
       document: "",
       sameNumber: true,
       whatsappOwn: "",
@@ -369,6 +376,7 @@ export function OnboardingWizard({
       otherOn: setOtherOn,
       categoryOther: setCategoryOther,
       services: setServices,
+      onRequestChoice: setOnRequestChoice,
       document: setDocument,
       sameNumber: setSameNumber,
       whatsappOwn: setWhatsappOwn,
@@ -385,6 +393,18 @@ export function OnboardingWizard({
   const full = picked >= MAX_CATEGORIES;
   // Beleza, Saúde e Serviços já são serviço; nas outras (Automotivo, Casa...) a pessoa diz se presta serviço
   const serviceCategory = chosen.some((c) => c.slug && SERVICE_CATEGORY_SLUGS.has(c.slug));
+  const bigCatalog = chosen.some((c) => c.slug && ON_REQUEST_SUGGESTED.has(c.slug));
+  const onRequest = bigCatalog && (onRequestChoice ?? true);
+  const nicheView = useNicheSearch(nicheQuery, categories);
+  const shownCategories = nicheView.ids
+    ? nicheView.ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c))
+    : categories;
+  function pickOtherNiche(name: string) {
+    if (!otherOn && full) return;
+    edit("categories", setOtherOn)(true);
+    edit("categoryOther", setCategoryOther)(name);
+    setNicheQuery("");
+  }
   const categoryLabel = [...chosen.map((c) => c.name), ...(otherOn ? [categoryOther.trim() || "Outro"] : [])].join(" · ");
 
   const firstName = (loggedUser?.name ?? ownerName).trim().split(/\s+/)[0] ?? "";
@@ -615,7 +635,9 @@ export function OnboardingWizard({
             </section>
 
             <section className={show("category")} {...stepProps("category")}>
-              <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Toque em “Outro”.`} />
+              <Question id="q-category" title={`O que ${shop === "sua loja" ? "sua loja" : shop} vende?`} text={`Escolha até ${MAX_CATEGORIES}. Não achou? Pesquise o seu ramo.`} />
+              <NicheSearchInput value={nicheQuery} onChange={setNicheQuery} />
+              <NicheSearchStatus view={nicheView} onPickOther={pickOtherNiche} blocked={full && !otherOn} />
               <WField
                 group
                 srLabel
@@ -633,7 +655,7 @@ export function OnboardingWizard({
                   aria-labelledby="categories-label"
                   aria-describedby="categories-msg"
                 >
-                  {categories.map((c) => {
+                  {shownCategories.map((c) => {
                     const on = categoryIds.includes(c.id);
                     const off = !on && full;
                     return (
@@ -657,6 +679,7 @@ export function OnboardingWizard({
                       </button>
                     );
                   })}
+                  {(!nicheView.ids || otherOn) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -677,6 +700,7 @@ export function OnboardingWizard({
                     Outro
                     {otherOn && <Picked />}
                   </button>
+                  )}
                 </div>
               </WField>
               <input type="hidden" name="offersServices" value={services && !serviceCategory ? "1" : ""} />
@@ -700,6 +724,30 @@ export function OnboardingWizard({
                   </span>
                   <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", services ? "bg-ink" : "bg-raised")}>
                     <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", services ? "left-6" : "left-1")} />
+                  </span>
+                </button>
+              )}
+              <input type="hidden" name="catalogOnRequest" value={onRequest ? "1" : ""} />
+              {bigCatalog && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={onRequest}
+                  onClick={() => setOnRequestChoice(!onRequest)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-[18px] border-[1.5px] p-3.5 text-left transition-colors",
+                    onRequest ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",
+                  )}
+                >
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", onRequest ? "bg-ink text-white" : "bg-sunken text-ink")}>
+                    <ClipboardList className="size-[18px]" strokeWidth={2.2} />
+                  </span>
+                  <span className="grid min-w-0 flex-1">
+                    <b className="text-[15px] font-semibold text-ink">Produtos sob consulta</b>
+                    <span className="text-[13px] leading-snug text-fg-2">Tem muitos itens? Não precisa cadastrar o estoque: o cliente pergunta ou manda a lista pelo WhatsApp.</span>
+                  </span>
+                  <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", onRequest ? "bg-ink" : "bg-raised")}>
+                    <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", onRequest ? "left-6" : "left-1")} />
                   </span>
                 </button>
               )}
@@ -847,7 +895,7 @@ export function OnboardingWizard({
               <div className="grid overflow-hidden rounded-[20px] border border-line">
                 <ReviewGroup title="Sua loja" onEdit={() => goTo(keys.indexOf("store"))}>
                   <ReviewRow label="Loja" value={storeName.trim()} />
-                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (services && !serviceCategory ? " · presta serviços" : "")} />
+                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (services && !serviceCategory ? " · presta serviços" : "") + (onRequest ? " · produtos sob consulta" : "")} />
                   <ReviewRow label="WhatsApp" value={whatsapp} />
                   <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
                   <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />

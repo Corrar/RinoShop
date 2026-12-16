@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { revokePush } from "./revoke";
+import { forgetPushDevice } from "./push-device";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
@@ -31,6 +32,8 @@ export async function createSession(user: { id: string; role: string; name: stri
 }
 
 export async function destroySession() {
+  // os avisos (push) deste aparelho param junto com a sessão
+  await forgetPushDevice();
   (await cookies()).delete(SESSION_COOKIE);
 }
 

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { loginWithProfile } from "@/lib/social-login";
+import { appleAccountEvent, loginWithProfile } from "@/lib/social-login";
 import { TERMS_VERSION } from "@/lib/legal";
 import { openToken, type OAuthProfile } from "@/lib/oauth";
 
@@ -93,5 +93,34 @@ describe("entrar com Google/Apple", () => {
     const results = await Promise.all([loginWithProfile(p), loginWithProfile(p), loginWithProfile(p)]);
     expect(results.every((r) => r.ok)).toBe(true);
     expect(await db.user.count({ where: { email: p.email } })).toBe(1);
+  });
+});
+
+describe("e-mail oculto da Apple e avisos da Apple", () => {
+  it("quem esconde o e-mail e não manda nome vira 'Cliente', não o código do e-mail", async () => {
+    const p = profile({ provider: "apple", email: `${TAG}-x7k2q@privaterelay.appleid.com`, name: "" });
+    const r = await loginWithProfile(p);
+    expect(r.ok && r.user.name).toBe("Cliente");
+  });
+
+  it("acesso revogado na Apple: desliga a conta Apple e encerra as sessões", async () => {
+    const p = profile({ provider: "apple", email: mail("revoga") });
+    const r = await loginWithProfile(p);
+    if (!r.ok) throw new Error("login falhou");
+    const before = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
+    expect(await appleAccountEvent({ type: "consent-revoked", sub: p.subject })).toBe("unlinked");
+    expect(await db.oAuthAccount.count({ where: { provider: "APPLE", subject: p.subject } })).toBe(0);
+    const after = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
+    expect(after.sessionVersion).toBe(before.sessionVersion + 1);
+    // a conta no Vitraa continua (pedidos e histórico); dá para entrar de novo depois
+    expect(after.active).toBe(true);
+  });
+
+  it("Apple ID apagado: mesmo tratamento; aviso repetido ou de outra pessoa é ignorado", async () => {
+    const p = profile({ provider: "apple", email: mail("apaga") });
+    await loginWithProfile(p);
+    expect(await appleAccountEvent({ type: "account-delete", sub: p.subject })).toBe("unlinked");
+    expect(await appleAccountEvent({ type: "account-delete", sub: p.subject })).toBe("ignored");
+    expect(await appleAccountEvent({ type: "email-disabled", sub: p.subject })).toBe("ignored");
   });
 });

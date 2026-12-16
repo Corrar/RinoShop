@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Bell, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { runAction } from "@/lib/safe-action";
 import { currentPushEndpoint, notificationsSupported, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { saveAdminPushSubscription, sendAdminTestPush } from "@/app/admin/lojas/push-actions";
 
@@ -54,9 +55,7 @@ export function AdminPushButton({ pushKey }: { pushKey: string | null }) {
 
   function test() {
     start(async () => {
-      const res = await sendAdminTestPush();
-      if (res.ok) toast.success(res.message);
-      else toast.error(res.message);
+      await runAction(() => sendAdminTestPush());
     });
   }
 

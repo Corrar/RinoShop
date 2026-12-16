@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { TicketPercent } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { getActiveCoupons, getAllStoreCards, getFavoriteStores, type StoreCardData } from "@/lib/queries/public";
+import { getAllStoreCards, getCouponsForStores, getFavoriteStores, type StoreCardData } from "@/lib/queries/public";
 import { cn } from "@/lib/utils";
 import { Rail } from "@/components/site/bits";
 import { CouponCard } from "@/components/site/coupon-card";
@@ -55,10 +55,9 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
   const raw = typeof sp.filtro === "string" ? sp.filtro : "todas";
   const filtro: FilterKey = raw in FILTERS ? (raw as FilterKey) : "todas";
 
-  const [stores, all, coupons, city] = await Promise.all([getFavoriteStores(user.id), getAllStoreCards(), getActiveCoupons(500), currentCity()]);
-  const ids = stores.map((s) => s.id);
-  const saved = new Set(ids);
-  const favCoupons = coupons.filter((c) => saved.has(c.store.id));
+  const [stores, all, city] = await Promise.all([getFavoriteStores(user.id), getAllStoreCards(), currentCity()]);
+  // cupons direto das favoritas: uma loja de outra cidade também mostra os dela
+  const favCoupons = await getCouponsForStores(stores.map((s) => s.id));
   const suggestions = suggest(all, stores, stores.length ? 5 : 8);
   const quick = [...stores].sort((a, b) => Number(b.open) - Number(a.open));
   const visible = stores.filter(FILTERS[filtro].test);

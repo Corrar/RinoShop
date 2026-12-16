@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { put } from "@vercel/blob";
 import sharp from "sharp";
 import { db } from "./db";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT } from "./upload-limits";
 
 // Arquivos enviados (logos, capas, produtos, banners):
 // - com BLOB_READ_WRITE_TOKEN (Vercel Blob ligado ao projeto) → Vercel Blob, URL pública;
@@ -18,7 +19,6 @@ function driver(): "blob" | "db" | "disk" {
   return process.env.NODE_ENV === "production" ? "db" : "disk";
 }
 export const UPLOAD_DIR = path.join(process.cwd(), "storage", "uploads");
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -77,7 +77,7 @@ export function sniffImageType(b: Uint8Array): string | null {
 
 export async function saveUpload(file: File): Promise<string> {
   if (file.size === 0) throw new UploadError("O arquivo está vazio.");
-  if (file.size > MAX_UPLOAD_BYTES) throw new UploadError("Imagem muito grande (máx. 5 MB).");
+  if (file.size > MAX_UPLOAD_BYTES) throw new UploadError(`Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).`);
   const raw = new Uint8Array(await file.arrayBuffer());
   const sniffed = sniffImageType(raw);
   if (!sniffed || !ALLOWED_TYPES[sniffed]) throw new UploadError("Formato não suportado. Use PNG, JPG, WEBP ou GIF.");

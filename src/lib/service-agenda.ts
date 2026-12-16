@@ -58,6 +58,8 @@ function dayState(a: Agenda, counts: SlotCounts, day: string): DayAvailability["
   }
   used += counts[`${day}|ANY`] ?? 0;
   periods.ANY = total <= 0 ? "closed" : used >= total ? "full" : "free";
+  // "qualquer horário" ocupa uma vaga de algum período: com o dia inteiro cheio, nenhum período sobra
+  if (used >= total) for (const p of AGENDA_PERIODS) if (periods[p] === "free") periods[p] = "full";
   return periods;
 }
 

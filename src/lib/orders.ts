@@ -11,7 +11,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
 import { loyaltyRules } from "@/lib/loyalty";
-import { cleanSlot } from "@/lib/preferred-slot";
+import { cleanSlot, parseSlot, periodOver } from "@/lib/preferred-slot";
 import { storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
@@ -84,9 +84,20 @@ export type OrderItem = {
   answers?: Answered[];
   /** serviço: duração aproximada (minutos) na hora do pedido */
   durationMin?: number | null;
+  /**
+   * o pedido baixou o estoque deste produto (gravado no JSON do pedido, nunca vai para a tela).
+   * Cancelar devolve só o que foi baixado: o controle pode ter sido ligado depois do pedido.
+   */
+  stocked?: boolean;
 };
 
 export class OrderError extends Error {}
+
+/**
+ * Sem conta (nome e WhatsApp digitados, fáceis de inventar), um pedido baixa no máximo isto de
+ * cada produto com controle de estoque: um visitante não esgota a vitrine da loja com pedidos falsos.
+ */
+export const GUEST_STOCK_MAX = 10;
 
 /** Monta o pedido com preços do servidor (sem gravar) */
 export async function priceOrder(input: OrderInput, userId: string | null = null) {
@@ -132,6 +143,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       available: true,
       options: true,
       requiresPrescription: true,
+      stock: true,
       leadTimeDays: true,
       durationMin: true,
       questions: true,
@@ -140,7 +152,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
   // remédio de receita é cobrado pelo preço normal, mesmo com promoção antiga gravada
   const byId = new Map<string, CartProduct>(
-    products.map(({ requiresPrescription, ...p }) => [
+    products.map(({ requiresPrescription, stock: _stock, ...p }) => [
       p.id,
       { ...p, promoPrice: requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options), questions: parseQuestions(p.questions) },
     ]),
@@ -181,6 +193,17 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         : "Um item da sacola saiu do cardápio. Atualize a página e envie de novo.",
     );
   }
+
+  // visitante: quanto de cada produto com estoque o pedido baixaria
+  let guestTooMany: string | null = null;
+  if (!userId)
+    for (const p of products) {
+      const qty = input.lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.qty, 0);
+      if (p.stock != null && qty > GUEST_STOCK_MAX) {
+        guestTooMany = p.name;
+        break;
+      }
+    }
 
   const mode: FulfillmentMode | null =
     input.mode === "DELIVERY" && store.deliveryAvailable
@@ -240,6 +263,10 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     deliveryCharged: totals.deliveryCharged,
     total: totals.total,
     mode,
+    /** o cliente escolheu entrega/retirada, mas a loja desligou esse modo (a sacola estava aberta) */
+    modeGone: input.mode != null && mode !== input.mode,
+    /** sem modo escolhido, mas a loja oferece algum */
+    modeMissing: input.mode == null && (store.deliveryAvailable || store.pickupAvailable),
     neighborhood,
     /** false = a loja só entrega em alguns bairros e este não está na lista */
     served: mode !== "DELIVERY" || quote.served,
@@ -254,6 +281,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponNotFirst: Boolean(totals.coupon?.notFirst),
     /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
     rewardGone: wantsReward && !hasReward,
+    /** sem conta, passou do limite de um produto com estoque (nome do produto) */
+    guestTooMany,
   };
 }
 
@@ -345,23 +374,67 @@ export const orderToken = (idemKey: string) =>
   createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`order-link:${idemKey}`).digest("base64url").slice(0, 24);
 export const hashOrderToken = (raw: string) => createHash("sha256").update(raw).digest("hex");
 
-export type PlacedOrder = { id: string; number: number; token: string; total: number; status: string };
+export type PlacedOrder = {
+  id: string;
+  number: number;
+  token: string;
+  total: number;
+  status: string;
+  /** reenvio com a mesma chave, mas com a sacola ou os dados mudados: este é o pedido que já tinha chegado */
+  changed?: boolean;
+};
+
+type SavedSubmission = { items: unknown; mode: string | null; address: string; payment: string | null; total: number };
+
+/** itens comparáveis: produto, observação e opções, somando as quantidades das linhas iguais */
+function linesKey(lines: { productId: string; qty: number; note: string; options: string[] }[]) {
+  const sum = new Map<string, number>();
+  for (const l of lines) {
+    const k = [l.productId, cleanNote(l.note), [...new Set(l.options)].sort().join(",")].join("|");
+    sum.set(k, (sum.get(k) ?? 0) + l.qty);
+  }
+  return [...sum].map(([k, q]) => `${k}x${q}`).sort().join(";");
+}
+
+/** O reenvio é o mesmo pedido que já está gravado? (itens, entrega/retirada, endereço, pagamento e total) */
+function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
+  const savedLines = readOrderItems(saved.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note, options: i.options.map((o) => o.id) }));
+  const sentLines = input.lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] }));
+  return (
+    linesKey(savedLines) === linesKey(sentLines) &&
+    saved.mode === input.mode &&
+    (input.mode !== "DELIVERY" || saved.address === input.customer.address) &&
+    saved.payment === input.payment &&
+    (input.expectedTotal == null || saved.total === input.expectedTotal)
+  );
+}
 
 /**
  * Grava o pedido (com ou sem conta). Recalcula preços e cupom no servidor, numera
  * na sequência da loja e devolve o link secreto de acompanhamento. Repetir o mesmo
- * `idemKey` (dois toques, rede instável) devolve o pedido já criado.
+ * `idemKey` (dois toques, rede instável) devolve o pedido já criado; se a sacola mudou
+ * entre um envio e outro, ele vem com `changed` (o aparelho não pode mostrar a sacola nova).
  */
 export async function createAppOrder(input: CheckoutInput, userId: string | null): Promise<PlacedOrder> {
   const existing = await db.order.findUnique({
     where: { idemKey: input.idemKey },
-    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
+    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true, items: true, mode: true, address: true, payment: true },
   });
   if (existing) {
     const token = orderToken(input.idemKey);
-    if (existing.userId !== userId || !existing.number || !tokenMatches(existing.tokenHash, token))
+    // a chave nasce no aparelho: quem a tem fez o pedido. Pedido sem conta que se perdeu e o
+    // cliente entrou na conta antes de reenviar: é o mesmo pedido (antes virava um segundo).
+    // Pedido de uma conta continua fechado para outra.
+    if ((existing.userId !== null && existing.userId !== userId) || !existing.number || !tokenMatches(existing.tokenHash, token))
       throw new OrderError("Pedido inválido.");
-    return { id: existing.id, number: existing.number, token, total: existing.total, status: existing.status };
+    return {
+      id: existing.id,
+      number: existing.number,
+      token,
+      total: existing.total,
+      status: existing.status,
+      ...(sameSubmission(existing, input) ? {} : { changed: true }),
+    };
   }
 
   const priced = await priceOrder(input, userId);
@@ -380,6 +453,14 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : "Este cupom vale uma vez por cliente. Entre na sua conta para usar, ou tire o cupom e envie de novo.",
     );
   if (priced.couponNotFirst) throw new OrderError(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom e envie de novo.`);
+  // entrega virando retirada (ou "a combinar") calada: o cliente esperaria em casa e a loja nem teria o endereço
+  if (priced.modeGone)
+    throw new OrderError(
+      `A loja não está mais fazendo ${input.mode === "DELIVERY" ? "entrega" : "retirada"} agora. Atualize a página e escolha outra forma de receber.`,
+    );
+  if (priced.modeMissing) throw new OrderError("Escolha entrega ou retirada antes de enviar.");
+  if (priced.guestTooMany)
+    throw new OrderError(`Sem conta, dá para pedir até ${GUEST_STOCK_MAX} unidades de ${priced.guestTooMany}. Entre na sua conta para pedir mais.`);
   // prêmio já usado (outra aba, pedido anterior nesta página): diz isso antes de falar em preço
   if (priced.rewardGone)
     throw new OrderError(
@@ -391,6 +472,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
+  // ", s/n — Centro": número ou bairro sem a rua não é endereço que a loja encontre
+  if (priced.mode === "DELIVERY" && !/^[\p{L}\p{N}]/u.test(input.customer.address)) throw new OrderError("Informe a rua do endereço de entrega.");
   if (!priced.served)
     throw new OrderError(
       priced.neighborhood
@@ -406,10 +489,16 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, agenda, ...data } = priced;
+  void _gt;
   void _f;
   void _lr;
+  void _mg;
+  void _mm;
   const slot = cleanSlot(input.preferredSlot);
+  // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
+  const asked = parseSlot(input.preferredSlot);
+  if (asked && !slot && periodOver(asked.day, asked.period)) throw new OrderError("Esse período de hoje já passou. Escolha outro dia ou horário.");
   // loja com agenda: sem dia e período o pedido passaria por fora das vagas
   if (hasAgenda(agenda) && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
   void _l;
@@ -420,18 +509,23 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _g;
   const token = orderToken(input.idemKey);
   try {
-    return await db.$transaction(async (tx) => {
+    return await retryLockConflict(() => db.$transaction(async (tx) => {
+      // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
+      // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
+      // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
+      // diferentes, dois envios juntos se esperavam para sempre e o banco derrubava um (deadlock).
+      // Também garante que dois envios juntos não pegam a mesma última vaga da agenda.
+      await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
       if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId, input.customer.phone);
       if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
       if (hasAgenda(agenda)) {
-        // trava a loja antes de contar: dois envios juntos não pegam a mesma última vaga
-        await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
         const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
         if (refusal) throw new OrderError(refusal);
       }
-      await reserveStock(tx, priced.storeId, data.items);
+      const stocked = await reserveStock(tx, priced.storeId, data.items);
+      const items = data.items.map((i) => ({ ...i, stocked: stocked.has(i.productId) }));
       const seq = await tx.store.update({
         where: { id: priced.storeId },
         data: { orderSeq: { increment: 1 } },
@@ -440,6 +534,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       const order = await tx.order.create({
         data: {
           ...data,
+          items,
           userId,
           channel: "APP",
           // o cliente concorda com os termos ao enviar (aviso acima do botão da sacola)
@@ -476,7 +571,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
         });
       return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
-    });
+    }));
   } catch (e) {
     // corrida com o mesmo idemKey: o outro envio venceu, devolve o dele
     if ((e as { code?: string }).code === "P2002") {
@@ -488,6 +583,26 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         return { id: again.id, number: again.number, token, total: again.total, status: again.status };
     }
     throw e;
+  }
+}
+
+/** O banco derrubou a transação por trava (deadlock) ou conflito de serialização: dá para tentar de novo */
+export function isLockConflict(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const err = e as { code?: unknown; meta?: { code?: unknown }; message?: unknown };
+  if (err.code === "P2034") return true;
+  if (err.meta?.code === "40P01" || err.meta?.code === "40001") return true;
+  return typeof err.message === "string" && /\b(40P01|40001)\b|deadlock detected/.test(err.message);
+}
+
+/** Uma segunda tentativa quando o pedido cai por trava do banco (a transação inteira foi desfeita) */
+async function retryLockConflict<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!isLockConflict(e)) throw e;
+    await new Promise((r) => setTimeout(r, 50 + Math.random() * 100));
+    return run();
   }
 }
 
@@ -509,12 +624,9 @@ export function storeClosedMessage(openingHours: string, at = new Date()): strin
  * (conta ou WhatsApp) já usou o cupom.
  */
 async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, storeId: string, userId: string | null, phone: string) {
-  // boas-vindas: trava a loja antes do cupom. A loja pode ter dois cupons de boas-vindas, e só a
-  // trava de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos. Loja
-  // primeiro, cupom depois: a mesma ordem para todos, sem risco de um esperar o outro para sempre.
-  const flags = await tx.coupon.findUnique({ where: { id: couponId }, select: { firstOrderOnly: true } });
-  if (flags?.firstOrderOnly) await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
-  // trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos
+  // A loja já chega travada (createAppOrder): ela pode ter dois cupons de boas-vindas, e só a trava
+  // de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos.
+  // Trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos.
   await tx.$queryRaw`SELECT 1 FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`;
   const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true, firstOrderOnly: true } });
   if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
@@ -554,16 +666,22 @@ async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, sto
  * unidade para dois clientes; chegando a 0 o produto sai de venda.
  */
 async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items: { productId: string; qty: number; name: string }[]) {
+  /** produtos que tiveram o estoque baixado */
+  const stocked = new Set<string>();
   const need = new Map<string, { qty: number; name: string }>();
   for (const i of items) {
     const cur = need.get(i.productId);
     need.set(i.productId, { qty: (cur?.qty ?? 0) + i.qty, name: i.name });
   }
-  for (const [productId, { qty, name }] of need) {
+  // sempre na ordem do id: duas sacolas [A, B] e [B, A] não travam uma à outra
+  for (const [productId, { qty, name }] of [...need].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
     const done = await tx.$executeRaw`
       UPDATE "Product" SET "stock" = "stock" - ${qty}, "available" = ("stock" - ${qty}) > 0, "updatedAt" = now()
       WHERE "id" = ${productId} AND "storeId" = ${storeId} AND "stock" IS NOT NULL AND "stock" >= ${qty}`;
-    if (done) continue;
+    if (done) {
+      stocked.add(productId);
+      continue;
+    }
     const p = await tx.product.findUnique({ where: { id: productId }, select: { stock: true } });
     if (p?.stock == null) continue; // sem controle de estoque
     throw new OrderError(
@@ -572,19 +690,28 @@ async function reserveStock(tx: Prisma.TransactionClient, storeId: string, items
         : `Só ${p.stock === 1 ? "resta 1 unidade" : `restam ${p.stock} unidades`} de ${name}. Ajuste a quantidade na sacola.`,
     );
   }
+  return stocked;
 }
 
-/** Pedido cancelado devolve o estoque (e volta à venda o que tinha esgotado por isso) */
-async function releaseStock(tx: Prisma.TransactionClient, orderId: string) {
-  const lines = await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
+/**
+ * Pedido cancelado devolve o estoque que ele baixou (e volta à venda o que tinha esgotado por
+ * isso). Pedido antigo, sem a marca `stocked` nos itens, devolve todas as linhas, como antes.
+ */
+async function releaseStock(tx: Prisma.TransactionClient, orderId: string, rawItems: unknown) {
+  const marked = Array.isArray(rawItems) && rawItems.some((i) => i && typeof i === "object" && typeof (i as { stocked?: unknown }).stocked === "boolean");
+  const lines = marked
+    ? (rawItems as Record<string, unknown>[])
+        .filter((i) => i?.stocked === true && typeof i.productId === "string" && typeof i.qty === "number")
+        .map((i) => ({ productId: i.productId as string, qty: i.qty as number }))
+    : await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
   const back = new Map<string, number>();
   for (const l of lines) back.set(l.productId!, (back.get(l.productId!) ?? 0) + l.qty);
-  for (const [productId, qty] of back)
+  // na ordem do id, igual ao pedido
+  for (const [productId, qty] of [...back].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
     await tx.$executeRaw`
       UPDATE "Product" SET "available" = CASE WHEN "stock" <= 0 THEN true ELSE "available" END,
         "stock" = "stock" + ${qty}, "updatedAt" = now()
       WHERE "id" = ${productId} AND "stock" IS NOT NULL`;
-  return [...back.keys()];
 }
 
 /** Pedido cancelado devolve a unidade do cupom */
@@ -614,14 +741,16 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
  */
 export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
   return db.$transaction(async (tx) => {
-    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true } });
+    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true, items: true } });
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
     if (!res.count) return false;
     await releaseCoupon(tx, o.couponId);
     await refundReward(o.id, tx);
-    const products = await releaseStock(tx, o.id);
-    await dropOrderEvents(tx, o.storeId, o.createdAt, products);
+    await releaseStock(tx, o.id, o.items);
+    // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
+    const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
+    await dropOrderEvents(tx, o.storeId, o.createdAt, [...new Set(lines.map((l) => l.productId!))]);
     return true;
   });
 }

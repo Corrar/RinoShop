@@ -397,7 +397,9 @@ export function evaluateCoupon(
       if (ctx.mode !== "DELIVERY") return { ...base, reason: "Este cupom vale só para pedidos com entrega." };
       // entrega já grátis: o cupom não muda nada e não deve gastar o uso do cliente
       if (ctx.deliveryFee === 0) return { ...base, reason: "A entrega deste pedido já é grátis." };
-      return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee ?? 0) };
+      // taxa a combinar: não há valor para zerar, e o pedido não diria que a entrega é grátis
+      if (ctx.deliveryFee == null) return { ...base, reason: "A taxa de entrega aqui é combinada com a loja, então este cupom não vale." };
+      return { ...base, valid: true, deliveryDiscount: Math.max(0, ctx.deliveryFee) };
     case "GIFT":
       return { ...base, valid: true, gift: coupon.title || "Brinde" };
     default:
@@ -467,6 +469,16 @@ export type DeliveryQuote = {
   /** false = a loja não entrega neste bairro */
   served: boolean;
 };
+
+/**
+ * Bairro que conta no checkout. A lista da cidade nunca é completa (loteamento novo, sítio):
+ * o bairro digitado em "Outro bairro" vale. Só a loja que entrega apenas nos bairros dela
+ * (`onlyListed`) trata o que está fora da lista como "não escolhido".
+ */
+export function checkoutNeighborhood(value: string, list: string[], onlyListed: boolean): string {
+  if (!list.length || !onlyListed) return value;
+  return list.some((n) => hoodKey(n) === hoodKey(value)) ? value : "";
+}
 
 /** Taxa de entrega para o bairro escolhido */
 export function deliveryQuote(rules: DeliveryRules, neighborhood: string): DeliveryQuote {

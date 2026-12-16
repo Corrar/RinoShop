@@ -98,8 +98,8 @@ export function CategoryForm({ action, category }: { action: FormAction; categor
                 />
               ))}
               <label className="relative ml-1 inline-flex items-center gap-2 text-[12.5px] text-fg-3">
-                <input type="color" value={color} onChange={(e) => setColor(e.target.value.toUpperCase())} className="size-7 cursor-pointer overflow-hidden rounded-full border border-line-2 bg-transparent p-0" />
-                <Input name="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 !w-28 px-2.5 uppercase tabular-nums text-[12.5px]" />
+                <input type="color" aria-label="Escolher a cor da categoria" value={color} onChange={(e) => setColor(e.target.value.toUpperCase())} className="size-7 cursor-pointer overflow-hidden rounded-full border border-line-2 bg-transparent p-0" />
+                <Input name="color" aria-label="Cor da categoria (código hex)" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 !w-28 px-2.5 uppercase tabular-nums text-[12.5px]" />
               </label>
             </div>
           </Field>

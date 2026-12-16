@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, splitForBadge } from "@/lib/utils";
 import { closedByHours } from "@/lib/hours";
 import { BackLink } from "@/components/ui/back-link";
 import { catalogWord, deliveryLabel, pickupLabel } from "@/lib/verticals";
@@ -48,16 +48,40 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
 
 /** Nome da loja (h1) clicável: abre "Informações da loja". O botão fica dentro do título
  *  para o leitor de tela anunciar o nome da loja como título da página. */
-export function InfoTitle({ children, verified = false }: { children: ReactNode; verified?: boolean }) {
+export function InfoTitle({ name, verified = false }: { name: string; verified?: boolean }) {
   const { openInfo } = useStorePage();
+  const title = "relative mt-3 text-[24px] font-bold leading-[1.15] tracking-[-0.02em] text-ink [overflow-wrap:anywhere] sm:text-[30px]";
+  const nameButton = "inline rounded-[8px] text-left group-hover:opacity-80";
+  if (!verified) {
+    return (
+      <h1 className={title}>
+        {/* o nome abre as informações da loja */}
+        <button type="button" onClick={openInfo} className={cn(nameButton, "hover:opacity-80")}>
+          {name}
+          <span className="sr-only">: ver informações da loja</span>
+        </button>
+      </h1>
+    );
+  }
+  // o selo não pode cair sozinho na linha de baixo: a última palavra vai presa a ele
+  // (um botão não pode ficar dentro do outro, então o começo do nome é um botão "gêmeo",
+  // fora da navegação por teclado e escondido do leitor de tela, que lê o nome inteiro no segundo)
+  const [head, tail] = splitForBadge(name);
   return (
-    <h1 className="relative mt-3 text-[24px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">
-      {/* o nome abre as informações da loja; o selo (ao lado, no fim do nome) explica a verificação */}
-      <button type="button" onClick={openInfo} className="inline rounded-[8px] text-left hover:opacity-80">
-        {children}
-        <span className="sr-only">: ver informações da loja</span>
-      </button>
-      {verified && <VerifiedButton />}
+    <h1 className={cn(title, "group")}>
+      {head && (
+        <button type="button" onClick={openInfo} tabIndex={-1} aria-hidden className={nameButton}>
+          {head}
+        </button>
+      )}
+      <span className={tail ? "whitespace-nowrap" : undefined}>
+        <button type="button" onClick={openInfo} className={nameButton}>
+          {head && <span className="sr-only">{head}</span>}
+          {tail}
+          <span className="sr-only">: ver informações da loja</span>
+        </button>
+        <VerifiedButton />
+      </span>
     </h1>
   );
 }

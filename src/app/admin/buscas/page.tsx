@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Lightbulb, SearchX, TrendingUp } from "lucide-react";
+import { EyeOff, Lightbulb, SearchX, TrendingUp } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,10 @@ import { getSearchInsights } from "@/lib/queries/admin";
 import { number, percent, relative } from "@/lib/format";
 import { ChipLinks, IconChip, PALETTE } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { popularSearches } from "@/lib/search";
+import { ActionButton } from "@/components/admin/action-form";
+import { hideSearchTerm, showSearchTerm } from "./actions";
 
 export const metadata: Metadata = { title: "Buscas" };
 
@@ -19,7 +23,11 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
   await requireAdmin();
   const params = await searchParams;
   const days = RANGES.find((r) => String(r) === sp(params.dias)) ?? 30;
-  const s = await getSearchInsights(days);
+  const [s, popular, hidden] = await Promise.all([
+    getSearchInsights(days),
+    popularSearches(16).catch(() => []),
+    db.hiddenSearchTerm.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
+  ]);
   const maxTop = Math.max(1, ...s.top.map((t) => t.count));
   const neverFound = s.zero.filter((z) => z.zero === z.count);
 
@@ -155,6 +163,65 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
           )}
         </Card>
       </div>
+
+      {/* o que aparece para todo mundo como "Em alta": o admin pode esconder um termo */}
+      <Card>
+        <CardHeader className="flex-wrap">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="size-4 text-coral" /> Em alta no app agora
+            </CardTitle>
+            <p className="mt-1 text-[13px] text-fg-2">
+              Aparecem para todos na busca. Só entram termos que várias pessoas buscaram, com todas as palavras no catálogo e sem palavrão.
+            </p>
+          </div>
+        </CardHeader>
+        <CardBody className="grid gap-4">
+          {popular.length === 0 ? (
+            <p className="text-sm text-fg-3">Nenhum termo em alta no momento.</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {popular.map((p) => (
+                <li key={p.normalized} className="inline-flex items-center gap-1 rounded-full bg-sunken py-1 pl-3.5 pr-1 text-[13.5px] font-medium text-ink">
+                  <span className="max-w-[24ch] truncate" title={p.query}>
+                    {p.query}
+                  </span>
+                  <span className="text-[12px] tabular-nums text-fg-3">{number(p.count)}</span>
+                  <ActionButton
+                    action={hideSearchTerm}
+                    fields={{ term: p.normalized }}
+                    variant="ghost"
+                    size="xs"
+                    confirm="Esconder?"
+                    confirmLabel="Esconder"
+                    className="rounded-full"
+                  >
+                    <EyeOff className="size-3.5" aria-hidden />
+                    <span className="sr-only">Esconder {p.query}</span>
+                  </ActionButton>
+                </li>
+              ))}
+            </ul>
+          )}
+          {hidden.length > 0 && (
+            <div className="border-t border-line pt-3">
+              <p className="mb-2 text-[12.5px] font-medium text-fg-2">Escondidos por você</p>
+              <ul className="flex flex-wrap gap-2">
+                {hidden.map((h) => (
+                  <li key={h.normalized} className="inline-flex items-center gap-1 rounded-full bg-card py-1 pl-3.5 pr-1 text-[13px] text-fg-2 shadow-float">
+                    <span className="max-w-[24ch] truncate line-through" title={h.normalized}>
+                      {h.normalized}
+                    </span>
+                    <ActionButton action={showSearchTerm} fields={{ term: h.normalized }} variant="ghost" size="xs" className="rounded-full">
+                      Mostrar
+                    </ActionButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader>

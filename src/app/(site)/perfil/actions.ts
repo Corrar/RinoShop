@@ -1,15 +1,12 @@
 "use server";
 
-import { removeOrdersFromGoogle } from "@/lib/google-calendar-sync";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
-import { revokeApple } from "@/lib/oauth";
+import { eraseAccount } from "@/lib/account-deletion";
+import { afterErase } from "@/lib/account-deletion-after";
 import { createSession, destroySession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
-import { OPEN_ORDER_STATUS } from "@/lib/constants";
-import { recalcStoreRating } from "@/lib/ratings";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits } from "@/lib/utils";
 
@@ -77,14 +74,9 @@ export async function changePassword(_prev: ProfileState, formData: FormData): P
   return { ok: true, message: "Senha alterada. Outros aparelhos conectados foram desconectados." };
 }
 
-/** nome que fica no histórico da loja depois que o cliente apaga a conta */
-const REMOVED_CUSTOMER = "Cliente removido";
-
 /**
- * LGPD: o cliente apaga a própria conta. Pedidos continuam no histórico da loja
- * (relatórios, financeiro), mas sem nome, telefone, endereço, observações nem
- * link de acompanhamento. Avaliações, favoritos, aparelhos de aviso e sessões
- * vão embora. Conta de lojista com loja e de admin não se apaga por aqui.
+ * LGPD e Play Store: a pessoa apaga a própria conta (cliente ou lojista). O que sai e o que
+ * fica está em eraseAccount. Lojista: a loja é fechada junto. Admin não se apaga por aqui.
  */
 export async function deleteAccount(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
   const user = await getCurrentUser();
@@ -100,72 +92,21 @@ export async function deleteAccount(_prev: ProfileState, formData: FormData): Pr
 
   const limit = await rateLimit(`delete-account:${user.id}`, 5, 15 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
-  const row = await db.user.findUnique({
-    where: { id: user.id },
-    select: {
-      passwordHash: true,
-      passwordSet: true,
-      _count: { select: { stores: true } },
-      oauthAccounts: { where: { provider: "APPLE", refreshToken: { not: null } }, select: { refreshToken: true } },
-    },
-  });
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { passwordHash: true, passwordSet: true } });
   if (!row) return { ok: false, message: "Sua sessão expirou. Entre de novo." };
   // conta só com Google/Apple não tem senha: a sessão e o "EXCLUIR" bastam
   if (row.passwordSet && !password) return { ok: false, message: "Confira os campos destacados.", errors: { password: ["Informe sua senha"] } };
   if (row.passwordSet && !(await verifyPassword(password, row.passwordHash))) {
     return { ok: false, message: "Senha incorreta.", errors: { password: ["Senha incorreta"] } };
   }
-  if (row._count.stores > 0) {
-    return {
-      ok: false,
-      message: "Sua conta tem loja cadastrada. Para encerrar, fale com o suporte do Vitraa: a loja e os pedidos dela precisam ser fechados antes.",
-    };
-  }
-  const open = await db.order.count({ where: { userId: user.id, status: { in: OPEN_ORDER_STATUS } } });
-  if (open > 0) {
-    return {
-      ok: false,
-      message: `Você tem ${open === 1 ? "um pedido" : `${open} pedidos`} em andamento. A loja ainda precisa do seu endereço e telefone: espere concluir e tente de novo.`,
-    };
-  }
 
-  const reviewed = await db.review.findMany({ where: { userId: user.id }, select: { storeId: true } });
-  const anonymized = await db.$transaction(async (tx) => {
-    const orders = await tx.order.findMany({ where: { userId: user.id }, select: { id: true } });
-    const ids = orders.map((o) => o.id);
-    if (ids.length) {
-      await tx.orderWatch.deleteMany({ where: { orderId: { in: ids } } });
-      await tx.orderItem.updateMany({ where: { orderId: { in: ids } }, data: { note: "" } });
-      // a cópia dos itens no pedido também leva as observações
-      await tx.$executeRaw`
-        UPDATE "Order" SET "items" = COALESCE((SELECT jsonb_agg(e - 'note') FROM jsonb_array_elements("items") e), '[]'::jsonb)
-        WHERE "userId" = ${user.id} AND jsonb_typeof("items") = 'array'`;
-      await tx.order.updateMany({
-        where: { id: { in: ids } },
-        data: {
-          userId: null,
-          customerName: REMOVED_CUSTOMER,
-          customerPhone: "",
-          address: "",
-          reference: "",
-          tokenHash: null,
-          idemKey: null,
-        },
-      });
-    }
-    // favoritos, avaliações, sessões de recuperação e aparelhos de aviso caem em cascata
-    await tx.user.delete({ where: { id: user.id } });
-    for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
-    return ids;
-  });
-
-  // exigência da Apple: revogar o "Entrar com a Apple" de quem apagou a conta
-  const appleTokens = row.oauthAccounts.map((a) => a.refreshToken).filter((t): t is string => !!t);
-  // o lojista que usa o Google Agenda tinha nome, telefone e endereço no evento: sai de lá também
-  if (anonymized.length) after(() => removeOrdersFromGoogle(anonymized));
-  if (appleTokens.length) after(() => Promise.all(appleTokens.map((t) => revokeApple(t))).then(() => undefined));
+  const res = await eraseAccount(user.id);
+  if (!res.ok) return { ok: false, message: res.message };
+  afterErase(res);
   await destroySession();
-  console.log(JSON.stringify({ event: "account_deleted", role: user.role, orders: anonymized.length, reviews: reviewed.length }));
+  console.log(
+    JSON.stringify({ event: "account_deleted", role: user.role, mode: res.mode, orders: res.anonymizedOrders.length, stores: res.closedStores.length, reviews: res.reviews }),
+  );
   revalidatePath("/", "layout");
   redirect("/?conta=excluida");
 }

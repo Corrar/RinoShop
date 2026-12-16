@@ -28,10 +28,13 @@ export function NavProgress() {
   const kind = useRef<"push" | "pop">("push");
   const startedAt = useRef(0);
   const first = useRef(true);
+  /** endereço da página na tela (sem o #) */
+  const shown = useRef(key);
 
   // página nova chegou: completa a barra (ou nem mostra, se foi instantâneo)
   // e conta a página visitada dentro do app (o botão Voltar usa o histórico quando há)
   useEffect(() => {
+    shown.current = key;
     if (first.current) {
       first.current = false;
       resetInAppHistory();
@@ -76,7 +79,12 @@ export function NavProgress() {
       if (to.pathname === window.location.pathname && to.search === window.location.search) return;
       begin("push");
     };
-    const onPop = () => begin("pop");
+    // Voltar que só fecha uma janela (mesmo endereço) não carrega página nenhuma
+    const onPop = () => {
+      const here = new URLSearchParams(window.location.search).toString();
+      if (`${window.location.pathname}${here ? `?${here}` : ""}` === shown.current) return;
+      begin("pop");
+    };
     const onManual = () => begin("push");
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop);

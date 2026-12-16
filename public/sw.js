@@ -4,25 +4,45 @@
  *   em cache para abrir mais rápido.
  * - Páginas e dados NUNCA vão para o cache (podem ter dados da conta).
  */
-const VERSION = "rs-v5";
+const VERSION = "rs-v6";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline";
+/** a página offline é atualizada (com o CSS/JS do deploy atual) no máximo uma vez por dia */
+const OFFLINE_MAX_AGE = 24 * 60 * 60 * 1000;
+const OFFLINE_AT = "/__offline-at";
 
+/**
+ * Guarda a página /offline e o CSS/JS que ela usa no cache SHELL, que o trim() não toca:
+ * os arquivos da página offline nunca são empurrados para fora por arquivos de deploys novos.
+ */
 async function precacheOffline() {
-  const cache = await caches.open(SHELL);
   const res = await fetch(OFFLINE_URL, { cache: "reload" });
-  if (!res.ok) return;
-  await cache.put(OFFLINE_URL, res.clone());
-  // CSS/JS que a página offline usa, para ela abrir sem rede
-  const html = await res.text();
+  // sem a página offline a instalação falha e o navegador tenta de novo na próxima visita
+  if (!res.ok) throw new Error(`offline ${res.status}`);
+  const html = await res.clone().text();
   const urls = new Set();
   for (const m of html.matchAll(/(?:href|src)="(\/_next\/static\/[^"?#]+)"/g)) urls.add(m[1]);
   urls.add("/icons/icon-192.png");
   urls.add("/icons/logo-mark.png");
   urls.add("/emoji/1f6f5.webp");
-  const assets = await caches.open(ASSETS);
-  await Promise.all([...urls].map((u) => assets.add(u).catch(() => {})));
+  const shell = await caches.open(SHELL);
+  await Promise.all([...urls].map((u) => shell.add(u).catch(() => {})));
+  await shell.put(OFFLINE_URL, res);
+  await shell.put(OFFLINE_AT, new Response(String(Date.now())));
+  // arquivos de uma página offline antiga (deploy anterior) saem do SHELL
+  const keep = new Set([...urls, OFFLINE_URL, OFFLINE_AT].map((u) => new URL(u, self.location.origin).href));
+  for (const k of await shell.keys()) if (!keep.has(k.url)) await shell.delete(k);
+}
+
+/** O sw.js é o mesmo entre deploys: renova a página offline de tempos em tempos, com rede */
+let offlineCheckedAt = 0;
+async function refreshOfflineIfOld() {
+  if (Date.now() - offlineCheckedAt < 60 * 60 * 1000) return;
+  offlineCheckedAt = Date.now();
+  const at = await caches.match(OFFLINE_AT, { cacheName: SHELL });
+  const age = at ? Date.now() - Number(await at.text()) : Infinity;
+  if (age > OFFLINE_MAX_AGE) await precacheOffline();
 }
 
 self.addEventListener("install", (event) => {
@@ -69,8 +89,9 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         try {
           const preload = await event.preloadResponse;
-          if (preload) return preload;
-          return await fetch(req);
+          const res = preload || (await fetch(req));
+          event.waitUntil(refreshOfflineIfOld().catch(() => {}));
+          return res;
         } catch {
           const cached = await caches.match(OFFLINE_URL, { cacheName: SHELL });
           return cached || new Response("Sem conexão", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -85,7 +106,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(ASSETS);
-        const hit = await cache.match(req);
+        // os arquivos da página offline ficam no SHELL
+        const hit = (await cache.match(req)) || (await caches.match(req, { cacheName: SHELL }));
         if (hit) {
           // /emoji e /icons não têm hash: devolve o do cache e atualiza por trás
           if (!url.pathname.startsWith("/_next/static/")) {

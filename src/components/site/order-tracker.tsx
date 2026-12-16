@@ -16,6 +16,7 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { toast } from "@/components/ui/toast";
+import { runAction } from "@/lib/safe-action";
 
 /* ==========================================================================
    Acompanhamento do pedido: linha do tempo que se atualiza sozinha
@@ -311,13 +312,13 @@ export function OrderTracker({
               onClick={() => {
                 if (!confirm("Cancelar este pedido? A loja ainda não começou a preparar.")) return;
                 start(async () => {
-                  const r = await cancelMyOrder(order.id, token);
+                  // runAction mostra o aviso (sucesso ou erro) e nunca joga a tela no erro
+                  const r = await runAction(() => cancelMyOrder(order.id, token));
+                  if (!r) return;
                   if (r.ok) {
-                    toast.success(r.message);
                     setSnap((s) => ({ ...s, status: "CANCELLED", cancelledBy: "CUSTOMER", cancelledAt: new Date().toISOString() }));
                     router.refresh();
                   } else {
-                    toast.error(r.message);
                     // a loja mudou o pedido antes: mostra o status de agora, sem esperar o próximo ciclo
                     try {
                       const res = await fetch(`/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`, { cache: "no-store" });

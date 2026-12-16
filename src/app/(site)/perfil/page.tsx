@@ -527,21 +527,29 @@ function SecurityTab({ user }: { user: CurrentUser }) {
         <EverywhereForm />
       </Card>
       <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do Vitraa. Não dá para desfazer.">
-        {user.role === "CUSTOMER" ? (
+        {user.role === "ADMIN" ? (
+          <p className="text-[13.5px] leading-relaxed text-fg-2">
+            Conta de administrador não se exclui por aqui: peça a outro admin para desativá-la em Usuários.
+          </p>
+        ) : (
           <div className="grid gap-4">
             <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
               <li>· Apagamos seu cadastro, favoritas, avaliações e os avisos no celular.</li>
-              <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço e observações.</li>
-              <li>· Pedidos em andamento precisam terminar antes.</li>
+              <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço, observações e respostas.</li>
+              {user.role === "MERCHANT" && (
+                <li>· Sua loja sai do Vitraa junto e perde CNPJ/CPF, contatos e endereço. Os pedidos dela ficam no caixa, sem seus dados.</li>
+              )}
+              <li>· Pedidos em andamento{user.role === "MERCHANT" ? ", seus ou da loja," : ""} precisam terminar antes.</li>
             </ul>
-            <DeleteAccountForm hasPassword={user.passwordSet} />
+            <DeleteAccountForm hasPassword={user.passwordSet} withStore={user.role === "MERCHANT"} />
+            <p className="text-[12.5px] text-fg-3">
+              Prefere pedir por e-mail? Veja{" "}
+              <Link href="/excluir-conta" className="font-medium text-ink underline underline-offset-2">
+                como excluir sua conta
+              </Link>
+              .
+            </p>
           </div>
-        ) : (
-          <p className="text-[13.5px] leading-relaxed text-fg-2">
-            {user.role === "ADMIN"
-              ? "Conta de administrador não se exclui por aqui: peça a outro admin para desativá-la em Usuários."
-              : "Sua conta tem uma loja. Para encerrar, fale com o suporte do Vitraa: a loja e os pedidos dela precisam ser fechados antes."}
-          </p>
         )}
       </Card>
     </>
@@ -677,6 +685,10 @@ function GuestProfile() {
         ·{" "}
         <Link href="/privacidade" className="hit relative inline-block hover:text-ink hover:underline">
           Privacidade
+        </Link>{" "}
+        ·{" "}
+        <Link href="/excluir-conta" className="hit relative inline-block hover:text-ink hover:underline">
+          Excluir conta
         </Link>
       </p>
     </div>

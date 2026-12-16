@@ -242,9 +242,12 @@ export function OrderDialog({
                   disabled={busy || (reason === "Outro motivo" && custom.trim().length < 3)}
                   onClick={async () => {
                     setBusy(true);
-                    const ok = await onCancel(o, reason === "Outro motivo" ? custom.trim() : reason);
-                    setBusy(false);
-                    if (ok) setCancelling(false);
+                    try {
+                      const ok = await onCancel(o, reason === "Outro motivo" ? custom.trim() : reason);
+                      if (ok) setCancelling(false);
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
                   className="h-11 rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
@@ -278,9 +281,12 @@ export function OrderDialog({
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
-                // encomenda aceita pelo detalhe: previsão = prazo do produto (o quadro permite ajustar)
-                await onAdvance(o, o.status === "NEW" && o.leadTimeDays ? o.leadTimeDays * MINUTES_PER_DAY : null);
-                setBusy(false);
+                try {
+                  // encomenda aceita pelo detalhe: previsão = prazo do produto (o quadro permite ajustar)
+                  await onAdvance(o, o.status === "NEW" && o.leadTimeDays ? o.leadTimeDays * MINUTES_PER_DAY : null);
+                } finally {
+                  setBusy(false);
+                }
               }}
               className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
             >

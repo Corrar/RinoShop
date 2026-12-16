@@ -201,6 +201,12 @@ describe("handlePhotoRequest", () => {
     expect(d.ask).not.toHaveBeenCalled();
   });
 
+  it("a cota conta fotos, não pedidos: 3 fotos gastam 3 leituras", async () => {
+    const d = deps();
+    await handlePhotoRequest(merchant, req({ images: [IMG, IMG, IMG] }).r, d);
+    expect(d.limit).toHaveBeenCalledWith("u1", 3);
+  });
+
   it("falha da IA responde 502; nenhuma linha responde lista vazia", async () => {
     expect(await handlePhotoRequest(merchant, req({ images: [IMG] }).r, deps({ ask: vi.fn(async () => null) }))).toEqual({
       status: 502,

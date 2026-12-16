@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
-import { MAX_UPLOAD_BYTES, saveUpload, UploadError } from "@/lib/storage";
+import { saveUpload, UploadError } from "@/lib/storage";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT } from "@/lib/upload-limits";
 import { db } from "@/lib/db";
 
 /** fotos que uma loja em análise pode enviar antes da aprovação */
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
 
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MAX_UPLOAD_BYTES + 64 * 1024)
-    return NextResponse.json({ error: "Imagem muito grande (máx. 5 MB)." }, { status: 413 });
+    return NextResponse.json({ error: `Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).` }, { status: 413 });
 
   const limit = await rateLimit(`upload:${user.id}`, 60, 60 * 60);
   if (!limit.ok)

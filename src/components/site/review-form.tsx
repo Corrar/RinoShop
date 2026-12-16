@@ -88,7 +88,7 @@ export function ReviewForm({
         <p className="text-[16px] font-semibold text-ink">
           {existing ? "Atualize sua avaliação" : "Avalie esta loja"}
         </p>
-        <span className="text-[13px] font-medium text-[#9A6B00]">{LABELS[shown]}</span>
+        <span className="text-[13px] font-medium text-[#865C00]">{LABELS[shown]}</span>
       </div>
       <div className="flex gap-1" role="radiogroup" aria-label="Nota" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (

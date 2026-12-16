@@ -6,7 +6,8 @@ import { getSettings } from "@/lib/settings";
 import { enabledProviders } from "@/lib/oauth";
 import { neighborhoodsFor } from "@/lib/neighborhoods";
 import { HOME_CITY } from "@/lib/city-search";
-import { money } from "@/lib/format";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { planNoteFor } from "@/lib/painel-app-mode";
 import { Logo } from "@/components/brand/logo";
 import { OnboardingLook, OnboardingWizard } from "@/components/painel/onboarding-wizard";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
@@ -38,7 +39,7 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
     db.category.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, slug: true, name: true, icon: true, color: true },
+      select: { id: true, slug: true, name: true, icon: true, color: true, keywords: true },
     }),
     // bairros da cidade do app (lista do admin ou, sem ela, lojas + base de CEPs)
     neighborhoodsFor(HOME_CITY).then((r) => r.neighborhoods),
@@ -47,17 +48,8 @@ export default async function CadastroEmpresaPage({ searchParams }: PageProps<"/
   // "Outros" não vira botão: quem não acha a categoria usa "Outro" com texto
   const categories = categoryRows.filter((c) => c.slug !== OTHER_CATEGORY_SLUG);
 
-  const planNote = settings.billingEnabled
-    ? {
-        headline: `${settings.trialDays} dias grátis para testar`,
-        pill: `${settings.trialDays} dias grátis`,
-        detail: `Sua loja começa no plano ${plan?.name ?? "inicial"}${plan?.priceMonthly ? ` (${money(plan.priceMonthly)}/mês depois do teste)` : ""}. Sem cartão de crédito agora.`,
-      }
-    : {
-        headline: "Grátis durante o lançamento",
-        pill: "Grátis no lançamento",
-        detail: "Cadastrar e manter sua loja no Vitraa não custa nada agora. Você será avisado antes de qualquer cobrança.",
-      };
+  // app da Play Store: sem preço do plano nem menção a cobrança futura (ver lib/painel-app-mode.ts)
+  const planNote = planNoteFor({ billingEnabled: settings.billingEnabled, trialDays: settings.trialDays, plan, inApp: await isAndroidApp() });
   // loja criada: só falta o toque final (logo, cor e frase), com a marca no topo
   if (store) {
     return (

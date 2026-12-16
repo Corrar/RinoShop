@@ -27,6 +27,9 @@ import { cn } from "@/lib/utils";
 import { Bike, Clock3, Heart, TicketPercent } from "lucide-react";
 import { InstallCard } from "@/components/pwa/install-card";
 import type { Metadata } from "next";
+import { jsonLdText } from "@/lib/seo";
+import { siteJsonLd } from "@/lib/seo-site";
+import { siteUrl } from "@/lib/site";
 
 // filtros (?cat=, ?ordem=…) são a mesma página: o Google indexa só a raiz
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -74,6 +77,8 @@ export default async function HomePage(props: PageProps<"/">) {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+      {/* quem é o Vitraa para o Google: logo, perfis oficiais (Google Meu Negócio) e a busca do site */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(siteJsonLd(siteUrl())) }} />
       {one(sp, "conta") === "excluida" && (
         <p role="status" className="mx-auto mt-4 max-w-md rounded-full bg-mint-soft px-4 py-2.5 text-center text-[13.5px] font-medium text-mint">
           Sua conta foi excluída. Obrigado por ter usado o Vitraa.

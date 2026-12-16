@@ -21,6 +21,7 @@ import {
   lastMonths,
   monthlySeries,
   mrr,
+  payingSubscription,
   occupancy,
   resolvePeriod,
   revenueBySource,
@@ -29,7 +30,7 @@ import {
   txDate,
 } from "@/lib/finance";
 import { safeJson } from "@/lib/utils";
-import { dayStart } from "@/lib/dates";
+import { dayStart, localDayKey } from "@/lib/dates";
 
 const DAY = 86_400_000;
 
@@ -91,12 +92,13 @@ export async function getAdminSettings() {
 // ---------------------------------------------------------------------------
 
 export async function getAdminBadges() {
-  const [pendingStores, pendingPromos, recentErrors] = await Promise.all([
+  const [pendingStores, pendingPromos, recentErrors, openReports] = await Promise.all([
     db.store.count({ where: { status: "PENDING" } }),
     db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
     db.errorLog.count({ where: { lastAt: { gte: new Date(Date.now() - 86_400_000) } } }),
+    db.report.count({ where: { status: "OPEN" } }),
   ]);
-  return { pendingStores, pendingPromos, recentErrors };
+  return { pendingStores, pendingPromos, recentErrors, openReports };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +132,9 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
         where: { date: { lt: fetchWindow.end, ...(minStart ? { gte: minStart } : {}) } },
         select: { amount: true, category: true, date: true },
       }),
-      db.subscription.findMany({ select: { status: true, plan: { select: { priceMonthly: true } } } }),
+      db.subscription.findMany({
+        select: { status: true, currentPeriodEnd: true, plan: { select: { priceMonthly: true } }, store: { select: { status: true, deletedAt: true } } },
+      }),
       db.transaction.aggregate({ where: { status: "PENDING" }, _sum: { amount: true }, _count: true }),
       db.store.groupBy({ by: ["status"], _count: true }),
       db.user.groupBy({ by: ["role"], _count: true }),
@@ -188,7 +192,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
   const roleCount = Object.fromEntries(ROLES.map((r) => [r, 0])) as Record<string, number>;
   for (const r of usersByRole) roleCount[r.role] = r._count;
 
-  const paidSubs = subs.filter((s) => s.status === "ACTIVE" && s.plan.priceMonthly > 0).length;
+  const paidSubs = subs.filter((s) => payingSubscription(s, now)).length;
 
   return {
     period,
@@ -203,7 +207,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
       /** variação da margem em pontos percentuais */
       marginDeltaPp: cur.margin != null && prev?.margin != null ? (cur.margin - prev.margin) * 100 : null,
     },
-    mrr: mrr(subs),
+    mrr: mrr(subs, now),
     paidSubs,
     receivable: { amount: pending._sum.amount ?? 0, count: pending._count },
     bySource,
@@ -479,7 +483,7 @@ export async function getPlansBoard(now: Date = new Date()) {
   const [settings, plans, subs, activeStores, noSub] = await Promise.all([
     getAdminSettings(),
     db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { priceMonthly: "asc" }] }),
-    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true } } } }),
+    db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true, deletedAt: true } } } }),
     db.store.count({ where: { status: "ACTIVE" } }),
     db.store.count({ where: { status: "ACTIVE", subscription: { is: null } } }),
   ]);
@@ -492,7 +496,10 @@ export async function getPlansBoard(now: Date = new Date()) {
       features: safeJson<string[]>(p.features, []),
       subscribers: mine.length,
       byStatus,
-      mrr: mrr(mine.map((s) => ({ status: s.status, plan: { priceMonthly: p.priceMonthly } }))),
+      mrr: mrr(
+        mine.map((s) => ({ ...s, plan: { priceMonthly: p.priceMonthly } })),
+        now,
+      ),
     };
   });
   // lojas ATIVAS que sumiriam do app se a cobrança fosse ligada agora (ver lib/billing.ts)
@@ -583,7 +590,7 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
       SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero, COUNT(DISTINCT "normalized") AS uniq
         FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}`,
     db.$queryRaw<{ day: string; total: bigint; zero: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day,
+      SELECT to_char(("createdAt" - interval '3 hours')::date, 'YYYY-MM-DD') AS day,
              COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero
         FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
        GROUP BY 1`,
@@ -600,7 +607,7 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
   const perDay = new Map<string, { total: number; zero: number }>();
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getTime() - i * DAY);
-    perDay.set(d.toISOString().slice(0, 10), { total: 0, zero: 0 });
+    perDay.set(localDayKey(d), { total: 0, zero: 0 });
   }
   for (const d of daily) {
     const cur = perDay.get(d.day);
@@ -627,10 +634,14 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
 /** Erros registrados (/admin/erros) */
 export async function getErrorLog() {
   const since = new Date(Date.now() - 86_400_000);
-  const [rows, last24, total] = await Promise.all([
+  const [rows, last24, bySource] = await Promise.all([
     db.errorLog.findMany({ orderBy: { lastAt: "desc" }, take: 100 }),
     db.errorLog.count({ where: { lastAt: { gte: since } } }),
-    db.errorLog.aggregate({ _sum: { count: true } }),
+    // por origem, em todos os registros (a lista só traz as 100 linhas mais recentes)
+    db.errorLog.groupBy({ by: ["source"], _sum: { count: true } }),
   ]);
-  return { rows, last24, occurrences: total._sum.count ?? 0 };
+  const sumOf = (src: string) => bySource.filter((g) => g.source === src).reduce((n, g) => n + (g._sum.count ?? 0), 0);
+  const server = sumOf("SERVER");
+  const occurrences = bySource.reduce((n, g) => n + (g._sum.count ?? 0), 0);
+  return { rows, last24, occurrences, server, browser: occurrences - server };
 }

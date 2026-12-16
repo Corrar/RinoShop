@@ -22,6 +22,7 @@ const SAVED: Record<string, string> = {
   novo: "Cupom criado! Ele já aparece na aba Cupons do app.",
   editado: "Cupom atualizado.",
   removido: "Cupom excluído.",
+  pausado: "Cupom salvo pausado: seu plano já está no limite de cupons ativos. Pause outro para ligar este.",
 };
 
 const ORDER = { ATIVO: 0, AGENDADO: 1, PAUSADO: 2, ESGOTADO: 3, EXPIRADO: 4 } as const;

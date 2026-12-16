@@ -32,5 +32,5 @@ export default async function OrganizarPage() {
   }));
   // acima do limite do plano (ex.: plano rebaixado), a loja mostra só os primeiros da ordem
   const visibleLimit = limits.maxProducts != null && products.length > limits.maxProducts ? limits.maxProducts : null;
-  return <MenuOrganizer initial={groups} action={saveMenuOrder} storeSlug={store.slug} visibleLimit={visibleLimit} inApp={await isAndroidApp()} />;
+  return <MenuOrganizer initial={groups} action={saveMenuOrder} storeSlug={store.slug} visibleLimit={visibleLimit} storedOrder={products.map((p) => p.id)} inApp={await isAndroidApp()} />;
 }

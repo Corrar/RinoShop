@@ -34,6 +34,8 @@ export type MenuProduct = {
   durationMin: number | null;
   /** serviço: perguntas que o cliente responde antes de pôr na sacola */
   questions: ServiceQuestion[];
+  /** remédio de venda sob prescrição: o cliente precisa apresentar a receita */
+  requiresPrescription: boolean;
 };
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };

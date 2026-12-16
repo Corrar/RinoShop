@@ -16,11 +16,14 @@ export async function ownerStoreStatus(userId: string): Promise<string | null> {
 /** Loja recusada, suspensa ou excluída não usa as ferramentas de IA. */
 export const storeCanUseAi = (status: string | null) => status !== null && status !== "REJECTED" && status !== "SUSPENDED" && status !== "DELETED";
 
-/** Gasta uma unidade de cada cota que vale para a pessoa; false se alguma acabou. */
-export async function takeAiBudget(tool: AiTool, userId: string, limits: { perHour: number; perDay: number }): Promise<boolean> {
+/**
+ * Gasta `units` unidades de cada cota que vale para a pessoa (ex.: uma por foto lida);
+ * false se alguma acabou.
+ */
+export async function takeAiBudget(tool: AiTool, userId: string, limits: { perHour: number; perDay: number }, units = 1): Promise<boolean> {
   const status = (await ownerStoreStatus(userId)) ?? "PENDING";
   for (const rule of aiBudgetRules(tool, userId, status, limits)) {
-    if (!(await rateLimit(rule.key, rule.max, rule.windowSec)).ok) return false;
+    if (!(await rateLimit(rule.key, rule.max, rule.windowSec, units)).ok) return false;
   }
   return true;
 }

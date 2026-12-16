@@ -123,6 +123,25 @@ describe("syncOrderToGoogle", () => {
     expect(st).toMatchObject({ needsReconnect: false, failing: false });
   });
 
+  it("atendimento cancelado durante uma falha ou revogação sai da agenda quando a conexão volta", async () => {
+    await connect();
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    // cancelado enquanto o Google falhava: o DELETE não aconteceu
+    const lost = await order("CANCELLED", `${day}|MORNING`);
+    await db.storeGoogleCalendar.update({ where: { storeId: store.id }, data: { lastError: "event delete: 503" } });
+    const next = await order("ACCEPTED", `${day}|AFTERNOON`);
+    expect(await syncOrderToGoogle(next.id)).toBe("saved");
+    expect(events().some((c) => c.method === "DELETE" && c.url.includes(googleEventId(lost.id)))).toBe(true);
+
+    // revogado: a sincronização do cancelamento é pulada; reconectar e mandar de novo tira da agenda
+    calls = [];
+    await db.storeGoogleCalendar.update({ where: { storeId: store.id }, data: { lastError: "revogado" } });
+    const skipped = await order("CANCELLED", `${day}|EVENING`);
+    expect(await syncOrderToGoogle(skipped.id)).toBe("revoked");
+    await backfillStore(store.id);
+    expect(events().some((c) => c.method === "DELETE" && c.url.includes(googleEventId(skipped.id)))).toBe(true);
+  });
+
   it("falha que não é revogação aparece como aviso, sem pedir para conectar de novo", async () => {
     await connect();
     await db.storeGoogleCalendar.update({ where: { storeId: store.id }, data: { lastError: "event put: 500" } });

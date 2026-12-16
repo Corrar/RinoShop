@@ -97,6 +97,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
           offersServices: store.offersServices,
+          catalogOnRequest: store.catalogOnRequest,
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
           calendarUrl: store.calendarToken ? `${siteUrl()}/calendario/${store.calendarToken}/agenda.ics` : null,

@@ -15,6 +15,7 @@ import {
 } from "@/lib/queries/public";
 import { clientIp } from "@/lib/rate-limit";
 import { logSearch, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
+import { isSearchFromPerson } from "@/lib/search-popular";
 import { cn } from "@/lib/utils";
 import { CategoryArt, CategoryTiles } from "@/components/site/category-grid";
 import { StoreRow } from "@/components/site/store-card";
@@ -81,7 +82,8 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
 
   // registra a busca (só a busca "pura", não cada clique em filtro; ignora prefetch)
   const pure = !p.categoria && activeFilterCount(p) === 0;
-  if (p.q.trim() && pure && !h.get("next-router-prefetch")) {
+  // imagem/iframe de outro site apontando para cá, robô ou prévia de link não entram (inflariam as populares)
+  if (p.q.trim() && pure && !h.get("next-router-prefetch") && isSearchFromPerson({ dest: h.get("sec-fetch-dest"), ua: h.get("user-agent") })) {
     const ip = await clientIp();
     after(() => logSearch(p.q, result.total, user?.id, ip));
   }

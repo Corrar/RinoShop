@@ -92,21 +92,39 @@ async function saveEvent(storeId: string, storeName: string, calendarId: string,
 }
 
 /**
- * Envia (ou reenvia) os atendimentos aceitos de hoje em diante. Usado logo depois de conectar
- * e quando a sincronização volta a funcionar depois de uma falha. Um pedido com problema
- * não impede os outros; só a perda do acesso interrompe.
+ * Envia (ou reenvia) os atendimentos aceitos de hoje em diante e tira os cancelados (o
+ * cancelamento pode ter caído numa falha ou com o acesso revogado; apagar o que já não existe
+ * não dá erro). Usado logo depois de conectar e quando a sincronização volta a funcionar
+ * depois de uma falha. Um pedido com problema não impede os outros; só a perda do acesso interrompe.
  */
 async function sendUpcoming(storeId: string, storeName: string, calendarId: string, accessToken: string, fresh: boolean) {
-  const orders = await db.order.findMany({
-    where: { storeId, status: { in: ON_CALENDAR }, preferredSlot: { gte: slotDay(new Date()) } },
-    orderBy: { preferredSlot: "asc" },
-    take: BACKFILL_MAX,
-    select: orderSelect,
-  });
+  const from = slotDay(new Date());
+  const [orders, cancelled] = await Promise.all([
+    db.order.findMany({
+      where: { storeId, status: { in: ON_CALENDAR }, preferredSlot: { gte: from } },
+      orderBy: { preferredSlot: "asc" },
+      take: BACKFILL_MAX,
+      select: orderSelect,
+    }),
+    db.order.findMany({
+      where: { storeId, status: "CANCELLED", preferredSlot: { gte: from } },
+      orderBy: { updatedAt: "desc" },
+      take: BACKFILL_MAX,
+      select: { id: true },
+    }),
+  ]);
   let current = calendarId;
   for (const o of orders) {
     try {
       current = await saveEvent(storeId, storeName, current, accessToken, toCalendarOrder(o), fresh);
+    } catch (e) {
+      if (e instanceof CalendarAuthError) throw e;
+      console.error(JSON.stringify({ event: "gcal_backfill_failed", orderId: o.id, error: reason(e) }));
+    }
+  }
+  for (const o of cancelled) {
+    try {
+      await deleteEvent(accessToken, current, o.id);
     } catch (e) {
       if (e instanceof CalendarAuthError) throw e;
       console.error(JSON.stringify({ event: "gcal_backfill_failed", orderId: o.id, error: reason(e) }));

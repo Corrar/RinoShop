@@ -9,8 +9,8 @@ import type { HighlightPart } from "@/lib/search";
 
 export const ratingText = (v: number) => v.toFixed(1).replace(".", ",");
 
-/** Cor do número da nota (âmbar escuro legível sobre branco, como no iFood) */
-export const RATING_TEXT = "text-[#9A6B00]";
+/** Cor do número da nota: âmbar escuro com 5,4:1 no cinza da página (AA para texto pequeno) */
+export const RATING_TEXT = "text-[#865C00]";
 
 /**
  * Pílula clara flutuante (chips, atalhos, filtros) — desenho do fivebot:

@@ -6,21 +6,24 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { freePlanId, getPaymentProvider, paymentsUnavailable } from "@/lib/payments";
 import { getSettings } from "@/lib/settings";
-import { blockPurchaseInApp } from "@/lib/app-mode-server";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { planChangeRefusal } from "@/lib/plan-rules";
 
 /** Inicia a assinatura de um plano pago: cria a cobrança PIX e leva para o pagamento. */
 export async function subscribeToPlan(planId: string) {
   const { store } = await requireMerchant();
-  // app da Play Store: sem compra de plano dentro do app (ver lib/app-mode.ts)
-  const inApp = await blockPurchaseInApp();
-  if (inApp) return inApp;
   const settings = await getSettings();
-  if (!settings.billingEnabled)
-    return { ok: false, message: "Durante o lançamento o Vitraa é gratuito — não há nada para pagar." };
-
-  if (store.status === "SUSPENDED" || store.status === "REJECTED") return { ok: false, message: "Lojas suspensas não podem trocar de plano. Fale com o suporte." };
   const plan = typeof planId === "string" ? await db.plan.findFirst({ where: { id: planId, active: true } }) : null;
   if (!plan) return { ok: false, message: "Plano não encontrado." };
+  // app da Play Store: sem compra de plano pago dentro do app (voltar ao grátis pode);
+  // loja em análise não paga plano (ver lib/plan-rules.ts)
+  const refusal = planChangeRefusal({
+    inApp: await isAndroidApp(),
+    billingEnabled: settings.billingEnabled,
+    storeStatus: store.status,
+    priceMonthly: plan.priceMonthly,
+  });
+  if (refusal) return { ok: false, message: refusal };
 
   let sub = await db.subscription.findUnique({ where: { storeId: store.id } });
   if (!sub) {

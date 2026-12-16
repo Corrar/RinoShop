@@ -14,18 +14,10 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # o Postgres 16 já vem instalado na máquina do GitHub (ubuntu-24.04): usar ele em vez da
+    # imagem do Docker Hub, que às vezes recusa o download (limite de requisições) e derruba o CI
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: rino
-          POSTGRES_PASSWORD: rino
-          POSTGRES_DB: rinoshop
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U rino" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://rino:rino@localhost:5432/rinoshop
       DIRECT_URL: postgresql://rino:rino@localhost:5432/rinoshop
@@ -33,6 +25,13 @@ jobs:
       AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
+      - name: Banco de testes (Postgres da própria máquina)
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE USER rino WITH PASSWORD 'rino' CREATEDB;"
+          sudo -u postgres createdb -O rino rinoshop
+          pg_isready -h localhost -p 5432
+          psql "$DATABASE_URL" -tAc "select version()"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

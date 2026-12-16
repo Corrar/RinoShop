@@ -10,7 +10,13 @@ import { orderNumber } from "@/lib/constants";
 
 /* Tela de "pedido enviado" e a chave de idempotência de cada envio */
 
-export type Placed = { number: number; href: string; whatsapp: string | null };
+export type Placed = {
+  number: number;
+  href: string;
+  whatsapp: string | null;
+  /** o pedido que chegou não é o da sacola atual (reenvio depois de a rede cair, com a sacola mudada) */
+  notice?: string;
+};
 
 /**
  * Chave do envio guardada na aba (sessionStorage), por loja: se a resposta do pedido se
@@ -53,6 +59,11 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
         </span>
         <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {orderNumber(placed.number)}</p>
         <p className="text-[21px] font-semibold tracking-[-0.02em] text-ink">A {store.name} já recebeu</p>
+        {placed.notice && (
+          <p role="status" className="max-w-[360px] rounded-[14px] bg-[#FFF4DB] p-3.5 text-left text-[13.5px] leading-snug text-fg">
+            {placed.notice}
+          </p>
+        )}
         <p className="max-w-[340px] text-[13.5px] leading-relaxed text-fg-2">
           {store.kind === "food"
             ? "Assim que a loja aceitar, você vê aqui o tempo de preparo e quando sair para entrega ou ficar pronto."

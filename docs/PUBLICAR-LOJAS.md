@@ -32,6 +32,12 @@ app que oferece login com Google (diretriz 4.8).
    - Primary App ID: `br.com.vitraa.app`
    - Domains: `vitraa.com.br`
    - Return URLs: `https://vitraa.com.br/api/auth/apple/callback`
+
+   Ainda no Services ID, em **Server-to-Server Notification Endpoint**, coloque
+   `https://vitraa.com.br/api/apple/notificacoes`. Por ali a Apple avisa quando a
+   pessoa tira a permissão do Vitraa nos Ajustes do iPhone ou apaga o Apple ID: o
+   Vitraa desliga a conta Apple dela e encerra as sessões (a conta e os pedidos
+   ficam; ela pode entrar de novo).
 4. **Keys → +**: nome "Vitraa SIWA", marque Sign in with Apple → Configure →
    `br.com.vitraa.app`. Baixe o arquivo `AuthKey_XXXXXXXXXX.p8` (**só dá para
    baixar uma vez**; guarde num lugar seguro). Anote o *Key ID*.
@@ -39,6 +45,19 @@ app que oferece login com Google (diretriz 4.8).
 
 Quando o cliente apaga a conta no Perfil, o Vitraa avisa a Apple e revoga o
 acesso, como a App Store exige.
+
+6. **E-mail oculto ("Ocultar meu e-mail")**: quem escolhe esconder o e-mail chega
+   com um endereço `@privaterelay.appleid.com`. A Apple só repassa os e-mails do
+   Vitraa (confirmação de pedido, troca de senha) se o remetente estiver
+   cadastrado: **Certificates, IDs & Profiles → Services → Sign in with Apple
+   for Email Communication → Configure → +** e cadastre o domínio
+   `vitraa.com.br` e o endereço que envia os e-mails (o mesmo remetente
+   configurado no Resend). A Apple confere o SPF do domínio, que o Resend já
+   publica.
+7. Coloque os 4 valores na Vercel (passo 3). Quem cola a chave é você: o
+   conteúdo do `.p8` nunca deve ir para conversa, e-mail ou repositório. Com as 4
+   variáveis o botão "Continuar com a Apple" aparece sozinho nas telas de entrar
+   e de cadastro. Sem elas, ele fica escondido.
 
 ## 3. Variáveis na Vercel
 
@@ -104,17 +123,36 @@ digitais pagos por PIX. Por isso, quando o Vitraa abre pelo app Android:
 
 - as telas de plano, destaques e pagamento mostram "Contratação indisponível no
   app", **sem link nem instrução para pagar por fora** (isso também é proibido);
-- as ações de assinar, comprar destaque e gerar novo PIX recusam o pedido;
+- as ações de assinar, comprar destaque e gerar novo PIX recusam o pedido
+  (voltar para um plano grátis continua liberado: não é compra);
+- o menu e a barra de abas não mostram Destaques nem o selo de pagamento
+  pendente, e a Visão geral troca o atalho de Destaques por Divulgar;
+- a tela Plano mostra só o plano atual e o uso, sem lista de planos, preços,
+  pagamentos ou aviso de lançamento; o cadastro de empresa não mostra o preço;
 - o lojista continua vendo o plano atual, os limites e os números dos destaques.
 
 Como o site sabe: o endereço de abertura do app tem `?app=android` (passo 2) e o
 Chrome avisa que veio do app na primeira abertura. O site guarda um cookie de
 sessão. Se o mesmo cookie aparecer numa aba comum do Chrome, ele é apagado e o
 site volta ao normal. Para conferir: abra `https://vitraa.com.br/?app=android` no
-celular, vá em Painel → Destaques e veja o aviso; depois abra o site sem o
+celular, vá em Painel → Plano e veja o aviso, sem preços; depois abra o site sem o
 `?app=android` numa aba nova.
 
-## 5. App Store (iPhone) — usa a mesma conta do passo 2
+## 5. iPhone sem App Store: o app instalado pelo Safari (já funciona)
+
+Não precisa de conta da Apple. No iPhone, o Vitraa vira app pelo Safari (ou pelo
+Chrome no iOS 16.4+): **Compartilhar → Adicionar à Tela de Início**. A página
+`/baixar` ensina o passo a passo. Instalado, o app tem:
+
+- ícone próprio e abre em tela cheia, sem a barra do navegador;
+- tela de abertura vermelha com o logotipo (para mudar a arte, edite
+  `scripts/gen-apple-splash.mjs` e rode `node scripts/gen-apple-splash.mjs`);
+- notificações de pedido (iOS 16.4 ou mais novo, só no app instalado; o app pede
+  a permissão na hora certa e avisa quem ainda está no Safari);
+- espaço da barra de cima e do traço de baixo do iPhone respeitado (safe area);
+- campos sem o zoom automático do iPhone ao tocar.
+
+## 6. App Store (iPhone) — usa a mesma conta do passo 2
 
 A Apple **não aceita** um app que é só o site embrulhado (diretriz 4.2), e o
 Google **bloqueia** login dentro de WebView embutido no iPhone. O caminho
@@ -133,7 +171,8 @@ recomendado:
    com runner macOS).
 4. Já atendido pelo Vitraa (a revisão da Apple confere):
    - Entrar com a Apple ao lado do Google ✔
-   - Apagar a conta dentro do app (Perfil → Segurança), revogando a Apple ✔
+   - Apagar a conta dentro do app (Perfil → Segurança; lojista também em
+     Minha conta, no painel), revogando a Apple ✔
    - Política de privacidade e termos públicos ✔
    - Contato de suporte ✔
    - Pagamento por PIX/entrega fora da App Store é permitido para bens
@@ -143,15 +182,52 @@ recomendado:
 
 ## Segurança dos dados / Rótulos de privacidade
 
-O que o Vitraa coleta, para preencher igual nas duas lojas:
+Confere com o código e com `/privacidade`. Se mudar o que o app coleta, mude os
+três juntos. Use os nomes das categorias do formulário da Play (na Apple, os
+rótulos equivalentes).
 
-- **Nome, e-mail e telefone**: conta e pedidos. Vinculados ao usuário. Não
-  usados para rastreamento.
-- **Endereço de entrega**: pedidos. Vinculado ao usuário.
-- **Localização aproximada** (opcional, só se o cliente permitir): mostrar lojas
-  perto. Não armazenada no perfil.
-- **Fotos** (só lojistas): produtos e logo da loja.
-- **Histórico de pedidos**: funcionalidade do app.
-- **Diagnóstico** (erros do app): melhorar o app, sem identificar a pessoa.
-- Sem anúncios, sem venda de dados, sem rastreamento entre apps.
-- Dados criptografados em trânsito (HTTPS); o cliente pode apagar a conta no app.
+**Perguntas gerais**
+
+- Coleta ou compartilha dados: **sim**. Criptografados em trânsito: **sim** (HTTPS).
+- Pessoa pode pedir a exclusão dos dados: **sim**.
+- **URL para excluir a conta** (campo obrigatório, apps com criação de conta):
+  `https://vitraa.com.br/excluir-conta`. A página abre sem login, cita o Vitraa,
+  mostra o passo a passo no app e no site (cliente e lojista), o pedido por
+  e-mail para quem não consegue entrar (atendimento@vitraa.com.br, até 15 dias)
+  e o que é apagado ou fica anonimizado. Pedido por e-mail: o admin exclui em
+  **Admin › Usuários › Excluir conta**.
+
+**Dados coletados** (todos vinculados à conta quando a pessoa está logada; nenhum
+usado para publicidade nem rastreamento entre apps; nenhum vendido)
+
+| Categoria da Play | O que é | Finalidade | Obrigatório? |
+|---|---|---|---|
+| Local › **Local exato** | GPS do "Usar minha localização" no endereço de entrega, enviado ao servidor e ao OpenStreetMap (Nominatim) e descartado | Funcionalidade do app | Opcional |
+| Informações pessoais › Nome, E-mail, Telefone | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim (telefone no pedido) |
+| Informações pessoais › Endereço | endereço de entrega; endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
+| Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista | Prevenção de fraude, segurança | Só lojista |
+| Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista) | Funcionalidade | Só lojista |
+| Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
+| Atividade no app › Interações no app | cliques em WhatsApp, cupons, favoritas, destaques; páginas vistas (Vercel Analytics) | Análise, funcionalidade | Sim |
+| Atividade no app › Histórico de pesquisa no app | buscas (ligadas à conta quando logado) | Funcionalidade, análise | Sim |
+| Atividade no app › Outros conteúdos gerados pelo usuário | avaliações com comentário, observações e respostas do pedido | Funcionalidade | Opcional |
+| Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento) | Funcionalidade | Sim |
+| Informações e desempenho do app › Registros de falhas e Diagnóstico | erros do app (30 dias), Speed Insights | Análise | Sim |
+| IDs do dispositivo ou outros IDs | endereço das notificações (push) do navegador | Funcionalidade (avisos) | Opcional |
+
+**Compartilhamento** (a Play não conta como "compartilhar" o envio a prestadores
+que tratam os dados em nome do Vitraa, mas deixe isso claro na política):
+
+- A **loja do pedido** recebe nome, WhatsApp, endereço, itens, respostas e
+  observações: é a finalidade do app (o usuário escolhe a loja). Declare como
+  compartilhado em Nome, Telefone, Endereço, Histórico de compras e Outros
+  conteúdos gerados pelo usuário, finalidade **Funcionalidade do app**.
+- Prestadores (tratamento em nome do Vitraa): Vercel (hospedagem, fotos,
+  analytics), Neon (banco), Resend (e-mails), Google e Apple (login, avisos),
+  OpenStreetMap/Nominatim (localização e endereços), Anthropic (IA: atendimento
+  por e-mail, verificação de lojas, fotos de cardápio, enquadramento de imagens,
+  conferência do ramo no cadastro), BrasilAPI/Minha Receita (CNPJ).
+
+**Anúncios:** o app **contém anúncios** (os "Destaques" pagos pelas lojas; veja
+a resposta do questionário em `docs/play-store/README.md`). Não há redes de
+anúncios, venda de dados nem rastreamento entre apps.

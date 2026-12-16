@@ -183,7 +183,8 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
 
   for (const doc of idx.stores) {
     const card = toStoreCard(doc.row, now);
-    if (opts.category && card.category.slug !== opts.category) continue;
+    // a categoria vale como principal ou segunda (igual à página da categoria)
+    if (opts.category && card.category.slug !== opts.category && card.extraCategorySlug !== opts.category) continue;
     if (want.open && !card.open) continue;
     if (want.delivery && !card.deliveryAvailable) continue;
     if (want.coupon && card.couponCount === 0) continue;

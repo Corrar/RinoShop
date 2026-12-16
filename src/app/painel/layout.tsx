@@ -16,6 +16,7 @@ import {
   Store,
   TicketPercent,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -27,6 +28,8 @@ import { INSTAGRAM } from "@/lib/email-template";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { growthLinks, painelTabExtra } from "@/lib/painel-app-mode";
 import { logout } from "./conta/actions";
 
 export const metadata: Metadata = {
@@ -37,11 +40,19 @@ export const metadata: Metadata = {
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
   const [unanswered, pendingPayments, newOrders, settings] = await Promise.all([
-    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
+    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
     getSettings(),
   ]);
+  // app da Play Store: sem Destaques e sem selo de pagamento pendente (ver lib/painel-app-mode.ts)
+  const inApp = await isAndroidApp();
+  const navIcon: Record<string, ReactNode> = {
+    "/painel/divulgar": <QrCode />,
+    "/painel/destaques": <Megaphone />,
+    "/painel/plano": <Crown />,
+    "/painel/loja": <Store />,
+  };
 
   const groups: ShellNavGroup[] = [
     {
@@ -68,9 +79,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     {
       title: "Crescer",
       items: [
-        { href: "/painel/divulgar", label: "Divulgar", icon: <QrCode /> },
-        { href: "/painel/destaques", label: "Destaques", icon: <Megaphone />, badge: pendingPayments || undefined },
-        { href: "/painel/plano", label: "Plano", icon: <Crown /> },
+        ...growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href] })),
       ],
     },
   ];
@@ -144,11 +153,12 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     </div>
   );
 
+  const extraTab = painelTabExtra(inApp, pendingPayments);
   const tabs = [
     { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
     { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
     { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
-    { href: "/painel/destaques", label: "Destaques", icon: <Megaphone />, badge: pendingPayments || undefined },
+    { ...extraTab, icon: navIcon[extraTab.href] },
   ];
 
   return (

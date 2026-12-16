@@ -5,19 +5,21 @@ import { db } from "./db";
 export type RateLimitResult = { ok: boolean; remaining: number; retryAfterSec: number };
 
 /**
- * Conta uma tentativa para `key` numa janela fixa de `windowSec` segundos.
+ * Conta uma tentativa (ou `weight` unidades, ex.: 5 fotos num pedido) para `key` numa janela
+ * fixa de `windowSec` segundos.
  * Atômico (um único INSERT … ON CONFLICT). Se o banco falhar, não libera tudo:
  * passa a contar na memória da instância, com o mesmo limite (o login segue
  * protegido contra força bruta mesmo com o banco fora do ar).
  */
-export async function rateLimit(key: string, limit: number, windowSec: number): Promise<RateLimitResult> {
+export async function rateLimit(key: string, limit: number, windowSec: number, weight = 1): Promise<RateLimitResult> {
   const now = new Date();
+  const w = Math.max(1, Math.floor(weight));
   const reset = new Date(now.getTime() + windowSec * 1000);
   try {
     const rows = await db.$queryRaw<{ count: number; resetAt: Date }[]>`
-      INSERT INTO "RateLimit" ("key", "count", "resetAt") VALUES (${key}, 1, ${reset})
+      INSERT INTO "RateLimit" ("key", "count", "resetAt") VALUES (${key}, ${w}, ${reset})
       ON CONFLICT ("key") DO UPDATE SET
-        "count"   = CASE WHEN "RateLimit"."resetAt" < ${now} THEN 1 ELSE "RateLimit"."count" + 1 END,
+        "count"   = CASE WHEN "RateLimit"."resetAt" < ${now} THEN ${w} ELSE "RateLimit"."count" + ${w} END,
         "resetAt" = CASE WHEN "RateLimit"."resetAt" < ${now} THEN ${reset} ELSE "RateLimit"."resetAt" END
       RETURNING "count", "resetAt"`;
     const row = rows[0];
@@ -28,7 +30,7 @@ export async function rateLimit(key: string, limit: number, windowSec: number): 
     return { ok: count <= limit, remaining: Math.max(0, limit - count), retryAfterSec };
   } catch (e) {
     console.error("[rate-limit] banco indisponível, contando na memória", e);
-    return memoryRateLimit(`db:${key}`, limit, windowSec);
+    return memoryRateLimit(`db:${key}`, limit, windowSec, w);
   }
 }
 
@@ -40,14 +42,14 @@ type Window = { count: number; resetAt: number };
 const gm = globalThis as unknown as { __memLimits?: Map<string, Window> };
 const memLimits = (gm.__memLimits ??= new Map());
 
-export function memoryRateLimit(key: string, limit: number, windowSec: number): RateLimitResult {
+export function memoryRateLimit(key: string, limit: number, windowSec: number, weight = 1): RateLimitResult {
   const now = Date.now();
   let w = memLimits.get(key);
   if (!w || w.resetAt <= now) {
     w = { count: 0, resetAt: now + windowSec * 1000 };
     memLimits.set(key, w);
   }
-  w.count++;
+  w.count += Math.max(1, Math.floor(weight));
   // faxina: não deixa o mapa crescer sem fim
   if (memLimits.size > 20_000) for (const [k, v] of memLimits) if (v.resetAt <= now) memLimits.delete(k);
   return { ok: w.count <= limit, remaining: Math.max(0, limit - w.count), retryAfterSec: Math.max(1, Math.ceil((w.resetAt - now) / 1000)) };

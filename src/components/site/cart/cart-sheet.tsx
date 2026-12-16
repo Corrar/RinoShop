@@ -8,11 +8,11 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
-import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
-import { buildOrderMessage, FIRST_ORDER_ONLY_MESSAGE, hoodKey, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
+import { Banknote, CreditCard, FileText, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
-import { SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
+import { periodOver, SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
@@ -22,7 +22,7 @@ import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
-import { addressStore, EMPTY_ADDRESS, saveAddress, type AddressParts } from "../address-store";
+import { addressStore, checkoutAddressParts, saveAddress, streetOk, type AddressParts } from "../address-store";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { newKey, pendingKey, PlacedView, setPendingKey, type Placed } from "./placed-view";
 
@@ -54,8 +54,7 @@ function CartBody({ titleId }: { titleId: string }) {
   const leadDays = orderLeadDays(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const saved = useLocalStore(addressStore);
   // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
-  const parts: AddressParts =
-    saved.street || saved.neighborhood ? saved : { ...EMPTY_ADDRESS, street: customer.address, reference: customer.reference };
+  const parts: AddressParts = checkoutAddressParts(saved, customer);
   const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v });
   const [tried, setTried] = useState(false);
   const router = useRouter();
@@ -86,7 +85,10 @@ function CartBody({ titleId }: { titleId: string }) {
   }, [store.kind, store.slug, agendaTick]);
   // nenhuma vaga nos próximos dias
   const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
-  const slotState = (day: string, period: SlotPeriod) => agenda?.find((d) => d.day === day)?.periods[period] ?? "free";
+  // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
+  const [slotNow] = useState(() => new Date());
+  const slotState = (day: string, period: SlotPeriod) =>
+    periodOver(day, period, slotNow) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
   const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
@@ -103,12 +105,10 @@ function CartBody({ titleId }: { titleId: string }) {
       mode,
       name: customer.name,
       phone: customer.phone,
-      address: parts.street.trim() ? customer.address : "",
-      // bairro fora da lista da cidade conta como "não escolhido"
-      neighborhood:
-        !store.cityNeighborhoods.length || store.cityNeighborhoods.some((n) => hoodKey(n) === hoodKey(parts.neighborhood))
-          ? parts.neighborhood
-          : "",
+      // a rua vem do campo Rua: número ou complemento sozinhos não são endereço
+      address: streetOk(parts.street) ? customer.address : "",
+      // "Outro bairro (digitar)" vale; fora da lista só não vale na loja que entrega só nos bairros dela
+      neighborhood: checkoutNeighborhood(parts.neighborhood, store.cityNeighborhoods, store.deliveryZones.length > 0 && store.deliveryZonesOnly),
       neighborhoods: store.cityNeighborhoods,
       served: ctx.deliveryServed,
       payment: customer.payment,
@@ -219,6 +219,18 @@ function CartBody({ titleId }: { titleId: string }) {
         createdAt: Date.now(),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
+      // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que
+      // a loja recebeu, sem mensagem do WhatsApp montada com a sacola nova, e a sacola fica como está
+      if (res.changed) {
+        setPlaced({
+          number: res.number,
+          href,
+          whatsapp: null,
+          notice:
+            "Este pedido já tinha chegado na loja no primeiro envio, antes da internet cair, sem as mudanças que você fez depois. Confira em “Acompanhar pedido”. Sua sacola continua aqui: para mudar o pedido, cancele esse e envie de novo.",
+        });
+        return;
+      }
       const message = buildOrderMessage({
         storeName: store.name,
         lines: draft.lines,
@@ -484,7 +496,9 @@ function CartBody({ titleId }: { titleId: string }) {
                       )}
                     >
                       {p.label}
-                      {state !== "free" && <span className="block text-[11.5px] font-normal">{state === "full" ? "Lotado" : "Não atende"}</span>}
+                      {state !== "free" && (
+                        <span className="block text-[11.5px] font-normal">{state === "full" ? "Lotado" : state === "past" ? "Já passou" : "Não atende"}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -572,6 +586,17 @@ function CartBody({ titleId }: { titleId: string }) {
             <span>
               <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja providencia depois que confirmar o pedido e ele fica
               pronto em até {daysText(leadDays)}. Você acompanha tudo por aqui.
+            </span>
+          </p>
+        )}
+
+        {lines.some((l) => productsById.get(l.productId)?.requiresPrescription) && (
+          <p className="mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3.5 text-[13px] leading-snug text-fg-2">
+            <FileText className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
+            <span>
+              <b className="font-semibold text-ink">Tem remédio que precisa de receita.</b> Apresente a receita na{" "}
+              {mode === "DELIVERY" ? "entrega" : mode === "PICKUP" ? "retirada" : "entrega ou na retirada"}. Sem ela, a farmácia não pode
+              entregar o remédio.
             </span>
           </p>
         )}

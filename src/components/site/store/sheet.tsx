@@ -5,12 +5,14 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useVisibleViewport } from "@/components/site/use-visible-viewport";
+import { isNavigationClick, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
 
 /* ==========================================================================
    Sheet: "bottom sheet" no celular e modal centralizado no desktop.
    Acessível (role=dialog, aria-modal, foco preso, Esc, devolve o foco),
    animado (entrada via @starting-style, saída por transição), trava a
    rolagem do body e pode ser arrastado para baixo para fechar no celular.
+   O Voltar do Android fecha a janela (entrada própria no histórico).
    ========================================================================== */
 
 let locks = 0;
@@ -126,6 +128,32 @@ export function Sheet({
     };
   }, [present, id]);
 
+  // Voltar do Android (gesto ou botão) fecha a janela em vez de sair da página: abrir cria
+  // uma entrada no histórico; fechar pelo X, arrasto, fundo ou Esc tira a entrada
+  const entry = useRef(0);
+  // link tocado dentro da janela (ex.: "Acompanhar pedido"): fechar não pode voltar no histórico
+  const navigating = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      if (entry.current) releaseSheetEntry(window.history, entry.current, { navigating: navigating.current });
+      entry.current = 0;
+      navigating.current = false;
+      return;
+    }
+    navigating.current = false;
+    // em modo estrito o efeito roda duas vezes: não cria a entrada de novo
+    if (!entry.current || sheetEntryDepth(window.history.state) !== entry.current) entry.current = pushSheetEntry(window.history);
+    const depth = entry.current;
+    function onPop() {
+      if (!shouldCloseOnPop(depth, window.history.state)) return;
+      // o próprio Voltar já tirou a entrada
+      entry.current = 0;
+      onCloseRef.current();
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [open]);
+
   // fallback: desmonta mesmo sem transitionend (ex.: movimento reduzido)
   useEffect(() => {
     if (open || !present) return;
@@ -183,6 +211,11 @@ export function Sheet({
         aria-label={labelledBy ? undefined : label}
         aria-labelledby={labelledBy}
         tabIndex={-1}
+        onClickCapture={(e) => {
+          // roda antes do onClick do link (que costuma fechar a janela): marca que é navegação
+          const a = (e.target as HTMLElement).closest?.("a[href]");
+          if (a instanceof HTMLAnchorElement && isNavigationClick(e.nativeEvent, a, window.location.origin)) navigating.current = true;
+        }}
         onTransitionEnd={(e) => {
           if (e.target === e.currentTarget && closing) setPresent(false);
         }}

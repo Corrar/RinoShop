@@ -235,3 +235,30 @@ export async function revokeApple(sealedRefreshToken: string) {
   }).catch(() => null);
   return !!res?.ok;
 }
+
+/* ---------- avisos da Apple (servidor a servidor) ---------- */
+
+export type AppleEvent = { type: string; sub: string };
+
+/**
+ * A Apple avisa por POST quando a pessoa tira a permissão do Vitraa, apaga o Apple ID
+ * ou liga/desliga o encaminhamento do e-mail oculto. O corpo traz um JWT assinado
+ * pela Apple (mesmas chaves do login) com o evento no campo "events".
+ */
+export async function verifyAppleEvent(payload: string): Promise<AppleEvent> {
+  const { payload: claims } = await jwtVerify(payload, CONFIG.apple.jwks, {
+    issuer: [...CONFIG.apple.issuers],
+    audience: env("APPLE_CLIENT_ID"),
+  });
+  let events: unknown = claims.events;
+  if (typeof events === "string") {
+    try {
+      events = JSON.parse(events);
+    } catch {
+      events = null;
+    }
+  }
+  const e = (events ?? {}) as { type?: unknown; sub?: unknown };
+  if (typeof e.type !== "string" || !e.type || typeof e.sub !== "string" || !e.sub) throw new OAuthError("evento da Apple incompleto");
+  return { type: e.type, sub: e.sub };
+}

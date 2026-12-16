@@ -14,7 +14,8 @@ export async function GET(request: NextRequest) {
     );
   try {
     const data = await suggest(q);
-    return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=15" } });
+    // a resposta depende da cidade do cookie
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=15", Vary: "Cookie" } });
   } catch (e) {
     console.error("suggest", e);
     return NextResponse.json({ query: q, queries: [], categories: [], stores: [], products: [] });

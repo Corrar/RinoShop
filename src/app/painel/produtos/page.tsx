@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
-import { ArrowDownUp, Camera, ChevronRight, FileSpreadsheet, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Camera, ChevronRight, ClipboardList, FileSpreadsheet, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
@@ -138,8 +138,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         <SuggestedServices kindLabel={serviceKindLabel(kind)} suggestions={serviceSuggestions(kind)} action={addSuggestedServices} />
       )}
 
+      {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers />}
+
       {products.length === 0 ? (
-        <EmptyCatalog />
+        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog />
       ) : (
         <>
           {/* busca + filtros com contagem */}
@@ -329,6 +331,37 @@ function ProductRow({ product: p, emoji }: { product: Product; emoji: string }) 
       </Link>
       <AvailabilityToggle compact available={p.available} action={toggleProductAvailable.bind(null, p.id)} name={p.name} />
     </li>
+  );
+}
+
+/** Loja em "produtos sob consulta": cadastrar é opcional, só para destacar ofertas */
+function OnRequestNote({ withOffers }: { withOffers: boolean }) {
+  return (
+    <section className={cn(SURFACE, withOffers ? "flex items-start gap-3.5 p-5" : "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
+      <span className={cn("grid shrink-0 place-items-center rounded-full bg-sunken text-ink", withOffers ? "size-10" : "size-14")}>
+        <ClipboardList className={withOffers ? "size-5" : "size-6"} />
+      </span>
+      <div className={withOffers ? "min-w-0" : "grid justify-items-center gap-1.5"}>
+        <p className={cn("font-semibold tracking-[-0.02em] text-ink", withOffers ? "text-[16px]" : "mt-3 text-[22px]")}>
+          Sua loja está com produtos sob consulta
+        </p>
+        <p className="max-w-md text-[14.5px] leading-relaxed text-fg-2">
+          {withOffers
+            ? "Os produtos daqui aparecem na sua página como \"Ofertas\", abaixo de \"Mande sua lista\". Não precisa cadastrar o resto do estoque."
+            : "Não precisa cadastrar o estoque: o cliente pergunta pelo WhatsApp ou manda a lista de compras. Se quiser, destaque algumas ofertas da semana."}
+        </p>
+        {!withOffers && (
+          <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
+            <Link href="/painel/produtos/novo" className={btn("line")}>
+              <Plus /> Destacar uma oferta
+            </Link>
+            <Link href="/painel/loja#entrega" className={btn("line")}>
+              Mudar em Minha loja
+            </Link>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 

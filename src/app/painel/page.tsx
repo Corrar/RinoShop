@@ -14,6 +14,7 @@ import {
   Megaphone,
   Package,
   PencilLine,
+  QrCode,
   ReceiptText,
   Search,
   Star,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { isAndroidApp } from "@/lib/app-mode-server";
+import { promoShortcut } from "@/lib/painel-app-mode";
 import { requireMerchant } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
@@ -102,7 +104,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
-    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" } } }),
+    db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     db.adProduct.findFirst({ where: { active: true }, orderBy: { pricePerDay: "asc" }, select: { pricePerDay: true } }),
@@ -127,16 +129,14 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const live = store.status === "ACTIVE";
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
 
+  const promo = promoShortcut(inApp, pendingPromos, activePromos);
   const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
-    { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : "Cadastrar" },
+    { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : store.catalogOnRequest ? "Sob consulta" : "Cadastrar" },
     { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
-    {
-      href: "/painel/destaques",
-      icon: <Megaphone />,
-      label: "Destaques",
-      caption: pendingPromos ? `${pendingPromos} a pagar` : activePromos ? `${activePromos} no ar` : "Anunciar",
-      alert: pendingPromos > 0,
-    },
+    // app da Play Store: sem "a pagar" nem convite para anunciar; no lugar, o kit de divulgação
+    promo
+      ? { href: "/painel/destaques", icon: <Megaphone />, label: "Destaques", ...promo }
+      : { href: "/painel/divulgar", icon: <QrCode />, label: "Divulgar", caption: "Cartaz e link da loja" },
     {
       href: "/painel/avaliacoes",
       icon: <Star />,
@@ -410,7 +410,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
                 )}
               </div>
             </section>
-            <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Destaques pagos">
+            {/* no app, sem destaques no período a seção não aparece (nada de convite para anunciar) */}
+            {!(inApp && refs.promotions.length === 0) && <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Destaques pagos">
               <SectionHead title="Destaques pagos" caption="Quantas pessoas viram e clicaram nos seus anúncios." more={{ href: "/painel/destaques", label: "Ver todos" }} />
               <div className="mt-4">
                 {refs.promotions.length === 0 ? (
@@ -444,7 +445,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
                   </ul>
                 )}
               </div>
-            </section>
+            </section>}
           </div>
         )}
       </section>

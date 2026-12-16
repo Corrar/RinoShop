@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { isNavigationClick, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
+
+/** histórico de mentira: pushState e back (síncrono aqui) com o estado de cada entrada */
+function fakeHistory() {
+  const entries: unknown[] = [{ __NA: true }];
+  let i = 0;
+  const h = {
+    get state() {
+      return entries[i];
+    },
+    pushState(data: unknown) {
+      entries.splice(i + 1);
+      entries.push(data);
+      i++;
+    },
+    back() {
+      if (i > 0) i--;
+    },
+    get length() {
+      return entries.length;
+    },
+  };
+  return h;
+}
+
+describe("janela da loja e o Voltar do Android", () => {
+  it("abrir a janela cria uma entrada; Voltar fecha a janela e fica na loja", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    expect(d).toBe(1);
+    expect(h.length).toBe(2);
+    h.back(); // Voltar do sistema
+    expect(shouldCloseOnPop(d, h.state)).toBe(true);
+    // a janela fechou pelo Voltar: não volta de novo (sairia da loja)
+    releaseSheetEntry(h, d);
+    expect(sheetEntryDepth(h.state)).toBe(0);
+    expect(h.length).toBe(2);
+  });
+
+  it("fechar pelo X tira a entrada (o próximo Voltar sai da loja normalmente)", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    releaseSheetEntry(h, d);
+    expect(sheetEntryDepth(h.state)).toBe(0);
+  });
+
+  it("produto aberto por cima da sacola: Voltar fecha só o produto", () => {
+    const h = fakeHistory();
+    const cart = pushSheetEntry(h);
+    const product = pushSheetEntry(h);
+    expect([cart, product]).toEqual([1, 2]);
+    h.back();
+    expect(shouldCloseOnPop(product, h.state)).toBe(true);
+    expect(shouldCloseOnPop(cart, h.state)).toBe(false);
+    // fechar o produto pelo X também não fecha a sacola
+    const again = pushSheetEntry(h);
+    releaseSheetEntry(h, again);
+    expect(shouldCloseOnPop(cart, h.state)).toBe(false);
+  });
+
+  it("a janela fechou porque a página mudou: não mexe no histórico", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    h.pushState({ __NA: true }); // o Next foi para outra página
+    releaseSheetEntry(h, d);
+    expect(h.length).toBe(3);
+    expect(sheetEntryDepth(h.state)).toBe(0);
+  });
+
+  it("guarda o estado do Next na entrada nova", () => {
+    const h = fakeHistory();
+    pushSheetEntry(h);
+    expect(h.state).toMatchObject({ __NA: true });
+  });
+});
+
+describe("link dentro da janela (ex.: Acompanhar pedido)", () => {
+  function withReplace() {
+    const h = fakeHistory() as ReturnType<typeof fakeHistory> & { replaceState(d: unknown, u: string): void; backs: number };
+    const back = h.back.bind(h);
+    h.backs = 0;
+    h.back = () => {
+      h.backs++;
+      back();
+    };
+    h.replaceState = function (d: unknown) {
+      // troca o estado da entrada atual sem mexer na posição
+      Object.defineProperty(h, "state", { value: d, configurable: true });
+    };
+    return h;
+  }
+
+  it("fechar porque um link foi tocado não volta no histórico (não cancela a navegação)", () => {
+    const h = withReplace();
+    const d = pushSheetEntry(h);
+    releaseSheetEntry(h, d, { navigating: true });
+    expect(h.backs).toBe(0);
+    expect(sheetEntryDepth(h.state)).toBe(0);
+  });
+
+  it("fechar pelo X continua voltando uma entrada", () => {
+    const h = withReplace();
+    const d = pushSheetEntry(h);
+    releaseSheetEntry(h, d);
+    expect(h.backs).toBe(1);
+  });
+
+  it("isNavigationClick: só link interno, clique simples, sem nova aba", () => {
+    const origin = "https://vitraa.com.br";
+    const a = (href: string, target = "") => ({ href, target, hasAttribute: (n: string) => n === "download" && false }) as unknown as HTMLAnchorElement;
+    const ev = (o: Partial<MouseEvent> = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...o }) as MouseEvent;
+    expect(isNavigationClick(ev(), a(`${origin}/pedido/abc?t=1`), origin)).toBe(true);
+    expect(isNavigationClick(ev(), a("https://wa.me/5518", "_blank"), origin)).toBe(false);
+    expect(isNavigationClick(ev(), a("https://wa.me/5518"), origin)).toBe(false);
+    expect(isNavigationClick(ev({ ctrlKey: true }), a(`${origin}/pedido/abc`), origin)).toBe(false);
+    expect(isNavigationClick(ev({ button: 1 }), a(`${origin}/pedido/abc`), origin)).toBe(false);
+    expect(isNavigationClick(ev(), a(`${origin}/loja/x#avaliacoes`), origin)).toBe(true);
+  });
+});

@@ -19,6 +19,8 @@ import { saveMenuOrderFor } from "@/lib/menu-order-server";
 import { sectionOf } from "@/lib/menu-order";
 import { lockStore, saveImportRows } from "@/lib/product-import-save";
 import { validatePhotoRows } from "@/lib/product-photo/rows";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { productLimitMessage } from "@/lib/plan-rules";
 
 
 const schema = z
@@ -160,10 +162,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       return true;
     });
     if (!created)
-      return {
-        ok: false,
-        message: `Seu plano permite até ${limits.maxProducts} produtos. Faça um upgrade em Plano para cadastrar mais.`,
-      };
+      return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
   }
   revalidate(store.slug);
   redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
