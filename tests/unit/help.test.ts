@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { helpFaq, helpFaqJsonLd, type HelpOptions } from "@/lib/help";
+
+const base: HelpOptions = { platformName: "Vitraa", billingEnabled: false, walletEnabled: false, emailEnabled: true };
+const all = (o: HelpOptions) => helpFaq(o).flatMap((s) => s.items);
+const answer = (o: HelpOptions, q: RegExp) => all(o).find((i) => q.test(i.q))?.a ?? "";
+
+describe("página de ajuda: perguntas frequentes", () => {
+  it("tem as seções de cliente e de lojista, sem pergunta repetida", () => {
+    const titles = helpFaq(base).map((s) => s.title);
+    expect(titles).toEqual(["Pedidos", "Pagamento e entrega", "Cupons e cartão fidelidade", "Sua conta", "Para lojistas"]);
+    const qs = all(base).map((i) => i.q);
+    expect(new Set(qs).size).toBe(qs.length);
+  });
+
+  it("segue as regras do app: cancelar só antes de a loja aceitar, pagamento direto para a loja", () => {
+    expect(answer(base, /cancelar/i)).toMatch(/ainda não aceitou/);
+    expect(answer(base, /cancelar/i)).toMatch(/Cancelar pedido/);
+    expect(answer(base, /Como pago/i)).toMatch(/direto para a loja/i);
+    expect(answer(base, /Em quais cidades/i)).toMatch(/Rinópolis.*Martinópolis/);
+  });
+
+  it("lançamento grátis x planos pagos conforme a cobrança", () => {
+    expect(answer(base, /Quanto custa/i)).toMatch(/gratuito/);
+    expect(answer({ ...base, billingEnabled: true }, /Quanto custa/i)).toMatch(/plano Grátis/);
+    expect(answer({ ...base, billingEnabled: true }, /Quanto custa/i)).not.toMatch(/gratuito para as lojas/);
+  });
+
+  it("Carteira do Google só aparece quando o recurso está ligado", () => {
+    expect(all(base).some((i) => /Carteira do Google/.test(i.q))).toBe(false);
+    expect(answer({ ...base, walletEnabled: true }, /Carteira do Google/)).toMatch(/Android/);
+  });
+
+  it("senha: link por e-mail, ou pelo WhatsApp do suporte quando o e-mail está desligado", () => {
+    expect(answer(base, /Esqueci/i)).toMatch(/e-mail/);
+    expect(answer({ ...base, emailEnabled: false }, /Esqueci/i)).toMatch(/WhatsApp/);
+  });
+
+  it("usa o nome da plataforma das configurações", () => {
+    expect(answer({ ...base, platformName: "Rino" }, /Como pago/i)).toMatch(/O Rino não/);
+  });
+});
+
+describe("página de ajuda: dados estruturados (FAQPage)", () => {
+  it("cada pergunta vira Question com a resposta em texto", () => {
+    const ld = helpFaqJsonLd(helpFaq(base)) as { "@type": string; mainEntity: { "@type": string; name: string; acceptedAnswer: { "@type": string; text: string } }[] };
+    expect(ld["@type"]).toBe("FAQPage");
+    expect(ld.mainEntity).toHaveLength(all(base).length);
+    expect(ld.mainEntity[0]).toMatchObject({ "@type": "Question", acceptedAnswer: { "@type": "Answer" } });
+    expect(ld.mainEntity[0].acceptedAnswer.text.length).toBeGreaterThan(20);
+  });
+});

@@ -57,6 +57,11 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
                 </Link>
               </li>
               <li>
+                <Link href="/ajuda" className={link}>
+                  Ajuda e suporte
+                </Link>
+              </li>
+              <li>
                 <Link href="/cadastro/empresa" className={link}>
                   Cadastre seu negócio
                 </Link>
@@ -72,6 +77,9 @@ export function SiteFooter({ categories }: { categories: { slug: string; name: s
         <div className="flex flex-col gap-1 border-t border-line py-6 text-[12.5px] text-fg-3 sm:flex-row sm:justify-between">
           <span>© {new Date().getFullYear()} Vitraa · Comércio da Região{APP_BETA && " · Versão beta"}</span>{" "}
           <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/ajuda" className="hover:text-fg-2">
+              Ajuda
+            </Link>{" "}
             <Link href="/termos" className="hover:text-fg-2">
               Termos de uso
             </Link>{" "}
