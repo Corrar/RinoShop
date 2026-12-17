@@ -46,7 +46,7 @@ export function SearchPending({ children }: { children: ReactNode }) {
   }, [showing]);
 
   return (
-    <div className="relative" aria-busy={showing ? true : undefined}>
+    <div className="relative" aria-busy={showing ? true : undefined} data-search-pending={showing ? "" : undefined}>
       {showing && (
         <p
           role="status"
