@@ -16,7 +16,8 @@ import { storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
-import { awardStamp, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
+import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
+import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
   MAX_QTY,
   NOTE_MAX,
@@ -130,6 +131,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     wantsReward && userId && userId !== store.ownerId
       ? ((await db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: store.id, userId } }, select: { rewards: true } }))?.rewards ?? 0) > 0
       : false;
+  const rules = loyaltyRules(store);
+  // prêmio de produto: o produto como está agora (preço de hoje; apagado ou indisponível = não vale)
+  const rewardProduct = hasReward && rules.rewardType === "PRODUCT" ? await getRewardProduct(store.id, rules.rewardProductId) : null;
 
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
@@ -226,8 +230,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         ? "PICKUP"
         : null;
   let coupon: CartCoupon | null = null;
-  // com o prêmio, o cupom não entra (não acumulam)
-  if (input.coupon && !hasReward) {
+  // com o prêmio valendo, o cupom não entra (não acumulam); computeTotals decide
+  if (input.coupon) {
     const coupons = await db.coupon.findMany({
       where: { storeId: store.id, ...activeCouponWhere() },
       select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true, oncePerCustomer: true, firstOrderOnly: true },
@@ -246,7 +250,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     mode,
     deliveryFee: quote.fee,
     coupon,
-    reward: hasReward ? loyaltyRules(store) : null,
+    reward: hasReward ? { rules, product: rewardProduct } : null,
     guest: !userId,
     returning,
   });
@@ -287,7 +291,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
-    couponGone: Boolean(input.coupon) && !coupon && !hasReward,
+    couponGone: Boolean(input.coupon) && !coupon && totals.rewardStatus !== "OK",
     /** cupom de uso único pedido sem conta (o WhatsApp digitado é fácil de trocar) */
     couponNeedsLogin: Boolean(totals.coupon?.needsLogin),
     /** o motivo dito na sacola (boas-vindas e uso único têm textos diferentes) */
@@ -295,6 +299,10 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponNotFirst: Boolean(totals.coupon?.notFirst),
     /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
     rewardGone: wantsReward && !hasReward,
+    /** prêmio pedido e guardado: OK, falta o produto na sacola ou produto indisponível (null = sem prêmio) */
+    rewardStatus: totals.rewardStatus,
+    /** nome do produto do prêmio (para "Adicione 1 … na sacola") */
+    rewardProductName: rewardProduct?.name ?? null,
     /** sem conta, passou do limite de um produto com estoque (nome do produto) */
     guestTooMany,
   };
@@ -482,6 +490,11 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         ? "O prêmio do cartão fidelidade não está mais disponível. Confira a sacola e envie de novo."
         : "Entre na sua conta para usar o prêmio do cartão fidelidade.",
     );
+  // prêmio que não vale neste pedido: recusa antes da transação, o prêmio continua guardado
+  if (priced.rewardStatus === "NEEDS_PRODUCT")
+    throw new OrderError(`Adicione 1 ${priced.rewardProductName} na sacola para usar o prêmio.`);
+  if (priced.rewardStatus === "UNAVAILABLE")
+    throw new OrderError("O prêmio desta loja está indisponível no momento. Envie o pedido sem o prêmio.");
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
@@ -503,7 +516,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, ...data } = priced;
+  void _rs;
+  void _rn;
   void _gt;
   void _f;
   void _lr;
@@ -523,7 +538,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _g;
   const token = orderToken(input.idemKey);
   try {
-    return await retryLockConflict(() => db.$transaction(async (tx) => {
+    const created = await retryLockConflict(() => db.$transaction(async (tx) => {
       // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
       // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
       // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
@@ -586,6 +601,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         });
       return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
     }));
+    // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
+    if (data.loyaltyDiscount > 0 && userId) {
+      const uid = userId;
+      inBackground(() => syncWalletCardOf(priced.storeId, uid));
+    }
+    return created;
   } catch (e) {
     // corrida com o mesmo idemKey: o outro envio venceu, devolve o dele
     if ((e as { code?: string }).code === "P2002") {
@@ -754,8 +775,10 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
  * numa transação só: ou fica tudo certo, ou nada muda e dá para tentar de novo.
  */
 export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
-  return db.$transaction(async (tx) => {
-    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true, items: true } });
+  let rewardBack: { storeId: string; userId: string } | null = null;
+  const done = await db.$transaction(async (tx) => {
+    rewardBack = null;
+    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } });
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
     if (!res.count) return false;
@@ -765,8 +788,13 @@ export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Pris
     // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
     const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
     await dropOrderEvents(tx, o.storeId, o.createdAt, [...new Set(lines.map((l) => l.productId!))]);
+    if (o.loyaltyDiscount > 0 && o.userId) rewardBack = { storeId: o.storeId, userId: o.userId };
     return true;
   });
+  // o prêmio voltou para o cartão: a Carteira do Google mostra de novo (fora da transação)
+  const back = rewardBack as { storeId: string; userId: string } | null;
+  if (done && back) inBackground(() => syncWalletCardOf(back.storeId, back.userId));
+  return done;
 }
 
 /** Confere o token do link contra o hash salvo, sem vazar tempo de comparação */
@@ -907,8 +935,14 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
   });
   if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
-  if (to === "COMPLETED")
-    await awardStamp(orderId).catch((e) => console.error(JSON.stringify({ level: "error", event: "loyalty_stamp", orderId, message: String(e) })));
+  if (to === "COMPLETED") {
+    const r = await awardStamp(orderId).catch((e) => {
+      console.error(JSON.stringify({ level: "error", event: "loyalty_stamp", orderId, message: String(e) }));
+      return null;
+    });
+    // cartão na Carteira do Google: atualiza (e avisa) depois da resposta, fora da transação
+    if (r) inBackground(() => syncWalletCard(r.cardId, r.earned ? "REWARD" : r.stamped ? "STAMP" : undefined));
+  }
   return to;
 }
 

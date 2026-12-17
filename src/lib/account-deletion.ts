@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { hashPassword } from "./auth";
 import { OPEN_ORDER_STATUS } from "./constants";
+import { deactivateWalletCards } from "./google-wallet-sync";
 import { recalcStoreRating } from "./ratings";
 import { closeStore } from "./store-removal";
 
@@ -88,6 +89,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   // conta sem loja some de vez; com loja, a linha fica sem nenhum dado pessoal
   const unusable = storeIds.length ? await hashPassword(randomUUID()) : "";
 
+  // cartões na Carteira do Google ficam inativos antes de os cartões sumirem do banco (nunca lança)
+  await deactivateWalletCards({ userId });
   const anonymizedOrders = await db.$transaction(async (tx) => {
     const orders = await tx.order.findMany({ where: { userId }, select: { id: true } });
     const ids = orders.map((o) => o.id);

@@ -161,7 +161,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       href: "/painel/fidelidade",
       icon: <Gift />,
       label: "Cartão fidelidade",
-      caption: store.loyaltyEnabled ? `${store.loyaltyGoal} compras = ${store.loyaltyRewardPercent}% off` : "Ligar cartão",
+      caption: store.loyaltyEnabled
+        ? store.loyaltyRewardType === "PRODUCT"
+          ? `${store.loyaltyGoal} compras = 1 produto grátis`
+          : store.loyaltyRewardType === "FIXED" && store.loyaltyRewardAmount
+            ? `${store.loyaltyGoal} compras = ${money(store.loyaltyRewardAmount)} off`
+            : `${store.loyaltyGoal} compras = ${store.loyaltyRewardPercent}% off`
+        : "Ligar cartão",
     },
   ];
 

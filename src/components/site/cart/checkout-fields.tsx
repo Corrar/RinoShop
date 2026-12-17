@@ -4,7 +4,7 @@ import { daysText } from "@/lib/made-to-order";
 import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bike, Check, Gift, Plus, Store as StoreIcon, TicketPercent, X } from "lucide-react";
-import { rewardDiscount } from "@/lib/loyalty";
+import { ItemArt } from "@/components/site/item-art";
 import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
@@ -147,11 +147,11 @@ export function CouponBlock() {
                     : r.gift
                       ? `Brinde: ${r.gift}`
                       : "Cupom aplicado"
-                : reward.on
+                : reward.applied
                   ? "Não soma com o prêmio do cartão fidelidade. Fica guardado para outro pedido."
                   : r?.reason}
             </p>
-            {r?.needsLogin && !reward.on && (
+            {r?.needsLogin && !reward.applied && (
               <Link
                 href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`}
                 className="mt-1.5 inline-flex text-[13px] font-semibold text-ink underline underline-offset-2"
@@ -365,13 +365,54 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
  * sem prêmio, quanto falta e se este pedido vale selo.
  */
 export function LoyaltyBlock() {
-  const { store, reward, totals, coupon } = useStorePage();
+  const { store, reward, totals, coupon, add, openProduct, productsById } = useStorePage();
   const loyalty = store.loyalty;
   if (!loyalty || loyalty.isOwner) return null;
-  const { rules, card } = loyalty;
+  const { rules, card, rewardProduct: prize, label } = loyalty;
+
+  if (reward.available && reward.status === "UNAVAILABLE")
+    return (
+      <p className="mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3.5 text-[13px] leading-snug text-fg-2 shadow-float">
+        <Gift className="size-[18px] shrink-0 text-coral" />
+        <span>O prêmio desta loja está indisponível no momento. Ele continua guardado no seu cartão.</span>
+      </p>
+    );
+
+  if (reward.available && reward.status === "NEEDS_PRODUCT" && prize) {
+    const useIt = () => {
+      reward.setOn(true);
+      // sem escolha obrigatória: 1 unidade direto; com tamanho/sabor: abre a ficha como na vitrine
+      if (prize.quickAdd) add(prize.id, 1);
+      else openProduct(prize.id);
+    };
+    return (
+      <section className="mt-6 flex items-center gap-3 rounded-[18px] bg-card p-3.5 shadow-float">
+        <ItemArt
+          name={prize.name}
+          imageUrl={prize.imageUrl}
+          emoji={productsById.get(prize.id)?.emoji ?? "🎁"}
+          className="size-12 shrink-0"
+          rounded="rounded-[12px]"
+        />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block text-[14.5px] font-semibold text-ink">Seu prêmio: 1 {prize.name}</span>
+          <span className="mt-0.5 block text-[12.5px] text-fg-2">
+            Grátis neste pedido{coupon ? " · não soma com cupom" : ""}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={useIt}
+          className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-transform active:scale-95"
+        >
+          Adicionar e usar
+        </button>
+      </section>
+    );
+  }
 
   if (reward.available) {
-    const saves = rewardDiscount(rules, totals.subtotal);
+    const saves = reward.saves;
     return (
       <section className="mt-6">
         <button
@@ -388,7 +429,7 @@ export function LoyaltyBlock() {
             <Gift className="size-5" />
           </span>
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block text-[14.5px] font-semibold">Usar prêmio do cartão: {rules.rewardPercent}% off</span>
+            <span className="block text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
             <span className={cn("mt-0.5 block text-[12.5px]", reward.on ? "text-white/70" : "text-fg-2")}>
               {reward.on ? `Você economiza ${money(saves)} nos itens` : `Economize ${money(saves)} neste pedido`}
               {coupon ? " · não soma com cupom" : ""}
@@ -411,7 +452,9 @@ export function LoyaltyBlock() {
       <p className="mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3.5 text-[13px] leading-snug text-fg-2 shadow-float">
         <Gift className="size-[18px] shrink-0 text-coral" />
         <span>
-          Esta loja dá {rules.rewardPercent}% off a cada {rules.goal} compras.{" "}
+          {rules.rewardType === "PRODUCT" && !prize
+            ? `Esta loja dá um prêmio a cada ${rules.goal} compras.`
+            : `Esta loja dá ${label} a cada ${rules.goal} compras.`}{" "}
           <Link href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`} className="font-semibold text-coral underline-offset-2 hover:underline">
             Entre para juntar selos
           </Link>
@@ -429,7 +472,7 @@ export function LoyaltyBlock() {
           {stamps} de {rules.goal} selos
         </p>
       </div>
-      <StampRow goal={rules.goal} stamps={stamps} tone="light" className="mt-2.5" />
+      <StampRow goal={rules.goal} stamps={stamps} look={loyalty.look} logoUrl={loyalty.logoUrl} className="mt-2.5 max-w-[360px]" />
       <p className="mt-2.5 text-[12.5px] leading-snug text-fg-2">
         {card?.stampedToday
           ? "Você já ganhou o selo de hoje nesta loja. O próximo vale a partir de amanhã."

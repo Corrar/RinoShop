@@ -12,6 +12,7 @@ import { parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
 import { disconnectStore } from "@/lib/google-calendar-sync";
+import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
 import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { rateLimit } from "@/lib/rate-limit";
@@ -175,6 +176,12 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     }
   }
 
+  // nome, logo, capa ou cor mudaram: os cartões na Carteira do Google mudam junto
+  const lookChanged = (["name", "logoUrl", "coverUrl"] as const).some((k) => (store[k] ?? null) !== (v[k] ?? null));
+  if (lookChanged || v.brandColor.toUpperCase() !== store.brandColor.toUpperCase()) {
+    const storeId = store.id;
+    inBackground(() => syncWalletStore(storeId));
+  }
   if (moved && v.address)
     after(() => ensureStoreGeo({ ...store, address: v.address, neighborhood: v.neighborhood, latitude: null, geocodedAt: null }));
   revalidatePath("/painel", "layout");

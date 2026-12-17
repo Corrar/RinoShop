@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules } from "@/lib/loyalty";
+import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
 /* ==========================================================================
    Cartão fidelidade no banco: selo ao concluir o pedido, prêmio gasto no
@@ -15,9 +15,81 @@ export const loyaltyStoreSelect = {
   loyaltyRewardPercent: true,
   loyaltyMaxDiscount: true,
   loyaltyMinOrder: true,
+  loyaltyRewardType: true,
+  loyaltyRewardAmount: true,
+  loyaltyRewardProductId: true,
 } satisfies Prisma.StoreSelect;
 
-export type StampResult = { stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
+/** Campos do visual do cartão (LookInput de lib/loyalty-look.ts) + nome da loja */
+export const loyaltyLookSelect = {
+  name: true,
+  brandColor: true,
+  coverUrl: true,
+  logoUrl: true,
+  loyaltyCardStyle: true,
+  loyaltyCardColor: true,
+  loyaltyStampIcon: true,
+  loyaltyCardName: true,
+} satisfies Prisma.StoreSelect;
+
+/** Produtos que podem ser prêmio: da loja, disponíveis, preço fechado e com estoque (ou sem controle) */
+export function rewardProductWhere(storeId: string) {
+  return {
+    storeId,
+    available: true,
+    priceType: "FIXED",
+    // remédio com receita não entra na sacola (só por consulta)
+    requiresPrescription: false,
+    OR: [{ stock: null }, { stock: { gt: 0 } }],
+  } satisfies Prisma.ProductWhereInput;
+}
+
+const rewardProductSelect = {
+  id: true,
+  storeId: true,
+  name: true,
+  price: true,
+  promoPrice: true,
+  imageUrl: true,
+  available: true,
+  priceType: true,
+  stock: true,
+  requiresPrescription: true,
+} satisfies Prisma.ProductSelect;
+
+type RewardProductRow = Prisma.ProductGetPayload<{ select: typeof rewardProductSelect }>;
+
+function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: string | null } {
+  return {
+    id: p.id,
+    name: p.name,
+    // preço unitário de agora: o promocional quando é menor
+    price: p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price,
+    usable: p.available && p.priceType === "FIXED" && !p.requiresPrescription && (p.stock == null || p.stock > 0),
+    imageUrl: p.imageUrl,
+  };
+}
+
+/** Produto do prêmio como está agora; null = sem id, apagado ou de outra loja */
+export async function getRewardProduct(storeId: string, productId: string | null | undefined): Promise<RewardProduct | null> {
+  if (!productId) return null;
+  const p = await db.product.findUnique({ where: { id: productId }, select: rewardProductSelect });
+  if (!p || p.storeId !== storeId) return null;
+  return toRewardProduct(p);
+}
+
+/** Produtos que o lojista pode escolher como prêmio (para o painel) */
+export async function listRewardProducts(storeId: string) {
+  const rows = await db.product.findMany({
+    where: rewardProductWhere(storeId),
+    orderBy: [{ section: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    take: 500,
+    select: rewardProductSelect,
+  });
+  return rows.map(toRewardProduct);
+}
+
+export type StampResult = { cardId: string; stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
 
 /**
  * Dá o selo de um pedido concluído (uma vez só por pedido). A linha do cartão é
@@ -66,14 +138,14 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
     );
     // marca o pedido mesmo sem selo: a decisão vale para sempre (não reavalia depois)
     const claimed = await tx.order.updateMany({ where: { id: o.id, loyaltyStamped: false }, data: { loyaltyStamped: true } });
-    if (!claimed.count || !check.ok) return { stamped: false, earned: false, stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0, goal: rules.goal };
+    if (!claimed.count || !check.ok) return { cardId: card.id, stamped: false, earned: false, stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0, goal: rules.goal };
 
     const next = addStamp({ stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0 }, rules.goal);
     await tx.loyaltyCard.update({
       where: { id: card.id },
       data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastStampAt: o.completedAt ?? new Date() },
     });
-    return { stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
+    return { cardId: card.id, stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
   });
 }
 
@@ -120,31 +192,31 @@ export async function getLoyaltyCard(storeId: string, userId: string | null | un
 /** Cartões do cliente em todas as lojas (perfil), os com prêmio primeiro */
 export async function getUserLoyaltyCards(userId: string) {
   const rows = await db.loyaltyCard.findMany({
-    where: { userId, OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }], store: { status: "ACTIVE" } },
+    // cartão salvo na Carteira do Google aparece mesmo sem selo
+    where: { userId, OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }], store: { status: "ACTIVE" } },
     orderBy: [{ rewards: "desc" }, { updatedAt: "desc" }],
     take: 30,
     select: {
       stamps: true,
       rewards: true,
+      walletGoogleAt: true,
       store: {
         select: {
           id: true,
           slug: true,
-          name: true,
-          logoUrl: true,
-          brandColor: true,
-          loyaltyEnabled: true,
-          loyaltyGoal: true,
-          loyaltyRewardPercent: true,
-          loyaltyMaxDiscount: true,
-          loyaltyMinOrder: true,
+          ...loyaltyLookSelect,
+          ...loyaltyStoreSelect,
+          loyaltyRewardProduct: { select: rewardProductSelect },
         },
       },
     },
   });
   // prêmio ganho continua valendo mesmo se a loja pausar o programa; cartão sem prêmio de loja pausada some
   return rows
-    .map((r) => ({ ...r, rules: loyaltyRules(r.store) }))
+    .map((r) => {
+      const p = r.store.loyaltyRewardProduct;
+      return { ...r, rules: loyaltyRules(r.store), product: p && p.storeId === r.store.id ? toRewardProduct(p) : null };
+    })
     .filter((r) => r.rules.enabled || r.rewards > 0);
 }
 

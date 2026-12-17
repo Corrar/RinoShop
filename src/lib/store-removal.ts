@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { cancelOrderWhere } from "./orders";
+import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 
 /**
  * Exclusão lógica da loja: ela some do app, do painel e das listas, mas pedidos, avaliações
@@ -20,6 +21,8 @@ export async function closeStore(store: { id: string; slug: string }, cancelReas
       slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
     },
   });
+  // cartões da loja na Carteira do Google ficam inativos (em segundo plano)
+  inBackground(() => deactivateWalletCards({ storeId: store.id }));
   const open = await db.order.findMany({ where: { storeId: store.id, status: { in: OPEN_ORDER_STATUS } }, select: { id: true } });
   const cancelled: string[] = [];
   for (const o of open)

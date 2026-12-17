@@ -13,12 +13,14 @@ import {
   resolveOptions,
   setLineNote,
   setLineQty,
+  subtotalOf,
   type CartLine,
   type CartTotals,
   type FulfillmentMode,
   type StoredLine,
 } from "@/lib/cart";
 import type { MenuProduct, StoreBasics, StoreCoupon } from "@/components/site/store/types";
+import { rewardFor, type RewardStatus } from "@/lib/loyalty";
 import {
   activeCartStore,
   cartStore,
@@ -60,8 +62,12 @@ type Ctx = {
   modes: FulfillmentMode[];
   mode: FulfillmentMode | null;
   coupon: StoreCoupon | null;
-  /** prêmio do cartão fidelidade: tem para usar? está ligado nesta sacola? */
-  reward: { available: boolean; on: boolean; setOn: (on: boolean) => void };
+  /**
+   * prêmio do cartão fidelidade: tem para usar? está ligado? `status` diz se ele vale nesta sacola
+   * (NEEDS_PRODUCT = falta o produto do prêmio; UNAVAILABLE = produto sumiu). `applied` = ligado e valendo
+   * (só então vai no pedido e tira o cupom). `saves` = quanto desconta nesta sacola.
+   */
+  reward: { available: boolean; on: boolean; setOn: (on: boolean) => void; status: RewardStatus | null; applied: boolean; saves: number };
   totals: CartTotals;
   /** bairro do endereço salvo no aparelho */
   neighborhood: string;
@@ -167,7 +173,25 @@ export function StorePageProvider({
   const rewardAvailable = Boolean(loyalty && !loyalty.isOwner && (loyalty.card?.rewards ?? 0) > 0);
   const [rewardOn, setRewardOn] = useState(true);
   const useReward = rewardAvailable && rewardOn;
-  const reward = useMemo(() => ({ available: rewardAvailable, on: useReward, setOn: setRewardOn }), [rewardAvailable, useReward]);
+  const prize = useMemo(
+    () =>
+      rewardAvailable && loyalty
+        ? rewardFor(loyalty.rules, { subtotal: subtotalOf(lines), productIds: lines.map((l) => l.productId) }, loyalty.rewardProduct)
+        : null,
+    [rewardAvailable, loyalty, lines],
+  );
+  const rewardApplied = useReward && prize?.status === "OK";
+  const reward = useMemo(
+    () => ({
+      available: rewardAvailable,
+      on: useReward,
+      setOn: setRewardOn,
+      status: prize?.status ?? null,
+      applied: rewardApplied,
+      saves: prize?.discount ?? 0,
+    }),
+    [rewardAvailable, useReward, prize, rewardApplied],
+  );
   const totals = useMemo(
     () =>
       computeTotals({
@@ -175,12 +199,12 @@ export function StorePageProvider({
         mode,
         deliveryFee: quote.fee,
         coupon,
-        reward: useReward ? loyalty?.rules : null,
+        reward: rewardApplied && loyalty ? { rules: loyalty.rules, product: loyalty.rewardProduct } : null,
         guest: store.loggedIn === false,
         returning: store.returning === true,
         usedCoupons: store.usedCoupons,
       }),
-    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules, store.loggedIn, store.returning, store.usedCoupons],
+    [lines, mode, quote.fee, coupon, rewardApplied, loyalty, store.loggedIn, store.returning, store.usedCoupons],
   );
 
   const write = useCallback(

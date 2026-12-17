@@ -1,43 +1,33 @@
 "use server";
 
 import { revalidatePath } from "@/lib/public-cache";
-import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { LOYALTY_GOAL, LOYALTY_PERCENT } from "@/lib/loyalty";
-import { applyLowerGoal } from "@/lib/loyalty-server";
-import { intField, moneyField } from "@/components/painel/schemas";
+import { applyLowerGoal, getRewardProduct } from "@/lib/loyalty-server";
+import { loyaltySettingsSchema } from "@/lib/loyalty-settings";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
-
-const schema = z
-  .object({
-    goal: intField({ min: LOYALTY_GOAL.min, max: LOYALTY_GOAL.max, label: "o número de compras" }),
-    rewardPercent: intField({ min: LOYALTY_PERCENT.min, max: LOYALTY_PERCENT.max, label: "a porcentagem" }),
-    maxDiscount: moneyField({ label: "o teto do desconto" }),
-    minOrder: moneyField({ label: "o pedido mínimo" }),
-  })
-  .transform((v, ctx) => {
-    if (v.goal == null) {
-      ctx.addIssue({ code: "custom", path: ["goal"], message: `Escolha de ${LOYALTY_GOAL.min} a ${LOYALTY_GOAL.max} compras.` });
-      return z.NEVER;
-    }
-    if (v.rewardPercent == null) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["rewardPercent"],
-        message: `Escolha de ${LOYALTY_PERCENT.min}% a ${LOYALTY_PERCENT.max}%.`,
-      });
-      return z.NEVER;
-    }
-    return { ...v, goal: v.goal, rewardPercent: v.rewardPercent };
-  });
+import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
 
 export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
-  const parsed = schema.safeParse(formToObject(fd));
-  if (!parsed.success) return invalid(parsed.error);
   const enabled = checked(fd, "enabled");
-  const v = parsed.data;
+  const raw = formToObject(fd);
+  // pausar com o produto do prêmio apagado: não exige escolher outro só para pausar
+  const pausingWithoutPrize = !enabled && raw.rewardType === "PRODUCT" && !raw.rewardProductId;
+  const parsed = loyaltySettingsSchema.safeParse(pausingWithoutPrize ? { ...raw, rewardProductId: "-" } : raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const v = pausingWithoutPrize ? { ...parsed.data, rewardProductId: null } : parsed.data;
+  // o produto que já era o prêmio (mesmo fora do ar agora) não trava o resto: o aviso no topo do painel
+  // continua pedindo outro; só um produto NOVO precisa poder ser prêmio
+  const unchanged = v.rewardProductId != null && v.rewardProductId === store.loyaltyRewardProductId;
+  if (v.rewardType === "PRODUCT" && !pausingWithoutPrize && !unchanged) {
+    const product = await getRewardProduct(store.id, v.rewardProductId);
+    if (!product?.usable)
+      return {
+        ok: false,
+        errors: { rewardProductId: ["Esse produto não pode ser prêmio: precisa estar disponível e ter preço fechado."] },
+      };
+  }
 
   await db.$transaction(async (tx) => {
     await tx.store.update({
@@ -45,14 +35,25 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
       data: {
         loyaltyEnabled: enabled,
         loyaltyGoal: v.goal,
-        loyaltyRewardPercent: v.rewardPercent,
+        loyaltyRewardType: v.rewardType,
+        // valores dos outros tipos ficam como estão: voltar para eles não perde o que foi escolhido
+        ...(v.rewardPercent != null && { loyaltyRewardPercent: v.rewardPercent }),
+        ...(v.rewardAmount != null && { loyaltyRewardAmount: v.rewardAmount }),
+        ...(v.rewardProductId != null && { loyaltyRewardProductId: v.rewardProductId }),
         loyaltyMaxDiscount: v.maxDiscount && v.maxDiscount > 0 ? v.maxDiscount : null,
         loyaltyMinOrder: v.minOrder && v.minOrder > 0 ? v.minOrder : null,
+        loyaltyCardStyle: v.cardStyle,
+        loyaltyCardColor: v.cardColor && v.cardColor !== store.brandColor.toUpperCase() ? v.cardColor : null,
+        loyaltyStampIcon: v.stampIcon,
+        loyaltyCardName: v.cardName,
       },
     });
     if (v.goal < store.loyaltyGoal) await applyLowerGoal(tx, store.id, v.goal);
   });
 
+  // cartões salvos na Carteira do Google mudam junto (regra, visual, pausa)
+  const storeId = store.id;
+  inBackground(() => syncWalletStore(storeId));
   revalidatePath("/painel/fidelidade");
   revalidatePath(`/loja/${store.slug}`);
   const was = store.loyaltyEnabled;

@@ -134,19 +134,19 @@ function CartBody({ titleId }: { titleId: string }) {
       return;
     }
     // cupom de uso único sem conta: avisa aqui em vez de o servidor recusar o pedido
-    if (totals.coupon?.needsLogin && !ctx.reward.on) {
+    if (totals.coupon?.needsLogin && !ctx.reward.applied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${totals.coupon.reason ?? "Este cupom vale uma vez por cliente. Entre na sua conta para usar."} Ou tire o cupom.`);
       return;
     }
     // cupom de uso único que a pessoa já usou aqui: o servidor recusaria o pedido inteiro
-    if (totals.coupon?.used && !ctx.reward.on) {
+    if (totals.coupon?.used && !ctx.reward.applied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${totals.coupon.reason} Tire o cupom para enviar.`);
       return;
     }
     // boas-vindas para quem já comprou: o servidor recusaria o pedido inteiro
-    if (totals.coupon?.notFirst && !ctx.reward.on) {
+    if (totals.coupon?.notFirst && !ctx.reward.applied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom para enviar.`);
       return;
@@ -186,8 +186,8 @@ function CartBody({ titleId }: { titleId: string }) {
         storeId: store.id,
         lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.answers ? { answers: l.answers } : {}) })),
         mode,
-        coupon: ctx.reward.on ? null : (ctx.cart?.coupon ?? null),
-        useReward: ctx.reward.on,
+        coupon: ctx.reward.applied ? null : (ctx.cart?.coupon ?? null),
+        useReward: ctx.reward.applied,
         neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
         payment: customer.payment,

@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
-import { Check, Gift, Loader2, Minus, Plus, Scale, Stamp } from "lucide-react";
+import { BadgeDollarSign, Check, Gift, Loader2, Minus, Package, Palette, Percent, Plus, Scale, Stamp, TriangleAlert } from "lucide-react";
 import { centsToInput, money, parseMoney } from "@/lib/format";
-import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount } from "@/lib/loyalty";
+import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount, rewardLabel, rulesText, type RewardProduct, type RewardType } from "@/lib/loyalty";
+import { CARD_NAME_MAX, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
+import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
-import { Field } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
-import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
+import { LoyaltyCardFace, STAMP_ICON_COMPONENT } from "@/components/site/loyalty/stamp-card";
 import { FormSection, MoneyInput, useActionForm } from "@/components/painel/fields";
 import { saveLoyalty } from "@/app/painel/fidelidade/actions";
 
@@ -18,20 +20,76 @@ export type LoyaltyFormData = {
   rewardPercent: number;
   maxDiscount: number | null;
   minOrder: number | null;
+  rewardType: RewardType;
+  rewardAmount: number | null;
+  rewardProductId: string | null;
+  cardStyle: CardStyle | null;
+  cardColor: string | null;
+  stampIcon: StampIcon | null;
+  cardName: string | null;
 };
+
+export type RewardChoice = RewardProduct & { imageUrl: string | null };
 
 const GOALS = [5, 8, 10, 12, 15];
 const PERCENTS = [10, 20, 30, 40, 50];
+const COLORS = ["#D64D7C", "#1E8E3E", "#6A3FB5", "#F29900", "#1A73E8", "#3C4043"];
+const STYLE_OPTIONS: { value: CardStyle; label: string }[] = [
+  { value: "color", label: "Cor" },
+  { value: "photo", label: "Foto" },
+  { value: "dark", label: "Escuro" },
+  { value: "light", label: "Claro" },
+];
+const ICON_OPTIONS: { value: StampIcon; label: string }[] = [
+  { value: "logo", label: "Logo" },
+  { value: "check", label: "Check" },
+  { value: "star", label: "Estrela" },
+  { value: "heart", label: "Coração" },
+  { value: "coffee", label: "Café" },
+  { value: "pizza", label: "Pizza" },
+  { value: "cake", label: "Bolo" },
+  { value: "paw", label: "Pata" },
+  { value: "scissors", label: "Tesoura" },
+];
+const REWARD_OPTIONS: { value: RewardType; label: string; icon: ReactNode }[] = [
+  { value: "PRODUCT", label: "Produto", icon: <Package /> },
+  { value: "PERCENT", label: "%", icon: <Percent /> },
+  { value: "FIXED", label: "R$", icon: <BadgeDollarSign /> },
+];
 
-export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; avgTicket: number | null }) {
+export function LoyaltyForm({
+  initial,
+  avgTicket,
+  products,
+  storeName,
+  brandColor,
+  logoUrl,
+  coverUrl,
+}: {
+  initial: LoyaltyFormData;
+  avgTicket: number | null;
+  /** produtos que podem ser prêmio (disponíveis, preço fechado, com estoque) */
+  products: RewardChoice[];
+  storeName: string;
+  brandColor: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+}) {
   const { state, pending, onSubmit, err } = useActionForm(saveLoyalty);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [goal, setGoal] = useState(initial.goal);
   const [pct, setPct] = useState(initial.rewardPercent);
   const [maxDiscount, setMaxDiscount] = useState(centsToInput(initial.maxDiscount));
   const [minOrder, setMinOrder] = useState(centsToInput(initial.minOrder));
+  const [rewardType, setRewardType] = useState<RewardType>(initial.rewardType);
+  const [amount, setAmount] = useState(centsToInput(initial.rewardAmount));
+  const [productId, setProductId] = useState(initial.rewardProductId ?? "");
+  const [style, setStyle] = useState<CardStyle>(initial.cardStyle === "photo" && !coverUrl ? "color" : (initial.cardStyle ?? "color"));
+  const [color, setColor] = useState(initial.cardColor ?? "");
+  const [icon, setIcon] = useState<StampIcon>(initial.stampIcon ?? (logoUrl ? "logo" : "check"));
+  const [name, setName] = useState(initial.cardName ?? "");
 
-  const snapshot = JSON.stringify([enabled, goal, pct, maxDiscount, minOrder]);
+  const snapshot = JSON.stringify([enabled, goal, pct, maxDiscount, minOrder, rewardType, amount, productId, style, color, icon, name]);
   const [saved, setSaved] = useState(snapshot);
   const [lastState, setLastState] = useState(state);
   // salvou com sucesso: o que está na tela vira o "salvo"
@@ -46,22 +104,47 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
     const n = parseMoney(v);
     return Number.isFinite(n) && n > 0 ? n : null;
   };
+  const product = products.find((p) => p.id === productId) ?? null;
   const rules = loyaltyRules({
     loyaltyEnabled: enabled,
     loyaltyGoal: goal,
     loyaltyRewardPercent: pct,
     loyaltyMaxDiscount: cents(maxDiscount),
     loyaltyMinOrder: cents(minOrder),
+    loyaltyRewardType: rewardType,
+    loyaltyRewardAmount: cents(amount),
+    loyaltyRewardProductId: productId || null,
   });
+  const look = resolveLook({
+    loyaltyCardStyle: style,
+    loyaltyCardColor: color || null,
+    loyaltyStampIcon: icon,
+    loyaltyCardName: name,
+    brandColor,
+    coverUrl,
+    logoUrl,
+  });
+  const label =
+    rewardType === "PRODUCT" && !product ? "Escolha o produto" : rewardType === "FIXED" && !cents(amount) ? "Diga o valor" : rewardLabel(rules, product, money);
+  // o produto salvo como prêmio sumiu (apagado, esgotado, virou "a partir de"): o cliente não consegue usar
+  const prizeGone = initial.rewardType === "PRODUCT" && !products.some((p) => p.id === initial.rewardProductId);
+
   // custo real: o prêmio sai 1 vez a cada meta + 1 compras
-  const effective = pct / (goal + 1);
   const ticket = avgTicket && avgTicket > 0 ? avgTicket : null;
-  const sampleReward = ticket ? rewardDiscount(rules, ticket) : null;
+  const prizeCost = rewardType === "PERCENT" ? (ticket ? rewardDiscount(rules, ticket) : null) : rewardType === "FIXED" ? cents(amount) : (product?.price ?? null);
+  const effective = rewardType === "PERCENT" ? pct / (goal + 1) : prizeCost != null && ticket ? (prizeCost / ticket / (goal + 1)) * 100 : null;
   const sample = { stamps: Math.max(0, goal - 3), rewards: 0 };
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
+    <form onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6">
       <div className="grid min-w-0 gap-5">
+        {prizeGone && (
+          <p role="alert" className="flex items-start gap-3 rounded-[22px] bg-[#FFF4E0] p-4 text-[13.5px] font-medium leading-snug text-[#7A4A00]">
+            <TriangleAlert className="mt-0.5 size-[18px] shrink-0" />
+            O produto do prêmio não está mais disponível. Escolha outro para seus clientes poderem usar o prêmio.
+          </p>
+        )}
+
         {/* liga / pausa */}
         <label
           className={cn(
@@ -106,12 +189,97 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
           </span>
         </label>
 
-        <FormSection
-          icon={<Gift />}
-          title="A regra"
-          description="Escolha quantas compras enchem o cartão e quanto vale o prêmio na compra seguinte."
-        >
-          <Field label="Compras para ganhar o prêmio" error={err("goal")}>
+        <FormSection icon={<Palette />} title="Visual do cartão" description="Mudou aqui, muda para todos os clientes, inclusive na Carteira do Google.">
+          <Field label="Visual" error={err("cardStyle")}>
+            <input type="hidden" name="cardStyle" value={style} />
+            <Pills
+              label="Visual do cartão"
+              options={STYLE_OPTIONS.map((o) => ({ ...o, disabled: o.value === "photo" && !coverUrl }))}
+              value={style}
+              onChange={setStyle}
+            />
+            {!coverUrl && <p className="mt-2 text-[12.5px] text-fg-3">Envie uma foto de capa em Loja para usar este visual.</p>}
+          </Field>
+
+          <Field label="Cor" error={err("cardColor")}>
+            <input type="hidden" name="cardColor" value={color} />
+            <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="Cor do cartão">
+              <Swatch color={brandColor} active={!color} onClick={() => setColor("")} label="Cor da marca" />
+              {COLORS.map((c) => (
+                <Swatch key={c} color={c} active={color.toUpperCase() === c} onClick={() => setColor(c)} label={c} />
+              ))}
+              <label
+                className={cn(
+                  "relative grid size-9 cursor-pointer place-items-center rounded-full bg-[conic-gradient(#EB3B25,#F29900,#1E8E3E,#1A73E8,#6A3FB5,#EB3B25)] has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-ink/15",
+                  color && !COLORS.includes(color.toUpperCase()) && "ring-2 ring-ink ring-offset-2",
+                )}
+                title="Outra cor"
+              >
+                <input
+                  type="color"
+                  value={color || brandColor}
+                  onChange={(e) => setColor(e.target.value.toUpperCase())}
+                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  aria-label="Escolher outra cor"
+                />
+              </label>
+              <span className="text-[12.5px] text-fg-3">{color ? "" : "Cor da marca"}</span>
+            </div>
+            {look.lowContrast && style !== "dark" && style !== "light" && (
+              <p className="mt-2 text-[12.5px] font-medium text-[#a05a00]">Pouco contraste: o texto pode ficar difícil de ler.</p>
+            )}
+          </Field>
+
+          <Field label="Ícone do selo" error={err("stampIcon")}>
+            <input type="hidden" name="stampIcon" value={icon} />
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Ícone do selo">
+              {ICON_OPTIONS.filter((o) => o.value !== "logo" || logoUrl).map((o) => {
+                const Icon = o.value === "logo" ? null : STAMP_ICON_COMPONENT[o.value];
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={icon === o.value}
+                    onClick={() => setIcon(o.value)}
+                    className={cn(
+                      "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors [&_svg]:size-4",
+                      icon === o.value ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3",
+                    )}
+                  >
+                    {Icon ? (
+                      <Icon />
+                    ) : (
+                      <span className="relative size-4 overflow-hidden rounded-full bg-white">
+                        {logoUrl && <UploadedImage src={logoUrl} alt="" sizes="16px" className="object-cover" />}
+                      </span>
+                    )}
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+
+          <Field label="Nome do cartão" hint="Opcional. Ex.: Clube da Doceria." error={err("cardName")} htmlFor="cardName">
+            <div className="relative">
+              <Input
+                id="cardName"
+                name="cardName"
+                value={name}
+                maxLength={CARD_NAME_MAX}
+                placeholder="Cartão fidelidade"
+                onChange={(e) => setName(e.target.value.replace(/\s+/g, " "))}
+                className="pr-16"
+              />
+              <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[12px] tabular-nums text-fg-3">
+                {name.trim().length}/{CARD_NAME_MAX}
+              </span>
+            </div>
+          </Field>
+        </FormSection>
+
+        <FormSection icon={<Gift />} title="A regra" description="Quantas compras enchem o cartão e o que o cliente ganha na compra seguinte.">
+          <Field label="Quantidade de selos" hint={`De ${LOYALTY_GOAL.min} a ${LOYALTY_GOAL.max}.`} error={err("goal")}>
             <NumberPicker
               name="goal"
               value={goal}
@@ -120,67 +288,136 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
               max={LOYALTY_GOAL.max}
               step={1}
               presets={GOALS}
-              unit={(n) => (n === 1 ? "compra" : "compras")}
-              label="compras"
-            />
-          </Field>
-          <Field label="Desconto do prêmio (nos itens)" error={err("rewardPercent")}>
-            <NumberPicker
-              name="rewardPercent"
-              value={pct}
-              onChange={setPct}
-              min={LOYALTY_PERCENT.min}
-              max={LOYALTY_PERCENT.max}
-              step={5}
-              presets={PERCENTS}
-              unit={() => "% off"}
-              label="porcentagem"
+              unit={(n) => (n === 1 ? "selo" : "selos")}
+              label="selos"
             />
           </Field>
 
-          <div className="flex items-start gap-3 rounded-[18px] bg-sunken/70 p-4">
-            <Scale className="mt-0.5 size-[18px] shrink-0 text-fg-2" />
-            <p className="text-[13px] leading-relaxed text-fg-2">
-              Na prática, é como dar <b className="text-ink">{effective.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b> de
-              desconto em cada compra, só que o cliente precisa voltar {goal + 1} vezes para usar.
-              {sampleReward != null && ticket && (
-                <>
-                  {" "}
-                  Com o seu ticket médio de {money(ticket)}, o prêmio sai por volta de <b className="text-ink">{money(sampleReward)}</b>.
-                </>
+          <Field label="Recompensa" error={err("rewardType")}>
+            <input type="hidden" name="rewardType" value={rewardType} />
+            <Pills label="Tipo de recompensa" options={REWARD_OPTIONS} value={rewardType} onChange={setRewardType} />
+          </Field>
+
+          {/* prêmio salvo que saiu da lista (indisponível, preço "a partir de"): continua sendo enviado até o lojista trocar */}
+          {rewardType === "PRODUCT" && productId && !products.some((p) => p.id === productId) && (
+            <input type="hidden" name="rewardProductId" value={productId} />
+          )}
+          {rewardType === "PRODUCT" && (
+            <Field label="Produto do prêmio" hint="O cliente ganha 1 unidade. Só produtos disponíveis e com preço fechado podem ser prêmio." error={err("rewardProductId")}>
+              {products.length ? (
+                <ul className="grid max-h-[320px] gap-1.5 overflow-y-auto rounded-[18px] bg-sunken/60 p-1.5" role="radiogroup" aria-label="Produto do prêmio">
+                  {products.map((p) => (
+                    <li key={p.id}>
+                      <label
+                        className={cn(
+                          "flex cursor-pointer items-center gap-3 rounded-[14px] p-2 pr-3 transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-ink/10",
+                          productId === p.id ? "bg-card shadow-float" : "hover:bg-card/70",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="rewardProductId"
+                          value={p.id}
+                          checked={productId === p.id}
+                          onChange={() => setProductId(p.id)}
+                          className="sr-only"
+                        />
+                        <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-sunken text-fg-3">
+                          {p.imageUrl ? <UploadedImage src={p.imageUrl} alt="" sizes="40px" className="object-cover" /> : <Package className="size-4" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px] font-medium text-ink">{p.name}</span>
+                          <span className="block text-[12.5px] text-fg-2">{money(p.price)}</span>
+                        </span>
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]",
+                            productId === p.id ? "border-ink bg-ink text-white" : "border-line-2",
+                          )}
+                        >
+                          {productId === p.id && <Check className="size-3" strokeWidth={3.5} />}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rounded-[18px] bg-sunken/70 p-4 text-[13px] leading-snug text-fg-2">
+                  Nenhum produto pode ser prêmio ainda: precisa estar disponível e ter preço fechado.
+                </p>
               )}
-              {effective > 8 && (
-                <span className="mt-1 block font-medium text-[#a05a00]">
-                  Generoso: vale colocar um teto no desconto abaixo para proteger sua margem.
-                </span>
-              )}
-            </p>
-          </div>
+            </Field>
+          )}
+
+          {rewardType === "PERCENT" ? (
+            <>
+              <Field label="Desconto do prêmio (nos itens)" error={err("rewardPercent")}>
+                <NumberPicker
+                  name="rewardPercent"
+                  value={pct}
+                  onChange={setPct}
+                  min={LOYALTY_PERCENT.min}
+                  max={LOYALTY_PERCENT.max}
+                  step={5}
+                  presets={PERCENTS}
+                  unit={() => "% off"}
+                  label="porcentagem"
+                />
+              </Field>
+              <Field label="Teto do desconto" hint="Opcional. Ex.: 40% off, mas no máximo R$ 30,00." error={err("maxDiscount")} htmlFor="maxDiscount">
+                <MoneyInput id="maxDiscount" name="maxDiscount" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} />
+              </Field>
+            </>
+          ) : (
+            // escondidos: voltar para % não perde o que estava escolhido
+            <>
+              <input type="hidden" name="rewardPercent" value={pct} />
+              <input type="hidden" name="maxDiscount" value={maxDiscount} />
+            </>
+          )}
+
+          {rewardType === "FIXED" ? (
+            <Field label="Valor do desconto" hint="De R$ 1 a R$ 500, descontado dos itens." error={err("rewardAmount")} htmlFor="rewardAmount">
+              <MoneyInput id="rewardAmount" name="rewardAmount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </Field>
+          ) : (
+            <input type="hidden" name="rewardAmount" value={amount} />
+          )}
+
+          {effective != null && (
+            <div className="flex items-start gap-3 rounded-[18px] bg-sunken/70 p-4">
+              <Scale className="mt-0.5 size-[18px] shrink-0 text-fg-2" />
+              <p className="text-[13px] leading-relaxed text-fg-2">
+                Na prática, é como dar <b className="text-ink">{effective.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b> de
+                desconto em cada compra, só que o cliente precisa voltar {goal + 1} vezes para usar.
+                {prizeCost != null && ticket && (
+                  <>
+                    {" "}
+                    Com o seu ticket médio de {money(ticket)}, o prêmio sai por volta de <b className="text-ink">{money(prizeCost)}</b>.
+                  </>
+                )}
+                {effective > 8 && (
+                  <span className="mt-1 block font-medium text-[#a05a00]">
+                    {rewardType === "PERCENT"
+                      ? "Generoso: vale colocar um teto no desconto para proteger sua margem."
+                      : "Generoso: confira se o prêmio cabe na sua margem."}
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
         </FormSection>
 
-        <FormSection
-          icon={<Check />}
-          title="Proteções"
-          description="Opcionais. Deixe em branco para não limitar."
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Teto do desconto"
-              hint="Ex.: 40% off, mas no máximo R$ 30,00."
-              error={err("maxDiscount")}
-              htmlFor="maxDiscount"
-            >
-              <MoneyInput id="maxDiscount" name="maxDiscount" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} />
-            </Field>
-            <Field
-              label="Pedido mínimo para ganhar selo"
-              hint="Compras menores não contam selo."
-              error={err("minOrder")}
-              htmlFor="minOrder"
-            >
-              <MoneyInput id="minOrder" name="minOrder" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
-            </Field>
-          </div>
+        <FormSection icon={<Check />} title="Proteções" description="Opcional. Deixe em branco para não limitar.">
+          <Field
+            label="Pedido mínimo para ganhar selo"
+            hint="Compras menores não contam selo."
+            error={err("minOrder")}
+            htmlFor="minOrder"
+          >
+            <MoneyInput id="minOrder" name="minOrder" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
+          </Field>
           <ul className="grid gap-2 text-[13px] leading-snug text-fg-2">
             {[
               "1 selo por dia na sua loja: dividir uma compra em várias não enche o cartão.",
@@ -201,12 +438,23 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
 
       {/* prévia ao vivo, como o cliente vê */}
       <aside className="grid gap-3 lg:sticky lg:top-6">
-        <p className="text-[13px] font-medium text-fg-2">Prévia na sua página</p>
-        {/* a prévia mostra o cartão ligado (desligado, dizia "a loja pausou" a quem nunca ligou) */}
-        <StoreLoyaltyCard rules={{ ...rules, enabled: true }} card={sample} loggedIn isOwner={false} loginHref="#" />
+        <p className="text-[13px] font-medium text-fg-2">Prévia</p>
+        <LoyaltyCardFace
+          look={look}
+          storeName={storeName}
+          logoUrl={logoUrl}
+          coverUrl={coverUrl}
+          goal={goal}
+          stamps={sample.stamps}
+          rewardLabel={label}
+          className="drop-shadow-[0_14px_20px_rgb(0_0_0/.14)]"
+        />
+        <p className="text-[13px] leading-snug text-fg-2">
+          O cliente vê: <b className="font-semibold text-ink">{rulesText(rules, label, money)}</b> 1 selo por pedido concluído no app, até 1 por
+          dia.
+        </p>
         <p className="text-[12.5px] leading-snug text-fg-3">
-          Exemplo de um cliente com {sample.stamps} {sample.stamps === 1 ? "selo" : "selos"}. Quem ainda não tem conta vê a regra e um
-          botão para entrar.
+          Exemplo de um cliente com {sample.stamps} {sample.stamps === 1 ? "selo" : "selos"}.
         </p>
       </aside>
 
@@ -304,5 +552,55 @@ function NumberPicker({
         ))}
       </div>
     </div>
+  );
+}
+
+/** Escolha única em pílulas (segmentado) */
+function Pills<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string; icon?: ReactNode; disabled?: boolean }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="grid auto-cols-fr grid-flow-col overflow-hidden rounded-full border border-line-2" role="radiogroup" aria-label={label}>
+      {options.map((o, i) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          disabled={o.disabled}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "inline-flex h-10 items-center justify-center gap-1.5 text-[13.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-4",
+            i > 0 && "border-l border-line-2",
+            value === o.value ? "bg-coral-soft text-ink" : "bg-card text-fg hover:bg-hover",
+          )}
+        >
+          {value === o.value ? <Check strokeWidth={3} /> : o.icon}
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Swatch({ color, active, onClick, label }: { color: string; active: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      className={cn("size-9 rounded-full transition-transform active:scale-95", active && "ring-2 ring-ink ring-offset-2")}
+      style={{ background: color }}
+    />
   );
 }

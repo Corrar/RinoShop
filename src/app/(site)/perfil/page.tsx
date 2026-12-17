@@ -14,8 +14,11 @@ import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
-import { progressText } from "@/lib/loyalty";
-import { StampRow } from "@/components/site/loyalty/stamp-card";
+import { progressText, rewardLabel } from "@/lib/loyalty";
+import { resolveLook } from "@/lib/loyalty-look";
+import { LoyaltyCardFace } from "@/components/site/loyalty/stamp-card";
+import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
+import { walletEnabled } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 
@@ -196,7 +199,7 @@ function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; ca
         />
       </Card>
 
-      {cards.length > 0 && <LoyaltyCardsCard cards={cards} />}
+      {cards.length > 0 && <LoyaltyCardsCard cards={cards} userId={user.id} />}
 
       {/* atalhos com ícones 3D */}
       <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
@@ -220,8 +223,9 @@ function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; ca
 }
 
 /** Cartões fidelidade da pessoa: prêmios prontos primeiro */
-function LoyaltyCardsCard({ cards }: { cards: LoyaltyCards }) {
+function LoyaltyCardsCard({ cards, userId }: { cards: LoyaltyCards; userId: string }) {
   const ready = cards.filter((c) => c.rewards > 0).length;
+  const wallet = walletEnabled();
   return (
     <Card
       className="rise"
@@ -234,30 +238,31 @@ function LoyaltyCardsCard({ cards }: { cards: LoyaltyCards }) {
           : "Cada pedido concluído pelo app vale 1 selo na loja."
       }
     >
-      <ul className="-mx-1 grid gap-1">
-        {cards.map((c) => (
-          <li key={c.store.id}>
-            <Link
-              href={`/loja/${c.store.slug}`}
-              className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-[18px] px-1 py-2.5 transition-colors hover:bg-hover"
-            >
-              <StoreLogo name={c.store.name} logoUrl={c.store.logoUrl} color={c.store.brandColor} size={40} />
-              <div className="min-w-0">
-                <p className="truncate text-[14.5px] font-semibold text-ink">{c.store.name}</p>
-                <p className={cn("truncate text-[12.5px]", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
-                  {progressText(c, c.rules)}
+      <ul className="grid gap-4">
+        {cards.map((c) => {
+          const label = rewardLabel(c.rules, c.product, money);
+          return (
+            <li key={c.store.id}>
+              <Link href={`/loja/${c.store.slug}`} className="group block rounded-[20px] focus-visible:outline-offset-4">
+                <LoyaltyCardFace
+                  look={resolveLook(c.store)}
+                  storeName={c.store.name}
+                  logoUrl={c.store.logoUrl}
+                  coverUrl={c.store.coverUrl}
+                  goal={c.rules.goal}
+                  stamps={c.stamps}
+                  rewardReady={c.rewards > 0}
+                  rewardLabel={label}
+                  className="transition-transform group-active:scale-[.99]"
+                />
+                <p className={cn("mt-2 px-1 text-[13px] leading-snug", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
+                  {progressText(c, c.rules, label)}
                 </p>
-              </div>
-              <StampRow
-                goal={c.rules.goal}
-                stamps={c.stamps}
-                rewardReady={c.rewards > 0}
-                tone="light"
-                className="col-start-2 max-w-[300px] [&>li]:max-w-6"
-              />
-            </Link>
-          </li>
-        ))}
+              </Link>
+              {wallet && c.rules.enabled && c.store.ownerId !== userId && <GoogleWalletButton storeId={c.store.id} className="mt-3" />}
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );

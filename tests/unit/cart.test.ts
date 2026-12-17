@@ -24,6 +24,20 @@ import {
   type CartProduct,
 } from "@/lib/cart";
 import { answerText } from "@/lib/service-questions";
+import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
+
+const loyalty = (over: Partial<LoyaltyRules> = {}): LoyaltyRules => ({
+  enabled: true,
+  goal: 10,
+  rewardPercent: 40,
+  maxDiscount: null,
+  minOrder: null,
+  rewardType: "PERCENT",
+  rewardAmount: null,
+  rewardProductId: null,
+  ...over,
+});
+const smashPrize: RewardProduct = { id: "smash", name: "Smash Duplo", price: 2490, usable: true };
 
 const products = new Map<string, CartProduct>(
   [
@@ -103,14 +117,73 @@ describe("computeTotals", () => {
       mode: "DELIVERY",
       deliveryFee: 500,
       coupon: coupon({ discountValue: 15 }),
-      reward: { rewardPercent: 40, maxDiscount: null },
+      reward: { rules: loyalty(), product: null },
     });
+    expect(t.rewardStatus).toBe("OK");
     expect(t.coupon).toBeNull();
     expect(t.discount).toBe(0);
     expect(t.loyaltyDiscount).toBe(Math.round(8270 * 0.4));
     expect(t.total).toBe(8270 - 3308 + 500);
     const msg = buildOrderMessage({ storeName: "Loja", lines: cart(), totals: t, mode: "DELIVERY", customer: { name: "Ana" }, payment: "PIX" });
     expect(msg).toContain("Prêmio do cartão fidelidade: -R$ 33,08");
+  });
+
+  it("prêmio de produto com o produto na sacola: desconta 1 unidade e tira o cupom", () => {
+    const t = computeTotals({
+      lines: cart(),
+      mode: "PICKUP",
+      deliveryFee: 0,
+      coupon: coupon({ discountValue: 15 }),
+      reward: { rules: loyalty({ rewardType: "PRODUCT", rewardProductId: "smash" }), product: smashPrize },
+    });
+    expect(t.rewardStatus).toBe("OK");
+    expect(t.loyaltyDiscount).toBe(2490);
+    expect(t.coupon).toBeNull();
+    expect(t.total).toBe(8270 - 2490);
+  });
+
+  it("prêmio de produto sem o produto na sacola: nada de desconto e o cupom continua valendo", () => {
+    const lines = resolveLines(addLine([], "xtudo", 2), products);
+    const t = computeTotals({
+      lines,
+      mode: "PICKUP",
+      deliveryFee: 0,
+      coupon: coupon({ discountValue: 10 }),
+      reward: { rules: loyalty({ rewardType: "PRODUCT", rewardProductId: "smash" }), product: smashPrize },
+    });
+    expect(t.rewardStatus).toBe("NEEDS_PRODUCT");
+    expect(t.loyaltyDiscount).toBe(0);
+    expect(t.coupon?.valid).toBe(true);
+    expect(t.discount).toBe(658);
+  });
+
+  it("prêmio de produto indisponível: status UNAVAILABLE e sem desconto", () => {
+    const t = computeTotals({
+      lines: cart(),
+      mode: "PICKUP",
+      deliveryFee: 0,
+      coupon: null,
+      reward: { rules: loyalty({ rewardType: "PRODUCT", rewardProductId: "smash" }), product: { ...smashPrize, usable: false } },
+    });
+    expect(t.rewardStatus).toBe("UNAVAILABLE");
+    expect(t.loyaltyDiscount).toBe(0);
+  });
+
+  it("prêmio em R$ maior que os itens: desconta os itens inteiros e sobra só a entrega", () => {
+    const lines = resolveLines(addLine([], "xtudo", 1), products);
+    const t = computeTotals({
+      lines,
+      mode: "DELIVERY",
+      deliveryFee: 500,
+      coupon: null,
+      reward: { rules: loyalty({ rewardType: "FIXED", rewardAmount: 50_00 }), product: null },
+    });
+    expect(t.loyaltyDiscount).toBe(3290);
+    expect(t.total).toBe(500);
+  });
+
+  it("sem prêmio: rewardStatus null", () => {
+    expect(computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 0, coupon: null }).rewardStatus).toBeNull();
   });
 
   it("pedido gravado: mensagem leva o acompanhamento e pede o aceite no painel", () => {

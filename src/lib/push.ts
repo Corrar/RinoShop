@@ -9,7 +9,9 @@ import { ORDER_WAIT_ALERT_MIN, orderNumber } from "./constants";
 import { orderToken, readOrderItems } from "./orders";
 import { orderTotalText } from "./price-type";
 import { siteUrl } from "./site";
-import { loyaltyRules, progressText } from "./loyalty";
+import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
+import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
+import { money } from "./format";
 import { buttonEmail, sendEmail } from "./email";
 
 /**
@@ -179,14 +181,7 @@ export async function notifyOrderStatus(orderId: string) {
         completedAt: true,
         loyaltyStamped: true,
         store: {
-          select: {
-            name: true,
-            loyaltyEnabled: true,
-            loyaltyGoal: true,
-            loyaltyRewardPercent: true,
-            loyaltyMaxDiscount: true,
-            loyaltyMinOrder: true,
-          },
+          select: { name: true, ...loyaltyStoreSelect },
         },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
@@ -199,7 +194,11 @@ export async function notifyOrderStatus(orderId: string) {
         where: { storeId_userId: { storeId: o.storeId, userId: o.userId } },
         select: { stamps: true, rewards: true, lastStampAt: true },
       });
-      if (card?.lastStampAt?.getTime() === o.completedAt.getTime()) loyalty = progressText(card, loyaltyRules(o.store));
+      if (card?.lastStampAt?.getTime() === o.completedAt.getTime()) {
+        const rules = loyaltyRules(o.store);
+        const product = rules.rewardType === "PRODUCT" ? await getRewardProduct(o.storeId, rules.rewardProductId) : null;
+        loyalty = progressText(card, rules, rewardLabel(rules, product, money));
+      }
     }
     const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty });
     if (msg) {

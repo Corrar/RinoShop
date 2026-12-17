@@ -9,8 +9,9 @@ import { localDayKey } from "@/lib/dates";
    - no máximo 1 selo por dia na mesma loja e só pedidos a partir do valor
      mínimo: dividir uma compra em várias não enche o cartão;
    - o dono da loja não junta selo na própria loja;
-   - completou a meta, ganha 1 prêmio (desconto % nos itens, com teto opcional),
-     usado num próximo pedido. O pedido com prêmio não conta selo e não soma
+   - completou a meta, ganha 1 prêmio, que a loja escolhe: desconto % nos itens
+     (com teto opcional), desconto em R$ ou 1 produto do cardápio grátis (vale
+     quando o produto está na sacola). Usado num próximo pedido. O pedido com prêmio não conta selo e não soma
      com cupom (vale o prêmio). Pedido cancelado devolve o prêmio.
    ========================================================================== */
 
@@ -18,6 +19,11 @@ export const LOYALTY_GOAL = { min: 3, max: 30, default: 10 } as const;
 export const LOYALTY_PERCENT = { min: 5, max: 100, default: 40 } as const;
 /** prêmios guardados ao mesmo tempo (evita acumular para um pedido gigante) */
 export const LOYALTY_MAX_REWARDS = 3;
+/** desconto em R$ (centavos) */
+export const LOYALTY_FIXED = { min: 100, max: 50_000 } as const;
+
+export type RewardType = "PERCENT" | "FIXED" | "PRODUCT";
+export const REWARD_TYPES: readonly RewardType[] = ["PERCENT", "FIXED", "PRODUCT"];
 
 export type LoyaltyRules = {
   enabled: boolean;
@@ -29,6 +35,12 @@ export type LoyaltyRules = {
   maxDiscount: number | null;
   /** pedido mínimo para contar selo (centavos); null = qualquer valor */
   minOrder: number | null;
+  /** o que o prêmio dá */
+  rewardType: RewardType;
+  /** FIXED: valor do desconto (centavos) */
+  rewardAmount: number | null;
+  /** PRODUCT: produto grátis (null = apagado: prêmio indisponível) */
+  rewardProductId: string | null;
 };
 
 type StoreLoyaltyFields = {
@@ -37,6 +49,9 @@ type StoreLoyaltyFields = {
   loyaltyRewardPercent: number;
   loyaltyMaxDiscount: number | null;
   loyaltyMinOrder: number | null;
+  loyaltyRewardType: string;
+  loyaltyRewardAmount: number | null;
+  loyaltyRewardProductId: string | null;
 };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
@@ -53,7 +68,45 @@ export function loyaltyRules(s: StoreLoyaltyFields): LoyaltyRules {
     ),
     maxDiscount: s.loyaltyMaxDiscount && s.loyaltyMaxDiscount > 0 ? s.loyaltyMaxDiscount : null,
     minOrder: s.loyaltyMinOrder && s.loyaltyMinOrder > 0 ? s.loyaltyMinOrder : null,
+    ...rewardOf(s),
   };
+}
+
+function rewardOf(s: StoreLoyaltyFields): Pick<LoyaltyRules, "rewardType" | "rewardAmount" | "rewardProductId"> {
+  const amount = s.loyaltyRewardAmount && Number.isFinite(s.loyaltyRewardAmount) && s.loyaltyRewardAmount > 0 ? s.loyaltyRewardAmount : null;
+  if (s.loyaltyRewardType === "FIXED" && amount)
+    return { rewardType: "FIXED", rewardAmount: clamp(amount, LOYALTY_FIXED.min, LOYALTY_FIXED.max), rewardProductId: null };
+  if (s.loyaltyRewardType === "PRODUCT") return { rewardType: "PRODUCT", rewardAmount: null, rewardProductId: s.loyaltyRewardProductId || null };
+  return { rewardType: "PERCENT", rewardAmount: null, rewardProductId: null };
+}
+
+/** Produto do prêmio como está agora (preço = unitário atual, promocional se menor, sem adicionais) */
+export type RewardProduct = { id: string; name: string; price: number; usable: boolean; imageUrl?: string | null };
+/** OK = vale neste pedido; NEEDS_PRODUCT = falta o produto na sacola; UNAVAILABLE = produto sumiu ou não pode ser prêmio */
+export type RewardStatus = "OK" | "NEEDS_PRODUCT" | "UNAVAILABLE";
+
+/** Quanto o prêmio desconta neste pedido (centavos) */
+export function rewardFor(
+  rules: LoyaltyRules,
+  cart: { subtotal: number; productIds: readonly string[] },
+  product: RewardProduct | null,
+): { discount: number; status: RewardStatus } {
+  if (rules.rewardType === "PRODUCT") {
+    if (!product || !product.usable || product.id !== rules.rewardProductId) return { discount: 0, status: "UNAVAILABLE" };
+    if (!cart.productIds.includes(product.id)) return { discount: 0, status: "NEEDS_PRODUCT" };
+    return { discount: Math.max(0, Math.min(product.price, cart.subtotal)), status: "OK" };
+  }
+  if (cart.subtotal <= 0) return { discount: 0, status: "OK" };
+  if (rules.rewardType === "FIXED") return { discount: Math.min(rules.rewardAmount ?? 0, cart.subtotal), status: "OK" };
+  return { discount: rewardDiscount(rules, cart.subtotal), status: "OK" };
+}
+
+/** "40% off", "R$ 20,00 de desconto", "1 Bolo de pote de ninho" */
+export function rewardLabel(rules: LoyaltyRules, product: RewardProduct | null, money: (c: number) => string) {
+  if (rules.rewardType === "PRODUCT")
+    return product && product.id === rules.rewardProductId ? `1 ${product.name}` : "prêmio indisponível no momento";
+  if (rules.rewardType === "FIXED") return `${money(rules.rewardAmount ?? 0)} de desconto`;
+  return `${rules.rewardPercent}% off`;
 }
 
 /** Desconto do prêmio sobre os itens (centavos) */
@@ -95,24 +148,24 @@ export function addStamp(card: CardState, goal: number): CardState & { earned: b
   return { stamps: stamps - goal, rewards: card.rewards + 1, earned: true };
 }
 
-/** "Faltam 3 compras para 40% off" */
-export function progressText(card: CardState, rules: Pick<LoyaltyRules, "goal" | "rewardPercent">) {
+/** "Faltam 3 compras para ganhar 40% off" (`label` vem de rewardLabel) */
+export function progressText(card: CardState, rules: Pick<LoyaltyRules, "goal">, label: string) {
   if (card.rewards > 0)
-    return card.rewards === 1
-      ? `Você tem 1 prêmio de ${rules.rewardPercent}% off para usar`
-      : `Você tem ${card.rewards} prêmios de ${rules.rewardPercent}% off para usar`;
+    return card.rewards === 1 ? `Você tem 1 prêmio para usar: ${label}` : `Você tem ${card.rewards} prêmios para usar: ${label}`;
   const left = Math.max(0, rules.goal - card.stamps);
-  if (left === 0) return `Prêmio de ${rules.rewardPercent}% off liberado no próximo pedido`;
-  return left === 1
-    ? `Falta 1 compra para ganhar ${rules.rewardPercent}% off`
-    : `Faltam ${left} compras para ganhar ${rules.rewardPercent}% off`;
+  if (left === 0) return `Prêmio liberado no próximo pedido: ${label}`;
+  return left === 1 ? `Falta 1 compra para ganhar ${label}` : `Faltam ${left} compras para ganhar ${label}`;
 }
 
-/** Frase curta da regra: "A cada 10 compras, 40% off na próxima" */
-export function rulesText(rules: Pick<LoyaltyRules, "goal" | "rewardPercent" | "maxDiscount" | "minOrder">, money: (c: number) => string) {
+/** Frase curta da regra: "A cada 10 compras, ganhe 40% off." */
+export function rulesText(
+  rules: Pick<LoyaltyRules, "goal" | "rewardType" | "maxDiscount" | "minOrder">,
+  label: string,
+  money: (c: number) => string,
+) {
   const extras = [
     rules.minOrder ? `pedidos a partir de ${money(rules.minOrder)}` : null,
-    rules.maxDiscount ? `desconto de até ${money(rules.maxDiscount)}` : null,
+    rules.rewardType === "PERCENT" && rules.maxDiscount ? `desconto de até ${money(rules.maxDiscount)}` : null,
   ].filter(Boolean);
-  return `A cada ${rules.goal} compras, ${rules.rewardPercent}% off na próxima${extras.length ? ` (${extras.join(", ")})` : ""}.`;
+  return `A cada ${rules.goal} compras, ganhe ${label}${extras.length ? ` (${extras.join(", ")})` : ""}.`;
 }

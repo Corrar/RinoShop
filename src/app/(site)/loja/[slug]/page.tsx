@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { hasBoughtAt } from "@/lib/ratings";
-import { date } from "@/lib/format";
+import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
@@ -35,10 +35,13 @@ import { ipFromHeaders } from "@/lib/rate-limit";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
 import { storeSocialLinks } from "@/lib/socials";
-import { loyaltyRules } from "@/lib/loyalty";
+import { loyaltyRules, rewardLabel } from "@/lib/loyalty";
+import { resolveLook } from "@/lib/loyalty-look";
 import { localDayKey } from "@/lib/dates";
-import { getLoyaltyCard } from "@/lib/loyalty-server";
+import { getLoyaltyCard, getRewardProduct } from "@/lib/loyalty-server";
 import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
+import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
+import { walletEnabled } from "@/lib/google-wallet";
 
 
 import { cleanDuration, parseQuestions } from "@/lib/service-questions";
@@ -112,7 +115,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const loyaltyOn = loyaltyRules(store);
   const hasWelcome = store.coupons.some((c) => c.firstOrderOnly);
   const onceIds = store.coupons.filter((c) => c.oncePerCustomer).map((c) => c.id);
-  const [favorites, ownOld, pastOrder, loyaltyCard, bought, priorOrders, usedOnce] = await Promise.all([
+  const [favorites, ownOld, pastOrder, loyaltyCard, bought, priorOrders, usedOnce, prize] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -140,12 +143,18 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           distinct: ["couponId"],
         })
       : [],
+    loyaltyOn.rewardType === "PRODUCT" ? getRewardProduct(store.id, loyaltyOn.rewardProductId) : null,
   ]);
   const usedCouponIds = new Set(usedOnce.map((o) => o.couponId));
   const usedCoupons = store.coupons.filter((c) => usedCouponIds.has(c.id)).map((c) => c.code);
   const returning = priorOrders > 0;
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
+  // prêmio de produto sem escolha obrigatória: "Adicionar e usar" põe 1 direto na sacola
+  const quickAddable = (id: string) => {
+    const p = menu.find((m) => m.id === id);
+    return Boolean(p) && !parseOptionGroups(p?.options).some((g) => g.min > 0) && !parseQuestions(p?.questions).some((q) => q.required);
+  };
   const loyalty =
     loyaltyOn.enabled || (loyaltyCard?.rewards ?? 0) > 0
       ? {
@@ -160,6 +169,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               : null,
           loggedIn: Boolean(user),
           isOwner,
+          rewardProduct: prize ? { ...prize, imageUrl: prize.imageUrl ?? null, quickAdd: quickAddable(prize.id) } : null,
+          label: rewardLabel(loyaltyOn, prize, money),
+          look: resolveLook(store),
+          logoUrl: store.logoUrl,
         }
       : null;
   const reorder: ReorderInput | null = pastOrder
@@ -347,7 +360,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             {loyalty && (
               <StoreLoyaltyCard
                 {...loyalty}
+                storeName={store.name}
+                coverUrl={store.coverUrl}
                 loginHref={loginHref}
+                walletSlot={
+                  // Carteira do Google: só para cliente logado, com o programa ligado
+                  walletEnabled() && user && !isOwner && loyaltyOn.enabled ? <GoogleWalletButton storeId={store.id} className="mt-4" /> : null
+                }
                 className="mt-5"
               />
             )}

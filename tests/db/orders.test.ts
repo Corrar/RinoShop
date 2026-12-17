@@ -563,6 +563,125 @@ describe("cartão fidelidade", () => {
   });
 });
 
+describe("cartão fidelidade: prêmio de produto e de valor", () => {
+  let user: { id: string };
+  let bolo: { id: string };
+  let savedStore: Awaited<ReturnType<typeof loadLoyalty>>;
+  const loadLoyalty = () =>
+    db.store.findUniqueOrThrow({
+      where: { id: store.id },
+      select: {
+        loyaltyEnabled: true,
+        loyaltyGoal: true,
+        loyaltyRewardPercent: true,
+        loyaltyMaxDiscount: true,
+        loyaltyMinOrder: true,
+        loyaltyRewardType: true,
+        loyaltyRewardAmount: true,
+        loyaltyRewardProductId: true,
+      },
+    });
+  const giveReward = () =>
+    db.loyaltyCard.upsert({
+      where: { storeId_userId: { storeId: store.id, userId: user.id } },
+      create: { storeId: store.id, userId: user.id, stamps: 0, rewards: 1 },
+      update: { stamps: 0, rewards: 1, redeemed: 0 },
+    });
+  const card = () => db.loyaltyCard.findUniqueOrThrow({ where: { storeId_userId: { storeId: store.id, userId: user.id } } });
+  const boloLine = { productId: "", qty: 1, note: "", options: ["ninho"] };
+  const lines = (withBolo: boolean) => [
+    { productId: product.id, qty: 1, note: "" },
+    ...(withBolo ? [{ ...boloLine, productId: bolo.id }] : []),
+  ];
+  const order = (withBolo: boolean) =>
+    createAppOrder(
+      {
+        idemKey: randomUUID(),
+        storeId: store.id,
+        lines: lines(withBolo),
+        mode: "PICKUP",
+        coupon: null,
+        useReward: true,
+        customer: { name: NAME, phone: "18990000078", address: "", reference: "" },
+        payment: "PIX",
+        changeFor: null,
+      },
+      user.id,
+    );
+
+  beforeAll(async () => {
+    savedStore = await loadLoyalty();
+    user = await db.user.create({
+      data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
+      select: { id: true },
+    });
+    bolo = await db.product.create({
+      data: {
+        storeId: store.id,
+        name: "Bolo de pote de ninho",
+        price: 1600,
+        promoPrice: 1400,
+        options: [{ id: "extra", name: "Adicionais", min: 0, max: 1, choices: [{ id: "ninho", name: "Ninho extra", price: 300 }] }],
+      },
+      select: { id: true },
+    });
+    await db.store.update({
+      where: { id: store.id },
+      data: { loyaltyEnabled: true, loyaltyGoal: 3, loyaltyRewardType: "PRODUCT", loyaltyRewardProductId: bolo.id, loyaltyMinOrder: null },
+    });
+  });
+
+  afterAll(async () => {
+    await db.order.deleteMany({ where: { userId: user.id } });
+    await db.user.delete({ where: { id: user.id } });
+    await db.store.update({ where: { id: store.id }, data: savedStore });
+    await db.product.deleteMany({ where: { id: bolo.id } });
+  });
+
+  it("produto na sacola: desconta o preço de promoção, sem o adicional", async () => {
+    await giveReward();
+    const priced = await priceOrder({ storeId: store.id, lines: lines(true), mode: "PICKUP", coupon: null, useReward: true }, user.id);
+    expect(priced.rewardStatus).toBe("OK");
+    expect(priced.loyaltyDiscount).toBe(1400);
+    const o = await order(true);
+    expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).loyaltyDiscount).toBe(1400);
+    expect(await card()).toMatchObject({ rewards: 0, redeemed: 1 });
+    // cancelado: o prêmio de produto volta igual
+    await cancelOrderByStore(store.id, o.id, "Sem estoque");
+    expect(await card()).toMatchObject({ rewards: 1, redeemed: 0 });
+  });
+
+  it("sem o produto na sacola: recusa e o prêmio fica guardado", async () => {
+    await giveReward();
+    await expect(order(false)).rejects.toThrow("Adicione 1 Bolo de pote de ninho na sacola para usar o prêmio.");
+    expect(await card()).toMatchObject({ rewards: 1 });
+  });
+
+  it("produto do prêmio apagado: recusa com aviso e o prêmio fica guardado", async () => {
+    await giveReward();
+    await db.store.update({ where: { id: store.id }, data: { loyaltyRewardProductId: null } });
+    try {
+      await expect(order(false)).rejects.toThrow("O prêmio desta loja está indisponível no momento. Envie o pedido sem o prêmio.");
+      expect(await card()).toMatchObject({ rewards: 1 });
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { loyaltyRewardProductId: bolo.id } });
+    }
+  });
+
+  it("loja troca o tipo do prêmio: o prêmio guardado vale pela regra nova", async () => {
+    await giveReward();
+    await db.store.update({ where: { id: store.id }, data: { loyaltyRewardType: "FIXED", loyaltyRewardAmount: 2000 } });
+    try {
+      const priced = await priceOrder({ storeId: store.id, lines: lines(true), mode: "PICKUP", coupon: null, useReward: true }, user.id);
+      expect(priced.loyaltyDiscount).toBe(Math.min(2000, priced.subtotal));
+      const o = await order(true);
+      expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).loyaltyDiscount).toBe(Math.min(2000, priced.subtotal));
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { loyaltyRewardType: "PRODUCT" } });
+    }
+  });
+});
+
 describe("revisão: o pedido nunca muda calado", () => {
   const base = (extra: Partial<Parameters<typeof createAppOrder>[0]> = {}) =>
     createAppOrder(

@@ -1,6 +1,6 @@
 import { money } from "./format";
 import { normalize } from "./utils";
-import { rewardDiscount, type LoyaltyRules } from "@/lib/loyalty";
+import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
 import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
 import { slotText } from "./preferred-slot";
@@ -429,6 +429,8 @@ export type CartTotals = {
   discount: number;
   /** desconto do prêmio do cartão fidelidade (não soma com cupom) */
   loyaltyDiscount: number;
+  /** prêmio pedido: OK = vale; NEEDS_PRODUCT = falta o produto na sacola; UNAVAILABLE = produto sumiu. null = sem prêmio */
+  rewardStatus: RewardStatus | null;
   /** taxa cheia da loja (null = a combinar) — 0 quando retirada */
   deliveryFee: number | null;
   deliveryDiscount: number;
@@ -517,8 +519,8 @@ export function computeTotals(input: {
   /** taxa de entrega da loja (centavos); null = a combinar */
   deliveryFee: number | null;
   coupon: CartCoupon | null;
-  /** prêmio do cartão fidelidade em uso: o cupom sai e entra o desconto do prêmio */
-  reward?: Pick<LoyaltyRules, "rewardPercent" | "maxDiscount"> | null;
+  /** prêmio do cartão fidelidade em uso: quando vale, o cupom sai e entra o desconto do prêmio */
+  reward?: { rules: LoyaltyRules; product: RewardProduct | null } | null;
   /** cliente sem conta: cupom de uso único não vale */
   guest?: boolean;
   /** o cliente já comprou nesta loja: cupom de boas-vindas não vale */
@@ -529,14 +531,19 @@ export function computeTotals(input: {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
   const deliveryFee = input.mode === "DELIVERY" ? input.deliveryFee : 0;
-  const coupon = input.coupon && !input.reward ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons }) : null;
-  const loyaltyDiscount = input.reward ? rewardDiscount(input.reward, subtotal) : 0;
+  const prize = input.reward
+    ? rewardFor(input.reward.rules, { subtotal, productIds: input.lines.map((l) => l.productId) }, input.reward.product)
+    : null;
+  const rewardStatus = prize?.status ?? null;
+  // prêmio que não vale neste pedido (falta o produto, produto sumiu) não derruba o cupom
+  const coupon = input.coupon && rewardStatus !== "OK" ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons }) : null;
+  const loyaltyDiscount = rewardStatus === "OK" ? (prize?.discount ?? 0) : 0;
   const discount = coupon?.valid ? coupon.discount : 0;
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;
   const deliveryCharged = deliveryFee == null ? null : Math.max(0, deliveryFee - deliveryDiscount);
   const total = Math.max(0, subtotal - discount - loyaltyDiscount) + (deliveryCharged ?? 0);
   const estimate = priceEstimate(input.lines.map((l) => l.priceType));
-  return { count, subtotal, discount, loyaltyDiscount, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
+  return { count, subtotal, discount, loyaltyDiscount, rewardStatus, deliveryFee, deliveryDiscount, deliveryCharged, total, coupon, estimate };
 }
 
 /* ------------------------------ mensagem (WhatsApp) ------------------------------ */
