@@ -143,3 +143,16 @@ export function accentOnLight(look: Pick<CardLook, "color">): { fill: string; gl
   const fill = pushUntil(look.color, INK, LIGHT_BG, 2);
   return { fill, glyph: better(fill) };
 }
+
+/**
+ * Círculo de enfeite do visual Escuro: a cor do cartão puxada para o fundo escuro até o texto
+ * (e o anel dos selos que faltam) continuar legível em cima dele. Sem isso, cor clara (#FFFFFF,
+ * amarelo) apagava o número "5/8" no canto.
+ */
+export function darkGlow(look: Pick<CardLook, "color" | "text" | "stampEmpty">): string {
+  for (let t = 0; t <= 1; t += 0.05) {
+    const c = t === 0 ? look.color : mix(look.color, DARK_BG, t);
+    if (contrastRatio(c, look.text) >= 4.5 && contrastRatio(c, look.stampEmpty) >= 3) return c;
+  }
+  return DARK_BG;
+}

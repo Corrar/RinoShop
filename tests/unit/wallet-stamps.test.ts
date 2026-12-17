@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { resolveLook } from "@/lib/loyalty-look";
+import { contrastRatio, resolveLook } from "@/lib/loyalty-look";
 import { readStampsToken, stampsToken, stampsUrl, stampsVersion } from "@/lib/wallet-stamps";
-import { stampsImage } from "@/lib/wallet-stamps-image";
+import { stampsImage, stripBackground } from "@/lib/wallet-stamps-image";
 
 const look = resolveLook({
   loyaltyCardStyle: "color",
@@ -77,4 +77,16 @@ describe("imagem da faixa", () => {
       expect([meta.width, meta.height]).toEqual([1032, 336]);
     }
   }, 30_000);
+});
+
+describe("fundo da faixa", () => {
+  it("selos continuam visíveis em todos os visuais e cores (inclusive Claro com cor clara)", () => {
+    for (const style of ["color", "dark", "light"])
+      for (const color of ["#FFFFFF", "#F6E05E", "#1F3A5F", "#EE5641", "#2F855A", "#000000"]) {
+        const l = resolveLook({ loyaltyCardStyle: style, loyaltyCardColor: color, loyaltyStampIcon: null, loyaltyCardName: null, brandColor: "#EE5641", coverUrl: null, logoUrl: null });
+        const bg = stripBackground(l);
+        expect(contrastRatio(l.stampFill, bg), `${style} ${color} selo cheio`).toBeGreaterThanOrEqual(2);
+        expect(contrastRatio(l.stampEmpty, bg), `${style} ${color} selo vazio`).toBeGreaterThanOrEqual(2.5);
+      }
+  });
 });

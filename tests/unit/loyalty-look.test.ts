@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DARK_BG, INK, LIGHT_BG, contrastRatio, isHexColor, resolveLook, stampGrid, type LookInput } from "@/lib/loyalty-look";
+import { darkGlow } from "@/lib/loyalty-look";
 
 const s = (o: Partial<LookInput> = {}): LookInput => ({
   loyaltyCardStyle: null,
@@ -85,4 +86,15 @@ describe("stampGrid", () => {
     [8, "photo", 2, 4],
     [12, "photo", 3, 4],
   ] as const)("grade %i %s", (goal, style, rows, perRow) => expect(stampGrid(goal, style)).toEqual({ rows, perRow }));
+});
+
+describe("darkGlow (círculo do visual Escuro)", () => {
+  it("cor clara no Escuro: o círculo não apaga o texto nem o número de selos", () => {
+    for (const color of ["#FFFFFF", "#F6E05E", "#E8EAED", "#1F3A5F", "#EE5641"]) {
+      const look = resolveLook({ loyaltyCardStyle: "dark", loyaltyCardColor: color, loyaltyStampIcon: null, loyaltyCardName: null, brandColor: "#EE5641", coverUrl: null, logoUrl: null });
+      const glow = darkGlow(look);
+      expect(contrastRatio(glow, look.text)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(glow, look.stampEmpty)).toBeGreaterThanOrEqual(3);
+    }
+  });
 });

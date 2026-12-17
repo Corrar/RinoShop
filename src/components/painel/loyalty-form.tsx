@@ -298,6 +298,10 @@ export function LoyaltyForm({
             <Pills label="Tipo de recompensa" options={REWARD_OPTIONS} value={rewardType} onChange={setRewardType} />
           </Field>
 
+          {/* prêmio salvo que saiu da lista (indisponível, preço "a partir de"): continua sendo enviado até o lojista trocar */}
+          {rewardType === "PRODUCT" && productId && !products.some((p) => p.id === productId) && (
+            <input type="hidden" name="rewardProductId" value={productId} />
+          )}
           {rewardType === "PRODUCT" && (
             <Field label="Produto do prêmio" hint="O cliente ganha 1 unidade. Só produtos disponíveis e com preço fechado podem ser prêmio." error={err("rewardProductId")}>
               {products.length ? (

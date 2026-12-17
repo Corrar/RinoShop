@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 /** iPhone, iPad e iPod (o iPad novo se diz "Macintosh", mas tem toque): a Carteira do Google não existe lá */
@@ -31,6 +31,19 @@ export function GoogleWalletButton({ storeId, className }: { storeId: string; cl
   const hidden = useSyncExternalStore(noop, isApple, () => true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // voltou da página do Google (cache do "voltar" do Android ou aba aberta por cima):
+  // o botão volta a funcionar, para salvar de novo se precisar
+  useEffect(() => {
+    const reset = () => {
+      if (document.visibilityState === "visible") setBusy(false);
+    };
+    window.addEventListener("pageshow", reset);
+    document.addEventListener("visibilitychange", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      document.removeEventListener("visibilitychange", reset);
+    };
+  }, []);
   if (hidden) return null;
 
   async function add() {

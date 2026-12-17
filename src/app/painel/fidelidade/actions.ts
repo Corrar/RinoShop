@@ -10,11 +10,17 @@ import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
 
 export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
-  const parsed = loyaltySettingsSchema.safeParse(formToObject(fd));
-  if (!parsed.success) return invalid(parsed.error);
   const enabled = checked(fd, "enabled");
-  const v = parsed.data;
-  if (v.rewardType === "PRODUCT") {
+  const raw = formToObject(fd);
+  // pausar com o produto do prêmio apagado: não exige escolher outro só para pausar
+  const pausingWithoutPrize = !enabled && raw.rewardType === "PRODUCT" && !raw.rewardProductId;
+  const parsed = loyaltySettingsSchema.safeParse(pausingWithoutPrize ? { ...raw, rewardProductId: "-" } : raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const v = pausingWithoutPrize ? { ...parsed.data, rewardProductId: null } : parsed.data;
+  // o produto que já era o prêmio (mesmo fora do ar agora) não trava o resto: o aviso no topo do painel
+  // continua pedindo outro; só um produto NOVO precisa poder ser prêmio
+  const unchanged = v.rewardProductId != null && v.rewardProductId === store.loyaltyRewardProductId;
+  if (v.rewardType === "PRODUCT" && !pausingWithoutPrize && !unchanged) {
     const product = await getRewardProduct(store.id, v.rewardProductId);
     if (!product?.usable)
       return {

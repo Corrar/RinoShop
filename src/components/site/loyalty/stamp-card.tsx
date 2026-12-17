@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { CakeSlice, Check, Coffee, Gift, Heart, PawPrint, Pizza, Scissors, Sparkles, Star, type LucideIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { progressText, rulesText, type LoyaltyRules } from "@/lib/loyalty";
-import { accentOnLight, stampGrid, type CardLook, type StampIcon } from "@/lib/loyalty-look";
+import { accentOnLight, darkGlow, stampGrid, type CardLook, type StampIcon } from "@/lib/loyalty-look";
 import { cn } from "@/lib/utils";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 
@@ -67,13 +67,14 @@ function Backdrop({ look, coverUrl }: { look: CardLook; coverUrl: string | null 
   if (look.style === "dark")
     return (
       <>
-        {circle({ width: u(560), height: u(560), right: u(-260), bottom: u(-380), background: c, opacity: 0.55 })}
+        {/* cor clara no escuro: o círculo usa a cor puxada para o fundo (o "5/8" fica em cima dele) */}
+        {circle({ width: u(560), height: u(560), right: u(-260), bottom: u(-380), background: darkGlow(look), opacity: 0.55 })}
         {circle({
           width: u(560),
           height: u(560),
           right: u(-260),
           bottom: u(-380),
-          background: `radial-gradient(circle at 30% 30%, ${look.stampFill}, transparent 70%)`,
+          background: `radial-gradient(circle at 30% 30%, ${darkGlow(look)}, transparent 70%)`,
           opacity: 0.45,
         })}
       </>

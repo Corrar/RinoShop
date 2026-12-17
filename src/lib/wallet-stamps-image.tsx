@@ -11,7 +11,7 @@ import * as pizza from "lucide-react/icons/pizza";
 import * as scissors from "lucide-react/icons/scissors";
 import * as sparkles from "lucide-react/icons/sparkles";
 import * as star from "lucide-react/icons/star";
-import { stampGrid, type CardLook, type StampIcon } from "./loyalty-look";
+import { contrastRatio, stampGrid, type CardLook, type StampIcon } from "./loyalty-look";
 import { pngResponse, remotePng } from "./og";
 
 /* Faixa de selos da Carteira do Google (imagem principal do cartão): os mesmos selos do app,
@@ -51,6 +51,16 @@ function darker(hex: string, t = 0.1) {
   return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * Fundo da faixa: a cor do cartão 10% mais escura (separa a faixa do topo do cartão), mas só
+ * quando os selos continuam visíveis em cima; senão (visual Claro, cores claras) fica a cor do cartão.
+ */
+export function stripBackground(look: Pick<CardLook, "background" | "stampFill" | "stampEmpty">): string {
+  const dim = darker(look.background);
+  const ok = contrastRatio(look.stampFill, dim) >= 2 && contrastRatio(look.stampEmpty, dim) >= Math.min(2.5, contrastRatio(look.stampEmpty, look.background));
+  return ok ? dim : look.background;
+}
+
 export type StampsImageInput = { look: CardLook; goal: number; stamps: number; rewardReady: boolean; logoUrl: string | null };
 
 /** desenha a faixa (PNG 1032×336); um link por versão, então pode ficar em cache para sempre */
@@ -73,7 +83,7 @@ export async function stampsImage({ look, goal, stamps, rewardReady, logoUrl }: 
   const light = look.style === "light";
 
   const node = (
-    <div style={{ display: "flex", position: "relative", width, height, background: darker(look.background), overflow: "hidden", fontFamily: "Inter" }}>
+    <div style={{ display: "flex", position: "relative", width, height, background: stripBackground(look), overflow: "hidden", fontFamily: "Inter" }}>
       {/* dois círculos translúcidos de fundo */}
       <div style={circle(-120, -150, 420, light ? "rgba(0,0,0,.035)" : "rgba(255,255,255,.07)")} />
       <div style={circle(760, 150, 360, light ? "rgba(0,0,0,.03)" : "rgba(255,255,255,.05)")} />

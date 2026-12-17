@@ -73,7 +73,9 @@ async function storeTexts(s: StoreRow) {
   const rules = loyaltyRules(s);
   const product = rules.rewardType === "PRODUCT" ? await getRewardProduct(s.id, rules.rewardProductId) : null;
   const label = rewardLabel(rules, product, money);
-  return { rules, label, rulesLine: rulesText(rules, label, money) };
+  // prêmio de produto que sumiu: o aviso não cita "prêmio indisponível"
+  const named = rules.rewardType !== "PRODUCT" || Boolean(product && product.id === rules.rewardProductId);
+  return { rules, label, named, rulesLine: rulesText(rules, label, money) };
 }
 
 function walletStore(s: StoreRow, paused: boolean) {
@@ -158,10 +160,13 @@ export async function addCardToGoogleWallet(userId: string, storeId: string): Pr
   return { url: await saveUrl([walletObjectId(id)]) };
 }
 
-function noticeText(kind: "STAMP" | "REWARD", c: CardRow, goal: number, label: string) {
-  if (kind === "REWARD") return `Prêmio liberado: ${label}. Use no próximo pedido.`;
+/** Texto do aviso; null = não avisa (cartão cheio, parado na meta esperando o cliente usar um prêmio) */
+function noticeText(kind: "STAMP" | "REWARD", c: CardRow, goal: number, label: string, named: boolean): string | null {
+  if (kind === "REWARD") return named ? `Prêmio liberado: ${label}. Use no próximo pedido.` : "Prêmio liberado! Use no próximo pedido.";
   const left = Math.max(0, goal - c.stamps);
-  return left === 1 ? `Novo selo! Falta 1 pedido para ganhar ${label}.` : `Novo selo! Faltam ${left} pedidos para ganhar ${label}.`;
+  if (left === 0) return null;
+  const prize = named ? `ganhar ${label}` : "o prêmio";
+  return left === 1 ? `Novo selo! Falta 1 pedido para ${prize}.` : `Novo selo! Faltam ${left} pedidos para ${prize}.`;
 }
 
 /** Atualiza o cartão de um cliente no Google (com aviso, se `notify`). Nunca lança. */
@@ -175,13 +180,14 @@ export async function syncWalletCard(cardId: string, notify?: "STAMP" | "REWARD"
     const id = walletObjectId(c.id);
     const res = await walletRequest("PATCH", `/loyaltyObject/${id}`, body);
     if (!ok(res.status)) fail("Atualização do cartão", res.status);
-    if (!notify || !texts.rules.enabled || !live(c.store)) return;
+    const notice = notify ? noticeText(notify, c, texts.rules.goal, texts.label, texts.named) : null;
+    if (!notice || !texts.rules.enabled || !live(c.store)) return;
     if (!(await rateLimit(`wallet-notify:${c.id}`, NOTIFY_LIMIT, NOTIFY_WINDOW)).ok) return;
     const msg = await walletRequest("POST", `/loyaltyObject/${id}/addMessage`, {
       message: {
-        id: `${notify.toLowerCase()}-${Date.now()}`,
+        id: `${notify!.toLowerCase()}-${Date.now()}`,
         header: c.store.name.slice(0, 60),
-        body: noticeText(notify, c, texts.rules.goal, texts.label),
+        body: notice,
         messageType: "TEXT_AND_NOTIFY",
       },
     });

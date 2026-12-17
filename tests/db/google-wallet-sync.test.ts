@@ -139,6 +139,34 @@ describe("syncWalletCard", () => {
     expect(JSON.parse(msg!.body).message.messageType).toBe("TEXT_AND_NOTIFY");
   });
 
+  it("cartão cheio (3 prêmios guardados): atualiza, mas não avisa \"Faltam 0 pedidos\"", async () => {
+    await addCardToGoogleWallet(user.id, store.id);
+    await db.loyaltyCard.update({ where: { storeId_userId: { storeId: store.id, userId: user.id } }, data: { rewards: 3, stamps: 7 } });
+    const o = await completedOrder();
+    const r = await awardStamp(o.id);
+    expect(r).toMatchObject({ stamped: true, earned: false, stamps: 8 });
+    calls = [];
+    await syncWalletCard(r!.cardId, "STAMP");
+    expect(google().some((x) => x.method === "PATCH")).toBe(true);
+    expect(google().some((x) => x.url.endsWith("/addMessage"))).toBe(false);
+  });
+
+  it("prêmio de produto que sumiu: o aviso não fala em \"prêmio indisponível\"", async () => {
+    await addCardToGoogleWallet(user.id, store.id);
+    await db.store.update({ where: { id: store.id }, data: { loyaltyRewardType: "PRODUCT", loyaltyRewardProductId: null } });
+    try {
+      await db.loyaltyCard.update({ where: { storeId_userId: { storeId: store.id, userId: user.id } }, data: { rewards: 1, stamps: 0 } });
+      const c = await card();
+      calls = [];
+      await syncWalletCard(c!.id, "REWARD");
+      const msg = google().find((x) => x.url.endsWith("/addMessage"));
+      expect(msg).toBeTruthy();
+      expect(JSON.parse(msg!.body).message.body).toBe("Prêmio liberado! Use no próximo pedido.");
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { loyaltyRewardType: "PERCENT" } });
+    }
+  });
+
   it("cartão que não está na Carteira: nenhuma chamada ao Google", async () => {
     const o = await completedOrder();
     const r = await awardStamp(o.id);
