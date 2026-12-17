@@ -24,6 +24,7 @@ import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
 import { StoreList } from "@/components/site/discovery/store-list";
 import { ProductRow, type ProductRowData } from "@/components/site/discovery/product-row";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
+import { SearchPending } from "@/components/site/discovery/search-pending";
 import {
   NO_FILTERS,
   activeFilterCount,
@@ -307,6 +308,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         )}
       </FilterBar>
 
+      <SearchPending>
       {nothing ? (
         <EmptyResults result={result} params={p} popular={popular} categories={visibleCats} />
       ) : tab === "produtos" ? (
@@ -351,6 +353,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       ) : (
         <StoreList stores={stores} from="SEARCH" favoriteIds={favoriteIds} />
       )}
+      </SearchPending>
     </div>
   );
 }
@@ -372,11 +375,13 @@ function EmptyResults({
       <IllustratedEmpty
         emoji="🔍"
         side={["🍕", "💊"]}
-        title={result.terms.length ? "Não achamos nada com esse nome" : "Nenhuma loja com esses filtros"}
+        title={result.terms.length ? `Ainda não temos “${shortTerm(params.q)}” por aqui` : "Nenhuma loja com esses filtros"}
         description={
           filtered
             ? "Tente remover alguns filtros — pode ser que a loja esteja fechada agora ou não faça entrega."
-            : "Confira a grafia ou tente uma palavra mais simples, como “pizza”, “farmácia” ou “roupa”."
+            : result.didYouMean
+              ? "Pode ser só a grafia. Toque na sugestão abaixo ou veja as categorias."
+              : "Novas lojas entram toda semana. Enquanto isso, veja o que já tem nas categorias abaixo."
         }
         action={
           <>
@@ -408,6 +413,8 @@ function EmptyResults({
     </div>
   );
 }
+
+const shortTerm = (q: string) => (q.length > 28 ? `${q.slice(0, 27).trimEnd()}…` : q);
 
 /** Buscas em alta: chips cinza-claro; as 3 primeiras ganham o foguinho 3D */
 function TrendingChips({ popular, className }: { popular: { query: string; normalized: string }[]; className?: string }) {

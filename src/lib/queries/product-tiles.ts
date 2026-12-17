@@ -26,6 +26,7 @@ export type DealData = {
     logoUrl: string | null;
     brandColor: string;
     open: boolean;
+    openLabel: string;
     deliveryAvailable: boolean;
     deliveryFee: number | null;
     deliveryTimeMin: number | null;
@@ -82,7 +83,7 @@ export function toTile(r: TileRow, now: Date): ProductTileData {
       name: r.store.name,
       logoUrl: r.store.logoUrl,
       brandColor: r.store.brandColor,
-      open: openState(r.store.openingHours, now).open,
+      ...(({ open, label }) => ({ open, openLabel: label }))(openState(r.store.openingHours, now)),
       deliveryAvailable: r.store.deliveryAvailable,
       deliveryFee: r.store.deliveryFee,
       deliveryTimeMin: r.store.deliveryTimeMin,

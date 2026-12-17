@@ -9,7 +9,7 @@ import { daysText, etaText } from "@/lib/made-to-order";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
-import { date, money } from "@/lib/format";
+import { date, elapsedText, money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -192,7 +192,7 @@ export function OrderTracker({
   const wa = whatsappLink(order.store.whatsapp, waText);
   const waNudge = whatsappLink(
     order.store.whatsapp,
-    `Olá! Fiz o pedido ${order.number} pelo Vitraa há ${waitedMin} min (${order.customerName}) e ainda aparece como não aceito. Vocês conseguem conferir no painel?`,
+    `Olá! Fiz o pedido ${order.number} pelo Vitraa há ${elapsedText(waitedMin)} (${order.customerName}) e ainda aparece como não aceito. Vocês conseguem conferir no painel?`,
   );
 
   return (
@@ -243,7 +243,7 @@ export function OrderTracker({
               <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg" role="status">
                 <Clock className="mt-px size-4 shrink-0 text-[#b7791f]" />
                 <span>
-                  <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {waitedMin} min e{" "}
+                  <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {elapsedText(waitedMin)} e{" "}
                   {snap.storeReminded ? "já avisamos a loja de novo" : "estamos avisando a loja de novo"}. Se preferir, chame no WhatsApp.
                 </span>
               </p>

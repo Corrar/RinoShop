@@ -7,11 +7,15 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductPhoto } from "@/components/painel/product-photo";
 import { importPhotoProducts } from "../actions";
+import { productPhotoEnabled } from "@/lib/product-photo/enabled";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Cadastrar por foto" };
+export const metadata: Metadata = { title: "Ler cardápio" };
 
 export default async function CadastrarPorFotoPage() {
   const { store } = await requireMerchant();
+  // leitura desligada: a tela só mostraria o erro depois da foto escolhida
+  if (!productPhotoEnabled()) redirect("/painel/produtos");
   const [limits, products] = await Promise.all([
     getStoreLimits(store.id),
     db.product.findMany({ where: { storeId: store.id }, select: { name: true } }),
@@ -23,8 +27,8 @@ export default async function CadastrarPorFotoPage() {
       </Link>
       <PageHeader
         eyebrow="Produtos"
-        title="Cadastrar por foto"
-        description="Fotografe seu cardápio, tabela de preços ou prateleira. A gente monta a lista e você confere antes de salvar."
+        title="Ler cardápio"
+        description="Fotografe seu cardápio, tabela de preços ou prateleira. A gente monta a lista de produtos e você confere antes de salvar. A foto de cada produto você coloca depois, dentro do produto."
       />
       <ProductPhoto action={importPhotoProducts} existingNames={products.map((p) => p.name)} maxProducts={limits.maxProducts} />
     </div>

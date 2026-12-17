@@ -3,6 +3,7 @@
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, PASSWORD_MAX, PASSWORD_MIN, requireMerchant, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
@@ -34,7 +35,8 @@ const passwordSchema = z
     password: z
       .string()
       .min(PASSWORD_MIN, `A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`)
-      .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres.`),
+      .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres.`)
+      .refine((v) => !weakPassword(v), { message: WEAK_PASSWORD_MESSAGE }),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "As senhas não conferem." });

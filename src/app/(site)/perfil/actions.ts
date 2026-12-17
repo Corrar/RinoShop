@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { eraseAccount } from "@/lib/account-deletion";
 import { afterErase } from "@/lib/account-deletion-after";
+import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, getCurrentUser, PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession, verifyPassword } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { onlyDigits } from "@/lib/utils";
@@ -46,7 +47,8 @@ const passwordSchema = z
     next: z
       .string()
       .min(PASSWORD_MIN, `A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
-      .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`),
+      .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`)
+      .refine((v) => !weakPassword(v), { message: WEAK_PASSWORD_MESSAGE }),
     confirm: z.string(),
   })
   .refine((d) => d.next === d.confirm, { path: ["confirm"], message: "As senhas não conferem" });

@@ -365,3 +365,15 @@ describe("cor das bordas e limpeza da dica", () => {
     });
   });
 });
+
+describe("foto do produto", () => {
+  it("tem moldura quadrada sem a guia redonda da logo e sai em 1080×1080", () => {
+    expect(CROP_PRESETS.product.aspect).toBe(1);
+    expect(CROP_PRESETS.product.round).toBe(false);
+    expect(CROP_PRESETS.product.out).toEqual({ w: 1080, h: 1080 });
+  });
+  it("sem dica da IA, mostra a foto inteira e completa o fundo com a própria foto borrada", () => {
+    const { fill } = fitAll({ w: 900, h: 1600 }, "product", null);
+    expect(fill).toEqual({ kind: "blur" });
+  });
+});

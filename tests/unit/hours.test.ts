@@ -76,3 +76,23 @@ describe("aberto 24 horas", () => {
     expect(openState(raw, new Date("2026-12-15T10:00:00-03:00")).open).toBe(false);
   });
 });
+
+describe("lojas sem horário não são 'fechadas'", () => {
+  const s = (id: string, open: boolean, openLabel: string) => ({ id, open, openLabel });
+  it("separa abertas, sem horário e fechadas pelo horário, sem mudar a ordem de cada grupo", async () => {
+    const { groupByOpen } = await import("@/lib/hours");
+    const g = groupByOpen([
+      s("a", false, NO_HOURS_LABEL),
+      s("b", true, "Aberto até 18:00"),
+      s("c", false, "Abre amanhã às 08:00"),
+      s("d", false, NO_HOURS_LABEL),
+      s("e", true, "Aberto 24 horas"),
+    ]);
+    expect(g.open.map((x) => x.id)).toEqual(["b", "e"]);
+    expect(g.unknown.map((x) => x.id)).toEqual(["a", "d"]);
+    expect(g.closed.map((x) => x.id)).toEqual(["c"]);
+  });
+  it("closedByHours: sem horário não conta como fechada", () => {
+    expect(closedByHours({ open: false, openLabel: NO_HOURS_LABEL })).toBe(false);
+  });
+});

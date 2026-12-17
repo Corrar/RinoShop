@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { PASSWORD_MAX, PASSWORD_MIN, setPasswordAndRotateSession } from "@/lib/auth";
 import { buttonEmail, emailEnabled, sendEmail } from "@/lib/email";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
@@ -50,7 +51,8 @@ export async function requestPasswordReset(_prev: AuthState, fd: FormData): Prom
 const resetSchema = z
   .object({
     token: z.string().min(20).max(100),
-    password: z.string().min(PASSWORD_MIN, `Use pelo menos ${PASSWORD_MIN} caracteres`).max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`),
+    password: z.string().min(PASSWORD_MIN, `Use pelo menos ${PASSWORD_MIN} caracteres`).max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`)
+      .refine((v) => !weakPassword(v), { message: WEAK_PASSWORD_MESSAGE }),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "As senhas não são iguais" });

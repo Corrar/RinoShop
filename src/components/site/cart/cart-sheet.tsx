@@ -139,6 +139,12 @@ function CartBody({ titleId }: { titleId: string }) {
       toast.error(`${totals.coupon.reason ?? "Este cupom vale uma vez por cliente. Entre na sua conta para usar."} Ou tire o cupom.`);
       return;
     }
+    // cupom de uso único que a pessoa já usou aqui: o servidor recusaria o pedido inteiro
+    if (totals.coupon?.used && !ctx.reward.on) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`${totals.coupon.reason} Tire o cupom para enviar.`);
+      return;
+    }
     // boas-vindas para quem já comprou: o servidor recusaria o pedido inteiro
     if (totals.coupon?.notFirst && !ctx.reward.on) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });

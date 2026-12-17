@@ -74,6 +74,8 @@ export type StoreBasics = {
   loggedIn?: boolean;
   /** quem está vendo já tem pedido (não cancelado) nesta loja: cupom de boas-vindas não vale */
   returning?: boolean;
+  /** cupons de uso único que quem está vendo já usou nesta loja */
+  usedCoupons?: string[];
   /** cartão fidelidade (null = loja sem programa e cliente sem prêmio guardado) */
   loyalty: StoreLoyalty | null;
 };

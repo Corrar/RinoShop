@@ -21,6 +21,7 @@ import { lockStore, saveImportRows } from "@/lib/product-import-save";
 import { validatePhotoRows } from "@/lib/product-photo/rows";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
+import { nextWithoutPhoto } from "@/lib/photo-queue";
 
 
 const schema = z
@@ -165,6 +166,18 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
   }
   revalidate(store.slug);
+  // "colocando fotos": segue para o próximo produto sem foto, na ordem do cardápio
+  if (id && fd.get("proximo") === "semfoto") {
+    const list = await db.product.findMany({
+      where: { storeId: store.id },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: { id: true, imageUrl: true },
+    });
+    const next = nextWithoutPhoto(list, id);
+    // "Foto salva" só quando salvou com foto (pular um produto também segue para o próximo)
+    const saved = v.imageUrl ? "&salvo=foto" : "";
+    redirect(next ? `/painel/produtos/${next}?proximo=semfoto${saved}` : `/painel/produtos?salvo=${v.imageUrl ? "fotos" : "editado"}`);
+  }
   redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
 }
 

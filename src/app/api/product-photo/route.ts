@@ -3,11 +3,11 @@ import { getCurrentUser } from "@/lib/auth";
 import { ownerStoreStatus, storeCanUseAi, takeAiBudget } from "@/lib/ai-budget-server";
 import { readProducts } from "@/lib/product-photo/agent";
 import { handlePhotoRequest } from "@/lib/product-photo/handle";
+import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 
 export const maxDuration = 90;
 
-/** liga com a chave da Anthropic; PRODUCT_PHOTO_AI=0 desliga só o cadastro por foto */
-const enabled = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim()) && process.env.PRODUCT_PHOTO_AI !== "0";
+const enabled = () => productPhotoEnabled();
 /** teto de gasto: leituras por dia no total (PRODUCT_PHOTO_DAILY_LIMIT; padrão 100) */
 const dailyLimit = () => {
   const n = Number(process.env.PRODUCT_PHOTO_DAILY_LIMIT);

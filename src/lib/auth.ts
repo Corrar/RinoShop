@@ -10,8 +10,7 @@ import type { Role } from "./constants";
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
 
 /** Senhas novas: 8 a 72 caracteres (o bcrypt ignora o que passa de 72 bytes). */
-export const PASSWORD_MIN = 8;
-export const PASSWORD_MAX = 72;
+export { PASSWORD_MAX, PASSWORD_MIN } from "./password-strength";
 
 export const hashPassword = (plain: string) => bcrypt.hash(plain, 10);
 export const verifyPassword = (plain: string, hash: string) => bcrypt.compare(plain, hash);

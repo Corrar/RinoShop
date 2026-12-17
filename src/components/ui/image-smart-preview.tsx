@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useModal } from "./use-modal";
 import { previewMessage } from "@/lib/image-frame/messages";
 
-const TITLES: Record<CropKind, string> = { square: "Sua logo", wide: "Sua capa", banner: "Seu banner" };
+const TITLES: Record<CropKind, string> = { square: "Sua logo", wide: "Sua capa", banner: "Seu banner", product: "Foto do produto" };
 
 /**
  * Prévia da imagem já ajustada, nos lugares onde o cliente vai vê-la. Enquanto a sugestão é
@@ -83,6 +83,7 @@ export function ImageSmartPreview({
               {kind === "square" && <LogoPlaces src={result} />}
               {kind === "wide" && <CoverPlaces src={result} />}
               {kind === "banner" && <BannerPlace src={result} />}
+              {kind === "product" && <ProductPlaces src={result} />}
             </div>
           )}
         </div>
@@ -121,6 +122,27 @@ function Place({ label, children }: { label: string; children: React.ReactNode }
       <figcaption className="text-[12.5px] font-medium text-fg-3">{label}</figcaption>
       {children}
     </figure>
+  );
+}
+
+/** produto: a miniatura do cardápio e a foto grande quando o cliente abre o produto */
+function ProductPlaces({ src }: { src: string }) {
+  return (
+    <>
+      <Place label="No cardápio">
+        <div className="flex items-start gap-3 rounded-[18px] bg-card p-3 shadow-float">
+          <div className="grid min-w-0 flex-1 gap-1.5 pt-1" aria-hidden>
+            <span className="h-3 w-32 rounded-full bg-fg-3/25" />
+            <span className="h-2.5 w-44 rounded-full bg-fg-3/15" />
+            <span className="mt-1 h-3 w-14 rounded-full bg-fg-3/25" />
+          </div>
+          <img src={src} alt="" className="size-20 shrink-0 rounded-[12px] bg-sunken object-cover" />
+        </div>
+      </Place>
+      <Place label="Quando o cliente abre o produto">
+        <img src={src} alt="" className="mx-auto aspect-square w-full max-w-[260px] rounded-[18px] bg-sunken object-cover" />
+      </Place>
+    </>
   );
 }
 

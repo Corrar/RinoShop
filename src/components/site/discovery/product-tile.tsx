@@ -1,3 +1,4 @@
+import { closedByHours } from "@/lib/hours";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -30,7 +31,7 @@ export function ProductTile({
 }) {
   const d = deliveryParts(item.store);
   const promo = item.promoPrice != null;
-  const closed = !item.store.open;
+  const closed = closedByHours(item.store);
   return (
     <div className={cn("group relative flex w-[148px] shrink-0 snap-start flex-col sm:w-[164px]", className)}>
       <Link href={storeHref(item.store.slug, from, `p-${item.id}`)} className="press flex flex-1 flex-col">

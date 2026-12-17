@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { revalidatePath } from "@/lib/public-cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { newPasswordSchema } from "@/lib/password-strength";
 import { createSession, getCurrentUser, hashPassword, requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
@@ -36,7 +37,7 @@ const accountSchema = z.object({
     .toLowerCase()
     .max(254, "E-mail longo demais.")
     .pipe(z.email("Informe um e-mail válido.")),
-  password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres.").max(72, "Use no máximo 72 caracteres."),
+  password: newPasswordSchema,
   ownerPhone: requiredPhone,
 });
 

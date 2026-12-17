@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { closedByHours, openWord } from "@/lib/hours";
 import type { EventSource } from "@/lib/constants";
 import type { CategoryLite } from "@/lib/queries/public";
 import type { HighlightPart } from "@/lib/search";
@@ -47,8 +48,8 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
           <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={18} />
           <span className="truncate">{p.store.name}</span>
           <Dot className="px-0" />
-          <span className={cn("shrink-0", p.store.open ? "text-fg-2" : "text-fg-3")}>
-            {p.store.open ? "Aberta" : "Fechada"}
+          <span className={cn("shrink-0", closedByHours(p.store) ? "text-fg-3" : "text-fg-2")}>
+            {openWord(p.store)}
           </span>
         </span>
         <Highlight parts={p.parts} className="line-clamp-2 text-[15px] leading-snug text-ink" />
@@ -64,11 +65,11 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
         emoji={productEmoji(p, p.store.category)}
         className="zoom-media size-[108px] sm:size-[116px]"
         rounded="rounded-[12px]"
-        dim={!p.store.open}
+        dim={closedByHours(p.store)}
       />
     </Link>
     {/* "+" abre o produto direto na loja (fora do link da linha: nada de link dentro de link) */}
-    {p.store.open && (
+    {!closedByHours(p.store) && (
       <Link
         href={storeHref(p.store.slug, from, `add-${p.id}`)}
         aria-label={`Adicionar ${p.name}`}

@@ -36,6 +36,22 @@ export const NO_HOURS_LABEL = "Horário não informado";
 /** Fechada pelo horário cadastrado (loja sem horário não conta como fechada para pedidos) */
 export const closedByHours = (s: { open: boolean; openLabel: string }) => !s.open && s.openLabel !== NO_HOURS_LABEL;
 
+/** A loja não informou o horário: não dá para dizer que está fechada (nem aberta) */
+export const unknownHours = (s: { open: boolean; openLabel: string }) => !s.open && s.openLabel === NO_HOURS_LABEL;
+
+/** "Aberta" | "Fechada" | "Horário não informado" (rótulo curto das listas) */
+export const openWord = (s: { open: boolean; openLabel: string }) =>
+  s.open ? "Aberta" : unknownHours(s) ? "Horário não informado" : "Fechada";
+
+/** Abertas, sem horário informado e fechadas pelo horário (cada grupo na ordem em que veio) */
+export function groupByOpen<T extends { open: boolean; openLabel: string }>(stores: readonly T[]) {
+  return {
+    open: stores.filter((s) => s.open),
+    unknown: stores.filter(unknownHours),
+    closed: stores.filter(closedByHours),
+  };
+}
+
 export function openState(raw: string | null | undefined, at = new Date()): OpenState {
   const hours = parseHours(raw);
   if (Object.keys(hours).length === 0) return { open: false, label: NO_HOURS_LABEL };

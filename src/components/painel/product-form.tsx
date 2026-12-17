@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import { Clock, FileText, PackageCheck, Star, Store, Trash2, Zap } from "lucide-react";
 import { LEAD_DAY_OPTIONS, daysText, leadBadge } from "@/lib/made-to-order";
@@ -61,8 +62,11 @@ export function ProductForm({
   serviceKind = null,
   action,
   deleteAction,
+  photoRound = false,
 }: {
   product: ProductFormData;
+  /** "colocando fotos": ao salvar, abre o próximo produto sem foto */
+  photoRound?: boolean;
   sections: string[];
   /** loja que presta serviços: mostra "a partir de" e "sob orçamento" */
   services?: boolean;
@@ -131,6 +135,15 @@ export function ProductForm({
     },
   );
 
+  // mexeu em algo (inclusive a foto, que avisa por "input") e ainda não salvou: pergunta antes de sair
+  const [touched, setTouched] = useState(false);
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    if (state?.ok) setTouched(false);
+  }
+  useUnsavedGuard(touched && !pending);
+
   const priceCents = price ? parseMoney(price) || 0 : 0;
   const promoCents = promo ? parseMoney(promo) || 0 : 0;
   const quote = priceType === "QUOTE";
@@ -140,6 +153,14 @@ export function ProductForm({
   return (
     <form
       ref={ref}
+      onInput={(e) => {
+        // conta só mudança de verdade: não a foto escolhida e cancelada (input file), nem o zoom do
+        // recorte (vem do portal da janela, fora do formulário); a foto enviada marca o hidden data-touch
+        const t = e.target;
+        if (!(t instanceof Node) || !e.currentTarget.contains(t)) return;
+        if (t instanceof HTMLInputElement && t.dataset.touch !== "1" && /^(hidden|file|range)$/.test(t.type)) return;
+        setTouched(true);
+      }}
       onSubmit={(e) => {
         draft.clear();
         onSubmit(e);
@@ -147,14 +168,15 @@ export function ProductForm({
       className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start"
     >
       {product.id && <input type="hidden" name="id" value={product.id} />}
+      {photoRound && <input type="hidden" name="proximo" value="semfoto" />}
       <div className="lg:col-span-2 empty:hidden">
         <DraftNotice show={draft.restored} onDiscard={draft.discard} />
       </div>
 
       {/* foto + prévia: no celular vêm primeiro, como no app */}
       <aside className="grid gap-4 lg:sticky lg:top-6 lg:order-2">
-        <FormSection title="Foto" description="Horizontal, bem iluminada. Sem foto, usamos a ilustração.">
-          <ImageInput key={imageSeed} name="imageUrl" defaultValue={imageSeed || null} aspect="wide" label="Enviar foto do produto" />
+        <FormSection title="Foto" description="Tire na hora ou escolha da galeria. O app enquadra sozinho; você confere antes de usar. Sem foto, usamos a ilustração.">
+          <ImageInput key={imageSeed} name="imageUrl" defaultValue={imageSeed || null} aspect="product" crop label="Enviar foto do produto" />
         </FormSection>
         <div className="rounded-[28px] bg-card p-5 shadow-float">
           <p className="text-[13px] font-medium text-fg-3">{services ? "Assim o cliente vê" : "Assim aparece no cardápio"}</p>
@@ -531,7 +553,7 @@ export function ProductForm({
           Cancelar
         </ButtonLink>
         <PendingButton pending={pending} size="lg" pendingText="Salvando…" className="flex-1 sm:flex-none">
-          {product.id ? "Salvar produto" : "Cadastrar produto"}
+          {product.id ? (photoRound ? "Salvar e ir para o próximo" : "Salvar produto") : "Cadastrar produto"}
         </PendingButton>
       </div>
     </form>

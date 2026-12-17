@@ -14,7 +14,7 @@ export type FrameDeps = {
 /** o pedido HTTP: tamanho declarado, leitura do corpo (só depois das conferências) e cancelamento */
 export type FrameRequest = { length: number; read: () => Promise<unknown>; signal?: AbortSignal };
 
-const KINDS: readonly CropKind[] = ["square", "wide", "banner"];
+const KINDS: readonly CropKind[] = ["square", "wide", "banner", "product"];
 /** a imagem já vem reduzida a 1024 px pelo navegador: 1,5 MB em base64 sobra */
 const MAX_DATA = 2_000_000;
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;

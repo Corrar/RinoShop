@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { EventSource } from "@/lib/constants";
 import type { StoreCardData } from "@/lib/queries/public";
+import { groupByOpen } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { StoreListRow } from "../store-card";
 
@@ -35,13 +36,16 @@ export function StoreList<T extends Listed>({
   /** link "Ver mais lojas" (recebe quantas mostrar na próxima página) */
   moreHref?: (next: number) => string;
 }) {
-  // abertas primeiro (ordem estável); fechadas num grupo separado
-  const ordered = [...stores.filter((s) => s.open), ...stores.filter((s) => !s.open)];
+  // abertas primeiro, depois as que não informaram horário (não dá para dizer que estão fechadas);
+  // fechadas pelo horário num grupo separado (ordem estável em cada grupo)
+  const all = groupByOpen(stores);
+  const ordered = [...all.open, ...all.unknown, ...all.closed];
   const shown = limit != null ? ordered.slice(0, limit) : ordered;
   const hidden = ordered.length - shown.length;
-  const open = shown.filter((s) => s.open);
-  const closed = shown.filter((s) => !s.open);
-  const closedTotal = stores.length - stores.filter((s) => s.open).length;
+  const shownGroups = groupByOpen(shown);
+  const open = [...shownGroups.open, ...shownGroups.unknown];
+  const closed = shownGroups.closed;
+  const closedTotal = all.closed.length;
   const grid = cn("stagger grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2", columns === 3 && "xl:grid-cols-3");
   const row = (s: T) =>
     renderRow ? (

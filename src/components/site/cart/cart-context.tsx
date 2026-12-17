@@ -8,6 +8,7 @@ import {
   deliveryFeeRange,
   deliveryQuote,
   findCoupon,
+  isUsedCoupon,
   resolveLines,
   resolveOptions,
   setLineNote,
@@ -177,8 +178,9 @@ export function StorePageProvider({
         reward: useReward ? loyalty?.rules : null,
         guest: store.loggedIn === false,
         returning: store.returning === true,
+        usedCoupons: store.usedCoupons,
       }),
-    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules, store.loggedIn, store.returning],
+    [lines, mode, quote.fee, coupon, useReward, loyalty?.rules, store.loggedIn, store.returning, store.usedCoupons],
   );
 
   const write = useCallback(
@@ -372,10 +374,12 @@ export function StorePageProvider({
     (code: string) => {
       const found = findCoupon(coupons, code);
       if (!found) return { ok: false, message: "Cupom não encontrado nesta loja." };
+      if (found.oncePerCustomer && isUsedCoupon(store.usedCoupons, found.code))
+        return { ok: false, message: "Você já usou este cupom nesta loja. Ele vale uma vez por cliente." };
       write((c) => ({ ...c, coupon: found.code }));
       return { ok: true, message: `Cupom ${found.code} aplicado` };
     },
-    [coupons, write],
+    [coupons, write, store.usedCoupons],
   );
   const removeCoupon = useCallback(() => write((c) => ({ ...c, coupon: null })), [write]);
 
@@ -383,9 +387,14 @@ export function StorePageProvider({
 
   // quem já comprou na loja não vê o cupom de boas-vindas (não usaria); digitando o código,
   // a sacola ainda acha o cupom e explica por que não vale
+  // nem os de uso único que a pessoa já usou aqui
   const shownCoupons = useMemo(
-    () => (store.returning ? coupons.filter((c) => !c.firstOrderOnly) : coupons),
-    [coupons, store.returning],
+    () =>
+      coupons.filter(
+        (c) =>
+          !(store.returning && c.firstOrderOnly) && !(c.oncePerCustomer && isUsedCoupon(store.usedCoupons, c.code)),
+      ),
+    [coupons, store.returning, store.usedCoupons],
   );
 
   /* -------------------------------- sheets ------------------------------- */

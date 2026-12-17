@@ -111,7 +111,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const loyaltyOn = loyaltyRules(store);
   const hasWelcome = store.coupons.some((c) => c.firstOrderOnly);
-  const [favorites, ownOld, pastOrder, loyaltyCard, bought, priorOrders] = await Promise.all([
+  const onceIds = store.coupons.filter((c) => c.oncePerCustomer).map((c) => c.id);
+  const [favorites, ownOld, pastOrder, loyaltyCard, bought, priorOrders, usedOnce] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -131,7 +132,17 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     user && hasWelcome
       ? db.order.count({ where: { storeId: store.id, userId: user.id, status: { not: "CANCELLED" } }, take: 1 })
       : 0,
+    // cupons de uso único que a pessoa já usou aqui: a sacola avisa antes do envio (que também recusa)
+    user && onceIds.length
+      ? db.order.findMany({
+          where: { storeId: store.id, userId: user.id, couponId: { in: onceIds }, status: { not: "CANCELLED" } },
+          select: { couponId: true },
+          distinct: ["couponId"],
+        })
+      : [],
   ]);
+  const usedCouponIds = new Set(usedOnce.map((o) => o.couponId));
+  const usedCoupons = store.coupons.filter((c) => usedCouponIds.has(c.id)).map((c) => c.code);
   const returning = priorOrders > 0;
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
@@ -204,6 +215,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
     loggedIn: Boolean(user),
     returning,
+    usedCoupons,
     loyalty,
   };
 

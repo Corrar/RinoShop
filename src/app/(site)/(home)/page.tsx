@@ -1,4 +1,6 @@
 import { currentCity } from "@/lib/city";
+import { SERVED_CITIES } from "@/lib/served-cities";
+import { CityJump } from "@/components/site/city-jump";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { applyStoreFilters, getFavoriteStores, getHomeData } from "@/lib/queries/public";
@@ -49,6 +51,9 @@ export default async function HomePage(props: PageProps<"/">) {
     toStoreFilters(f),
   );
   const filtered = activeFilterCount(f) > 0 || Boolean(cat);
+  // cidade ainda sem lojas: convida a ver a outra cidade atendida (e esconde filtros que não filtram nada)
+  const emptyCity = data.counts.stores === 0;
+  const otherCity = emptyCity ? (SERVED_CITIES.find((c) => c.slug !== city.slug) ?? null) : null;
   // a lista mostra 12 lojas por vez ("Ver mais lojas" pede mais 12)
   const shown = Math.min(500, Math.max(LIST_STEP, Number.parseInt(one(sp, "lojas"), 10) || LIST_STEP));
   const href = (patch: Partial<DiscoveryFilters> & { cat?: string | null }) => {
@@ -99,6 +104,8 @@ export default async function HomePage(props: PageProps<"/">) {
               {open === 1 ? "Há " : "São "}
               <b className="font-semibold text-ink">{open}</b> {open === 1 ? "loja aberta" : "lojas abertas"} agora
             </>
+          ) : data.counts.stores === 0 ? (
+            <>Ainda não temos lojas em {city.name}</>
           ) : (
             <>
               <b className="font-semibold text-ink">{data.counts.stores}</b> {data.counts.stores === 1 ? "loja" : "lojas"} na Região
@@ -190,29 +197,31 @@ export default async function HomePage(props: PageProps<"/">) {
       {/* LISTA PRINCIPAL */}
       <section id="lojas" className="mt-8 scroll-mt-[calc(var(--site-header-h,64px)+8px)] md:mt-10">
         <SectionHeader title="Lojas" className="!mb-0" />
-        <FilterBar
-          filters={f}
-          hrefFor={hrefFor}
-          count={list.length}
-          clearHref={href({ ...NO_FILTERS, cat: null })}
-          forceOn={{ entrega: f.entrega }}
-          top={
-            data.categories.length > 1 ? (
-              <TagTabs
-                label="Categorias de loja"
-                tabs={[
-                  { key: "all", label: "Explorar", href: href({ cat: null }), active: !cat },
-                  ...data.categories.map((c) => ({
-                    key: c.slug,
-                    label: shortCategoryName(c.name),
-                    href: href({ cat: c.slug }),
-                    active: cat === c.slug,
-                  })),
-                ]}
-              />
-            ) : undefined
-          }
-        />
+        {!(emptyCity && !filtered) && (
+          <FilterBar
+            filters={f}
+            hrefFor={hrefFor}
+            count={list.length}
+            clearHref={href({ ...NO_FILTERS, cat: null })}
+            forceOn={{ entrega: f.entrega }}
+            top={
+              data.categories.length > 1 ? (
+                <TagTabs
+                  label="Categorias de loja"
+                  tabs={[
+                    { key: "all", label: "Explorar", href: href({ cat: null }), active: !cat },
+                    ...data.categories.map((c) => ({
+                      key: c.slug,
+                      label: shortCategoryName(c.name),
+                      href: href({ cat: c.slug }),
+                      active: cat === c.slug,
+                    })),
+                  ]}
+                />
+              ) : undefined
+            }
+          />
+        )}
         {list.length > 0 ? (
           <StoreList
             stores={list}
@@ -230,11 +239,13 @@ export default async function HomePage(props: PageProps<"/">) {
           <IllustratedEmpty
             emoji="🏪"
             side={["🌙", "🔎"]}
-            title={filtered ? "Nenhuma loja com esses filtros" : "Nenhuma loja por aqui ainda"}
+            title={filtered ? "Nenhuma loja com esses filtros" : `Ainda não temos lojas em ${city.name}`}
             description={
               filtered
                 ? "Tente tirar um filtro — pode ser que as lojas estejam fechadas agora ou não façam entrega."
-                : `Seja o primeiro comércio de ${city.name} no Vitraa.`
+                : otherCity
+                  ? `O Vitraa está chegando em ${city.name}. Enquanto isso, veja as lojas de ${otherCity.name}. Tem um comércio aqui? O cadastro é grátis.`
+                  : `O Vitraa está chegando em ${city.name}. Tem um comércio aqui? O cadastro é grátis.`
             }
             action={
               filtered ? (
@@ -242,9 +253,12 @@ export default async function HomePage(props: PageProps<"/">) {
                   Limpar filtros
                 </Link>
               ) : (
-                <Link href="/cadastro/empresa" className={pillButton("coral")}>
-                  Cadastre sua loja
-                </Link>
+                <>
+                  {otherCity && <CityJump slug={otherCity.slug} className={pillButton("coral")} />}
+                  <Link href="/cadastro/empresa" className={pillButton(otherCity ? "light" : "coral")}>
+                    Cadastre sua loja
+                  </Link>
+                </>
               )
             }
           />

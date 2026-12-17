@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Bike, Check, ChevronRight, Clock, Copy, CreditCard, Globe, MapPin, Navigation, Phone, Store as StoreIcon } from "lucide-react";
 import type { EventSource } from "@/lib/constants";
 import { WEEKDAYS } from "@/lib/constants";
+import { unknownHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { deliveryLabel, pickupHint, pickupLabel } from "@/lib/verticals";
@@ -44,8 +45,8 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           <InfoTile
             icon={<Clock className="size-[18px]" />}
             tone={store.open ? "mint" : "muted"}
-            title={store.open ? "Aberto agora" : "Fechado agora"}
-            text={store.openLabel}
+            title={store.open ? "Aberto agora" : unknownHours(store) ? "Horário não informado" : "Fechado agora"}
+            text={unknownHours(store) ? "A loja ainda não informou. Chame no WhatsApp para confirmar." : store.openLabel}
           />
           {store.deliveryAvailable ? (
             <InfoTile

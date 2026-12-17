@@ -28,7 +28,7 @@ const CityChip = () => <CityPicker variant="chip" />;
  * - desktop (lg+): só a busca em pílula, centralizada (marca, links e conta
  *   ficam na barra lateral).
  */
-export function SiteHeader({ user }: { user: SiteUser }) {
+export function SiteHeader({ user, couponDot = false }: { user: SiteUser; couponDot?: boolean }) {
   return (
     <HeaderShell
       mobileTop={
@@ -37,11 +37,12 @@ export function SiteHeader({ user }: { user: SiteUser }) {
           <CityPicker variant="title" />
           <Link
             href="/cupons"
-            aria-label="Cupons e novidades"
+            aria-label={couponDot ? "Cupons e novidades: tem cupom valendo" : "Cupons e novidades"}
             className="absolute right-4 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95"
           >
             <Bell className="size-[19px]" strokeWidth={1.9} />
-            <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-coral ring-2 ring-card" />
+            {/* antes ficava sempre aceso, mesmo sem cupom nenhum */}
+            {couponDot && <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-coral ring-2 ring-card" />}
           </Link>
         </div>
       }

@@ -155,3 +155,11 @@ describe("handleFrameRequest", () => {
     expect(await handleFrameRequest(merchant, req({ kind: "wide", image: IMG }), d)).toEqual({ status: 200, json: { hint: null } });
   });
 });
+
+describe("foto do produto na IA de enquadramento", () => {
+  it("explica à IA que é a foto de um produto do cardápio", async () => {
+    const { client, create } = fakeClient(toolUse({ box: { x: 0, y: 0, w: 1, h: 1 }, text: false, background: "photo", color: "" }));
+    await askFrame({ data: "x", mediaType: "image/jpeg", kind: "product" }, client);
+    expect(JSON.stringify(create.mock.calls[0][0])).toContain("foto do produto");
+  });
+});
