@@ -98,13 +98,21 @@ export function NavProgress() {
       begin("pop");
     };
     const onManual = () => begin("push");
+    // página restaurada do cache do navegador (Voltar depois de um link comum): nada está carregando
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      release();
+      setState((s) => (s.phase === "idle" ? s : { ...s, phase: "idle" }));
+    };
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop);
     window.addEventListener("vitraa:nav-start", onManual);
+    window.addEventListener("pageshow", onShow);
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("vitraa:nav-start", onManual);
+      window.removeEventListener("pageshow", onShow);
     };
   }, []);
 
@@ -114,7 +122,7 @@ export function NavProgress() {
     const t = window.setTimeout(() => {
       if (state.phase === "loading") release();
       setState((s) => ({ ...s, phase: "idle" }));
-    }, state.phase === "done" ? 420 : 12_000);
+    }, state.phase === "done" ? 420 : 8_000);
     return () => window.clearTimeout(t);
   }, [state.phase, state.run]);
 
@@ -126,13 +134,13 @@ export function NavProgress() {
       data-phase={state.phase}
     >
       {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
-      <div aria-hidden className="nav-progress-track h-1 overflow-hidden">
+      <div aria-hidden className="nav-progress-track h-1">
         <span className="nav-progress-bar block h-full origin-left" />
       </div>
       {/* demorou: aviso que dá para ver ("a página está vindo"), não só a barra fina */}
       {state.phase === "loading" && (
         <p role="status" className="nav-progress-pill mx-auto mt-3 flex w-fit items-center gap-2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-white shadow-lg">
-          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />
+          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
           Carregando…
         </p>
       )}
