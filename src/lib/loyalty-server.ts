@@ -89,7 +89,7 @@ export async function listRewardProducts(storeId: string) {
   return rows.map(toRewardProduct);
 }
 
-export type StampResult = { stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
+export type StampResult = { cardId: string; stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
 
 /**
  * Dá o selo de um pedido concluído (uma vez só por pedido). A linha do cartão é
@@ -138,14 +138,14 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
     );
     // marca o pedido mesmo sem selo: a decisão vale para sempre (não reavalia depois)
     const claimed = await tx.order.updateMany({ where: { id: o.id, loyaltyStamped: false }, data: { loyaltyStamped: true } });
-    if (!claimed.count || !check.ok) return { stamped: false, earned: false, stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0, goal: rules.goal };
+    if (!claimed.count || !check.ok) return { cardId: card.id, stamped: false, earned: false, stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0, goal: rules.goal };
 
     const next = addStamp({ stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0 }, rules.goal);
     await tx.loyaltyCard.update({
       where: { id: card.id },
       data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastStampAt: o.completedAt ?? new Date() },
     });
-    return { stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
+    return { cardId: card.id, stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
   });
 }
 

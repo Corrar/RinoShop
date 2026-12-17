@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { applyLowerGoal, getRewardProduct } from "@/lib/loyalty-server";
 import { loyaltySettingsSchema } from "@/lib/loyalty-settings";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
+import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
 
 export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
@@ -44,6 +45,9 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
     if (v.goal < store.loyaltyGoal) await applyLowerGoal(tx, store.id, v.goal);
   });
 
+  // cartões salvos na Carteira do Google mudam junto (regra, visual, pausa)
+  const storeId = store.id;
+  inBackground(() => syncWalletStore(storeId));
   revalidatePath("/painel/fidelidade");
   revalidatePath(`/loja/${store.slug}`);
   const was = store.loyaltyEnabled;

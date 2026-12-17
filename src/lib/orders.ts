@@ -17,6 +17,7 @@ import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/s
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
+import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
   MAX_QTY,
   NOTE_MAX,
@@ -537,7 +538,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _g;
   const token = orderToken(input.idemKey);
   try {
-    return await retryLockConflict(() => db.$transaction(async (tx) => {
+    const created = await retryLockConflict(() => db.$transaction(async (tx) => {
       // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
       // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
       // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
@@ -600,6 +601,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         });
       return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
     }));
+    // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
+    if (data.loyaltyDiscount > 0 && userId) {
+      const uid = userId;
+      inBackground(() => syncWalletCardOf(priced.storeId, uid));
+    }
+    return created;
   } catch (e) {
     // corrida com o mesmo idemKey: o outro envio venceu, devolve o dele
     if ((e as { code?: string }).code === "P2002") {
@@ -768,8 +775,10 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
  * numa transação só: ou fica tudo certo, ou nada muda e dá para tentar de novo.
  */
 export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
-  return db.$transaction(async (tx) => {
-    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, couponId: true, createdAt: true, items: true } });
+  let rewardBack: { storeId: string; userId: string } | null = null;
+  const done = await db.$transaction(async (tx) => {
+    rewardBack = null;
+    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } });
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
     if (!res.count) return false;
@@ -779,8 +788,13 @@ export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Pris
     // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
     const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
     await dropOrderEvents(tx, o.storeId, o.createdAt, [...new Set(lines.map((l) => l.productId!))]);
+    if (o.loyaltyDiscount > 0 && o.userId) rewardBack = { storeId: o.storeId, userId: o.userId };
     return true;
   });
+  // o prêmio voltou para o cartão: a Carteira do Google mostra de novo (fora da transação)
+  const back = rewardBack as { storeId: string; userId: string } | null;
+  if (done && back) inBackground(() => syncWalletCardOf(back.storeId, back.userId));
+  return done;
 }
 
 /** Confere o token do link contra o hash salvo, sem vazar tempo de comparação */
@@ -921,8 +935,14 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
   });
   if (!res.count) throw new OrderError("O pedido mudou enquanto você olhava. A lista foi atualizada.");
   // pedido entregue: selo no cartão fidelidade do cliente (erro aqui não desfaz a conclusão)
-  if (to === "COMPLETED")
-    await awardStamp(orderId).catch((e) => console.error(JSON.stringify({ level: "error", event: "loyalty_stamp", orderId, message: String(e) })));
+  if (to === "COMPLETED") {
+    const r = await awardStamp(orderId).catch((e) => {
+      console.error(JSON.stringify({ level: "error", event: "loyalty_stamp", orderId, message: String(e) }));
+      return null;
+    });
+    // cartão na Carteira do Google: atualiza (e avisa) depois da resposta, fora da transação
+    if (r) inBackground(() => syncWalletCard(r.cardId, r.earned ? "REWARD" : r.stamped ? "STAMP" : undefined));
+  }
   return to;
 }
 
