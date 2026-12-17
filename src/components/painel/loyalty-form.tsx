@@ -52,6 +52,9 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
     loyaltyRewardPercent: pct,
     loyaltyMaxDiscount: cents(maxDiscount),
     loyaltyMinOrder: cents(minOrder),
+    loyaltyRewardType: "PERCENT",
+    loyaltyRewardAmount: null,
+    loyaltyRewardProductId: null,
   });
   // custo real: o prêmio sai 1 vez a cada meta + 1 compras
   const effective = pct / (goal + 1);

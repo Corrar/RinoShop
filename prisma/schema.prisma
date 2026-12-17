@@ -159,6 +159,20 @@ model Store {
   loyaltyMaxDiscount   Int?
   /// pedido mínimo para contar selo (centavos); null = qualquer valor
   loyaltyMinOrder      Int?
+  /// tipo do prêmio: PERCENT (% off), FIXED (R$ off) ou PRODUCT (um produto grátis)
+  loyaltyRewardType    String      @default("PERCENT")
+  /// prêmio FIXED: desconto em centavos (100 a 50.000)
+  loyaltyRewardAmount  Int?
+  /// prêmio PRODUCT: o produto grátis (produto apagado = null; o painel avisa)
+  loyaltyRewardProductId String?
+  /// visual do cartão: color | photo | dark | light (null = color)
+  loyaltyCardStyle     String?
+  /// cor do cartão (#RRGGBB); null = cor da marca
+  loyaltyCardColor     String?
+  /// ícone do selo: logo | check | star | heart | coffee | pizza | cake | paw | scissors (null = check)
+  loyaltyStampIcon     String?
+  /// nome do cartão (até 30 caracteres); null = "Cartão fidelidade"
+  loyaltyCardName      String?
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
   deletedAt            DateTime?
   createdAt            DateTime    @default(now())
@@ -168,6 +182,7 @@ model Store {
   verifications  StoreVerification[]
   category       Category             @relation("StoreCategory", fields: [categoryId], references: [id])
   extraCategory  Category?            @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
+  loyaltyRewardProduct Product?        @relation("LoyaltyRewardProduct", fields: [loyaltyRewardProductId], references: [id], onDelete: SetNull)
   products       Product[]
   coupons        Coupon[]
   googleCalendar StoreGoogleCalendar?
@@ -183,6 +198,7 @@ model Store {
 
   @@index([categoryId])
   @@index([extraCategoryId])
+  @@index([loyaltyRewardProductId])
   @@index([ownerId])
   @@index([status])
 }
@@ -240,6 +256,8 @@ model Product {
 
   store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]
+  /// lojas que usam este produto como prêmio do cartão fidelidade
+  loyaltyRewardOf Store[] @relation("LoyaltyRewardProduct")
 
   @@index([storeId])
 }
@@ -634,6 +652,8 @@ model LoyaltyCard {
   totalStamps Int       @default(0)
   redeemed    Int       @default(0)
   lastStampAt DateTime?
+  /// quando o cliente pôs o cartão na Carteira do Google (null = nunca)
+  walletGoogleAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

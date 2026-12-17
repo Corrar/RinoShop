@@ -23,7 +23,7 @@ const order = (over: Partial<Parameters<typeof stampCheck>[1]> = {}) => ({
 
 describe("loyaltyRules", () => {
   it("traz valores fora da faixa para dentro", () => {
-    const r = loyaltyRules({ loyaltyEnabled: true, loyaltyGoal: 1, loyaltyRewardPercent: 250, loyaltyMaxDiscount: 0, loyaltyMinOrder: -5 });
+    const r = loyaltyRules({ loyaltyEnabled: true, loyaltyGoal: 1, loyaltyRewardPercent: 250, loyaltyMaxDiscount: 0, loyaltyMinOrder: -5, loyaltyRewardType: "PERCENT", loyaltyRewardAmount: null, loyaltyRewardProductId: null });
     expect(r).toEqual({ enabled: true, goal: 3, rewardPercent: 100, maxDiscount: null, minOrder: null, rewardType: "PERCENT", rewardAmount: null, rewardProductId: null });
   });
 });

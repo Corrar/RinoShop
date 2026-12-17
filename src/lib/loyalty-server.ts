@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules } from "@/lib/loyalty";
+import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
 /* ==========================================================================
    Cartão fidelidade no banco: selo ao concluir o pedido, prêmio gasto no
@@ -15,7 +15,76 @@ export const loyaltyStoreSelect = {
   loyaltyRewardPercent: true,
   loyaltyMaxDiscount: true,
   loyaltyMinOrder: true,
+  loyaltyRewardType: true,
+  loyaltyRewardAmount: true,
+  loyaltyRewardProductId: true,
 } satisfies Prisma.StoreSelect;
+
+/** Campos do visual do cartão (LookInput de lib/loyalty-look.ts) + nome da loja */
+export const loyaltyLookSelect = {
+  name: true,
+  brandColor: true,
+  coverUrl: true,
+  logoUrl: true,
+  loyaltyCardStyle: true,
+  loyaltyCardColor: true,
+  loyaltyStampIcon: true,
+  loyaltyCardName: true,
+} satisfies Prisma.StoreSelect;
+
+/** Produtos que podem ser prêmio: da loja, disponíveis, preço fechado e com estoque (ou sem controle) */
+export function rewardProductWhere(storeId: string) {
+  return {
+    storeId,
+    available: true,
+    priceType: "FIXED",
+    OR: [{ stock: null }, { stock: { gt: 0 } }],
+  } satisfies Prisma.ProductWhereInput;
+}
+
+const rewardProductSelect = {
+  id: true,
+  storeId: true,
+  name: true,
+  price: true,
+  promoPrice: true,
+  imageUrl: true,
+  available: true,
+  priceType: true,
+  stock: true,
+} satisfies Prisma.ProductSelect;
+
+type RewardProductRow = Prisma.ProductGetPayload<{ select: typeof rewardProductSelect }>;
+
+function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: string | null } {
+  return {
+    id: p.id,
+    name: p.name,
+    // preço unitário de agora: o promocional quando é menor
+    price: p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price,
+    usable: p.available && p.priceType === "FIXED" && (p.stock == null || p.stock > 0),
+    imageUrl: p.imageUrl,
+  };
+}
+
+/** Produto do prêmio como está agora; null = sem id, apagado ou de outra loja */
+export async function getRewardProduct(storeId: string, productId: string | null | undefined): Promise<RewardProduct | null> {
+  if (!productId) return null;
+  const p = await db.product.findUnique({ where: { id: productId }, select: rewardProductSelect });
+  if (!p || p.storeId !== storeId) return null;
+  return toRewardProduct(p);
+}
+
+/** Produtos que o lojista pode escolher como prêmio (para o painel) */
+export async function listRewardProducts(storeId: string) {
+  const rows = await db.product.findMany({
+    where: rewardProductWhere(storeId),
+    orderBy: [{ section: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    take: 500,
+    select: rewardProductSelect,
+  });
+  return rows.map(toRewardProduct);
+}
 
 export type StampResult = { stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
 
@@ -133,11 +202,7 @@ export async function getUserLoyaltyCards(userId: string) {
           name: true,
           logoUrl: true,
           brandColor: true,
-          loyaltyEnabled: true,
-          loyaltyGoal: true,
-          loyaltyRewardPercent: true,
-          loyaltyMaxDiscount: true,
-          loyaltyMinOrder: true,
+          ...loyaltyStoreSelect,
         },
       },
     },

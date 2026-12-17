@@ -49,9 +49,9 @@ type StoreLoyaltyFields = {
   loyaltyRewardPercent: number;
   loyaltyMaxDiscount: number | null;
   loyaltyMinOrder: number | null;
-  loyaltyRewardType?: string;
-  loyaltyRewardAmount?: number | null;
-  loyaltyRewardProductId?: string | null;
+  loyaltyRewardType: string;
+  loyaltyRewardAmount: number | null;
+  loyaltyRewardProductId: string | null;
 };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
