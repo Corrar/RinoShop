@@ -10,6 +10,7 @@ import Link from "next/link";
 import { login, signup, type AuthState } from "./actions";
 import { resetPassword } from "./password-actions";
 import { safeAction } from "@/lib/safe-action";
+import { weakPassword } from "@/lib/password-strength";
 
 const safeLogin = safeAction(login);
 const safeSignup = safeAction(signup);
@@ -90,10 +91,11 @@ export function AuthInput({ className, ...props }: ComponentProps<"input">) {
   return <Input className={cn(authInput, className)} {...props} />;
 }
 
-/** força da senha: 0 vazia · 1 curta · 2 ok · 3 forte */
+/** força da senha: 0 vazia · 1 curta · 2 ok · 3 forte · 4 fácil de adivinhar */
 function strength(pw: string) {
   if (!pw) return 0;
   if (pw.length < 8) return 1;
+  if (weakPassword(pw)) return 4;
   const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
   return pw.length >= 12 || kinds >= 3 ? 3 : 2;
 }
@@ -102,6 +104,8 @@ const LEVELS = [
   { label: "Curta demais", bar: "w-1/4 bg-coral", tone: "text-coral" },
   { label: "Boa senha", bar: "w-3/5 bg-ink/60", tone: "text-fg-2" },
   { label: "Senha forte", bar: "w-full bg-ink", tone: "text-ink" },
+  // 12345678, senha123…: o servidor recusa, o medidor avisa antes
+  { label: "Fácil de adivinhar", bar: "w-1/4 bg-coral", tone: "text-coral" },
 ];
 
 export function PasswordInput({

@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { daysText } from "@/lib/made-to-order";
 import Link from "next/link";
-import { ArrowDownUp, Camera, ChevronRight, ClipboardList, FileSpreadsheet, Plus, Search, X } from "lucide-react";
+import { ArrowDownUp, Camera, ChevronRight, ScanText, ClipboardList, FileSpreadsheet, Plus, Search, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
+import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { priceText } from "@/lib/price-type";
@@ -26,6 +27,7 @@ const SAVED: Record<string, string> = {
   novo: "Produto cadastrado! Ele já aparece na sua página.",
   editado: "Produto atualizado.",
   removido: "Produto excluído.",
+  fotos: "Pronto: todos os produtos estão com foto.",
   ordem: "Ordem do cardápio salva. A sua página já mostra assim.",
 };
 
@@ -37,6 +39,7 @@ const FILTERS = [
   { key: "esgotados", label: "Esgotados", test: (p: Product) => !p.available },
   { key: "promo", label: "Em promoção", test: (p: Product) => p.promoPrice != null && p.promoPrice < p.price },
   { key: "destaques", label: "Destaques", test: (p: Product) => p.featured },
+  { key: "semfoto", label: "Sem foto", test: (p: Product) => !p.imageUrl },
 ] as const;
 
 export default async function ProdutosPage({ searchParams }: PageProps<"/painel/produtos">) {
@@ -106,10 +109,13 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 Organizar
               </Link>
             )}
-            <Link href="/painel/produtos/foto" className={btn("line")}>
-              <Camera />
-              Por foto
-            </Link>
+            {/* lê o cardápio fotografado (não é a foto do produto: essa fica dentro de cada produto) */}
+            {productPhotoEnabled() && (
+              <Link href="/painel/produtos/foto" className={btn("line")}>
+                <ScanText />
+                Ler cardápio
+              </Link>
+            )}
             <Link href="/painel/produtos/importar" className={btn("line")}>
               <FileSpreadsheet />
               Importar
@@ -128,7 +134,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-[28px] bg-line shadow-float" aria-label="Resumo do catálogo">
           <Stat label="No catálogo" value={products.length} />
           <Stat label="À venda" value={forSale} />
-          <Stat label="Sem foto" value={noPhoto.length} alert={noPhoto.length > 0} />
+          <Stat label="Sem foto" value={noPhoto.length} alert={noPhoto.length > 0} href={noPhoto.length > 0 ? href("semfoto") : undefined} />
         </div>
       )}
 
@@ -141,7 +147,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers />}
 
       {products.length === 0 ? (
-        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog />
+        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled()} />
       ) : (
         <>
           {/* busca + filtros com contagem */}
@@ -192,7 +198,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           {/* fotos faltando: produtos com foto chamam mais atenção */}
           {noPhoto.length > 0 && filterKey === "todos" && !q && (
             <Link
-              href={`/painel/produtos/${noPhoto[0].id}`}
+              href={`/painel/produtos/${noPhoto[0].id}?proximo=semfoto`}
               className={cn(SURFACE, "group flex items-center gap-4 p-4 pr-5 transition-transform active:scale-[.99] sm:p-5")}
             >
               <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
@@ -204,9 +210,9 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                     ? "Nenhum produto tem foto ainda"
                     : `${noPhoto.length} ${noPhoto.length === 1 ? "produto está" : "produtos estão"} sem foto`}
                 </b>
-                <span className="text-[13px] text-fg-2">Foto de verdade dá água na boca e traz mais pedidos.</span>
+                <span className="text-[13px] text-fg-2">Toque aqui: o app abre um por um, é só escolher a foto e salvar.</span>
               </span>
-              <span className="hidden shrink-0 text-[13.5px] font-semibold text-ink sm:inline">Adicionar foto</span>
+              <span className="shrink-0 text-[13.5px] font-semibold text-ink">Pôr fotos</span>
               <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
             </Link>
           )}
@@ -271,14 +277,24 @@ function btn(kind: "dark" | "line") {
   );
 }
 
-function Stat({ label, value, alert }: { label: string; value: number; alert?: boolean }) {
-  return (
-    <div className="min-w-0 bg-card px-4 py-4 sm:px-5">
-      <p className="truncate text-[12.5px] font-medium text-fg-2 sm:text-[13px]">{label}</p>
+function Stat({ label, value, alert, href }: { label: string; value: number; alert?: boolean; href?: string }) {
+  const body = (
+    <>
+      <p className="flex items-center gap-1 truncate text-[12.5px] font-medium text-fg-2 sm:text-[13px]">
+        {label}
+        {href && <ChevronRight className="size-3.5 shrink-0" />}
+      </p>
       <p className={cn("mt-1.5 text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums sm:text-[30px]", alert ? "text-coral" : "text-ink")}>
         {value}
       </p>
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="min-w-0 bg-card px-4 py-4 transition-colors hover:bg-sunken/50 sm:px-5">
+      {body}
+    </Link>
+  ) : (
+    <div className="min-w-0 bg-card px-4 py-4 sm:px-5">{body}</div>
   );
 }
 
@@ -365,7 +381,7 @@ function OnRequestNote({ withOffers }: { withOffers: boolean }) {
   );
 }
 
-function EmptyCatalog() {
+function EmptyCatalog({ photoOn }: { photoOn: boolean }) {
   return (
     <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
       <span className="grid size-14 place-items-center rounded-full border-[1.5px] border-ink text-ink">
@@ -379,9 +395,11 @@ function EmptyCatalog() {
         <Link href="/painel/produtos/novo" className={btn("dark")}>
           <Plus /> Cadastrar o primeiro
         </Link>
-        <Link href="/painel/produtos/foto" className={btn("line")}>
-          <Camera /> Cadastrar por foto
-        </Link>
+        {photoOn && (
+          <Link href="/painel/produtos/foto" className={btn("line")}>
+            <ScanText /> Ler cardápio por foto
+          </Link>
+        )}
         <Link href="/painel/produtos/importar" className={btn("line")}>
           <FileSpreadsheet /> Importar planilha
         </Link>

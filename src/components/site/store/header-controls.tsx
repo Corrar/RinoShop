@@ -71,9 +71,11 @@ export function InfoTitle({ name, verified = false }: { name: string; verified?:
     <h1 className={cn(title, "group")}>
       {head && (
         <button type="button" onClick={openInfo} tabIndex={-1} aria-hidden className={nameButton}>
-          {head}
+          {head.trimEnd()}
         </button>
       )}
+      {/* o espaço fica fora do botão: dentro dele, o navegador come o espaço do fim ("DoceTentação") */}
+      {head && " "}
       <span className={tail ? "whitespace-nowrap" : undefined}>
         <button type="button" onClick={openInfo} className={nameButton}>
           {head && <span className="sr-only">{head}</span>}

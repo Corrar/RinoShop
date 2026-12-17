@@ -70,6 +70,19 @@ export function relative(d: Date | string) {
   return date(d);
 }
 
+/** tempo de espera para frases como "chegou há …": 45 min, 2 h 10 min, 3 dias (antes: "2518 min") */
+export function elapsedText(min: number) {
+  const m = Math.max(0, Math.floor(min));
+  if (m < 60) return `${m} min`;
+  if (m < 24 * 60) {
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return r ? `${h} h ${r} min` : `${h} h`;
+  }
+  const d = Math.floor(m / (24 * 60));
+  return d === 1 ? "1 dia" : `${d} dias`;
+}
+
 /** "YYYY-MM-DD" do dia em Rinópolis (UTC-3), igual no servidor e no navegador */
 export function toDateInput(d: Date | string | null | undefined) {
   if (!d) return "";

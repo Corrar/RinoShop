@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
-import { getCategories } from "@/lib/queries/public";
+import { getCategories, hasActiveCoupons } from "@/lib/queries/public";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteSidebar } from "@/components/site/site-sidebar";
@@ -11,7 +11,8 @@ import { currentCity } from "@/lib/city";
 
 /** Moldura das telas públicas: barra lateral (desktop), cabeçalho com busca, rodapé e barra inferior (celular) */
 export async function SiteChrome({ children }: { children: React.ReactNode }) {
-  const [user, categories, city] = await Promise.all([getCurrentUser(), getCategories(), currentCity()]);
+  const city = await currentCity();
+  const [user, categories, coupons] = await Promise.all([getCurrentUser(), getCategories(), hasActiveCoupons(city)]);
   const siteUser = user ? { name: user.name, email: user.email, role: user.role } : null;
   const withStores = categories.filter((c) => c.count > 0);
   return (
@@ -22,7 +23,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
         categories={withStores.map((c) => ({ slug: c.slug, name: c.name, icon: c.icon }))}
       />
       <div className="flex min-h-dvh flex-col lg:pl-[232px]">
-        <SiteHeader user={siteUser} />
+        <SiteHeader user={siteUser} couponDot={coupons} />
         {/* celular: sem rodapé, o fim da página precisa de folga acima da barra de baixo */}
         <main className="flex-1 pb-24 md:pb-0">{children}</main>
         {/* o Perfil é uma tela de app: sem o rodapé do site */}

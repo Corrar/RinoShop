@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { termsAccepted } from "@/lib/legal";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { WEAK_PASSWORD_MESSAGE, weakPassword } from "@/lib/password-strength";
 import { createSession, destroySession, getCurrentUser, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "@/lib/auth";
 import { onlyDigits } from "@/lib/utils";
 import { clientIp, rateLimit, resetRateLimit, waitText } from "@/lib/rate-limit";
@@ -65,7 +66,8 @@ const signupSchema = z.object({
   password: z
     .string()
     .min(PASSWORD_MIN, `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
-    .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`),
+    .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres`)
+    .refine((v) => !weakPassword(v), { message: WEAK_PASSWORD_MESSAGE }),
 });
 
 export async function signup(_prev: AuthState, formData: FormData): Promise<AuthState> {

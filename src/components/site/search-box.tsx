@@ -1,5 +1,6 @@
 "use client";
 
+import { openWord } from "@/lib/hours";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCity } from "./city-context";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
 import { track } from "./track";
 import { Emoji } from "@/components/brand/emoji";
+import { announceSearch } from "@/lib/search-pending";
+import { startNavProgress } from "@/components/ui/nav-progress";
 
 const RECENT_KEY = "rs_recent_searches";
 const EMPTY: Suggestions = { query: "", queries: [], categories: [], stores: [], products: [] };
@@ -168,7 +171,9 @@ export function SearchBox({
       if (!term) return;
       rememberSearch(term);
       setValue(term);
-      router.push(`/buscar?q=${encodeURIComponent(term)}${scope ? `&categoria=${encodeURIComponent(scope.slug)}` : ""}`);
+      const to = `/buscar?q=${encodeURIComponent(term)}${scope ? `&categoria=${encodeURIComponent(scope.slug)}` : ""}`;
+      if (announceSearch(to)) startNavProgress();
+      router.push(to);
       return;
     }
     rememberSearch(q);
@@ -402,7 +407,7 @@ function SuggestionRow({ item }: { item: Item }) {
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-ink">{s.name}</span>
           <span className="truncate text-[12px] text-fg-2">
-            {s.category} · {s.open ? "Aberta" : "Fechada"}
+            {s.category} · {openWord(s)}
           </span>
         </span>
         {s.sponsored && <span className="text-[11px] text-fg-3">Patrocinado</span>}

@@ -15,6 +15,7 @@ export function ProductArt({
   emoji,
   className,
   emojiScale = 0.62,
+  fit = "cover",
   children,
 }: {
   name: string;
@@ -25,6 +26,8 @@ export function ProductArt({
   className?: string;
   /** tamanho do emoji em relação à altura do contêiner */
   emojiScale?: number;
+  /** "contain": a foto aparece inteira, com a própria foto borrada completando as laterais */
+  fit?: "cover" | "contain";
   children?: React.ReactNode;
 }) {
   // ilustração: quando não há foto, e também quando a foto não carrega
@@ -41,7 +44,12 @@ export function ProductArt({
   );
   return (
     <div className={cn("relative overflow-hidden bg-sunken [container-type:size]", className)}>
-      {imageUrl ? (
+      {imageUrl && fit === "contain" ? (
+        <>
+          <UploadedImage src={imageUrl} alt="" sizes="(min-width: 768px) 320px, 50vw" className="scale-110 object-cover blur-2xl opacity-70" fallback={art} />
+          <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 480px, 100vw" className="object-contain" fallback={null} />
+        </>
+      ) : imageUrl ? (
         <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" fallback={art} />
       ) : (
         art

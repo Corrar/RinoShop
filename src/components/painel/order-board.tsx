@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX, X } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
 import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
@@ -70,6 +70,8 @@ export function OrderBoard({
   const sound = useLocalStore(soundStore);
   const [blocked, setBlocked] = useState(false);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
+  /** passo a passo aberto: instalar no iPhone ou liberar avisos bloqueados */
+  const [help, setHelp] = useState<"ios" | "denied" | null>(null);
   // avisos com a tela bloqueada (push): "on" quando este aparelho está inscrito
   const [push, setPush] = useState<"off" | "on" | "ios">("off");
   const seen = useRef(new Set(initial.map((o) => o.id)));
@@ -353,9 +355,9 @@ export function OrderBoard({
         {perm !== "unsupported" && perm !== "granted" && (
           <button
             type="button"
-            onClick={askNotifications}
-            disabled={perm === "denied"}
-            title={perm === "denied" ? "As notificações foram bloqueadas nas configurações do navegador." : undefined}
+            // bloqueado: o navegador não pergunta de novo; o toque explica como liberar
+            onClick={perm === "denied" ? () => setHelp(help === "denied" ? null : "denied") : askNotifications}
+            aria-expanded={perm === "denied" ? help === "denied" : undefined}
             className={cn(pill, "border-[1.5px] border-ink text-ink hover:bg-sunken/60")}
           >
             {perm === "denied" ? <BellOff /> : <Bell />}
@@ -378,14 +380,16 @@ export function OrderBoard({
         )}
 
         {push === "ios" && (
-          <span
-            className={cn(pill, "cursor-help border-[1.5px] border-dashed border-line-2 text-fg-2")}
-            title="No iPhone, os avisos com a tela bloqueada só funcionam com o Vitraa instalado: toque em Compartilhar → Adicionar à Tela de Início e abra por lá."
+          <button
+            type="button"
+            onClick={() => setHelp(help === "ios" ? null : "ios")}
+            aria-expanded={help === "ios"}
+            className={cn(pill, "border-[1.5px] border-ink text-ink hover:bg-sunken/60")}
           >
             <Bell />
-            <span className="sm:hidden">Instale para avisos</span>
-            <span className="max-sm:hidden">iPhone: instale o app para receber avisos</span>
-          </span>
+            <span className="sm:hidden">Como receber avisos</span>
+            <span className="max-sm:hidden">iPhone: como receber avisos de pedido</span>
+          </button>
         )}
 
         <span className={cn("ml-auto inline-flex items-center gap-1.5 px-1 text-[13px]", offline ? "font-medium text-danger" : "text-fg-3")}>
@@ -393,6 +397,8 @@ export function OrderBoard({
           {offline ? "Sem conexão — tentando de novo…" : "Atualiza sozinho"}
         </span>
       </div>
+
+      {help && <NotifyHelp kind={help} onClose={() => setHelp(null)} />}
 
       {!storeOpen && (
         <div className="flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-float sm:p-5">
@@ -661,3 +667,40 @@ function OrderCard({
 }
 
 /* --------------------------------- detalhe --------------------------------- */
+
+/** Passo a passo para receber avisos de pedido: iPhone (instalar o app) ou avisos bloqueados */
+function NotifyHelp({ kind, onClose }: { kind: "ios" | "denied"; onClose: () => void }) {
+  const steps =
+    kind === "ios"
+      ? [
+          "No Safari, toque em Compartilhar (o quadrado com a seta para cima).",
+          "Escolha \u201cAdicionar à Tela de Início\u201d e confirme.",
+          "Abra o Vitraa pelo ícone novo, entre em Pedidos e toque em \u201cAtivar avisos\u201d.",
+        ]
+      : [
+          "Android (Chrome): toque no cadeado ao lado do endereço → Permissões → Notificações → Permitir.",
+          "iPhone com o app instalado: Ajustes → Notificações → Vitraa → Permitir Notificações.",
+          "Volte aqui e recarregue a página.",
+        ];
+  return (
+    <div role="region" aria-label="Como receber avisos de pedido" className="relative rounded-[24px] bg-card p-4 pr-12 shadow-float sm:p-5 sm:pr-14">
+      <p className="text-[15px] font-semibold text-ink">
+        {kind === "ios" ? "No iPhone, os avisos só chegam com o Vitraa instalado" : "Os avisos estão bloqueados neste aparelho"}
+      </p>
+      <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-[13.5px] leading-snug text-fg-2">
+        {steps.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ol>
+      <p className="mt-2 text-[12.5px] text-fg-3">Enquanto isso, deixe esta tela aberta: o pedido novo aparece aqui sozinho.</p>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Fechar"
+        className="absolute right-3 top-3 grid size-9 place-items-center rounded-full text-fg-2 hover:bg-sunken"
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}

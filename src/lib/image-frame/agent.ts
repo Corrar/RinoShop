@@ -16,9 +16,10 @@ const PLACE: Record<CropKind, string> = {
   square: "logo em círculo: aparece pequena, recortada num círculo, no cartão da loja e no topo da página",
   wide: "capa larga: faixa no topo da página da loja; no celular é cerca de 2,3 vezes mais larga que alta, no computador quase 5 vezes",
   banner: "foto do banner quase quadrada: ocupa a metade direita de um banner colorido no carrossel da página inicial",
+  product: "foto do produto quadrada: miniatura no cardápio da loja e na busca; o produto inteiro precisa aparecer, centralizado",
 };
 
-const SYSTEM = `Você ajuda lojistas do Vitraa, um marketplace de comércio local, a enquadrar imagens da loja (logo, capa e banner de destaque) sem cortar o que importa.
+const SYSTEM = `Você ajuda lojistas do Vitraa, um marketplace de comércio local, a enquadrar imagens da loja (logo, capa, banner de destaque e fotos dos produtos) sem cortar o que importa.
 
 Olhe a imagem e responda só pela ferramenta ${TOOL}:
 - box: a menor caixa que contém tudo o que não pode ser cortado — letras e nome da marca, símbolo da logo, rostos, o produto principal. Em frações da imagem: x e y do canto superior esquerdo, w e h de largura e altura, de 0 a 1. Se a imagem inteira importa (ex.: logo que ocupa tudo), devolva a imagem toda.

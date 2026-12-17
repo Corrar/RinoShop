@@ -7,6 +7,7 @@ import type { StoreCardData } from "@/lib/queries/public";
 import type { HighlightPart, StoreHit } from "@/lib/search";
 import { productEmoji } from "@/lib/visuals";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
+import { closedByHours, unknownHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { Dot, Highlight, Price, Rating, SponsoredTag, couponPillText, couponShort, deliveryParts } from "./bits";
 import { AdTracker } from "./ad-tracker";
@@ -87,7 +88,7 @@ export function MetaLine({ store, className }: { store: StoreCardData; className
 /** "40-50 min • R$ 4,00" | "• Grátis" (verde) | retirada | fechada */
 export function DeliveryLine({ store, className }: { store: StoreCardData; className?: string }) {
   const base = cn("flex min-w-0 items-center text-[13px] leading-[1.35] text-fg-2", className);
-  if (!store.open) {
+  if (closedByHours(store)) {
     return (
       <p className={base}>
         <span className="shrink-0">Fechada</span>
@@ -97,6 +98,16 @@ export function DeliveryLine({ store, className }: { store: StoreCardData; class
     );
   }
   const d = deliveryParts(store);
+  // a loja não informou o horário: não dizemos que está fechada (ela pode estar atendendo)
+  if (unknownHours(store)) {
+    return (
+      <p className={base}>
+        <span className="shrink-0">{store.deliveryAvailable ? (d.time ?? "Faz entrega") : "Pra retirar"}</span>
+        <Dot />
+        <span className="truncate">horário não informado</span>
+      </p>
+    );
+  }
   if (!store.deliveryAvailable) {
     return (
       <p className={base}>
@@ -126,7 +137,7 @@ export function CouponPill({ store, className }: { store: StoreCardData; classNa
     <span
       className={cn(
         "inline-flex max-w-full items-center gap-1 text-[12.5px] font-medium leading-none text-mint",
-        !store.open && "opacity-70",
+        closedByHours(store) && "opacity-70",
         className,
       )}
     >
@@ -167,13 +178,15 @@ export function StoreCard({
           </span>
         )}
         {sponsored && <SponsoredTag className="absolute right-2 top-1.5 !text-[10px]" />}
-        <StoreAvatar store={store} size={52} dim={!store.open} className="mt-1" />
+        <StoreAvatar store={store} size={52} dim={closedByHours(store)} className="mt-1" />
         <h3 className="mt-2 flex w-full min-w-0 items-center justify-center gap-1 text-[14px] font-medium leading-snug text-ink">
           <span className="truncate">{store.name}</span>
           {store.verified && <VerifiedMark className="size-3.5" />}
         </h3>
         <p className="mt-0.5 flex max-w-full items-center justify-center text-[12px] leading-snug text-fg-2">
-          {!store.open ? (
+          {unknownHours(store) ? (
+            <span className="truncate">Horário não informado</span>
+          ) : !store.open ? (
             <span className="truncate">Fechada · {store.openLabel.replace(/^Abre /, "abre ")}</span>
           ) : store.deliveryAvailable ? (
             <>
@@ -238,10 +251,10 @@ export function StoreListRow({
             favorite !== undefined && "pr-10",
           )}
         >
-          <StoreAvatar store={store} size={64} dim={!store.open} />
+          <StoreAvatar store={store} size={64} dim={closedByHours(store)} />
           <div className="grid min-w-0 flex-1 gap-[3px] pt-px">
             <div className="flex min-w-0 items-center gap-1">
-              <h3 className={cn("truncate text-[16px] font-medium leading-snug text-ink", !store.open && "text-fg-2")}>
+              <h3 className={cn("truncate text-[16px] font-medium leading-snug text-ink", closedByHours(store) && "text-fg-2")}>
                 {nameParts ? <Highlight parts={nameParts} /> : store.name}
               </h3>
               {store.verified && <VerifiedMark />}
@@ -306,7 +319,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                   className="zoom-media aspect-square w-full"
                   rounded="rounded-[10px]"
                   scale={0.58}
-                  dim={!hit.open}
+                  dim={closedByHours(hit)}
                 >
                   {off > 0 && (
                     <span className="absolute left-1.5 top-1.5 rounded-full bg-card/95 px-1.5 py-px text-[11px] font-semibold leading-[1.35] text-mint shadow-float">

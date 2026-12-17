@@ -298,6 +298,10 @@ export const subtotalOf = (lines: { lineTotal: number }[]) => lines.reduce((s, l
 
 export const normalizeCode = (code: string | null | undefined) => (code ?? "").replace(/\s+/g, "").toUpperCase();
 
+/** o cupom está na lista dos que a pessoa já usou (comparando códigos sem espaço/caixa) */
+export const isUsedCoupon = (used: readonly string[] | null | undefined, code: string) =>
+  Boolean(used?.some((c) => normalizeCode(c) === normalizeCode(code)));
+
 export function findCoupon<T extends Pick<CartCoupon, "code">>(coupons: T[], code: string | null | undefined): T | null {
   const c = normalizeCode(code);
   if (!c) return null;
@@ -338,6 +342,8 @@ export type CouponResult = {
   needsLogin: boolean;
   /** cupom de boas-vindas e o cliente já comprou nesta loja */
   notFirst?: boolean;
+  /** cupom de uso único que o cliente (com conta) já usou nesta loja */
+  used?: boolean;
 };
 
 /**
@@ -361,6 +367,8 @@ export function evaluateCoupon(
     guest?: boolean;
     /** o cliente já tem pedido (não cancelado) nesta loja */
     returning?: boolean;
+    /** códigos que o cliente (com conta) já usou em pedidos não cancelados desta loja */
+    usedCoupons?: readonly string[];
   },
 ): CouponResult {
   const base: CouponResult = {
@@ -380,6 +388,9 @@ export function evaluateCoupon(
   if (coupon.firstOrderOnly && ctx.returning) return { ...base, notFirst: true, reason: FIRST_ORDER_ONLY_MESSAGE };
   if (coupon.oncePerCustomer && ctx.guest)
     return { ...base, needsLogin: true, reason: "Este cupom vale uma vez por cliente. Entre na sua conta para usar." };
+  // o envio também recusa; aqui a sacola já avisa, sem mostrar um desconto que não vai valer
+  if (coupon.oncePerCustomer && isUsedCoupon(ctx.usedCoupons, base.code))
+    return { ...base, used: true, reason: "Você já usou este cupom nesta loja (vale uma vez por cliente)." };
   if (coupon.minOrder && ctx.subtotal < coupon.minOrder) {
     const missing = coupon.minOrder - ctx.subtotal;
     return {
@@ -512,11 +523,13 @@ export function computeTotals(input: {
   guest?: boolean;
   /** o cliente já comprou nesta loja: cupom de boas-vindas não vale */
   returning?: boolean;
+  /** cupons de uso único que o cliente já usou nesta loja */
+  usedCoupons?: readonly string[];
 }): CartTotals {
   const count = itemCount(input.lines);
   const subtotal = subtotalOf(input.lines);
   const deliveryFee = input.mode === "DELIVERY" ? input.deliveryFee : 0;
-  const coupon = input.coupon && !input.reward ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning }) : null;
+  const coupon = input.coupon && !input.reward ? evaluateCoupon(input.coupon, { subtotal, mode: input.mode, deliveryFee, guest: input.guest, returning: input.returning, usedCoupons: input.usedCoupons }) : null;
   const loyaltyDiscount = input.reward ? rewardDiscount(input.reward, subtotal) : 0;
   const discount = coupon?.valid ? coupon.discount : 0;
   const deliveryDiscount = coupon?.valid ? Math.min(coupon.deliveryDiscount, deliveryFee ?? 0) : 0;

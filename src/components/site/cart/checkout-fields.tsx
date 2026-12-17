@@ -170,7 +170,7 @@ export function CouponBlock() {
           </button>
         </div>
       ) : null}
-      {coupon && (
+      {coupon && r?.valid && (
         <p className="mt-2 text-[12px] leading-snug text-fg-2">
           Você aplicou este cupom nesta loja. Ele fica salvo com a sacola até você remover.
         </p>

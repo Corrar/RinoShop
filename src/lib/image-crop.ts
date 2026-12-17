@@ -7,7 +7,7 @@
 export type Size = { w: number; h: number };
 /** zoom 1 = a foto cobre a moldura no limite; x,y = quanto o centro da foto saiu do centro da moldura */
 export type CropState = { zoom: number; x: number; y: number };
-export type CropKind = "square" | "wide" | "banner";
+export type CropKind = "square" | "wide" | "banner" | "product";
 
 export const MAX_ZOOM = 4;
 const FRAME_W = 1000;
@@ -38,6 +38,8 @@ export const CROP_PRESETS: Record<CropKind, { aspect: number; out: Size; round: 
     round: false,
     safe: { w: 1, h: (16 / 7) / DISPLAY_RATIOS.cover.desktop, label: "No computador aparece só esta faixa" },
   },
+  // produto: miniatura quadrada no cardápio e na busca; aberto, aparece inteiro (sem guia redonda)
+  product: { aspect: 1, out: { w: 1080, h: 1080 }, round: false },
   // banner: a foto ocupa a parte direita do banner, num espaço quase quadrado
   banner: {
     aspect: 4 / 3,

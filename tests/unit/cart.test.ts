@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isUsedCoupon,
   addLine,
   serviceInCart,
   buildOrderMessage,
@@ -171,6 +172,28 @@ describe("computeTotals", () => {
   it("acha o cupom ignorando maiúsculas e espaços", () => {
     expect(findCoupon([coupon({ code: "FLOR15" })], " flor 15 ")?.code).toBe("FLOR15");
     expect(findCoupon([coupon({ code: "FLOR15" })], "OUTRO")).toBeNull();
+  });
+});
+
+describe("cupom de uso único que o cliente já usou", () => {
+  it("isUsedCoupon compara sem espaço nem caixa", () => {
+    expect(isUsedCoupon(["acai 15"], "ACAI15")).toBe(true);
+    expect(isUsedCoupon(["OUTRO"], "ACAI15")).toBe(false);
+    expect(isUsedCoupon(undefined, "ACAI15")).toBe(false);
+  });
+  const once = coupon({ code: "ACAI15", discountType: "PERCENT", discountValue: 15, oncePerCustomer: true });
+  it("não aparece aplicado: a sacola já diz que foi usado (antes, só o envio recusava)", () => {
+    const r = evaluateCoupon(once, { subtotal: 3000, mode: "PICKUP", deliveryFee: 0, usedCoupons: ["acai15"] });
+    expect(r).toMatchObject({ valid: false, discount: 0, used: true });
+    expect(r.reason).toMatch(/já usou/);
+  });
+  it("o total não leva o desconto", () => {
+    const t = computeTotals({ lines: cart(), mode: "PICKUP", deliveryFee: 0, coupon: once, usedCoupons: ["ACAI15"] });
+    expect(t.discount).toBe(0);
+  });
+  it("cupom para todos (sem limite por cliente) continua valendo", () => {
+    const all = coupon({ code: "ACAI15", discountType: "PERCENT", discountValue: 15, oncePerCustomer: false });
+    expect(evaluateCoupon(all, { subtotal: 3000, mode: "PICKUP", deliveryFee: 0, usedCoupons: ["ACAI15"] }).valid).toBe(true);
   });
 });
 

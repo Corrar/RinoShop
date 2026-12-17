@@ -49,7 +49,7 @@ export function ImageInput({
 }: {
   name: string;
   defaultValue?: string | null;
-  aspect?: "square" | "wide" | "banner";
+  aspect?: "square" | "wide" | "banner" | "product";
   label?: string;
   /** ajusta a imagem ao lugar antes de enviar (a original pode ser maior: só o resultado sobe) */
   crop?: boolean;
@@ -77,6 +77,27 @@ export function ImageInput({
   );
 
   const hiddenRef = useRef<HTMLInputElement>(null);
+
+  // enquanto a foto sobe (ou espera "Usar assim"), o formulário não pode ser enviado: salvaria
+  // o produto/a loja sem a foto e sem aviso. O ouvinte fica no próprio <form>, antes do React
+  // (que escuta na raiz), então segura tanto onSubmit quanto as actions de formulário.
+  const waiting = busy || smart !== null;
+  useEffect(() => {
+    const form = hiddenRef.current?.form;
+    if (!waiting || !form) return;
+    const hold = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toast.error(busy ? "Espere a foto terminar de enviar e toque de novo." : "Toque em \u201cUsar assim\u201d (ou cancele) para terminar a foto.");
+    };
+    form.addEventListener("submit", hold, true);
+    form.setAttribute("data-uploading", "1");
+    return () => {
+      form.removeEventListener("submit", hold, true);
+      form.removeAttribute("data-uploading");
+    };
+  }, [waiting, busy]);
+
   /** avisa o formulário em volta (que escuta "input") que a imagem mudou de fato */
   function announceChange() {
     queueMicrotask(() => hiddenRef.current?.dispatchEvent(new Event("input", { bubbles: true })));
@@ -179,7 +200,14 @@ export function ImageInput({
   }
 
   // banner: a foto aparece na parte direita do banner, num espaço quase quadrado (moldura 4:3)
-  const ratio = aspect === "square" ? "aspect-square w-28" : aspect === "wide" ? "aspect-[16/7] w-full" : "aspect-[4/3] w-full max-w-[240px]";
+  const ratio =
+    aspect === "square"
+      ? "aspect-square w-28"
+      : aspect === "wide"
+        ? "aspect-[16/7] w-full"
+        : aspect === "product"
+          ? "aspect-square w-full max-w-[220px]"
+          : "aspect-[4/3] w-full max-w-[240px]";
 
   return (
     <div className={cn("grid gap-2", className)}>
@@ -237,8 +265,9 @@ export function ImageInput({
           </span>
         )}
         {busy && (
-          <span className="absolute inset-0 grid place-items-center bg-black/50">
-            <Loader2 className="size-5 animate-spin text-white" />
+          <span className="absolute inset-0 grid place-content-center justify-items-center gap-1.5 bg-black/55 text-[12.5px] font-semibold text-white" role="status">
+            <Loader2 className="size-5 animate-spin" />
+            Enviando foto…
           </span>
         )}
       </div>
@@ -252,7 +281,7 @@ export function ImageInput({
       />
       <div className="flex items-center gap-3 text-xs">
         <button type="button" className="inline-flex min-h-8 items-center text-fg-2 hover:text-fg" onClick={() => ref.current?.click()}>
-          {url ? "Trocar" : "Escolher arquivo"}
+          {url ? "Trocar foto" : "Escolher foto"}
         </button>
         {url && (
           <button

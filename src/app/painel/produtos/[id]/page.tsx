@@ -9,11 +9,14 @@ import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { parseQuestions } from "@/lib/service-questions";
 import { parseOptionGroups } from "@/lib/cart";
 import { deleteProduct, saveProduct } from "../actions";
+import { SavedToast } from "@/components/painel/limit-meter";
 
 export const metadata: Metadata = { title: "Editar produto" };
 
-export default async function EditarProdutoPage({ params }: PageProps<"/painel/produtos/[id]">) {
+export default async function EditarProdutoPage({ params, searchParams }: PageProps<"/painel/produtos/[id]">) {
   const { id } = await params;
+  const sp = await searchParams;
+  const photoRound = sp.proximo === "semfoto";
   const { store } = await requireMerchant();
   const product = await db.product.findFirst({ where: { id, storeId: store.id } });
   if (!product) notFound();
@@ -23,9 +26,16 @@ export default async function EditarProdutoPage({ params }: PageProps<"/painel/p
     select: { section: true },
   });
 
+  const missing = photoRound ? await db.product.count({ where: { storeId: store.id, imageUrl: null } }) : 0;
+
   return (
     <div className="grid gap-6">
-      <PageHeader eyebrow="Produtos" title={product.name} description="Altere o que precisar e salve." />
+      {sp.salvo === "foto" && <SavedToast message="Foto salva. Agora este:" />}
+      <PageHeader
+        eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : "Produtos"}
+        title={product.name}
+        description={photoRound ? "Toque na caixa da foto, escolha a foto e salve. O app já abre o próximo." : "Altere o que precisar e salve."}
+      />
       <ProductForm
         action={saveProduct}
         deleteAction={deleteProduct.bind(null, product.id)}
@@ -33,6 +43,7 @@ export default async function EditarProdutoPage({ params }: PageProps<"/painel/p
         category={store.category}
         services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
         serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
+        photoRound={photoRound}
         product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions) }}
       />
     </div>

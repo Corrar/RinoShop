@@ -409,6 +409,7 @@ export type Suggestions = {
     brandColor: string;
     category: string;
     open: boolean;
+    openLabel: string;
     sponsored: boolean;
     promotionId: string | null;
   }[];
@@ -449,6 +450,7 @@ export async function suggest(query: string): Promise<Suggestions> {
       brandColor: s.brandColor,
       category: s.category.name,
       open: s.open,
+      openLabel: s.openLabel,
       sponsored: s.sponsored,
       promotionId: s.promotionId,
     })),

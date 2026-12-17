@@ -189,7 +189,7 @@ function NameWithBadge({ name }: { name: string }) {
   const [head, tail] = splitForBadge(name);
   return (
     <>
-      {head}
+      {head && <span>{head.trimEnd()} </span>}
       <span className={tail ? "whitespace-nowrap" : undefined}>
         {tail}
         <VerifiedBadge className="mb-0.5 ml-1 inline size-4" />

@@ -12,7 +12,7 @@ import { useModal } from "./use-modal";
 /** xadrez de "fundo transparente": o que fica vazio sai transparente no arquivo */
 const CHECKER = "repeating-conic-gradient(#e7e5e1 0% 25%, #ffffff 0% 50%) 0 0 / 18px 18px";
 
-const TITLES: Record<CropKind, string> = { square: "Enquadrar a logo", wide: "Enquadrar a capa", banner: "Enquadrar o banner" };
+const TITLES: Record<CropKind, string> = { square: "Enquadrar a logo", wide: "Enquadrar a capa", banner: "Enquadrar o banner", product: "Enquadrar a foto" };
 
 /**
  * Janela de recorte: a moldura tem o formato do lugar onde a imagem aparece; o lojista arrasta a
