@@ -2,12 +2,13 @@
 
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
-import { Check, Clock, FileText, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
+import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { priceText } from "@/lib/price-type";
 import { ANSWER_MAX, NO, YES, cleanAnswers, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { money } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, whatsappLink } from "@/lib/utils";
+import { rxContactText, rxOrderable } from "@/lib/rx";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
@@ -35,6 +36,7 @@ export function ProductSheet() {
 
 function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: string }) {
   const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast, cart } = useStorePage();
+  // remédio com receita: só consulta (fala com a farmácia), nunca vai para a sacola
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<Record<string, string[]>>({});
@@ -53,6 +55,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const inCart = qtyByProduct.get(p.id) ?? 0;
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
   // serviço (corte, visita técnica…) é um por pedido: sem seletor de quantidade
+  const orderable = rxOrderable(p, enabled);
   const single = store.kind === "service";
   // …mas o mesmo serviço com respostas diferentes (dois carros) são atendimentos diferentes
   const perAnswer = single && p.questions.length > 0;
@@ -174,8 +177,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
               <FileText className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
               <span>
-                <b className="font-semibold text-ink">Remédio com receita.</b> Você precisa apresentar a receita na entrega ou na retirada.
-                Sem ela, a farmácia não pode entregar o remédio.
+                <b className="font-semibold text-ink">Remédio com receita: não é vendido pelo app.</b> Fale com a farmácia pelo
+                WhatsApp para saber se tem e combinar a entrega ou a retirada com a receita.
               </span>
             </p>
           )}
@@ -198,7 +201,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   question={q}
                   value={answers[q.id] ?? ""}
                   onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}
-                  disabled={!enabled}
+                  disabled={!orderable}
                   error={tried && unanswered?.id === q.id}
                 />
               ))}
@@ -208,14 +211,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   group={g}
                   selected={picked[g.id] ?? []}
                   onToggle={(c) => toggle(g, c)}
-                  disabled={!enabled}
+                  disabled={!orderable}
                   error={tried && (picked[g.id]?.length ?? 0) < g.min}
                 />
               ))}
             </div>
           )}
 
-          {enabled && p.available && (
+          {orderable && p.available && (
             <div className="-mx-5 mt-6 sm:-mx-7">
               <div className="bg-sunken px-5 py-3 sm:px-7">
               <div className="flex items-baseline justify-between gap-3">
@@ -239,7 +242,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           )}
 
-          {enabled && closedByHours(store) && p.available && (
+          {orderable && closedByHours(store) && p.available && (
             <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
               {p.leadTimeDays ? (
@@ -267,6 +270,30 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             >
               Indisponível no momento
             </button>
+          ) : p.requiresPrescription ? (
+            store.whatsapp ? (
+              <a
+                href={whatsappLink(store.whatsapp, rxContactText(p.name, store.name)) ?? undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-autofocus
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-coral px-4 text-[15px] font-semibold text-white transition-[filter] hover:brightness-95"
+              >
+                <MessageCircle className="size-5" aria-hidden /> Falar com a farmácia
+              </a>
+            ) : (
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => {
+                  closeProduct();
+                  openInfo();
+                }}
+                className="h-12 w-full rounded-full bg-coral px-4 text-[15px] font-semibold text-white hover:brightness-95"
+              >
+                Ver contatos da farmácia
+              </button>
+            )
           ) : enabled ? (
             <div className="flex items-center gap-3 max-[380px]:gap-2">
               {!single && (

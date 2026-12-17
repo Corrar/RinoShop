@@ -39,19 +39,21 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <b>Lojistas:</b> dados da loja (nome, razão social, endereço, telefone, WhatsApp, e-mail, redes sociais, fotos, CPF ou
-          CNPJ) e o resultado da verificação feita no cadastro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta
+          CNPJ) e o resultado da verificação feita no cadastro e quando a loja muda o que o cliente vê primeiro. Se a loja conecta o Google Agenda, guardamos o e-mail da conta
           Google conectada e uma chave de acesso cifrada, usada só para escrever na agenda &ldquo;Vitraa&rdquo;. Ao desconectar
           no painel, os dois são apagados.
         </li>
         <li>
-          <b>Uso do app:</b> as buscas feitas no app (com conta, ficam ligadas a ela até você excluir a conta; sem conta, só com
-          um código derivado do endereço IP, nunca o IP em si), as visitas e os cliques nas lojas (WhatsApp, cupons, favoritas,
+          <b>Uso do app:</b> as buscas feitas no app (com conta, ficam ligadas a ela por até 90 dias; sem conta, só com um
+          código derivado do endereço IP, nunca o IP em si; depois disso servem só para estatística e são apagadas em até 1
+          ano), as visitas e os cliques nas lojas (WhatsApp, cupons, favoritas,
           destaques), contados por loja e sem identificar você, e, no site, páginas vistas e tempo de carregamento medidos sem
           cookies (Vercel Web Analytics e Speed Insights).
         </li>
         <li>
           <b>Segurança e erros:</b> o endereço IP é usado para limitar abusos (excesso de tentativas de login, cadastro e
-          outras ações) e fica guardado só durante a janela de cada limite, de minutos a algumas horas, e é apagado depois. Erros
+          outras ações). Guardamos só um código derivado dele, nunca o IP em si, durante a janela de cada limite (de minutos a
+          um dia), e uma faxina diária apaga as janelas vencidas. Erros
           do app são registrados (página e mensagem do erro) e apagados em 30 dias.
         </li>
         <li>
@@ -112,7 +114,7 @@ export default async function PrivacyPage() {
               com ajuda de IA. Casos delicados (dados pessoais, reclamações graves, fraude) vão para uma pessoa da equipe.
             </li>
             <li>
-              Verificação de lojas novas: o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
+              Verificação de lojas (no cadastro e quando a loja no ar troca nome, descrição, logo ou capa): o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
               os dados e fotos da loja, junto com o que a própria loja publica na internet (site, Instagram), são analisados por
               IA.
             </li>

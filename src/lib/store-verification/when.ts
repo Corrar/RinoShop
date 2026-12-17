@@ -1,0 +1,28 @@
+/**
+ * Quando a verificação automática roda (sem banco: decidido aqui e testado à parte).
+ * - Cadastro: com o agente ligado, espera o passo 3 (logo e frase) para o parecer já ver a
+ *   loja montada. O passo 3 leva ao painel, que dispara a verificação; quem para no meio do
+ *   cadastro é retomado pelo cron diário. Sem o agente, o admin é avisado já no cadastro.
+ * - Loja no ar: mexeu no que o cliente vê primeiro (logo, capa, nome, frase, descrição)?
+ *   Reconfere, com cota própria; se aparecer problema, o admin é chamado (a loja segue no ar).
+ */
+
+/** Passo 3 do cadastro (logo, cor e frase): só enquanto a loja está em análise. Loja no ar
+ * edita pelo painel, onde a mudança de logo e frase é reconferida. */
+export function lookStepOpen(status: string): boolean {
+  return status === "PENDING";
+}
+
+export type SignupVerification = "after-look" | "now" | "announce";
+
+export function signupVerification(status: string, agentOn: boolean): SignupVerification {
+  if (status !== "PENDING") return "announce";
+  return agentOn ? "after-look" : "now";
+}
+
+type Look = { name: string; tagline: string | null; description: string | null; logoUrl: string | null; coverUrl: string | null };
+const LIVE_FIELDS = ["name", "tagline", "description", "logoUrl", "coverUrl"] as const;
+
+export function liveRecheckNeeded(before: Look, after: Look): boolean {
+  return LIVE_FIELDS.some((k) => (before[k] ?? "") !== (after[k] ?? ""));
+}

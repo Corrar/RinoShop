@@ -14,7 +14,7 @@ import type { InboxApi } from "./resend";
  * 4. casos sensíveis (ou falha do agente) vão para o responsável, com o resumo.
  */
 
-export const SIGNATURE = "Atenciosamente,\nAtendimento Vitraa\nvitraa.com.br";
+export const SIGNATURE = "Atenciosamente,\nAtendimento Vitraa\nvitraa.com.br\n\nResposta escrita com apoio de um assistente automático. Se preferir falar com uma pessoa da equipe, é só responder pedindo.";
 /** respostas automáticas para o mesmo remetente em 24 h; depois, só uma pessoa responde */
 export const MAX_AUTO_REPLIES_PER_DAY = 3;
 /** e-mails do mesmo remetente em 24 h que ainda passam pelo agente; depois, só o resumo */

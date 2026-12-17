@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { IncomingEmail, SupportDecision } from "@/lib/support-inbox/agent";
 import { buildDigest } from "@/lib/support-inbox/digest";
 import { handleSupportEmail, MAX_AUTO_REPLIES_PER_DAY, MAX_EMAILS_PER_SENDER_PER_DAY, SIGNATURE } from "@/lib/support-inbox/handle";
+import { SUPPORT_SYSTEM } from "@/lib/support-inbox/agent";
 import type { InboxApi, ThreadEmail } from "@/lib/support-inbox/resend";
 
 const P = "teste-atend-";
@@ -53,6 +54,14 @@ beforeEach(clean);
 afterAll(async () => {
   await clean();
   await db.$disconnect();
+});
+
+describe("transparência: resposta com apoio de IA", () => {
+  it("a assinatura avisa o apoio de assistente automático e o agente não nega ser IA", () => {
+    expect(SIGNATURE).toMatch(/assistente automático/);
+    expect(SUPPORT_SYSTEM).not.toMatch(/Nunca diga que é uma IA/);
+    expect(SUPPORT_SYSTEM).toMatch(/se perguntarem, diga que/i);
+  });
 });
 
 describe("atendimento por e-mail", () => {

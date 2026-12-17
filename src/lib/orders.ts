@@ -149,12 +149,26 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       questions: true,
     },
   });
+  // remédio de venda sob prescrição não é vendido pelo app (RDC 44/2009 e política da Play):
+  // a ficha manda falar com a farmácia; aqui o pedido é recusado mesmo que chegue (sacola antiga, "pedir de novo")
+  const rx = products.find((p) => p.requiresPrescription);
+  if (rx) throw new OrderError(`${rx.name} precisa de receita e não é vendido pelo app. Tire da sacola e fale com a farmácia pelo WhatsApp.`);
   const leadById = new Map(products.map((p) => [p.id, cleanLeadDays(p.leadTimeDays)]));
-  // remédio de receita é cobrado pelo preço normal, mesmo com promoção antiga gravada
   const byId = new Map<string, CartProduct>(
-    products.map(({ requiresPrescription, stock: _stock, ...p }) => [
+    products.map((p) => [
       p.id,
-      { ...p, promoPrice: requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options), questions: parseQuestions(p.questions) },
+      {
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        promoPrice: p.promoPrice,
+        priceType: p.priceType,
+        available: p.available,
+        leadTimeDays: p.leadTimeDays,
+        durationMin: p.durationMin,
+        options: parseOptionGroups(p.options),
+        questions: parseQuestions(p.questions),
+      },
     ]),
   );
   const lines = resolveLines(

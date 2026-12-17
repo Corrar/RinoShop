@@ -2,12 +2,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, rateLimitStoreKey } from "@/lib/rate-limit";
 
 const KEY = `vitest-peso-${randomUUID().slice(0, 8)}`;
 
 afterAll(async () => {
-  await db.rateLimit.deleteMany({ where: { key: KEY } });
+  await db.rateLimit.deleteMany({ where: { key: rateLimitStoreKey(KEY) } });
   await db.$disconnect();
 });
 
