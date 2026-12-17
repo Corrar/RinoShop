@@ -3,6 +3,10 @@
  * (antes, "12345678" passava e ainda aparecia como "Boa senha").
  * Puro: roda igual no formulário e no servidor.
  */
+import { z } from "zod";
+
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 72;
 const COMMON = new Set([
   "password", "password1", "passw0rd", "senha123", "senha1234", "senha12345", "minhasenha", "mudar123",
   "qwerty12", "qwerty123", "qwertyui", "asdfghjk", "asdf1234", "abc12345", "abcd1234", "iloveyou",
@@ -40,3 +44,10 @@ export function weakPassword(pw: string): string | null {
     return WEAK_PASSWORD_MESSAGE;
   return null;
 }
+
+/** senha nova (cadastro de cliente e de lojista, troca e redefinição): tamanho e não ser fácil de adivinhar */
+export const newPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN, `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`)
+  .max(PASSWORD_MAX, `Use no máximo ${PASSWORD_MAX} caracteres.`)
+  .refine((v) => !weakPassword(v), { message: WEAK_PASSWORD_MESSAGE });

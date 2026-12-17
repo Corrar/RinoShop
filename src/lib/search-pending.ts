@@ -31,3 +31,13 @@ export function announceSearch(to: string): boolean {
   window.dispatchEvent(new CustomEvent(SEARCH_START, { detail: term }));
   return true;
 }
+
+export type PendingState = { key: string; pending: { term: string; from: string } | null };
+
+/**
+ * Endereço mudou (resultado chegou, Voltar, outra busca): o aviso some de vez.
+ * Antes ele só ficava escondido e voltava ao apertar Voltar para a busca anterior.
+ */
+export function settlePending(s: PendingState, key: string): PendingState {
+  return s.key === key ? s : { key, pending: null };
+}

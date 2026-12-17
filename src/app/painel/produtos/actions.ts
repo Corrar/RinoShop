@@ -174,7 +174,9 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       select: { id: true, imageUrl: true },
     });
     const next = nextWithoutPhoto(list, id);
-    redirect(next ? `/painel/produtos/${next}?proximo=semfoto&salvo=foto` : "/painel/produtos?salvo=fotos");
+    // "Foto salva" só quando salvou com foto (pular um produto também segue para o próximo)
+    const saved = v.imageUrl ? "&salvo=foto" : "";
+    redirect(next ? `/painel/produtos/${next}?proximo=semfoto${saved}` : `/painel/produtos?salvo=${v.imageUrl ? "fotos" : "editado"}`);
   }
   redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
 }

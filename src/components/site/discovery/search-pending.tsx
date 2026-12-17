@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { SEARCH_START, pendingSearchTerm } from "@/lib/search-pending";
+import { SEARCH_START, pendingSearchTerm, settlePending, type PendingState } from "@/lib/search-pending";
 
 /**
  * Envolve os resultados da busca: assim que uma busca nova começa (caixa de busca,
@@ -10,9 +10,12 @@ import { SEARCH_START, pendingSearchTerm } from "@/lib/search-pending";
  */
 export function SearchPending({ children }: { children: ReactNode }) {
   const key = useSearchParams().toString();
-  const [pending, setPending] = useState<{ term: string; from: string } | null>(null);
-  // resultado novo chegou (o endereço mudou): some o aviso
-  const showing = pending && pending.from === key ? pending : null;
+  const [state, setState] = useState<PendingState>({ key, pending: null });
+  // resultado novo chegou (ou Voltar): o aviso some de vez
+  const settled = settlePending(state, key);
+  if (settled !== state) setState(settled);
+  const showing = settled.pending;
+  const setPending = (pending: PendingState["pending"]) => setState((s) => ({ ...s, pending }));
 
   useEffect(() => {
     const here = () => window.location.pathname + window.location.search;

@@ -463,10 +463,13 @@ export async function getActiveCoupons(take = 200, categorySlug?: string, city?:
 }
 
 /** Há algum cupom valendo na cidade? (o pontinho do sino só acende quando há) */
-export async function hasActiveCoupons(city?: ServedCity): Promise<boolean> {
-  const store = await listingStoreWhere(city);
-  const hit = await db.coupon.findFirst({ where: { ...activeCouponWhere(new Date()), store }, select: { id: true } });
-  return Boolean(hit);
+export function hasActiveCoupons(city: ServedCity): Promise<boolean> {
+  // roda em toda página pública: guardado como as categorias; se falhar, só não acende o ponto
+  return memo(`has-coupons:${city.slug}`, async () => {
+    const store = await listingStoreWhere(city);
+    const hit = await db.coupon.findFirst({ where: { ...activeCouponWhere(new Date()), store }, select: { id: true } });
+    return Boolean(hit);
+  }).catch(() => false);
 }
 
 /** Cupons ativos de lojas escolhidas (favoritas), de qualquer cidade, como a lista de favoritas */

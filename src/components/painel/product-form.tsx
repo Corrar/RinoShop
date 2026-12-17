@@ -153,8 +153,14 @@ export function ProductForm({
   return (
     <form
       ref={ref}
-      onInput={() => setTouched(true)}
-      onChange={() => setTouched(true)}
+      onInput={(e) => {
+        // conta só mudança de verdade: não a foto escolhida e cancelada (input file), nem o zoom do
+        // recorte (vem do portal da janela, fora do formulário); a foto enviada marca o hidden data-touch
+        const t = e.target;
+        if (!(t instanceof Node) || !e.currentTarget.contains(t)) return;
+        if (t instanceof HTMLInputElement && t.dataset.touch !== "1" && /^(hidden|file|range)$/.test(t.type)) return;
+        setTouched(true);
+      }}
       onSubmit={(e) => {
         draft.clear();
         onSubmit(e);
