@@ -1,0 +1,149 @@
+import { SERVED_CITIES_TEXT } from "./served-cities";
+
+/**
+ * Perguntas frequentes da página /ajuda. Texto puro (sem HTML) para servir à página e aos
+ * dados estruturados do Google (FAQPage). Cada resposta segue a regra real do app:
+ * mudou a regra, mude o texto aqui.
+ */
+
+export type HelpOptions = {
+  platformName: string;
+  /** cobrança ligada no admin: deixa de ser "grátis no lançamento" */
+  billingEnabled: boolean;
+  /** botão da Carteira do Google ligado (chaves na Vercel) */
+  walletEnabled: boolean;
+  /** "Esqueci minha senha" manda link por e-mail; desligado, o suporte manda pelo WhatsApp */
+  emailEnabled: boolean;
+};
+
+export type HelpItem = { q: string; a: string; link?: { href: string; label: string } };
+export type HelpSection = { id: string; title: string; items: HelpItem[] };
+
+export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailEnabled }: HelpOptions): HelpSection[] {
+  return [
+    {
+      id: "pedidos",
+      title: "Pedidos",
+      items: [
+        {
+          q: "Como faço um pedido?",
+          a: "Escolha a loja, coloque os itens na sacola e toque em “Fazer pedido”. O pedido chega na hora no painel da loja e você acompanha cada etapa pela tela do pedido.",
+        },
+        {
+          q: "Preciso criar uma conta para pedir?",
+          a: "Não. Basta informar seu nome e seu WhatsApp na sacola. Com uma conta você junta selos do cartão fidelidade e vê seus pedidos em qualquer aparelho.",
+        },
+        {
+          q: "Como acompanho meu pedido?",
+          a: "Depois de enviar, toque em “Acompanhar pedido”. Seus pedidos também ficam em Pedidos, no menu. Na tela do pedido, toque em “Avisar no celular” para receber um aviso quando a loja aceitar, despachar ou cancelar.",
+          link: { href: "/pedidos", label: "Ver meus pedidos" },
+        },
+        {
+          q: "Posso cancelar um pedido?",
+          a: "Pode, enquanto a loja ainda não aceitou: abra o pedido e toque em “Cancelar pedido”. Depois que a loja aceitar, combine o cancelamento direto com ela pelo WhatsApp.",
+        },
+        {
+          q: "Tive um problema com o pedido. O que faço?",
+          a: `Atraso, item errado, troca ou garantia: fale primeiro com a loja pelo WhatsApp que aparece na tela do pedido, porque a venda e a entrega são feitas por ela. Se a loja não responder, fale com o ${p} pelos contatos desta página. Na página da loja também existe a opção “Denunciar loja”.`,
+        },
+      ],
+    },
+    {
+      id: "pagamento",
+      title: "Pagamento e entrega",
+      items: [
+        {
+          q: "Como pago o pedido?",
+          a: `Direto para a loja, por Pix, cartão ou dinheiro, na entrega ou na retirada. O ${p} não cobra nada do cliente e não recebe o valor do pedido.`,
+        },
+        {
+          q: "Quem faz a entrega?",
+          a: "A própria loja. A taxa e o tempo de entrega são definidos por ela e aparecem na página da loja e na sacola, antes de você enviar o pedido.",
+        },
+        {
+          q: `Em quais cidades o ${p} funciona?`,
+          a: `Em ${SERVED_CITIES_TEXT} (SP). Escolha a sua cidade no topo do site para ver as lojas dela.`,
+        },
+      ],
+    },
+    {
+      id: "fidelidade",
+      title: "Cupons e cartão fidelidade",
+      items: [
+        {
+          q: "Como uso um cupom?",
+          a: "Os cupons aparecem na página de cada loja e na aba Cupons. Na sacola, escolha o cupom antes de enviar o pedido. A loja define as regras de cada um, como valor mínimo e validade.",
+          link: { href: "/cupons", label: "Ver cupons" },
+        },
+        {
+          q: "Como funciona o cartão fidelidade?",
+          a: "Nas lojas com cartão fidelidade, cada pedido concluído vale um selo. Ao completar os selos, você ganha o prêmio da loja e usa no próximo pedido, direto na sacola. Para juntar selos, entre na sua conta antes de pedir.",
+        },
+        ...(walletEnabled
+          ? [
+              {
+                q: "Posso guardar o cartão fidelidade na Carteira do Google?",
+                a: "Pode, no Android: toque em “Adicionar à Carteira do Google” na página da loja ou no seu Perfil. O cartão se atualiza sozinho a cada selo e avisa quando o prêmio for liberado.",
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      id: "conta",
+      title: "Sua conta",
+      items: [
+        {
+          q: "Esqueci minha senha. Como entro?",
+          a: emailEnabled
+            ? "Na tela de entrar, toque em “Esqueci minha senha” e siga o link que chega no seu e-mail."
+            : "Na tela de entrar, toque em “Esqueci minha senha”: o suporte envia um link seguro pelo WhatsApp.",
+          link: { href: "/esqueci-senha", label: "Trocar a senha" },
+        },
+        {
+          q: "Como excluo minha conta?",
+          a: "Entre na sua conta e vá em Perfil › Segurança › Excluir conta. A página Excluir conta, no rodapé do site, mostra o passo a passo, o caminho para quem não consegue entrar e o que acontece com os seus dados.",
+          link: { href: "/excluir-conta", label: "Excluir conta" },
+        },
+        {
+          q: "Como vocês usam os meus dados?",
+          a: "Só para fazer o pedido chegar à loja e para o app funcionar. Os detalhes estão na política de privacidade.",
+          link: { href: "/privacidade", label: "Política de privacidade" },
+        },
+      ],
+    },
+    {
+      id: "lojistas",
+      title: "Para lojistas",
+      items: [
+        {
+          q: `Como coloco meu negócio no ${p}?`,
+          a: "Toque em “Cadastre seu negócio” e preencha os dados da loja. Depois de uma verificação rápida a loja entra no ar e os pedidos chegam no painel.",
+          link: { href: "/cadastro/empresa", label: "Cadastrar meu negócio" },
+        },
+        {
+          q: "Quanto custa?",
+          a: billingEnabled
+            ? "Existe o plano Grátis e planos pagos com mais produtos e cupons. Os valores aparecem em Plano, no painel da loja. Não há comissão sobre os pedidos."
+            : `Durante o lançamento o ${p} é gratuito para as lojas: sem mensalidade e sem comissão sobre os pedidos.`,
+        },
+        {
+          q: "Como recebo os pedidos?",
+          a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
+          link: { href: "/painel", label: "Abrir o painel" },
+        },
+      ],
+    },
+  ];
+}
+
+/** Dados estruturados FAQPage (Google) com as mesmas perguntas da página */
+export function helpFaqJsonLd(sections: HelpSection[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: sections.flatMap((s) =>
+      s.items.map((i) => ({ "@type": "Question", name: i.q, acceptedAnswer: { "@type": "Answer", text: i.a } })),
+    ),
+  };
+}
