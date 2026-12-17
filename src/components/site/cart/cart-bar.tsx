@@ -26,13 +26,13 @@ export function CartBar() {
         type="button"
         onClick={openCart}
         aria-label={`Ver sacola: ${items}, total ${estimateText(totals.total, totals.estimate)}`}
-        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full bg-coral px-4 text-white transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.99] md:shadow-pop"
+        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full bg-ink px-4 text-white transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.99] md:shadow-pop"
       >
         <span data-cart-target className="relative grid size-7 shrink-0 place-items-center">
           <ShoppingBag className="size-[22px]" strokeWidth={2} />
           <i
             key={bump}
-            className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold not-italic tabular-nums text-coral animate-[rs-pop_.5s_var(--ease-spring)]"
+            className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold not-italic tabular-nums text-ink animate-[rs-pop_.5s_var(--ease-spring)]"
           >
             {totals.count}
           </i>

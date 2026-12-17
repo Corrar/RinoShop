@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
-import { Banknote, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { Banknote, Check, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
@@ -275,7 +275,7 @@ function CartBody({ titleId }: { titleId: string }) {
           <button
             type="button"
             onClick={closeCart}
-            className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-coral text-white transition-colors hover:brightness-95"
+            className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-ink text-white transition-colors hover:bg-ink/90"
           >
             Ver {catalogWord(store.kind)}
           </button>
@@ -473,7 +473,7 @@ function CartBody({ titleId }: { titleId: string }) {
                     }}
                     className={cn(
                       "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                      active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                      active ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                       off && "cursor-not-allowed border-line bg-sunken text-fg-3 line-through hover:border-line",
                     )}
                   >
@@ -497,7 +497,7 @@ function CartBody({ titleId }: { titleId: string }) {
                       onClick={() => setSlotPeriod(p.id)}
                       className={cn(
                         "min-h-10 rounded-[8px] border px-2 py-1 text-[13.5px] font-medium leading-tight transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                        active && state === "free" ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                        active && state === "free" ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                         state !== "free" && "cursor-not-allowed border-line bg-sunken text-fg-3 hover:border-line",
                       )}
                     >
@@ -526,17 +526,21 @@ function CartBody({ titleId }: { titleId: string }) {
                   aria-checked={active}
                   onClick={() => setCustomer({ payment: p.id })}
                   className={cn(
-                    "flex h-[68px] flex-col items-center justify-center gap-1 rounded-[8px] border text-[13.5px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                    active ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                    "relative flex h-[76px] flex-col items-center justify-center rounded-[12px] border text-[14px] font-semibold transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[.97]",
+                    active ? "border-ink bg-card text-ink shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                   )}
                 >
-                  <p.icon className="size-[18px]" />
-                  {p.label}
-                  {p.id === "CARD" && (
-                    <span className={cn("-mt-1 text-[10.5px] font-medium", active ? "text-coral/75" : "text-fg-2")}>
-                      {mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega"}
-                    </span>
+                  {active && (
+                    <i className="absolute right-2 top-2 grid size-4 place-items-center rounded-full bg-ink" aria-hidden>
+                      <Check className="size-2.5 text-white" strokeWidth={4} />
+                    </i>
                   )}
+                  <p.icon className={cn("mb-1.5 size-5", active ? "text-ink" : "text-fg-2")} strokeWidth={2} />
+                  {p.label}
+                  {/* a linha de baixo existe nos três para os nomes ficarem na mesma altura */}
+                  <span className="mt-0.5 h-[14px] text-[11px] font-medium leading-[14px] text-fg-2">
+                    {p.id === "CARD" ? (mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega") : ""}
+                  </span>
                 </button>
               );
             })}
@@ -598,11 +602,11 @@ function CartBody({ titleId }: { titleId: string }) {
 
 
         {/* TOTAIS */}
-        <div className="mt-6 rounded-[14px] bg-sunken p-4">
+        <div className="mt-6 rounded-[14px] border border-line-2 bg-card p-4">
           <TotalsList totals={totals} mode={mode} kind={store.kind} />
         </div>
         {!closed && (
-        <p className="mt-3 text-[12.5px] leading-relaxed text-fg-2">
+        <p className="mx-auto mt-3 max-w-[420px] text-center text-[12px] leading-relaxed text-fg-2">
           O pedido chega na hora no painel da {store.name} e você acompanha cada etapa por aqui. Ao enviar, você concorda
           com os <Link href="/termos" className="underline">termos de uso</Link> e a{" "}
           <Link href="/privacidade" className="underline">política de privacidade</Link>.
@@ -618,17 +622,19 @@ function CartBody({ titleId }: { titleId: string }) {
           disabled={sending || closed}
           aria-busy={sending}
           className={cn(
-            "flex h-[52px] w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors active:scale-[.99]",
+            "flex h-[56px] w-full items-center justify-between gap-3 rounded-full pl-5 pr-2 text-[15.5px] font-semibold transition-[background-color,transform] duration-200 active:scale-[.99]",
             sending && "cursor-wait",
             closed && "cursor-not-allowed active:scale-100",
-            paused || closed ? "bg-raised text-fg-2" : "bg-coral text-white hover:brightness-95",
+            paused || closed ? "bg-raised text-fg-2" : "bg-ink text-white hover:bg-ink/90",
           )}
         >
-          <span className="inline-flex items-center gap-2">
-            {sending ? <Loader2 className="size-5 animate-spin" /> : <ShoppingBag className="size-5" />}
-            {sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : "Fazer pedido"}
+          <span className="inline-flex min-w-0 items-center gap-2.5">
+            {sending ? <Loader2 className="size-5 shrink-0 animate-spin" /> : <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />}
+            <span className="truncate">{sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : "Fazer pedido"}</span>
           </span>
-          <span className="tabular-nums">{estimateText(totals.total, totals.estimate, true)}</span>
+          <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-white/15")}>
+            {estimateText(totals.total, totals.estimate, true)}
+          </span>
         </button>
       </div>
     </>
