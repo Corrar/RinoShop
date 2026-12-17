@@ -137,3 +137,9 @@ export function stampGrid(goal: number, style: CardStyle): { rows: number; perRo
   if (style === "photo" && goal > 5) rows += 1;
   return { rows, perRow: Math.ceil(goal / rows) };
 }
+
+/** Selo cheio sobre fundo claro (sacola, perfil em lista, painel): a cor do cartão escurecida até aparecer no branco */
+export function accentOnLight(look: Pick<CardLook, "color">): { fill: string; glyph: string } {
+  const fill = pushUntil(look.color, INK, LIGHT_BG, 2);
+  return { fill, glyph: better(fill) };
+}

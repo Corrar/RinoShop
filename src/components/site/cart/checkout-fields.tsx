@@ -472,7 +472,7 @@ export function LoyaltyBlock() {
           {stamps} de {rules.goal} selos
         </p>
       </div>
-      <StampRow goal={rules.goal} stamps={stamps} tone="light" className="mt-2.5" />
+      <StampRow goal={rules.goal} stamps={stamps} look={loyalty.look} logoUrl={loyalty.logoUrl} className="mt-2.5 max-w-[360px]" />
       <p className="mt-2.5 text-[12.5px] leading-snug text-fg-2">
         {card?.stampedToday
           ? "Você já ganhou o selo de hoje nesta loja. O próximo vale a partir de amanhã."

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { Check, Gift, Loader2, Minus, Plus, Scale, Stamp } from "lucide-react";
 import { centsToInput, money, parseMoney } from "@/lib/format";
-import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount } from "@/lib/loyalty";
+import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount, rewardLabel } from "@/lib/loyalty";
+import type { CardLook } from "@/lib/loyalty-look";
 import { cn } from "@/lib/utils";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
@@ -23,7 +24,17 @@ export type LoyaltyFormData = {
 const GOALS = [5, 8, 10, 12, 15];
 const PERCENTS = [10, 20, 30, 40, 50];
 
-export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; avgTicket: number | null }) {
+export type LoyaltyPreview = { look: CardLook; storeName: string; logoUrl: string | null; coverUrl: string | null };
+
+export function LoyaltyForm({
+  initial,
+  avgTicket,
+  preview,
+}: {
+  initial: LoyaltyFormData;
+  avgTicket: number | null;
+  preview: LoyaltyPreview;
+}) {
   const { state, pending, onSubmit, err } = useActionForm(saveLoyalty);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [goal, setGoal] = useState(initial.goal);
@@ -206,7 +217,15 @@ export function LoyaltyForm({ initial, avgTicket }: { initial: LoyaltyFormData; 
       <aside className="grid gap-3 lg:sticky lg:top-6">
         <p className="text-[13px] font-medium text-fg-2">Prévia na sua página</p>
         {/* a prévia mostra o cartão ligado (desligado, dizia "a loja pausou" a quem nunca ligou) */}
-        <StoreLoyaltyCard rules={{ ...rules, enabled: true }} card={sample} loggedIn isOwner={false} loginHref="#" />
+        <StoreLoyaltyCard
+          rules={{ ...rules, enabled: true }}
+          card={sample}
+          loggedIn
+          isOwner={false}
+          loginHref="#"
+          {...preview}
+          label={rewardLabel(rules, null, money)}
+        />
         <p className="text-[12.5px] leading-snug text-fg-3">
           Exemplo de um cliente com {sample.stamps} {sample.stamps === 1 ? "selo" : "selos"}. Quem ainda não tem conta vê a regra e um
           botão para entrar.

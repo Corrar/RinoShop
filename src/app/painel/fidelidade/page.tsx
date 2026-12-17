@@ -3,6 +3,7 @@ import { Gift } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { money, number } from "@/lib/format";
 import { loyaltyRules } from "@/lib/loyalty";
+import { resolveLook } from "@/lib/loyalty-look";
 import { getAvgTicket, getLoyaltySummary } from "@/lib/loyalty-server";
 import { BigHeader, SURFACE, SectionHead, StatCell } from "@/components/painel/surface";
 import { LoyaltyForm } from "@/components/painel/loyalty-form";
@@ -16,6 +17,7 @@ export default async function FidelidadePage() {
   // ticket médio: base para mostrar quanto o prêmio custa de verdade
   const [summary, avgTicket] = await Promise.all([getLoyaltySummary(store.id, rules), getAvgTicket(store.id)]);
   const started = summary.customers > 0;
+  const look = resolveLook(store);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -51,6 +53,7 @@ export default async function FidelidadePage() {
           minOrder: rules.minOrder,
         }}
         avgTicket={avgTicket}
+        preview={{ look, storeName: store.name, logoUrl: store.logoUrl, coverUrl: store.coverUrl }}
       />
 
       {started && (
@@ -68,7 +71,8 @@ export default async function FidelidadePage() {
                     goal={rules.goal}
                     stamps={c.stamps}
                     rewardReady={c.rewards > 0}
-                    tone="light"
+                    look={look}
+                    logoUrl={store.logoUrl}
                     className="col-span-2 max-w-[340px] sm:col-span-1 sm:row-start-1 sm:col-start-2 [&>li]:max-w-6"
                   />
                   <p className="row-start-1 col-start-2 text-right text-[12.5px] text-fg-2 sm:col-start-3">

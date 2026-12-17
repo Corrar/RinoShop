@@ -1,5 +1,6 @@
 import type { StoreSocialLink } from "@/lib/socials";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
+import type { CardLook } from "@/lib/loyalty-look";
 import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
@@ -91,6 +92,10 @@ export type StoreLoyalty = {
   rewardProduct: (RewardProduct & { imageUrl: string | null; quickAdd: boolean }) | null;
   /** "40% off", "R$ 20,00 de desconto", "1 Bolo de pote de ninho" */
   label: string;
+  /** visual do cartão (cores já com contraste) */
+  look: CardLook;
+  /** logo da loja (selo com o logo) */
+  logoUrl: string | null;
 };
 
 export type StoreContacts = {

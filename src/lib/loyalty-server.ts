@@ -202,17 +202,19 @@ export async function getUserLoyaltyCards(userId: string) {
         select: {
           id: true,
           slug: true,
-          name: true,
-          logoUrl: true,
-          brandColor: true,
+          ...loyaltyLookSelect,
           ...loyaltyStoreSelect,
+          loyaltyRewardProduct: { select: rewardProductSelect },
         },
       },
     },
   });
   // prêmio ganho continua valendo mesmo se a loja pausar o programa; cartão sem prêmio de loja pausada some
   return rows
-    .map((r) => ({ ...r, rules: loyaltyRules(r.store) }))
+    .map((r) => {
+      const p = r.store.loyaltyRewardProduct;
+      return { ...r, rules: loyaltyRules(r.store), product: p && p.storeId === r.store.id ? toRewardProduct(p) : null };
+    })
     .filter((r) => r.rules.enabled || r.rewards > 0);
 }
 

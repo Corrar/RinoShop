@@ -36,6 +36,7 @@ import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
 import { storeSocialLinks } from "@/lib/socials";
 import { loyaltyRules, rewardLabel } from "@/lib/loyalty";
+import { resolveLook } from "@/lib/loyalty-look";
 import { localDayKey } from "@/lib/dates";
 import { getLoyaltyCard, getRewardProduct } from "@/lib/loyalty-server";
 import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
@@ -168,6 +169,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           isOwner,
           rewardProduct: prize ? { ...prize, imageUrl: prize.imageUrl ?? null, quickAdd: quickAddable(prize.id) } : null,
           label: rewardLabel(loyaltyOn, prize, money),
+          look: resolveLook(store),
+          logoUrl: store.logoUrl,
         }
       : null;
   const reorder: ReorderInput | null = pastOrder
@@ -355,6 +358,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             {loyalty && (
               <StoreLoyaltyCard
                 {...loyalty}
+                storeName={store.name}
+                coverUrl={store.coverUrl}
                 loginHref={loginHref}
                 className="mt-5"
               />
