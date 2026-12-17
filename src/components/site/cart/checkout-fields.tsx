@@ -74,10 +74,10 @@ export function ModeCard({
       onClick={onSelect}
       className={cn(
         "relative flex min-w-0 flex-col items-start gap-2 rounded-[8px] border p-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[.98] min-[440px]:flex-row min-[440px]:gap-2.5",
-        active ? "border-coral bg-coral-soft" : "border-line-2 bg-card hover:border-fg-3/60",
+        active ? "border-ink bg-card shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-line-2 bg-card hover:border-fg-3/60",
       )}
     >
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", active ? "bg-coral text-white" : "bg-sunken text-fg-2")}>
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", active ? "bg-ink text-white" : "bg-sunken text-fg-2")}>
         <Icon className="size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
@@ -97,7 +97,7 @@ export function ModeCard({
       <i
         className={cn(
           "absolute right-3 top-3 grid size-4 place-items-center rounded-full border-[1.5px]",
-          active ? "border-coral bg-coral" : "border-line-2",
+          active ? "border-ink bg-ink" : "border-line-2",
         )}
       >
         {active && <Check className="size-2.5 text-white" strokeWidth={4} />}
