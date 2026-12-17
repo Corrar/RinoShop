@@ -192,12 +192,14 @@ export async function getLoyaltyCard(storeId: string, userId: string | null | un
 /** Cartões do cliente em todas as lojas (perfil), os com prêmio primeiro */
 export async function getUserLoyaltyCards(userId: string) {
   const rows = await db.loyaltyCard.findMany({
-    where: { userId, OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }], store: { status: "ACTIVE" } },
+    // cartão salvo na Carteira do Google aparece mesmo sem selo
+    where: { userId, OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }], store: { status: "ACTIVE" } },
     orderBy: [{ rewards: "desc" }, { updatedAt: "desc" }],
     take: 30,
     select: {
       stamps: true,
       rewards: true,
+      walletGoogleAt: true,
       store: {
         select: {
           id: true,
