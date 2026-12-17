@@ -80,8 +80,15 @@ Implementação do Google pela API REST + JWT assinado com `jose` (sem SDK do Go
 [ Adicionar à Carteira do Google ]       ← só Android/desktop, com chaves, logado, dono
 ```
 
-- Fundo: `loyaltyCardColor ?? brandColor`. Texto e selos em branco ou tinta (#121211)
-  conforme o contraste (WCAG ≥ 4,5:1 para texto pequeno); a regra fica numa função pura testada.
+- Fundo: `loyaltyCardColor ?? brandColor`. Contraste numa função pura testada, seguindo a
+  regra que o cartão já usa hoje ("no vermelho, texto pequeno vai em tinta; branco só no
+  título grande"):
+  - **título grande** (nome da loja, negrito ≥ 19 px): branco se o branco der ≥ 3:1, senão tinta;
+  - **texto pequeno e números dos selos**: branco ou tinta (#121211), o que der mais contraste;
+  - assim o vermelho padrão (#EE5641) continua com título branco e texto pequeno em tinta,
+    como hoje. *(decisão minha, depois da revisão)*
+  - o aviso de "pouco contraste" no painel aparece quando nem branco nem tinta chegam a 4,5:1
+    no texto pequeno.
 - Selos cheios: carimbo com o ícone escolhido. Ícone "logo" = miniatura redonda do logo da
   loja dentro do carimbo; sem logo, cai em "check".
 - Último espaço: o prêmio (ícone de presente), no lugar da etiqueta do Vitraa.
@@ -102,7 +109,11 @@ Abaixo das regras, um bloco "Visual do cartão" com prévia ao vivo e:
 ### Google Wallet (cliente)
 
 - Botão oficial "Adicionar à Carteira do Google" (selo da Google, em português) no cartão da
-  loja (logado, com cartão) e em cada cartão do Perfil.
+  loja e em cada cartão do Perfil. **Vale antes do primeiro selo**: qualquer cliente logado
+  pode adicionar o cartão de uma loja com programa ligado (o objetivo é lembrar da loja); se
+  ainda não houver `LoyaltyCard`, a rota de salvar cria com 0 selos. O Perfil passa a mostrar
+  também os cartões salvos no Wallet, mesmo com 0 selos. O dono da loja não vê o botão na
+  própria loja. *(decisão minha, depois da revisão)*
 - Toque → o servidor garante a classe da loja e o objeto do cliente no Google e devolve o
   link `https://pay.google.com/gp/v/save/{jwt}`; o navegador abre o link.
 - No celular: cor e logo da loja, nome do programa, "Selos: 7 de 10", "Prêmios: 1",
@@ -138,6 +149,16 @@ Abaixo das regras, um bloco "Visual do cartão" com prévia ao vivo e:
 - Atualizações (PATCH do objeto) depois de `awardStamp`, `spendReward`, `refundReward` e
   `applyLowerGoal`, só se `walletGoogleAt` não for nulo, fora da transação do banco e sem
   esperar resposta no caminho do pedido (o pedido conclui mesmo com o Google fora do ar).
+  Em segundo plano com `after()` do Next (sem fila nova nem cron). *(decisão minha)*
+- Quando a loja muda as **regras** (meta, %, teto, mínimo) ou o **visual** (cor, logo, nome,
+  nome do cartão): atualiza a classe e reenvia os objetos dos cartões dela com
+  `walletGoogleAt`, em segundo plano (`after()`), poucos de cada vez (ex.: 5 em paralelo).
+  O piloto tem poucas lojas e clientes; se crescer, vira fila. *(decisão minha)*
+- **Programa pausado** pelo lojista: a classe ganha a mensagem "Programa pausado pela loja";
+  os objetos continuam ativos (o cliente ainda pode ter prêmio guardado, como no app).
+  Programa religado: a mensagem sai. *(decisão minha)*
+- **Loja fechada/removida** ou **dono excluiu a conta**: objetos dos cartões da loja vão para
+  `state` INACTIVE (melhor esforço, em segundo plano). *(decisão minha)*
 - Exclusão de conta (LGPD): objetos do cliente vão para `state` INACTIVE (melhor esforço)
   antes de apagar os dados.
 - Rota do link de salvar: POST autenticado; recusa se o cartão não for do usuário, se o
