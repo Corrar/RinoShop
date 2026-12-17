@@ -30,6 +30,12 @@ export function NavProgress() {
   const first = useRef(true);
   /** endereço da página na tela (sem o #) */
   const shown = useRef(key);
+  /** link tocado: fica apagado até a página nova chegar (resposta imediata ao toque) */
+  const tapped = useRef<HTMLElement | null>(null);
+  const release = () => {
+    tapped.current?.removeAttribute("data-nav-pending");
+    tapped.current = null;
+  };
 
   // página nova chegou: completa a barra (ou nem mostra, se foi instantâneo)
   // e conta a página visitada dentro do app (o botão Voltar usa o histórico quando há)
@@ -43,6 +49,7 @@ export function NavProgress() {
     recordInAppNavigation(kind.current);
     kind.current = "push";
     const finish = () => {
+      release();
       const quick = performance.now() - startedAt.current < SHOW_AFTER_MS;
       setState((s) => (s.phase === "loading" ? { ...s, phase: quick ? "idle" : "done" } : s));
     };
@@ -61,7 +68,12 @@ export function NavProgress() {
   }, [key]);
 
   useEffect(() => {
-    const begin = (k: "push" | "pop") => {
+    const begin = (k: "push" | "pop", link?: HTMLElement) => {
+      release();
+      if (link) {
+        link.setAttribute("data-nav-pending", "");
+        tapped.current = link;
+      }
       kind.current = k;
       startedAt.current = performance.now();
       setState((s) => ({ phase: "loading", run: s.run + 1 }));
@@ -77,7 +89,7 @@ export function NavProgress() {
       if (to.origin !== window.location.origin) return;
       // mesma página (só muda o #) não carrega nada
       if (to.pathname === window.location.pathname && to.search === window.location.search) return;
-      begin("push");
+      begin("push", a);
     };
     // Voltar que só fecha uma janela (mesmo endereço) não carrega página nenhuma
     const onPop = () => {
@@ -86,20 +98,31 @@ export function NavProgress() {
       begin("pop");
     };
     const onManual = () => begin("push");
+    // página restaurada do cache do navegador (Voltar depois de um link comum): nada está carregando
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      release();
+      setState((s) => (s.phase === "idle" ? s : { ...s, phase: "idle" }));
+    };
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop);
     window.addEventListener("vitraa:nav-start", onManual);
+    window.addEventListener("pageshow", onShow);
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("vitraa:nav-start", onManual);
+      window.removeEventListener("pageshow", onShow);
     };
   }, []);
 
   useEffect(() => {
     if (state.phase === "idle") return;
     // completa e some; se a navegação não terminar (erro, mesma página), some sozinha
-    const t = window.setTimeout(() => setState((s) => ({ ...s, phase: "idle" })), state.phase === "done" ? 420 : 12_000);
+    const t = window.setTimeout(() => {
+      if (state.phase === "loading") release();
+      setState((s) => ({ ...s, phase: "idle" }));
+    }, state.phase === "done" ? 420 : 8_000);
     return () => window.clearTimeout(t);
   }, [state.phase, state.run]);
 
@@ -107,11 +130,20 @@ export function NavProgress() {
   return (
     <div
       key={state.run}
-      aria-hidden
-      className="nav-progress pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-[200] h-[3px]"
+      className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-[200] pt-[env(safe-area-inset-top)]"
       data-phase={state.phase}
     >
-      <span className="nav-progress-bar block h-full origin-left bg-coral" />
+      {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
+      <div aria-hidden className="nav-progress-track h-1">
+        <span className="nav-progress-bar block h-full origin-left" />
+      </div>
+      {/* demorou: aviso que dá para ver ("a página está vindo"), não só a barra fina */}
+      {state.phase === "loading" && (
+        <p role="status" className="nav-progress-pill mx-auto mt-3 flex w-fit items-center gap-2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-white shadow-lg">
+          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+          Carregando…
+        </p>
+      )}
     </div>
   );
 }

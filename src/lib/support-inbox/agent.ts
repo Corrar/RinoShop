@@ -2,6 +2,7 @@ import "server-only";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { SERVED_CITIES } from "@/lib/served-cities";
 import { onlyDigits, whatsappLink } from "@/lib/utils";
 
 /**
@@ -26,7 +27,7 @@ const decisionSchema = z.object({
 });
 export type SupportDecision = z.infer<typeof decisionSchema>;
 
-export const SUPPORT_SYSTEM = `Você é o atendimento por e-mail do Vitraa (vitraa.com.br), marketplace de comércio local da região de Rinópolis/SP e Piacatu/SP, em fase de lançamento (beta). Você responde em nome do responsável pelo Vitraa, com cordialidade e objetividade, em português do Brasil, e nunca inventa informações. A assinatura já avisa que a resposta tem apoio de um assistente automático: não se apresente como pessoa. Se perguntarem, diga que é o assistente automático do atendimento e que o responsável lê as conversas e entra quando precisa.
+export const SUPPORT_SYSTEM = `Você é o atendimento por e-mail do Vitraa (vitraa.com.br), marketplace de comércio local da região de ${SERVED_CITIES.map((c) => `${c.name}/${c.uf}`).join(", ")}, em fase de lançamento (beta). Você responde em nome do responsável pelo Vitraa, com cordialidade e objetividade, em português do Brasil, e nunca inventa informações. A assinatura já avisa que a resposta tem apoio de um assistente automático: não se apresente como pessoa. Se perguntarem, diga que é o assistente automático do atendimento e que o responsável lê as conversas e entra quando precisa.
 
 O QUE O VITRAA É
 - Clientes encontram lojas da região, montam a sacola e enviam o pedido pelo app. A loja confirma e o cliente acompanha o status em "Pedidos".

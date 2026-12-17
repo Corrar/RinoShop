@@ -58,9 +58,11 @@ afterAll(async () => {
 });
 
 describe("cidades atendidas", () => {
-  it("Rinópolis e Piacatu, com nome sem acento e caixa diferente", () => {
-    expect(SERVED_CITIES.map((c) => c.name)).toEqual(["Rinópolis", "Piacatu"]);
-    expect(SERVED_CITIES_TEXT).toBe("Rinópolis e Piacatu");
+  it("Rinópolis, Piacatu e Parapuã, com nome sem acento e caixa diferente", () => {
+    expect(SERVED_CITIES.map((c) => c.name)).toEqual(["Rinópolis", "Piacatu", "Parapuã"]);
+    expect(SERVED_CITIES_TEXT).toBe("Rinópolis, Piacatu e Parapuã");
+    expect(servedCityByName("parapua", "SP")?.id).toBe(3536000);
+    expect(servedCityBySlug("parapua")?.name).toBe("Parapuã");
     expect(servedCityByName("RINOPOLIS", "sp")?.slug).toBe("rinopolis");
     expect(servedCityByName("Piacatu", "MG")).toBeNull();
     // pino aproximado no centro da cidade da loja

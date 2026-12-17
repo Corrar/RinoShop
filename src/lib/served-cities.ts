@@ -16,6 +16,7 @@ export type ServedCity = {
 export const SERVED_CITIES: readonly ServedCity[] = [
   { id: 3543808, slug: "rinopolis", name: "Rinópolis", uf: "SP", center: { lat: -21.728308, lng: -50.7226134 } },
   { id: 3537701, slug: "piacatu", name: "Piacatu", uf: "SP", center: { lat: -21.5901744, lng: -50.5972241 } },
+  { id: 3536000, slug: "parapua", name: "Parapuã", uf: "SP", center: { lat: -21.781309, lng: -50.7922396 } },
 ];
 
 /** cidade de quem ainda não escolheu (a primeira do app) */
@@ -37,5 +38,5 @@ export const servedCityBySlug = (slug: string | null | undefined) => SERVED_CITI
 export const servedCityByName = (name: string, uf: string) =>
   SERVED_CITIES.find((c) => c.uf === uf.trim().toUpperCase() && fold(c.name) === fold(name)) ?? null;
 
-/** "Rinópolis e Piacatu" */
+/** "Rinópolis, Piacatu e Parapuã" */
 export const SERVED_CITIES_TEXT = new Intl.ListFormat("pt-BR", { type: "conjunction" }).format(SERVED_CITIES.map((c) => c.name));

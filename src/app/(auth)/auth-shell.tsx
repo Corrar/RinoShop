@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronLeft, Store } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
@@ -123,10 +124,10 @@ function BrandSide({ back }: { back: { href: string; label: string } }) {
             num toque.
           </p>
           <p className="mt-4 max-w-[400px] text-[17px] font-medium leading-snug">
-            Lojas, pedidos e cupons do comércio de Rinópolis e Piacatu num só lugar.
+            Lojas, pedidos e cupons do comércio de {SERVED_CITIES_TEXT} num só lugar.
           </p>
           <ul className="mt-7 flex flex-wrap gap-2">
-            {["Rinópolis/SP", "Piacatu/SP"].map((c) => (
+            {SERVED_CITIES.map((s) => `${s.name}/${s.uf}`).map((c) => (
               <li
                 key={c}
                 className="inline-flex h-8 items-center rounded-full border-[1.5px] border-ink px-3.5 text-[13.5px] font-semibold"
