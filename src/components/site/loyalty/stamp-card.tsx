@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Check } from "lucide-react";
 import { money } from "@/lib/format";
-import { progressText, rulesText, type LoyaltyRules } from "@/lib/loyalty";
+import { progressText, rewardLabel, rulesText, type LoyaltyRules } from "@/lib/loyalty";
 import { cn } from "@/lib/utils";
 import { WORDMARK_TAG_BOX, WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 
@@ -154,15 +154,16 @@ export function StoreLoyaltyCard({
   const ready = state.rewards > 0 && !isOwner;
   const showCount = (loggedIn || isOwner) && rules.enabled && !ready;
   const filled = Math.min(state.stamps, rules.goal);
+  const label = rewardLabel(rules, null, money);
   const headline = isOwner
     ? "Assim seus clientes veem o cartão"
     : ready
-      ? progressText(state, rules)
+      ? progressText(state, rules, label)
       : !rules.enabled
         ? "A loja pausou o cartão fidelidade"
         : loggedIn
-          ? progressText(state, rules)
-          : `Ganhe ${rules.rewardPercent}% off a cada ${rules.goal} compras`;
+          ? progressText(state, rules, label)
+          : `Ganhe ${label} a cada ${rules.goal} compras`;
 
   return (
     // a sombra vai no pai: a máscara dos recortes cortaria uma box-shadow
@@ -209,7 +210,7 @@ export function StoreLoyaltyCard({
                 ? isOwner
                   ? "Desligado: ligue o cartão para ele aparecer na sua página."
                   : "Seus selos ficam guardados até a loja voltar com o programa."
-                : `${rulesText(rules, money)} Vale 1 selo por dia, em pedidos concluídos pelo app.`}
+                : `${rulesText(rules, label, money)} Vale 1 selo por dia, em pedidos concluídos pelo app.`}
           </p>
           {!loggedIn && rules.enabled && (
             <Link

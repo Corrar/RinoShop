@@ -14,7 +14,7 @@ import { Avatar } from "@/components/site/user-menu";
 import { InstallCard } from "@/components/pwa/install-card";
 import { Segmented } from "@/components/ui/segmented";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
-import { progressText } from "@/lib/loyalty";
+import { progressText, rewardLabel } from "@/lib/loyalty";
 import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
@@ -245,7 +245,7 @@ function LoyaltyCardsCard({ cards }: { cards: LoyaltyCards }) {
               <div className="min-w-0">
                 <p className="truncate text-[14.5px] font-semibold text-ink">{c.store.name}</p>
                 <p className={cn("truncate text-[12.5px]", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
-                  {progressText(c, c.rules)}
+                  {progressText(c, c.rules, rewardLabel(c.rules, null, money))}
                 </p>
               </div>
               <StampRow

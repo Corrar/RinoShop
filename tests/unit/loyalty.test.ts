@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, progressText, rewardDiscount, rulesText, stampCheck } from "@/lib/loyalty";
+import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, progressText, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck } from "@/lib/loyalty";
 
 const rules = loyaltyRules({
   loyaltyEnabled: true,
@@ -7,6 +7,9 @@ const rules = loyaltyRules({
   loyaltyRewardPercent: 40,
   loyaltyMaxDiscount: null,
   loyaltyMinOrder: 20_00,
+  loyaltyRewardType: "PERCENT",
+  loyaltyRewardAmount: null,
+  loyaltyRewardProductId: null,
 });
 
 const order = (over: Partial<Parameters<typeof stampCheck>[1]> = {}) => ({
@@ -21,7 +24,7 @@ const order = (over: Partial<Parameters<typeof stampCheck>[1]> = {}) => ({
 describe("loyaltyRules", () => {
   it("traz valores fora da faixa para dentro", () => {
     const r = loyaltyRules({ loyaltyEnabled: true, loyaltyGoal: 1, loyaltyRewardPercent: 250, loyaltyMaxDiscount: 0, loyaltyMinOrder: -5 });
-    expect(r).toEqual({ enabled: true, goal: 3, rewardPercent: 100, maxDiscount: null, minOrder: null });
+    expect(r).toEqual({ enabled: true, goal: 3, rewardPercent: 100, maxDiscount: null, minOrder: null, rewardType: "PERCENT", rewardAmount: null, rewardProductId: null });
   });
 });
 
@@ -83,14 +86,85 @@ describe("addStamp", () => {
 
 describe("textos", () => {
   it("progresso", () => {
-    expect(progressText({ stamps: 7, rewards: 0 }, rules)).toBe("Faltam 3 compras para ganhar 40% off");
-    expect(progressText({ stamps: 9, rewards: 0 }, rules)).toBe("Falta 1 compra para ganhar 40% off");
-    expect(progressText({ stamps: 2, rewards: 1 }, rules)).toBe("Você tem 1 prêmio de 40% off para usar");
+    expect(progressText({ stamps: 7, rewards: 0 }, rules, "40% off")).toBe("Faltam 3 compras para ganhar 40% off");
+    expect(progressText({ stamps: 9, rewards: 0 }, rules, "40% off")).toBe("Falta 1 compra para ganhar 40% off");
+    expect(progressText({ stamps: 2, rewards: 1 }, rules, "40% off")).toBe("Você tem 1 prêmio para usar: 40% off");
+    expect(progressText({ stamps: 10, rewards: 0 }, rules, "40% off")).toBe("Prêmio liberado no próximo pedido: 40% off");
   });
   it("regra da loja", () => {
     const brl = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
-    expect(rulesText({ ...rules, maxDiscount: 30_00 }, brl)).toBe(
-      "A cada 10 compras, 40% off na próxima (pedidos a partir de R$ 20,00, desconto de até R$ 30,00).",
+    expect(rulesText({ ...rules, maxDiscount: 30_00 }, "40% off", brl)).toBe(
+      "A cada 10 compras, ganhe 40% off (pedidos a partir de R$ 20,00, desconto de até R$ 30,00).",
+    );
+  });
+});
+
+const base = {
+  loyaltyEnabled: true,
+  loyaltyGoal: 8,
+  loyaltyRewardPercent: 40,
+  loyaltyMaxDiscount: null,
+  loyaltyMinOrder: null,
+  loyaltyRewardType: "PERCENT",
+  loyaltyRewardAmount: null,
+  loyaltyRewardProductId: null,
+} as const;
+type Base = Parameters<typeof loyaltyRules>[0];
+const bolo = { id: "p1", name: "Bolo de pote de ninho", price: 1400, usable: true };
+const brl = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
+const r = (o: Partial<Base> = {}) => loyaltyRules({ ...base, ...o });
+
+describe("loyaltyRules: tipo de recompensa", () => {
+  it("tipo desconhecido vira PERCENT", () => expect(r({ loyaltyRewardType: "XYZ" }).rewardType).toBe("PERCENT"));
+  it("FIXED sem valor vira PERCENT", () => expect(r({ loyaltyRewardType: "FIXED" }).rewardType).toBe("PERCENT"));
+  it("FIXED fora da faixa volta para dentro", () => {
+    expect(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 90_000 }).rewardAmount).toBe(50_000);
+    expect(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 10 }).rewardAmount).toBe(100);
+  });
+  it("PRODUCT sem produto continua PRODUCT (prêmio indisponível)", () =>
+    expect(r({ loyaltyRewardType: "PRODUCT" })).toMatchObject({ rewardType: "PRODUCT", rewardProductId: null }));
+});
+
+describe("rewardFor", () => {
+  const prod = r({ loyaltyRewardType: "PRODUCT", loyaltyRewardProductId: "p1" });
+  it("PERCENT com teto", () =>
+    expect(rewardFor(r({ loyaltyMaxDiscount: 1000 }), { subtotal: 5000, productIds: [] }, null)).toEqual({ discount: 1000, status: "OK" }));
+  it("FIXED nunca passa do subtotal", () =>
+    expect(rewardFor(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 2000 }), { subtotal: 1500, productIds: [] }, null)).toEqual({
+      discount: 1500,
+      status: "OK",
+    }));
+  it("PRODUCT na sacola: desconto = preço do produto", () =>
+    expect(rewardFor(prod, { subtotal: 9900, productIds: ["p9", "p1"] }, bolo)).toEqual({ discount: 1400, status: "OK" }));
+  it("PRODUCT fora da sacola", () =>
+    expect(rewardFor(prod, { subtotal: 9900, productIds: ["p9"] }, bolo)).toEqual({ discount: 0, status: "NEEDS_PRODUCT" }));
+  it("PRODUCT indisponível ou apagado", () => {
+    expect(rewardFor(prod, { subtotal: 9900, productIds: ["p1"] }, { ...bolo, usable: false })).toEqual({ discount: 0, status: "UNAVAILABLE" });
+    expect(rewardFor(prod, { subtotal: 9900, productIds: ["p1"] }, null)).toEqual({ discount: 0, status: "UNAVAILABLE" });
+    expect(rewardFor(prod, { subtotal: 9900, productIds: ["p2"] }, { ...bolo, id: "p2" })).toEqual({ discount: 0, status: "UNAVAILABLE" });
+  });
+  it("PRODUCT mais caro que o subtotal fica no subtotal", () =>
+    expect(rewardFor(prod, { subtotal: 1000, productIds: ["p1"] }, bolo)).toEqual({ discount: 1000, status: "OK" }));
+  it("subtotal zero não dá desconto", () => expect(rewardFor(r(), { subtotal: 0, productIds: [] }, null).discount).toBe(0));
+});
+
+describe("textos com o prêmio", () => {
+  const prod = r({ loyaltyRewardType: "PRODUCT", loyaltyRewardProductId: "p1" });
+  it("rótulos", () => {
+    expect(rewardLabel(r(), null, brl)).toBe("40% off");
+    expect(rewardLabel(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 2000 }), null, brl)).toBe("R$ 20,00 de desconto");
+    expect(rewardLabel(prod, bolo, brl)).toBe("1 Bolo de pote de ninho");
+    expect(rewardLabel(prod, null, brl)).toBe("prêmio indisponível no momento");
+  });
+  it("progresso", () => {
+    expect(progressText({ stamps: 5, rewards: 0 }, { goal: 8 }, "1 Bolo de pote de ninho")).toBe("Faltam 3 compras para ganhar 1 Bolo de pote de ninho");
+    expect(progressText({ stamps: 0, rewards: 2 }, { goal: 8 }, "40% off")).toBe("Você tem 2 prêmios para usar: 40% off");
+  });
+  it("regra", () => {
+    expect(rulesText(prod, "1 Bolo de pote de ninho", brl)).toBe("A cada 8 compras, ganhe 1 Bolo de pote de ninho.");
+    expect(rulesText(r({ loyaltyMaxDiscount: 3000 }), "40% off", brl)).toBe("A cada 8 compras, ganhe 40% off (desconto de até R$ 30,00).");
+    expect(rulesText(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 2000, loyaltyMaxDiscount: 3000 }), "R$ 20,00 de desconto", brl)).toBe(
+      "A cada 8 compras, ganhe R$ 20,00 de desconto.",
     );
   });
 });
