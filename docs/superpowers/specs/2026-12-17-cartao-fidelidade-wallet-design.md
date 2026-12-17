@@ -165,9 +165,21 @@ O bloco do programa vira um editor com prévia ao vivo ao lado (no celular, pré
   própria loja. *(decisão minha, depois da revisão)*
 - Toque → o servidor garante a classe da loja e o objeto do cliente no Google e devolve o
   link `https://pay.google.com/gp/v/save/{jwt}`; o navegador abre o link.
-- No celular: cor e logo da loja, nome do programa, "Selos: 5 de 8", "Prêmios: 0",
-  "Recompensa: 1 Bolo de pote de ninho", primeiro nome do cliente, "Faltam 3 pedidos",
-  a foto de capa como imagem do cartão (se houver), regras e link "Ver a loja no Vitraa".
+- No celular (mockup `cartao-carteira-google.png`), dentro do modelo fixo de cartão
+  fidelidade do Google:
+  - frente: logo + nome da loja, linha fina, nome do cartão grande, "Selos 5 de 8" |
+    "Faltam 3 pedidos", "Cliente Marina" | "Prêmios 0";
+  - **faixa de selos** embaixo (a imagem grande do cartão): os mesmos selos do app — logo ou
+    ícone da loja nos ganhos, anel com número nos que faltam, presente no último e a pílula
+    "Prêmio liberado" quando houver prêmio;
+  - detalhes abaixo do cartão: "Prêmio — 1 Bolo de pote de ninho a cada 8 pedidos",
+    "Loja — Fazer pedido no Vitraa" (link para `/loja/{slug}`), "Como funciona" (a regra).
+- **Aviso de selo novo**: quando o cliente ganha selo, a Carteira mostra uma notificação
+  ("Novo selo! Faltam 2 pedidos para ganhar 1 Bolo de pote de ninho."), pelo recurso de
+  aviso do próprio Google, respeitando o limite de avisos dele; prêmio liberado também avisa.
+  Se o limite estourar, o cartão atualiza sem aviso. *(decisão minha; o mecanismo exato —
+  mensagem com notificação ou aviso de mudança de campo — é conferido na documentação do
+  Google na hora de construir)*
 - Escondido no iPhone (até a Apple entrar) e quando faltar alguma chave.
 
 ## Regras e dados
@@ -236,6 +248,13 @@ Função pura `rewardFor(rules, cart)` testada, usada na sacola, no servidor do 
   `state` INACTIVE (melhor esforço, em segundo plano). *(decisão minha)*
 - Exclusão de conta (LGPD): objetos do cliente vão para `state` INACTIVE (melhor esforço)
   antes de apagar os dados.
+- **Faixa de selos (imagem por cliente)**: rota pública `GET /api/wallet/stamps/{token}.png`,
+  1032×336, gerada no servidor (mesmas funções de cor/contraste/grade do cartão do app). O
+  `token` é assinado (HMAC com segredo do servidor) e leva o id do cartão e a "versão" (selos,
+  prêmios, meta, visual), então cada mudança gera um link novo e o Google busca a imagem nova;
+  link antigo ou adulterado → 404. A imagem não tem nome nem dado pessoal. Cache longo, porque
+  o link muda quando o conteúdo muda. O objeto do cliente aponta para esse link no campo de
+  imagem principal (`heroImage`) e é atualizado junto com os selos. *(decisão minha)*
 - Rota do link de salvar: POST autenticado; recusa se o cartão não for do usuário, se o
   programa da loja estiver desligado ou se o recurso estiver desligado; limite de tentativas
   como as outras rotas.
@@ -247,6 +266,8 @@ Função pura `rewardFor(rules, cart)` testada, usada na sacola, no servidor do 
   subtotal menor que o valor, produto fora da sacola, produto indisponível, preço promocional,
   adicionais fora do desconto), `rewardLabel`, validação dos novos campos, montagem da classe, do objeto e do JWT de salvar (assinado e verificado com um par
   de chaves gerado no teste).
+- Faixa de selos: token assinado válido → PNG 1032×336; token adulterado ou de versão velha →
+  404; o objeto montado aponta para o link da versão atual.
 - Banco: pedido com prêmio PRODUCT/FIXED grava `loyaltyDiscount` certo e recusa prêmio
   PRODUCT sem o produto na sacola; produto do prêmio apagado → `loyaltyRewardProductId` nulo e
   prêmio guardado.
