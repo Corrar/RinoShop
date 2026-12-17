@@ -8,7 +8,7 @@ export const STOPWORDS = new Set(
     "para pra pro pros pras por pelo pela pelos pelas com sem que qual quais onde quem como " +
     "eu me mim meu minha meus minhas voce vc seu sua tem ter tenha ha quero queria preciso procuro procurando " +
     "busco buscar achar encontrar comprar compra loja lojas perto proximo proxima aqui ai la " +
-    "rinopolis piacatu parapua cidade bairro melhor melhores bom boa bons boas mais muito muita algum alguma alguem " +
+    "rinopolis piacatu parapua martinopolis cidade bairro melhor melhores bom boa bons boas mais muito muita algum alguma alguem " +
     "ou se ja so tambem isso esse essa este esta the of and lugar lugares local"
   ).split(" "),
 );
