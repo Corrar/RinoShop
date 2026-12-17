@@ -21,7 +21,7 @@ const call = (body: unknown) =>
   POST(new Request("http://localhost/api/wallet/google", { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }));
 
 beforeAll(async () => {
-  store = await db.store.findUniqueOrThrow({ where: { slug: "doceria-da-ana" }, select: { id: true, loyaltyEnabled: true } });
+  store = await db.store.findUniqueOrThrow({ where: { slug: "cantina-da-nonna" }, select: { id: true, loyaltyEnabled: true } });
   off = await db.store.findFirstOrThrow({ where: { id: { not: store.id }, deletedAt: null }, select: { id: true, loyaltyEnabled: true } });
   await db.store.update({ where: { id: store.id }, data: { loyaltyEnabled: true } });
   await db.store.update({ where: { id: off.id }, data: { loyaltyEnabled: false } });

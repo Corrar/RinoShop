@@ -46,7 +46,7 @@ async function completedOrder(status: "READY" | "COMPLETED" = "COMPLETED") {
 const card = () => db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: store.id, userId: user.id } } });
 
 beforeAll(async () => {
-  const s = await db.store.findUniqueOrThrow({ where: { slug: "doceria-da-ana" } });
+  const s = await db.store.findUniqueOrThrow({ where: { slug: "cantina-da-nonna" } });
   store = s as unknown as typeof store;
   await db.store.update({ where: { id: s.id }, data: { loyaltyEnabled: true, loyaltyGoal: 8, loyaltyRewardType: "PERCENT", loyaltyRewardPercent: 40, loyaltyMinOrder: null } });
   user = await db.user.create({ data: { name: "Marina Souza", email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" }, select: { id: true } });

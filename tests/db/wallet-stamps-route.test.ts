@@ -8,7 +8,7 @@ import { GET } from "@/app/api/wallet/stamps/[token]/route";
 import { resolveLook } from "@/lib/loyalty-look";
 import { stampsToken, stampsVersion } from "@/lib/wallet-stamps";
 
-const SLUG = "doceria-da-ana";
+const SLUG = "cantina-da-nonna";
 let store: { id: string; deletedAt: Date | null };
 let user: { id: string };
 let card: { id: string };
