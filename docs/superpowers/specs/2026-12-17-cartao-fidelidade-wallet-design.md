@@ -4,6 +4,10 @@ Data: 17/12/2026 · Aprovado por Bruno ("Pode seguir") no desenho proposto na co
 Revisão 2 (17/12/2026): Bruno pediu "design melhor e personalizável podendo definir qual a
 recompensa do cartão e quantidade de selos" — entram estilos de cartão e o tipo de recompensa
 (produto grátis, % ou R$). Mockup: `cartao-fidelidade-design-v2.png` enviado na conversa.
+Revisão 3 (17/12/2026): Bruno mandou a página da Carteira do Google e pediu "esse nível de
+design". Linguagem visual nova: cor chapada, formas redondas grandes e suaves, muito respiro,
+tipografia leve (Inter Display média/regular), sem texturas nem picote. Mockup v3:
+`cartao-fidelidade-design-v3.png`. Os 4 estilos passam a se chamar Cor, Foto, Escuro e Claro.
 
 ## Por quê
 
@@ -75,68 +79,72 @@ Implementação do Google pela API REST + JWT assinado com `jose` (sem SDK do Go
 
 ### Cartão da loja (página da loja, Perfil, prévia do painel)
 
-Formato de cartão de crédito (proporção ~1,58:1), cantos arredondados, sombra leve.
+Formato de cartão de crédito (proporção ~1,58:1), cantos bem arredondados (~30 px em 560 px
+de largura), sem sombra pesada, no estilo dos cartões da Carteira do Google.
 
 ```
 ┌──────────────────────────────────────────┐
-│ (logo)  Doceria da Ana          [vitraa] │  ← nome da loja + nome do cartão (opcional)
-│         CLUBE DA DOCERIA                 │
+│ (logo)  Doceria da Ana            vitraa │  ← nome (peso médio) + nome do cartão (regular)
+│         Clube da Doceria          ◜‾‾‾◝  │  ← círculos grandes e translúcidos ao fundo
 │                                          │
-│ (★)(★)(★)(★)(★)( 6)( 7)[🎁]               │  ← selos com o ícone escolhido; último = prêmio
-│                                          │
-│ [🍰] PRÊMIO                         5/8  │
-│      1 Bolo de pote de ninho             │
-│ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬────────────       │  ← barra de progresso
+│ (●)(●)(●)(●)(●)( 6 )( 7 )[🎁]             │  ← selos: cheio = círculo sólido com ícone;
+│                                          │     vazio = anel fino com o número
+│ Prêmio                              5/8  │  ← contador grande e leve, como número de cartão
+│ 1 Bolo de pote de ninho                  │
 └──────────────────────────────────────────┘
 ```
 
-**Quatro estilos** (o lojista escolhe; padrão "Clássico"):
+Sem barra de progresso nem picote: os selos já mostram o progresso.
+
+**Quatro estilos** (o lojista escolhe; padrão "Cor"):
 
 | Estilo | Fundo | Selos cheios | Uso típico |
 |---|---|---|---|
-| Clássico | cor cheia do cartão, textura de pontinhos | branco ou tinta, o que contrastar | o cartão de hoje, com a cor da loja |
-| Capa | foto de capa da loja no topo (faixa), corpo branco; logo grande sobre a borda | cor do cartão (escurecida se clara demais) | loja com capa bonita |
-| Minimal | quase branco (#FBF8F3) com faixa na cor do cartão no topo | cor do cartão (escurecida se clara demais) | visual limpo |
-| Noite | quase preto (#141119) com brilho da cor do cartão | cor do cartão, com brilho | açaí, hamburgueria, barbearia |
+| Cor | cor chapada do cartão com 2 círculos grandes em branco translúcido | branco (ou tinta) com o ícone na cor do cartão | padrão, qualquer loja |
+| Foto | cor do cartão à esquerda, foto de capa da loja à direita, fundida por degradê; selos em 2 linhas na parte da cor | como em Cor | loja com capa bonita |
+| Escuro | grafite (#202124) com um círculo grande na cor do cartão | cor do cartão | açaí, hamburgueria, barbearia |
+| Claro | branco, borda fina, círculos suaves na cor do cartão | cor do cartão (escurecida se clara demais) | visual limpo |
 
-- "Capa" sem foto de capa cai em "Clássico". A foto de capa já passa pelo recorte/enquadramento
+- "Foto" sem foto de capa cai em "Cor". A foto de capa já passa pelo recorte/enquadramento
   que existe hoje.
-- Contraste numa função pura testada. No **Clássico** segue a regra que o cartão já usa
+- Contraste numa função pura testada. No **Cor** e no **Foto** segue a regra que o cartão já usa
   ("no vermelho, texto pequeno vai em tinta; branco só no título grande"):
   - **título grande** (nome da loja, negrito ≥ 19 px): branco se o branco der ≥ 3:1, senão tinta;
   - **texto pequeno e números**: branco ou tinta (#121211), o que der mais contraste;
   - **selos cheios**: branco se o branco der ≥ 2,5:1 com o fundo, senão tinta; o ícone dentro
     do selo vai na cor do fundo;
   - assim o vermelho padrão (#EE5641) continua com título branco e texto pequeno em tinta.
-  - Nos estilos de fundo fixo (Capa, Minimal, Noite) o texto é sempre tinta ou branco do próprio
-    estilo; só os selos, a barra e o chip do prêmio usam a cor, escurecida até ≥ 2,2:1 com o fundo
+  - Nos estilos de fundo fixo (Escuro, Claro) o texto é sempre tinta ou branco do próprio
+    estilo; só os selos, a barra e o chip do prêmio usam a cor, escurecida até ≥ 2:1 com o fundo
     quando ela for clara demais. *(decisão minha)*
-  - o aviso de "pouco contraste" no painel aparece no Clássico quando nem branco nem tinta
+  - o aviso de "pouco contraste" no painel aparece no Cor/Foto quando nem branco nem tinta
     chegam a 4,5:1 no texto pequeno.
-- Selos: carimbo redondo com o ícone escolhido, levemente girado (ângulos fixos, como hoje),
-  animação ao carimbar. Ícone "logo" = miniatura redonda do logo da loja; sem logo, cai em "check".
+- Selos: círculo sólido com o ícone escolhido (sem girar; a animação ao carimbar continua). Ícone "logo" = miniatura redonda do logo da loja; sem logo, cai em "check".
   Vazios: tracejados com o número.
 - Último espaço: o prêmio (ícone de presente, quadrado arredondado), no lugar da etiqueta do Vitraa.
-- Grade de selos: até 6 numa linha; de 7 a 12 em 2 linhas; de 13 a 30 em 3 linhas (os selos
-  diminuem para caber). No estilo Capa, até 9 numa linha. *(decisão minha)*
-- Rodapé: chip do prêmio (foto/emoji do produto, ou ícone de % / R$) + texto do prêmio,
-  contador "5/8" e barra de progresso.
-- Prêmio disponível: a etiqueta "vitraa" dá lugar a "✦ Prêmio liberado" e o rodapé diz
+- Grade de selos: até 8 numa linha; de 9 a 16 em 2 linhas; de 17 a 30 em 3 linhas, com o mesmo
+  número por linha (os selos diminuem para caber). No estilo Foto, uma linha a mais, porque os
+  selos ocupam só a parte da cor. *(decisão minha)*
+- Rodapé: "Prêmio" + texto do prêmio à esquerda; contador "5/8" grande e leve à direita.
+- Prêmio disponível: a marca "vitraa" dá lugar a uma pílula "✦ Prêmio liberado" e o rodapé diz
   "Prêmio liberado". A marca "vitraa" pequena fica no canto superior direito nos demais casos.
+- Perfil: os cartões do cliente em lista; a página da loja mostra o cartão dela. (A pilha de
+  cartões do mockup é só ilustração.)
 - Fundo claro (sacola, rastreio do pedido): o cartão aparece em tamanho menor, com o mesmo estilo.
 
 ### Painel › Fidelidade
 
 O bloco do programa vira um editor com prévia ao vivo ao lado (no celular, prévia em cima):
-- **Estilo**: 4 miniaturas (Capa, Clássico, Noite, Minimal). "Capa" desabilitada com dica
-  quando a loja não tem foto de capa.
+- **Visual**: botões segmentados Cor | Foto | Escuro | Claro. "Foto" desabilitado com dica
+  quando a loja não tem foto de capa. Controles no padrão do Material 3 (segmentados com ✓,
+  chips para os ícones, − / + redondos), em tons do Vitraa.
 - **Cor**: "Cor da marca" (padrão) + algumas cores prontas + outra cor (#RRGGBB). Aviso se a cor
   tiver pouco contraste (o cartão ainda funciona porque o texto se adapta).
 - **Ícone do selo**: Logo da loja (padrão se houver logo), Check, Estrela, Coração, Café,
   Pizza, Bolo, Pata, Tesoura (9 opções; o check é o padrão sem logo).
 - **Quantidade de selos**: botões − / + (3 a 30) e atalhos 5, 8, 10, 12, 15. Já existe
   (`loyaltyGoal`); só sobe para o topo do editor.
-- **Recompensa**: escolha em 3 abas — "Produto grátis" | "Desconto em %" | "Desconto em R$".
+- **Recompensa**: botões segmentados Produto | % | R$.
   - Produto grátis: lista de produtos do cardápio com foto, nome e preço. Só aparecem os de
     **preço fechado** e disponíveis (sem "a partir de" nem "sob orçamento"). Nota: "O cliente
     ganha 1 unidade. Na sacola, o desconto é o preço do produto."
@@ -170,8 +178,8 @@ O bloco do programa vira um editor com prévia ao vivo ao lado (no celular, pré
 - `Store.loyaltyStampIcon String?` — um de `logo|check|star|heart|coffee|pizza|cake|paw|scissors`;
   `null` = `logo` se houver logo, senão `check`. Valor desconhecido = mesmo padrão.
 - `Store.loyaltyCardName String?` — até 30 caracteres, sem quebra de linha.
-- `Store.loyaltyCardStyle String?` — um de `classic|cover|minimal|night`; `null` ou valor
-  desconhecido = `classic`; `cover` sem `coverUrl` = `classic`.
+- `Store.loyaltyCardStyle String?` — um de `color|photo|dark|light`; `null` ou valor
+  desconhecido = `color`; `photo` sem `coverUrl` = `color`.
 - `Store.loyaltyRewardType String @default("PERCENT")` — `PERCENT|FIXED|PRODUCT`. Lojas que já
   têm programa continuam em PERCENT, sem mudança para o cliente.
 - `Store.loyaltyRewardAmount Int?` — centavos, para FIXED (100 a 50.000).
@@ -235,7 +243,7 @@ Função pura `rewardFor(rules, cart)` testada, usada na sacola, no servidor do 
 ## Testes esperados
 
 - Funções puras: contraste (cor → tinta/branco, por estilo), cor/ícone/estilo padrão e quedas
-  (Capa sem capa → Clássico), grade de selos por quantidade, `rewardFor` nos 3 tipos (teto,
+  (Foto sem capa → Cor), grade de selos por quantidade, `rewardFor` nos 3 tipos (teto,
   subtotal menor que o valor, produto fora da sacola, produto indisponível, preço promocional,
   adicionais fora do desconto), `rewardLabel`, validação dos novos campos, montagem da classe, do objeto e do JWT de salvar (assinado e verificado com um par
   de chaves gerado no teste).
@@ -261,5 +269,5 @@ para liberar para todos os clientes.
 
 - Nomes de componentes/arquivos, divisão em módulos, como detectar iPhone/Android.
 - Desenho exato dos 8 ícones (lucide-react) e do carimbo com logo; detalhes visuais finos dos
-  4 estilos, seguindo o mockup v2.
+  4 estilos, seguindo o mockup v3.
 - Quando sincronizar a classe depois de mudanças na loja (na hora ou na próxima atualização).
