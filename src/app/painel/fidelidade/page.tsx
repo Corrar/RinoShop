@@ -3,8 +3,8 @@ import { Gift } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { money, number } from "@/lib/format";
 import { loyaltyRules } from "@/lib/loyalty";
-import { resolveLook } from "@/lib/loyalty-look";
-import { getAvgTicket, getLoyaltySummary } from "@/lib/loyalty-server";
+import { CARD_STYLES, STAMP_ICONS, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
+import { getAvgTicket, getLoyaltySummary, listRewardProducts } from "@/lib/loyalty-server";
 import { BigHeader, SURFACE, SectionHead, StatCell } from "@/components/painel/surface";
 import { LoyaltyForm } from "@/components/painel/loyalty-form";
 import { StampRow } from "@/components/site/loyalty/stamp-card";
@@ -15,7 +15,11 @@ export default async function FidelidadePage() {
   const { store } = await requireMerchant();
   const rules = loyaltyRules(store);
   // ticket médio: base para mostrar quanto o prêmio custa de verdade
-  const [summary, avgTicket] = await Promise.all([getLoyaltySummary(store.id, rules), getAvgTicket(store.id)]);
+  const [summary, avgTicket, products] = await Promise.all([
+    getLoyaltySummary(store.id, rules),
+    getAvgTicket(store.id),
+    listRewardProducts(store.id),
+  ]);
   const started = summary.customers > 0;
   const look = resolveLook(store);
 
@@ -24,7 +28,7 @@ export default async function FidelidadePage() {
       <BigHeader
         eyebrow="Promoções"
         title="Cartão fidelidade"
-        description="O cliente junta selos a cada compra e ganha um desconto na seguinte. Tudo automático: você só conclui o pedido."
+        description="O cliente junta selos a cada compra e ganha um prêmio na seguinte. Tudo automático: você só conclui o pedido."
       />
 
       {started && (
@@ -51,9 +55,21 @@ export default async function FidelidadePage() {
           rewardPercent: rules.rewardPercent,
           maxDiscount: rules.maxDiscount,
           minOrder: rules.minOrder,
+          // valores guardados de cada tipo (voltar para um tipo traz o que estava)
+          rewardType: rules.rewardType,
+          rewardAmount: store.loyaltyRewardAmount,
+          rewardProductId: store.loyaltyRewardProductId,
+          cardStyle: (CARD_STYLES as readonly string[]).includes(store.loyaltyCardStyle ?? "") ? (store.loyaltyCardStyle as CardStyle) : null,
+          cardColor: store.loyaltyCardColor,
+          stampIcon: (STAMP_ICONS as readonly string[]).includes(store.loyaltyStampIcon ?? "") ? (store.loyaltyStampIcon as StampIcon) : null,
+          cardName: store.loyaltyCardName,
         }}
         avgTicket={avgTicket}
-        preview={{ look, storeName: store.name, logoUrl: store.logoUrl, coverUrl: store.coverUrl }}
+        products={products}
+        storeName={store.name}
+        brandColor={store.brandColor}
+        logoUrl={store.logoUrl}
+        coverUrl={store.coverUrl}
       />
 
       {started && (
