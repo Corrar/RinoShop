@@ -14,6 +14,8 @@ import {
 } from "@/lib/google-wallet";
 
 const ISSUER = "3388000000012345678";
+/** cópia solta (JSON) para olhar campos fundos sem tipar tudo */
+const json = (v: unknown) => JSON.parse(JSON.stringify(v));
 const EMAIL = "wallet@vitraa-teste.iam.gserviceaccount.com";
 let publicPem = "";
 
@@ -77,7 +79,7 @@ describe("ids", () => {
 
 describe("buildClass", () => {
   it("monta a classe da loja", () => {
-    const c = buildClass(store) as Record<string, any>;
+    const c = json(buildClass(store));
     expect(c).toMatchObject({
       id: walletClassId("s1"),
       issuerName: "Doceria da Ana",
@@ -89,14 +91,14 @@ describe("buildClass", () => {
     expect(JSON.stringify(c.messages ?? [])).not.toContain("Programa pausado");
   });
   it("loja pausou: avisa na classe", () => {
-    const c = buildClass({ ...store, paused: true }) as Record<string, any>;
+    const c = json(buildClass({ ...store, paused: true }));
     expect(c.messages[0].body).toBe("Programa pausado pela loja");
   });
 });
 
 describe("buildObject", () => {
   it("monta o cartão do cliente sem dado pessoal além do primeiro nome", () => {
-    const o = buildObject(card) as Record<string, any>;
+    const o = json(buildObject(card));
     expect(o).toMatchObject({
       id: walletObjectId("c1"),
       classId: walletClassId("s1"),
@@ -116,7 +118,7 @@ describe("buildObject", () => {
     expect(JSON.stringify(o)).not.toMatch(/@|\+55|Souza/);
   });
   it("cartão encerrado fica inativo", () => {
-    expect((buildObject({ ...card, active: false }) as Record<string, any>).state).toBe("INACTIVE");
+    expect(json(buildObject({ ...card, active: false })).state).toBe("INACTIVE");
   });
 });
 
@@ -127,7 +129,7 @@ describe("saveUrl", () => {
     const jwt = url.slice("https://pay.google.com/gp/v/save/".length);
     const { payload } = await jwtVerify(jwt, await importSPKI(publicPem, "RS256"), { audience: "google" });
     expect(payload).toMatchObject({ iss: EMAIL, aud: "google", typ: "savetowallet" });
-    expect((payload.payload as any).loyaltyObjects[0].id).toBe("x.card-1");
+    expect(json(payload.payload).loyaltyObjects[0].id).toBe("x.card-1");
     expect(payload.origins).toContain("https://vitraa.com.br");
   });
 });
