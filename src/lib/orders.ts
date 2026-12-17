@@ -16,7 +16,7 @@ import { storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
-import { awardStamp, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
+import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import {
   MAX_QTY,
   NOTE_MAX,
@@ -130,6 +130,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     wantsReward && userId && userId !== store.ownerId
       ? ((await db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: store.id, userId } }, select: { rewards: true } }))?.rewards ?? 0) > 0
       : false;
+  const rules = loyaltyRules(store);
+  // prêmio de produto: o produto como está agora (preço de hoje; apagado ou indisponível = não vale)
+  const rewardProduct = hasReward && rules.rewardType === "PRODUCT" ? await getRewardProduct(store.id, rules.rewardProductId) : null;
 
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
@@ -226,8 +229,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         ? "PICKUP"
         : null;
   let coupon: CartCoupon | null = null;
-  // com o prêmio, o cupom não entra (não acumulam)
-  if (input.coupon && !hasReward) {
+  // com o prêmio valendo, o cupom não entra (não acumulam); computeTotals decide
+  if (input.coupon) {
     const coupons = await db.coupon.findMany({
       where: { storeId: store.id, ...activeCouponWhere() },
       select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true, oncePerCustomer: true, firstOrderOnly: true },
@@ -246,7 +249,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     mode,
     deliveryFee: quote.fee,
     coupon,
-    reward: hasReward ? loyaltyRules(store) : null,
+    reward: hasReward ? { rules, product: rewardProduct } : null,
     guest: !userId,
     returning,
   });
@@ -287,7 +290,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
-    couponGone: Boolean(input.coupon) && !coupon && !hasReward,
+    couponGone: Boolean(input.coupon) && !coupon && totals.rewardStatus !== "OK",
     /** cupom de uso único pedido sem conta (o WhatsApp digitado é fácil de trocar) */
     couponNeedsLogin: Boolean(totals.coupon?.needsLogin),
     /** o motivo dito na sacola (boas-vindas e uso único têm textos diferentes) */
@@ -295,6 +298,10 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     couponNotFirst: Boolean(totals.coupon?.notFirst),
     /** pediu o prêmio do cartão, mas não tem mais (usou em outro pedido) */
     rewardGone: wantsReward && !hasReward,
+    /** prêmio pedido e guardado: OK, falta o produto na sacola ou produto indisponível (null = sem prêmio) */
+    rewardStatus: totals.rewardStatus,
+    /** nome do produto do prêmio (para "Adicione 1 … na sacola") */
+    rewardProductName: rewardProduct?.name ?? null,
     /** sem conta, passou do limite de um produto com estoque (nome do produto) */
     guestTooMany,
   };
@@ -482,6 +489,11 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         ? "O prêmio do cartão fidelidade não está mais disponível. Confira a sacola e envie de novo."
         : "Entre na sua conta para usar o prêmio do cartão fidelidade.",
     );
+  // prêmio que não vale neste pedido: recusa antes da transação, o prêmio continua guardado
+  if (priced.rewardStatus === "NEEDS_PRODUCT")
+    throw new OrderError(`Adicione 1 ${priced.rewardProductName} na sacola para usar o prêmio.`);
+  if (priced.rewardStatus === "UNAVAILABLE")
+    throw new OrderError("O prêmio desta loja está indisponível no momento. Envie o pedido sem o prêmio.");
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
@@ -503,7 +515,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, ...data } = priced;
+  void _rs;
+  void _rn;
   void _gt;
   void _f;
   void _lr;

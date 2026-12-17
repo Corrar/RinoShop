@@ -38,6 +38,8 @@ export function rewardProductWhere(storeId: string) {
     storeId,
     available: true,
     priceType: "FIXED",
+    // remédio com receita não entra na sacola (só por consulta)
+    requiresPrescription: false,
     OR: [{ stock: null }, { stock: { gt: 0 } }],
   } satisfies Prisma.ProductWhereInput;
 }
@@ -52,6 +54,7 @@ const rewardProductSelect = {
   available: true,
   priceType: true,
   stock: true,
+  requiresPrescription: true,
 } satisfies Prisma.ProductSelect;
 
 type RewardProductRow = Prisma.ProductGetPayload<{ select: typeof rewardProductSelect }>;
@@ -62,7 +65,7 @@ function toRewardProduct(p: RewardProductRow): RewardProduct & { imageUrl: strin
     name: p.name,
     // preço unitário de agora: o promocional quando é menor
     price: p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price,
-    usable: p.available && p.priceType === "FIXED" && (p.stock == null || p.stock > 0),
+    usable: p.available && p.priceType === "FIXED" && !p.requiresPrescription && (p.stock == null || p.stock > 0),
     imageUrl: p.imageUrl,
   };
 }

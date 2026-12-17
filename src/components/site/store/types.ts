@@ -1,5 +1,5 @@
 import type { StoreSocialLink } from "@/lib/socials";
-import type { LoyaltyRules } from "@/lib/loyalty";
+import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
@@ -87,6 +87,10 @@ export type StoreLoyalty = {
   loggedIn: boolean;
   /** o dono vendo a própria loja (não junta selo nem usa prêmio) */
   isOwner: boolean;
+  /** prêmio PRODUCT: o produto como está agora (null = outro tipo, ou produto apagado) */
+  rewardProduct: (RewardProduct & { imageUrl: string | null; quickAdd: boolean }) | null;
+  /** "40% off", "R$ 20,00 de desconto", "1 Bolo de pote de ninho" */
+  label: string;
 };
 
 export type StoreContacts = {
