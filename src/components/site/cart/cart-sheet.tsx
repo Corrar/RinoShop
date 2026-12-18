@@ -160,8 +160,8 @@ function CartBody({ titleId }: { titleId: string }) {
   // encomenda (todos os itens) entra mesmo com a loja fechada: ela confirma quando abrir
   const closedNow = closedByHours(store);
   const onlyMadeToOrder = allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
-  // horário marcado também entra com a loja fechada: o horário é para depois
-  const closed = closedNow && !onlyMadeToOrder && !useTime;
+  // horário marcado também entra com a loja fechada: o horário é para depois; e o pedido só de orçamento
+  const closed = closedNow && !onlyMadeToOrder && !useTime && !onlyQuote;
 
   async function send() {
     if (sending) return;
@@ -302,7 +302,7 @@ function CartBody({ titleId }: { titleId: string }) {
       setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message) });
       ctx.clear();
     } catch {
-      toast.error("Sem conexão. Confira a internet e toque em “Fazer pedido” de novo.");
+      toast.error(`Sem conexão. Confira a internet e toque em “${onlyQuote ? "Pedir orçamento" : "Fazer pedido"}” de novo.`);
     } finally {
       setSending(false);
     }
@@ -351,7 +351,12 @@ function CartBody({ titleId }: { titleId: string }) {
         {closedNow && !closed && !paused && (
           <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
-            {useTime ? (
+            {onlyQuote ? (
+              <span>
+                <b className="font-semibold text-ink">Loja fechada agora, mas o orçamento pode ir.</b> Envie agora: a loja responde
+                quando abrir ({store.openLabel.toLowerCase()}).
+              </span>
+            ) : useTime ? (
               <span>
                 <b className="font-semibold text-ink">Loja fechada agora, mas dá para marcar.</b> Escolha o dia e o horário e envie: a
                 loja confirma quando abrir ({store.openLabel.toLowerCase()}).

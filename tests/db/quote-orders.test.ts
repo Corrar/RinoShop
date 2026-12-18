@@ -12,10 +12,11 @@ let store: { id: string; openingHours: string; acceptingOrders: boolean; pickupA
 let quote: { id: string };
 let priced: { id: string };
 
-const send = (productIds: string[], payment: "PIX" | null) =>
+const send = (productIds: string[], payment: "PIX" | null, expectedTotal?: number) =>
   createAppOrder(
     {
       idemKey: randomUUID(),
+      expectedTotal,
       storeId: store.id,
       lines: productIds.map((productId) => ({ productId, qty: 1, note: "" })),
       mode: "PICKUP",
@@ -63,5 +64,33 @@ describe("pedido só de orçamento", () => {
   it("com pagamento continua valendo", async () => {
     const o = await send([quote.id, priced.id], "PIX");
     expect((await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { payment: true } })).payment).toBe("PIX");
+  });
+
+  it("serviço que deixou de ser orçamento: avisa que o preço mudou, não pede pagamento", async () => {
+    // a sacola foi montada com o serviço "a combinar" (total 0); a loja pôs preço antes do envio
+    await db.product.update({ where: { id: quote.id }, data: { priceType: "FIXED", price: 25000 } });
+    try {
+      await expect(send([quote.id], null, 0)).rejects.toThrow("Os preços da loja mudaram");
+    } finally {
+      await db.product.update({ where: { id: quote.id }, data: { priceType: "QUOTE", price: 0 } });
+    }
+  });
+
+  it("loja fechada agora: pedido só de orçamento entra; com item de preço não; pausa bloqueia", async () => {
+    // abre só daqui a 3 dias: agora está fechada
+    const day = String((new Date().getDay() + 3) % 7);
+    await db.store.update({ where: { id: store.id }, data: { openingHours: JSON.stringify({ [day]: [["08:00", "18:00"]] }) } });
+    try {
+      const o = await send([quote.id], null);
+      expect((await db.order.findUniqueOrThrow({ where: { id: o.id }, select: { payment: true } })).payment).toBeNull();
+      await expect(send([quote.id, priced.id], "PIX")).rejects.toThrow(/fechad/);
+      await db.store.update({ where: { id: store.id }, data: { acceptingOrders: false } });
+      await expect(send([quote.id], null)).rejects.toThrow();
+    } finally {
+      await db.store.update({
+        where: { id: store.id },
+        data: { openingHours: JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [["00:00", "00:00"]]]))), acceptingOrders: true },
+      });
+    }
   });
 });

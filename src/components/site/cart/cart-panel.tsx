@@ -23,6 +23,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   // encomenda e horário marcado vão mesmo com a loja fechada
   const closed =
     closedByHours(store) &&
+    !quoteOnly(lines) &&
     !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays }))) &&
     !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   const paused = !store.acceptingOrders;

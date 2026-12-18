@@ -255,6 +255,11 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   <b className="font-semibold text-ink">Loja fechada agora, mas dá para marcar.</b> Escolha o dia e o horário na
                   sacola e envie: a loja confirma quando abrir.
                 </span>
+              ) : quote ? (
+                <span>
+                  <b className="font-semibold text-ink">Loja fechada, mas o pedido de orçamento pode ir agora.</b> A loja
+                  responde quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
+                </span>
               ) : p.leadTimeDays ? (
                 <span>
                   <b className="font-semibold text-ink">Loja fechada, mas encomenda pode.</b> Envie agora: a loja confirma
@@ -329,7 +334,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     `Responda: ${unanswered.label}`
                   ) : single && left === 0 ? (
                     "Já está na sacola"
-                  ) : closedByHours(store) && !p.leadTimeDays && !(store.timeBooking && p.durationMin) ? (
+                  ) : closedByHours(store) && !quote && !p.leadTimeDays && !(store.timeBooking && p.durationMin) ? (
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>
