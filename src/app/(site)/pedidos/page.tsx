@@ -14,6 +14,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
 import { LocalOrders } from "@/components/site/local-orders";
+import { OrderSteps } from "@/components/site/home/live-order-card";
 import { Card, Insight, MascotHero, RowLink, TagPill } from "@/app/(site)/perfil/parts";
 
 export const metadata: Metadata = { title: "Meus pedidos", robots: { index: false } };
@@ -212,8 +213,6 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function LiveCard({ order: o, d }: { order: Order; d: number }) {
   const delivery = o.mode === "DELIVERY";
-  const steps = ["Enviado", "Em preparo", delivery ? "A caminho" : "Pronto", delivery ? "Entregue" : "Retirado"];
-  const at = o.status === "NEW" ? 0 : o.status === "ACCEPTED" ? 1 : 2;
   return (
     <article
       className="rise relative overflow-hidden rounded-[28px] bg-card p-5 shadow-float sm:p-6"
@@ -238,21 +237,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
         {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
       </p>
 
-      <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={`Etapa ${at + 1} de ${steps.length}`}>
-        {steps.map((s, i) => (
-          <li key={s} aria-current={i === at ? "step" : undefined}>
-            <span className="block h-[6px] overflow-hidden rounded-full bg-sunken">
-              {i <= at && (
-                <span
-                  className={cn("grow-x block h-full rounded-full", i === at ? "bg-mint" : "bg-ink")}
-                  style={{ "--d": i } as CSSProperties}
-                />
-              )}
-            </span>
-            <span className={cn("mt-1.5 block truncate text-[11.5px]", i === at ? "font-semibold text-ink" : "text-fg-3")}>{s}</span>
-          </li>
-        ))}
-      </ol>
+      <OrderSteps status={o.status} mode={o.mode} className="mt-3" />
 
       <div className="mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-4">
         <p className="min-w-0 truncate text-[14px] text-fg-2">{itemsLine(o)}</p>

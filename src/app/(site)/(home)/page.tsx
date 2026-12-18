@@ -28,6 +28,10 @@ import {
 import { cn } from "@/lib/utils";
 import { Bike, Clock3, Heart, TicketPercent } from "lucide-react";
 import { InstallCard } from "@/components/pwa/install-card";
+import { getHomePersonal } from "@/lib/home-personal";
+import { LiveOrderCard } from "@/components/site/home/live-order-card";
+import { ReorderRail } from "@/components/site/home/reorder-rail";
+import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
 import type { Metadata } from "next";
 import { jsonLdText } from "@/lib/seo";
 import { siteJsonLd } from "@/lib/seo-site";
@@ -41,7 +45,12 @@ export default async function HomePage(props: PageProps<"/">) {
   const f = readFilters(sp);
   const catParam = one(sp, "cat").slice(0, 60) || null;
   const [data, user, city] = await Promise.all([getHomeData(), getCurrentUser(), currentCity()]);
-  const favorites = user ? await getFavoriteStores(user.id) : [];
+  // com login: favoritas, pedido em andamento e "Peça de novo" (dado da pessoa, fora do cache público)
+  const [favorites, personal] = user
+    ? await Promise.all([getFavoriteStores(user.id), getHomePersonal(user.id, city)])
+    : [[], { live: [], reorders: [] }];
+  const reorderStoreIds = new Set(personal.reorders.map((r) => r.store.id));
+  const favoriteRail = favorites.filter((s) => !reorderStoreIds.has(s.id));
   const favoriteIds = user ? favorites.map((s) => s.id) : undefined;
 
   // abas "Explorar | Restaurantes | Lanches…" filtram a lista por categoria sem sair da home
@@ -134,10 +143,41 @@ export default async function HomePage(props: PageProps<"/">) {
         )}
       </section>
 
+      {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
+      {user ? (
+        personal.live.length > 0 && (
+          <section className="rise mx-auto mt-5 grid max-w-xl gap-2.5 md:mt-7" aria-label="Pedido em andamento">
+            {personal.live.map((o) => (
+              <LiveOrderCard
+                key={o.id}
+                storeName={o.store.name}
+                logoUrl={o.store.logoUrl}
+                brandColor={o.store.brandColor}
+                number={o.number}
+                status={o.status}
+                mode={o.mode}
+                leadTimeDays={o.leadTimeDays}
+                href={`/pedido/${o.id}`}
+              />
+            ))}
+          </section>
+        )
+      ) : (
+        <DeviceLiveOrders className="rise mt-5 md:mt-7" />
+      )}
+
       {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
       <section className="rise mt-6 md:mt-10 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
         <CategoryTiles categories={data.categories} />
       </section>
+
+      {/* PEÇA DE NOVO (pedidos da conta): antes dos banners, é o que quem volta mais quer */}
+      {personal.reorders.length > 0 && (
+        <section className="reveal mt-8 md:mt-10">
+          <SectionHeader title="Peça de novo" caption="A sacola volta montada" href="/pedidos" linkLabel="Meus pedidos" />
+          <ReorderRail items={personal.reorders} />
+        </section>
+      )}
 
       {/* BANNERS PAGOS (HOME_HERO) */}
       {data.slides.length > 0 && (
@@ -186,11 +226,11 @@ export default async function HomePage(props: PageProps<"/">) {
         </section>
       )}
 
-      {/* PEÇA DE NOVO (favoritos, logado) */}
-      {favorites.length > 0 && (
+      {/* SUAS FAVORITAS (logado; sem as que já estão em Peça de novo) */}
+      {favoriteRail.length > 0 && (
         <section className="reveal mt-8 md:mt-10">
-          <SectionHeader title="Peça de novo" href="/favoritos" />
-          <FavoriteRail stores={favorites.slice(0, 16)} />
+          <SectionHeader title="Suas favoritas" href="/favoritos" />
+          <FavoriteRail stores={favoriteRail.slice(0, 16)} />
         </section>
       )}
 
