@@ -1,5 +1,6 @@
 import type { StoredCart } from "@/components/site/cart/cart-storage";
 import type { PushPayload } from "./push";
+import { openState } from "./hours";
 
 /* ==========================================================================
    Lembrete de sacola — regras puras (sem React/DOM/servidor).
@@ -51,13 +52,49 @@ export function reminderDue(r: { items: number; cartAt: Date; remindedAt: Date |
 
 export const itemsText = (n: number) => (n === 1 ? "1 item" : `${n} itens`);
 
+/** parâmetro do link "Continuar pedido": a página da loja abre a sacola ao chegar */
+export const CART_OPEN_PARAM = "sacola";
+export const continueCartHref = (slug: string) => `/loja/${slug}?${CART_OPEN_PARAM}=1`;
+
+/** O que o cartão do início pede ao servidor: produto, quantidade e escolhas (sem observação) */
+export function previewRequest(cart: StoredCart | null): { storeId: string; lines: { productId: string; qty: number; options: string[] }[] } | null {
+  if (!cart?.lines.length) return null;
+  return {
+    storeId: cart.storeId,
+    lines: cart.lines.slice(0, 80).map((l) => ({ productId: l.productId, qty: l.qty, options: l.options ?? [] })),
+  };
+}
+
+/** A prévia do cartão vale por poucos minutos (preço e "aberto agora" mudam); depois pede de novo */
+export const PREVIEW_TTL_MS = 3 * 60_000;
+export function reusablePreview<T>(last: { key: string; value: T; at: number } | null, key: string, now: number): T | undefined {
+  return last && last.key === key && now - last.at < PREVIEW_TTL_MS ? last.value : undefined;
+}
+
+/** Selo da loja no cartão, calculado na hora em que aparece (não envelhece com a página aberta) */
+export function storeStatus(
+  s: { openingHours: string | null; acceptingOrders: boolean },
+  at = new Date(),
+): { tone: "open" | "closed" | "paused"; label: string } {
+  if (!s.acceptingOrders) return { tone: "paused", label: "Pedidos pausados" };
+  const o = openState(s.openingHours, at);
+  return { tone: o.open ? "open" : "closed", label: o.label };
+}
+
+/** Nomes dos itens como se fala: "A", "A e B", "A, B e C", "A, B e mais 2". */
+export function cartItemsText(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(", ")} e mais ${names.length - 2}`;
+}
+
 /** A notificação. `discreet` (farmácia): sem o nome da loja, porque a tela bloqueada é vista por outros. */
 export function cartReminderPush(c: { items: number; storeName: string; storeSlug: string; discreet: boolean }): PushPayload {
   const where = c.discreet ? "na sacola" : `na sacola da ${c.storeName}`;
   return {
     title: "Sua sacola ficou esperando",
     body: `Você deixou ${itemsText(c.items)} ${where}. É só continuar de onde parou.`,
-    url: `/loja/${c.storeSlug}`,
+    url: continueCartHref(c.storeSlug),
     tag: "vitraa-cart",
     quiet: true,
     calm: true,

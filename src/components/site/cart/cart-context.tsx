@@ -1,5 +1,6 @@
 "use client";
 
+import { CART_OPEN_PARAM } from "@/lib/cart-reminder-rules";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast as toastAll } from "@/components/ui/toast";
 import {
@@ -341,6 +342,29 @@ export function StorePageProvider({
     },
     [conflict, doAdd, doReorder],
   );
+
+  /* ------------- "Continuar pedido" do início: chega com ?sacola=1 e a sacola já abre ------------- */
+  // decidido uma vez (o efeito pode rodar de novo e a URL já não tem o parâmetro)
+  const openFromLink = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (openFromLink.current === null) {
+      const url = new URL(window.location.href);
+      const asked = url.searchParams.has(CART_OPEN_PARAM);
+      if (asked) {
+        // tira da URL: recarregar ou voltar não abre de novo
+        url.searchParams.delete(CART_OPEN_PARAM);
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+      openFromLink.current = asked && (cartStore(store.id).get()?.lines.length ?? 0) > 0;
+    }
+    if (!openFromLink.current) return;
+    // um respiro para a página pintar antes de a sacola abrir
+    const t = window.setTimeout(() => {
+      openFromLink.current = false;
+      setCartOpen(true);
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [store.id]);
 
   /* ------------- "Pedir de novo": aplica o pedido uma única vez ------------- */
   const reorderDone = useRef(false);

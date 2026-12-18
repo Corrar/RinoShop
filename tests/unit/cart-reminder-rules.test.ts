@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   cartItems,
   cartReminderPush,
+  cartItemsText,
+  previewRequest,
+  reusablePreview,
+  storeStatus,
+  PREVIEW_TTL_MS,
   cartSignature,
   hiddenAfter,
   isDiscreetStore,
@@ -80,7 +85,7 @@ describe("textos", () => {
     const p = cartReminderPush({ items: 3, storeName: "Burguer do Zé", storeSlug: "burguer-do-ze", discreet: false });
     expect(p.title).toBe("Sua sacola ficou esperando");
     expect(p.body).toBe("Você deixou 3 itens na sacola da Burguer do Zé. É só continuar de onde parou.");
-    expect(p.url).toBe("/loja/burguer-do-ze");
+    expect(p.url).toBe("/loja/burguer-do-ze?sacola=1");
     expect(p.tag).toBe("vitraa-cart");
     expect(p.quiet).toBe(true);
     expect(p.calm).toBe(true);
@@ -128,5 +133,59 @@ describe("correções da revisão", () => {
     expect(isDiscreetStore({ categorySlug: "servicos", extraCategorySlug: "saude", serviceKind: null })).toBe(true);
     expect(isDiscreetStore({ categorySlug: "servicos", extraCategorySlug: null, serviceKind: "health" })).toBe(true);
     expect(isDiscreetStore({ categorySlug: "lanches", extraCategorySlug: null, serviceKind: null })).toBe(false);
+  });
+});
+
+describe("cartItemsText", () => {
+  it("lista os nomes como se fala", () => {
+    expect(cartItemsText([])).toBe("");
+    expect(cartItemsText(["Smash Duplo"])).toBe("Smash Duplo");
+    expect(cartItemsText(["Smash Duplo", "Combo Família"])).toBe("Smash Duplo e Combo Família");
+    expect(cartItemsText(["Smash Duplo", "Combo Família", "Coca"])).toBe("Smash Duplo, Combo Família e Coca");
+    expect(cartItemsText(["Smash Duplo", "Combo Família", "Coca", "Batata"])).toBe("Smash Duplo, Combo Família e mais 2");
+  });
+});
+
+describe("previewRequest", () => {
+  const line = (productId: string, qty: number, options?: string[]) => ({ key: productId, productId, qty, note: "x", options });
+  const cart = (lines: ReturnType<typeof line>[]) => ({ v: 1, storeId: "s1", storeName: "Zé", storeSlug: "ze", lines, coupon: null, mode: "DELIVERY", updatedAt: 1 }) as never;
+
+  it("manda só produto, quantidade e escolhas (nada de observação)", () => {
+    expect(previewRequest(cart([line("p1", 2, ["o1"]), line("p2", 1)]))).toEqual({
+      storeId: "s1",
+      lines: [
+        { productId: "p1", qty: 2, options: ["o1"] },
+        { productId: "p2", qty: 1, options: [] },
+      ],
+    });
+  });
+
+  it("sacola vazia ou ausente: nada a pedir; muitas linhas: as 80 primeiras", () => {
+    expect(previewRequest(null)).toBeNull();
+    expect(previewRequest(cart([]))).toBeNull();
+    expect(previewRequest(cart(Array.from({ length: 90 }, (_, i) => line(`p${i}`, 1))))?.lines).toHaveLength(80);
+  });
+});
+
+describe("reusablePreview", () => {
+  const at = 1_000_000;
+  const entry = { key: "k", value: { x: 1 }, at };
+  it("reaproveita só a mesma sacola, por poucos minutos", () => {
+    expect(reusablePreview(entry, "k", at + 1000)).toEqual({ x: 1 });
+    expect(reusablePreview(entry, "outra", at + 1000)).toBeUndefined();
+    expect(reusablePreview(entry, "k", at + PREVIEW_TTL_MS + 1)).toBeUndefined();
+    expect(reusablePreview(null, "k", at)).toBeUndefined();
+    expect(PREVIEW_TTL_MS).toBeLessThanOrEqual(5 * 60_000);
+  });
+});
+
+describe("storeStatus", () => {
+  // sexta-feira 18/12/2026, 20:00 em Rinópolis (23:00 UTC)
+  const night = new Date("2026-12-18T23:00:00Z");
+  const hours = JSON.stringify({ 4: [["18:00", "23:30"]], 5: [["18:00", "23:30"]] });
+  it("aberta, fechada e pausada, calculado na hora em que mostra", () => {
+    expect(storeStatus({ openingHours: hours, acceptingOrders: true }, night)).toEqual({ tone: "open", label: "Aberto até 23:30" });
+    expect(storeStatus({ openingHours: hours, acceptingOrders: true }, new Date("2026-12-18T15:00:00Z"))).toMatchObject({ tone: "closed" });
+    expect(storeStatus({ openingHours: hours, acceptingOrders: false }, night)).toEqual({ tone: "paused", label: "Pedidos pausados" });
   });
 });
