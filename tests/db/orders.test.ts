@@ -922,8 +922,9 @@ describe("serviços: preço em aberto e dia preferido", () => {
 });
 
 describe("serviços: perguntas e agenda", () => {
-  // próximo sábado dentro do prazo de escolha
-  const saturday = Array.from({ length: 7 }, (_, i) => slotDay(new Date(), i + 1)).find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 6)!;
+  // um sábado dentro do prazo de escolha, nunca amanhã: o teste do dia preferido
+  // reserva amanhã e, numa sexta, lotaria o sábado deste bloco
+  const saturday = Array.from({ length: 7 }, (_, i) => slotDay(new Date(), i + 2)).find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 6)!;
   const questions = [
     { id: "car", label: "Modelo do carro", kind: "text", required: true },
     { id: "size", label: "Porte", kind: "choice", required: false, choices: ["P", "M", "G"] },
