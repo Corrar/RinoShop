@@ -305,6 +305,7 @@ function CartBody({ titleId }: { titleId: string }) {
         storeSlug: store.slug,
         total: res.total,
         estimate: draft.totals.estimate,
+        ...(accountId ? { account: accountId } : {}),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
       // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que

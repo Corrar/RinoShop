@@ -14,6 +14,8 @@ export type LocalOrder = {
   /** valor em aberto: tem item "a partir de" (FROM) ou sob orçamento (QUOTE) */
   estimate?: "QUOTE" | "FROM" | null;
   createdAt: number;
+  /** conta que fez o pedido (vazio = sem login); o início sem login não mostra pedido de conta */
+  account?: string;
 };
 
 const MAX = 20;
