@@ -35,9 +35,22 @@ export function pickReorders<T extends { storeId: string; status: string; items:
   return out;
 }
 
-/** Sem login: pedidos deste aparelho das últimas 24 h, para consultar o status */
-export function recentDeviceOrders<T extends { createdAt: number }>(list: readonly T[], now: number): T[] {
-  return list.filter((o) => o.createdAt >= now - LIVE_WINDOW_MS).slice(0, MAX_DEVICE_LOOKUPS);
+/**
+ * Sem login: pedidos deste aparelho das últimas 24 h, para consultar o status. Pedido feito com
+ * login (account) fica fora: num celular dividido, quem entra depois não vê o pedido de quem saiu.
+ */
+export function recentDeviceOrders<T extends { createdAt: number; account?: string }>(list: readonly T[], now: number): T[] {
+  return list.filter((o) => !o.account && o.createdAt >= now - LIVE_WINDOW_MS).slice(0, MAX_DEVICE_LOOKUPS);
+}
+
+/** O início não cai se a parte pessoal falhar: os blocos somem e o resto da página segue */
+export async function personalOrEmpty<T extends { live: unknown[]; reorders: unknown[] }>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    console.error("[inicio] parte pessoal falhou", e);
+    return { live: [], reorders: [] } as unknown as T;
+  }
 }
 
 /** Etapa da barra: Enviado (0), Em preparo (1), A caminho/Pronto (2) */

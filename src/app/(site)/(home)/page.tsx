@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { Bike, Clock3, Heart, TicketPercent } from "lucide-react";
 import { InstallCard } from "@/components/pwa/install-card";
 import { getHomePersonal } from "@/lib/home-personal";
+import { personalOrEmpty } from "@/lib/home-personal-rules";
 import { LiveOrderCard } from "@/components/site/home/live-order-card";
 import { ReorderRail } from "@/components/site/home/reorder-rail";
 import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
@@ -47,7 +48,7 @@ export default async function HomePage(props: PageProps<"/">) {
   const [data, user, city] = await Promise.all([getHomeData(), getCurrentUser(), currentCity()]);
   // com login: favoritas, pedido em andamento e "Peça de novo" (dado da pessoa, fora do cache público)
   const [favorites, personal] = user
-    ? await Promise.all([getFavoriteStores(user.id), getHomePersonal(user.id, city)])
+    ? await Promise.all([getFavoriteStores(user.id), personalOrEmpty(getHomePersonal(user.id, city))])
     : [[], { live: [], reorders: [] }];
   const reorderStoreIds = new Set(personal.reorders.map((r) => r.store.id));
   const favoriteRail = favorites.filter((s) => !reorderStoreIds.has(s.id));

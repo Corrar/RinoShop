@@ -6,6 +6,7 @@ import {
   orderStepIndex,
   orderStepLabels,
   pickReorders,
+  personalOrEmpty,
   recentDeviceOrders,
 } from "@/lib/home-personal-rules";
 
@@ -53,6 +54,8 @@ describe("recentDeviceOrders", () => {
   const t = now.getTime();
   const d = (id: string, h: number) => ({ id, createdAt: t - h * 3_600_000 });
   it("23 h entra, 25 h fica fora", () => expect(recentDeviceOrders([d("a", 23), d("b", 25)], t).map((x) => x.id)).toEqual(["a"]));
+  it("pedido feito com login não aparece para quem está sem login no mesmo aparelho", () =>
+    expect(recentDeviceOrders([{ ...d("a", 1), account: "A" }, d("b", 1)], t).map((x) => x.id)).toEqual(["b"]));
   it("no máximo 5 consultas", () => expect(recentDeviceOrders(Array.from({ length: 8 }, (_, i) => d(String(i), 1)), t)).toHaveLength(5));
 });
 
@@ -69,4 +72,13 @@ describe("etapas e itens", () => {
   });
   it("resumo dos itens", () =>
     expect(itemsSummary([{ qty: 2, name: "X-Burguer" }, { qty: 1, name: "Coca" }])).toBe("2× X-Burguer, 1× Coca"));
+});
+
+describe("personalOrEmpty", () => {
+  it("falha na consulta pessoal não derruba o início: blocos vazios", async () =>
+    expect(await personalOrEmpty(Promise.reject(new Error("db fora")))).toEqual({ live: [], reorders: [] }));
+  it("com sucesso, devolve o resultado", async () => {
+    const r = { live: [1], reorders: [2] };
+    expect(await personalOrEmpty(Promise.resolve(r))).toBe(r);
+  });
 });
