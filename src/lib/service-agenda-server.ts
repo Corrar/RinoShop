@@ -1,11 +1,13 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { slotDay } from "./preferred-slot";
+import { periodOfTime } from "./booking";
+import { parseSlot, slotDay } from "./preferred-slot";
 import type { SlotCounts } from "./service-agenda";
 
 /**
  * Pedidos já feitos por período, de hoje em diante (cancelados não ocupam vaga).
+ * Pedido com hora marcada (a loja voltou para a agenda por período) conta no período em que cai.
  * Dentro do checkout recebe a transação, para contar junto com a gravação.
  */
 export async function countSlots(tx: Prisma.TransactionClient | typeof db, storeId: string, now = new Date()): Promise<SlotCounts> {
@@ -15,6 +17,11 @@ export async function countSlots(tx: Prisma.TransactionClient | typeof db, store
     _count: { _all: true },
   });
   const out: SlotCounts = {};
-  for (const r of rows) if (r.preferredSlot) out[r.preferredSlot] = r._count._all;
+  for (const r of rows) {
+    const s = parseSlot(r.preferredSlot);
+    if (!s) continue;
+    const key = `${s.day}|${s.time === undefined ? s.period : periodOfTime(s.time)}`;
+    out[key] = (out[key] ?? 0) + r._count._all;
+  }
   return out;
 }

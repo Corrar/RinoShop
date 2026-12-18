@@ -16,6 +16,16 @@ import { storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
+import {
+  BOOKING_MISSING_MESSAGE,
+  BOOKING_TAKEN_MESSAGE,
+  bookingMinutes,
+  parseBooking,
+  pickProfessional,
+  timeBookingOn,
+  type Booking,
+} from "@/lib/booking";
+import { busyBlocks } from "@/lib/booking-server";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
@@ -116,14 +126,17 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       openingHours: true,
       offersServices: true,
       serviceAgenda: true,
+      booking: true,
       category: { select: { slug: true } },
       ...loyaltyStoreSelect,
     },
   });
   if (!store) throw new OrderError("Esta loja não está mais disponível no app.");
   // agenda só vale para quem presta serviço (a loja pode ter desligado a chave)
-  const agenda: Agenda =
-    storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service" ? parseAgenda(store.serviceAgenda) : {};
+  const isService = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service";
+  const agenda: Agenda = isService ? parseAgenda(store.serviceAgenda) : {};
+  // horário marcado: também só para quem presta serviço
+  const booking: Booking = parseBooking(isService ? store.booking : null);
 
   // prêmio do cartão fidelidade: precisa de conta e de prêmio no cartão (o dono não usa na própria loja)
   const wantsReward = Boolean(input.useReward);
@@ -271,6 +284,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     acceptingOrders: store.acceptingOrders,
     openingHours: store.openingHours,
     agenda,
+    booking,
     items,
     /** encomenda: maior prazo entre os itens (vai gravado no pedido) */
     leadTimeDays: orderLeadDays(items),
@@ -384,6 +398,8 @@ export const checkoutSchema = orderInputSchema.extend({
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
   /** serviço: dia e período em que o cliente prefere ser atendido ("AAAA-MM-DD|PERÍODO") */
   preferredSlot: z.string().max(24).nullable().optional(),
+  /** horário marcado: profissional escolhida (null = sem preferência) */
+  professionalId: z.string().max(40).nullable().optional(),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
@@ -461,10 +477,34 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
 
   const priced = await priceOrder(input, userId);
   if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
-  // só encomenda (todos os itens): entra mesmo fora do horário; a loja confirma quando abrir.
-  // A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
+  // dia e período (ou hora marcada) do atendimento
+  const asked = parseSlot(input.preferredSlot);
+  let slot = cleanSlot(input.preferredSlot);
+  // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
+  if (asked && !slot && slotPassed(asked))
+    throw new OrderError(
+      asked.time ? "Esse horário de hoje já passou. Escolha outro." : "Esse período de hoje já passou. Escolha outro dia ou horário.",
+    );
+  // horário marcado: liga com o funcionamento cadastrado, e só os itens com duração ocupam a agenda
+  const timeMode = timeBookingOn(priced.booking, priced.openingHours);
+  const slotMinutes = timeMode ? bookingMinutes(priced.items) : 0;
+  const chosen = parseSlot(slot);
+  if (chosen?.time !== undefined && slotMinutes === 0) {
+    // só produtos na sacola: a hora não ocupa nada. Loja que não usa mais horário marcado: a página estava velha
+    if (timeMode) slot = null;
+    else throw new OrderError("A agenda da loja mudou. Atualize a página e escolha de novo o dia e o horário.");
+  }
+  const timed = slotMinutes > 0 && chosen?.time !== undefined ? { day: chosen.day, time: chosen.time } : null;
+  if (slotMinutes > 0 && !timed) throw new OrderError(BOOKING_MISSING_MESSAGE);
+  const professionalId = timed ? input.professionalId?.trim() || null : null;
+  if (professionalId && !priced.booking.pros.some((p) => p.id === professionalId))
+    throw new OrderError("Essa profissional não está mais na agenda da loja. Atualize a página e escolha de novo.");
+  // agenda por período: só quando a loja não usa horário marcado
+  const periodAgenda = !timeMode && hasAgenda(priced.agenda);
+  // só encomenda (todos os itens) ou horário marcado: entra mesmo fora do horário; a loja confirma
+  // quando abrir. A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
   const closed = storeClosedMessage(priced.openingHours);
-  if (closed && !allMadeToOrder(priced.items)) throw new OrderError(closed);
+  if (closed && !allMadeToOrder(priced.items) && !timed) throw new OrderError(closed);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
@@ -516,7 +556,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, ...data } = priced;
+  void _bk;
   void _rs;
   void _rn;
   void _gt;
@@ -524,15 +565,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _lr;
   void _mg;
   void _mm;
-  const slot = cleanSlot(input.preferredSlot);
-  // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
-  const asked = parseSlot(input.preferredSlot);
-  if (asked && !slot && slotPassed(asked))
-    throw new OrderError(
-      asked.time ? "Esse horário de hoje já passou. Escolha outro." : "Esse período de hoje já passou. Escolha outro dia ou horário.",
-    );
   // loja com agenda: sem dia e período o pedido passaria por fora das vagas
-  if (hasAgenda(agenda) && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
+  if (periodAgenda && !slot) throw new OrderError("Escolha o dia e o período do atendimento antes de enviar.");
   void _l;
   void _r;
   void _s;
@@ -552,10 +586,24 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
-      if (hasAgenda(agenda)) {
+      if (periodAgenda) {
         const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
         if (refusal) throw new OrderError(refusal);
       }
+      // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)
+      const who = timed
+        ? pickProfessional({
+            ...timed,
+            openingHours: priced.openingHours,
+            step: priced.booking.step,
+            minutes: slotMinutes,
+            busy: await busyBlocks(tx, priced.storeId),
+            pros: priced.booking.pros,
+            pro: professionalId,
+          })
+        : null;
+      if (timed && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
+      const pro = who && who !== "none" ? who : null;
       const stocked = await reserveStock(tx, priced.storeId, data.items);
       const items = data.items.map((i) => ({ ...i, stocked: stocked.has(i.productId) }));
       const seq = await tx.store.update({
@@ -583,6 +631,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           changeFor,
           // preferência do cliente (dia fora do prazo ou texto estranho vira "sem preferência")
           preferredSlot: slot,
+          slotMinutes: timed ? slotMinutes : null,
+          professionalId: pro?.id ?? null,
+          professionalName: pro?.name ?? null,
           lines: {
             create: data.items.map((i) => ({
               productId: i.productId,

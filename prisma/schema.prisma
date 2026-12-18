@@ -125,6 +125,9 @@ model Store {
   serviceKind            String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
   serviceAgenda          Json        @default("{}")
+  /// horário marcado: { mode: "PERIOD" | "TIME", step: 15|30|60, pros: [{ id, name, days }] }.
+  /// "TIME" troca a agenda por período por horários exatos, tirados do openingHours
+  booking                Json        @default("{}")
   /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
   calendarToken          String?     @unique
   deliveryFee            Int? // centavos
@@ -616,6 +619,12 @@ model Order {
   leadTimeDays    Int?
   /// serviço: dia e horário que o cliente prefere, no horário de Brasília ("2026-12-20" ou "2026-12-20T14:00")
   preferredSlot   String?
+  /// horário marcado ("AAAA-MM-DD|HH:MM"): quanto tempo o atendimento ocupa na agenda
+  slotMinutes     Int?
+  /// horário marcado: quem atende (null = loja sem profissionais; ocupa o horário de todas)
+  professionalId  String?
+  /// nome de quem atende, gravado no pedido (sobrevive à profissional sair do cadastro)
+  professionalName String?
   acceptedAt      DateTime?
   readyAt         DateTime?
   completedAt     DateTime?
