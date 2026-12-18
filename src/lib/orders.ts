@@ -1044,6 +1044,41 @@ export async function cancelOrderByCustomer(orderId: string, token: string | nul
   if (!done) throw new OrderError("A loja já aceitou o pedido. Para cancelar, fale com ela pelo WhatsApp.");
 }
 
+/* ------------------------------ Pix da loja no pedido ------------------------------ */
+
+/** Status em que o código Pix aparece para o cliente (depois do aceite) */
+const PIX_PAYABLE: OrderStatus[] = ["ACCEPTED", "READY", "COMPLETED"];
+
+/**
+ * Cliente tocou "Já paguei": grava o aviso uma vez só (não confirma nada; quem confirma é a loja).
+ * `first` diz se este toque é o primeiro, para avisar a loja uma vez.
+ */
+export async function claimOrderPix(orderId: string, token: string | null, viewerId: string | null): Promise<{ first: boolean }> {
+  const o = await db.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, userId: true, tokenHash: true, status: true, channel: true, pixKey: true, paidAt: true },
+  });
+  if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
+    throw new OrderError("Pedido não encontrado.");
+  if (!o.pixKey) throw new OrderError("Este pedido não tem Pix pelo app.");
+  if (!PIX_PAYABLE.includes(o.status)) throw new OrderError("O Pix aparece depois que a loja aceitar o pedido.");
+  if (o.paidAt) throw new OrderError("A loja já confirmou este pagamento.");
+  const res = await db.order.updateMany({
+    where: { id: o.id, pixClaimedAt: null, paidAt: null, status: { in: PIX_PAYABLE } },
+    data: { pixClaimedAt: new Date() },
+  });
+  return { first: res.count > 0 };
+}
+
+/** Loja confirma (ou desfaz) que o Pix caiu na conta. Só a loja do pedido, só pedido com Pix pelo app. */
+export async function setOrderPixPaid(storeId: string, orderId: string, paid: boolean): Promise<void> {
+  const res = await db.order.updateMany({
+    where: { id: orderId, storeId, channel: "APP", pixKey: { not: null }, status: { not: "CANCELLED" } },
+    data: { paidAt: paid ? new Date() : null },
+  });
+  if (!res.count) throw new OrderError("Pedido não encontrado.");
+}
+
 /* -------------------------------- quadro da loja -------------------------------- */
 
 const boardSelect = {

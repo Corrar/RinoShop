@@ -297,6 +297,25 @@ export async function notifyNewOrder(orderId: string) {
   }
 }
 
+/** Cliente avisou que pagou o Pix do pedido: o dono da loja confere no banco e confirma no painel */
+export async function notifyPixClaimed(orderId: string) {
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: { number: true, customerName: true, store: { select: { ownerId: true, name: true } } },
+    });
+    if (!o) return;
+    await sendPushToUser(o.store.ownerId, {
+      title: `Cliente avisou que pagou · ${o.store.name}`,
+      body: `Pedido ${orderNumber(o.number)}${o.customerName ? ` (${o.customerName})` : ""}: confira o Pix no app do banco e confirme no Vitraa.`,
+      url: "/painel/pedidos",
+      tag: `rinoshop-pix-${orderId}`,
+    });
+  } catch (e) {
+    console.error("push: pix avisado", e);
+  }
+}
+
 /**
  * Pedido parado sem aceite há ORDER_WAIT_ALERT_MIN minutos: lembra o dono da loja uma vez
  * (push e, sem aparelho inscrito, e-mail). A marca é gravada antes do envio, então duas
