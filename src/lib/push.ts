@@ -63,9 +63,11 @@ function vapidSubject() {
 
 export type PushPayload = { title: string; body: string; url?: string; tag?: string; quiet?: boolean };
 type Target = { id: string; endpoint: string; p256dh: string; auth: string };
+/** Pedido: urgente e vale 30 min. Aviso de rotina (lembrete semanal): normal e vale mais. */
+export type DeliveryOptions = { ttl?: number; urgency?: "low" | "normal" | "high" };
 
 /** Entrega a mensagem em cada aparelho; devolve quantos receberam e os que venceram */
-async function deliver(targets: Target[], payload: PushPayload) {
+async function deliver(targets: Target[], payload: PushPayload, opts: DeliveryOptions = {}) {
   const keys = await vapidKeys();
   const subject = vapidSubject();
   const body = JSON.stringify(payload);
@@ -81,8 +83,8 @@ async function deliver(targets: Target[], payload: PushPayload) {
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
           vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
-          TTL: 60 * 30,
-          urgency: "high",
+          TTL: opts.ttl ?? 60 * 30,
+          urgency: opts.urgency ?? "high",
           topic: payload.tag?.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || undefined,
         });
         sent++;
@@ -97,10 +99,10 @@ async function deliver(targets: Target[], payload: PushPayload) {
 }
 
 /** Envia para todos os aparelhos do usuário; remove inscrições que expiraram */
-export async function sendPushToUser(userId: string, payload: PushPayload) {
+export async function sendPushToUser(userId: string, payload: PushPayload, opts?: DeliveryOptions) {
   const subs = await db.pushSubscription.findMany({ where: { userId } });
   if (!subs.length) return { sent: 0, removed: 0 };
-  const { sent, dead } = await deliver(subs, payload);
+  const { sent, dead } = await deliver(subs, payload, opts);
   if (dead.length) await db.pushSubscription.deleteMany({ where: { id: { in: dead } } });
   if (sent) await db.pushSubscription.updateMany({ where: { userId, id: { notIn: dead } }, data: { lastUsedAt: new Date() } });
   return { sent, removed: dead.length };

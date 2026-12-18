@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { digestNumbers, digestWeek, nextStep, weeklyDigestPush } from "@/lib/weekly-digest";
+import type { ChecklistItem } from "@/lib/store-readiness";
+
+const item = (key: string, label: string, done: boolean, href = `/painel/${key}`): ChecklistItem => ({
+  key,
+  label,
+  hint: "",
+  short: key,
+  done,
+  href,
+});
+const complete = [item("logo", "Envie o logo", true), item("cupom", "Crie um cupom", true)];
+
+describe("números da semana", () => {
+  it("plural e singular", () => {
+    expect(digestNumbers({ views: 48, contacts: 6, orders: 3 })).toBe("48 visitas, 6 contatos e 3 pedidos.");
+    expect(digestNumbers({ views: 1, contacts: 1, orders: 1 })).toBe("1 visita, 1 contato e 1 pedido.");
+    expect(digestNumbers({ views: 12, contacts: 0, orders: 0 })).toBe("12 visitas, 0 contatos e 0 pedidos.");
+  });
+  it("semana vazia", () => {
+    expect(digestNumbers({ views: 0, contacts: 0, orders: 0 })).toBe("Nenhuma visita nesta semana.");
+  });
+  it("milhar no formato brasileiro", () => {
+    expect(digestNumbers({ views: 1234, contacts: 0, orders: 0 })).toBe("1.234 visitas, 0 contatos e 0 pedidos.");
+  });
+});
+
+describe("próximo passo", () => {
+  it("primeiro item que falta no checklist, com o link dele", () => {
+    const items = [item("logo", "Envie o logo", true), item("fotos", "Coloque foto em 5 produtos", false, "/painel/produtos"), item("cupom", "Crie um cupom", false)];
+    expect(nextStep(items, { views: 10, contacts: 0, orders: 0 }, false)).toEqual({
+      text: "coloque foto em 5 produtos",
+      href: "/painel/produtos",
+    });
+  });
+  it("checklist completo, com visitas e sem pedido: divulgar o cupom", () => {
+    expect(nextStep(complete, { views: 10, contacts: 2, orders: 0 }, false)).toEqual({
+      text: "divulgue seu cupom no status do WhatsApp",
+      href: "/painel/divulgar",
+    });
+  });
+  it("checklist completo, sem visitas: divulgar o link", () => {
+    expect(nextStep(complete, { views: 0, contacts: 0, orders: 0 }, false)).toEqual({
+      text: "poste o link da loja no status do WhatsApp",
+      href: "/painel/divulgar",
+    });
+  });
+  it("teve pedido e o cartão fidelidade está desligado: ativar", () => {
+    expect(nextStep(complete, { views: 30, contacts: 3, orders: 2 }, false)).toEqual({
+      text: "ative o cartão fidelidade para o cliente voltar",
+      href: "/painel/fidelidade",
+    });
+  });
+  it("teve pedido e já tem fidelidade: ver as avaliações", () => {
+    expect(nextStep(complete, { views: 30, contacts: 3, orders: 2 }, true)).toEqual({
+      text: "veja o que os clientes acharam",
+      href: "/painel/avaliacoes",
+    });
+  });
+});
+
+describe("aviso", () => {
+  it("título, texto, link e tag por loja", () => {
+    const p = weeklyDigestPush({
+      storeId: "s1",
+      storeName: "Açaí Tropical",
+      stats: { views: 48, contacts: 6, orders: 3 },
+      items: [item("fotos", "Coloque foto em 5 produtos", false, "/painel/produtos")],
+      loyaltyEnabled: false,
+    });
+    expect(p).toEqual({
+      title: "Sua semana na Açaí Tropical",
+      body: "48 visitas, 6 contatos e 3 pedidos. Próximo passo: coloque foto em 5 produtos.",
+      url: "/painel/produtos",
+      tag: "vitraa-semana-s1",
+      quiet: true,
+    });
+  });
+});
+
+describe("semana do lembrete", () => {
+  it("7 dias locais completos antes do envio (segunda 9h40 em Brasília)", () => {
+    const now = new Date("2026-12-21T12:41:00Z"); // segunda, 09:41 em Brasília
+    const w = digestWeek(now);
+    expect(w.since.toISOString()).toBe("2026-12-14T03:00:00.000Z"); // segunda anterior, 00:00 local
+    expect(w.until.toISOString()).toBe("2026-12-21T03:00:00.000Z"); // hoje, 00:00 local
+  });
+});
