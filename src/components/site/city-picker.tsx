@@ -8,11 +8,12 @@ import { MapsPin } from "@/components/brand/maps-pin";
 import { cn, normalize } from "@/lib/utils";
 import { useVisibleViewport } from "@/components/site/use-visible-viewport";
 import { AddressSection } from "@/components/site/address-section";
+import { saveCityCookie } from "@/components/site/city-cookie";
 import { shortAddress } from "@/components/site/address-store";
 import { customerStore } from "@/components/site/cart/cart-storage";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { useCity } from "@/components/site/city-context";
-import { CITY_COOKIE, SERVED_CITIES, SERVED_CITIES_TEXT, type ServedCity } from "@/lib/served-cities";
+import { SERVED_CITIES, SERVED_CITIES_TEXT, type ServedCity } from "@/lib/served-cities";
 
 /** Cidades da região que ainda não têm o Vitraa (aparecem apagadas, "Indisponível") */
 const SOON = [
@@ -28,10 +29,6 @@ const SOON = [
   { name: "Araçatuba", available: false },
 ] as const;
 
-/** o servidor lê a cidade deste cookie (vitrines, busca e cupons da cidade) */
-function saveCityCookie(slug: string) {
-  document.cookie = `${CITY_COOKIE}=${slug}; path=/; max-age=${365 * 86_400}; samesite=lax`;
-}
 
 type CityRow = { name: string; uf: string; served: ServedCity | null };
 const CITIES: CityRow[] = [

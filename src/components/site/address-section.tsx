@@ -1,15 +1,24 @@
 "use client";
 
 import { useCity } from "./city-context";
-import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
-import { useState, type FormEvent } from "react";
-import { ChevronRight, Loader2, LocateFixed, MapPin, PenLine, TriangleAlert, X } from "lucide-react";
+import { SERVED_CITIES_TEXT, servedCityBySlug } from "@/lib/served-cities";
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronRight, Loader2, LocateFixed, MapPin, PenLine, TriangleAlert, X } from "lucide-react";
+import type { SavedAddressView } from "@/lib/saved-addresses";
+import { inUseSaved } from "@/lib/address-sync";
+import { pickMyAddress, saveMyAddress } from "@/app/(site)/perfil/address-actions";
+import { useAccountId } from "./account-context";
+import { saveCityCookie } from "./city-cookie";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { useLocalStore } from "./cart/local-store";
 import { customerStore } from "./cart/cart-storage";
-import { addressStore, clearAddress, EMPTY_ADDRESS, formatAddress, saveAddress, shortAddress, type AddressParts } from "./address-store";
+import { addressMetaStore, addressStore, clearAddress, EMPTY_ADDRESS, formatAddress, saveAddress, shortAddress, type AddressParts } from "./address-store";
+
+const LABELS = ["Casa", "Trabalho"] as const;
+const partsOf = (a: SavedAddressView): AddressParts => ({ street: a.street, number: a.number, neighborhood: a.neighborhood, reference: a.reference });
 
 type Reverse = { street: string; number: string; neighborhood: string; city: string; state: string; inArea: boolean };
 
@@ -20,18 +29,44 @@ type Reverse = { street: string; number: string; neighborhood: string; city: str
  */
 export function AddressSection({ onSaved }: { onSaved: () => void }) {
   const city = useCity();
+  const router = useRouter();
+  const userId = useAccountId();
   const customer = useLocalStore(customerStore);
   const parts = useLocalStore(addressStore);
+  const meta = useLocalStore(addressMetaStore);
+  // endereços da conta (só com login); null = ainda carregando
+  const [list, setList] = useState<SavedAddressView[] | null>(null);
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    fetch("/api/enderecos", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ addresses: SavedAddressView[] }>) : { addresses: [] }))
+      .then((d) => alive && setList(d.addresses))
+      .catch(() => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
   const [mode, setMode] = useState<"idle" | "locating" | "form">("idle");
   const [draft, setDraft] = useState<AddressParts>(EMPTY_ADDRESS);
   const [noNumber, setNoNumber] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // id do endereço da conta que o formulário edita; só "Editar" preenche (GPS e novo criam outro)
+  const [editId, setEditId] = useState("");
 
   const saved = customer.address.trim();
+  // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
+  const same = Boolean(parts.street) && formatAddress(parts) === saved;
+  const inUse = list && saved ? inUseSaved(list, same ? parts : { street: saved, number: "" }, meta.savedId) : null;
 
-  function openForm(initial: AddressParts, message: string | null = null, sn = false) {
+  function openForm(initial: AddressParts, message: string | null = null, sn = false, name = "", id = "") {
     setDraft(initial);
+    setLabel(name);
+    setEditId(id);
     setNoNumber(sn);
     setNote(message);
     setError(null);
@@ -39,9 +74,20 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   }
 
   function edit() {
-    // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
-    const same = parts.street && formatAddress(parts) === saved;
-    openForm(same ? parts : { ...EMPTY_ADDRESS, street: saved, reference: customer.reference }, null, Boolean(same && !parts.number));
+    openForm(same ? parts : { ...EMPTY_ADDRESS, street: saved, reference: customer.reference }, null, same && !parts.number, inUse?.label ?? "", inUse?.id ?? "");
+  }
+
+  /** Toque num endereço da conta: passa a ser o do aparelho (e troca a vitrine se for de outra cidade) */
+  function choose(a: SavedAddressView) {
+    saveAddress(partsOf(a), userId);
+    addressMetaStore.set((m) => ({ ...m, owner: userId ?? "", savedId: a.id }));
+    void pickMyAddress(a.id).catch(() => {});
+    if (a.city !== city.slug && servedCityBySlug(a.city)) {
+      saveCityCookie(a.city);
+      router.refresh();
+    }
+    toast.success(`Entregar em ${a.label}.`);
+    onSaved();
   }
 
   function locate() {
@@ -93,12 +139,30 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
     );
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const a = { ...draft, number: noNumber ? "" : draft.number };
     if (!a.street.trim()) return setError("Informe a rua.");
     if (!noNumber && !a.number.trim()) return setError("Informe o número ou marque “Sem número”.");
-    saveAddress(a);
+    saveAddress(a, userId);
+    if (userId) {
+      // logado: vai também para a conta (editar um da lista atualiza o mesmo)
+      setBusy(true);
+      try {
+        const res = await saveMyAddress({ ...a, label: label.trim(), city: city.slug }, editId || undefined);
+        if (res.ok) addressMetaStore.set((m) => ({ ...m, owner: userId, savedId: res.address.id }));
+        else {
+          addressMetaStore.set((m) => ({ ...m, owner: userId, savedId: "" }));
+          toast.error(`${res.message} O endereço ficou só neste aparelho.`);
+          setMode("idle");
+          return onSaved();
+        }
+      } catch {
+        toast.error("Sem conexão: o endereço ficou só neste aparelho.");
+      } finally {
+        setBusy(false);
+      }
+    } else addressMetaStore.set((m) => ({ ...m, owner: "", savedId: "" }));
     setMode("idle");
     toast.success("Endereço salvo. A sacola já vem preenchida.");
     onSaved();
@@ -144,11 +208,14 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           onChange={set("reference")}
           placeholder="Ex.: casa azul, próximo à praça"
         />
+        {userId && <LabelPicker value={label} onChange={setLabel} />}
         {error && <p className="px-0.5 text-[12.5px] text-danger">{error}</p>}
         <button
           type="submit"
-          className="mt-1 inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.98]"
+          disabled={busy}
+          className="mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.98] disabled:opacity-70"
         >
+          {busy && <Loader2 className="size-4 animate-spin" />}
           Salvar endereço
         </button>
       </form>
@@ -157,6 +224,40 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
 
   return (
     <section aria-label="Endereço de entrega" className="grid shrink-0 gap-2">
+      {userId && list && list.length > 0 && (
+        <div className="grid gap-1.5">
+          <h3 className="px-1 text-[13px] font-semibold text-fg-2">Seus endereços</h3>
+          <ul className="grid gap-1.5">
+            {list.map((a) => {
+              const current = a.id === inUse?.id;
+              return (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    onClick={() => choose(a)}
+                    aria-current={current || undefined}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-[18px] px-3 py-2.5 text-left transition-colors",
+                      current ? "bg-card shadow-float ring-[1.5px] ring-ink" : "bg-sunken/60 hover:bg-hover",
+                    )}
+                  >
+                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", current ? "bg-ink text-white" : "bg-card text-fg-2")}>
+                      {current ? <Check className="size-[17px]" /> : <MapPin className="size-[17px]" />}
+                    </span>
+                    <span className="grid min-w-0 flex-1 leading-tight">
+                      <b className="truncate text-[14.5px] font-semibold text-ink">{a.label}</b>
+                      <small className="truncate text-[12px] text-fg-2">
+                        {shortAddress(formatAddress(a))}
+                        {a.city !== city.slug ? ` · ${servedCityBySlug(a.city)?.name ?? ""}` : ""}
+                      </small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <h3 className="px-1 text-[13px] font-semibold text-fg-2">Endereço de entrega</h3>
 
       <button
@@ -197,7 +298,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
             type="button"
             onClick={() => {
               clearAddress();
-              toast("Endereço removido.");
+              toast(inUse ? "Endereço removido deste aparelho. Ele continua na sua conta." : "Endereço removido.");
             }}
             aria-label="Remover endereço"
             className="grid size-8 shrink-0 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-ink"
@@ -226,6 +327,48 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** Apelido do endereço na conta: Casa, Trabalho ou um nome livre (até 20) */
+function LabelPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const custom = value !== "" && !(LABELS as readonly string[]).includes(value);
+  const [other, setOther] = useState(custom);
+  return (
+    <div className="grid gap-1.5">
+      <span className="px-0.5 text-[12.5px] font-semibold text-ink">Nome do endereço</span>
+      <div className="flex flex-wrap gap-1.5">
+        {LABELS.map((l) => (
+          <button
+            key={l}
+            type="button"
+            aria-pressed={!other && value === l}
+            onClick={() => {
+              setOther(false);
+              onChange(l);
+            }}
+            className={cn(
+              "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+              !other && value === l ? "bg-ink text-white" : "bg-card text-fg-2 hover:text-ink",
+            )}
+          >
+            {l}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-pressed={other}
+          onClick={() => {
+            setOther(true);
+            if (!custom) onChange("");
+          }}
+          className={cn("h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors", other ? "bg-ink text-white" : "bg-card text-fg-2 hover:text-ink")}
+        >
+          Outro
+        </button>
+      </div>
+      {other && <Input label="Como chamar" value={value} maxLength={20} onChange={(e) => onChange(e.target.value.slice(0, 20))} placeholder="Ex.: Casa da mãe" />}
+    </div>
   );
 }
 

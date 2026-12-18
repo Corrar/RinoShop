@@ -4,3 +4,4 @@ tests/unit/session.test.ts:generic-api-key:6
 7903b7b8aee093aca98b86c3cd0355ee6e0894b7:tests/unit/security.test.ts:generic-api-key:30
 7903b7b8aee093aca98b86c3cd0355ee6e0894b7:tests/unit/security.test.ts:generic-api-key:37
 4a646bc323330209b444c3c56673dd65f0df51a6:tests/unit/wallet-stamps.test.ts:generic-api-key:19
+522051b7ef853f328e0f3b9c547cb0a1c76fa571:tests/unit/checkout-address-parts.test.ts:generic-api-key:9

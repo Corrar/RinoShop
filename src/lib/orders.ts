@@ -412,6 +412,17 @@ export const checkoutSchema = orderInputSchema.extend({
   preferredSlot: z.string().max(24).nullable().optional(),
   /** horário marcado: profissional escolhida (null = sem preferência) */
   professionalId: z.string().max(40).nullable().optional(),
+  /** entrega com conta: partes do endereço, para guardar na conta (endereços salvos) */
+  addressParts: z
+    .object({
+      street: z.string().max(120),
+      number: z.string().max(12).default(""),
+      neighborhood: z.string().max(60).default(""),
+      reference: z.string().max(140).default(""),
+    })
+    .optional()
+    // só servem para guardar o endereço na conta: fora do formato, o pedido segue sem elas
+    .catch(undefined),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 

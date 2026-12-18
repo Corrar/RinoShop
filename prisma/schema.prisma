@@ -41,6 +41,7 @@ model User {
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
   loyaltyCards      LoyaltyCard[]
+  savedAddresses    SavedAddress[]
   reports           Report[]
 }
 
@@ -345,6 +346,25 @@ model Report {
   @@index([status, createdAt])
   @@index([storeId])
   @@index([reviewId])
+}
+
+/// Endereço de entrega guardado na conta do cliente (até 5; o mais usado por último primeiro)
+model SavedAddress {
+  id           String   @id @default(cuid())
+  userId       String
+  label        String
+  street       String
+  number       String   @default("")
+  neighborhood String   @default("")
+  reference    String   @default("")
+  /// slug de SERVED_CITIES
+  city         String
+  lastUsedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, lastUsedAt])
 }
 
 model Favorite {

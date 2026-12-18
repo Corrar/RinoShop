@@ -143,6 +143,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       // o parecer da verificação cita nome, documento e contatos do dono
       await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });
+      await tx.savedAddress.deleteMany({ where: { userId } });
       await tx.review.deleteMany({ where: { userId } });
       await tx.loyaltyCard.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });

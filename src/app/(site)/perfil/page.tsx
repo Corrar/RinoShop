@@ -21,6 +21,8 @@ import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-butt
 import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
+import { SavedAddressesList } from "./saved-addresses-card";
+import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
 
 export const metadata: Metadata = { title: "Perfil" };
 
@@ -63,11 +65,12 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
 
-  const [favorites, reviewCount, orderCount, cards] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards, addresses] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
+    tab === "voce" ? listSavedAddresses(user.id) : Promise.resolve([]),
   ]);
   const counts = { favorites, reviewCount, orderCount };
   const current = TABS.find((t) => t.key === tab)!;
@@ -113,7 +116,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-5 grid gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} />}
             {tab === "app" && <AppTab user={user} />}
@@ -132,7 +135,7 @@ type Counts = { favorites: number; reviewCount: number; orderCount: number };
 
 type LoyaltyCards = Awaited<ReturnType<typeof getUserLoyaltyCards>>;
 
-function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards }) {
+function YouTab({ user, counts, cards, addresses }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; addresses: SavedAddressView[] }) {
   const role = ROLE[user.role];
   const stats = [
     { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
@@ -217,6 +220,10 @@ function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; ca
 
       <Card id="dados" title="Dados da conta" caption="Nome e WhatsApp que a loja vê quando você faz um pedido.">
         <AccountForm name={user.name} email={user.email} phone={user.phone} />
+      </Card>
+
+      <Card id="enderecos" title="Seus endereços" caption="Para adicionar ou trocar, toque no endereço no topo do app.">
+        <SavedAddressesList addresses={addresses} />
       </Card>
     </>
   );
