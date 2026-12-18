@@ -48,3 +48,20 @@ describe("ramos de serviço", () => {
     }
   });
 });
+
+describe("ramo pet", () => {
+  it("existe, vem da categoria pet e traz porte e pelo com tempo", async () => {
+    const { SERVICE_KINDS, defaultServiceKind, optionPresets, questionPresets, serviceSuggestions, cleanServiceKind } = await import("@/lib/service-kinds");
+    expect(SERVICE_KINDS.some((k) => k.id === "pet")).toBe(true);
+    expect(cleanServiceKind("pet")).toBe("pet");
+    expect(defaultServiceKind("pet")).toBe("pet");
+    const porte = optionPresets("pet").find((p) => p.label === "Porte")!;
+    expect(porte.min).toBe(1);
+    expect(porte.choices.map((c) => (typeof c === "string" ? 0 : (c.minutes ?? 0)))).toEqual([0, 15, 30, 45]);
+    const pelo = optionPresets("pet").find((p) => p.label === "Pelo")!;
+    expect(pelo.choices.map((c) => (typeof c === "string" ? 0 : (c.minutes ?? 0)))).toEqual([0, 30]);
+    expect(questionPresets("pet")[0]).toMatchObject({ label: "Nome e raça do pet", kind: "text", required: true });
+    expect(serviceSuggestions("pet").map((s) => s.name)).toContain("Banho e tosa");
+    expect(serviceSuggestions("pet").every((s) => s.durationMin && s.durationMin % 15 === 0)).toBe(true);
+  });
+});

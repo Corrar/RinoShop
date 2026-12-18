@@ -44,6 +44,7 @@ import {
   parseOptionGroups,
   resolveLines,
   resolveOptions,
+  cleanOptionMinutes,
   type CartCoupon,
   type ChosenOption,
   type CartProduct,
@@ -334,6 +335,7 @@ function readChosen(raw: unknown): ChosenOption[] {
       group: typeof x.group === "string" ? x.group : "",
       name: String(x.name),
       price: typeof x.price === "number" ? x.price : 0,
+      ...(cleanOptionMinutes(x.minutes) ? { minutes: x.minutes as number } : {}),
     }));
 }
 

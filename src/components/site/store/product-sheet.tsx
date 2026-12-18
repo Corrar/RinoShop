@@ -5,7 +5,8 @@ import { useId, useRef, useState } from "react";
 import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
 import { NOTE_MAX, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { priceText } from "@/lib/price-type";
-import { ANSWER_MAX, NO, YES, cleanAnswers, durationText, type ServiceQuestion } from "@/lib/service-questions";
+import { ANSWER_MAX, NO, YES, cleanAnswers, durationRangeText, durationText, type ServiceQuestion } from "@/lib/service-questions";
+import { lineMinutes } from "@/lib/booking";
 import { money } from "@/lib/format";
 import { cn, whatsappLink } from "@/lib/utils";
 import { rxContactText, rxOrderable } from "@/lib/rx";
@@ -50,6 +51,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const noteId = useId();
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
+  // porte e pelo mudam o tempo: faixa até escolher o obrigatório, depois o tempo exato
+  const timeText = missing ? durationRangeText(p.durationMin, p.options) : durationText(lineMinutes({ durationMin: p.durationMin, options: opts.chosen }));
   const quote = p.priceType === "QUOTE";
   const total = ((quote ? 0 : unitPrice(p)) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
@@ -154,9 +157,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" />
-            {p.durationMin && (
+            {timeText && (
               <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
-                <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {durationText(p.durationMin)}
+                <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}
               </span>
             )}
           </div>
@@ -212,6 +215,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   group={g}
                   selected={picked[g.id] ?? []}
                   onToggle={(c) => toggle(g, c)}
+                  timed={Boolean(p.durationMin)}
                   disabled={!orderable}
                   error={tried && (picked[g.id]?.length ?? 0) < g.min}
                 />
@@ -363,12 +367,15 @@ function OptionGroupBlock({
   group: g,
   selected,
   onToggle,
+  timed,
   disabled,
   error,
 }: {
   group: OptionGroup;
   selected: string[];
   onToggle: (choiceId: string) => void;
+  /** serviço com duração: mostra o tempo que cada opção soma */
+  timed: boolean;
   disabled: boolean;
   error: boolean;
 }) {
@@ -414,7 +421,11 @@ function OptionGroupBlock({
               <label className={cn("flex cursor-pointer items-center gap-3 py-3", blocked && "cursor-not-allowed opacity-50")}>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[14.5px] text-ink">{c.name}</span>
-                  {c.price > 0 && <span className="block text-[13px] tabular-nums text-fg-2">+ {money(c.price)}</span>}
+                  {(c.price > 0 || (timed && c.minutes)) && (
+                    <span className="block text-[13px] tabular-nums text-fg-2">
+                      {[c.price > 0 && `+ ${money(c.price)}`, timed && c.minutes && `+ ${durationText(c.minutes).replace("≈ ", "")}`].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                 </span>
                 <input
                   type={single ? "radio" : "checkbox"}

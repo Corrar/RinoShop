@@ -5,10 +5,11 @@
  */
 import type { ServiceQuestion } from "./service-questions";
 
-export type ServiceKind = "beauty" | "auto" | "install" | "health" | "other";
+export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "other";
 
 export const SERVICE_KINDS: readonly { id: ServiceKind; label: string; hint: string }[] = [
   { id: "beauty", label: "Beleza e Barbearia", hint: "Cabelo, barba, unhas, sobrancelha, estética" },
+  { id: "pet", label: "Pet: banho e tosa", hint: "Banho, tosa, hidratação, unhas" },
   { id: "auto", label: "Lava-jato e Estética automotiva", hint: "Lavagem, polimento, higienização" },
   { id: "install", label: "Instalação e manutenção", hint: "Ar-condicionado, elétrica, hidráulica, reparos" },
   { id: "health", label: "Saúde", hint: "Consultas, exames, fisioterapia, odontologia" },
@@ -30,6 +31,8 @@ export function defaultServiceKind(categorySlug: string | null | undefined): Ser
       return "beauty";
     case "automotivo":
       return "auto";
+    case "pet":
+      return "pet";
     case "saude":
       return "health";
     case "servicos":
@@ -56,6 +59,13 @@ const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
     { name: "Escova", section: "Cabelo", price: 4500, priceType: "FROM", durationMin: 45 },
     { name: "Manicure e pedicure", section: "Unhas", price: 5000, priceType: "FIXED", durationMin: 90 },
     { name: "Design de sobrancelha", section: "Sobrancelha", price: 3000, priceType: "FIXED", durationMin: 30 },
+  ],
+  pet: [
+    { name: "Banho", section: "Banho", price: 4000, priceType: "FROM", durationMin: 60 },
+    { name: "Banho e tosa", section: "Tosa", price: 7000, priceType: "FROM", durationMin: 90 },
+    { name: "Tosa higiênica", section: "Tosa", price: 3000, priceType: "FROM", durationMin: 30 },
+    { name: "Hidratação de pelo", section: "Cuidados", price: 2500, priceType: "FIXED", durationMin: 30 },
+    { name: "Corte de unhas", section: "Cuidados", price: 1500, priceType: "FIXED", durationMin: 15 },
   ],
   auto: [
     { name: "Lavagem simples", section: "Lavagem", price: 4000, priceType: "FROM", durationMin: 45 },
@@ -87,12 +97,28 @@ const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
 
 export const serviceSuggestions = (k: ServiceKind): ServiceSuggestion[] => SUGGESTIONS[k];
 
-export type OptionPreset = { label: string; min: number; max: number; choices: string[] };
+/** opção pronta: só o nome, ou nome e minutos a mais na duração */
+export type PresetChoice = string | { name: string; minutes?: number };
+export type OptionPreset = { label: string; min: number; max: number; choices: PresetChoice[] };
 
 const OPTION_PRESETS: Record<ServiceKind, OptionPreset[]> = {
   beauty: [
     { label: "Comprimento do cabelo", min: 1, max: 1, choices: ["Curto", "Médio", "Longo"] },
     { label: "Adicionais", min: 0, max: 3, choices: ["Hidratação", "Lavagem", "Sobrancelha"] },
+  ],
+  pet: [
+    {
+      label: "Porte",
+      min: 1,
+      max: 1,
+      choices: [
+        { name: "Pequeno (até 10 kg)" },
+        { name: "Médio (10 a 25 kg)", minutes: 15 },
+        { name: "Grande (25 a 45 kg)", minutes: 30 },
+        { name: "Gigante (mais de 45 kg)", minutes: 45 },
+      ],
+    },
+    { label: "Pelo", min: 1, max: 1, choices: [{ name: "Curto" }, { name: "Longo", minutes: 30 }] },
   ],
   auto: [
     { label: "Porte do veículo", min: 1, max: 1, choices: ["P", "M", "G", "SUV ou caminhonete"] },
@@ -110,6 +136,11 @@ export const optionPresets = (k: ServiceKind): OptionPreset[] => OPTION_PRESETS[
 
 const QUESTION_PRESETS: Record<ServiceKind, Omit<ServiceQuestion, "id">[]> = {
   beauty: [{ label: "Tem alguma alergia a produtos?", kind: "text", required: false }],
+  pet: [
+    { label: "Nome e raça do pet", kind: "text", required: true },
+    { label: "Vacinas em dia?", kind: "yesno", required: false },
+    { label: "Fica agitado ou morde?", kind: "yesno", required: false },
+  ],
   auto: [
     { label: "Modelo do carro", kind: "text", required: true },
     { label: "O carro está muito sujo?", kind: "yesno", required: false },

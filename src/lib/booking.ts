@@ -77,13 +77,21 @@ export function bookingSaveError(b: Booking, openingHours: string | null | undef
  * Loja fechada agora: a sacola com serviço de duração, na loja com horário marcado, vai
  * mesmo assim (o horário é para depois). Vitrine, sacola e servidor usam a mesma regra.
  */
-export function bookableWhenClosed(timeBooking: boolean | undefined, items: { durationMin?: number | null; qty: number }[]): boolean {
+export type BookingItem = { durationMin?: number | null; qty: number; options?: readonly { minutes?: number }[] };
+
+export function bookableWhenClosed(timeBooking: boolean | undefined, items: BookingItem[]): boolean {
   return Boolean(timeBooking) && bookingMinutes(items) > 0;
 }
 
+/** Duração de uma unidade: serviço + minutos das opções escolhidas (opção só soma em serviço com duração) */
+export function lineMinutes(i: Omit<BookingItem, "qty">): number {
+  if (!i.durationMin || i.durationMin <= 0) return 0;
+  return i.durationMin + (i.options ?? []).reduce((s, o) => s + (o.minutes && o.minutes > 0 ? o.minutes : 0), 0);
+}
+
 /** Tempo que a sacola ocupa na agenda: só os itens com duração contam */
-export function bookingMinutes(items: { durationMin?: number | null; qty: number }[]): number {
-  return items.reduce((sum, i) => sum + (i.durationMin && i.durationMin > 0 ? i.durationMin * i.qty : 0), 0);
+export function bookingMinutes(items: BookingItem[]): number {
+  return items.reduce((sum, i) => sum + lineMinutes(i) * i.qty, 0);
 }
 
 export const toMinutes = (hhmm: string) => {

@@ -60,6 +60,31 @@ export function durationText(min: number | null | undefined): string {
   return m ? `≈ ${h}h${String(m).padStart(2, "0")}` : `≈ ${h}h`;
 }
 
+type MinuteGroup = { min: number; max: number; choices: readonly { minutes?: number }[] };
+
+/**
+ * Duração possível de um serviço com opções que somam tempo: do obrigatório mais curto
+ * (cada grupo obrigatório escolhe as `min` opções mais rápidas) ao máximo (as `max` mais longas).
+ */
+export function durationRange(base: number | null | undefined, groups: readonly MinuteGroup[]): { min: number; max: number } {
+  if (!base || base <= 0) return { min: 0, max: 0 };
+  let lo = base;
+  let hi = base;
+  for (const g of groups) {
+    const m = g.choices.map((c) => (c.minutes && c.minutes > 0 ? c.minutes : 0)).sort((a, b) => a - b);
+    lo += m.slice(0, g.min).reduce((s, x) => s + x, 0);
+    hi += m.slice(-g.max).reduce((s, x) => s + x, 0);
+  }
+  return { min: lo, max: hi };
+}
+
+/** "≈ 1h" ou, quando as opções mudam o tempo, "≈ 1h a 2h15" */
+export function durationRangeText(base: number | null | undefined, groups: readonly MinuteGroup[]): string {
+  const r = durationRange(base, groups);
+  if (!r.min) return "";
+  return r.max > r.min ? `${durationText(r.min)} a ${durationText(r.max).replace("≈ ", "")}` : durationText(r.min);
+}
+
 /** Rótulo da pergunta ao lado da resposta: "Modelo do carro:" ou "Já tem o suporte?" (sem "?:") */
 export const answerLabel = (q: string) => (/[?:]$/.test(q.trim()) ? q.trim() : `${q.trim()}:`);
 export const answerText = (a: Answered) => `${answerLabel(a.q)} ${a.a}`;
