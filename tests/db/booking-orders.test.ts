@@ -5,7 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createAppOrder } from "@/lib/orders";
+import { createAppOrder, readOrderItems } from "@/lib/orders";
+import { lineMinutes } from "@/lib/booking";
 import { slotDay } from "@/lib/preferred-slot";
 import type { Prisma } from "@prisma/client";
 
@@ -33,12 +34,13 @@ let store: {
 let service: { id: string };
 let plain: { id: string };
 
-const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string } = {}) =>
+const extraProducts: string[] = [];
+const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[] } = {}) =>
   createAppOrder(
     {
       idemKey: randomUUID(),
       storeId: store.id,
-      lines: [{ productId: opts.productId ?? service.id, qty: 1, note: "" }],
+      lines: [{ productId: opts.productId ?? service.id, qty: 1, note: "", ...(opts.options ? { options: opts.options } : {}) }],
       mode: "PICKUP",
       coupon: null,
       customer: { name: NAME, phone: "18990000093", address: "", reference: "" },
@@ -76,7 +78,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.order.deleteMany({ where: { customerName: NAME } });
-  await db.product.deleteMany({ where: { id: { in: [service.id, plain.id] } } });
+  await db.product.deleteMany({ where: { id: { in: [service.id, plain.id, ...extraProducts] } } });
   await setStore({
     openingHours: store.openingHours,
     acceptingOrders: store.acceptingOrders,
@@ -157,5 +159,40 @@ describe("horário marcado no pedido", () => {
     await expect(book(`${DAY}|MORNING`)).rejects.toThrow("Esse período acabou de lotar");
     // horário marcado não vale mais
     await expect(book(`${DAY}|15:00`)).rejects.toThrow("A agenda da loja mudou");
+  });
+});
+
+describe("opções que somam tempo (banho e tosa)", () => {
+  it("reserva a duração do serviço mais os minutos do porte e do pelo", async () => {
+    // agenda limpa: os testes acima deixam horários ocupados neste dia
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    await setStore({ booking: { mode: "TIME", step: 30, pros: [] } });
+    const pet = await db.product.create({
+      data: {
+        storeId: store.id,
+        name: "Teste Vitest banho e tosa",
+        price: 7000,
+        section: "Teste",
+        durationMin: 60,
+        options: [
+          { id: "porte", name: "Porte", min: 1, max: 1, choices: [{ id: "pp", name: "Pequeno", price: 0 }, { id: "pg", name: "Grande", price: 2000, minutes: 30 }] },
+          { id: "pelo", name: "Pelo", min: 1, max: 1, choices: [{ id: "pc", name: "Curto", price: 0 }, { id: "pl", name: "Longo", price: 1500, minutes: 30 }] },
+        ],
+      },
+      select: { id: true },
+    });
+    extraProducts.push(pet.id);
+    const big = await book(`${DAY}|15:00`, { productId: pet.id, options: ["pg", "pl"] });
+    expect((await saved(big.id)).slotMinutes).toBe(120);
+    // o pedido guarda o tempo das opções: o quadro mostra a duração real do item
+    const row = await db.order.findUniqueOrThrow({ where: { id: big.id }, select: { items: true } });
+    expect(lineMinutes(readOrderItems(row.items)[0])).toBe(120);
+    // 15h às 17h ocupado: o corte das 16h bate, o das 17h passa
+    await expect(book(`${DAY}|16:00`)).rejects.toThrow();
+    const after = await book(`${DAY}|17:00`);
+    expect((await saved(after.id)).slotMinutes).toBe(60);
+    // pequeno de pelo curto: só a duração do serviço
+    const small = await book(`${DAY}|08:00`, { productId: pet.id, options: ["pp", "pc"] });
+    expect((await saved(small.id)).slotMinutes).toBe(60);
   });
 });

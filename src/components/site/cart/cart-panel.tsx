@@ -23,7 +23,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   const closed =
     closedByHours(store) &&
     !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays }))) &&
-    !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: productsById.get(l.productId)?.durationMin, qty: l.qty })));
+    !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   const paused = !store.acceptingOrders;
   const blocked = closed || paused;
   return (

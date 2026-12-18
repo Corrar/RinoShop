@@ -3,17 +3,22 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, ListPlus, Plus, X } from "lucide-react";
 import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, type OptionGroup } from "@/lib/cart";
+import type { PresetChoice } from "@/lib/service-kinds";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/field";
 import { MoneyInput } from "./fields";
 
-type DraftChoice = { id: string; name: string; price: string };
+type DraftChoice = { id: string; name: string; price: string; minutes: number };
 type DraftGroup = { id: string; name: string; min: number; max: number; choices: DraftChoice[] };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-type Preset = { label: string; min: number; max: number; choices: readonly string[] };
+type Preset = { label: string; min: number; max: number; choices: readonly PresetChoice[] };
+
+/** minutos a mais que a opção soma na duração do serviço */
+const MINUTE_STEPS = [0, 15, 30, 45, 60, 90, 120, 180, 240] as const;
+const minuteLabel = (m: number) => (m === 0 ? "+0 min" : m < 60 ? `+${m} min` : m % 60 ? `+${Math.floor(m / 60)}h${m % 60}` : `+${m / 60}h`);
 
 const FOOD_PRESETS: Preset[] = [
   { label: "Ponto da carne", min: 1, max: 1, choices: ["Mal passado", "Ao ponto", "Bem passado"] },
@@ -24,7 +29,7 @@ const FOOD_PRESETS: Preset[] = [
 function toDraft(groups: OptionGroup[]): DraftGroup[] {
   return groups.map((g) => ({
     ...g,
-    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price ? centsToInput(c.price) : "" })),
+    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price ? centsToInput(c.price) : "", minutes: c.minutes ?? 0 })),
   }));
 }
 
@@ -35,7 +40,12 @@ function serialize(groups: DraftGroup[]) {
     name: g.name,
     min: g.min,
     max: g.max,
-    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: c.price.trim() ? parseMoney(c.price) || 0 : 0 })),
+    choices: g.choices.map((c) => ({
+      id: c.id,
+      name: c.name,
+      price: c.price.trim() ? parseMoney(c.price) || 0 : 0,
+      ...(c.minutes > 0 ? { minutes: c.minutes } : {}),
+    })),
   }));
 }
 
@@ -52,7 +62,16 @@ function rule(g: DraftGroup) {
  * Vai para o servidor como JSON no campo escondido "options".
  */
 /** presets: botões prontos (o padrão é o de comida; serviço usa os do ramo) */
-export function ProductOptionsEditor({ initial, presets = FOOD_PRESETS }: { initial: OptionGroup[]; presets?: Preset[] }) {
+/** withMinutes: serviço com duração; cada opção pode somar tempo (porte grande, pelo longo) */
+export function ProductOptionsEditor({
+  initial,
+  presets = FOOD_PRESETS,
+  withMinutes = false,
+}: {
+  initial: OptionGroup[];
+  presets?: readonly Preset[];
+  withMinutes?: boolean;
+}) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => toDraft(initial));
 
   const update = (gid: string, fn: (g: DraftGroup) => DraftGroup) =>
@@ -75,9 +94,11 @@ export function ProductOptionsEditor({ initial, presets = FOOD_PRESETS }: { init
           name: preset.label,
           min: preset.min,
           max: preset.max,
-          choices: preset.choices.map((name) => ({ id: newId(), name, price: "" })),
+          choices: preset.choices.map((c) =>
+            typeof c === "string" ? { id: newId(), name: c, price: "", minutes: 0 } : { id: newId(), name: c.name, price: "", minutes: c.minutes ?? 0 },
+          ),
         }
-      : { id: newId(), name: "", min: 1, max: 1, choices: [{ id: newId(), name: "", price: "" }] };
+      : { id: newId(), name: "", min: 1, max: 1, choices: [{ id: newId(), name: "", price: "", minutes: 0 }] };
     setGroups((all) => [...all, g]);
   }
 
@@ -150,7 +171,13 @@ export function ProductOptionsEditor({ initial, presets = FOOD_PRESETS }: { init
 
             <ul className="grid gap-2">
               {g.choices.map((c, k) => (
-                <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_120px_auto] items-center gap-2">
+                <li
+                  key={c.id}
+                  className={cn(
+                    "grid items-center gap-2",
+                    withMinutes ? "grid-cols-[minmax(0,1fr)_96px_auto] sm:grid-cols-[minmax(0,1fr)_120px_128px_auto]" : "grid-cols-[minmax(0,1fr)_120px_auto]",
+                  )}
+                >
                   <Input
                     aria-label={`Opção ${k + 1} de ${g.name || "grupo"}`}
                     value={c.name}
@@ -168,6 +195,25 @@ export function ProductOptionsEditor({ initial, presets = FOOD_PRESETS }: { init
                     }
                     placeholder="grátis"
                   />
+                  {withMinutes && (
+                    <Select
+                      aria-label={`Tempo a mais de ${c.name || `opção ${k + 1}`}`}
+                      value={c.minutes}
+                      onChange={(e) =>
+                        update(g.id, (x) => ({
+                          ...x,
+                          choices: x.choices.map((y) => (y.id === c.id ? { ...y, minutes: Number(e.target.value) } : y)),
+                        }))
+                      }
+                      className="order-last col-span-2 text-[14px] sm:order-none sm:col-span-1"
+                    >
+                      {MINUTE_STEPS.map((m) => (
+                        <option key={m} value={m}>
+                          {minuteLabel(m)}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
                   <IconBtn
                     label={`Remover ${c.name || `opção ${k + 1}`}`}
                     disabled={g.choices.length === 1}
@@ -181,7 +227,7 @@ export function ProductOptionsEditor({ initial, presets = FOOD_PRESETS }: { init
             {g.choices.length < MAX_OPTION_CHOICES && (
               <button
                 type="button"
-                onClick={() => update(g.id, (x) => ({ ...x, choices: [...x.choices, { id: newId(), name: "", price: "" }] }))}
+                onClick={() => update(g.id, (x) => ({ ...x, choices: [...x.choices, { id: newId(), name: "", price: "", minutes: 0 }] }))}
                 className="inline-flex items-center gap-1.5 justify-self-start text-[13px] font-semibold text-ink underline-offset-4 hover:underline"
               >
                 <Plus className="size-4" /> Adicionar opção

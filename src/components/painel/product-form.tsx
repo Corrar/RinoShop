@@ -451,11 +451,11 @@ export function ProductForm({
           title={services ? "Variações e adicionais" : "Opções e adicionais"}
           description={
             services
-              ? "Porte do veículo, potência, comprimento do cabelo, adicionais pagos. O cliente escolhe e o preço se ajusta."
+              ? "Porte e pelo do pet, porte do veículo, comprimento do cabelo, adicionais pagos. O cliente escolhe e o preço e o tempo se ajustam."
               : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
           }
         >
-          <ProductOptionsEditor initial={product.options} {...(services ? { presets: optionPresets(kind) } : {})} />
+          <ProductOptionsEditor initial={product.options} {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})} />
         </FormSection>
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">

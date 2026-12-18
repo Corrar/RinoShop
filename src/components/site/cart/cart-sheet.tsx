@@ -73,7 +73,8 @@ function CartBody({ titleId }: { titleId: string }) {
   // muda para buscar as vagas de novo (o servidor recusou: lotou, ou a loja mudou algo)
   const [agendaTick, setAgendaTick] = useState(0);
   // horário marcado: só os serviços com duração ocupam a agenda (a soma é o tempo do atendimento)
-  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: productsById.get(l.productId)?.durationMin, qty: l.qty })));
+  // (porte grande, pelo longo: as opções escolhidas somam tempo)
+  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
   const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
   const [timePros, setTimePros] = useState<TimePro[]>([]);

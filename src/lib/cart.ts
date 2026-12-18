@@ -24,18 +24,31 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 /* ----------------------- opções do produto (adicionais) ----------------------- */
 
 /** Uma opção: "Bacon" +R$ 4,00, "Ao ponto" (sem custo), "Grande" +R$ 10,00 */
-export type OptionChoice = { id: string; name: string; price: number };
+export type OptionChoice = {
+  id: string;
+  name: string;
+  price: number;
+  /** serviço: minutos a mais na duração (porte grande, pelo longo); ausente = 0 */
+  minutes?: number;
+};
 /**
  * Grupo de opções: escolha entre `min` e `max` itens.
  * min 1 / max 1 = escolha obrigatória (ponto da carne, tamanho); min 0 = adicionais.
  */
 export type OptionGroup = { id: string; name: string; min: number; max: number; choices: OptionChoice[] };
 /** O que foi escolhido, como fica gravado no pedido */
-export type ChosenOption = { id: string; group: string; name: string; price: number };
+export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number };
 
 export const MAX_OPTION_GROUPS = 8;
 export const MAX_OPTION_CHOICES = 20;
 export const MAX_OPTION_PRICE = 500_00;
+/** tempo extra de uma opção de serviço: até 4 h, de 15 em 15 */
+export const MAX_OPTION_MINUTES = 240;
+
+/** Minutos extras válidos (1 a 240, múltiplo de 15) ou undefined */
+export function cleanOptionMinutes(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_OPTION_MINUTES && v % 15 === 0 ? v : undefined;
+}
 const OPTION_ID = /^[A-Za-z0-9_-]{1,24}$/;
 
 /** Grupos de opções vindos do banco/formulário: limpos e com limites coerentes */
@@ -58,7 +71,8 @@ export function parseOptionGroups(v: unknown): OptionGroup[] {
       const price = Number(co.price ?? 0);
       if (!cid || !cname || !Number.isInteger(price) || price < 0 || price > MAX_OPTION_PRICE) continue;
       ids.add(cid);
-      choices.push({ id: cid, name: cname, price });
+      const minutes = cleanOptionMinutes(co.minutes);
+      choices.push(minutes ? { id: cid, name: cname, price, minutes } : { id: cid, name: cname, price });
       if (choices.length >= MAX_OPTION_CHOICES) break;
     }
     if (!choices.length) continue;
@@ -83,7 +97,7 @@ export function resolveOptions(groups: OptionGroup[], picked: readonly string[] 
     const sel = g.choices.filter((c) => want.has(c.id));
     if (sel.length < g.min || sel.length > g.max) ok = false;
     for (const c of sel) {
-      chosen.push({ id: c.id, group: g.name, name: c.name, price: c.price });
+      chosen.push({ id: c.id, group: g.name, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}) });
       want.delete(c.id);
     }
   }

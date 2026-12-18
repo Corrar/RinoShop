@@ -1,6 +1,7 @@
 "use client";
 
 import { answerLabel, durationText } from "@/lib/service-questions";
+import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, type ReactNode } from "react";
@@ -188,7 +189,7 @@ export function OrderDialog({
                         {answerLabel(a.q)} <b className="font-semibold text-ink">{a.a}</b>
                       </span>
                     ))}
-                    {it.durationMin && <span className="block text-[12.5px] text-fg-2">Duração: {durationText(it.durationMin).replace("≈ ", "")}</span>}
+                    {it.durationMin && <span className="block text-[12.5px] text-fg-2">Duração: {durationText(lineMinutes(it)).replace("≈ ", "")}</span>}
                     {it.note && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {it.note}</span>}
                     {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)} — peça ao fornecedor</span>}
                   </span>
