@@ -6,6 +6,7 @@ import { kitImage } from "@/lib/promo-kit-image";
 import { rateLimit } from "@/lib/rate-limit";
 import { siteUrl } from "@/lib/site";
 import { storeKindOf } from "@/lib/verticals";
+import { trackEvent } from "@/lib/analytics";
 
 /**
  * Peças do kit de divulgação da loja de quem está logado: /api/painel/kit/cartaz e
@@ -31,6 +32,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
     siteUrl(),
   );
   if (new URL(request.url).searchParams.get("baixar") === "1") {
+    // baixou a peça: conta como "Divulgue sua loja" no checklist do painel
+    await trackEvent(store.id, "KIT_SHARE", "DIRECT", piece);
     const headers = new Headers(res.headers);
     headers.set("Content-Disposition", `attachment; filename="${kitFilename(store.slug, piece)}"`);
     return new Response(res.body, { status: res.status, headers });

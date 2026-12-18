@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheck, ChevronRight, Filter, Plus, Store } from "lucide-react";
+import { BadgeCheck, ChevronRight, Filter, Plus, Rocket, Store } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Input, Select } from "@/components/ui/field";
@@ -70,6 +70,9 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
         actions={
           <>
             <AdminPushButton pushKey={pushKey} />
+            <ButtonLink href="/admin/lojas/ativacao" variant="secondary">
+              <Rocket className="size-4" /> Ativação
+            </ButtonLink>
             <ButtonLink href="/admin/lojas/nova" variant="coral">
               <Plus className="size-4" /> Cadastrar loja
             </ButtonLink>

@@ -530,9 +530,9 @@ function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChe
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-coral">Primeiros passos</p>
           <h2 id="checklist" className="mt-1 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[22px]">
-            Complete sua loja
+            Sua loja pronta para vender
           </h2>
-          <p className="mt-1 text-[13.5px] text-fg-2">Lojas completas recebem mais contatos.</p>
+          <p className="mt-1 text-[13.5px] text-fg-2">Cada passo deixa a loja mais perto do primeiro pedido.</p>
         </div>
         <div className="shrink-0 text-right">
           <b className="block text-[34px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums">{pct}%</b>
