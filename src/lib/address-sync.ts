@@ -39,3 +39,23 @@ export function syncDecision({ userId, meta, deviceEmpty }: { userId: string | n
 export function pickSeed<T extends { city: string }>(list: readonly T[], citySlug: string): T | null {
   return list.find((a) => a.city === citySlug) ?? null;
 }
+
+/**
+ * O endereço da conta que o aparelho está usando agora: o do id em uso, e só se o aparelho
+ * ainda tem a mesma rua e número (o GPS ou a sacola podem ter trocado). Sem isso, salvar um
+ * endereço novo sobrescreveria o salvo.
+ */
+export function inUseSaved<T extends { id: string; street: string; number: string; city: string }>(
+  list: readonly T[],
+  device: { street: string; number: string },
+  savedId: string,
+): T | null {
+  if (!savedId) return null;
+  const a = list.find((x) => x.id === savedId);
+  return a && addressKey({ ...device, city: a.city }) === addressKey(a) ? a : null;
+}
+
+/** Endereço gravado no aparelho com login passa a ser da conta (some quando ela sai); sem login, nada muda */
+export function metaAfterWrite(meta: AddressMeta, accountId: string | null): AddressMeta {
+  return accountId ? { ...meta, owner: accountId } : meta;
+}

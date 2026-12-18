@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_META, addressKey, pickSeed, syncDecision } from "@/lib/address-sync";
+import { EMPTY_META, inUseSaved, metaAfterWrite, addressKey, pickSeed, syncDecision } from "@/lib/address-sync";
 
 describe("addressKey", () => {
   it("ignora espaços e maiúsculas", () =>
@@ -35,4 +35,27 @@ describe("pickSeed", () => {
   ];
   it("o mais recente da cidade da vitrine", () => expect(pickSeed(list, "rinopolis")?.id).toBe("2"));
   it("nenhum da cidade: nada", () => expect(pickSeed(list, "parapua")).toBeNull());
+});
+
+describe("inUseSaved", () => {
+  const list = [
+    { id: "casa", label: "Casa", street: "Rua das Palmeiras", number: "45", city: "rinopolis" },
+    { id: "trab", label: "Trabalho", street: "Av. Brasil", number: "10", city: "rinopolis" },
+  ];
+  const device = (street: string, number: string) => ({ street, number, neighborhood: "", reference: "" });
+  it("o salvo em uso quando o aparelho ainda tem o mesmo endereço", () =>
+    expect(inUseSaved(list, device("rua das palmeiras", "45"), "casa")?.id).toBe("casa"));
+  it("o aparelho mudou (GPS, sacola): nenhum está em uso e nada é sobrescrito", () =>
+    expect(inUseSaved(list, device("Rua Nova", "7"), "casa")).toBeNull());
+  it("sem id em uso: nenhum", () => expect(inUseSaved(list, device("Rua das Palmeiras", "45"), "")).toBeNull());
+  it("id que não está mais na lista (apagado no perfil): nenhum", () =>
+    expect(inUseSaved(list, device("Rua das Palmeiras", "45"), "sumiu")).toBeNull());
+});
+
+describe("metaAfterWrite", () => {
+  it("digitado com login: o endereço passa a ser da conta (some quando ela sai)", () =>
+    expect(metaAfterWrite(EMPTY_META, "A")).toEqual({ ...EMPTY_META, owner: "A" }));
+  it("digitado sem login: o dono não muda", () => expect(metaAfterWrite({ ...EMPTY_META, seededFor: "A" }, null)).toEqual({ ...EMPTY_META, seededFor: "A" }));
+  it("depois de digitar com login e sair, o próximo login limpa o aparelho", () =>
+    expect(syncDecision({ userId: "B", meta: metaAfterWrite(EMPTY_META, "A"), deviceEmpty: false }).clear).toBe(true));
 });

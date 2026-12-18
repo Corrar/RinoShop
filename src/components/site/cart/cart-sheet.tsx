@@ -62,7 +62,7 @@ function CartBody({ titleId }: { titleId: string }) {
   const accountId = useAccountId();
   // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
   const parts: AddressParts = checkoutAddressParts(saved, customer);
-  const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v });
+  const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v }, accountId);
   const [tried, setTried] = useState(false);
   const router = useRouter();
   const [sending, setSending] = useState(false);

@@ -19,5 +19,10 @@ describe("checkoutSchema.addressParts", () => {
     expect(r.success).toBe(true);
     expect(r.success && r.data.addressParts).toEqual(parts);
   });
-  it("rua grande demais é recusada", () => expect(checkoutSchema.safeParse({ ...order, addressParts: { ...parts, street: "R".repeat(121) } }).success).toBe(false));
+  it("partes fora do formato não derrubam o pedido: só não são guardadas", () => {
+    // endereço antigo (só texto, até 200) vira a rua inteira na sacola
+    const r = checkoutSchema.safeParse({ ...order, addressParts: { ...parts, street: "R".repeat(121) } });
+    expect(r.success).toBe(true);
+    expect(r.success && r.data.addressParts).toBeUndefined();
+  });
 });

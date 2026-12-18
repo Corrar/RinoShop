@@ -2,7 +2,7 @@
 
 import { createLocalStore } from "./cart/local-store";
 import { customerStore } from "./cart/cart-storage";
-import { EMPTY_META, type AddressMeta } from "@/lib/address-sync";
+import { EMPTY_META, metaAfterWrite, type AddressMeta } from "@/lib/address-sync";
 
 /**
  * Endereço de entrega do aparelho, em partes (rua, número, bairro, complemento).
@@ -58,8 +58,10 @@ export function shortAddress(full: string) {
   return full.split(" — ")[0].trim();
 }
 
-export function saveAddress(a: AddressParts) {
+/** Grava o endereço do aparelho; com login (accountId), ele passa a ser da conta e some quando ela sai */
+export function saveAddress(a: AddressParts, accountId: string | null = null) {
   addressStore.set(a);
+  if (accountId) addressMetaStore.set((m) => metaAfterWrite(m, accountId));
   customerStore.set((p) => ({ ...p, address: formatAddress(a), reference: a.reference.trim() }));
 }
 

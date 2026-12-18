@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Loader2, LocateFixed, MapPin, PenLine, TriangleAlert, X } from "lucide-react";
 import type { SavedAddressView } from "@/lib/saved-addresses";
+import { inUseSaved } from "@/lib/address-sync";
 import { pickMyAddress, saveMyAddress } from "@/app/(site)/perfil/address-actions";
 import { useAccountId } from "./account-context";
 import { saveCityCookie } from "./city-cookie";
@@ -54,12 +55,18 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   const [noNumber, setNoNumber] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // id do endereço da conta que o formulário edita; só "Editar" preenche (GPS e novo criam outro)
+  const [editId, setEditId] = useState("");
 
   const saved = customer.address.trim();
+  // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
+  const same = Boolean(parts.street) && formatAddress(parts) === saved;
+  const inUse = list && saved ? inUseSaved(list, same ? parts : { street: saved, number: "" }, meta.savedId) : null;
 
-  function openForm(initial: AddressParts, message: string | null = null, sn = false, name = "") {
+  function openForm(initial: AddressParts, message: string | null = null, sn = false, name = "", id = "") {
     setDraft(initial);
     setLabel(name);
+    setEditId(id);
     setNoNumber(sn);
     setNote(message);
     setError(null);
@@ -67,15 +74,12 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   }
 
   function edit() {
-    // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
-    const same = parts.street && formatAddress(parts) === saved;
-    const inUse = list?.find((a) => a.id === meta.savedId);
-    openForm(same ? parts : { ...EMPTY_ADDRESS, street: saved, reference: customer.reference }, null, Boolean(same && !parts.number), inUse?.label ?? "");
+    openForm(same ? parts : { ...EMPTY_ADDRESS, street: saved, reference: customer.reference }, null, same && !parts.number, inUse?.label ?? "", inUse?.id ?? "");
   }
 
   /** Toque num endereço da conta: passa a ser o do aparelho (e troca a vitrine se for de outra cidade) */
   function choose(a: SavedAddressView) {
-    saveAddress(partsOf(a));
+    saveAddress(partsOf(a), userId);
     addressMetaStore.set((m) => ({ ...m, owner: userId ?? "", savedId: a.id }));
     void pickMyAddress(a.id).catch(() => {});
     if (a.city !== city.slug && servedCityBySlug(a.city)) {
@@ -140,12 +144,12 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
     const a = { ...draft, number: noNumber ? "" : draft.number };
     if (!a.street.trim()) return setError("Informe a rua.");
     if (!noNumber && !a.number.trim()) return setError("Informe o número ou marque “Sem número”.");
-    saveAddress(a);
+    saveAddress(a, userId);
     if (userId) {
       // logado: vai também para a conta (editar um da lista atualiza o mesmo)
       setBusy(true);
       try {
-        const res = await saveMyAddress({ ...a, label: label.trim(), city: city.slug }, meta.savedId || undefined);
+        const res = await saveMyAddress({ ...a, label: label.trim(), city: city.slug }, editId || undefined);
         if (res.ok) addressMetaStore.set((m) => ({ ...m, owner: userId, savedId: res.address.id }));
         else {
           addressMetaStore.set((m) => ({ ...m, owner: userId, savedId: "" }));
@@ -225,7 +229,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           <h3 className="px-1 text-[13px] font-semibold text-fg-2">Seus endereços</h3>
           <ul className="grid gap-1.5">
             {list.map((a) => {
-              const current = a.id === meta.savedId && Boolean(saved);
+              const current = a.id === inUse?.id;
               return (
                 <li key={a.id}>
                   <button
@@ -294,7 +298,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
             type="button"
             onClick={() => {
               clearAddress();
-              toast(userId && meta.savedId ? "Endereço removido deste aparelho. Ele continua na sua conta." : "Endereço removido.");
+              toast(inUse ? "Endereço removido deste aparelho. Ele continua na sua conta." : "Endereço removido.");
             }}
             aria-label="Remover endereço"
             className="grid size-8 shrink-0 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-ink"

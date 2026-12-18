@@ -420,7 +420,9 @@ export const checkoutSchema = orderInputSchema.extend({
       neighborhood: z.string().max(60).default(""),
       reference: z.string().max(140).default(""),
     })
-    .optional(),
+    .optional()
+    // só servem para guardar o endereço na conta: fora do formato, o pedido segue sem elas
+    .catch(undefined),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
