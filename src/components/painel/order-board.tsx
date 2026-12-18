@@ -603,7 +603,7 @@ function OrderCard({
         </ul>
         <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line pt-3 text-[13px]">
           <span className="min-w-0 truncate text-fg-2">
-            {o.payment ? PAY[o.payment] : "—"}
+            {o.payment ? PAY[o.payment] : "A combinar"}
             {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
           </span>
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>

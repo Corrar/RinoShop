@@ -674,7 +674,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     if (o.payment === "CARD" && o.mode === "PICKUP") pay = o.kind === "service" ? "Cartão no local" : "Cartão na retirada";
     if (o.payment === "CASH") pay += o.changeFor && o.changeFor > 0 ? ` (troco para ${brl(o.changeFor)})` : " (sem troco)";
     out.push(`*Pagamento:* ${pay}`);
-  }
+  } else if (quoteOnly(o.lines)) out.push("*Pagamento:* a combinar");
   out.push(`*Nome:* ${o.customer.name.trim()}`);
   if (o.storeClosed) {
     out.push("");
@@ -689,9 +689,14 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   return out.join("\n");
 }
 
+/** Pedido só de orçamento: todo item é "sob orçamento" (sem preço, não faz sentido escolher pagamento) */
+export const quoteOnly = (lines: readonly { priceType?: string | null }[]) => lines.length > 0 && lines.every((l) => l.priceType === "QUOTE");
+
 /* --------------------------- validação do checkout --------------------------- */
 
 export type CheckoutErrors = Partial<Record<"name" | "phone" | "address" | "neighborhood" | "mode" | "payment" | "changeFor" | "items", string>>;
+
+export const PAYMENT_MISSING = "Escolha a forma de pagamento.";
 
 export function validateCheckout(o: {
   lines: CartLine[];
@@ -723,7 +728,7 @@ export function validateCheckout(o: {
   if (o.mode === "DELIVERY" && (o.neighborhoods?.length || o.served === false) && !o.neighborhood?.trim())
     e.neighborhood = "Escolha o bairro.";
   else if (o.mode === "DELIVERY" && o.served === false) e.neighborhood = "A loja não entrega nesse bairro. Escolha retirada ou outro endereço.";
-  if (!o.payment) e.payment = "Escolha a forma de pagamento.";
+  if (!o.payment && !quoteOnly(o.lines)) e.payment = PAYMENT_MISSING;
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)
     e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;
   return e;

@@ -45,6 +45,8 @@ import {
   resolveLines,
   resolveOptions,
   cleanOptionMinutes,
+  quoteOnly,
+  PAYMENT_MISSING,
   type CartCoupon,
   type ChosenOption,
   type CartProduct,
@@ -395,7 +397,8 @@ export const checkoutSchema = orderInputSchema.extend({
     address: z.string().trim().max(200).default(""),
     reference: z.string().trim().max(140).default(""),
   }),
-  payment: z.enum(["PIX", "CARD", "CASH"]),
+  /** null só no pedido só de orçamento (o servidor confere: com item de preço, é obrigatório) */
+  payment: z.enum(["PIX", "CARD", "CASH"]).nullable(),
   changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
   /** total que o cliente viu na sacola: se o servidor chegar a outro valor, o pedido não entra */
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
@@ -508,6 +511,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // quando abrir. A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
   const closed = storeClosedMessage(priced.openingHours);
   if (closed && !allMadeToOrder(priced.items) && !timed) throw new OrderError(closed);
+  // sem forma de pagamento só quando nada tem preço (pedido só de orçamento)
+  if (!input.payment && !quoteOnly(priced.items)) throw new OrderError(PAYMENT_MISSING);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");

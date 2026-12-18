@@ -85,7 +85,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
           <div className="flex justify-between text-[15px] font-bold"><dt>TOTAL</dt><dd>{orderTotalText(o)}</dd></div>
           <div className="flex justify-between">
             <dt>Pagamento</dt>
-            <dd>{o.payment ? PAY[o.payment] : "-"}</dd>
+            <dd>{o.payment ? PAY[o.payment] : "A combinar"}</dd>
           </div>
           {o.payment === "CASH" && <div className="flex justify-between"><dt>Troco para</dt><dd>{o.changeFor ? money(o.changeFor) : "sem troco"}</dd></div>}
         </dl>

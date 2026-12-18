@@ -333,11 +333,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>
+                  ) : quote ? (
+                    "Pedir orçamento"
                   ) : (
                     "Adicionar"
                   )}</span>
                 <span className="shrink-0 tabular-nums">
-                  {quote ? (total > 0 ? `${money(total)} +` : "Orçamento") : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total)}
+                  {quote ? (total > 0 ? `${money(total)} +` : "") : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total)}
                 </span>
               </button>
             </div>

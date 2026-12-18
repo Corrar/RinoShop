@@ -33,7 +33,7 @@ import { ReportButton } from "@/components/site/report-button";
 import { StoreHeader } from "@/components/site/store/store-header";
 import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
-import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoData } from "@/components/site/store/types";
+import { CATALOG_ANCHOR, type MenuProduct, type StoreBasics, type StoreContacts, type StoreCoupon, type StoreInfoData } from "@/components/site/store/types";
 import { ipFromHeaders } from "@/lib/rate-limit";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
@@ -121,7 +121,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null }),
     products: new Map(menu.filter((p) => p.available).map((p) => [p.id, { id: p.id, name: p.name }])),
   });
-  const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore)} service={isServiceStore} storeId={store.id} slug={store.slug} /> : null;
+  const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore, store.serviceKind)} service={isServiceStore} storeId={store.id} slug={store.slug} /> : null;
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const loyaltyOn = loyaltyRules(store);
@@ -256,6 +256,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     maps: store.address ? mapsLink(store.address, store.city, store.state) : null,
     socials: storeSocialLinks(store),
     website: store.website,
+    // projetos e consultoria: o cliente pede orçamento, não "compra"; o botão leva à lista de serviços
+    quote: isServiceStore && store.serviceKind === "project" && !store.catalogOnRequest && menu.length > 0 ? `#${CATALOG_ANCHOR}` : null,
   };
 
   const info: StoreInfoData = {

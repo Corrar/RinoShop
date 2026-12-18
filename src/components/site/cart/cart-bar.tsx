@@ -2,6 +2,7 @@
 
 import { ShoppingBag } from "lucide-react";
 import { estimateText } from "@/lib/price-type";
+import { quoteOnly } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "./cart-context";
 
@@ -10,7 +11,7 @@ import { useStorePage } from "./cart-context";
  * página da loja). No desktop largo some — lá existe o painel lateral.
  */
 export function CartBar() {
-  const { enabled, totals, openCart, bump, store, cartOpen } = useStorePage();
+  const { enabled, totals, openCart, bump, store, cartOpen, lines } = useStorePage();
   if (!enabled || totals.count === 0) return null;
   const items = `${totals.count} ${totals.count === 1 ? "item" : "itens"}`;
   return (
@@ -25,7 +26,7 @@ export function CartBar() {
       <button
         type="button"
         onClick={openCart}
-        aria-label={`Ver sacola: ${items}, total ${estimateText(totals.total, totals.estimate)}`}
+        aria-label={`${quoteOnly(lines) ? "Ver pedido de orçamento" : "Ver sacola"}: ${items}, total ${estimateText(totals.total, totals.estimate)}`}
         className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full bg-ink px-4 text-white transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.99] md:shadow-pop"
       >
         <span data-cart-target className="relative grid size-7 shrink-0 place-items-center">
@@ -38,7 +39,7 @@ export function CartBar() {
           </i>
         </span>
         <span className="min-w-0 flex-1 text-center text-[15px] font-semibold">
-          Ver sacola
+          {quoteOnly(lines) ? "Ver orçamento" : "Ver sacola"}
           {!store.open && <span className="font-normal text-white/80"> · loja fechada</span>}
         </span>
         <b className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular-nums">{estimateText(totals.total, totals.estimate, true)}</b>

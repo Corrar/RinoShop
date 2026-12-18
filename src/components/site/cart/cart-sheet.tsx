@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { Banknote, Check, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
-import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
+import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quoteOnly, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { periodOver, SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
@@ -74,6 +74,8 @@ function CartBody({ titleId }: { titleId: string }) {
   const [agendaTick, setAgendaTick] = useState(0);
   // horário marcado: só os serviços com duração ocupam a agenda (a soma é o tempo do atendimento)
   // (porte grande, pelo longo: as opções escolhidas somam tempo)
+  // pedido só de orçamento (projeto, laudo…): sem preço, não pergunta forma de pagamento
+  const onlyQuote = quoteOnly(lines);
   const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
   const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
@@ -149,8 +151,8 @@ function CartBody({ titleId }: { titleId: string }) {
       neighborhood: checkoutNeighborhood(parts.neighborhood, store.cityNeighborhoods, store.deliveryZones.length > 0 && store.deliveryZonesOnly),
       neighborhoods: store.cityNeighborhoods,
       served: ctx.deliveryServed,
-      payment: customer.payment,
-      changeFor: customer.payment === "CASH" ? customer.changeFor : null,
+      payment: onlyQuote ? null : customer.payment,
+      changeFor: !onlyQuote && customer.payment === "CASH" ? customer.changeFor : null,
       total: totals.total,
     });
   const errors: CheckoutErrors = tried ? checkout() : {};
@@ -223,7 +225,8 @@ function CartBody({ titleId }: { titleId: string }) {
     if (!idemKey.current) idemKey.current = pendingKey(store.id) || newKey();
     setPendingKey(store.id, idemKey.current);
     // a mensagem usa os itens como estão agora (antes de limpar a sacola)
-    const draft = { lines, totals, mode, payment: customer.payment, changeFor: customer.payment === "CASH" ? customer.changeFor : null };
+    const payment = onlyQuote ? null : customer.payment;
+    const draft = { lines, totals, mode, payment, changeFor: payment === "CASH" ? customer.changeFor : null };
     setSending(true);
     try {
       const res = await placeOrder({
@@ -235,7 +238,7 @@ function CartBody({ titleId }: { titleId: string }) {
         useReward: ctx.reward.applied,
         neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
-        payment: customer.payment,
+        payment,
         changeFor: draft.changeFor,
         expectedTotal: totals.total,
         preferredSlot,
@@ -332,7 +335,7 @@ function CartBody({ titleId }: { titleId: string }) {
 
   return (
     <>
-      <SheetHeader title="Sua sacola" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
+      <SheetHeader title={onlyQuote ? "Pedido de orçamento" : "Sua sacola"} titleId={titleId} eyebrow={store.name} onClose={closeCart} />
       <div ref={bodyRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
         {closed && (
           <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
@@ -416,7 +419,7 @@ function CartBody({ titleId }: { titleId: string }) {
         ) : (
           <>
         {/* ENTREGA / RETIRADA */}
-        <Block title="Como você quer receber?" field="mode" error={errors.mode}>
+        <Block title={store.kind === "service" ? "Onde vai ser o atendimento?" : "Como você quer receber?"} field="mode" error={errors.mode}>
           {modes.length ? (
             <div className={cn("grid gap-2", modes.length > 1 && "grid-cols-2")} role="radiogroup" aria-label="Entrega ou retirada">
               {modes.map((m) => (
@@ -598,7 +601,8 @@ function CartBody({ titleId }: { titleId: string }) {
           </Block>
         )}
 
-        {/* PAGAMENTO */}
+        {/* PAGAMENTO (o pedido só de orçamento combina depois, com o valor) */}
+        {!onlyQuote && (
         <Block title="Pagamento" field="payment" error={errors.payment} hint={store.kind === "service" ? "Pago direto para a loja, no atendimento." : "Pago direto para a loja, na entrega ou retirada."}>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Forma de pagamento">
             {PAYMENTS.map((p) => {
@@ -672,6 +676,7 @@ function CartBody({ titleId }: { titleId: string }) {
             </div>
           )}
         </Block>
+        )}
           </>
         )}
 
@@ -715,7 +720,7 @@ function CartBody({ titleId }: { titleId: string }) {
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
             {sending ? <Loader2 className="size-5 shrink-0 animate-spin" /> : <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />}
-            <span className="truncate">{sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : "Fazer pedido"}</span>
+            <span className="truncate">{sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : onlyQuote ? "Pedir orçamento" : "Fazer pedido"}</span>
           </span>
           <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-white/15")}>
             {estimateText(totals.total, totals.estimate, true)}

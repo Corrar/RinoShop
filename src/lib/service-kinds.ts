@@ -5,7 +5,7 @@
  */
 import type { ServiceQuestion } from "./service-questions";
 
-export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "other";
+export type ServiceKind = "beauty" | "pet" | "auto" | "install" | "health" | "project" | "other";
 
 export const SERVICE_KINDS: readonly { id: ServiceKind; label: string; hint: string }[] = [
   { id: "beauty", label: "Beleza e Barbearia", hint: "Cabelo, barba, unhas, sobrancelha, estética" },
@@ -13,6 +13,7 @@ export const SERVICE_KINDS: readonly { id: ServiceKind; label: string; hint: str
   { id: "auto", label: "Lava-jato e Estética automotiva", hint: "Lavagem, polimento, higienização" },
   { id: "install", label: "Instalação e manutenção", hint: "Ar-condicionado, elétrica, hidráulica, reparos" },
   { id: "health", label: "Saúde", hint: "Consultas, exames, fisioterapia, odontologia" },
+  { id: "project", label: "Projetos e consultoria", hint: "Arquitetura, engenharia, interiores, laudos" },
   { id: "other", label: "Outros serviços", hint: "Fotografia, aulas, costura, fretes e mais" },
 ];
 
@@ -89,6 +90,13 @@ const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
     { name: "Sessão de fisioterapia", section: "Sessões", price: 9000, priceType: "FIXED", durationMin: 60 },
     { name: "Avaliação", section: "Consultas", price: 0, priceType: "QUOTE", durationMin: 30 },
   ],
+  project: [
+    { name: "Projeto arquitetônico", section: "Projetos", price: 0, priceType: "QUOTE", durationMin: null },
+    { name: "Projeto de interiores", section: "Projetos", price: 0, priceType: "QUOTE", durationMin: null },
+    { name: "Regularização na prefeitura", section: "Documentação", price: 0, priceType: "QUOTE", durationMin: null },
+    { name: "Laudo técnico", section: "Documentação", price: 0, priceType: "QUOTE", durationMin: null },
+    { name: "Visita técnica", section: "Consultoria", price: 25000, priceType: "FIXED", durationMin: 90 },
+  ],
   other: [
     { name: "Visita ou orçamento", section: "Serviços", price: 0, priceType: "QUOTE", durationMin: 60 },
     { name: "Serviço por hora", section: "Serviços", price: 6000, priceType: "FROM", durationMin: 60 },
@@ -129,6 +137,7 @@ const OPTION_PRESETS: Record<ServiceKind, OptionPreset[]> = {
     { label: "Altura do serviço", min: 0, max: 1, choices: ["Térreo", "Acima do térreo"] },
   ],
   health: [{ label: "Atendimento", min: 1, max: 1, choices: ["Particular", "Convênio"] }],
+  project: [{ label: "Tipo de imóvel", min: 1, max: 1, choices: ["Casa", "Apartamento", "Comercial", "Rural"] }],
   other: [],
 };
 
@@ -152,6 +161,11 @@ const QUESTION_PRESETS: Record<ServiceKind, Omit<ServiceQuestion, "id">[]> = {
   health: [
     { label: "É primeira consulta?", kind: "yesno", required: false },
     { label: "Convênio (se tiver)", kind: "text", required: false },
+  ],
+  project: [
+    { label: "Tamanho do espaço (m²)", kind: "text", required: false },
+    { label: "Bairro e cidade da obra", kind: "text", required: true },
+    { label: "Prazo desejado", kind: "choice", required: false, choices: ["Sem pressa", "Até 3 meses", "Até 1 mês"] },
   ],
   other: [{ label: "Conte o que você precisa", kind: "text", required: false }],
 };

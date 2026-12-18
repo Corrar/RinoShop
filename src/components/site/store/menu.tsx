@@ -15,7 +15,7 @@ import { useStorePage } from "@/components/site/cart/cart-context";
 import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
 import { Emoji } from "@/components/brand/emoji";
 import { OffBadge, PriceTag } from "./product-bits";
-import type { MenuProduct, MenuSection } from "./types";
+import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
 
 /* ==========================================================================
    Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, trilho
@@ -226,7 +226,7 @@ export function StoreMenu({ title }: { title: string }) {
   }
 
   return (
-    <section ref={rootRef} aria-labelledby="cardapio-titulo" className="mt-6">
+    <section ref={rootRef} id={CATALOG_ANCHOR} aria-labelledby="cardapio-titulo" style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="mt-6">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h2 id="cardapio-titulo" className="text-[20px] font-semibold text-ink">
           {title}

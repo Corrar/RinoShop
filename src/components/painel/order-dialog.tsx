@@ -209,7 +209,7 @@ export function OrderDialog({
               )}
               <Line
                 label="Pagamento"
-                value={`${o.payment ? PAY[o.payment] : "—"}${o.payment === "CASH" ? (o.changeFor ? ` · troco para ${money(o.changeFor)}` : " · sem troco") : ""}`}
+                value={`${o.payment ? PAY[o.payment] : "A combinar"}${o.payment === "CASH" ? (o.changeFor ? ` · troco para ${money(o.changeFor)}` : " · sem troco") : ""}`}
               />
             </dl>
           </Box>

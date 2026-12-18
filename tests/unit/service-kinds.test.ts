@@ -65,3 +65,24 @@ describe("ramo pet", () => {
     expect(serviceSuggestions("pet").every((s) => s.durationMin && s.durationMin % 15 === 0)).toBe(true);
   });
 });
+
+describe("ramo projetos", () => {
+  it("existe com serviços sob orçamento, tipo de imóvel e perguntas da obra", async () => {
+    const { SERVICE_KINDS, optionPresets, questionPresets, serviceSuggestions, cleanServiceKind } = await import("@/lib/service-kinds");
+    expect(SERVICE_KINDS.find((k) => k.id === "project")?.label).toBe("Projetos e consultoria");
+    expect(cleanServiceKind("project")).toBe("project");
+    const s = serviceSuggestions("project");
+    expect(s.map((x) => x.name)).toContain("Projeto arquitetônico");
+    expect(s.filter((x) => x.priceType !== "QUOTE").map((x) => x.name)).toEqual(["Visita técnica"]);
+    expect(optionPresets("project")[0]).toMatchObject({ label: "Tipo de imóvel", min: 1, max: 1 });
+    expect(questionPresets("project").find((q) => q.label === "Bairro e cidade da obra")).toMatchObject({ kind: "text", required: true });
+    expect(questionPresets("project").find((q) => q.label === "Prazo desejado")?.choices).toEqual(["Sem pressa", "Até 3 meses", "Até 1 mês"]);
+  });
+
+  it("portfólio de projetos tem o próprio título", async () => {
+    const { portfolioSectionTitle } = await import("@/lib/portfolio");
+    expect(portfolioSectionTitle(true, "project")).toBe("Projetos realizados");
+    expect(portfolioSectionTitle(true, "beauty")).toBe("Trabalhos realizados");
+    expect(portfolioSectionTitle(false)).toBe("Galeria");
+  });
+});
