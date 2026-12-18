@@ -63,3 +63,31 @@ describe("dia e horário preferido", () => {
     expect(parseSlot(null)).toBeNull();
   });
 });
+
+describe("horário marcado no mesmo campo", () => {
+  // sexta, 18/12/2026, 10h em São Paulo
+  const FRI = new Date("2026-12-18T13:00:00Z");
+
+  it("aceita hora exata dentro do prazo", () => {
+    expect(cleanSlot("2026-12-19|09:30", FRI)).toBe("2026-12-19|09:30");
+    expect(cleanSlot("2026-12-19|09:35", FRI)).toBe("2026-12-19|09:35");
+    expect(cleanSlot("2026-12-19|9:30", FRI)).toBeNull();
+    expect(cleanSlot("2026-12-19|24:00", FRI)).toBeNull();
+    expect(cleanSlot("2026-12-19|09:31", FRI)).toBeNull();
+    // hoje, hora que já passou
+    expect(cleanSlot("2026-12-18|09:30", FRI)).toBeNull();
+    expect(cleanSlot("2026-12-18|10:30", FRI)).toBe("2026-12-18|10:30");
+  });
+
+  it("lê a hora", () => {
+    expect(parseSlot("2026-12-19|09:30")).toEqual({ day: "2026-12-19", time: "09:30" });
+  });
+
+  it("escreve hora, profissional e duração", () => {
+    expect(slotText("2026-12-19|09:30", FRI, { minutes: 90, professional: "Ana" })).toBe("amanhã, às 09:30 · com Ana · 1h30");
+    expect(slotText("2026-12-21|14:00", FRI, { minutes: 60 })).toBe("segunda, 21/12, às 14:00 · 1h");
+    expect(slotText("2026-12-19|09:30", FRI, { minutes: 45 })).toBe("amanhã, às 09:30 · 45 min");
+    expect(slotText("2026-12-19|09:30", FRI)).toBe("amanhã, às 09:30");
+    expect(slotText("2026-12-19|MORNING", FRI, { minutes: 90, professional: "Ana" })).toBe("amanhã, de manhã");
+  });
+});

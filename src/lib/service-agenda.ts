@@ -72,7 +72,7 @@ export function availability(a: Agenda, counts: SlotCounts, now = new Date()): D
 export function slotRefusal(a: Agenda, counts: SlotCounts, slot: string | null, now = new Date()): string | null {
   void now;
   const s = parseSlot(slot);
-  if (!s || !hasAgenda(a)) return null;
+  if (!s || s.period === undefined || !hasAgenda(a)) return null;
   const state = dayState(a, counts, s.day)[s.period];
   return state === "closed" ? CLOSED_MESSAGE : state === "full" ? FULL_MESSAGE : null;
 }

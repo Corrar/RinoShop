@@ -1,0 +1,147 @@
+import { parseHours } from "./hours";
+import { minutesNow, slotDay, type SlotPeriod } from "./preferred-slot";
+
+/**
+ * Horário marcado: a loja de serviço troca a agenda por período (manhã/tarde/noite) por
+ * horários exatos, tirados do horário de funcionamento. Pode cadastrar profissionais; sem
+ * elas, atende uma pessoa por vez.
+ */
+export type Professional = { id: string; name: string; days: number[] };
+export type Booking = { mode: "PERIOD" | "TIME"; step: 15 | 30 | 60; pros: Professional[] };
+
+export const BOOKING_STEPS = [15, 30, 60] as const;
+export const MAX_PROFESSIONALS = 10;
+export const PROFESSIONAL_NAME_MAX = 40;
+/** o primeiro horário de hoje começa pelo menos esse tanto depois de agora */
+export const BOOKING_LEAD_MINUTES = 30;
+/** pedido marcado sem duração gravada ocupa esse tempo */
+export const DEFAULT_SLOT_MINUTES = 30;
+
+export const BOOKING_TAKEN_MESSAGE = "Esse horário acabou de ser marcado. Escolha outro.";
+export const BOOKING_MISSING_MESSAGE = "Escolha o dia e o horário do atendimento antes de enviar.";
+
+const EMPTY: Booking = { mode: "PERIOD", step: 30, pros: [] };
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+
+export function parseBooking(v: unknown): Booking {
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return { ...EMPTY, pros: [] };
+    }
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { ...EMPTY, pros: [] };
+  const o = v as Record<string, unknown>;
+  const mode = o.mode === "TIME" ? "TIME" : "PERIOD";
+  const step = (BOOKING_STEPS as readonly unknown[]).includes(o.step) ? (o.step as Booking["step"]) : 30;
+  const pros: Professional[] = [];
+  for (const p of Array.isArray(o.pros) ? o.pros : []) {
+    if (pros.length >= MAX_PROFESSIONALS) break;
+    if (!p || typeof p !== "object") continue;
+    const { id, name, days } = p as Record<string, unknown>;
+    if (typeof id !== "string" || !ID_RE.test(id) || pros.some((x) => x.id === id)) continue;
+    const clean = typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, PROFESSIONAL_NAME_MAX) : "";
+    const okDays = [...new Set(Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [])].sort();
+    if (!clean || okDays.length === 0) continue;
+    pros.push({ id, name: clean, days: okDays });
+  }
+  return { mode, step, pros };
+}
+
+/** Intervalos de atendimento do dia da semana, em minutos. Turno que vira a madrugada vale até a meia-noite. */
+export function openIntervals(openingHours: string | null | undefined, weekday: number): [number, number][] {
+  return (parseHours(openingHours)[String(weekday)] ?? [])
+    .filter((r): r is [string, string] => Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string")
+    .map(([a, b]): [number, number] => {
+      if (a === b) return [0, 24 * 60];
+      const start = toMinutes(a);
+      const end = toMinutes(b);
+      return [start, end <= start ? 24 * 60 : end];
+    });
+}
+
+/** Horário marcado só vale com o horário de funcionamento cadastrado */
+export function timeBookingOn(b: Booking, openingHours: string | null | undefined): boolean {
+  if (b.mode !== "TIME") return false;
+  return [0, 1, 2, 3, 4, 5, 6].some((d) => openIntervals(openingHours, d).length > 0);
+}
+
+/** Tempo que a sacola ocupa na agenda: só os itens com duração contam */
+export function bookingMinutes(items: { durationMin?: number | null; qty: number }[]): number {
+  return items.reduce((sum, i) => sum + (i.durationMin && i.durationMin > 0 ? i.durationMin * i.qty : 0), 0);
+}
+
+export const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+export const fromMinutes = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+
+/** Em que período um horário cai, para a agenda por período */
+export function periodOfTime(hhmm: string): Exclude<SlotPeriod, "ANY"> {
+  const m = toMinutes(hhmm);
+  return m < 12 * 60 ? "MORNING" : m < 18 * 60 ? "AFTERNOON" : "EVENING";
+}
+
+/** Um atendimento já marcado: minutos do dia; pro null ocupa todas as profissionais */
+export type Busy = { day: string; start: number; end: number; pro: string | null };
+
+export type FreeTimesOptions = {
+  day: string;
+  openingHours: string | null | undefined;
+  step: number;
+  minutes: number;
+  busy: Busy[];
+  pros: Professional[];
+  /** profissional escolhida (null = sem preferência) */
+  pro: string | null;
+  now?: Date;
+};
+
+const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+
+/** Quem pode atender nesse dia: as profissionais (ou a escolhida), ou a vaga única da loja sem profissionais */
+function candidates(o: FreeTimesOptions): (Professional | "none")[] {
+  const wd = weekdayOf(o.day);
+  if (o.pros.length === 0) return o.pro ? [] : ["none"];
+  return o.pros.filter((p) => (!o.pro || p.id === o.pro) && p.days.includes(wd));
+}
+
+function isFree(who: Professional | "none", start: number, end: number, busy: Busy[]): boolean {
+  return !busy.some((b) => b.start < end && start < b.end && (who === "none" || b.pro === null || b.pro === who.id));
+}
+
+/** Os inícios possíveis do dia: dentro do funcionamento, no passo, e depois de agora + folga */
+function starts(o: FreeTimesOptions): number[] {
+  const now = o.now ?? new Date();
+  const today = slotDay(now);
+  if (o.day < today || o.minutes <= 0 || o.step <= 0) return [];
+  const min = o.day === today ? minutesNow(now) + BOOKING_LEAD_MINUTES : 0;
+  const out: number[] = [];
+  for (const [a, b] of openIntervals(o.openingHours, weekdayOf(o.day))) {
+    for (let t = a; t + o.minutes <= b; t += o.step) if (t >= min) out.push(t);
+  }
+  return [...new Set(out)].sort((x, y) => x - y);
+}
+
+/** Horários livres do dia, "HH:MM" em ordem */
+export function freeTimes(o: FreeTimesOptions): string[] {
+  const who = candidates(o);
+  if (who.length === 0) return [];
+  const busy = o.busy.filter((b) => b.day === o.day);
+  return starts(o)
+    .filter((t) => who.some((w) => isFree(w, t, t + o.minutes, busy)))
+    .map(fromMinutes);
+}
+
+/**
+ * Quem atende nesse horário: a escolhida, ou a primeira livre na ordem do cadastro;
+ * "none" na loja sem profissionais; null quando o horário não está livre.
+ */
+export function pickProfessional(o: FreeTimesOptions & { time: string }): Professional | "none" | null {
+  const t = toMinutes(o.time);
+  if (!starts(o).includes(t)) return null;
+  const busy = o.busy.filter((b) => b.day === o.day);
+  return candidates(o).find((w) => isFree(w, t, t + o.minutes, busy)) ?? null;
+}

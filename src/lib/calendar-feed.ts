@@ -68,7 +68,7 @@ export function icsFold(line: string): string {
 /** Início e fim do evento: período em UTC, ou as datas (fim exclusivo) de um dia inteiro */
 export function slotTimes(slot: string | null | undefined): { allDay: boolean; start: string; end: string } | null {
   const s = parseSlot(slot);
-  if (!s) return null;
+  if (!s || s.period === undefined) return null;
   const [y, m, d] = s.day.split("-").map(Number);
   if (s.period === "ANY") return { allDay: true, start: dateStamp(new Date(Date.UTC(y, m - 1, d))), end: dateStamp(new Date(Date.UTC(y, m - 1, d + 1))) };
   const [from, to] = PERIOD_HOURS[s.period];
