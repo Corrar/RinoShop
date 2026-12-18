@@ -144,3 +144,23 @@ describe("loja que presta serviços", () => {
     expect(deliveryFeeLabel("retail")).toBe("Taxa de entrega");
   });
 });
+
+describe("pedido só de orçamento", () => {
+  it("quoteOnly: toda linha sob orçamento", async () => {
+    const { quoteOnly } = await import("@/lib/cart");
+    expect(quoteOnly(cartOf("ar", "torto"))).toBe(true);
+    expect(quoteOnly(cartOf("ar", "lavagem"))).toBe(false);
+    expect(quoteOnly([])).toBe(false);
+  });
+
+  it("não exige pagamento e a mensagem diz 'a combinar'", async () => {
+    const { validateCheckout } = await import("@/lib/cart");
+    const lines = cartOf("ar");
+    const base = { lines, modes: ["PICKUP" as const], mode: "PICKUP" as const, name: "Ana", address: "", payment: null, changeFor: null, total: 0 };
+    expect(validateCheckout(base).payment).toBeUndefined();
+    expect(validateCheckout({ ...base, lines: cartOf("ar", "corte") }).payment).toBe("Escolha a forma de pagamento.");
+    const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null });
+    const msg = buildOrderMessage({ storeName: "Studio", lines, totals: t, mode: "PICKUP", customer: { name: "Ana" }, payment: null, kind: "service" });
+    expect(msg).toContain("*Pagamento:* a combinar");
+  });
+});

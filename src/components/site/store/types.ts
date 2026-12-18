@@ -100,6 +100,9 @@ export type StoreLoyalty = {
   logoUrl: string | null;
 };
 
+/** âncora da lista de produtos/serviços na página da loja */
+export const CATALOG_ANCHOR = "catalogo";
+
 export type StoreContacts = {
   whatsapp: string | null;
   phone: string | null;
@@ -110,6 +113,8 @@ export type StoreContacts = {
   /** Instagram, Facebook, TikTok e YouTube preenchidos, na ordem fixa */
   socials: StoreSocialLink[];
   website: string | null;
+  /** projetos e consultoria: "Pedir orçamento" leva à lista de serviços (null = sem o botão) */
+  quote?: string | null;
 };
 
 export type StoreInfoData = {

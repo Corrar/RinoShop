@@ -45,6 +45,8 @@ import {
   resolveLines,
   resolveOptions,
   cleanOptionMinutes,
+  quoteOnly,
+  PAYMENT_MISSING,
   type CartCoupon,
   type ChosenOption,
   type CartProduct,
@@ -395,7 +397,8 @@ export const checkoutSchema = orderInputSchema.extend({
     address: z.string().trim().max(200).default(""),
     reference: z.string().trim().max(140).default(""),
   }),
-  payment: z.enum(["PIX", "CARD", "CASH"]),
+  /** null só no pedido só de orçamento (o servidor confere: com item de preço, é obrigatório) */
+  payment: z.enum(["PIX", "CARD", "CASH"]).nullable(),
   changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
   /** total que o cliente viu na sacola: se o servidor chegar a outro valor, o pedido não entra */
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
@@ -507,7 +510,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // só encomenda (todos os itens) ou horário marcado: entra mesmo fora do horário; a loja confirma
   // quando abrir. A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
   const closed = storeClosedMessage(priced.openingHours);
-  if (closed && !allMadeToOrder(priced.items) && !timed) throw new OrderError(closed);
+  // pedido só de orçamento também: é um pedido de proposta, a loja responde quando abrir
+  if (closed && !allMadeToOrder(priced.items) && !timed && !quoteOnly(priced.items)) throw new OrderError(closed);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
@@ -541,6 +545,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // preço, taxa ou cupom mudaram entre a sacola e o envio: avisa em vez de cobrar outro valor
   if (input.expectedTotal != null && input.expectedTotal !== priced.total)
     throw new OrderError("Os preços da loja mudaram desde que você abriu a sacola. Atualize a página para ver o valor certo.");
+  // sem forma de pagamento só quando nada tem preço (pedido só de orçamento). Depois da conferência
+  // de preço: serviço que deixou de ser "a combinar" avisa da mudança, não pede um pagamento escondido
+  if (!input.payment && !quoteOnly(priced.items)) throw new OrderError(PAYMENT_MISSING);
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
   // ", s/n — Centro": número ou bairro sem a rua não é endereço que a loja encontre
   if (priced.mode === "DELIVERY" && !/^[\p{L}\p{N}]/u.test(input.customer.address)) throw new OrderError("Informe a rua do endereço de entrega.");

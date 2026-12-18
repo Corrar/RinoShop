@@ -101,4 +101,5 @@ export function visiblePortfolio(
   return out;
 }
 
-export const portfolioSectionTitle = (isService: boolean) => (isService ? "Trabalhos realizados" : "Galeria");
+export const portfolioSectionTitle = (isService: boolean, serviceKind?: string | null) =>
+  isService ? (serviceKind === "project" ? "Projetos realizados" : "Trabalhos realizados") : "Galeria";

@@ -8,6 +8,7 @@ import { notePlaceholder } from "@/lib/verticals";
 import type { ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
 import { estimateText } from "@/lib/price-type";
+import { quoteOnly } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useStorePage } from "./cart-context";
@@ -22,6 +23,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   // encomenda e horário marcado vão mesmo com a loja fechada
   const closed =
     closedByHours(store) &&
+    !quoteOnly(lines) &&
     !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays }))) &&
     !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   const paused = !store.acceptingOrders;
@@ -90,7 +92,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                   : "bg-ink text-white hover:bg-ink/90 active:scale-[.99]",
               )}
             >
-              <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : "Finalizar pedido"}</span>
+              <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : quoteOnly(lines) ? "Pedir orçamento" : "Finalizar pedido"}</span>
               <span className="shrink-0 tabular-nums">{estimateText(totals.total, totals.estimate, true)}</span>
             </button>
           </div>

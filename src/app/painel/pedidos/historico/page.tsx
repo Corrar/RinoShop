@@ -87,7 +87,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     {" · "}
                     {(o.mode && MODE[o.mode]) || "Combinar"}
                     {" · "}
-                    {o.payment ? PAY[o.payment] : "—"}
+                    {o.payment ? PAY[o.payment] : "A combinar"}
                   </p>
                   <span className="mt-1 sm:hidden">
                     <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode)} />
