@@ -5,13 +5,11 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { storeKindOf } from "@/lib/verticals";
 import { availability, hasAgenda, parseAgenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
-import { freeTimes, parseBooking, timeBookingOn } from "@/lib/booking";
+import { freeTimes, MAX_BOOKING_MINUTES as MAX_MINUTES, parseBooking, timeBookingOn } from "@/lib/booking";
 import { busyBlocks } from "@/lib/booking-server";
 import { slotDays } from "@/lib/preferred-slot";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
-/** o maior atendimento que a sacola pede (12 horas) */
-const MAX_MINUTES = 720;
 
 /**
  * Vagas da agenda do prestador nos próximos dias, para o seletor da sacola.

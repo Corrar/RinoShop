@@ -14,15 +14,19 @@ fizeram e recebem pedidos de orçamento. Hoje a vitrine deles parece uma loja: b
      obrigatória), "Prazo desejado" (escolha: Sem pressa, Até 3 meses, Até 1 mês).
 2. **Portfólio primeiro** (já acontece em loja de serviço); no ramo projetos o título vira
    "Projetos realizados".
-3. **"Pedir orçamento" no lugar de "Adicionar"** em todo serviço sob orçamento (QUOTE), em
-   qualquer loja de serviço: no cartão, na ficha e no botão de enviar.
+3. **Linguagem de orçamento** em todo serviço sob orçamento (QUOTE), em qualquer loja de serviço:
+   o cartão mostra "Sob orçamento"; a ficha, "Adicionar ao orçamento" (o item vai para a sacola,
+   ainda não é o envio); a barra, "Ver orçamento"; o envio, "Pedir orçamento".
 4. **Pedido só de orçamento não pergunta pagamento**: quando todos os itens da sacola são sob
    orçamento, a sacola se chama "Pedido de orçamento", some o bloco "Pagamento" e o envio é
-   "Enviar pedido de orçamento". O servidor aceita pagamento vazio só nesse caso; com qualquer
-   item de preço, o pagamento continua obrigatório. Quadro, impressão e acompanhamento
-   mostram "A combinar".
+   "Pedir orçamento" (curto para caber no celular). O servidor aceita pagamento vazio só nesse
+   caso; com qualquer item de preço, o pagamento continua obrigatório. Adicional pago num item
+   sob orçamento (ex.: urgência) não muda isso: o valor do pedido todo continua a combinar.
+   Entra mesmo com a loja fechada (a loja responde quando abrir); a pausa bloqueia. Quadro,
+   impressão e acompanhamento mostram "A combinar".
 5. **Botão no topo da loja**: no ramo projetos, um "Pedir orçamento" ao lado do WhatsApp leva
-   à lista de serviços.
+   à lista de serviços. Só aparece com algum serviço sob orçamento disponível e com a loja
+   recebendo pedidos.
 
 ## Não-objetivos
 - Anexar planta ou foto do terreno no pedido (fica para depois: precisa de upload do cliente).

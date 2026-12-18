@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronUp, ListPlus, Plus, X } from "lucide-react";
-import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, type OptionGroup } from "@/lib/cart";
+import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, MAX_OPTION_MINUTES, type OptionGroup } from "@/lib/cart";
 import type { PresetChoice } from "@/lib/service-kinds";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 type Preset = { label: string; min: number; max: number; choices: readonly PresetChoice[] };
 
 /** minutos a mais que a opção soma na duração do serviço */
-const MINUTE_STEPS = [0, 15, 30, 45, 60, 90, 120, 180, 240] as const;
+const MINUTE_STEPS = Array.from({ length: MAX_OPTION_MINUTES / 15 + 1 }, (_, i) => i * 15);
 const minuteLabel = (m: number) => (m === 0 ? "+0 min" : m < 60 ? `+${m} min` : m % 60 ? `+${Math.floor(m / 60)}h${m % 60}` : `+${m / 60}h`);
 
 const FOOD_PRESETS: Preset[] = [
@@ -67,15 +67,23 @@ export function ProductOptionsEditor({
   initial,
   presets = FOOD_PRESETS,
   withMinutes = false,
+  onChange,
 }: {
   initial: OptionGroup[];
   presets?: readonly Preset[];
   withMinutes?: boolean;
+  /** a prévia do formulário acompanha (faixa de duração) */
+  onChange?: (groups: ReturnType<typeof serialize>) => void;
 }) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => toDraft(initial));
+  const change = (fn: (all: DraftGroup[]) => DraftGroup[]) => {
+    const next = fn(groups);
+    setGroups(next);
+    onChange?.(serialize(next));
+  };
 
   const update = (gid: string, fn: (g: DraftGroup) => DraftGroup) =>
-    setGroups((all) =>
+    change((all) =>
       all.map((g) => {
         if (g.id !== gid) return g;
         const next = fn(g);
@@ -99,11 +107,11 @@ export function ProductOptionsEditor({
           ),
         }
       : { id: newId(), name: "", min: 1, max: 1, choices: [{ id: newId(), name: "", price: "", minutes: 0 }] };
-    setGroups((all) => [...all, g]);
+    change((all) => [...all, g]);
   }
 
   const move = (i: number, d: -1 | 1) =>
-    setGroups((all) => {
+    change((all) => {
       const j = i + d;
       if (j < 0 || j >= all.length) return all;
       const next = [...all];
@@ -141,7 +149,7 @@ export function ProductOptionsEditor({
                 <IconBtn label="Descer grupo" onClick={() => move(i, 1)} disabled={i === groups.length - 1}>
                   <ChevronDown />
                 </IconBtn>
-                <IconBtn label={`Remover grupo ${g.name || i + 1}`} onClick={() => setGroups((all) => all.filter((x) => x.id !== g.id))}>
+                <IconBtn label={`Remover grupo ${g.name || i + 1}`} onClick={() => change((all) => all.filter((x) => x.id !== g.id))}>
                   <X />
                 </IconBtn>
               </div>

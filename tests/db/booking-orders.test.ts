@@ -35,10 +35,11 @@ let service: { id: string };
 let plain: { id: string };
 
 const extraProducts: string[] = [];
-const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[] } = {}) =>
+const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[]; expectedMinutes?: number } = {}) =>
   createAppOrder(
     {
       idemKey: randomUUID(),
+      ...(opts.expectedMinutes != null ? { expectedMinutes: opts.expectedMinutes } : {}),
       storeId: store.id,
       lines: [{ productId: opts.productId ?? service.id, qty: 1, note: "", ...(opts.options ? { options: opts.options } : {}) }],
       mode: "PICKUP",
@@ -194,5 +195,13 @@ describe("opções que somam tempo (banho e tosa)", () => {
     // pequeno de pelo curto: só a duração do serviço
     const small = await book(`${DAY}|08:00`, { productId: pet.id, options: ["pp", "pc"] });
     expect((await saved(small.id)).slotMinutes).toBe(60);
+  });
+
+  it("tempo do serviço mudou com a página aberta: avisa em vez de reservar outro tempo", async () => {
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    // a sacola via 30 min; o serviço agora leva 60
+    await expect(book(`${DAY}|09:00`, { expectedMinutes: 30 })).rejects.toThrow("O tempo do atendimento mudou");
+    const ok = await book(`${DAY}|09:00`, { expectedMinutes: 60 });
+    expect((await saved(ok.id)).slotMinutes).toBe(60);
   });
 });

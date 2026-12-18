@@ -13,7 +13,7 @@ import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quot
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { periodOver, SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
-import { bookingMinutes } from "@/lib/booking";
+import { bookingMinutes, bookingTooLong } from "@/lib/booking";
 import { durationText } from "@/lib/service-questions";
 import { TimeSlotPicker, type TimeDay, type TimePro } from "./time-slot-picker";
 import { cn, whatsappLink } from "@/lib/utils";
@@ -113,6 +113,11 @@ function CartBody({ titleId }: { titleId: string }) {
   const useTime = store.kind === "service" && timeMode && bookMinutes > 0;
   const timeOk = Boolean(slotDayPick && timePick && timeDays?.find((d) => d.day === slotDayPick)?.times.includes(timePick));
   const timeFull = useTime && Array.isArray(timeDays) && timeDays.length > 0 && timeDays.every((d) => d.times.length === 0);
+  // mais tempo do que cabe num turno da loja: nenhum dia vai ter horário, e o motivo é outro
+  const timeLong = useTime && bookingTooLong(bookMinutes, store.openingHours);
+  const timeFullText = timeLong
+    ? `Esse atendimento leva ${durationText(bookMinutes).replace("≈ ", "cerca de ")}, mais do que a loja atende num turno. Tire algum item ou combine pelo WhatsApp.`
+    : "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp.";
   // nenhuma vaga nos próximos dias
   const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
   // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
@@ -200,7 +205,7 @@ function CartBody({ titleId }: { titleId: string }) {
     // horário marcado: sem dia e hora o pedido não entra
     if (useTime && !timeOk) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast.error(timeFull ? "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp." : "Escolha o dia e o horário do atendimento.");
+      toast.error(timeFull || timeLong ? timeFullText : "Escolha o dia e o horário do atendimento.");
       return;
     }
     // loja com agenda: o dia e o período entram na contagem das vagas, então são obrigatórios
@@ -241,6 +246,7 @@ function CartBody({ titleId }: { titleId: string }) {
         payment,
         changeFor: draft.changeFor,
         expectedTotal: totals.total,
+        ...(useTime ? { expectedMinutes: bookMinutes } : {}),
         preferredSlot,
         professionalId: useTime ? timePro : null,
       });
@@ -426,13 +432,13 @@ function CartBody({ titleId }: { titleId: string }) {
         {/* ENTREGA / RETIRADA */}
         <Block title={store.kind === "service" ? "Onde vai ser o atendimento?" : "Como você quer receber?"} field="mode" error={errors.mode}>
           {modes.length ? (
-            <div className={cn("grid gap-2", modes.length > 1 && "grid-cols-2")} role="radiogroup" aria-label="Entrega ou retirada">
+            <div className={cn("grid gap-2", modes.length > 1 && "grid-cols-2")} role="radiogroup" aria-label={store.kind === "service" ? "Onde vai ser o atendimento" : "Entrega ou retirada"}>
               {modes.map((m) => (
                 <ModeCard key={m} m={m} active={mode === m} onSelect={() => ctx.setMode(m)} leadDays={leadDays} />
               ))}
             </div>
           ) : (
-            <p className="rounded-[14px] bg-sunken p-3.5 text-[13.5px] text-fg-2">Combine a entrega ou retirada direto com a loja.</p>
+            <p className="rounded-[14px] bg-sunken p-3.5 text-[13.5px] text-fg-2">{store.kind === "service" ? "Combine com a loja onde vai ser o atendimento." : "Combine a entrega ou retirada direto com a loja."}</p>
           )}
         </Block>
 
@@ -507,8 +513,8 @@ function CartBody({ titleId }: { titleId: string }) {
             field="slot"
             title="Quando você quer ser atendido?"
             hint={
-              timeFull
-                ? "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp."
+              timeFull || timeLong
+                ? timeFullText
                 : `O atendimento leva ${durationText(bookMinutes).replace("≈ ", "cerca de ")}. Escolha um horário livre.`
             }
           >

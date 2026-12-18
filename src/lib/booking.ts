@@ -62,6 +62,20 @@ export function openIntervals(openingHours: string | null | undefined, weekday: 
     });
 }
 
+/** o maior atendimento que a sacola marca (12 horas) */
+export const MAX_BOOKING_MINUTES = 720;
+
+/**
+ * A sacola pede mais tempo do que cabe num turno da loja (ou mais de 12h): nenhum dia
+ * vai ter horário livre, e a sacola diz isso em vez de "não há horário livre".
+ */
+export function bookingTooLong(minutes: number, openingHours: string | null | undefined): boolean {
+  if (minutes <= 0) return false;
+  if (minutes > MAX_BOOKING_MINUTES) return true;
+  const longest = Math.max(0, ...[0, 1, 2, 3, 4, 5, 6].flatMap((d) => openIntervals(openingHours, d).map(([a, b]) => b - a)));
+  return longest > 0 && minutes > longest;
+}
+
 /** Horário marcado só vale com o horário de funcionamento cadastrado */
 export function timeBookingOn(b: Booking, openingHours: string | null | undefined): boolean {
   if (b.mode !== "TIME") return false;

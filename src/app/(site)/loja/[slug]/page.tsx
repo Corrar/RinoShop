@@ -11,7 +11,7 @@ import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
-import { cleanPriceType, priceText } from "@/lib/price-type";
+import { cleanPriceType, priceText, showQuoteAction } from "@/lib/price-type";
 import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
@@ -257,7 +257,15 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     socials: storeSocialLinks(store),
     website: store.website,
     // projetos e consultoria: o cliente pede orçamento, não "compra"; o botão leva à lista de serviços
-    quote: isServiceStore && store.serviceKind === "project" && !store.catalogOnRequest && menu.length > 0 ? `#${CATALOG_ANCHOR}` : null,
+    quote: showQuoteAction({
+      isService: isServiceStore,
+      serviceKind: store.serviceKind,
+      catalogOnRequest: store.catalogOnRequest,
+      acceptingOrders: store.acceptingOrders,
+      priceTypes: menu.filter((p) => p.available).map((p) => p.priceType),
+    })
+      ? `#${CATALOG_ANCHOR}`
+      : null,
   };
 
   const info: StoreInfoData = {

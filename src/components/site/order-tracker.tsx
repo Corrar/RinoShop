@@ -11,7 +11,7 @@ import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } fr
 import { ORDER_WAIT_ALERT_MIN, orderStatusLabel } from "@/lib/constants";
 import { date, elapsedText, money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
-import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
+import { orderDeliveryText, orderDiscounts, quoteOnly } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -407,7 +407,7 @@ export function OrderTracker({
               </span>
             </p>
           )}
-          {order.payment && (
+          {order.payment ? (
             <p className="flex items-start gap-2">
               <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />
               <span>
@@ -415,6 +415,15 @@ export function OrderTracker({
                 {order.payment === "CASH" && (order.changeFor ? ` (troco para ${money(order.changeFor)})` : " (sem troco)")}
               </span>
             </p>
+          ) : (
+            quoteOnly(order.items) && (
+              <p className="flex items-start gap-2">
+                <ReceiptText className="mt-0.5 size-4 shrink-0 text-fg-3" />
+                <span>
+                  Pagamento: <b className="font-medium">a combinar</b> com a loja, junto com o orçamento
+                </span>
+              </p>
+            )
           )}
         </div>
       </section>

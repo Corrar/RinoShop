@@ -402,6 +402,8 @@ export const checkoutSchema = orderInputSchema.extend({
   changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
   /** total que o cliente viu na sacola: se o servidor chegar a outro valor, o pedido não entra */
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
+  /** tempo de atendimento que a sacola mostrou (horário marcado) */
+  expectedMinutes: z.number().int().min(0).max(10_000).optional(),
   /** serviço: dia e período em que o cliente prefere ser atendido ("AAAA-MM-DD|PERÍODO") */
   preferredSlot: z.string().max(24).nullable().optional(),
   /** horário marcado: profissional escolhida (null = sem preferência) */
@@ -502,6 +504,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   }
   const timed = slotMinutes > 0 && chosen?.time !== undefined ? { day: chosen.day, time: chosen.time } : null;
   if (slotMinutes > 0 && !timed) throw new OrderError(BOOKING_MISSING_MESSAGE);
+  // a loja mudou o tempo do serviço com a página aberta: o cliente escolheu o horário vendo outra duração
+  if (timed && input.expectedMinutes != null && input.expectedMinutes !== slotMinutes)
+    throw new OrderError("O tempo do atendimento mudou desde que você abriu a página. Atualize a página e escolha o horário de novo.");
   const professionalId = timed ? input.professionalId?.trim() || null : null;
   if (professionalId && !priced.booking.pros.some((p) => p.id === professionalId))
     throw new OrderError("Essa profissional não está mais na agenda da loja. Atualize a página e escolha de novo.");

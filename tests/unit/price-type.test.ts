@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addLine, buildOrderMessage, computeTotals, resolveLines, type CartProduct } from "@/lib/cart";
-import { cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText } from "@/lib/price-type";
+import { cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, showQuoteAction } from "@/lib/price-type";
 import { deliveryFeeLabel, deliveryLabel, storeKindOf } from "@/lib/verticals";
 
 const nbsp = (s: string) => s.replace(/ /g, " ");
@@ -162,5 +162,23 @@ describe("pedido só de orçamento", () => {
     const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null });
     const msg = buildOrderMessage({ storeName: "Studio", lines, totals: t, mode: "PICKUP", customer: { name: "Ana" }, payment: null, kind: "service" });
     expect(msg).toContain("*Pagamento:* a combinar");
+  });
+});
+
+describe("botão Pedir orçamento no topo da loja", () => {
+  const base = { isService: true, serviceKind: "project", catalogOnRequest: false, acceptingOrders: true, priceTypes: ["QUOTE", "FIXED"] };
+  it("loja de projetos com serviço sob orçamento", () => {
+    expect(showQuoteAction(base)).toBe(true);
+  });
+  it("sem nenhum serviço sob orçamento, não aparece", () => {
+    expect(showQuoteAction({ ...base, priceTypes: ["FIXED", "FROM"] })).toBe(false);
+  });
+  it("loja pausada, não aparece", () => {
+    expect(showQuoteAction({ ...base, acceptingOrders: false })).toBe(false);
+  });
+  it("outro ramo ou catálogo sob consulta, não aparece", () => {
+    expect(showQuoteAction({ ...base, serviceKind: "pet" })).toBe(false);
+    expect(showQuoteAction({ ...base, catalogOnRequest: true })).toBe(false);
+    expect(showQuoteAction({ ...base, isService: false })).toBe(false);
   });
 });
