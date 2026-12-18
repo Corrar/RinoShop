@@ -178,6 +178,8 @@ model Store {
   loyaltyCardName        String?
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
   deletedAt              DateTime?
+  /// último lembrete semanal por push (segunda de manhã); evita mandar duas vezes na mesma semana
+  weeklyDigestAt         DateTime?
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
