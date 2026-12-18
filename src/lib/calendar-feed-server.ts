@@ -33,6 +33,8 @@ export async function calendarOrders(storeId: string, now = new Date()): Promise
       mode: true,
       items: true,
       updatedAt: true,
+      slotMinutes: true,
+      professionalName: true,
     },
   });
   return rows.map((o) => ({ ...o, customerName: o.customerName ?? "", customerPhone: o.customerPhone ?? "", address: o.address ?? "", items: readOrderItems(o.items) }));

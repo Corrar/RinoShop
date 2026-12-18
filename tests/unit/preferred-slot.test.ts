@@ -91,3 +91,15 @@ describe("horário marcado no mesmo campo", () => {
     expect(slotText("2026-12-19|MORNING", FRI, { minutes: 90, professional: "Ana" })).toBe("amanhã, de manhã");
   });
 });
+
+describe("texto do pedido gravado", () => {
+  it("junta duração e profissional só na hora marcada", async () => {
+    const { orderSlotText, isTimedSlot } = await import("@/lib/preferred-slot");
+    const FRI = new Date("2026-12-18T13:00:00Z");
+    expect(orderSlotText({ preferredSlot: "2026-12-19|14:00", slotMinutes: 60, professionalName: "Bia" }, FRI)).toBe("amanhã, às 14:00 · com Bia · 1h");
+    expect(orderSlotText({ preferredSlot: "2026-12-19|MORNING" }, FRI)).toBe("amanhã, de manhã");
+    expect(isTimedSlot("2026-12-19|14:00")).toBe(true);
+    expect(isTimedSlot("2026-12-19|ANY")).toBe(false);
+    expect(isTimedSlot(null)).toBe(false);
+  });
+});

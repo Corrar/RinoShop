@@ -121,3 +121,12 @@ export function slotText(
   const long = extra?.minutes && extra.minutes > 0 ? ` · ${spanText(extra.minutes)}` : "";
   return `${day}, às ${s.time}${who}${long}`;
 }
+
+/** O pedido tem hora marcada (e não só período)? */
+export const isTimedSlot = (raw: string | null | undefined) => parseSlot(raw)?.time !== undefined;
+
+/** slotText de um pedido gravado, com duração e profissional da hora marcada */
+export const orderSlotText = (
+  o: { preferredSlot: string | null; slotMinutes?: number | null; professionalName?: string | null },
+  now = new Date(),
+) => slotText(o.preferredSlot, now, { minutes: o.slotMinutes, professional: o.professionalName });

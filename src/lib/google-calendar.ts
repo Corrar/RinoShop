@@ -212,7 +212,7 @@ export type GoogleEvent = {
 
 /** O evento do pedido no formato da API (null = pedido sem dia) */
 export function googleEvent(o: CalendarOrder, panelUrl: string): GoogleEvent | null {
-  const t = slotTimes(o.preferredSlot);
+  const t = slotTimes(o.preferredSlot, o.slotMinutes);
   if (!t) return null;
   return {
     id: googleEventId(o.id),

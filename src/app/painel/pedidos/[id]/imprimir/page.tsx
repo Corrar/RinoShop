@@ -3,7 +3,7 @@ import { answerLabel } from "@/lib/service-questions";
 import { notFound } from "next/navigation";
 import { requireMerchant } from "@/lib/auth";
 import { getBoardOrder } from "@/lib/orders";
-import { slotText } from "@/lib/preferred-slot";
+import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
@@ -37,7 +37,11 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
           <p className="text-[22px] font-bold">{orderNumber(o.number)}</p>
           <p>{date(o.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
           <p className="font-bold uppercase">{o.mode === "DELIVERY" ? (service ? "No endereço do cliente" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}</p>
-          {slotText(o.preferredSlot) && <p className="font-bold">PREFERE: {slotText(o.preferredSlot).toUpperCase()}</p>}
+          {orderSlotText(o) && (
+            <p className="font-bold">
+              {isTimedSlot(o.preferredSlot) ? "MARCADO" : "PREFERE"}: {orderSlotText(o).toUpperCase()}
+            </p>
+          )}
           {o.status === "CANCELLED" && <p className="font-bold">*** CANCELADO ***</p>}
         </div>
         <ul className="grid gap-1 border-b border-dashed border-black py-2">

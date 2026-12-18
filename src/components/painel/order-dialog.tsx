@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
-import { slotText } from "@/lib/preferred-slot";
+import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
@@ -116,10 +116,14 @@ export function OrderDialog({
             </div>
           </Box>
 
-          {slotText(o.preferredSlot) && (
-            <Box title="Quando o cliente prefere" icon={<Clock className="size-4" />}>
-              <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{slotText(o.preferredSlot)}</p>
-              <p className="text-[13px] text-fg-2">É uma preferência. Confirme o dia e o horário com o cliente.</p>
+          {orderSlotText(o) && (
+            <Box title={isTimedSlot(o.preferredSlot) ? "Horário marcado" : "Quando o cliente prefere"} icon={<Clock className="size-4" />}>
+              <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{orderSlotText(o)}</p>
+              <p className="text-[13px] text-fg-2">
+                {isTimedSlot(o.preferredSlot)
+                  ? "O cliente escolheu um horário livre da sua agenda. Ele fica reservado até o pedido ser cancelado."
+                  : "É uma preferência. Confirme o dia e o horário com o cliente."}
+              </p>
               {calendarHref && (
                 <a
                   href={calendarHref}
