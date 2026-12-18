@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { cartItems, cartSignature, shouldSync } from "@/lib/cart-reminder-rules";
+import { cartItems, cartSignature, hiddenAfter, shouldSync, syncDelay } from "@/lib/cart-reminder-rules";
 import { syncCartReminder } from "@/app/(site)/cart-reminder-actions";
-import { useActiveCart } from "./active-cart";
+import { activeCartNow, cartCardHiddenStore, useActiveCart } from "./active-cart";
 
 const SIG_KEY = "rinoshop:cart-reminder-sig";
-const DEBOUNCE_MS = 3000;
 
 function lastSig(): string | null {
   try {
@@ -36,6 +35,13 @@ export function CartReminderSync() {
   const sig = cartSignature(storeId, items);
 
   useEffect(() => {
+    // na hidratação o render ainda vê "sem sacola": só age quando o render bate com o aparelho
+    const live = activeCartNow();
+    const liveItems = cartItems(live);
+    if (cartSignature(liveItems ? (live?.storeId ?? null) : null, liveItems) !== sig) return;
+    // sacola esvaziada (pedido feito): o cartão escondido volta a valer para a próxima sacola
+    const hidden = cartCardHiddenStore.get();
+    if (hiddenAfter(hidden, sig) !== hidden) cartCardHiddenStore.remove();
     if (!shouldSync(lastSig(), sig)) return;
     let alive = true;
     const t = window.setTimeout(async () => {
@@ -47,7 +53,7 @@ export function CartReminderSync() {
       } catch {
         /* sem rede ou sem storage: fica para a próxima */
       }
-    }, DEBOUNCE_MS);
+    }, syncDelay(sig));
     return () => {
       alive = false;
       window.clearTimeout(t);

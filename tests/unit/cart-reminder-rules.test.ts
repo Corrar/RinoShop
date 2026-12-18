@@ -4,7 +4,10 @@ import {
   cartItems,
   cartReminderPush,
   cartSignature,
+  hiddenAfter,
+  isDiscreetStore,
   itemsText,
+  syncDelay,
   reminderDue,
   shouldSync,
   waitingCart,
@@ -105,5 +108,25 @@ describe("waitingCart", () => {
     expect(waitingCart(null, null)).toBeNull();
     expect(waitingCart(cart([]), null)).toBeNull();
     expect(waitingCart(cart([line(2)], { storeSlug: "" }), null)).toBeNull();
+  });
+});
+
+describe("correções da revisão", () => {
+  it("sacola que virou pedido avisa o servidor na hora; mudança comum espera 3 s", () => {
+    expect(syncDelay("0")).toBe(0);
+    expect(syncDelay("s1:2")).toBe(3000);
+  });
+  it("sacola esvaziada libera o cartão escondido para a próxima sacola", () => {
+    expect(hiddenAfter("s1:2", "0")).toBeNull();
+    expect(hiddenAfter("s1:2", "s1:3")).toBe("s1:2");
+    expect(hiddenAfter(null, "s1:2")).toBeNull();
+  });
+  it("farmácia e saúde (principal, extra ou ramo) não mostram o nome na tela bloqueada", () => {
+    expect(isDiscreetStore({ categorySlug: "farmacias", extraCategorySlug: null, serviceKind: null })).toBe(true);
+    expect(isDiscreetStore({ categorySlug: "lanches", extraCategorySlug: "farmacias", serviceKind: null })).toBe(true);
+    expect(isDiscreetStore({ categorySlug: "saude", extraCategorySlug: null, serviceKind: null })).toBe(true);
+    expect(isDiscreetStore({ categorySlug: "servicos", extraCategorySlug: "saude", serviceKind: null })).toBe(true);
+    expect(isDiscreetStore({ categorySlug: "servicos", extraCategorySlug: null, serviceKind: "health" })).toBe(true);
+    expect(isDiscreetStore({ categorySlug: "lanches", extraCategorySlug: null, serviceKind: null })).toBe(false);
   });
 });

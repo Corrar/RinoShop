@@ -7,13 +7,12 @@ import {
   CART_MIN_IDLE_MS,
   CART_PRUNE_MS,
   cartReminderPush,
+  isDiscreetStore,
   reminderDue,
 } from "./cart-reminder-rules";
 
 /** aviso de rotina: o celular pode estar desligado de manhã; vale até o fim do dia */
 const DELIVERY = { ttl: 12 * 3600, urgency: "normal" as const };
-/** farmácia: a notificação não diz o nome da loja (tela bloqueada) */
-const DISCREET_CATEGORIES = new Set(["farmacias"]);
 const activeStore = { status: "ACTIVE" as const, deletedAt: null };
 
 type Sub = { endpoint: string; p256dh: string; auth: string };
@@ -70,7 +69,15 @@ export async function sendCartReminders({
       items: true,
       cartAt: true,
       remindedAt: true,
-      store: { select: { name: true, slug: true, category: { select: { slug: true } } } },
+      store: {
+        select: {
+          name: true,
+          slug: true,
+          serviceKind: true,
+          category: { select: { slug: true } },
+          extraCategory: { select: { slug: true } },
+        },
+      },
     },
     orderBy: { cartAt: "asc" },
   });
@@ -88,7 +95,11 @@ export async function sendCartReminders({
       items: r.items,
       storeName: r.store.name,
       storeSlug: r.store.slug,
-      discreet: DISCREET_CATEGORIES.has(r.store.category.slug),
+      discreet: isDiscreetStore({
+        categorySlug: r.store.category.slug,
+        extraCategorySlug: r.store.extraCategory?.slug ?? null,
+        serviceKind: r.store.serviceKind,
+      }),
     });
     try {
       const { sent, dead } = await deliverPush([r], payload, DELIVERY);

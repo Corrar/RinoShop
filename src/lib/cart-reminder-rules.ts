@@ -75,3 +75,18 @@ export function waitingCart(
   if (sig === hiddenSig) return null;
   return { storeName: cart.storeName || "loja", storeSlug: cart.storeSlug, items, sig };
 }
+
+/** espera antes de avisar o servidor; sacola que virou pedido (ou esvaziou) vai na hora, antes de a pessoa sair */
+export const syncDelay = (sig: string) => (sig === "0" ? 0 : 3000);
+
+/** Sacola esvaziada (pedido feito): o cartão escondido volta a valer para a próxima sacola */
+export const hiddenAfter = (hidden: string | null, sig: string): string | null => (sig === "0" ? null : hidden);
+
+/**
+ * Notificação sem o nome da loja: farmácia ou saúde (categoria principal ou extra, ou ramo
+ * "health", a mesma regra de isHealthStore). A tela bloqueada é vista por outras pessoas.
+ */
+export function isDiscreetStore(s: { categorySlug: string; extraCategorySlug: string | null; serviceKind: string | null }): boolean {
+  const sensitive = (slug: string | null) => slug === "farmacias" || slug === "saude";
+  return sensitive(s.categorySlug) || sensitive(s.extraCategorySlug) || s.serviceKind === "health";
+}

@@ -41,7 +41,10 @@ function endpoint(suffix = "") {
 }
 const sub = (e: string) => ({ endpoint: e, p256dh: "k".repeat(30), auth: "a".repeat(10) });
 
-async function makeStore(name: string, opts: { status?: "ACTIVE" | "PENDING" | "SUSPENDED"; categoryId?: string; deleted?: boolean } = {}) {
+async function makeStore(
+  name: string,
+  opts: { status?: "ACTIVE" | "PENDING" | "SUSPENDED"; categoryId?: string; deleted?: boolean; serviceKind?: string } = {},
+) {
   const owner = await db.user.create({
     data: { email: `${TAG}-${ids.users.length}@teste.vitraa`, name: "Dono", passwordHash: "x", role: "MERCHANT" },
     select: { id: true },
@@ -56,6 +59,7 @@ async function makeStore(name: string, opts: { status?: "ACTIVE" | "PENDING" | "
       name,
       status: opts.status ?? "ACTIVE",
       deletedAt: opts.deleted ? NOW : null,
+      serviceKind: opts.serviceKind ?? null,
       whatsapp: "18990000000",
       city: "Rinópolis",
       state: "SP",
@@ -181,6 +185,13 @@ describe("sendCartReminders", () => {
     const payload = JSON.parse(sent[0].body);
     expect(payload.body).toBe("Você deixou 1 item na sacola. É só continuar de onde parou.");
     expect(payload.body).not.toContain("Drogaria");
+  });
+
+  it("loja de saúde: a notificação também não diz o nome", async () => {
+    const clinica = await makeStore("Clínica Mente Sã Teste", { serviceKind: "health" });
+    await reminder(clinica.id, ago(13 * H), { items: 1 });
+    await run();
+    expect(JSON.parse(sent[0].body).body).toBe("Você deixou 1 item na sacola. É só continuar de onde parou.");
   });
 
   it("aparelho que cancelou (410) some; erro do serviço deixa para a próxima rodada", async () => {

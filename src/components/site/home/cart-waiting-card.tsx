@@ -3,19 +3,15 @@
 import Link from "next/link";
 import { ShoppingBag, X } from "lucide-react";
 import { itemsText, waitingCart } from "@/lib/cart-reminder-rules";
-import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
-import { useActiveCart } from "@/components/site/cart/active-cart";
+import { useLocalStore } from "@/components/site/cart/local-store";
+import { cartCardHiddenStore, useActiveCart } from "@/components/site/cart/active-cart";
 import { cn } from "@/lib/utils";
 
-/** assinatura da sacola cujo cartão foi escondido: volta quando a sacola muda */
-const hiddenStore = createLocalStore<string | null>("rinoshop:cart-card-hidden", null, (v) =>
-  typeof v === "string" && v.length < 80 ? v : null,
-);
 
 /** "Sua sacola está esperando" + a loja e quantos itens: a sacola ativa deste aparelho, com atalho para a loja */
 export function CartWaitingCard({ className }: { className?: string }) {
   const cart = useActiveCart();
-  const hidden = useLocalStore(hiddenStore);
+  const hidden = useLocalStore(cartCardHiddenStore);
   const w = waitingCart(cart, hidden);
   if (!w) return null;
   return (
@@ -37,7 +33,7 @@ export function CartWaitingCard({ className }: { className?: string }) {
         </Link>
         <button
           type="button"
-          onClick={() => hiddenStore.set(w.sig)}
+          onClick={() => cartCardHiddenStore.set(w.sig)}
           aria-label="Esconder lembrete da sacola"
           className="-mr-1 grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-sunken"
         >
