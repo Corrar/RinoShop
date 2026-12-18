@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationMessage, checklistItems, isStalled, STALLED_DAYS } from "@/lib/store-readiness";
+import { activationMessage, checklistItems, isStalled, lastOrderLabel, STALLED_DAYS } from "@/lib/store-readiness";
 
 const hours = JSON.stringify({ "1": [["08:00", "18:00"]] });
 const complete = { logoUrl: "/l.png", coverUrl: "/c.png", description: "Farmácia com tudo para a sua saúde.", openingHours: hours, catalogOnRequest: false };
@@ -62,5 +62,15 @@ describe("mensagem para chamar o lojista", () => {
   it("loja completa: fala da divulgação e do primeiro pedido", () => {
     const c = checklistItems(complete, all);
     expect(activationMessage("Pet do Zé", c.items)).toMatch(/primeiro pedido/i);
+  });
+});
+
+describe("data do último pedido (admin)", () => {
+  const now = new Date("2026-12-18T15:00:00Z");
+  it("no ano corrente: só dia e mês", () => {
+    expect(lastOrderLabel(new Date("2026-03-05T15:00:00Z"), now)).toBe("05/03");
+  });
+  it("em outro ano: mostra o ano, para não parecer recente", () => {
+    expect(lastOrderLabel(new Date("2025-12-20T15:00:00Z"), now)).toBe("20/12/2025");
   });
 });

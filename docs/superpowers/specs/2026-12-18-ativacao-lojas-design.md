@@ -24,7 +24,7 @@ Passos, nesta ordem:
 5. **Coloque foto em 5 produtos** (produtos disponíveis com foto ≥ 5). Sai da lista na
    loja com "Produtos sob consulta".
 6. **Escreva uma descrição** (≥ 20 caracteres).
-7. **Crie um cupom** (algum cupom).
+7. **Crie um cupom** (um cupom que o cliente consiga usar hoje: ativo, no prazo e com unidades).
 8. **Divulgue sua loja** → /painel/divulgar. Feito quando o lojista baixou uma peça do kit,
    copiou ou compartilhou o link (evento KIT_SHARE), ou quando a loja já recebeu visita
    pelo QR code.
@@ -33,7 +33,7 @@ O WhatsApp não entra: o cadastro da empresa já exige o WhatsApp com DDD.
 
 ## Admin: Ativação
 
-Nova aba "Ativação" na página Lojas do admin (/admin/lojas/ativacao). Só lojas ativas.
+Página "Ativação" (/admin/lojas/ativacao), aberta pelo botão "Ativação" no topo da página Lojas do admin (as abas de lá são filtros de status). Só lojas ativas.
 
 - **Resumo no topo:** lojas ativas, prontas (todos os passos), com pedido, paradas.
 - **Parada:** nenhum pedido nos últimos 14 dias (ou nunca).

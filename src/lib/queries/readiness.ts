@@ -2,27 +2,47 @@ import "server-only";
 import { db } from "@/lib/db";
 import { activationMessage, checklistItems, isStalled, type ReadinessCounts } from "@/lib/store-readiness";
 import { whatsappLink } from "@/lib/utils";
+import { activeCouponWhere } from "@/lib/queries/public";
 
 /**
  * Contagens do checklist "Sua loja pronta para vender" para várias lojas de uma vez
  * (o painel pede uma; o admin, todas as ativas). Sem N+1: um groupBy por dado.
  */
-export async function readinessCounts(storeIds: string[]): Promise<Map<string, ReadinessCounts>> {
+export async function readinessCounts(storeIds: string[], now = new Date()): Promise<Map<string, ReadinessCounts>> {
   const where = { storeId: { in: storeIds } };
-  const [products, photos, coupons, shared] = await Promise.all([
-    db.product.groupBy({ by: ["storeId"], where: { ...where, available: true }, _count: { _all: true } }),
-    db.product.groupBy({ by: ["storeId"], where: { ...where, available: true, imageUrl: { not: null } }, _count: { _all: true } }),
-    db.coupon.groupBy({ by: ["storeId"], where, _count: { _all: true } }),
+  const byStore = { by: ["storeId"] as ["storeId"], _count: { _all: true } as const };
+  const [products, photos, coupons, kit, qr] = await Promise.all([
+    db.product.groupBy({ ...byStore, where: { ...where, available: true } }),
+    db.product.groupBy({ ...byStore, where: { ...where, available: true, imageUrl: { not: null } } }),
+    // só cupom que o cliente consegue usar hoje (ativo, no prazo e com unidades)
+    db.coupon.groupBy({ ...byStore, where: { ...where, ...activeCouponWhere(now) } }),
     // divulgou: baixou ou compartilhou o kit, ou alguém já chegou pelo QR code
-    db.storeEvent.groupBy({ by: ["storeId"], where: { ...where, OR: [{ type: "KIT_SHARE" }, { type: "VIEW", source: "QR" }] }, _count: { _all: true } }),
+    // (índice storeId+type+source: não varre as visitas comuns)
+    db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "KIT_SHARE" } }),
+    db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "VIEW", source: "QR" } }),
   ]);
-  const count = (rows: { storeId: string; _count: { _all: number } }[], id: string) => rows.find((r) => r.storeId === id)?._count._all ?? 0;
+  const index = (rows: { storeId: string; _count: { _all: number } }[]) => new Map(rows.map((r) => [r.storeId, r._count._all]));
+  const [p, ph, c, k, q] = [products, photos, coupons, kit, qr].map(index);
   return new Map(
     storeIds.map((id) => [
       id,
-      { products: count(products, id), withPhoto: count(photos, id), coupons: count(coupons, id), shared: count(shared, id) > 0 },
+      { products: p.get(id) ?? 0, withPhoto: ph.get(id) ?? 0, coupons: c.get(id) ?? 0, shared: (k.get(id) ?? 0) + (q.get(id) ?? 0) > 0 },
     ]),
   );
+}
+
+/**
+ * Marca "Divulgue sua loja": basta um registro por loja (o checklist só pergunta se
+ * já divulgou), então cliques repetidos não enchem a tabela.
+ */
+export async function recordKitShare(storeId: string, how: string): Promise<void> {
+  try {
+    const already = await db.storeEvent.findFirst({ where: { storeId, type: "KIT_SHARE" }, select: { id: true } });
+    if (!already) await db.storeEvent.create({ data: { storeId, type: "KIT_SHARE", source: "DIRECT", refId: how.slice(0, 40) } });
+  } catch (e) {
+    // métrica nunca derruba o download do kit nem o compartilhamento
+    console.error("recordKitShare", e);
+  }
 }
 
 export type ActivationRow = Awaited<ReturnType<typeof activationRows>>[number];
@@ -48,12 +68,13 @@ export async function activationRows(now = new Date()) {
   });
   const ids = stores.map((s) => s.id);
   const [counts, orders] = await Promise.all([
-    readinessCounts(ids),
+    readinessCounts(ids, now),
     db.order.groupBy({ by: ["storeId"], where: { storeId: { in: ids }, status: { not: "CANCELLED" } }, _count: { _all: true }, _max: { createdAt: true } }),
   ]);
+  const orderOf = new Map(orders.map((r) => [r.storeId, r]));
   const rows = stores.map((s) => {
     const checklist = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
-    const o = orders.find((r) => r.storeId === s.id);
+    const o = orderOf.get(s.id);
     const lastOrderAt = o?._max.createdAt ?? null;
     return {
       id: s.id,
