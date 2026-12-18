@@ -1,0 +1,79 @@
+import { parseHours } from "./hours";
+
+/**
+ * "Sua loja pronta para vender": os passos que levam a loja ao primeiro pedido. O painel
+ * mostra ao lojista o que falta; o admin usa a mesma conta para achar lojas paradas.
+ * Função pura: quem chama conta produtos, fotos, cupons e divulgação no banco.
+ */
+export type ChecklistItem = { key: string; label: string; hint: string; done: boolean; href: string; short: string };
+
+export type ReadinessStore = {
+  logoUrl: string | null;
+  coverUrl: string | null;
+  description: string;
+  openingHours: string;
+  /** "Produtos sob consulta": a loja não precisa cadastrar o estoque */
+  catalogOnRequest: boolean;
+};
+
+export type ReadinessCounts = {
+  /** produtos disponíveis */
+  products: number;
+  /** produtos disponíveis com foto */
+  withPhoto: number;
+  coupons: number;
+  /** baixou ou compartilhou o kit de divulgação, ou já recebeu visita pelo QR */
+  shared: boolean;
+};
+
+export const READY_PRODUCTS = 5;
+/** sem pedido há mais que isso: loja parada */
+export const STALLED_DAYS = 14;
+
+export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
+  const hours = parseHours(store.openingHours);
+  const items: ChecklistItem[] = [
+    { key: "logo", short: "o logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja#visual" },
+    { key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja#visual" },
+    { key: "horarios", short: "os horários", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja#horarios" },
+    // produtos sob consulta: o painel diz que não precisa cadastrar o estoque, então os passos saem da lista
+    ...(store.catalogOnRequest
+      ? []
+      : [
+          {
+            key: "produtos",
+            short: `cadastrar ${READY_PRODUCTS} produtos ou serviços`,
+            label: `Cadastre ${READY_PRODUCTS} produtos ou serviços`,
+            hint: "Com preço, o cliente já sabe o que pedir.",
+            done: c.products >= READY_PRODUCTS,
+            href: "/painel/produtos",
+          },
+          {
+            key: "fotos",
+            short: `foto em ${READY_PRODUCTS} produtos`,
+            label: `Coloque foto em ${READY_PRODUCTS} produtos`,
+            hint: "Produto com foto vende mais. Pode ser do celular.",
+            done: c.withPhoto >= READY_PRODUCTS,
+            href: "/painel/produtos",
+          },
+        ]),
+    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja#sobre" },
+    { key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" },
+    { key: "divulgar", short: "divulgar a loja (cartaz, status e link)", label: "Divulgue sua loja", hint: "Baixe o cartaz, poste no status ou mande o link.", done: c.shared, href: "/painel/divulgar" },
+  ];
+  return { items, done: items.filter((i) => i.done).length, total: items.length };
+}
+
+/** Sem pedido nos últimos STALLED_DAYS dias (ou nunca) */
+export function isStalled(lastOrderAt: Date | null, now = new Date()): boolean {
+  return !lastOrderAt || now.getTime() - lastOrderAt.getTime() > STALLED_DAYS * 86_400_000;
+}
+
+/** Mensagem pronta para o admin chamar o lojista no WhatsApp */
+export function activationMessage(storeName: string, items: readonly ChecklistItem[]): string {
+  const missing = items.filter((i) => !i.done).map((i) => i.short);
+  if (!missing.length)
+    return `Oi, ${storeName}! Aqui é do Vitraa. Sua loja está completa. Que tal divulgar o link no status hoje para chegar o primeiro pedido? Posso te ajudar.`;
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} e ${missing[missing.length - 1]}`;
+  return `Oi, ${storeName}! Aqui é do Vitraa. Vi que na sua loja ainda falta: ${list}. Posso te ajudar a completar? Leva poucos minutos.`;
+}

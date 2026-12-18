@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { markKitShared } from "@/app/painel/divulgar/actions";
 
 /** Link da loja para divulgar: copiar e mandar no WhatsApp com um texto pronto */
 export function PromoKitShare({ url, display, whatsappHref }: { url: string; display: string; whatsappHref: string }) {
@@ -12,6 +13,8 @@ export function PromoKitShare({ url, display, whatsappHref }: { url: string; dis
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      // conta para o checklist do painel; falha de rede aqui não atrapalha a cópia
+      markKitShared("copy").catch(() => undefined);
       setFailed(false);
       // volta ao normal depois de um tempo: o botão serve para copiar de novo
       window.setTimeout(() => setCopied(false), 2500);
@@ -34,7 +37,14 @@ export function PromoKitShare({ url, display, whatsappHref }: { url: string; dis
           {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
           {copied ? "Link copiado" : "Copiar link"}
         </button>
-        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={cn(pill, "border-[1.5px] border-line-2 text-ink hover:border-ink")}>
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => {
+            markKitShared("whatsapp").catch(() => undefined);
+          }}
+          className={cn(pill, "border-[1.5px] border-line-2 text-ink hover:border-ink")}>
           <MessageCircle className="size-4" /> Mandar no WhatsApp
         </a>
       </div>

@@ -104,6 +104,8 @@ export const EVENT_TYPES = [
   "PRODUCT_ORDER",
   /** link da loja ou de um produto compartilhado (refId = produto) */
   "SHARE",
+  /** o lojista baixou uma peça do kit de divulgação ou copiou/mandou o link (só servidor) */
+  "KIT_SHARE",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

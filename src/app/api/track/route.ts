@@ -8,7 +8,8 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 // VIEW é registrado no servidor pela própria página da loja
 // VIEW vem da própria página; PRODUCT_ORDER só nasce de pedido gravado (src/lib/orders.ts):
 // aceitar do navegador deixaria qualquer um inflar o "mais pedidos"
-const CLIENT_EVENTS = EVENT_TYPES.filter((t) => t !== "VIEW" && t !== "PRODUCT_ORDER") as Exclude<EventType, "VIEW">[];
+// KIT_SHARE conta no checklist do lojista: só o servidor registra, para quem é dono da loja
+const CLIENT_EVENTS = EVENT_TYPES.filter((t) => t !== "VIEW" && t !== "PRODUCT_ORDER" && t !== "KIT_SHARE") as Exclude<EventType, "VIEW">[];
 
 const schema = z.object({
   storeId: z.string().min(8).max(40),
