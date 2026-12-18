@@ -10,7 +10,7 @@ import { normalizePixKey } from "./pix-key";
 /**
  * WAITING: pedido ainda não aceito (o código só aparece depois do aceite)
  * PAY: mostra o código · CLAIMED: o cliente avisou que pagou (o código continua à mão)
- * PAID: a loja confirmou · CANCELLED: cancelado depois de avisado ou pago (a loja devolve)
+ * PAID: a loja confirmou · CANCELLED: cancelado depois que o código apareceu (se pagou, a loja devolve)
  */
 export type OrderPixState = "WAITING" | "PAY" | "CLAIMED" | "PAID" | "CANCELLED";
 
@@ -39,6 +39,8 @@ export function orderPixView(
     number: number | null;
     pixClaimedAt: Date | string | null;
     paidAt: Date | string | null;
+    /** aceito = o cliente já viu o código e pode ter pago sem avisar */
+    acceptedAt?: Date | string | null;
     store: { name: string; city: string };
   },
 ): OrderPixView | null {
@@ -47,7 +49,7 @@ export function orderPixView(
   // preço fechado e nada a pagar (prêmio ou brinde cobriu tudo)
   if (amount !== null && amount <= 0) return null;
   const view = (state: OrderPixState, payload: string | null = null): OrderPixView => ({ state, payload, amount, storeName: o.store.name });
-  if (o.status === "CANCELLED") return o.pixClaimedAt || o.paidAt ? view("CANCELLED") : null;
+  if (o.status === "CANCELLED") return o.pixClaimedAt || o.paidAt || o.acceptedAt ? view("CANCELLED") : null;
   if (o.paidAt) return view("PAID");
   if (o.status === "NEW") return view("WAITING");
   const payload = buildPixPayload({

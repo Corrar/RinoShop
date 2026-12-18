@@ -1151,7 +1151,7 @@ async function toBoardList(rows: BoardRow[]) {
 function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
   const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, ...rest } = o;
   const lines = readOrderItems(items);
-  const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, store: { name: "", city: "" } });
+  const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
   return {
     ...rest,
     items: lines,

@@ -233,7 +233,7 @@ export function OrderDialog({
                           ? "Confira no app do banco se o valor caiu e confirme."
                           : o.pix.state === "PAID"
                             ? "O cliente já vê o pagamento confirmado."
-                            : "Pedido cancelado: devolva o valor ao cliente pelo app do banco."}
+                            : "Pedido cancelado: se o cliente pagou o Pix, devolva o valor pelo app do banco."}
                   </span>
                 </p>
                 {(o.pix.state === "PAY" || o.pix.state === "CLAIMED" || o.pix.state === "PAID") && (
@@ -264,9 +264,11 @@ export function OrderDialog({
             <div className="mt-3 rounded-[24px] bg-card p-4 shadow-float ring-[1.5px] ring-coral/40 sm:p-5">
               <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Por que vai cancelar?</p>
               <p className="text-[13px] text-fg-2">O cliente vê o motivo na tela do pedido.</p>
-              {(o.pix?.state === "CLAIMED" || o.pix?.state === "PAID") && (
+              {(o.pix?.state === "CLAIMED" || o.pix?.state === "PAID" || o.pix?.state === "PAY") && (
                 <p className="mt-2 rounded-[12px] bg-[#fdf3dc] p-2.5 text-[13px] font-medium leading-snug text-[#8a5a00]">
-                  Este pedido tem Pix pago ou avisado: devolva o valor ao cliente pelo app do banco.
+                  {o.pix.state === "PAY"
+                    ? "O cliente já viu o código Pix: confira no app do banco se ele pagou e, se pagou, devolva o valor."
+                    : "Este pedido tem Pix pago ou avisado: devolva o valor ao cliente pelo app do banco."}
                 </p>
               )}
               <div className="mt-3 flex flex-wrap gap-1.5">

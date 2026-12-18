@@ -12,5 +12,5 @@ describe("pixBadge", () => {
   });
   it("cliente avisou", () => expect(pixBadge(v("CLAIMED"))).toBe("Cliente avisou que pagou"));
   it("recebido", () => expect(pixBadge(v("PAID"))).toBe("Pix recebido"));
-  it("cancelado depois do Pix: lembra a devolução", () => expect(pixBadge(v("CANCELLED"))).toBe("Devolver o Pix ao cliente"));
+  it("cancelado depois do Pix: lembra de conferir a devolução", () => expect(pixBadge(v("CANCELLED"))).toBe("Conferir devolução do Pix"));
 });

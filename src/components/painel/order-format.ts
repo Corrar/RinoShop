@@ -27,7 +27,7 @@ export function pixBadge(pix: OrderPixView | null): string | null {
     case "PAID":
       return "Pix recebido";
     case "CANCELLED":
-      return "Devolver o Pix ao cliente";
+      return "Conferir devolução do Pix";
     default:
       return "Pix pelo app";
   }

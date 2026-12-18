@@ -27,6 +27,32 @@ describe("buildPixPayload", () => {
   });
 });
 
+/** lê o BR Code campo a campo (id de 2 dígitos + tamanho de 2 dígitos + valor) */
+function tlv(payload: string) {
+  const fields: Record<string, string> = {};
+  for (let i = 0; i < payload.length; ) {
+    const id = payload.slice(i, i + 2);
+    const len = Number(payload.slice(i + 2, i + 4));
+    expect(Number.isInteger(len)).toBe(true);
+    fields[id] = payload.slice(i + 4, i + 4 + len);
+    i += 4 + len;
+  }
+  return fields;
+}
+
+describe("buildPixPayload com chave longa", () => {
+  it("e-mail de 77 caracteres continua um código legível, com a chave inteira", () => {
+    const key = `${"a".repeat(64)}@exemplo.com.b`.slice(0, 77);
+    expect(key.length).toBe(77);
+    const p = buildPixPayload({ key, amount: 1000, txid: "PED12", info: "Pedido 12" });
+    const f = tlv(p);
+    expect(f["26"].length).toBeLessThanOrEqual(99);
+    expect(tlv(f["26"])["01"]).toBe(key);
+    expect(f["54"]).toBe("10.00");
+    expect(p).toMatch(/6304[0-9A-F]{4}$/);
+  });
+});
+
 describe("orderPixView", () => {
   it("pedido sem chave Pix não tem Pix", () => expect(orderPixView({ ...base, pixKey: null })).toBeNull());
   it("total zero não tem o que pagar", () => expect(orderPixView({ ...base, total: 0 })).toBeNull());
@@ -66,6 +92,8 @@ describe("orderPixView", () => {
   it("cancelado depois do aviso: lembra a devolução, sem código", () =>
     expect(orderPixView({ ...base, status: "CANCELLED", pixClaimedAt: new Date() })).toMatchObject({ state: "CANCELLED", payload: null }));
   it("cancelado sem Pix: nada a dizer", () => expect(orderPixView({ ...base, status: "CANCELLED" })).toBeNull());
+  it("cancelado depois do aceite, sem 'Já paguei': o cliente pode ter pago, lembra a devolução", () =>
+    expect(orderPixView({ ...base, status: "CANCELLED", acceptedAt: new Date() })).toMatchObject({ state: "CANCELLED", payload: null }));
 });
 
 describe("orderPixAmount", () => {

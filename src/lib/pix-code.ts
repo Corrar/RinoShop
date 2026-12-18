@@ -37,7 +37,10 @@ export function buildPixPayload({
   city?: string;
   info?: string;
 }) {
-  const account = emv("00", "br.gov.bcb.pix") + emv("01", key) + (info ? emv("02", ascii(info, 40)) : "");
+  const base = emv("00", "br.gov.bcb.pix") + emv("01", key);
+  const withInfo = info ? base + emv("02", ascii(info, 40)) : base;
+  // o campo 26 cabe em até 99 caracteres: com chave longa a descrição sai e a chave fica inteira
+  const account = withInfo.length <= 99 ? withInfo : base;
   const body =
     emv("00", "01") +
     emv("26", account) +
