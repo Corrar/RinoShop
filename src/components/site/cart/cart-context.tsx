@@ -31,6 +31,7 @@ import {
 import { useLocalStore } from "./local-store";
 import { openState } from "@/lib/hours";
 import { addressStore } from "../address-store";
+import { track } from "@/components/site/track";
 
 /* ==========================================================================
    Estado da página da loja: sacola (localStorage por loja), dados do cliente,
@@ -279,8 +280,10 @@ export function StorePageProvider({
       setBump((b) => b + 1);
       const p = productsById.get(productId);
       toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola");
+      // funil do primeiro pedido (admin): a rota conta 1 por pessoa e loja a cada 30 min
+      track({ storeId: store.id, type: "CART_ADD", source: store.source });
     },
-    [write, productsById, toast],
+    [write, productsById, toast, store.id, store.source],
   );
 
   const [cartOpen, setCartOpen] = useState(false);
@@ -297,8 +300,9 @@ export function StorePageProvider({
       const n = items.reduce((s, it) => s + it.qty, 0);
       toast(n === 1 ? "1 item na sacola" : `${n} itens na sacola`);
       setCartOpen(true);
+      track({ storeId: store.id, type: "CART_ADD", source: store.source });
     },
-    [write, toast],
+    [write, toast, store.id, store.source],
   );
 
   /** Outra loja tem sacola com itens? Pede confirmação antes de limpar. */

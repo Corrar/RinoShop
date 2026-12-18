@@ -22,8 +22,10 @@ Período: 7, 30 ou 90 dias (padrão 30), como em Buscas.
    sem ser o "mandar pedido" + `PHONE_CLICK`): gente que comprou por fora do app.
 4. **Por loja** — tabela com visitas, sacola, tentativas, pedidos e contatos diretos, ordenada
    por visitas.
-5. Aviso: sacola e envio começaram a ser medidos em 18/12/2026; períodos anteriores ficam
-   zerados nessas etapas.
+5. O período nunca começa antes de 18/12/2026, quando a sacola e o envio começaram a ser
+   medidos: assim as 4 etapas comparam o mesmo intervalo (senão a sacola zerada apontaria uma
+   queda falsa). A página avisa quando isso encurta o período escolhido. Abaixo de 1% a
+   passagem aparece como "menos de 1%", não "0%".
 
 ## Regras de gravação
 - `CART_ADD`: na sacola (adicionar item ou "pedir de novo"); 1 por pessoa e loja a cada 30 min.

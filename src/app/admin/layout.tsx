@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Megaphone,
   Search,
+  Filter,
   Settings,
   Store,
   Users,
@@ -84,7 +85,13 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       ],
     },
     { title: "Monetização", items: [{ href: "/admin/planos", label: "Planos", icon: <CreditCard /> }] },
-    { title: "Insights", items: [{ href: "/admin/buscas", label: "Buscas", icon: <Search /> }] },
+    {
+      title: "Insights",
+      items: [
+        { href: "/admin/funil", label: "Funil", icon: <Filter /> },
+        { href: "/admin/buscas", label: "Buscas", icon: <Search /> },
+      ],
+    },
     {
       title: "Sistema",
       items: [
