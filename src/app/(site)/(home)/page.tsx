@@ -33,6 +33,7 @@ import { personalOrEmpty } from "@/lib/home-personal-rules";
 import { LiveOrderCard } from "@/components/site/home/live-order-card";
 import { ReorderRail } from "@/components/site/home/reorder-rail";
 import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
+import { CartWaitingCard } from "@/components/site/home/cart-waiting-card";
 import type { Metadata } from "next";
 import { jsonLdText } from "@/lib/seo";
 import { siteJsonLd } from "@/lib/seo-site";
@@ -143,6 +144,9 @@ export default async function HomePage(props: PageProps<"/">) {
           </div>
         )}
       </section>
+
+      {/* SACOLA ESPERANDO: a sacola deste aparelho, com ou sem login */}
+      <CartWaitingCard className="rise mt-5 md:mt-7" />
 
       {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
       {user ? (
