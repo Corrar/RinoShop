@@ -99,7 +99,8 @@ export function PortfolioForm({
             </Field>
           </div>
         ) : (
-          <PhotoListInput name="images" defaultValue={item?.kind === "GALLERY" ? item.images : []} max={PORTFOLIO_MAX_PHOTOS} />
+          // um antes e depois que virou galeria (loja de saúde, ou troca de tipo) leva as duas fotos junto
+          <PhotoListInput name="images" defaultValue={item?.images ?? []} max={PORTFOLIO_MAX_PHOTOS} />
         )}
         {err("images") && <p className="text-xs text-danger">{err("images")?.[0]}</p>}
       </FormSection>

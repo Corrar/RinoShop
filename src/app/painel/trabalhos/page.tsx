@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { PORTFOLIO_MAX_ITEMS } from "@/lib/portfolio";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
+import { PortfolioShareButton } from "@/components/painel/portfolio-share-button";
 import { ButtonLink } from "@/components/ui/button";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
@@ -89,25 +90,26 @@ export default async function PortfolioPage() {
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                     {i > 0 && (
-                      <ActionButton action={movePortfolioItem.bind(null, it.id, "up")} title="Subir">
+                      <ActionButton action={movePortfolioItem.bind(null, it.id, "up")} title={`Subir ${it.title}`}>
                         <ArrowUp />
                         <span className="sr-only">Subir {it.title}</span>
                       </ActionButton>
                     )}
                     {i < items.length - 1 && (
-                      <ActionButton action={movePortfolioItem.bind(null, it.id, "down")} title="Descer">
+                      <ActionButton action={movePortfolioItem.bind(null, it.id, "down")} title={`Descer ${it.title}`}>
                         <ArrowDown />
                         <span className="sr-only">Descer {it.title}</span>
                       </ActionButton>
                     )}
-                    <ButtonLink href={`/painel/trabalhos/${it.id}`} variant="ghost" size="sm" title="Editar">
+                    {!hidden && <PortfolioShareButton slug={store.slug} id={it.id} title={it.title} />}
+                    <ButtonLink href={`/painel/trabalhos/${it.id}`} variant="ghost" size="sm" title={`Editar ${it.title}`}>
                       <Pencil />
                       <span className="sr-only">Editar {it.title}</span>
                     </ButtonLink>
                     <ActionButton
                       action={deletePortfolioItem.bind(null, it.id)}
                       confirm={`Apagar "${it.title}"? As fotos saem da sua página.`}
-                      title="Apagar"
+                      title={`Apagar ${it.title}`}
                     >
                       <Trash2 />
                       <span className="sr-only">Apagar {it.title}</span>

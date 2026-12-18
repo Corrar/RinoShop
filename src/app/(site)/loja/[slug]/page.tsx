@@ -120,7 +120,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null }),
     products: new Map(menu.filter((p) => p.available).map((p) => [p.id, { id: p.id, name: p.name }])),
   });
-  const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore)} service={isServiceStore} /> : null;
+  const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore)} service={isServiceStore} storeId={store.id} slug={store.slug} /> : null;
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const loyaltyOn = loyaltyRules(store);
