@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
@@ -10,20 +11,10 @@ function isApple() {
 }
 const noop = () => () => {};
 
-/** Símbolo da carteira: três cartões coloridos dentro de uma carteira */
-function WalletMark() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden className="shrink-0">
-      <rect x="3" y="4" width="18" height="6" rx="2" fill="#4285F4" />
-      <rect x="3" y="7" width="18" height="6" rx="2" fill="#34A853" />
-      <rect x="3" y="10" width="18" height="6" rx="2" fill="#FBBC04" />
-      <path d="M3 13.5c0-1.1.9-2 2-2h4.2c.6 0 1.1.3 1.5.8l.6.8c.4.5.9.8 1.5.8H19c1.1 0 2 .9 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#EA4335" />
-    </svg>
-  );
-}
-
 /**
  * "Adicionar à Carteira do Google": pede o link ao servidor e abre a página do Google.
+ * O desenho é o selo oficial do Google em português do Brasil (diretrizes de marca da
+ * Google Wallet API): não mudar cor, texto nem proporção.
  * Some no iPhone/iPad (lá não tem Carteira do Google).
  */
 export function GoogleWalletButton({ storeId, className }: { storeId: string; className?: string }) {
@@ -73,11 +64,13 @@ export function GoogleWalletButton({ storeId, className }: { storeId: string; cl
         type="button"
         onClick={add}
         disabled={busy}
-        className="inline-flex min-h-12 items-center justify-center gap-2.5 rounded-full bg-[#1F1F1F] px-5 text-[15px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-70"
+        aria-busy={busy}
+        aria-label="Adicionar à Carteira do Google"
+        className="rounded-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
       >
-        <WalletMark />
-        {busy ? "Abrindo…" : "Adicionar à Carteira do Google"}
+        <img src="/wallet/adicionar-a-carteira-do-google.svg" alt="" width={372} height={50} className="block h-auto w-[300px] max-w-full" />
       </button>
+      {busy ? <p className="text-[13px] text-fg-2">Abrindo a Carteira…</p> : null}
       {error ? (
         <p role="alert" className="text-center text-[13px] text-red-700">
           {error}

@@ -29,6 +29,20 @@ export function walletEnabled(): boolean {
   return Boolean(issuer && email && key);
 }
 
+/**
+ * O Google já liberou a publicação? Até lá a conta fica em modo de demonstração e só
+ * as contas de teste do emissor conseguem salvar; para o resto a página do Google dá erro.
+ * Liga com GOOGLE_WALLET_PUBLIC=1 depois da aprovação.
+ */
+export function walletPublic(): boolean {
+  return process.env.GOOGLE_WALLET_PUBLIC?.trim() === "1";
+}
+
+/** Quem vê o botão: todo mundo depois da aprovação; antes, só o admin (para testar) */
+export function walletOpenTo(role: string | undefined): boolean {
+  return walletEnabled() && (walletPublic() || role === "ADMIN");
+}
+
 function issuer() {
   const { issuer: id } = env();
   if (!id) throw new WalletError("Carteira do Google não configurada.");

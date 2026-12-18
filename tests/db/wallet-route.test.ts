@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { exportPKCS8, generateKeyPair } from "jose";
 import { db } from "@/lib/db";
 
-let me: { id: string } | null = null;
+let me: { id: string; role: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => me }));
 
 import { POST } from "@/app/api/wallet/google/route";
@@ -30,13 +30,14 @@ beforeAll(async () => {
   pem = (await exportPKCS8(privateKey)).replace(/\n/g, "\\n");
 });
 beforeEach(() => {
-  me = { id: user.id };
+  me = { id: user.id, role: "CUSTOMER" };
   resetWalletToken();
   vi.stubEnv("GOOGLE_WALLET_ISSUER_ID", "3388000000012345678");
   vi.stubEnv("GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL", "wallet@vitraa-teste.iam.gserviceaccount.com");
   vi.stubEnv("GOOGLE_WALLET_PRIVATE_KEY", pem);
   vi.stubEnv("AUTH_SECRET", "segredo-de-teste-com-32-caracteres!!");
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://vitraa.com.br");
+  vi.stubEnv("GOOGLE_WALLET_PUBLIC", "1");
   vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     const json = u.includes("oauth2.googleapis.com/token") ? { access_token: "at", expires_in: 3600 } : {};
@@ -70,6 +71,13 @@ describe("POST /api/wallet/google", () => {
   it("recurso desligado (faltou variável) → 503", async () => {
     vi.stubEnv("GOOGLE_WALLET_ISSUER_ID", "");
     expect((await call({ storeId: store.id })).status).toBe(503);
+  });
+
+  it("modo de demonstração: cliente → 503, admin → 200", async () => {
+    vi.stubEnv("GOOGLE_WALLET_PUBLIC", "");
+    expect((await call({ storeId: store.id })).status).toBe(503);
+    me = { id: user.id, role: "ADMIN" };
+    expect((await call({ storeId: store.id })).status).toBe(200);
   });
 
   it("loja sem programa → 409 com a mensagem", async () => {

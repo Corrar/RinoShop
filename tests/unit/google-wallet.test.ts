@@ -8,6 +8,8 @@ import {
   walletClassId,
   walletEnabled,
   walletObjectId,
+  walletOpenTo,
+  walletPublic,
   walletRequest,
   type WalletCard,
   type WalletStore,
@@ -67,6 +69,27 @@ describe("walletEnabled", () => {
       expect(walletEnabled()).toBe(false);
       vi.stubEnv(name, "x");
     }
+  });
+});
+
+describe("walletOpenTo (modo de demonstração)", () => {
+  it("sem GOOGLE_WALLET_PUBLIC=1 só o admin vê; com ele, todo mundo", () => {
+    expect(walletPublic()).toBe(false);
+    expect(walletOpenTo("ADMIN")).toBe(true);
+    expect(walletOpenTo("CUSTOMER")).toBe(false);
+    expect(walletOpenTo("MERCHANT")).toBe(false);
+    expect(walletOpenTo(undefined)).toBe(false);
+    vi.stubEnv("GOOGLE_WALLET_PUBLIC", "1");
+    expect(walletPublic()).toBe(true);
+    expect(walletOpenTo("CUSTOMER")).toBe(true);
+    expect(walletOpenTo(undefined)).toBe(true);
+  });
+
+  it("sem as 3 variáveis ninguém vê, nem o admin", () => {
+    vi.stubEnv("GOOGLE_WALLET_PUBLIC", "1");
+    vi.stubEnv("GOOGLE_WALLET_PRIVATE_KEY", "");
+    expect(walletOpenTo("ADMIN")).toBe(false);
+    expect(walletOpenTo("CUSTOMER")).toBe(false);
   });
 });
 

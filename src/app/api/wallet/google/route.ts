@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { walletEnabled, WalletError } from "@/lib/google-wallet";
+import { walletOpenTo, WalletError } from "@/lib/google-wallet";
 import { addCardToGoogleWallet } from "@/lib/google-wallet-sync";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
@@ -14,7 +14,7 @@ const body = z.object({ storeId: z.string().min(1).max(40) });
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Entre na sua conta para salvar o cartão." }, { status: 401 });
-  if (!walletEnabled()) return NextResponse.json({ error: "A Carteira do Google ainda não está disponível." }, { status: 503 });
+  if (!walletOpenTo(user.role)) return NextResponse.json({ error: "A Carteira do Google ainda não está disponível." }, { status: 503 });
 
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Pedido inválido." }, { status: 400 });
