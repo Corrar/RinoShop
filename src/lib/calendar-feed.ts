@@ -5,6 +5,7 @@
 import { orderNumber } from "./constants";
 import { phone } from "./format";
 import { parseSlot } from "./preferred-slot";
+import { DEFAULT_SLOT_MINUTES } from "./booking";
 import { answerText, type Answered } from "./service-questions";
 
 export type CalendarItem = { name: string; qty: number; note: string; options: { name: string }[]; answers?: Answered[] };
@@ -18,6 +19,9 @@ export type CalendarOrder = {
   mode: string | null;
   items: CalendarItem[];
   updatedAt: Date;
+  /** hora marcada: duração do atendimento e quem atende */
+  slotMinutes?: number | null;
+  professionalName?: string | null;
 };
 
 /** Período → horas de São Paulo (início, fim). "ANY" é dia inteiro. */
@@ -65,11 +69,17 @@ export function icsFold(line: string): string {
   return out.map((p, i) => (i ? ` ${p}` : p)).join("\r\n");
 }
 
-/** Início e fim do evento: período em UTC, ou as datas (fim exclusivo) de um dia inteiro */
-export function slotTimes(slot: string | null | undefined): { allDay: boolean; start: string; end: string } | null {
+/** Início e fim do evento: período (ou hora marcada) em UTC, ou as datas (fim exclusivo) de um dia inteiro */
+export function slotTimes(slot: string | null | undefined, minutes?: number | null): { allDay: boolean; start: string; end: string } | null {
   const s = parseSlot(slot);
   if (!s) return null;
   const [y, m, d] = s.day.split("-").map(Number);
+  if (s.time !== undefined) {
+    const startMin = Number(s.time.slice(0, 2)) * 60 + Number(s.time.slice(3, 5));
+    const len = minutes && minutes > 0 ? minutes : DEFAULT_SLOT_MINUTES;
+    const at = (min: number) => utcStamp(new Date(Date.UTC(y, m - 1, d, SP_OFFSET_HOURS, min)));
+    return { allDay: false, start: at(startMin), end: at(startMin + len) };
+  }
   if (s.period === "ANY") return { allDay: true, start: dateStamp(new Date(Date.UTC(y, m - 1, d))), end: dateStamp(new Date(Date.UTC(y, m - 1, d + 1))) };
   const [from, to] = PERIOD_HOURS[s.period];
   return {
@@ -90,7 +100,8 @@ export function eventTitle(o: Omit<CalendarOrder, "updatedAt">): string {
   const first = o.items[0]?.name ? oneLine(o.items[0].name) : "Atendimento";
   const more = o.items.length > 1 ? ` +${o.items.length - 1}` : "";
   const who = oneLine(o.customerName);
-  return `${orderNumber(o.number)} ${first}${more}${who ? ` — ${who}` : ""}`.trim();
+  const pro = o.professionalName ? oneLine(o.professionalName) : "";
+  return `${orderNumber(o.number)} ${first}${more}${who ? ` — ${who}` : ""}${pro ? ` · ${pro}` : ""}`.trim();
 }
 
 /** Texto do evento (linhas separadas por \n; o escape é feito na hora de montar o arquivo) */
@@ -106,8 +117,9 @@ export function eventDescription(o: Omit<CalendarOrder, "updatedAt">, panelUrl: 
   lines.push(`Cliente: ${oneLine(o.customerName)}`);
   if (o.customerPhone) lines.push(`WhatsApp: ${phone(o.customerPhone)}`);
   if (o.mode === "DELIVERY" && o.address) lines.push(`Endereço: ${oneLine(o.address)}`);
+  if (o.professionalName) lines.push(`Profissional: ${oneLine(o.professionalName)}`);
   lines.push("");
-  lines.push("É a preferência do cliente: confirme o dia e o horário com ele.");
+  lines.push(parseSlot(o.preferredSlot)?.time ? "Horário marcado pelo cliente." : "É a preferência do cliente: confirme o dia e o horário com ele.");
   lines.push(`Pedido no Vitraa: ${panelUrl}`);
   return lines.join("\n");
 }
@@ -127,7 +139,7 @@ export function buildCalendar(storeName: string, orders: CalendarOrder[], panelU
     "X-PUBLISHED-TTL:PT1H",
   ];
   for (const o of orders) {
-    const t = slotTimes(o.preferredSlot);
+    const t = slotTimes(o.preferredSlot, o.slotMinutes);
     if (!t) continue;
     out.push("BEGIN:VEVENT");
     out.push(`UID:pedido-${o.id.replace(/[^A-Za-z0-9_-]/g, "")}@vitraa.com.br`);
@@ -149,7 +161,7 @@ export function buildCalendar(storeName: string, orders: CalendarOrder[], panelU
 
 /** Link que abre o Google Agenda com o evento deste pedido preenchido */
 export function googleCalendarLink(o: Omit<CalendarOrder, "updatedAt">, panelUrl: string): string | null {
-  const t = slotTimes(o.preferredSlot);
+  const t = slotTimes(o.preferredSlot, o.slotMinutes);
   if (!t) return null;
   // o endereço tem limite prático: pedido muito grande vai resumido, sempre com o link do painel
   const full = eventDescription(o, panelUrl);

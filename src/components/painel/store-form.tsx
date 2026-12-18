@@ -48,6 +48,8 @@ import { SocialIcon } from "@/components/site/icons";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
 import { StoreQuality, type QualityItem } from "./store-quality";
 import { AgendaEditor } from "./agenda-editor";
+import { BookingEditor } from "./booking-editor";
+import type { Booking } from "@/lib/booking";
 import { CalendarLink } from "./calendar-link";
 import { GoogleCalendarConnect } from "./google-calendar-connect";
 import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
@@ -88,6 +90,12 @@ export type StoreFormData = {
   serviceKind: ServiceKind | null;
   /** vagas por dia e período */
   serviceAgenda: Agenda;
+  /** horário marcado (modo, intervalo, profissionais) */
+  booking: Booking;
+  /** pedidos futuros marcados por período (aviso ao trocar para horário marcado) */
+  periodOrders: number;
+  /** serviços sem duração (não ocupam o horário marcado) */
+  untimedServices: string[];
   /** link secreto da agenda (.ics) já criado; null = ainda não */
   calendarUrl: string | null;
   /** "Conectar Google Agenda": undefined = recurso desligado neste servidor; null = não conectado */
@@ -161,6 +169,7 @@ export function StoreForm({
   const [onRequest, setOnRequest] = useState(store.catalogOnRequest);
   const [serviceKind, setServiceKind] = useState<ServiceKind | null>(store.serviceKind);
   const [agenda, setAgenda] = useState<Agenda>(store.serviceAgenda);
+  const [booking, setBooking] = useState<Booking>(store.booking);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
   const [zones, setZones] = useState(store.deliveryZones);
   const [zonesOnly, setZonesOnly] = useState(store.deliveryZonesOnly);
@@ -232,7 +241,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -670,7 +679,7 @@ export function StoreForm({
             id="servico"
             icon={<Wrench />}
             title="Seu serviço"
-            description="O ramo adapta o cadastro dos serviços. A agenda limita quantos pedidos cabem em cada período."
+            description="O ramo adapta o cadastro dos serviços. A agenda diz quando o cliente pode ser atendido."
           >
             <input type="hidden" name="serviceKind" value={kind} />
             <div className="grid gap-2">
@@ -696,10 +705,18 @@ export function StoreForm({
                 ))}
               </div>
             </div>
-            <div className="grid gap-2">
-              <p className="text-[13.5px] font-semibold text-ink">Quantos atendimentos cabem</p>
+            <BookingEditor
+              value={booking}
+              onChange={setBooking}
+              openDays={Object.entries(hours)
+                .filter(([, v]) => Array.isArray(v) && v.length > 0)
+                .map(([k]) => Number(k))}
+              periodOrders={store.periodOrders}
+              untimedServices={store.untimedServices}
+              error={err("booking")?.[0]}
+            >
               <AgendaEditor value={agenda} onChange={setAgenda} />
-            </div>
+            </BookingEditor>
             {store.googleCalendar !== undefined && (
               <GoogleCalendarConnect
                 status={store.googleCalendar}

@@ -60,6 +60,10 @@ describe("horário do período (São Paulo → UTC)", () => {
     expect(slotTimes("2026-12-19|ANY")).toEqual({ allDay: true, start: "20261219", end: "20261220" });
     expect(slotTimes("2026-12-31|ANY")).toEqual({ allDay: true, start: "20261231", end: "20270101" });
   });
+  it("hora marcada vira o horário exato, pela duração (30 min sem duração)", () => {
+    expect(slotTimes("2026-12-19|09:30", 90)).toEqual({ allDay: false, start: "20261219T123000Z", end: "20261219T140000Z" });
+    expect(slotTimes("2026-12-19|23:30")).toEqual({ allDay: false, start: "20261220T023000Z", end: "20261220T030000Z" });
+  });
   it("texto estranho não vira evento", () => {
     expect(slotTimes("amanhã")).toBeNull();
     expect(slotTimes("")).toBeNull();
@@ -70,6 +74,14 @@ describe("evento", () => {
   it("título com número, serviço e cliente", () => {
     expect(eventTitle(order())).toBe("#0012 Lavagem completa — Ana");
     expect(eventTitle(order({ items: [...order().items, { name: "Cera", qty: 1, note: "", options: [] }] }))).toBe("#0012 Lavagem completa +1 — Ana");
+  });
+  it("hora marcada: título com a profissional e descrição sem 'confirme o horário'", () => {
+    const o = order({ preferredSlot: "2026-12-19|09:30", slotMinutes: 60, professionalName: "Bia" });
+    expect(eventTitle(o)).toBe("#0012 Lavagem completa — Ana · Bia");
+    const d = eventDescription(o, PANEL);
+    expect(d).toContain("Profissional: Bia");
+    expect(d).toContain("Horário marcado pelo cliente.");
+    expect(d).not.toContain("confirme o dia e o horário");
   });
   it("descrição com itens, respostas, contato e painel", () => {
     const d = eventDescription(order({ mode: "DELIVERY", address: "Rua A, 10" }), PANEL);

@@ -43,6 +43,17 @@ describe("readStoreServiceFields (ramo e agenda da loja)", () => {
   });
 });
 
+describe("readStoreServiceFields (horário marcado)", () => {
+  it("limpa o horário marcado do formulário", () => {
+    const booking = JSON.stringify({ mode: "TIME", step: 15, pros: [{ id: "ana", name: "  Ana ", days: [6, 8] }, { id: "x", name: "", days: [1] }] });
+    expect(readStoreServiceFields(form({ booking }))).toEqual({ booking: { mode: "TIME", step: 15, pros: [{ id: "ana", name: "Ana", days: [6] }] } });
+  });
+  it("campo quebrado volta para período; ausente não mexe", () => {
+    expect(readStoreServiceFields(form({ booking: "{" }))).toEqual({ booking: { mode: "PERIOD", step: 30, pros: [] } });
+    expect(readStoreServiceFields(form({}))).not.toHaveProperty("booking");
+  });
+});
+
 describe("pickSuggestions (serviços sugeridos)", () => {
   it("só cria nomes que existem no ramo e que a loja ainda não tem", () => {
     const r = pickSuggestions("auto", ["Lavagem simples", "Polimento", "Hackeado", "Polimento"], { count: 0, max: null, existing: ["polimento"] });

@@ -3,7 +3,7 @@ import { normalize } from "./utils";
 import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } from "@/lib/loyalty";
 import type { StoreKind } from "./verticals";
 import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
-import { slotText } from "./preferred-slot";
+import { parseSlot, slotText } from "./preferred-slot";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
@@ -568,8 +568,10 @@ export type OrderMessageInput = {
   changeFor?: number | null;
   /** loja fechada no momento do envio */
   storeClosed?: boolean;
-  /** serviço: dia e período preferidos ("AAAA-MM-DD|PERÍODO") */
+  /** serviço: dia e período preferidos ("AAAA-MM-DD|PERÍODO") ou hora marcada ("AAAA-MM-DD|HH:MM") */
   preferredSlot?: string | null;
+  /** hora marcada: duração do atendimento e profissional escolhida */
+  slotExtra?: { minutes?: number | null; professional?: string | null };
   /** pedido já registrado no app: número e link de acompanhamento */
   /** pedido já gravado: número, link de acompanhamento e link do painel da loja */
   placed?: { number: string; url: string; panelUrl?: string };
@@ -649,8 +651,8 @@ export function buildOrderMessage(input: OrderMessageInput): string {
   } else {
     out.push("*Recebimento:* combinar com a loja");
   }
-  const when = slotText(o.preferredSlot);
-  if (when) out.push(`*Prefiro ser atendido:* ${when}`);
+  const when = slotText(o.preferredSlot, undefined, o.slotExtra);
+  if (when) out.push(`${parseSlot(o.preferredSlot)?.time ? "*Horário marcado:*" : "*Prefiro ser atendido:*"} ${when}`);
   out.push("");
 
   if (o.payment) {

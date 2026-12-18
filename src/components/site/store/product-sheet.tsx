@@ -246,7 +246,12 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           {orderable && closedByHours(store) && p.available && (
             <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
-              {p.leadTimeDays ? (
+              {store.timeBooking && p.durationMin ? (
+                <span>
+                  <b className="font-semibold text-ink">Loja fechada agora, mas dá para marcar.</b> Escolha o dia e o horário na
+                  sacola e envie: a loja confirma quando abrir.
+                </span>
+              ) : p.leadTimeDays ? (
                 <span>
                   <b className="font-semibold text-ink">Loja fechada, mas encomenda pode.</b> Envie agora: a loja confirma
                   quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
@@ -320,7 +325,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     `Responda: ${unanswered.label}`
                   ) : single && left === 0 ? (
                     "Já está na sacola"
-                  ) : closedByHours(store) && !p.leadTimeDays ? (
+                  ) : closedByHours(store) && !p.leadTimeDays && !(store.timeBooking && p.durationMin) ? (
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>

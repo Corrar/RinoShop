@@ -10,6 +10,7 @@ import { checked, formToObject, invalid, type ActionState } from "@/components/p
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
 import { parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
+import { bookingSaveError } from "@/lib/booking";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
 import { disconnectStore } from "@/lib/google-calendar-sync";
 import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
@@ -110,6 +111,12 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     .slice(0, 15)
     .join(",");
 
+  // ramo, agenda e horário marcado (limpos no servidor; ausentes = não mexe)
+  const service = readStoreServiceFields(fd);
+  // horário marcado sai do horário de funcionamento: sem ele não há horário para oferecer
+  const bookingError = service.booking ? bookingSaveError(service.booking, JSON.stringify(v.openingHours)) : null;
+  if (bookingError) return { ok: false, message: bookingError, errors: { booking: [bookingError] } };
+
   const moved = store.address !== v.address || store.neighborhood !== v.neighborhood;
   await db.store.update({
     // o id vem da sessão (requireMerchant), nunca do formulário
@@ -140,8 +147,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       pickupAvailable,
       offersServices: checked(fd, "offersServices"),
       catalogOnRequest: checked(fd, "catalogOnRequest"),
-      // ramo e agenda do serviço (limpos no servidor; ausentes = não mexe)
-      ...readStoreServiceFields(fd),
+      ...service,
       priceLevel: v.priceLevel,
       tags,
       openingHours: JSON.stringify(v.openingHours),

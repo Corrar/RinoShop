@@ -63,3 +63,45 @@ describe("dia e horário preferido", () => {
     expect(parseSlot(null)).toBeNull();
   });
 });
+
+describe("horário marcado no mesmo campo", () => {
+  // sexta, 18/12/2026, 10h em São Paulo
+  const FRI = new Date("2026-12-18T13:00:00Z");
+
+  it("aceita hora exata dentro do prazo", () => {
+    expect(cleanSlot("2026-12-19|09:30", FRI)).toBe("2026-12-19|09:30");
+    expect(cleanSlot("2026-12-19|09:35", FRI)).toBe("2026-12-19|09:35");
+    expect(cleanSlot("2026-12-19|9:30", FRI)).toBeNull();
+    expect(cleanSlot("2026-12-19|24:00", FRI)).toBeNull();
+    // loja que abre 08:07: os horários saem de 08:07, 08:37… e precisam valer
+    expect(cleanSlot("2026-12-19|08:07", FRI)).toBe("2026-12-19|08:07");
+    expect(cleanSlot("2026-12-19|09:60", FRI)).toBeNull();
+    // hoje, hora que já passou
+    expect(cleanSlot("2026-12-18|09:30", FRI)).toBeNull();
+    expect(cleanSlot("2026-12-18|10:30", FRI)).toBe("2026-12-18|10:30");
+  });
+
+  it("lê a hora", () => {
+    expect(parseSlot("2026-12-19|09:30")).toEqual({ day: "2026-12-19", time: "09:30" });
+  });
+
+  it("escreve hora, profissional e duração", () => {
+    expect(slotText("2026-12-19|09:30", FRI, { minutes: 90, professional: "Ana" })).toBe("amanhã, às 09:30 · com Ana · 1h30");
+    expect(slotText("2026-12-21|14:00", FRI, { minutes: 60 })).toBe("segunda, 21/12, às 14:00 · 1h");
+    expect(slotText("2026-12-19|09:30", FRI, { minutes: 45 })).toBe("amanhã, às 09:30 · 45 min");
+    expect(slotText("2026-12-19|09:30", FRI)).toBe("amanhã, às 09:30");
+    expect(slotText("2026-12-19|MORNING", FRI, { minutes: 90, professional: "Ana" })).toBe("amanhã, de manhã");
+  });
+});
+
+describe("texto do pedido gravado", () => {
+  it("junta duração e profissional só na hora marcada", async () => {
+    const { orderSlotText, isTimedSlot } = await import("@/lib/preferred-slot");
+    const FRI = new Date("2026-12-18T13:00:00Z");
+    expect(orderSlotText({ preferredSlot: "2026-12-19|14:00", slotMinutes: 60, professionalName: "Bia" }, FRI)).toBe("amanhã, às 14:00 · com Bia · 1h");
+    expect(orderSlotText({ preferredSlot: "2026-12-19|MORNING" }, FRI)).toBe("amanhã, de manhã");
+    expect(isTimedSlot("2026-12-19|14:00")).toBe(true);
+    expect(isTimedSlot("2026-12-19|ANY")).toBe(false);
+    expect(isTimedSlot(null)).toBe(false);
+  });
+});

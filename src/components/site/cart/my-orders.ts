@@ -33,7 +33,9 @@ export const myOrdersStore = createLocalStore<LocalOrder[]>("rinoshop:orders", [
     .slice(0, MAX);
 });
 
-export function rememberOrder(o: LocalOrder) {
+/** Guarda o pedido neste aparelho (a hora é a do envio, se não vier) */
+export function rememberOrder(input: Omit<LocalOrder, "createdAt"> & { createdAt?: number }) {
+  const o: LocalOrder = { ...input, createdAt: input.createdAt ?? Date.now() };
   myOrdersStore.set((prev) => [o, ...prev.filter((x) => x.id !== o.id)].slice(0, MAX));
 }
 

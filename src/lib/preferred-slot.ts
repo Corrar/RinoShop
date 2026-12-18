@@ -4,6 +4,7 @@ import { TIMEZONE } from "@/lib/hours";
  * Dia e período em que o cliente prefere ser atendido (prestadores de serviço).
  * É uma preferência, não um agendamento: a loja confirma com o cliente. Gravado no
  * pedido como "AAAA-MM-DD|PERÍODO" (ex.: "2026-12-18|AFTERNOON").
+ * Na loja com horário marcado, o mesmo campo guarda a hora: "2026-12-18|09:30".
  */
 export const SLOT_PERIODS = [
   { id: "MORNING", label: "Manhã", text: "de manhã" },
@@ -39,12 +40,37 @@ export function slotDays(now = new Date()): { day: string; label: string }[] {
   });
 }
 
-export function parseSlot(raw: string | null | undefined): { day: string; period: SlotPeriod } | null {
+export type ParsedSlot = { day: string; period: SlotPeriod; time?: undefined } | { day: string; time: string; period?: undefined };
+
+/** "HH:MM" de 00:00 a 23:59 (os horários saem do funcionamento, que aceita qualquer minuto) */
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const isTime = (v: unknown): v is string => typeof v === "string" && TIME_RE.test(v);
+
+export function parseSlot(raw: string | null | undefined): ParsedSlot | null {
   if (!raw) return null;
-  const [day, period] = raw.split("|");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? "") || !isPeriod(period)) return null;
+  const [day, rest] = raw.split("|");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? "")) return null;
   if (Number.isNaN(dayOf(day).getTime())) return null;
-  return { day, period };
+  if (isPeriod(rest)) return { day, period: rest };
+  if (isTime(rest)) return { day, time: rest };
+  return null;
+}
+
+/** minutos desde a meia-noite, agora, no fuso das lojas */
+export function minutesNow(now = new Date()): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .format(now)
+    .split(":")
+    .map(Number);
+  return h * 60 + m;
+}
+
+const timeMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/** O dia/período (ou a hora) escolhido já passou? */
+export function slotPassed(s: ParsedSlot, now = new Date()): boolean {
+  if (s.time === undefined) return periodOver(s.day, s.period, now);
+  return s.day === slotDay(now) && timeMinutes(s.time) < minutesNow(now);
 }
 
 /** hora em que cada período termina (Noite e "qualquer horário" valem até o fim do dia) */
@@ -65,16 +91,42 @@ export function cleanSlot(raw: unknown, now = new Date()): string | null {
   const s = parseSlot(typeof raw === "string" ? raw : null);
   if (!s) return null;
   if (s.day < slotDay(now) || s.day > slotDay(now, SLOT_DAYS_AHEAD - 1)) return null;
-  if (periodOver(s.day, s.period, now)) return null;
-  return `${s.day}|${s.period}`;
+  if (slotPassed(s, now)) return null;
+  return `${s.day}|${s.time ?? s.period}`;
 }
 
-/** Como se lê: "quinta, 18/12, à tarde" (ou "hoje, de manhã") */
-export function slotText(raw: string | null | undefined, now = new Date()): string {
+/** "45 min", "1h", "1h30" */
+function spanText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h`;
+}
+
+/**
+ * Como se lê: "quinta, 18/12, à tarde" (ou "hoje, de manhã"). Com hora marcada:
+ * "amanhã, às 09:30 · com Ana · 1h30".
+ */
+export function slotText(
+  raw: string | null | undefined,
+  now = new Date(),
+  extra?: { minutes?: number | null; professional?: string | null },
+): string {
   const s = parseSlot(raw);
   if (!s) return "";
-  const period = SLOT_PERIODS.find((p) => p.id === s.period)!.text;
   const day =
     s.day === slotDay(now) ? "hoje" : s.day === slotDay(now, 1) ? "amanhã" : `${WEEKDAY_LONG[dayOf(s.day).getUTCDay()]}, ${ddmm(s.day)}`;
-  return `${day}, ${period}`;
+  if (s.time === undefined) return `${day}, ${SLOT_PERIODS.find((p) => p.id === s.period)!.text}`;
+  const who = extra?.professional?.trim() ? ` · com ${extra.professional.trim()}` : "";
+  const long = extra?.minutes && extra.minutes > 0 ? ` · ${spanText(extra.minutes)}` : "";
+  return `${day}, às ${s.time}${who}${long}`;
 }
+
+/** O pedido tem hora marcada (e não só período)? */
+export const isTimedSlot = (raw: string | null | undefined) => parseSlot(raw)?.time !== undefined;
+
+/** slotText de um pedido gravado, com duração e profissional da hora marcada */
+export const orderSlotText = (
+  o: { preferredSlot: string | null; slotMinutes?: number | null; professionalName?: string | null },
+  now = new Date(),
+) => slotText(o.preferredSlot, now, { minutes: o.slotMinutes, professional: o.professionalName });

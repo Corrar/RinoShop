@@ -4,11 +4,14 @@
  */
 import { cleanDuration, parseQuestions, type ServiceQuestion } from "./service-questions";
 import { parseAgenda, type Agenda } from "./service-agenda";
+import { parseBooking, type Booking } from "./booking";
 import { cleanServiceKind, serviceSuggestions, type ServiceKind, type ServiceSuggestion } from "./service-kinds";
 import { normalize } from "./utils";
 
 const QUESTIONS_JSON_MAX = 5_000;
 const AGENDA_JSON_MAX = 2_000;
+/** 10 profissionais com nome e dias cabem folgado */
+const BOOKING_JSON_MAX = 4_000;
 
 function json(raw: FormDataEntryValue | null, max: number): unknown {
   if (typeof raw !== "string" || raw.length > max) return null;
@@ -32,10 +35,11 @@ export function readServiceFields(
 }
 
 /** Ramo e agenda do formulário da loja (campo ausente = não mexe) */
-export function readStoreServiceFields(fd: FormData): { serviceKind?: ServiceKind | null; serviceAgenda?: Agenda } {
-  const out: { serviceKind?: ServiceKind | null; serviceAgenda?: Agenda } = {};
+export function readStoreServiceFields(fd: FormData): { serviceKind?: ServiceKind | null; serviceAgenda?: Agenda; booking?: Booking } {
+  const out: { serviceKind?: ServiceKind | null; serviceAgenda?: Agenda; booking?: Booking } = {};
   if (fd.has("serviceKind")) out.serviceKind = cleanServiceKind(fd.get("serviceKind"));
   if (fd.has("serviceAgenda")) out.serviceAgenda = parseAgenda(json(fd.get("serviceAgenda"), AGENDA_JSON_MAX));
+  if (fd.has("booking")) out.booking = parseBooking(json(fd.get("booking"), BOOKING_JSON_MAX));
   return out;
 }
 

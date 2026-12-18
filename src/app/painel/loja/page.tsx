@@ -17,6 +17,8 @@ import { siteUrl } from "@/lib/site";
 
 import { cleanServiceKind } from "@/lib/service-kinds";
 import { parseAgenda } from "@/lib/service-agenda";
+import { parseBooking } from "@/lib/booking";
+import { futurePeriodOrders } from "@/lib/booking-server";
 export const metadata: Metadata = { title: "Como sua loja aparece" };
 // loja em análise editada: a verificação roda de novo depois da resposta (after), até ~3 min
 export const maxDuration = 300;
@@ -100,6 +102,12 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           catalogOnRequest: store.catalogOnRequest,
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
+          booking: parseBooking(store.booking),
+          periodOrders: await futurePeriodOrders(store.id),
+          // no horário marcado, serviço sem duração não ocupa a agenda: o painel avisa quais são
+          untimedServices: (
+            await db.product.findMany({ where: { storeId: store.id, durationMin: null }, select: { name: true }, orderBy: { name: "asc" }, take: 6 })
+          ).map((p) => p.name),
           calendarUrl: store.calendarToken ? `${siteUrl()}/calendario/${store.calendarToken}/agenda.ics` : null,
           googleCalendar,
           googleCalendarHref: googleEnabled ? CONNECT_PATH : undefined,

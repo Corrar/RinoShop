@@ -42,6 +42,8 @@ const orderSelect = {
   mode: true,
   items: true,
   updatedAt: true,
+  slotMinutes: true,
+  professionalName: true,
 } as const;
 
 type Row = {
@@ -54,6 +56,8 @@ type Row = {
   mode: string | null;
   items: unknown;
   updatedAt: Date;
+  slotMinutes: number | null;
+  professionalName: string | null;
 };
 const toCalendarOrder = (o: Row): CalendarOrder => ({
   id: o.id,
@@ -65,6 +69,8 @@ const toCalendarOrder = (o: Row): CalendarOrder => ({
   mode: o.mode,
   items: readOrderItems(o.items),
   updatedAt: o.updatedAt,
+  slotMinutes: o.slotMinutes,
+  professionalName: o.professionalName,
 });
 
 /** Mensagem curta do erro, sem dados de cliente nem tokens */

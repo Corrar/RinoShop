@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
-import { slotText } from "@/lib/preferred-slot";
+import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
 import { pushPublicKey, remindStoreLater } from "@/lib/push";
@@ -39,7 +39,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           loyaltyDiscount: order.loyaltyDiscount,
           deliveryCharged: order.deliveryCharged,
           total: order.total,
-          preferredWhen: slotText(order.preferredSlot),
+          preferredWhen: orderSlotText(order),
+          preferredTimed: isTimedSlot(order.preferredSlot),
           couponCode: order.couponCode,
           customerName: order.customerName,
           address: order.address,

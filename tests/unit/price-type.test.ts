@@ -102,6 +102,24 @@ describe("sacola com preço em aberto", () => {
     expect(msg).toMatch(/\*Prefiro ser atendido:\* \S+, 02\/01, à tarde/);
   });
 
+  it("horário marcado vai com hora, profissional e duração", () => {
+    const lines = cartOf("corte");
+    const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null });
+    const msg = buildOrderMessage({
+      storeName: "Loja",
+      lines,
+      totals: t,
+      mode: "PICKUP",
+      customer: { name: "Ana" },
+      payment: "PIX",
+      kind: "service",
+      preferredSlot: "2099-01-03|14:00",
+      slotExtra: { minutes: 60, professional: "Bia" },
+    });
+    expect(msg).toMatch(/\*Horário marcado:\* \S+, 03\/01, às 14:00 · com Bia · 1h/);
+    expect(msg).not.toContain("Prefiro ser atendido");
+  });
+
   it("pedido de preço fechado não ganha aviso nem linha de preferência", () => {
     const lines = cartOf("corte");
     const t = computeTotals({ lines, mode: "PICKUP", deliveryFee: 0, coupon: null });

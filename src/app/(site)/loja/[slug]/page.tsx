@@ -1,3 +1,4 @@
+import { parseBooking, timeBookingOn } from "@/lib/booking";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
@@ -237,6 +238,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
+    timeBooking:
+      storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" &&
+      timeBookingOn(parseBooking(store.booking), store.openingHours),
     loggedIn: Boolean(user),
     returning,
     usedCoupons,
