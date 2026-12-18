@@ -44,7 +44,7 @@ export default async function PortfolioPage() {
 
       {items.length === 0 ? (
         <section className={cn(SURFACE, "grid justify-items-center gap-3 px-6 py-12 text-center")}>
-          <span className="grid size-14 place-items-center rounded-full bg-muted text-fg-2">
+          <span className="grid size-14 place-items-center rounded-full bg-sunken text-fg-2">
             <Images className="size-6" />
           </span>
           <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-ink">Nenhum trabalho ainda</h2>
@@ -72,7 +72,7 @@ export default async function PortfolioPage() {
               const cover = it.kind === "BEFORE_AFTER" ? it.images[1] ?? it.images[0] : it.images[0];
               return (
                 <li key={it.id} className={cn(SURFACE, "flex items-center gap-3 p-3 sm:gap-4 sm:p-4")}>
-                  <div className="relative size-20 shrink-0 overflow-hidden rounded-[18px] bg-muted sm:size-24">
+                  <div className="relative size-20 shrink-0 overflow-hidden rounded-[18px] bg-sunken sm:size-24">
                     {cover && <UploadedImage src={cover} alt="" sizes="96px" className="size-full object-cover" />}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -82,7 +82,7 @@ export default async function PortfolioPage() {
                       {it.productName && ` · ${it.productName}`}
                     </p>
                     {hidden && (
-                      <p className="mt-1.5 inline-flex rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-fg-2">
+                      <p className="mt-1.5 inline-flex rounded-full bg-sunken px-2.5 py-0.5 text-[12px] font-medium text-fg-2">
                         Oculto na vitrine: lojas de saúde usam só a galeria
                       </p>
                     )}

@@ -55,3 +55,13 @@ export const getRatingDistribution = cache(async (storeId: string) => {
   for (const r of rows) if (r.rating >= 1 && r.rating <= 5) dist[r.rating as 1 | 2 | 3 | 4 | 5] = r._count._all;
   return dist;
 });
+
+/** Trabalhos da loja na ordem do painel; a página filtra com `visiblePortfolio` */
+export const getStorePortfolio = cache(async (storeId: string) =>
+  db.portfolioItem.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    take: 30,
+    select: { id: true, kind: true, title: true, details: true, description: true, images: true, productId: true },
+  }),
+);

@@ -14,7 +14,9 @@ import { cleanPriceType, priceText } from "@/lib/price-type";
 import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
-import { getProductOrderCounts, getRatingDistribution, getStoreMenu } from "@/lib/queries/store-page";
+import { getProductOrderCounts, getRatingDistribution, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
+import { isHealthStore, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
+import { StorePortfolio } from "@/components/site/store/portfolio";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
 import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
@@ -102,14 +104,23 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   if (!store) notFound();
 
   const source = parseSource(Array.isArray(sp.from) ? sp.from[0] : sp.from);
-  const [user, h, similar, menu, dist, orderCounts] = await Promise.all([
+  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory] = await Promise.all([
     getCurrentUser(),
     headers(),
     getSimilarStores(store.id, store.category.slug),
     getStoreMenu(store.id),
     getRatingDistribution(store.id),
     getProductOrderCounts(store.id),
+    getStorePortfolio(store.id),
+    store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
   ]);
+  const isServiceStore = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  // trabalhos realizados: saúde não mostra antes e depois; o botão só liga a serviço disponível
+  const portfolio = visiblePortfolio(portfolioRows, {
+    health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null }),
+    products: new Map(menu.filter((p) => p.available).map((p) => [p.id, { id: p.id, name: p.name }])),
+  });
+  const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore)} service={isServiceStore} /> : null;
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
   const loyaltyOn = loyaltyRules(store);
@@ -373,6 +384,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
 
             <CouponStrip />
 
+            {/* serviço: o resultado vem antes da lista de preços */}
+            {isServiceStore && portfolioSection}
+
             {store.catalogOnRequest ? (
               <>
                 <OnRequestPanel maps={contacts.maps} phone={contacts.phone} hasOffers={products.length > 0} />
@@ -391,6 +405,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             ) : (
               <StoreMenu title={menuTitle} />
             )}
+
+            {!isServiceStore && portfolioSection}
 
             <StoreReviews
               storeId={store.id}
