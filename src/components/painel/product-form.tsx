@@ -23,7 +23,7 @@ import { ProductOptionsEditor } from "./product-options";
 import type { OptionGroup } from "@/lib/cart";
 import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
 import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
-import { durationText, type ServiceQuestion } from "@/lib/service-questions";
+import { durationRangeText, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { ServiceQuestionsEditor } from "./service-questions-editor";
 
 /** durações que o lojista escolhe (minutos); null = não informar */
@@ -94,6 +94,7 @@ export function ProductForm({
   const showPriceType = services || priceType !== "FIXED";
   const [duration, setDuration] = useState<number | null>(product.durationMin ?? null);
   // a prévia mostra as perguntas como o cliente vai ver
+  const [optionsPreview, setOptionsPreview] = useState<{ min: number; max: number; choices: { minutes?: number }[] }[]>(product.options);
   const [questionsPreview, setQuestionsPreview] = useState<{ label: string; required: boolean }[]>(product.questions ?? []);
   const kind: ServiceKind = serviceKind ?? "other";
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
@@ -208,7 +209,7 @@ export function ProductForm({
               {lead && available && !services && <p className="mt-1 text-[12.5px] font-medium text-fg-2">{leadBadge(lead)}</p>}
               {services && duration && (
                 <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
-                  <Clock className="size-3.5" /> {durationText(duration)}
+                  <Clock className="size-3.5" /> {durationRangeText(duration, optionsPreview)}
                 </p>
               )}
             </div>
@@ -455,7 +456,11 @@ export function ProductForm({
               : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
           }
         >
-          <ProductOptionsEditor initial={product.options} {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})} />
+          <ProductOptionsEditor
+            initial={product.options}
+            onChange={setOptionsPreview}
+            {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})}
+          />
         </FormSection>
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">

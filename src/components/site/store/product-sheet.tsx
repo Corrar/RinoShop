@@ -339,7 +339,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>
                   ) : quote ? (
-                    "Pedir orçamento"
+                    <>
+                      Adicionar<span className="max-[380px]:hidden"> ao orçamento</span>
+                    </>
                   ) : (
                     "Adicionar"
                   )}</span>

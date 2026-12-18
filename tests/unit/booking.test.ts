@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookableWhenClosed, bookingMinutes, bookingSaveError, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy } from "@/lib/booking";
+import { bookableWhenClosed, bookingMinutes, bookingSaveError, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy, bookingTooLong, MAX_BOOKING_MINUTES } from "@/lib/booking";
 
 // sexta, 18/12/2026, 10h em São Paulo; o sábado é 19/12
 const NOW = new Date("2026-12-18T13:00:00Z");
@@ -126,5 +126,24 @@ describe("horário marcado: horários livres", () => {
 
   it("serviço mais longo que o turno não cabe", () => {
     expect(freeTimes({ ...base, minutes: 300 })).toEqual([]);
+  });
+});
+
+describe("atendimento longo demais", () => {
+  const hours = JSON.stringify({ "1": [["08:00", "12:00"], ["13:00", "18:00"]], "2": [["09:00", "15:00"]] });
+  it("cabe no maior turno da semana", () => {
+    expect(bookingTooLong(300, hours)).toBe(false);
+    expect(bookingTooLong(360, hours)).toBe(false);
+  });
+  it("passa do maior turno", () => {
+    expect(bookingTooLong(375, hours)).toBe(true);
+  });
+  it("loja aberta 24h ainda limita a 12h", () => {
+    const allDay = JSON.stringify({ "1": [["00:00", "00:00"]] });
+    expect(bookingTooLong(MAX_BOOKING_MINUTES, allDay)).toBe(false);
+    expect(bookingTooLong(MAX_BOOKING_MINUTES + 15, allDay)).toBe(true);
+  });
+  it("sem duração nunca é longo demais", () => {
+    expect(bookingTooLong(0, hours)).toBe(false);
   });
 });
