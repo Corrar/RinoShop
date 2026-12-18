@@ -67,6 +67,11 @@ export function timeBookingOn(b: Booking, openingHours: string | null | undefine
   return [0, 1, 2, 3, 4, 5, 6].some((d) => openIntervals(openingHours, d).length > 0);
 }
 
+/** Motivo para não salvar a configuração do painel (null = pode) */
+export function bookingSaveError(b: Booking, openingHours: string | null | undefined): string | null {
+  return b.mode === "TIME" && !timeBookingOn(b, openingHours) ? "Cadastre o horário de funcionamento antes de usar horário marcado." : null;
+}
+
 /** Tempo que a sacola ocupa na agenda: só os itens com duração contam */
 export function bookingMinutes(items: { durationMin?: number | null; qty: number }[]): number {
   return items.reduce((sum, i) => sum + (i.durationMin && i.durationMin > 0 ? i.durationMin * i.qty : 0), 0);
