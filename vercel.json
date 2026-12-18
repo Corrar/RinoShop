@@ -10,6 +10,7 @@
     { "path": "/api/cron/atendimento?periodo=semana", "schedule": "7 11 * * 1" },
     { "path": "/api/cron/atendimento?periodo=mes", "schedule": "23 11 1 * *" },
     { "path": "/api/cron/lembrete-semanal", "schedule": "41 12 * * 1" },
-    { "path": "/api/cron/lembrete-semanal", "schedule": "11 14 * * 1" }
+    { "path": "/api/cron/lembrete-semanal", "schedule": "11 14 * * 1" },
+    { "path": "/api/cron/lembrete-sacola", "schedule": "41 13 * * *" }
   ]
 }

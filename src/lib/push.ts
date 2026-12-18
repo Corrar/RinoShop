@@ -71,7 +71,8 @@ export type PushPayload = {
   /** aviso de rotina (lembrete semanal): vibra pouco e não toca de novo ao substituir */
   calm?: boolean;
 };
-type Target = { id: string; endpoint: string; p256dh: string; auth: string };
+export type PushTarget = { id: string; endpoint: string; p256dh: string; auth: string };
+type Target = PushTarget;
 /** Pedido: urgente e vale 30 min. Aviso de rotina (lembrete semanal): normal e vale mais. */
 export type DeliveryOptions = { ttl?: number; urgency?: "low" | "normal" | "high" };
 
@@ -82,7 +83,7 @@ const SEND_TIMEOUT_MS = 10_000;
  * Entrega a mensagem em cada aparelho; devolve quantos receberam, os que venceram e quantos
  * falharam por outro motivo (serviço fora do ar, rede): esses podem dar certo numa nova tentativa.
  */
-async function deliver(targets: Target[], payload: PushPayload, opts: DeliveryOptions = {}) {
+export async function deliverPush(targets: Target[], payload: PushPayload, opts: DeliveryOptions = {}) {
   const keys = await vapidKeys();
   const subject = vapidSubject();
   const body = JSON.stringify(payload);
@@ -122,7 +123,7 @@ async function deliver(targets: Target[], payload: PushPayload, opts: DeliveryOp
 export async function sendPushToUser(userId: string, payload: PushPayload, opts?: DeliveryOptions) {
   const subs = await db.pushSubscription.findMany({ where: { userId } });
   if (!subs.length) return { sent: 0, removed: 0, errors: 0 };
-  const { sent, dead, errors } = await deliver(subs, payload, opts);
+  const { sent, dead, errors } = await deliverPush(subs, payload, opts);
   // faxina das inscrições depois da entrega: se falhar, o aviso já chegou e quem chamou não
   // deve achar que deu errado (o lembrete semanal tentaria de novo e mandaria duas vezes)
   try {
@@ -231,7 +232,7 @@ export async function notifyOrderStatus(orderId: string) {
     const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty });
     if (msg) {
       const token = o.idemKey ? orderToken(o.idemKey) : null;
-      const { dead } = await deliver(o.watches, {
+      const { dead } = await deliverPush(o.watches, {
         ...msg,
         url: `/pedido/${o.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`,
         tag: `order-${o.id}`,
