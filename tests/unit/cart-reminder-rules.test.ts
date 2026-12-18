@@ -5,6 +5,9 @@ import {
   cartReminderPush,
   cartItemsText,
   previewRequest,
+  reusablePreview,
+  storeStatus,
+  PREVIEW_TTL_MS,
   cartSignature,
   hiddenAfter,
   isDiscreetStore,
@@ -161,5 +164,28 @@ describe("previewRequest", () => {
     expect(previewRequest(null)).toBeNull();
     expect(previewRequest(cart([]))).toBeNull();
     expect(previewRequest(cart(Array.from({ length: 90 }, (_, i) => line(`p${i}`, 1))))?.lines).toHaveLength(80);
+  });
+});
+
+describe("reusablePreview", () => {
+  const at = 1_000_000;
+  const entry = { key: "k", value: { x: 1 }, at };
+  it("reaproveita só a mesma sacola, por poucos minutos", () => {
+    expect(reusablePreview(entry, "k", at + 1000)).toEqual({ x: 1 });
+    expect(reusablePreview(entry, "outra", at + 1000)).toBeUndefined();
+    expect(reusablePreview(entry, "k", at + PREVIEW_TTL_MS + 1)).toBeUndefined();
+    expect(reusablePreview(null, "k", at)).toBeUndefined();
+    expect(PREVIEW_TTL_MS).toBeLessThanOrEqual(5 * 60_000);
+  });
+});
+
+describe("storeStatus", () => {
+  // sexta-feira 18/12/2026, 20:00 em Rinópolis (23:00 UTC)
+  const night = new Date("2026-12-18T23:00:00Z");
+  const hours = JSON.stringify({ 4: [["18:00", "23:30"]], 5: [["18:00", "23:30"]] });
+  it("aberta, fechada e pausada, calculado na hora em que mostra", () => {
+    expect(storeStatus({ openingHours: hours, acceptingOrders: true }, night)).toEqual({ tone: "open", label: "Aberto até 23:30" });
+    expect(storeStatus({ openingHours: hours, acceptingOrders: true }, new Date("2026-12-18T15:00:00Z"))).toMatchObject({ tone: "closed" });
+    expect(storeStatus({ openingHours: hours, acceptingOrders: false }, night)).toEqual({ tone: "paused", label: "Pedidos pausados" });
   });
 });

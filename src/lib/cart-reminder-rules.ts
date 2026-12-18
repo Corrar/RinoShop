@@ -1,5 +1,6 @@
 import type { StoredCart } from "@/components/site/cart/cart-storage";
 import type { PushPayload } from "./push";
+import { openState } from "./hours";
 
 /* ==========================================================================
    Lembrete de sacola — regras puras (sem React/DOM/servidor).
@@ -62,6 +63,22 @@ export function previewRequest(cart: StoredCart | null): { storeId: string; line
     storeId: cart.storeId,
     lines: cart.lines.slice(0, 80).map((l) => ({ productId: l.productId, qty: l.qty, options: l.options ?? [] })),
   };
+}
+
+/** A prévia do cartão vale por poucos minutos (preço e "aberto agora" mudam); depois pede de novo */
+export const PREVIEW_TTL_MS = 3 * 60_000;
+export function reusablePreview<T>(last: { key: string; value: T; at: number } | null, key: string, now: number): T | undefined {
+  return last && last.key === key && now - last.at < PREVIEW_TTL_MS ? last.value : undefined;
+}
+
+/** Selo da loja no cartão, calculado na hora em que aparece (não envelhece com a página aberta) */
+export function storeStatus(
+  s: { openingHours: string | null; acceptingOrders: boolean },
+  at = new Date(),
+): { tone: "open" | "closed" | "paused"; label: string } {
+  if (!s.acceptingOrders) return { tone: "paused", label: "Pedidos pausados" };
+  const o = openState(s.openingHours, at);
+  return { tone: o.open ? "open" : "closed", label: o.label };
 }
 
 /** Nomes dos itens como se fala: "A", "A e B", "A, B e C", "A, B e mais 2". */

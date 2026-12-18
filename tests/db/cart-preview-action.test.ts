@@ -39,6 +39,12 @@ describe("cartPreview", () => {
     expect(await cartPreview({ storeId: "loja-que-nao-existe", lines: [{ productId: ids.product, qty: 1, options: [] }] })).toEqual({ ok: true, preview: null });
   });
 
+  it("linha com muitas escolhas (até o limite da sacola) não derruba a prévia", async () => {
+    const opts = Array.from({ length: 50 }, (_, i) => `op${i}`);
+    const r = await cartPreview({ storeId: ids.store, lines: [{ productId: ids.product, qty: 1, options: opts }] });
+    expect(r.ok).toBe(true);
+  });
+
   it("recusa entrada inválida sem consultar", async () => {
     expect(await cartPreview("lixo")).toEqual({ ok: false });
     expect(await cartPreview({ storeId: ids.store, lines: [] })).toEqual({ ok: false });

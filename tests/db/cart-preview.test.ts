@@ -3,19 +3,27 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { getCartPreview } from "@/lib/cart-preview";
+import { openState } from "@/lib/hours";
 
 const TAG = `previa-${randomUUID().slice(0, 8)}`;
-const ids: { users: string[]; stores: string[] } = { users: [], stores: [] };
+const ids: { users: string[]; stores: string[]; categories: string[] } = { users: [], stores: [], categories: [] };
 let store: { id: string; slug: string };
 let smash: string, combo: string, off: string;
 
-async function makeStore(name: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE", deleted = false) {
+async function makeStore(
+  name: string,
+  status: "ACTIVE" | "SUSPENDED" = "ACTIVE",
+  deleted = false,
+  extra: { categoryId?: string; acceptingOrders?: boolean } = {},
+) {
   const owner = await db.user.create({
     data: { email: `${TAG}-${ids.users.length}@teste.vitraa`, name: "Dono", passwordHash: "x", role: "MERCHANT" },
     select: { id: true },
   });
   ids.users.push(owner.id);
-  const category = await db.category.findFirstOrThrow({ select: { id: true } });
+  const category = extra.categoryId
+    ? { id: extra.categoryId }
+    : await db.category.findFirstOrThrow({ where: { active: true, slug: { notIn: ["farmacias", "saude"] } }, select: { id: true } });
   const s = await db.store.create({
     data: {
       slug: `${TAG}-${ids.stores.length}`,
@@ -24,6 +32,7 @@ async function makeStore(name: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE"
       name,
       status,
       deletedAt: deleted ? new Date() : null,
+      acceptingOrders: extra.acceptingOrders ?? true,
       brandColor: "#123456",
       openingHours: JSON.stringify({ 0: [["00:00", "23:59"]], 1: [["00:00", "23:59"]], 2: [["00:00", "23:59"]], 3: [["00:00", "23:59"]], 4: [["00:00", "23:59"]], 5: [["00:00", "23:59"]], 6: [["00:00", "23:59"]] }),
       whatsapp: "18990000000",
@@ -52,6 +61,7 @@ afterAll(async () => {
   await db.product.deleteMany({ where: { storeId: { in: ids.stores } } });
   await db.store.deleteMany({ where: { id: { in: ids.stores } } });
   await db.user.deleteMany({ where: { id: { in: ids.users } } });
+  await db.category.deleteMany({ where: { id: { in: ids.categories } } });
 });
 
 describe("getCartPreview", () => {
@@ -60,7 +70,9 @@ describe("getCartPreview", () => {
       { productId: smash, qty: 2, options: [] },
       { productId: combo, qty: 1, options: [] },
     ]);
-    expect(p?.store).toMatchObject({ name: "Burguer Prévia", slug: store.slug, brandColor: "#123456", open: true });
+    expect(p?.store).toMatchObject({ name: "Burguer Prévia", slug: store.slug, brandColor: "#123456", acceptingOrders: true });
+    // o horário vem cru: o aparelho calcula "aberto/fechado" na hora em que mostra
+    expect(openState(p?.store.openingHours).open).toBe(true);
     expect(p?.items.map((i) => [i.name, i.qty])).toEqual([
       ["Smash Duplo", 2],
       ["Combo Família", 1],
@@ -68,6 +80,55 @@ describe("getCartPreview", () => {
     expect(p?.items[0].emoji).toBeTruthy();
     expect(p?.subtotal).toBe(2 * 2490 + 8990);
     expect(p?.estimate).toBeNull();
+    expect(p?.count).toBe(3);
+    expect(p?.discreet).toBe(false);
+  });
+
+  it("mesmo produto em duas linhas (escolhas diferentes): um nome e uma foto, quantidades somadas", async () => {
+    const p = await getCartPreview(store.id, [
+      { productId: smash, qty: 1, options: [] },
+      { productId: combo, qty: 1, options: [] },
+      { productId: smash, qty: 2, options: [] },
+    ]);
+    expect(p?.items.map((i) => [i.name, i.qty])).toEqual([
+      ["Smash Duplo", 3],
+      ["Combo Família", 1],
+    ]);
+    expect(p?.subtotal).toBe(3 * 2490 + 8990);
+  });
+
+  it("farmácia: sem nomes nem fotos dos itens (só quantidade e total)", async () => {
+    let farm = await db.category.findUnique({ where: { slug: "farmacias" }, select: { id: true } });
+    if (!farm) {
+      farm = await db.category.create({ data: { slug: "farmacias", name: "Farmácias" }, select: { id: true } });
+      ids.categories.push(farm.id);
+    }
+    const f = await makeStore("Farmácia Prévia", "ACTIVE", false, { categoryId: farm.id });
+    const teste = await product(f.id, "Teste de gravidez", 2000);
+    const p = await getCartPreview(f.id, [{ productId: teste, qty: 2, options: [] }]);
+    expect(p?.discreet).toBe(true);
+    expect(p?.items).toEqual([]);
+    expect(JSON.stringify(p)).not.toContain("gravidez");
+    expect(p?.count).toBe(2);
+    expect(p?.subtotal).toBe(4000);
+  });
+
+  it("pedidos pausados: a prévia avisa", async () => {
+    const paused = await makeStore("Loja Pausada", "ACTIVE", false, { acceptingOrders: false });
+    const b = await product(paused.id, "Bolo", 3000);
+    expect((await getCartPreview(paused.id, [{ productId: b, qty: 1, options: [] }]))?.store.acceptingOrders).toBe(false);
+  });
+
+  it("some como a página pública: dono desativado ou categoria desativada", async () => {
+    const banned = await makeStore("Loja Dono Banido");
+    await db.user.update({ where: { id: ids.users[ids.users.length - 1] }, data: { active: false } });
+    const off = await db.category.create({ data: { slug: `${TAG}-off`, name: "Desligada", active: false }, select: { id: true } });
+    ids.categories.push(off.id);
+    const hidden = await makeStore("Loja Categoria Off", "ACTIVE", false, { categoryId: off.id });
+    const pb = await product(banned.id, "X", 100);
+    const ph = await product(hidden.id, "Y", 100);
+    expect(await getCartPreview(banned.id, [{ productId: pb, qty: 1, options: [] }])).toBeNull();
+    expect(await getCartPreview(hidden.id, [{ productId: ph, qty: 1, options: [] }])).toBeNull();
   });
 
   it("item que saiu do cardápio não entra", async () => {

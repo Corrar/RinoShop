@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Moon, ShoppingBag, X } from "lucide-react";
-import { cartItemsText, continueCartHref, itemsText, previewRequest, waitingCart } from "@/lib/cart-reminder-rules";
+import { ArrowRight, Moon, Pause, ShoppingBag, X } from "lucide-react";
+import { cartItemsText, continueCartHref, itemsText, previewRequest, reusablePreview, storeStatus, waitingCart } from "@/lib/cart-reminder-rules";
 import type { CartPreview } from "@/lib/cart-preview";
 import { totalText } from "@/lib/cart";
 import { cartPreview } from "@/app/(site)/cart-reminder-actions";
@@ -15,17 +15,18 @@ import { cn } from "@/lib/utils";
 /** undefined = carregando; null = loja fora do ar; "fail" = não deu para ver agora (fica o cartão simples) */
 type Loaded = CartPreview | null | "fail" | undefined;
 
-// a última prévia: voltar ao início na mesma visita não pede de novo
-let last: { key: string; value: CartPreview | null } | null = null;
+// a última prévia: voltar ao início na mesma visita mostra na hora (e só pede de novo depois de uns minutos)
+let last: { key: string; value: CartPreview; at: number } | null = null;
 
 function usePreview(key: string | null, req: ReturnType<typeof previewRequest>): Loaded {
   const [state, setState] = useState<{ key: string; value: Loaded } | null>(null);
   useEffect(() => {
-    if (!key || !req || last?.key === key) return;
+    if (!key || !req || reusablePreview(last, key, Date.now()) !== undefined) return;
     let alive = true;
     cartPreview(req).then(
       (r) => {
-        if (r.ok) last = { key, value: r.preview };
+        // loja fora do ar não fica guardada: se ela voltar, o cartão volta
+        if (r.ok && r.preview) last = { key, value: r.preview, at: Date.now() };
         if (alive) setState({ key, value: r.ok ? r.preview : "fail" });
       },
       () => alive && setState({ key, value: "fail" }),
@@ -37,6 +38,8 @@ function usePreview(key: string | null, req: ReturnType<typeof previewRequest>):
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if (!key) return undefined;
+  if (state?.key === key && state.value !== undefined && state.value !== "fail") return state.value;
+  // prévia guardada (mesmo um pouco velha) enquanto a nova chega: nada de esqueleto piscando
   if (last?.key === key) return last.value;
   return state?.key === key ? state.value : undefined;
 }
@@ -51,8 +54,9 @@ export function CartWaitingCard({ className }: { className?: string }) {
   // a loja saiu do ar: o link daria em página vazia, então o cartão some
   if (!w || preview === null) return null;
   const p = preview && preview !== "fail" ? preview : null;
-  const empty = p !== null && p.items.length === 0;
-  const count = p ? p.items.reduce((s, i) => s + i.qty, 0) : w.items;
+  const empty = p !== null && p.count === 0;
+  const count = p ? p.count : w.items;
+  const status = p ? storeStatus(p.store) : null;
 
   return (
     <section className={cn("mx-auto max-w-xl", className)} aria-label="Sacola esperando">
@@ -68,11 +72,19 @@ export function CartWaitingCard({ className }: { className?: string }) {
           <span className="grid min-w-0 flex-1 leading-tight">
             <span className="text-[12.5px] text-fg-3">Sua sacola está esperando</span>
             <b className="mt-0.5 truncate text-[15px] font-semibold text-ink">{p?.store.name ?? w.storeName}</b>
-            {p && (
-              <span className={cn("mt-1 inline-flex items-center gap-1.5 text-[12px] font-medium", p.store.open ? "text-mint" : "text-fg-2")}>
-                {p.store.open ? <span className="size-1.5 rounded-full bg-current" aria-hidden /> : <Moon className="size-3" strokeWidth={2.4} aria-hidden />}
-                {p.store.openLabel}
+            {status ? (
+              <span className={cn("mt-1 inline-flex h-[15px] items-center gap-1.5 text-[12px] font-medium", status.tone === "open" ? "text-mint" : "text-fg-2")}>
+                {status.tone === "open" ? (
+                  <span className="size-1.5 rounded-full bg-current" aria-hidden />
+                ) : status.tone === "paused" ? (
+                  <Pause className="size-3" strokeWidth={2.4} aria-hidden />
+                ) : (
+                  <Moon className="size-3" strokeWidth={2.4} aria-hidden />
+                )}
+                {status.label}
               </span>
+            ) : (
+              preview === undefined && <span className="mt-1 block h-[15px] w-24 animate-pulse rounded-full bg-sunken" aria-hidden />
             )}
           </span>
           <button
@@ -85,7 +97,7 @@ export function CartWaitingCard({ className }: { className?: string }) {
           </button>
         </div>
 
-        <div className="mt-3.5 flex min-h-16 items-center gap-3 rounded-[18px] bg-sunken/55 p-2.5 pr-3.5">
+        <div className="mt-3.5 flex min-h-[74px] items-center gap-3 rounded-[18px] bg-sunken/55 p-2.5 pr-3.5">
           {preview === undefined ? (
             <span className="flex flex-1 animate-pulse items-center gap-3" aria-hidden>
               <span className="size-11 rounded-[12px] bg-sunken" />
@@ -96,9 +108,18 @@ export function CartWaitingCard({ className }: { className?: string }) {
             </span>
           ) : p && !empty ? (
             <>
-              <Thumbs items={p.items} />
+              {p.discreet ? (
+                // farmácia/saúde: nada de nome nem foto dos itens na tela do início
+                <span className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-card text-ink" aria-hidden>
+                  <ShoppingBag className="size-5" strokeWidth={2.2} />
+                </span>
+              ) : (
+                <Thumbs items={p.items} />
+              )}
               <span className="grid min-w-0 flex-1 leading-tight">
-                <span className="line-clamp-2 text-[13.5px] font-medium text-ink">{cartItemsText(p.items.map((i) => i.name))}</span>
+                <span className="line-clamp-2 text-[13.5px] font-medium text-ink">
+                  {p.discreet ? "Itens guardados na sacola" : cartItemsText(p.items.map((i) => i.name))}
+                </span>
                 <span className="mt-0.5 text-[12.5px] tabular-nums text-fg-3">
                   {itemsText(count)} · {totalText({ total: p.subtotal, estimate: p.estimate })}
                 </span>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { saveCartReminder } from "@/lib/cart-reminder";
 import { getCartPreview, type CartPreview } from "@/lib/cart-preview";
+import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS } from "@/lib/cart";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 const schema = z
@@ -35,7 +36,8 @@ const previewSchema = z.object({
       z.object({
         productId: z.string().min(1).max(40),
         qty: z.number().int().min(1).max(999),
-        options: z.array(z.string().max(80)).max(40),
+        // o mesmo teto que a sacola aceita por linha
+        options: z.array(z.string().max(80)).max(MAX_OPTION_GROUPS * MAX_OPTION_CHOICES),
       }),
     )
     .min(1)
