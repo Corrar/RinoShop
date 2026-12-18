@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
+import { track } from "@/components/site/track";
+import type { BlockReason } from "@/lib/funnel";
 import { Banknote, Check, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
 import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quoteOnly, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
@@ -168,12 +170,23 @@ function CartBody({ titleId }: { titleId: string }) {
   // horário marcado também entra com a loja fechada: o horário é para depois; e o pedido só de orçamento
   const closed = closedNow && !onlyMadeToOrder && !useTime && !onlyQuote;
 
+  /** funil do primeiro pedido (admin): onde o envio travou */
+  const blocked = (reason: BlockReason) => track({ storeId: store.id, type: "CHECKOUT_BLOCK", source: store.source, refId: reason });
+  // loja fechada desliga o botão de enviar (send() nem roda): a trava conta quando a sacola com
+  // itens aparece com a loja fechada. A rota conta 1 por pessoa e loja a cada 30 min.
+  const hasLines = lines.length > 0;
+  useEffect(() => {
+    if (closed && hasLines) track({ storeId: store.id, type: "CHECKOUT_BLOCK", source: store.source, refId: "fechada" });
+  }, [closed, hasLines, store.id, store.source]);
+
   async function send() {
     if (sending) return;
     setTried(true);
+    track({ storeId: store.id, type: "CHECKOUT_TRY", source: store.source });
     const errs = checkout();
     const first = (["items", "mode", "name", "phone", "address", "neighborhood", "payment", "changeFor"] as const).find((k) => errs[k]);
     if (first) {
+      blocked(`campo:${first}`);
       const el = bodyRef.current?.querySelector<HTMLElement>(`[data-field="${first}"]`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       el?.querySelector<HTMLElement>("input,button")?.focus({ preventScroll: true });
@@ -183,48 +196,57 @@ function CartBody({ titleId }: { titleId: string }) {
     if (totals.coupon?.needsLogin && !ctx.reward.applied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${totals.coupon.reason ?? "Este cupom vale uma vez por cliente. Entre na sua conta para usar."} Ou tire o cupom.`);
+      blocked("cupom");
       return;
     }
     // cupom de uso único que a pessoa já usou aqui: o servidor recusaria o pedido inteiro
     if (totals.coupon?.used && !ctx.reward.applied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${totals.coupon.reason} Tire o cupom para enviar.`);
+      blocked("cupom");
       return;
     }
     // boas-vindas para quem já comprou: o servidor recusaria o pedido inteiro
     if (totals.coupon?.notFirst && !ctx.reward.applied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom para enviar.`);
+      blocked("cupom");
       return;
     }
     if (pending) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`Responda as perguntas de ${pending.name} antes de enviar.`);
+      blocked("perguntas");
       return;
     }
     // horário marcado: sem dia e hora o pedido não entra
     if (useTime && !timeOk) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(timeFull || timeLong ? timeFullText : "Escolha o dia e o horário do atendimento.");
+      blocked("horario");
       return;
     }
     // loja com agenda: o dia e o período entram na contagem das vagas, então são obrigatórios
     if (agenda && !slotDayPick) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(agendaFull ? "A agenda da loja está cheia nos próximos dias. Fale com a loja pelo WhatsApp." : "Escolha o dia e o período do atendimento.");
+      blocked("horario");
       return;
     }
     if (slotDayPick && !slotOk) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error("Esse período não está disponível. Escolha outro dia ou horário.");
+      blocked("horario");
       return;
     }
     if (paused) {
       toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+      blocked("pausada");
       return;
     }
     if (closed) {
       toast.error(`A loja está fechada agora. ${store.openLabel}. Seu carrinho fica guardado.`);
+      blocked("fechada");
       return;
     }
     if (!idemKey.current) idemKey.current = pendingKey(store.id) || newKey();
@@ -251,6 +273,7 @@ function CartBody({ titleId }: { titleId: string }) {
         professionalId: useTime ? timePro : null,
       });
       if (!res.ok) {
+        blocked("recusado");
         // chave de outra conta (entrou/saiu no meio): a próxima tentativa usa uma nova
         if (res.message === "Pedido inválido.") {
           idemKey.current = "";

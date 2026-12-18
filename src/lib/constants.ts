@@ -106,6 +106,12 @@ export const EVENT_TYPES = [
   "SHARE",
   /** o lojista baixou uma peça do kit de divulgação ou copiou/mandou o link (só servidor) */
   "KIT_SHARE",
+  /** funil do primeiro pedido (admin): pôs item na sacola */
+  "CART_ADD",
+  /** funil: apertou "Enviar pedido" */
+  "CHECKOUT_TRY",
+  /** funil: o envio travou (refId = motivo, ver BLOCK_REASONS em src/lib/funnel.ts) */
+  "CHECKOUT_BLOCK",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

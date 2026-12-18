@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { trackEvent } from "@/lib/analytics";
 import { EVENT_SOURCES, EVENT_TYPES, type EventType } from "@/lib/constants";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { BLOCK_REASONS } from "@/lib/funnel";
 
 // VIEW é registrado no servidor pela própria página da loja
 // VIEW vem da própria página; PRODUCT_ORDER só nasce de pedido gravado (src/lib/orders.ts):
@@ -28,6 +29,10 @@ const DEDUPE_SEC: Partial<Record<EventType, number>> = {
   PHONE_CLICK: 10 * 60,
   PRODUCT_ORDER: 30 * 60,
   SHARE: 10 * 60,
+  // funil: 1 por pessoa e loja (e motivo) a cada 30 min
+  CART_ADD: 30 * 60,
+  CHECKOUT_TRY: 30 * 60,
+  CHECKOUT_BLOCK: 30 * 60,
 };
 
 const ignored = (why: string, status = 200) => NextResponse.json({ ok: false, ignored: why }, { status });
@@ -61,7 +66,12 @@ export async function POST(request: NextRequest) {
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "Dados inválidos" }, { status: 400 });
-  const { storeId, type, source, refId } = parsed.data;
+  const { storeId, type, source } = parsed.data;
+  let refId = parsed.data.refId;
+  // funil: só os motivos conhecidos (o admin agrupa por eles); sacola e envio não levam refId
+  if (type === "CHECKOUT_BLOCK" && !BLOCK_REASONS.includes(refId as (typeof BLOCK_REASONS)[number]))
+    return NextResponse.json({ ok: false, error: "Motivo inválido" }, { status: 400 });
+  if (type === "CART_ADD" || type === "CHECKOUT_TRY") refId = null;
 
   const ip = await clientIp(request.headers);
   const burst = await rateLimit(`track:ip:${ip}`, 120, 60);

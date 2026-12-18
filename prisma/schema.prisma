@@ -548,7 +548,7 @@ model HiddenSearchTerm {
 model StoreEvent {
   id        String   @id @default(cuid())
   storeId   String
-  type      String // VIEW | WHATSAPP_CLICK | PHONE_CLICK | MAP_CLICK | INSTAGRAM_CLICK | COUPON_COPY | AD_IMPRESSION | AD_CLICK | FAVORITE | PRODUCT_ORDER | SHARE | KIT_SHARE (só servidor)
+  type      String // VIEW | WHATSAPP_CLICK | PHONE_CLICK | MAP_CLICK | INSTAGRAM_CLICK | COUPON_COPY | AD_IMPRESSION | AD_CLICK | FAVORITE | PRODUCT_ORDER | SHARE | KIT_SHARE (só servidor) | CART_ADD | CHECKOUT_TRY | CHECKOUT_BLOCK (funil)
   source    String   @default("DIRECT") // HOME | SEARCH | CATEGORY | AD | COUPONS | DIRECT | FAVORITES | QR
   refId     String? // id de cupom/promoção/produto relacionado
   createdAt DateTime @default(now())
@@ -558,6 +558,8 @@ model StoreEvent {
   @@index([storeId, type, createdAt])
   // "Divulgue sua loja": acha a visita pelo QR sem varrer as visitas comuns
   @@index([storeId, type, source])
+  // funil do admin: eventos de um tipo num período, de todas as lojas
+  @@index([type, createdAt])
 }
 
 /// Contador de tentativas por janela de tempo (login, cadastro, avaliações, uploads…).
