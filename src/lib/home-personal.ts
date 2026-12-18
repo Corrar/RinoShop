@@ -1,0 +1,71 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { listingStoreWhere } from "@/lib/city";
+import { readOrderItems } from "@/lib/orders";
+import { storeCardSelectFull, toStoreCard, type StoreCardData } from "@/lib/queries/public";
+import type { ServedCity } from "@/lib/served-cities";
+import { itemsSummary, liveOrders, pickReorders } from "@/lib/home-personal-rules";
+
+/**
+ * Início personalizado (com login): pedido em andamento e "Peça de novo".
+ * Dado de uma pessoa: nunca passa pelo memo das consultas públicas.
+ */
+
+/** Quantos pedidos recentes olhar (o índice userId+createdAt cobre) */
+const LOOKBACK = 60;
+
+export type HomeLiveOrder = {
+  id: string;
+  number: number | null;
+  status: string;
+  mode: string | null;
+  leadTimeDays: number | null;
+  store: { name: string; logoUrl: string | null; brandColor: string | null };
+};
+
+export type HomeReorder = { orderId: string; items: string; store: StoreCardData };
+
+export async function getHomePersonal(userId: string, city: ServedCity, now = new Date()): Promise<{ live: HomeLiveOrder[]; reorders: HomeReorder[] }> {
+  const rows = await db.order.findMany({
+    where: { userId, hiddenAt: null },
+    orderBy: { createdAt: "desc" },
+    take: LOOKBACK,
+    select: {
+      id: true,
+      storeId: true,
+      number: true,
+      status: true,
+      mode: true,
+      channel: true,
+      leadTimeDays: true,
+      createdAt: true,
+      items: true,
+      store: { select: { name: true, logoUrl: true, brandColor: true } },
+    },
+  });
+  if (!rows.length) return { live: [], reorders: [] };
+  const orders = rows.map((o) => ({ ...o, items: readOrderItems(o.items) }));
+
+  const storeIds = [...new Set(orders.map((o) => o.storeId))];
+  const stores = await db.store.findMany({
+    where: { AND: [await listingStoreWhere(city), { id: { in: storeIds } }] },
+    select: storeCardSelectFull(now),
+  });
+  const cards = new Map(stores.map((s) => [s.id, toStoreCard(s, now)]));
+
+  return {
+    live: liveOrders(orders, now).map((o) => ({
+      id: o.id,
+      number: o.number,
+      status: o.status,
+      mode: o.mode,
+      leadTimeDays: o.leadTimeDays,
+      store: o.store,
+    })),
+    reorders: pickReorders(orders, new Set(cards.keys())).map((o) => ({
+      orderId: o.id,
+      items: itemsSummary(o.items),
+      store: cards.get(o.storeId)!,
+    })),
+  };
+}
