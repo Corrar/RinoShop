@@ -204,6 +204,7 @@ model Store {
   loyaltyCards         LoyaltyCard[]
   reports              Report[]
   portfolio            PortfolioItem[]
+  cartReminders        CartReminder[]
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -773,6 +774,24 @@ model PushSubscription {
 }
 
 // Segredos gerados pela própria plataforma (ex.: chaves VAPID do push), nunca enviados ao navegador
+/// Lembrete de sacola esquecida (Web Push). Um por aparelho, só com o resumo (a loja e quantos
+/// itens), nunca os produtos nem quem é a pessoa. A rotina diária lembra no dia seguinte.
+model CartReminder {
+  id         String    @id @default(cuid())
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  storeId    String
+  items      Int
+  /// quando a sacola mudou pela última vez (hora do servidor)
+  cartAt     DateTime  @default(now())
+  remindedAt DateTime?
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([cartAt])
+}
+
 /// Aviso (Web Push) para o cliente quando o pedido muda de status. Vale para pedido
 /// com ou sem conta; some quando o pedido termina (entregue ou cancelado).
 model OrderWatch {

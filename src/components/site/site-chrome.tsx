@@ -9,6 +9,7 @@ import { CustomerSeed } from "@/components/site/cart/customer-seed";
 import { CityProvider } from "@/components/site/city-context";
 import { AccountProvider } from "@/components/site/account-context";
 import { AddressAccountSync } from "@/components/site/address-account-sync";
+import { CartReminderSync } from "@/components/site/cart/cart-reminder-sync";
 import { currentCity } from "@/lib/city";
 
 /** Moldura das telas públicas: barra lateral (desktop), cabeçalho com busca, rodapé e barra inferior (celular) */
@@ -37,6 +38,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
       <MobileTabBar user={siteUser} />
       {user && <CustomerSeed name={user.name} phone={user.phone} />}
       <AddressAccountSync />
+      <CartReminderSync />
       </AccountProvider>
     </CityProvider>
   );
