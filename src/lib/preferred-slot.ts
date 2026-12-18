@@ -96,7 +96,7 @@ export function cleanSlot(raw: unknown, now = new Date()): string | null {
 }
 
 /** "45 min", "1h", "1h30" */
-export function durationText(minutes: number): string {
+function spanText(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -118,6 +118,6 @@ export function slotText(
     s.day === slotDay(now) ? "hoje" : s.day === slotDay(now, 1) ? "amanhã" : `${WEEKDAY_LONG[dayOf(s.day).getUTCDay()]}, ${ddmm(s.day)}`;
   if (s.time === undefined) return `${day}, ${SLOT_PERIODS.find((p) => p.id === s.period)!.text}`;
   const who = extra?.professional?.trim() ? ` · com ${extra.professional.trim()}` : "";
-  const long = extra?.minutes && extra.minutes > 0 ? ` · ${durationText(extra.minutes)}` : "";
+  const long = extra?.minutes && extra.minutes > 0 ? ` · ${spanText(extra.minutes)}` : "";
   return `${day}, às ${s.time}${who}${long}`;
 }

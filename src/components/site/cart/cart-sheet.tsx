@@ -13,6 +13,9 @@ import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, vali
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { periodOver, SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
+import { bookingMinutes } from "@/lib/booking";
+import { durationText } from "@/lib/service-questions";
+import { TimeSlotPicker, type TimeDay, type TimePro } from "./time-slot-picker";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
@@ -69,20 +72,37 @@ function CartBody({ titleId }: { titleId: string }) {
   const [agenda, setAgenda] = useState<DayAvailability[] | null>(null);
   // muda para buscar as vagas de novo (o servidor recusou: lotou, ou a loja mudou algo)
   const [agendaTick, setAgendaTick] = useState(0);
+  // horário marcado: só os serviços com duração ocupam a agenda (a soma é o tempo do atendimento)
+  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: productsById.get(l.productId)?.durationMin, qty: l.qty })));
+  const [timeMode, setTimeMode] = useState(false);
+  const [timePros, setTimePros] = useState<TimePro[]>([]);
+  const [timeDays, setTimeDays] = useState<TimeDay[] | null>(null);
+  const [timePro, setTimePro] = useState<string | null>(null);
+  const [timePick, setTimePick] = useState<string | null>(null);
   useEffect(() => {
     if (store.kind !== "service") return;
     let alive = true;
-    fetch(`/api/loja/${store.slug}/agenda`, { cache: "no-store" })
+    const q = bookMinutes > 0 ? `?min=${bookMinutes}${timePro ? `&pro=${encodeURIComponent(timePro)}` : ""}` : "";
+    fetch(`/api/loja/${store.slug}/agenda${q}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { agenda?: boolean; days?: DayAvailability[] } | null) => {
-        if (alive && d) setAgenda(d.agenda && Array.isArray(d.days) ? d.days : null);
+      .then((d: { agenda?: boolean; mode?: string; pros?: TimePro[]; days?: (DayAvailability & TimeDay)[] } | null) => {
+        if (!alive || !d) return;
+        const time = d.mode === "time";
+        setTimeMode(time);
+        setTimePros(time && Array.isArray(d.pros) ? d.pros : []);
+        setTimeDays(time && d.agenda && Array.isArray(d.days) ? d.days : time ? [] : null);
+        setAgenda(!time && d.agenda && Array.isArray(d.days) ? d.days : null);
       })
       // sem rede: o seletor fica livre e o servidor confere no envio
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [store.kind, store.slug, agendaTick]);
+  }, [store.kind, store.slug, agendaTick, bookMinutes, timePro]);
+  // a sacola tem serviço com duração e a loja marca horário: o horário é obrigatório
+  const useTime = store.kind === "service" && timeMode && bookMinutes > 0;
+  const timeOk = Boolean(slotDayPick && timePick && timeDays?.find((d) => d.day === slotDayPick)?.times.includes(timePick));
+  const timeFull = useTime && Array.isArray(timeDays) && timeDays.length > 0 && timeDays.every((d) => d.times.length === 0);
   // nenhuma vaga nos próximos dias
   const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
   // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
@@ -92,7 +112,17 @@ function CartBody({ titleId }: { titleId: string }) {
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
   const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
-  const preferredSlot = store.kind === "service" && slotDayPick && slotOk ? `${slotDayPick}|${slotPeriod}` : null;
+  const preferredSlot =
+    store.kind !== "service"
+      ? null
+      : useTime
+        ? timeOk
+          ? `${slotDayPick}|${timePick}`
+          : null
+        : !timeMode && slotDayPick && slotOk
+          ? `${slotDayPick}|${slotPeriod}`
+          : null;
+  const timeProName = useTime && timePro ? (timePros.find((p) => p.id === timePro)?.name ?? null) : null;
   const pending = lines.find((l) => l.needsAnswers);
   const bodyRef = useRef<HTMLDivElement>(null);
   // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
@@ -120,7 +150,8 @@ function CartBody({ titleId }: { titleId: string }) {
   // encomenda (todos os itens) entra mesmo com a loja fechada: ela confirma quando abrir
   const closedNow = closedByHours(store);
   const onlyMadeToOrder = allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
-  const closed = closedNow && !onlyMadeToOrder;
+  // horário marcado também entra com a loja fechada: o horário é para depois
+  const closed = closedNow && !onlyMadeToOrder && !useTime;
 
   async function send() {
     if (sending) return;
@@ -154,6 +185,12 @@ function CartBody({ titleId }: { titleId: string }) {
     if (pending) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`Responda as perguntas de ${pending.name} antes de enviar.`);
+      return;
+    }
+    // horário marcado: sem dia e hora o pedido não entra
+    if (useTime && !timeOk) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(timeFull ? "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp." : "Escolha o dia e o horário do atendimento.");
       return;
     }
     // loja com agenda: o dia e o período entram na contagem das vagas, então são obrigatórios
@@ -194,6 +231,7 @@ function CartBody({ titleId }: { titleId: string }) {
         changeFor: draft.changeFor,
         expectedTotal: totals.total,
         preferredSlot,
+        professionalId: useTime ? timePro : null,
       });
       if (!res.ok) {
         // chave de outra conta (entrou/saiu no meio): a próxima tentativa usa uma nova
@@ -222,7 +260,6 @@ function CartBody({ titleId }: { titleId: string }) {
         storeSlug: store.slug,
         total: res.total,
         estimate: draft.totals.estimate,
-        createdAt: Date.now(),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
       // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que
@@ -247,6 +284,7 @@ function CartBody({ titleId }: { titleId: string }) {
         changeFor: draft.changeFor,
         storeClosed: closedNow,
         preferredSlot,
+        slotExtra: useTime ? { minutes: bookMinutes, professional: timeProName } : undefined,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
       });
@@ -302,10 +340,17 @@ function CartBody({ titleId }: { titleId: string }) {
         {closedNow && !closed && !paused && (
           <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
-            <span>
-              <b className="font-semibold text-ink">Loja fechada agora, mas encomenda pode.</b> Envie agora: a loja confirma o prazo
-              quando abrir ({store.openLabel.toLowerCase()}).
-            </span>
+            {useTime ? (
+              <span>
+                <b className="font-semibold text-ink">Loja fechada agora, mas dá para marcar.</b> Escolha o dia e o horário e envie: a
+                loja confirma quando abrir ({store.openLabel.toLowerCase()}).
+              </span>
+            ) : (
+              <span>
+                <b className="font-semibold text-ink">Loja fechada agora, mas encomenda pode.</b> Envie agora: a loja confirma o prazo
+                quando abrir ({store.openLabel.toLowerCase()}).
+              </span>
+            )}
           </p>
         )}
 
@@ -440,8 +485,38 @@ function CartBody({ titleId }: { titleId: string }) {
           </div>
         </Block>
 
+        {/* SERVIÇO: HORÁRIO MARCADO */}
+        {useTime && (
+          <Block
+            field="slot"
+            title="Quando você quer ser atendido?"
+            hint={
+              timeFull
+                ? "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp."
+                : `O atendimento leva ${durationText(bookMinutes).replace("≈ ", "cerca de ")}. Escolha um horário livre.`
+            }
+          >
+            <TimeSlotPicker
+              pros={timePros}
+              pro={timePro}
+              onPro={(id) => {
+                setTimePro(id);
+                setTimePick(null);
+              }}
+              days={timeDays}
+              day={slotDayPick}
+              onDay={(d) => {
+                setSlotDayPick(d);
+                setTimePick(null);
+              }}
+              time={timePick}
+              onTime={setTimePick}
+            />
+          </Block>
+        )}
+
         {/* SERVIÇO: QUANDO PREFERE */}
-        {store.kind === "service" && (
+        {store.kind === "service" && !timeMode && (
           <Block
             field="slot"
             title="Quando você prefere?"
