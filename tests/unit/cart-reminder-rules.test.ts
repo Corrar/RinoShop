@@ -1,0 +1,109 @@
+/** Lembrete de sacola: assinatura da sacola, quando lembrar, texto da notificação e o cartão do início. */
+import { describe, expect, it } from "vitest";
+import {
+  cartItems,
+  cartReminderPush,
+  cartSignature,
+  itemsText,
+  reminderDue,
+  shouldSync,
+  waitingCart,
+} from "@/lib/cart-reminder-rules";
+import type { StoredCart } from "@/components/site/cart/cart-storage";
+
+const H = 3600_000;
+const D = 24 * H;
+const NOW = new Date("2026-12-18T13:41:00Z");
+const ago = (ms: number) => new Date(NOW.getTime() - ms);
+
+const line = (qty: number, key = `k${qty}`) => ({ key, productId: "p1", qty, note: "" });
+const cart = (lines: ReturnType<typeof line>[], extra: Partial<StoredCart> = {}): StoredCart => ({
+  v: 1,
+  storeId: "s1",
+  storeName: "Burguer do Zé",
+  storeSlug: "burguer-do-ze",
+  lines,
+  coupon: null,
+  mode: null,
+  updatedAt: 0,
+  ...extra,
+});
+
+describe("cartItems", () => {
+  it("soma as quantidades das linhas", () => expect(cartItems(cart([line(2, "a"), line(1, "b")]))).toBe(3));
+  it("sem sacola é 0", () => expect(cartItems(null)).toBe(0));
+  it("para em 999", () => expect(cartItems(cart([line(600, "a"), line(600, "b")]))).toBe(999));
+});
+
+describe("cartSignature / shouldSync", () => {
+  it("assinatura com itens e vazia", () => {
+    expect(cartSignature("s1", 3)).toBe("s1:3");
+    expect(cartSignature("s1", 0)).toBe("0");
+    expect(cartSignature(null, 0)).toBe("0");
+  });
+  it("só avisa o servidor quando muda", () => {
+    expect(shouldSync(null, "0")).toBe(false);
+    expect(shouldSync(null, "s1:3")).toBe(true);
+    expect(shouldSync("s1:3", "s1:3")).toBe(false);
+    expect(shouldSync("s1:3", "0")).toBe(true);
+  });
+});
+
+describe("reminderDue", () => {
+  const r = (cartAt: Date, remindedAt: Date | null = null, items = 3) => ({ items, cartAt, remindedAt });
+  it("janela de 12 a 72 horas", () => {
+    expect(reminderDue(r(ago(12 * H - 60_000)), NOW)).toBe(false);
+    expect(reminderDue(r(ago(12 * H)), NOW)).toBe(true);
+    expect(reminderDue(r(ago(72 * H)), NOW)).toBe(true);
+    expect(reminderDue(r(ago(72 * H + 60_000)), NOW)).toBe(false);
+  });
+  it("sacola vazia não lembra", () => expect(reminderDue(r(ago(13 * H), null, 0), NOW)).toBe(false));
+  it("no máximo um lembrete a cada 7 dias", () => {
+    expect(reminderDue(r(ago(13 * H), ago(6 * D)), NOW)).toBe(false);
+    expect(reminderDue(r(ago(13 * H), ago(8 * D)), NOW)).toBe(true);
+  });
+  it("a mesma sacola nunca é lembrada duas vezes", () => {
+    // sacola parada desde antes do último lembrete (fora da janela de qualquer jeito, mas a regra vale sozinha)
+    expect(reminderDue({ items: 3, cartAt: ago(8 * D + H), remindedAt: ago(8 * D) }, new Date(ago(8 * D).getTime() + 7 * D + 13 * H))).toBe(false);
+  });
+});
+
+describe("textos", () => {
+  it("itemsText", () => {
+    expect(itemsText(1)).toBe("1 item");
+    expect(itemsText(3)).toBe("3 itens");
+  });
+  it("notificação com o nome da loja", () => {
+    const p = cartReminderPush({ items: 3, storeName: "Burguer do Zé", storeSlug: "burguer-do-ze", discreet: false });
+    expect(p.title).toBe("Sua sacola ficou esperando");
+    expect(p.body).toBe("Você deixou 3 itens na sacola da Burguer do Zé. É só continuar de onde parou.");
+    expect(p.url).toBe("/loja/burguer-do-ze");
+    expect(p.tag).toBe("vitraa-cart");
+    expect(p.quiet).toBe(true);
+    expect(p.calm).toBe(true);
+  });
+  it("farmácia: sem o nome da loja na tela bloqueada", () => {
+    const p = cartReminderPush({ items: 1, storeName: "Drogaria Central", storeSlug: "drogaria", discreet: true });
+    expect(p.body).toBe("Você deixou 1 item na sacola. É só continuar de onde parou.");
+    expect(p.body).not.toContain("Drogaria");
+  });
+});
+
+describe("waitingCart", () => {
+  it("sacola com itens vira cartão", () =>
+    expect(waitingCart(cart([line(2)]), null)).toEqual({
+      storeName: "Burguer do Zé",
+      storeSlug: "burguer-do-ze",
+      items: 2,
+      sig: "s1:2",
+    }));
+  it("escondida até a sacola mudar", () => {
+    expect(waitingCart(cart([line(2)]), "s1:2")).toBeNull();
+    expect(waitingCart(cart([line(3)]), "s1:2")?.items).toBe(3);
+  });
+  it("sem itens ou sem slug, nada", () => {
+    expect(waitingCart(null, null)).toBeNull();
+    expect(waitingCart(cart([]), null)).toBeNull();
+    expect(waitingCart(cart([line(2)], { storeSlug: "" }), null)).toBeNull();
+  });
+});
