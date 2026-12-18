@@ -172,6 +172,12 @@ function CartBody({ titleId }: { titleId: string }) {
 
   /** funil do primeiro pedido (admin): onde o envio travou */
   const blocked = (reason: BlockReason) => track({ storeId: store.id, type: "CHECKOUT_BLOCK", source: store.source, refId: reason });
+  // loja fechada desliga o botão de enviar (send() nem roda): a trava conta quando a sacola com
+  // itens aparece com a loja fechada. A rota conta 1 por pessoa e loja a cada 30 min.
+  const hasLines = lines.length > 0;
+  useEffect(() => {
+    if (closed && hasLines) track({ storeId: store.id, type: "CHECKOUT_BLOCK", source: store.source, refId: "fechada" });
+  }, [closed, hasLines, store.id, store.source]);
 
   async function send() {
     if (sending) return;

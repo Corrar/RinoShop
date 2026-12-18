@@ -19,7 +19,7 @@ const DROP_HINT: Record<FunnelKey, string> = {
   views: "",
   carts: "As pessoas olham e não escolhem nada. Fotos, preços e o cardápio completo ajudam: veja quem está incompleto em Lojas › Ativação.",
   tries: "Põem na sacola e não fecham. Taxa de entrega, loja fechada ou falta de confiança costumam pesar.",
-  orders: "Apertam Enviar e o pedido não sai. Veja ao lado o que travou o envio.",
+  orders: "Apertam Enviar e o pedido não sai. Veja abaixo o que travou o envio.",
 };
 
 export default async function FunnelPage({ searchParams }: PageProps<"/admin/funil">) {
@@ -43,8 +43,9 @@ export default async function FunnelPage({ searchParams }: PageProps<"/admin/fun
 
       {f.clamped && (
         <p className="-mt-3 rounded-[14px] bg-sunken px-4 py-3 text-[13px] text-fg-2">
-          Contando desde {date(f.since, { day: "2-digit", month: "2-digit", year: "numeric" })}, quando a sacola e o envio começaram a ser
-          medidos: assim as etapas comparam o mesmo período.
+          {!f.measured
+            ? "A sacola ainda não foi medida: o funil começa a contar a partir da primeira vez que alguém puser um item na sacola."
+            : `Contando desde ${date(f.since, { day: "2-digit", month: "2-digit", year: "numeric" })}, quando a sacola e o envio começaram a ser medidos: assim as etapas comparam o mesmo período.`}
         </p>
       )}
 

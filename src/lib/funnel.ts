@@ -4,16 +4,15 @@
  * passagem de uma para a outra é uma estimativa e fica entre 0% e 100%.
  */
 
-/** Sacola e envio começaram a ser medidos neste dia (o funil não olha antes dele) */
-export const FUNNEL_SINCE = new Date("2026-12-18T03:00:00Z");
-
 /**
- * Início do período. Nunca antes de FUNNEL_SINCE: antes disso só as visitas eram medidas, e a
- * sacola zerada faria o funil apontar uma queda que não aconteceu.
+ * Início do período. Nunca antes da primeira sacola medida (`measuredSince`): antes dela só as
+ * visitas existiam, e a sacola zerada faria o funil apontar uma queda que não aconteceu. Sem
+ * nenhuma sacola medida ainda, o período fica vazio.
  */
-export function funnelWindow(days: number, now = new Date()): { since: Date; clamped: boolean } {
+export function funnelWindow(days: number, now: Date, measuredSince: Date | null): { since: Date; clamped: boolean } {
   const since = new Date(now.getTime() - days * 86_400_000);
-  return since < FUNNEL_SINCE ? { since: FUNNEL_SINCE, clamped: true } : { since, clamped: false };
+  const start = measuredSince ?? now;
+  return since < start ? { since: start, clamped: true } : { since, clamped: false };
 }
 
 /** "25%"; abaixo de 1% (mas acima de zero) não vira "0%" */
@@ -27,7 +26,7 @@ export type FunnelKey = keyof FunnelCounts;
 export type FunnelStep = { key: FunnelKey; label: string; hint: string; count: number; pass: number | null };
 
 const STEPS: { key: FunnelKey; label: string; hint: string }[] = [
-  { key: "views", label: "Visitas às lojas", hint: "1 por pessoa e loja a cada 30 min" },
+  { key: "views", label: "Visitas às lojas", hint: "visitas às páginas das lojas, sem repetir a mesma pessoa em seguida" },
   { key: "carts", label: "Puseram na sacola", hint: "adicionaram algum item" },
   { key: "tries", label: "Tentaram enviar", hint: "apertaram Enviar pedido" },
   { key: "orders", label: "Pedidos enviados", hint: "pedidos que chegaram na loja" },
@@ -58,14 +57,14 @@ export const stepLabel = (key: FunnelKey) => STEPS.find((s) => s.key === key)!.l
 /* ----------------------------- o que travou ----------------------------- */
 
 const BLOCK_LABEL = {
-  "campo:items": "Sacola vazia ou item indisponível",
+  "campo:items": "Problema nos itens da sacola",
   "campo:mode": "Faltou escolher entrega ou retirada",
   "campo:name": "Faltou o nome",
   "campo:phone": "Faltou o telefone",
   "campo:address": "Faltou o endereço",
-  "campo:neighborhood": "Faltou o bairro",
+  "campo:neighborhood": "Bairro faltando ou fora da área de entrega",
   "campo:payment": "Faltou a forma de pagamento",
-  "campo:changeFor": "Faltou o troco",
+  "campo:changeFor": "Troco faltando ou menor que o total",
   cupom: "Cupom que não vale para a pessoa",
   perguntas: "Perguntas do serviço sem resposta",
   horario: "Dia ou horário do atendimento",

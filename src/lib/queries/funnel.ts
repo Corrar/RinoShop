@@ -13,7 +13,9 @@ export type FunnelStoreRow = FunnelCounts & { id: string; name: string; city: st
  * contatos diretos e a tabela por loja. Poucos groupBy, sem N+1.
  */
 export async function getFunnel(days: number, now = new Date()) {
-  const { since, clamped } = funnelWindow(days, now);
+  // a primeira sacola medida marca o início da medição (índice type+createdAt)
+  const first = await db.storeEvent.findFirst({ where: { type: "CART_ADD" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  const { since, clamped } = funnelWindow(days, now, first?.createdAt ?? null);
   const inRange = { createdAt: { gte: since, lte: now } };
   const [events, direct, blocks, orders] = await Promise.all([
     db.storeEvent.groupBy({ by: ["storeId", "type"], where: { ...inRange, type: { in: [...FUNNEL_TYPES] } }, _count: { _all: true } }),
@@ -57,6 +59,8 @@ export async function getFunnel(days: number, now = new Date()) {
   return {
     since,
     clamped,
+    /** false = ninguém pôs nada na sacola ainda: o funil não tem o que comparar */
+    measured: !!first,
     steps,
     drop: worstDrop(steps),
     blocks: blocks

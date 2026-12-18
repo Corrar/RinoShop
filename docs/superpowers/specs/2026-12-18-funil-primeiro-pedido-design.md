@@ -16,14 +16,16 @@ Período: 7, 30 ou 90 dias (padrão 30), como em Buscas.
    A maior queda entre duas etapas aparece em destaque ("Onde mais gente desiste").
    A porcentagem fica entre 0% e 100% (as etapas são contadas em separado e podem não bater).
 2. **O que travou o envio** — evento novo `CHECKOUT_BLOCK` com o motivo em `refId`:
-   campo faltando (nome, telefone, endereço, bairro, pagamento, troco, modo, itens), cupom,
-   perguntas do serviço, horário, loja pausada, loja fechada e pedido recusado pelo servidor.
+   campo faltando (nome, telefone, endereço, bairro ou fora da área, pagamento, troco, modo,
+   itens), cupom, perguntas do serviço, horário, loja pausada, loja fechada e pedido recusado
+   pelo servidor. Loja fechada: o botão de enviar fica desligado, então a trava é gravada quando
+   a sacola com itens aparece com a loja fechada (sem contar como tentativa de envio).
 3. **Contato direto** — quem chamou no WhatsApp ou no telefone pela loja (`WHATSAPP_CLICK`
    sem ser o "mandar pedido" + `PHONE_CLICK`): gente que comprou por fora do app.
 4. **Por loja** — tabela com visitas, sacola, tentativas, pedidos e contatos diretos, ordenada
    por visitas.
-5. O período nunca começa antes de 18/12/2026, quando a sacola e o envio começaram a ser
-   medidos: assim as 4 etapas comparam o mesmo intervalo (senão a sacola zerada apontaria uma
+5. O período nunca começa antes da primeira sacola medida (o primeiro `CART_ADD` gravado,
+   que marca quando a medição entrou no ar): assim as 4 etapas comparam o mesmo intervalo (senão a sacola zerada apontaria uma
    queda falsa). A página avisa quando isso encurta o período escolhido. Abaixo de 1% a
    passagem aparece como "menos de 1%", não "0%".
 

@@ -89,6 +89,8 @@ describe("getFunnel", () => {
     expect(blocks.fechada.label).toBe("Loja fechada");
     expect(blocks["campo:phone"].label).toBe("Faltou o telefone");
 
+    // o período começa na primeira sacola medida (aqui, a deste teste ou uma anterior)
+    expect(f.since.getTime()).toBeLessThanOrEqual(Date.now());
     const views = f.steps.find((s) => s.key === "views")!;
     expect(views.count).toBeGreaterThanOrEqual(14);
     expect(f.direct).toBeGreaterThanOrEqual(2);
