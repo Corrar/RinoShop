@@ -2,6 +2,7 @@
 
 import { createLocalStore } from "./cart/local-store";
 import { customerStore } from "./cart/cart-storage";
+import { EMPTY_META, type AddressMeta } from "@/lib/address-sync";
 
 /**
  * Endereço de entrega do aparelho, em partes (rua, número, bairro, complemento).
@@ -19,6 +20,13 @@ export const addressStore = createLocalStore<AddressParts>("rinoshop:address", E
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   return { street: clip(o.street, 120), number: clip(o.number, 12), neighborhood: clip(o.neighborhood, 60), reference: clip(o.reference, 140) };
+});
+
+/** De qual conta veio o endereço do aparelho, qual endereço salvo está em uso e para quem já preencheu */
+export const addressMetaStore = createLocalStore<AddressMeta>("rinoshop:address-meta", EMPTY_META, (v) => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  return { owner: clip(o.owner, 40), savedId: clip(o.savedId, 40), seededFor: clip(o.seededFor, 40) };
 });
 
 /** "Rua Tiradentes, 88 — Vila Nova" (sem número: "s/n"; sem rua: vazio) */
@@ -57,5 +65,7 @@ export function saveAddress(a: AddressParts) {
 
 export function clearAddress() {
   addressStore.remove();
+  // o aparelho fica sem dono; seededFor fica, para o endereço apagado não voltar sozinho
+  addressMetaStore.set((m) => ({ ...m, owner: "", savedId: "" }));
   customerStore.set((p) => ({ ...p, address: "", reference: "" }));
 }

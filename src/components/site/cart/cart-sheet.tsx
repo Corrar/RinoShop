@@ -27,7 +27,8 @@ import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
 import { useLocalStore } from "./local-store";
-import { addressStore, checkoutAddressParts, saveAddress, streetOk, type AddressParts } from "../address-store";
+import { addressMetaStore, addressStore, checkoutAddressParts, saveAddress, streetOk, type AddressParts } from "../address-store";
+import { useAccountId } from "../account-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { newKey, pendingKey, PlacedView, setPendingKey, type Placed } from "./placed-view";
 
@@ -58,6 +59,7 @@ function CartBody({ titleId }: { titleId: string }) {
   // encomenda: maior prazo entre os itens da sacola
   const leadDays = orderLeadDays(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const saved = useLocalStore(addressStore);
+  const accountId = useAccountId();
   // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
   const parts: AddressParts = checkoutAddressParts(saved, customer);
   const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v });
@@ -271,6 +273,8 @@ function CartBody({ titleId }: { titleId: string }) {
         ...(useTime ? { expectedMinutes: bookMinutes } : {}),
         preferredSlot,
         professionalId: useTime ? timePro : null,
+        // com conta, o endereço da entrega fica guardado na conta (endereços salvos)
+        ...(mode === "DELIVERY" && accountId ? { addressParts: { street: parts.street, number: parts.number, neighborhood: parts.neighborhood, reference: parts.reference } } : {}),
       });
       if (!res.ok) {
         blocked("recusado");
@@ -292,6 +296,7 @@ function CartBody({ titleId }: { titleId: string }) {
       }
       idemKey.current = "";
       setPendingKey(store.id, null);
+      if (mode === "DELIVERY" && accountId) addressMetaStore.set((m) => ({ ...m, owner: accountId }));
       rememberOrder({
         id: res.orderId,
         token: res.token,
