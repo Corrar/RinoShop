@@ -9,7 +9,7 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
-import { OrderError, advanceOrder, cancelOrderByStore } from "@/lib/orders";
+import { OrderError, advanceOrder, cancelOrderByStore, setOrderPixPaid } from "@/lib/orders";
 import { after } from "next/server";
 import { notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
@@ -56,6 +56,23 @@ export async function cancelOrderAction(raw: unknown): Promise<Result> {
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
     return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED" };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+const pixPaidSchema = z.object({ orderId: z.string().min(8).max(40), paid: z.boolean() });
+
+/** Loja confirma (ou desfaz) que o Pix do pedido caiu na conta */
+export async function setPixPaidAction(raw: unknown): Promise<Result> {
+  const { store } = await requireMerchant();
+  const p = pixPaidSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Pedido inválido." };
+  try {
+    await setOrderPixPaid(store.id, p.data.orderId, p.data.paid);
+    revalidatePath("/painel", "layout");
+    return { ok: true, message: p.data.paid ? "Pix recebido. O cliente já vê o pagamento confirmado." : "Confirmação desfeita." };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

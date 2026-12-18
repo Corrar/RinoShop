@@ -15,7 +15,7 @@ import { itemPriceText, orderTotalText } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
-import { PAY, ago, hhmm } from "./order-format";
+import { PAY, ago, hhmm, pixBadge } from "./order-format";
 
 /* Diálogo do pedido no painel: itens, cliente, entrega, pagamento e ações */
 
@@ -25,6 +25,7 @@ export function OrderDialog({
   onClose,
   onAdvance,
   onCancel,
+  onPixPaid,
   storeCity,
   service = false,
 }: {
@@ -36,6 +37,8 @@ export function OrderDialog({
   onClose: () => void;
   onAdvance: (o: BoardOrder, eta?: number | null) => Promise<boolean>;
   onCancel: (o: BoardOrder, reason: string) => Promise<boolean>;
+  /** confirma (ou desfaz) o Pix recebido pelo app */
+  onPixPaid: (o: BoardOrder, paid: boolean) => Promise<boolean>;
 }) {
   // evento pronto no Google Agenda (pedido cancelado não vai para a agenda)
   const calendarHref =
@@ -212,12 +215,62 @@ export function OrderDialog({
                 value={`${o.payment ? PAY[o.payment] : "A combinar"}${o.payment === "CASH" ? (o.changeFor ? ` · troco para ${money(o.changeFor)}` : " · sem troco") : ""}`}
               />
             </dl>
+            {o.pix && (
+              <div
+                className={cn(
+                  "mt-3 flex flex-wrap items-center gap-2 rounded-[14px] p-3 text-[13px]",
+                  o.pix.state === "PAID" ? "bg-mint-soft" : o.pix.state === "CLAIMED" || o.pix.state === "CANCELLED" ? "bg-[#fdf3dc]" : "bg-sunken",
+                )}
+              >
+                <p className="min-w-0 flex-1 leading-snug">
+                  <b className={cn("font-semibold", o.pix.state === "PAID" ? "text-mint" : "text-ink")}>{pixBadge(o.pix)}</b>
+                  <span className="block text-fg-2">
+                    {o.pix.state === "WAITING"
+                      ? "O cliente vê o código Pix depois que você aceitar."
+                      : o.pix.state === "PAY"
+                        ? "O cliente paga direto na sua chave. Confira no app do banco antes de confirmar."
+                        : o.pix.state === "CLAIMED"
+                          ? "Confira no app do banco se o valor caiu e confirme."
+                          : o.pix.state === "PAID"
+                            ? "O cliente já vê o pagamento confirmado."
+                            : "Pedido cancelado: se o cliente pagou o Pix, devolva o valor pelo app do banco."}
+                  </span>
+                </p>
+                {(o.pix.state === "PAY" || o.pix.state === "CLAIMED" || o.pix.state === "PAID") && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await onPixPaid(o, o.pix?.state !== "PAID");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className={cn(
+                      "h-10 shrink-0 rounded-full px-4 text-[13.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50",
+                      o.pix.state === "PAID" ? "text-fg-2 hover:bg-hover" : "bg-ink text-white",
+                    )}
+                  >
+                    {o.pix.state === "PAID" ? "Desfazer" : "Confirmar Pix recebido"}
+                  </button>
+                )}
+              </div>
+            )}
           </Box>
 
           {cancelling && (
             <div className="mt-3 rounded-[24px] bg-card p-4 shadow-float ring-[1.5px] ring-coral/40 sm:p-5">
               <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Por que vai cancelar?</p>
               <p className="text-[13px] text-fg-2">O cliente vê o motivo na tela do pedido.</p>
+              {(o.pix?.state === "CLAIMED" || o.pix?.state === "PAID" || o.pix?.state === "PAY") && (
+                <p className="mt-2 rounded-[12px] bg-[#fdf3dc] p-2.5 text-[13px] font-medium leading-snug text-[#8a5a00]">
+                  {o.pix.state === "PAY"
+                    ? "O cliente já viu o código Pix: confira no app do banco se ele pagou e, se pagou, devolva o valor."
+                    : "Este pedido tem Pix pago ou avisado: devolva o valor ao cliente pelo app do banco."}
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {[...CANCEL_REASONS, "Outro motivo"].map((r) => (
                   <button

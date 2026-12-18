@@ -4,11 +4,11 @@ import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
 import { getCurrentUser } from "@/lib/auth";
 import { z } from "zod";
-import { OrderError, cancelOrderByCustomer, isWatchingOrder, unwatchOrder, watchOrder } from "@/lib/orders";
+import { OrderError, cancelOrderByCustomer, claimOrderPix, isWatchingOrder, unwatchOrder, watchOrder } from "@/lib/orders";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { after } from "next/server";
 import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
-import { notifyCustomerCancelled } from "@/lib/push";
+import { notifyCustomerCancelled, notifyPixClaimed } from "@/lib/push";
 
 export async function cancelMyOrder(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
   if (typeof orderId !== "string" || orderId.length > 40) return { ok: false, message: "Pedido inválido." };
@@ -28,6 +28,24 @@ export async function cancelMyOrder(orderId: string, token: string | null): Prom
   revalidatePath("/pedidos");
   revalidatePath(`/pedido/${orderId}`);
   return { ok: true, message: "Pedido cancelado. A loja foi avisada no painel." };
+}
+
+/** "Já paguei" do Pix da loja: só avisa a loja (uma vez); quem confirma é ela */
+export async function claimMyPix(orderId: string, token: string | null): Promise<{ ok: boolean; message: string }> {
+  if (typeof orderId !== "string" || orderId.length > 40) return { ok: false, message: "Pedido inválido." };
+  if (token != null && (typeof token !== "string" || token.length > 64)) return { ok: false, message: "Pedido inválido." };
+  const user = await getCurrentUser();
+  const limit = await rateLimit(`order-pix:${user?.id ?? await clientIp()}`, 20, 60 * 60);
+  if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
+  try {
+    const { first } = await claimOrderPix(orderId, token, user?.id ?? null);
+    if (first) after(() => notifyPixClaimed(orderId));
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+  revalidatePath(`/pedido/${orderId}`);
+  return { ok: true, message: "Você avisou que pagou. A loja confere e confirma." };
 }
 
 /* ------------------------- aviso no celular (Web Push) ------------------------- */

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX, X } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
-import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders } from "@/app/painel/pedidos/actions";
+import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
@@ -17,7 +17,7 @@ import { reportActionFailure, runAction } from "@/lib/safe-action";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
-import { ETAS, PAY, minutesSince, ago, hhmm } from "./order-format";
+import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
 import { OrderDialog } from "./order-dialog";
 
 /* ==========================================================================
@@ -229,6 +229,14 @@ export function OrderBoard({
     toast.success(res.message);
     router.refresh();
     return true;
+  }
+
+  // lojista confere o Pix no app do banco e confirma (ou desfaz) aqui
+  async function markPix(o: BoardOrder, paid: boolean) {
+    const res = await runAction(() => setPixPaidAction({ orderId: o.id, paid }));
+    version.current = null; // busca o estado do Pix de novo
+    void refresh();
+    return Boolean(res?.ok);
   }
 
   const [toggling, startToggle] = useTransition();
@@ -515,7 +523,7 @@ export function OrderBoard({
         .
       </p>
 
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} />}
     </div>
   );
 }
@@ -603,8 +611,17 @@ function OrderCard({
         </ul>
         <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line pt-3 text-[13px]">
           <span className="min-w-0 truncate text-fg-2">
-            {o.payment ? PAY[o.payment] : "A combinar"}
-            {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
+            {o.pix ? (
+              // Pix pelo app: o selo diz em que pé está o pagamento
+              <span className={cn("font-semibold", o.pix.state === "PAID" ? "text-mint" : o.pix.state === "CLAIMED" || o.pix.state === "CANCELLED" ? "text-[#8a5a00]" : "text-fg-2")}>
+                {pixBadge(o.pix)}
+              </span>
+            ) : (
+              <>
+                {o.payment ? PAY[o.payment] : "A combinar"}
+                {o.payment === "CASH" && o.changeFor ? ` · troco p/ ${money(o.changeFor)}` : ""}
+              </>
+            )}
           </span>
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>

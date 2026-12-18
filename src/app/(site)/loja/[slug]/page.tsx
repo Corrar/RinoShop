@@ -241,6 +241,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     timeBooking:
       storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" &&
       timeBookingOn(parseBooking(store.booking), store.openingHours),
+    pixEnabled: Boolean(store.pixKey),
     loggedIn: Boolean(user),
     returning,
     usedCoupons,

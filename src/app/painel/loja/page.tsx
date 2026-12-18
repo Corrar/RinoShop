@@ -93,6 +93,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           youtube: store.youtube,
           website: store.website,
           email: store.email,
+          pixKey: store.pixKey,
           address: store.address,
           neighborhood: store.neighborhood,
           city: `${store.city} - ${store.state}`,
