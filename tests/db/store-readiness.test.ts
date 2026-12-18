@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { activationRows, readinessCounts } from "@/lib/queries/readiness";
+import { activationRows, readinessCounts, recordKitShare } from "@/lib/queries/readiness";
 
 const TAG = `vitest-ativacao-${randomUUID().slice(0, 8)}`;
 let bare = "";
@@ -53,6 +53,22 @@ describe("contagens do checklist", () => {
     expect(m.get(bare)).toEqual({ products: 1, withPhoto: 1, coupons: 0, shared: false });
   });
 
+  it("cupom vencido ou desligado não conta: só cupom que o cliente pode usar", async () => {
+    const past = new Date(Date.now() - 86_400_000);
+    await db.coupon.create({ data: { storeId: bare, code: "VENCIDO", title: "Vencido", discountType: "PERCENT", discountValue: 10, endsAt: past } });
+    await db.coupon.create({ data: { storeId: bare, code: "DESLIGADO", title: "Desligado", discountType: "PERCENT", discountValue: 10, active: false } });
+    expect((await readinessCounts([bare])).get(bare)?.coupons).toBe(0);
+  });
+
+  it("registrar a divulgação grava um evento só, mesmo com vários cliques", async () => {
+    const id = (await db.store.create({ data: { ownerId: (await db.store.findUniqueOrThrow({ where: { id: bare } })).ownerId, categoryId: (await db.store.findUniqueOrThrow({ where: { id: bare } })).categoryId, slug: `${TAG}-d`, name: "Loja Ativação Clique", status: "ACTIVE" } })).id;
+    await recordKitShare(id, "link");
+    await recordKitShare(id, "whatsapp");
+    await recordKitShare(id, "cartaz");
+    expect(await db.storeEvent.count({ where: { storeId: id, type: "KIT_SHARE" } })).toBe(1);
+    expect((await readinessCounts([id])).get(id)?.shared).toBe(true);
+  });
+
   it("visita pelo QR conta como divulgação", async () => {
     await db.storeEvent.create({ data: { storeId: bare, type: "VIEW", source: "QR" } });
     expect((await readinessCounts([bare])).get(bare)?.shared).toBe(true);
@@ -61,7 +77,7 @@ describe("contagens do checklist", () => {
 
 describe("lista de ativação do admin", () => {
   it("só lojas ativas, menos completas primeiro, sem pedido = parada", async () => {
-    const rows = (await activationRows()).filter((r) => r.slug.startsWith(TAG));
+    const rows = (await activationRows()).filter((r) => r.slug === `${TAG}-a` || r.slug === `${TAG}-b`);
     expect(rows.map((r) => r.slug)).toEqual([`${TAG}-a`, `${TAG}-b`]);
     const [a, b] = rows;
     expect(a.checklist.done).toBeLessThan(b.checklist.done);

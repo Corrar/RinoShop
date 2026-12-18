@@ -542,8 +542,8 @@ function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChe
         </div>
       </div>
       <div className="mt-4 flex gap-1.5" aria-hidden>
-        {items.map((it, i) => (
-          <i key={it.key} className={cn("h-1.5 flex-1 rounded-full", i < done ? "bg-ink" : "bg-sunken")} />
+        {items.map((it) => (
+          <i key={it.key} className={cn("h-1.5 flex-1 rounded-full", it.done ? "bg-ink" : "bg-sunken")} />
         ))}
       </div>
       <ol className="mt-3 divide-y divide-line">

@@ -1,4 +1,5 @@
 import { parseHours } from "./hours";
+import { date } from "./format";
 
 /**
  * "Sua loja pronta para vender": os passos que levam a loja ao primeiro pedido. O painel
@@ -67,6 +68,12 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
 /** Sem pedido nos últimos STALLED_DAYS dias (ou nunca) */
 export function isStalled(lastOrderAt: Date | null, now = new Date()): boolean {
   return !lastOrderAt || now.getTime() - lastOrderAt.getTime() > STALLED_DAYS * 86_400_000;
+}
+
+/** Data do último pedido no admin: "05/03"; de outro ano, "20/12/2025" (para não parecer recente) */
+export function lastOrderLabel(at: Date, now = new Date()): string {
+  const sameYear = date(at, { year: "numeric" }) === date(now, { year: "numeric" });
+  return date(at, sameYear ? { day: "2-digit", month: "2-digit" } : { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 /** Mensagem pronta para o admin chamar o lojista no WhatsApp */

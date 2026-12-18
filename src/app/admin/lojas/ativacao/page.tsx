@@ -7,8 +7,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { UnderlineTabs } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { activationRows, type ActivationRow } from "@/lib/queries/readiness";
-import { STALLED_DAYS } from "@/lib/store-readiness";
-import { date, number } from "@/lib/format";
+import { lastOrderLabel, STALLED_DAYS } from "@/lib/store-readiness";
+import { number } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Ativação das lojas" };
@@ -126,7 +126,7 @@ function ActivationCard({ r }: { r: ActivationRow }) {
         <p className={cn("text-[13px]", r.stalled ? "font-semibold text-coral" : "text-fg-2")}>
           {r.orders === 0
             ? "Nenhum pedido ainda"
-            : `${number(r.orders)} ${r.orders === 1 ? "pedido" : "pedidos"} · último em ${date(r.lastOrderAt!, { day: "2-digit", month: "2-digit" })}`}
+            : `${number(r.orders)} ${r.orders === 1 ? "pedido" : "pedidos"} · último em ${lastOrderLabel(r.lastOrderAt!)}`}
           {r.stalled && r.orders > 0 ? " · parada" : ""}
         </p>
         {r.whatsappHref ? (

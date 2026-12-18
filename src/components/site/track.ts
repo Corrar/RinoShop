@@ -4,7 +4,8 @@ import type { EventSource, EventType } from "@/lib/constants";
 
 export type TrackPayload = {
   storeId: string;
-  type: Exclude<EventType, "VIEW">;
+  // VIEW vem da página do servidor; PRODUCT_ORDER e KIT_SHARE só o servidor grava
+  type: Exclude<EventType, "VIEW" | "PRODUCT_ORDER" | "KIT_SHARE">;
   source?: EventSource;
   refId?: string | null;
 };
