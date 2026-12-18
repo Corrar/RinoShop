@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { addressKey } from "@/lib/address-sync";
-import { SERVED_CITIES } from "@/lib/served-cities";
+import { SERVED_CITIES, servedCityByName } from "@/lib/served-cities";
 
 export const MAX_SAVED_ADDRESSES = 5;
 
@@ -120,4 +120,27 @@ export async function renameSavedAddress(userId: string, id: string, label: stri
 export async function deleteSavedAddress(userId: string, id: string) {
   const r = await db.savedAddress.deleteMany({ where: { id, userId } });
   if (!r.count) throw notFound();
+}
+
+/**
+ * Pedido com entrega de quem tem conta: guarda o endereço na conta, na cidade da loja.
+ * Nunca lança erro (roda depois de responder ao cliente): qualquer falha só não guarda.
+ */
+export async function rememberOrderAddress(
+  userId: string,
+  storeId: string,
+  address: string,
+  parts: { street: string; number: string; neighborhood: string; reference: string },
+): Promise<SavedAddressView | null> {
+  try {
+    const street = parts.street.trim();
+    if (!street || !address.trim().startsWith(street)) return null;
+    const store = await db.store.findUnique({ where: { id: storeId }, select: { city: true, state: true } });
+    const city = store && servedCityByName(store.city, store.state);
+    if (!city) return null;
+    return await saveSavedAddress(userId, { ...parts, label: "", city: city.slug }, { fromOrder: true });
+  } catch (e) {
+    console.error("rememberOrderAddress", e);
+    return null;
+  }
 }

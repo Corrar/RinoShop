@@ -13,6 +13,7 @@ import {
   listSavedAddresses,
   renameSavedAddress,
   saveSavedAddress,
+  rememberOrderAddress,
   touchSavedAddress,
 } from "@/lib/saved-addresses";
 
@@ -168,6 +169,39 @@ describe("exclusão da conta", () => {
     await newStore(u.id);
     await saveSavedAddress(u.id, addr("Rua A"));
     await eraseAccount(u.id);
+    expect(await count(u.id)).toBe(0);
+  });
+});
+
+describe("rememberOrderAddress", () => {
+  const parts = { street: "Rua das Flores", number: "123", neighborhood: "Centro", reference: "" };
+  const full = "Rua das Flores, 123 — Centro";
+
+  it("pedido de loja de Rinópolis guarda o endereço na cidade da loja", async () => {
+    const u = await newUser();
+    const s = await newStore(u.id, { city: "Rinópolis", state: "SP" });
+    const saved = await rememberOrderAddress(u.id, s.id, full, parts);
+    expect(saved).toMatchObject({ street: "Rua das Flores", city: "rinopolis", label: "Casa" });
+    expect(await count(u.id)).toBe(1);
+  });
+
+  it("loja fora das cidades atendidas: nada é guardado", async () => {
+    const u = await newUser();
+    const s = await newStore(u.id, { city: "Bauru", state: "SP" });
+    expect(await rememberOrderAddress(u.id, s.id, full, parts)).toBeNull();
+    expect(await count(u.id)).toBe(0);
+  });
+
+  it("partes que não batem com o endereço do pedido: nada é guardado", async () => {
+    const u = await newUser();
+    const s = await newStore(u.id);
+    expect(await rememberOrderAddress(u.id, s.id, "Avenida Brasil, 9", parts)).toBeNull();
+    expect(await count(u.id)).toBe(0);
+  });
+
+  it("loja inexistente: nada é guardado e não lança erro", async () => {
+    const u = await newUser();
+    expect(await rememberOrderAddress(u.id, "nao-existe-123", full, parts)).toBeNull();
     expect(await count(u.id)).toBe(0);
   });
 });

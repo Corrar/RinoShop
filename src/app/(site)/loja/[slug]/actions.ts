@@ -11,6 +11,7 @@ import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { hasBoughtAt, recalcStoreRating } from "@/lib/ratings";
 import { OrderError, checkoutSchema, createAppOrder } from "@/lib/orders";
+import { rememberOrderAddress } from "@/lib/saved-addresses";
 import { notifyNewOrder } from "@/lib/push";
 
 async function findVisibleStore(storeId: string) {
@@ -126,6 +127,10 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     revalidatePath("/pedidos");
     // avisa o celular do lojista depois de responder ao cliente (não atrasa o pedido)
     if (order.status === "NEW") after(() => notifyNewOrder(order.id));
+    // entrega com conta: o endereço fica guardado na conta (endereços salvos)
+    const parts = parsed.data.addressParts;
+    if (user && parsed.data.mode === "DELIVERY" && parts)
+      after(() => rememberOrderAddress(user.id, parsed.data.storeId, parsed.data.customer.address, parts));
     return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total, ...(order.changed ? { changed: true } : {}) };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
