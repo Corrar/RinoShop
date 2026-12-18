@@ -10,10 +10,11 @@ import type { ChecklistItem } from "./store-readiness";
 export type WeekStats = { views: number; contacts: number; orders: number };
 
 const DAY = 86_400_000;
-/** não reenvia se a loja já recebeu há menos que isso (cron repetido na mesma semana) */
-export const DIGEST_MIN_GAP_MS = 6 * DAY;
 
-/** Os 7 dias locais completos antes do envio: [segunda anterior 00:00, hoje 00:00) */
+/**
+ * Os 7 dias locais completos antes do envio: [segunda anterior 00:00, hoje 00:00).
+ * `until` também marca a semana: loja com lembrete a partir de `until` já recebeu nesta rodada.
+ */
 export function digestWeek(now = new Date()) {
   const until = dayStart(localDayKey(now));
   return { since: new Date(until.getTime() - 7 * DAY), until };
@@ -23,7 +24,7 @@ const count = (n: number, one: string, many: string) => `${number(n)} ${n === 1 
 
 /** "48 visitas, 6 contatos e 3 pedidos." */
 export function digestNumbers(s: WeekStats): string {
-  if (!s.views && !s.contacts && !s.orders) return "Nenhuma visita nesta semana.";
+  if (!s.views && !s.contacts && !s.orders) return "Nenhuma visita na semana passada.";
   return `${count(s.views, "visita", "visitas")}, ${count(s.contacts, "contato", "contatos")} e ${count(s.orders, "pedido", "pedidos")}.`;
 }
 
@@ -50,11 +51,13 @@ export function weeklyDigestPush(o: {
 }): PushPayload {
   const step = nextStep(o.items, o.stats, o.loyaltyEnabled);
   return {
-    title: `Sua semana na ${o.storeName}`,
+    // sem artigo antes do nome: "na Mercado São José" soaria errado
+    title: `Sua semana · ${o.storeName}`,
     body: `${digestNumbers(o.stats)} Próximo passo: ${step.text}.`,
     url: step.href,
     // tag própria por loja: não esconde o aviso de pedido novo
     tag: `vitraa-semana-${o.storeId}`,
     quiet: true,
+    calm: true,
   };
 }

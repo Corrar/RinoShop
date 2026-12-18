@@ -140,10 +140,11 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body: data.body || "Abra o painel para ver.",
       tag: data.tag || "rinoshop-order",
-      renotify: true,
+      // aviso de rotina (lembrete semanal) não toca de novo ao substituir o anterior
+      renotify: !data.calm,
       // aviso do lojista fica na tela até ele ver; o do cliente some como um aviso comum
       requireInteraction: !data.quiet,
-      vibrate: [200, 100, 200, 100, 400],
+      vibrate: data.calm ? [100] : [200, 100, 200, 100, 400],
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       data: { url: data.url || "/painel/pedidos" },

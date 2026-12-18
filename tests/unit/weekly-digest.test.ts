@@ -19,7 +19,7 @@ describe("números da semana", () => {
     expect(digestNumbers({ views: 12, contacts: 0, orders: 0 })).toBe("12 visitas, 0 contatos e 0 pedidos.");
   });
   it("semana vazia", () => {
-    expect(digestNumbers({ views: 0, contacts: 0, orders: 0 })).toBe("Nenhuma visita nesta semana.");
+    expect(digestNumbers({ views: 0, contacts: 0, orders: 0 })).toBe("Nenhuma visita na semana passada.");
   });
   it("milhar no formato brasileiro", () => {
     expect(digestNumbers({ views: 1234, contacts: 0, orders: 0 })).toBe("1.234 visitas, 0 contatos e 0 pedidos.");
@@ -70,11 +70,12 @@ describe("aviso", () => {
       loyaltyEnabled: false,
     });
     expect(p).toEqual({
-      title: "Sua semana na Açaí Tropical",
+      title: "Sua semana · Açaí Tropical",
       body: "48 visitas, 6 contatos e 3 pedidos. Próximo passo: coloque foto em 5 produtos.",
       url: "/painel/produtos",
       tag: "vitraa-semana-s1",
       quiet: true,
+      calm: true,
     });
   });
 });

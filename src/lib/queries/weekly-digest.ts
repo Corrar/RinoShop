@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { sendPushToUser } from "@/lib/push";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { checklistItems } from "@/lib/store-readiness";
-import { DIGEST_MIN_GAP_MS, digestWeek, weeklyDigestPush, type WeekStats } from "@/lib/weekly-digest";
+import { digestWeek, weeklyDigestPush, type WeekStats } from "@/lib/weekly-digest";
 
 /** aviso de rotina: o celular pode estar desligado de manhã; vale até o fim do dia */
 const DIGEST_DELIVERY = { ttl: 12 * 3600, urgency: "normal" as const };
@@ -12,12 +12,19 @@ const BATCH = 10;
 /**
  * Lembrete semanal (cron de segunda): para cada loja ativa cujo dono tem aparelho com avisos,
  * manda os números da semana e o próximo passo. A marca `weeklyDigestAt` é gravada antes do
- * envio (o cron repetido não manda duas vezes) e desfeita se o envio der erro.
- * `storeIds` restringe às lojas dadas (testes).
+ * envio (a segunda rodada do dia não manda duas vezes) e desfeita se nada chegou por erro,
+ * para a rodada seguinte tentar de novo. Passado `budgetMs`, não pega mais lojas: elas ficam
+ * para a próxima rodada (`remaining`). `storeIds` restringe às lojas dadas (testes).
  */
-export async function sendWeeklyDigests({ now = new Date(), storeIds }: { now?: Date; storeIds?: string[] } = {}) {
+export async function sendWeeklyDigests({
+  now = new Date(),
+  storeIds,
+  budgetMs = Number.POSITIVE_INFINITY,
+}: { now?: Date; storeIds?: string[]; budgetMs?: number } = {}) {
+  const started = Date.now();
   const { since, until } = digestWeek(now);
-  const due = new Date(now.getTime() - DIGEST_MIN_GAP_MS);
+  // já recebeu nesta rodada: marca a partir da meia-noite de hoje
+  const due = until;
   const stores = await db.store.findMany({
     where: {
       ...(storeIds ? { id: { in: storeIds } } : {}),
@@ -39,7 +46,7 @@ export async function sendWeeklyDigests({ now = new Date(), storeIds }: { now?: 
       catalogOnRequest: true,
     },
   });
-  const result = { sent: 0, skipped: 0, failed: 0 };
+  const result = { sent: 0, skipped: 0, failed: 0, remaining: 0 };
   if (!stores.length) return result;
 
   const ids = stores.map((s) => s.id);
@@ -62,22 +69,30 @@ export async function sendWeeklyDigests({ now = new Date(), storeIds }: { now?: 
   const [v, c, o] = [views, contacts, orders].map(index);
 
   async function one(s: (typeof stores)[number]) {
+    if (Date.now() - started >= budgetMs) {
+      result.remaining++;
+      return;
+    }
     const claimed = await db.store.updateMany({
       where: { id: s.id, OR: [{ weeklyDigestAt: null }, { weeklyDigestAt: { lt: due } }] },
       data: { weeklyDigestAt: now },
     });
     if (!claimed.count) return; // outra chamada do cron já pegou esta loja
+    let delivered = false;
     try {
       const stats: WeekStats = { views: v.get(s.id) ?? 0, contacts: c.get(s.id) ?? 0, orders: o.get(s.id) ?? 0 };
       const { items } = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
       const payload = weeklyDigestPush({ storeId: s.id, storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled });
       const push = await sendPushToUser(s.ownerId, payload, DIGEST_DELIVERY);
-      if (push.sent > 0) result.sent++;
+      delivered = push.sent > 0;
+      if (delivered) result.sent++;
+      // serviço de push fora do ar ou sem rede: nada chegou, a próxima rodada tenta de novo
+      else if (push.errors > 0) throw new Error(`push falhou em ${push.errors} aparelho(s)`);
       else result.skipped++; // aparelhos vencidos: as inscrições já foram apagadas
     } catch (e) {
       console.error("lembrete semanal", s.id, e);
+      if (delivered) return; // o aviso chegou: desfazer a marca mandaria de novo
       result.failed++;
-      // desfaz a marca para a próxima chamada tentar de novo
       await db.store.updateMany({ where: { id: s.id, weeklyDigestAt: now }, data: { weeklyDigestAt: s.weeklyDigestAt } }).catch(() => {});
     }
   }

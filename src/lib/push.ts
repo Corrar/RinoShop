@@ -61,17 +61,33 @@ function vapidSubject() {
   return render?.startsWith("https://") ? render : "https://pederino.onrender.com";
 }
 
-export type PushPayload = { title: string; body: string; url?: string; tag?: string; quiet?: boolean };
+export type PushPayload = {
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  /** some como aviso comum (não fica fixo na tela como o de pedido novo) */
+  quiet?: boolean;
+  /** aviso de rotina (lembrete semanal): vibra pouco e não toca de novo ao substituir */
+  calm?: boolean;
+};
 type Target = { id: string; endpoint: string; p256dh: string; auth: string };
 /** Pedido: urgente e vale 30 min. Aviso de rotina (lembrete semanal): normal e vale mais. */
 export type DeliveryOptions = { ttl?: number; urgency?: "low" | "normal" | "high" };
 
-/** Entrega a mensagem em cada aparelho; devolve quantos receberam e os que venceram */
+/** um serviço de push que não responde não pode prender quem chamou (cron, pedido) */
+const SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * Entrega a mensagem em cada aparelho; devolve quantos receberam, os que venceram e quantos
+ * falharam por outro motivo (serviço fora do ar, rede): esses podem dar certo numa nova tentativa.
+ */
 async function deliver(targets: Target[], payload: PushPayload, opts: DeliveryOptions = {}) {
   const keys = await vapidKeys();
   const subject = vapidSubject();
   const body = JSON.stringify(payload);
   let sent = 0;
+  let errors = 0;
   const dead: string[] = [];
   await Promise.all(
     targets.map(async (s) => {
@@ -85,27 +101,37 @@ async function deliver(targets: Target[], payload: PushPayload, opts: DeliveryOp
           vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
           TTL: opts.ttl ?? 60 * 30,
           urgency: opts.urgency ?? "high",
+          timeout: SEND_TIMEOUT_MS,
           topic: payload.tag?.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || undefined,
         });
         sent++;
       } catch (e) {
         // 404/410: o aparelho cancelou ou a inscrição venceu
         if (e instanceof WebPushError && (e.statusCode === 404 || e.statusCode === 410)) dead.push(s.id);
-        else console.error("push: envio", e instanceof WebPushError ? `${e.statusCode} ${e.body}` : e);
+        else {
+          errors++;
+          console.error("push: envio", e instanceof WebPushError ? `${e.statusCode} ${e.body}` : e);
+        }
       }
     }),
   );
-  return { sent, dead };
+  return { sent, dead, errors };
 }
 
 /** Envia para todos os aparelhos do usuário; remove inscrições que expiraram */
 export async function sendPushToUser(userId: string, payload: PushPayload, opts?: DeliveryOptions) {
   const subs = await db.pushSubscription.findMany({ where: { userId } });
-  if (!subs.length) return { sent: 0, removed: 0 };
-  const { sent, dead } = await deliver(subs, payload, opts);
-  if (dead.length) await db.pushSubscription.deleteMany({ where: { id: { in: dead } } });
-  if (sent) await db.pushSubscription.updateMany({ where: { userId, id: { notIn: dead } }, data: { lastUsedAt: new Date() } });
-  return { sent, removed: dead.length };
+  if (!subs.length) return { sent: 0, removed: 0, errors: 0 };
+  const { sent, dead, errors } = await deliver(subs, payload, opts);
+  // faxina das inscrições depois da entrega: se falhar, o aviso já chegou e quem chamou não
+  // deve achar que deu errado (o lembrete semanal tentaria de novo e mandaria duas vezes)
+  try {
+    if (dead.length) await db.pushSubscription.deleteMany({ where: { id: { in: dead } } });
+    if (sent) await db.pushSubscription.updateMany({ where: { userId, id: { notIn: dead } }, data: { lastUsedAt: new Date() } });
+  } catch (e) {
+    console.error("push: inscrições", e);
+  }
+  return { sent, removed: dead.length, errors };
 }
 
 /** Texto do aviso ao cliente para cada status (null = não avisa) */

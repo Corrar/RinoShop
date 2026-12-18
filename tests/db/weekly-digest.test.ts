@@ -3,13 +3,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 
-const sent: { endpoint: string; body: string; opts: { TTL?: number; urgency?: string } }[] = [];
+const sent: { endpoint: string; body: string; opts: { TTL?: number; urgency?: string; timeout?: number } }[] = [];
 vi.mock("web-push", () => {
   class WebPushError extends Error {
     statusCode = 0;
     body = "";
   }
-  const sendNotification = async (sub: { endpoint: string }, body: string, opts: { TTL?: number; urgency?: string }) =>
+  const sendNotification = async (sub: { endpoint: string }, body: string, opts: { TTL?: number; urgency?: string; timeout?: number }) =>
     void sent.push({ endpoint: sub.endpoint, body, opts });
   return { default: { sendNotification, generateVAPIDKeys: () => ({ publicKey: "p", privateKey: "k" }) }, WebPushError };
 });
@@ -95,16 +95,16 @@ afterAll(async () => {
 describe("lembrete semanal", () => {
   it("manda os números da semana e o próximo passo só para lojas ativas com aparelho", async () => {
     const r = await sendWeeklyDigests({ now: NOW, storeIds: ids.stores });
-    expect(r).toEqual({ sent: 1, skipped: 0, failed: 0 });
+    expect(r).toEqual({ sent: 1, skipped: 0, failed: 0, remaining: 0 });
     expect(sent).toHaveLength(1);
     const p = JSON.parse(sent[0].body);
-    expect(p.title).toBe("Sua semana na Loja Semana");
+    expect(p.title).toBe("Sua semana · Loja Semana");
     expect(p.body).toMatch(/^3 visitas, 2 contatos e 1 pedido\. Próximo passo: /);
     // loja nova sem logo: o primeiro passo que falta do checklist
     expect(p.body).toContain("envie o logo");
     expect(p).toMatchObject({ url: "/painel/loja#visual", tag: `vitraa-semana-${main}`, quiet: true });
     // aviso de rotina: urgência normal e validade longa (o celular pode estar desligado)
-    expect(sent[0].opts).toMatchObject({ urgency: "normal", TTL: 12 * 3600 });
+    expect(sent[0].opts).toMatchObject({ urgency: "normal", TTL: 12 * 3600, timeout: 10_000 });
     expect((await db.store.findUniqueOrThrow({ where: { id: main }, select: { weeklyDigestAt: true } })).weeklyDigestAt).toEqual(NOW);
     for (const id of [noDevice, pending, inactiveOwner])
       expect((await db.store.findUniqueOrThrow({ where: { id }, select: { weeklyDigestAt: true } })).weeklyDigestAt).toBeNull();
@@ -133,11 +133,52 @@ describe("lembrete semanal", () => {
     };
     try {
       const r = await sendWeeklyDigests({ now: NOW, storeIds: [store] });
-      expect(r).toEqual({ sent: 0, skipped: 1, failed: 0 });
+      expect(r).toEqual({ sent: 0, skipped: 1, failed: 0, remaining: 0 });
       expect(await db.pushSubscription.count({ where: { user: { stores: { some: { id: store } } } } })).toBe(0);
     } finally {
       wp.default.sendNotification = original;
     }
+  });
+
+  it("erro do serviço de push: conta como falha e desfaz a marca para tentar de novo", async () => {
+    sent.length = 0;
+    const store = await makeStore("Loja Push Fora do Ar");
+    const wp = (await import("web-push")) as unknown as { default: { sendNotification: unknown }; WebPushError: new () => Error & { statusCode: number } };
+    const original = wp.default.sendNotification;
+    wp.default.sendNotification = async () => {
+      const e = new wp.WebPushError();
+      e.statusCode = 500;
+      throw e;
+    };
+    try {
+      const r = await sendWeeklyDigests({ now: NOW, storeIds: [store] });
+      expect(r).toEqual({ sent: 0, skipped: 0, failed: 1, remaining: 0 });
+      expect((await db.store.findUniqueOrThrow({ where: { id: store }, select: { weeklyDigestAt: true } })).weeklyDigestAt).toBeNull();
+      // o aparelho continua inscrito: o problema foi do serviço, não da inscrição
+      expect(await db.pushSubscription.count({ where: { user: { stores: { some: { id: store } } } } })).toBe(1);
+    } finally {
+      wp.default.sendNotification = original;
+    }
+    // a segunda rodada da segunda-feira manda
+    const retry = await sendWeeklyDigests({ now: new Date(NOW.getTime() + 90 * 60_000), storeIds: [store] });
+    expect(retry.sent).toBe(1);
+  });
+
+  it("sem tempo sobrando: não pega mais lojas e diz quantas ficaram", async () => {
+    const store = await makeStore("Loja Sem Tempo");
+    const r = await sendWeeklyDigests({ now: NOW, storeIds: [store], budgetMs: 0 });
+    expect(r).toEqual({ sent: 0, skipped: 0, failed: 0, remaining: 1 });
+    expect((await db.store.findUniqueOrThrow({ where: { id: store }, select: { weeklyDigestAt: true } })).weeklyDigestAt).toBeNull();
+  });
+
+  it("chamada fora da segunda não impede o envio da segunda seguinte", async () => {
+    sent.length = 0;
+    const store = await makeStore("Loja Chamada Avulsa");
+    const thursday = new Date("2026-12-24T15:00:00Z");
+    expect((await sendWeeklyDigests({ now: thursday, storeIds: [store] })).sent).toBe(1);
+    expect((await sendWeeklyDigests({ now: new Date(thursday.getTime() + 3600_000), storeIds: [store] })).sent).toBe(0);
+    const monday = new Date("2026-12-28T12:41:00Z");
+    expect((await sendWeeklyDigests({ now: monday, storeIds: [store] })).sent).toBe(1);
   });
 });
 
