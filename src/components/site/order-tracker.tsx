@@ -4,7 +4,7 @@ import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Store as StoreIcon, X } from "lucide-react";
+import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
@@ -95,6 +95,7 @@ export function OrderTracker({
   token,
   pushKey,
   renderedAt,
+  askReview = false,
 }: {
   order: OrderView;
   initial: Snapshot;
@@ -102,6 +103,8 @@ export function OrderTracker({
   pushKey: string | null;
   /** hora em que o servidor montou a tela (ms) */
   renderedAt: number;
+  /** pedir avaliação quando o pedido terminar (loja ativa, pessoa ainda não avaliou) */
+  askReview?: boolean;
 }) {
   const [snap, setSnap] = useState(initial);
   const [pending, start] = useTransition();
@@ -281,6 +284,7 @@ export function OrderTracker({
                 );
               })}
             </ol>
+            {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} />}
           </>
         )}
 
@@ -514,5 +518,33 @@ function PushToggle({ orderId, token, pushKey }: { orderId: string; token: strin
       {on ? <BellRing className="size-4" /> : <Bell className="size-4" />}
       {on ? "Avisos ligados" : "Avisar no celular"}
     </button>
+  );
+}
+
+/**
+ * "Como foi?" quando o pedido termina: cada estrela passa por /pedido/[id]/avaliar, que pede login
+ * se preciso, liga o pedido feito sem conta e abre a avaliação da loja com a nota marcada.
+ * Link comum (<a>), sem pré-carregamento: a rota liga o pedido à conta.
+ */
+function RateCard({ orderId, token, storeName }: { orderId: string; token: string | null; storeName: string }) {
+  const href = (n: number) => `/pedido/${orderId}/avaliar?${new URLSearchParams({ ...(token ? { t: token } : {}), nota: String(n) })}`;
+  return (
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-sunken/70 py-2 pl-3.5 pr-1.5">
+      <p className="min-w-0 text-[13.5px] leading-snug text-fg-2">
+        <b className="font-semibold text-ink">Como foi?</b> Sua nota ajuda outros clientes.
+      </p>
+      <span className="flex shrink-0" role="group" aria-label={`Avaliar ${storeName}`}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <a
+            key={n}
+            href={href(n)}
+            aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
+            className="group/star grid size-9 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
+          >
+            <Star className="size-5 fill-transparent text-amber transition-colors group-hover/star:fill-amber" strokeWidth={2} />
+          </a>
+        ))}
+      </span>
+    </div>
   );
 }

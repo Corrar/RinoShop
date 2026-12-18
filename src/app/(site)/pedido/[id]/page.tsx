@@ -7,6 +7,7 @@ import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
 import { pushPublicKey, remindStoreLater } from "@/lib/push";
 import { storeKindOf } from "@/lib/verticals";
+import { canAskReview } from "@/lib/ratings";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
 
@@ -18,6 +19,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   if (!order) notFound();
   remindStoreLater(order);
   const pushKey = ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
+  // "Como foi?": também para pedido em andamento, que pode terminar com a tela aberta
+  const askReview = order.status !== "CANCELLED" && (await canAskReview(order.store.id, user?.id ?? null));
   // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
   const renderedAt = new Date().getTime();
 
@@ -27,6 +30,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
         token={token}
         pushKey={pushKey}
         renderedAt={renderedAt}
+        askReview={askReview}
         initial={trackingSnapshot(order)}
         order={{
           id: order.id,

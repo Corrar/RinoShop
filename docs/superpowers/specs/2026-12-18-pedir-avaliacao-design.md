@@ -31,6 +31,8 @@ aviso "Pedido entregue · Conte como foi". Pedido feito sem conta não pode vira
   (`updateMany where userId null`). Pedido de outra conta nunca é tomado.
 - A ligação é feita por GET num link comum (`<a>`, sem pré-carregamento do Next), sem efeito além
   de ligar um pedido sem dono a quem tem o código.
+- `/pedido/[id]/avaliar` é uma **página** que só redireciona, e não uma rota de API: depois do login
+  o app volta pela navegação interna, que só segue o redirecionamento de páginas.
 - Nota fora de 1 a 5 vira "sem nota" (abre a avaliação sem estrela marcada).
 - O cartão de fidelidade não é recalculado ao ligar o pedido depois (o selo só conta na conclusão).
 
