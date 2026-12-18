@@ -18,7 +18,7 @@ type Preset = { label: string; min: number; max: number; choices: readonly Prese
 
 /** minutos a mais que a opção soma na duração do serviço */
 const MINUTE_STEPS = [0, 15, 30, 45, 60, 90, 120, 180, 240] as const;
-const minuteLabel = (m: number) => (m === 0 ? "+0" : m < 60 ? `+${m} min` : m % 60 ? `+${Math.floor(m / 60)}h${m % 60}` : `+${m / 60}h`);
+const minuteLabel = (m: number) => (m === 0 ? "+0 min" : m < 60 ? `+${m} min` : m % 60 ? `+${Math.floor(m / 60)}h${m % 60}` : `+${m / 60}h`);
 
 const FOOD_PRESETS: Preset[] = [
   { label: "Ponto da carne", min: 1, max: 1, choices: ["Mal passado", "Ao ponto", "Bem passado"] },
@@ -175,7 +175,7 @@ export function ProductOptionsEditor({
                   key={c.id}
                   className={cn(
                     "grid items-center gap-2",
-                    withMinutes ? "grid-cols-[minmax(0,1fr)_96px_auto] sm:grid-cols-[minmax(0,1fr)_120px_104px_auto]" : "grid-cols-[minmax(0,1fr)_120px_auto]",
+                    withMinutes ? "grid-cols-[minmax(0,1fr)_96px_auto] sm:grid-cols-[minmax(0,1fr)_120px_128px_auto]" : "grid-cols-[minmax(0,1fr)_120px_auto]",
                   )}
                 >
                   <Input
@@ -209,7 +209,7 @@ export function ProductOptionsEditor({
                     >
                       {MINUTE_STEPS.map((m) => (
                         <option key={m} value={m}>
-                          {m === 0 ? "Sem tempo a mais" : `${minuteLabel(m)} de tempo`}
+                          {minuteLabel(m)}
                         </option>
                       ))}
                     </Select>

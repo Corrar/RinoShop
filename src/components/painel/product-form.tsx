@@ -455,7 +455,7 @@ export function ProductForm({
               : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
           }
         >
-          <ProductOptionsEditor initial={product.options} {...(services ? { presets: optionPresets(kind), withMinutes: true } : {})} />
+          <ProductOptionsEditor initial={product.options} {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})} />
         </FormSection>
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
