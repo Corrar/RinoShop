@@ -19,18 +19,26 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   if (!order) notFound();
   remindStoreLater(order);
   const pushKey = ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
-  // "Como foi?": também para pedido em andamento, que pode terminar com a tela aberta
-  const askReview = order.status !== "CANCELLED" && (await canAskReview(order.store.id, user?.id ?? null));
+  // "Como foi?": também para pedido em andamento, que pode terminar com a tela aberta. Só para quem
+  // pode avaliar por este pedido (sem conta ou seu): pedido de outra conta não oferece as estrelas
+  const askReview = order.status !== "CANCELLED" && order.claimable && (await canAskReview(order.store.id, user?.id ?? null));
+  const reviewUnavailable = sp.avaliar === "indisponivel";
   // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
   const renderedAt = new Date().getTime();
 
   return (
     <div className="mx-auto max-w-[720px] px-4 pb-10 pt-4 sm:px-6 md:pt-8">
+      {reviewUnavailable && (
+        <p role="status" className="mb-4 rounded-[14px] bg-sunken/70 px-3.5 py-2.5 text-[13.5px] leading-snug text-fg-2">
+          Não deu para avaliar por este pedido: ele está em outra conta ou a loja não recebe avaliações agora.
+        </p>
+      )}
       <OrderTracker
         token={token}
         pushKey={pushKey}
         renderedAt={renderedAt}
         askReview={askReview}
+        reviewNeedsLogin={!user}
         initial={trackingSnapshot(order)}
         order={{
           id: order.id,

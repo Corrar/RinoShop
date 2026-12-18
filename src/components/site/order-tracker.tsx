@@ -96,6 +96,7 @@ export function OrderTracker({
   pushKey,
   renderedAt,
   askReview = false,
+  reviewNeedsLogin = false,
 }: {
   order: OrderView;
   initial: Snapshot;
@@ -105,6 +106,8 @@ export function OrderTracker({
   renderedAt: number;
   /** pedir avaliação quando o pedido terminar (loja ativa, pessoa ainda não avaliou) */
   askReview?: boolean;
+  /** sem login: a estrela leva para entrar antes de avaliar */
+  reviewNeedsLogin?: boolean;
 }) {
   const [snap, setSnap] = useState(initial);
   const [pending, start] = useTransition();
@@ -284,7 +287,7 @@ export function OrderTracker({
                 );
               })}
             </ol>
-            {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} />}
+            {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
           </>
         )}
 
@@ -526,12 +529,12 @@ function PushToggle({ orderId, token, pushKey }: { orderId: string; token: strin
  * se preciso, liga o pedido feito sem conta e abre a avaliação da loja com a nota marcada.
  * Link comum (<a>), sem pré-carregamento: a rota liga o pedido à conta.
  */
-function RateCard({ orderId, token, storeName }: { orderId: string; token: string | null; storeName: string }) {
+function RateCard({ orderId, token, storeName, needsLogin }: { orderId: string; token: string | null; storeName: string; needsLogin: boolean }) {
   const href = (n: number) => `/pedido/${orderId}/avaliar?${new URLSearchParams({ ...(token ? { t: token } : {}), nota: String(n) })}`;
   return (
     <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-sunken/70 py-2 pl-3.5 pr-1.5">
       <p className="min-w-0 text-[13.5px] leading-snug text-fg-2">
-        <b className="font-semibold text-ink">Como foi?</b> Sua nota ajuda outros clientes.
+        <b className="font-semibold text-ink">Como foi?</b> {needsLogin ? "Entre na sua conta e dê sua nota." : "Sua nota ajuda outros clientes."}
       </p>
       <span className="flex shrink-0" role="group" aria-label={`Avaliar ${storeName}`}>
         {[1, 2, 3, 4, 5].map((n) => (

@@ -8,8 +8,7 @@ import { NavProgress } from "@/components/ui/nav-progress";
 import { Suspense } from "react";
 import { PwaRegister } from "@/components/pwa/pwa";
 import { AppModeSync } from "@/components/pwa/app-mode-sync";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { SiteAnalytics } from "@/components/site/site-analytics";
 
 /** Visitas e velocidade real (Core Web Vitals): só na Vercel, onde o painel mostra os dados */
 const onVercel = process.env.VERCEL === "1";
@@ -59,8 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AppModeSync />
         {onVercel && (
           <>
-            <Analytics />
-            <SpeedInsights />
+            <SiteAnalytics />
           </>
         )}
       </body>

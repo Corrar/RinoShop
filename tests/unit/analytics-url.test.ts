@@ -1,0 +1,16 @@
+/** Métricas de visita não levam o código do pedido nem o "next" do login. */
+import { describe, expect, it } from "vitest";
+import { scrubUrl } from "@/lib/analytics-url";
+
+describe("scrubUrl", () => {
+  it("tira t e next da URL e mantém o resto", () => {
+    expect(scrubUrl("https://vitraa.com.br/pedido/abc?t=segredo")).toBe("https://vitraa.com.br/pedido/abc");
+    expect(scrubUrl("https://vitraa.com.br/entrar?next=%2Fpedido%2Fabc%3Ft%3Dsegredo")).toBe("https://vitraa.com.br/entrar");
+    expect(scrubUrl("https://vitraa.com.br/pedido/abc/avaliar?t=s&nota=4")).toBe("https://vitraa.com.br/pedido/abc/avaliar?nota=4");
+    expect(scrubUrl("https://vitraa.com.br/busca?q=bolo")).toBe("https://vitraa.com.br/busca?q=bolo");
+  });
+
+  it("URL estranha passa sem quebrar", () => {
+    expect(scrubUrl("não é url")).toBe("não é url");
+  });
+});

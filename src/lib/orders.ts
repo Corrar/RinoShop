@@ -922,7 +922,9 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   const { tokenHash: _t, userId: _u, ...rest } = o;
   void _t;
   void _u;
-  return { ...rest, items: readOrderItems(o.items) };
+  // quem está vendo pode avaliar a loja por este pedido: ele é sem conta (liga à conta ao confirmar) ou é seu
+  const claimable = o.userId === null || (!!viewerId && o.userId === viewerId);
+  return { ...rest, claimable, items: readOrderItems(o.items) };
 }
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
 

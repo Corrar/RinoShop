@@ -48,14 +48,18 @@ export async function canAskReview(storeId: string, userId: string | null): Prom
   return !(await db.review.findUnique({ where: { storeId_userId: { storeId, userId } }, select: { id: true } }));
 }
 
-/**
- * Estrela tocada na tela do pedido: confere que o pedido terminou e é de quem está logado. Pedido
- * feito sem conta passa a ser da conta quando o código do acompanhamento confere (é a mesma prova
- * que abre a tela do pedido), e assim a avaliação fica liberada. Pedido de outra conta nunca muda.
- */
-export async function reviewTarget(orderId: string, token: string | null, userId: string): Promise<{ ok: true; slug: string } | { ok: false }> {
-  if (typeof orderId !== "string" || orderId.length > 40) return { ok: false };
-  const o = await db.order.findUnique({
+type ReviewOrder = {
+  id: string;
+  userId: string | null;
+  tokenHash: string | null;
+  status: string;
+  channel: string;
+  store: { slug: string; name: string; status: string; deletedAt: Date | null; ownerId: string };
+};
+
+async function loadReviewOrder(orderId: string): Promise<ReviewOrder | null> {
+  if (typeof orderId !== "string" || orderId.length > 40) return null;
+  return db.order.findUnique({
     where: { id: orderId },
     select: {
       id: true,
@@ -63,13 +67,46 @@ export async function reviewTarget(orderId: string, token: string | null, userId
       tokenHash: true,
       status: true,
       channel: true,
-      store: { select: { slug: true, status: true, deletedAt: true, ownerId: true } },
+      store: { select: { slug: true, name: true, status: true, deletedAt: true, ownerId: true } },
     },
   });
-  if (!o || o.channel !== "APP" || o.status !== "COMPLETED") return { ok: false };
-  if (o.store.status !== "ACTIVE" || o.store.deletedAt || o.store.ownerId === userId) return { ok: false };
-  if (o.userId === userId) return { ok: true, slug: o.store.slug };
-  if (o.userId !== null || !tokenMatches(o.tokenHash, token)) return { ok: false };
+}
+
+/** O pedido abre a avaliação para esta conta? "owned" = já é dela; "claimable" = sem conta e o código confere */
+function judge(o: ReviewOrder | null, token: string | null, userId: string): "owned" | "claimable" | "no" {
+  if (!o || o.channel !== "APP" || o.status !== "COMPLETED") return "no";
+  if (o.store.status !== "ACTIVE" || o.store.deletedAt || o.store.ownerId === userId) return "no";
+  if (o.userId === userId) return "owned";
+  if (o.userId === null && tokenMatches(o.tokenHash, token)) return "claimable";
+  return "no";
+}
+
+/**
+ * Estrela tocada na tela do pedido, sem mudar nada: o pedido já é da conta (abre a avaliação), pode
+ * ser ligado a ela (a pessoa confirma antes: o link pode ter vindo de outra pessoa) ou não serve.
+ */
+export async function reviewCheck(
+  orderId: string,
+  token: string | null,
+  userId: string,
+): Promise<{ kind: "owned"; slug: string } | { kind: "claimable"; slug: string; storeName: string } | { kind: "no" }> {
+  const o = await loadReviewOrder(orderId);
+  const kind = judge(o, token, userId);
+  if (!o || kind === "no") return { kind: "no" };
+  return kind === "owned" ? { kind, slug: o.store.slug } : { kind, slug: o.store.slug, storeName: o.store.name };
+}
+
+/**
+ * Confirmação da estrela: confere que o pedido terminou e é de quem está logado. Pedido feito sem
+ * conta passa a ser da conta quando o código do acompanhamento confere (é a mesma prova que abre a
+ * tela do pedido), e assim a avaliação fica liberada. Pedido de outra conta nunca muda.
+ * Só roda pelo botão da confirmação (POST), nunca ao abrir um link.
+ */
+export async function reviewTarget(orderId: string, token: string | null, userId: string): Promise<{ ok: true; slug: string } | { ok: false }> {
+  const o = await loadReviewOrder(orderId);
+  const kind = judge(o, token, userId);
+  if (!o || kind === "no") return { ok: false };
+  if (kind === "owned") return { ok: true, slug: o.store.slug };
   // só liga se continuar sem dono (duas contas com o mesmo link: a primeira fica)
   const claimed = await db.order.updateMany({ where: { id: o.id, userId: null }, data: { userId } });
   return claimed.count ? { ok: true, slug: o.store.slug } : { ok: false };

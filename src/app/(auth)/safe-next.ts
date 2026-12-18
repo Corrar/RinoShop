@@ -20,8 +20,12 @@ export function safeNext(raw: unknown): string | null {
   return path;
 }
 
-/** Destino pós-login conforme o papel */
+/**
+ * Destino pós-login conforme o papel. O link de um pedido ("/pedido/…", como o da estrela do
+ * "Como foi?") vale para todos: dono de loja também compra nas outras lojas.
+ */
 export function destination(role: string, next: string | null) {
+  if (next?.startsWith("/pedido/")) return next;
   if (role === "ADMIN") return next?.startsWith("/admin") ? next : "/admin";
   if (role === "MERCHANT") return next?.startsWith("/painel") ? next : "/painel";
   return next ?? "/";
