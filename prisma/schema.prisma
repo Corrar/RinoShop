@@ -79,122 +79,123 @@ model Category {
 }
 
 model Store {
-  id                   String      @id @default(cuid())
+  id                     String      @id @default(cuid())
   /// aceite dos termos (parte "Para lojistas") no cadastro da empresa; null = loja criada pelo admin ou antes do registro
-  termsAcceptedAt      DateTime?
-  termsVersion         String?
-  slug                 String      @unique
-  ownerId              String
-  categoryId           String
-  name                 String
-  legalName            String?
-  document             String? // CNPJ/CPF
-  tagline              String      @default("")
-  description          String      @default("")
-  logoUrl              String?
-  coverUrl             String?
-  brandColor           String      @default("#EE5641")
-  phone                String?
-  whatsapp             String?
-  instagram            String?
+  termsAcceptedAt        DateTime?
+  termsVersion           String?
+  slug                   String      @unique
+  ownerId                String
+  categoryId             String
+  name                   String
+  legalName              String?
+  document               String? // CNPJ/CPF
+  tagline                String      @default("")
+  description            String      @default("")
+  logoUrl                String?
+  coverUrl               String?
+  brandColor             String      @default("#EE5641")
+  phone                  String?
+  whatsapp               String?
+  instagram              String?
   /// página do Facebook (nome ou profile.php?id=…), @ do TikTok, canal do YouTube (@nome ou channel/UC…)
-  facebook             String?
-  tiktok               String?
-  youtube              String?
-  website              String?
-  email                String?
-  address              String      @default("")
-  neighborhood         String      @default("Centro")
-  city                 String      @default("Rinópolis")
-  state                String      @default("SP")
-  openingHours         String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
-  tags                 String      @default("") // separadas por vírgula
-  status               StoreStatus @default(ACTIVE)
+  facebook               String?
+  tiktok                 String?
+  youtube                String?
+  website                String?
+  email                  String?
+  address                String      @default("")
+  neighborhood           String      @default("Centro")
+  city                   String      @default("Rinópolis")
+  state                  String      @default("SP")
+  openingHours           String      @default("{}") // JSON: { "0": [["08:00","12:00"]], ... } 0=domingo
+  tags                   String      @default("") // separadas por vírgula
+  status                 StoreStatus @default(ACTIVE)
   /// motivo da recusa do cadastro, escrito para o lojista (status REJECTED)
-  rejectReason         String?
-  verified             Boolean     @default(false)
-  deliveryAvailable    Boolean     @default(false)
-  pickupAvailable      Boolean     @default(true)
+  rejectReason           String?
+  verified               Boolean     @default(false)
+  deliveryAvailable      Boolean     @default(false)
+  pickupAvailable        Boolean     @default(true)
   /// presta serviços (lavajato, instalador, salão...): textos de atendimento, sem quantidade e
   /// com dia e horário preferido no pedido. As categorias Beleza, Saúde e Serviços já contam como serviço.
-  offersServices       Boolean     @default(false)
+  offersServices         Boolean     @default(false)
   /// "produtos sob consulta": loja com muitos itens (mercado, farmácia) que não cadastra o estoque;
   /// a página mostra como perguntar e a caixa "Mande sua lista" (WhatsApp) no lugar do catálogo
-  catalogOnRequest     Boolean     @default(false)
+  catalogOnRequest       Boolean     @default(false)
   /// ramo do serviço: beauty | auto | install | health | other (null = não escolhido; vale o da categoria)
-  serviceKind          String?
+  serviceKind            String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
-  serviceAgenda        Json        @default("{}")
+  serviceAgenda          Json        @default("{}")
   /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
-  calendarToken        String?     @unique
-  deliveryFee          Int? // centavos
+  calendarToken          String?     @unique
+  deliveryFee            Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
-  deliveryZones        Json        @default("[]")
+  deliveryZones          Json        @default("[]")
   /// true = só entrega nos bairros de deliveryZones
-  deliveryZonesOnly    Boolean     @default(false)
-  deliveryTimeMin      Int?
-  deliveryTimeMax      Int?
-  priceLevel           Int         @default(2) // 1..4
-  ratingAvg            Float       @default(0)
-  ratingCount          Int         @default(0)
+  deliveryZonesOnly      Boolean     @default(false)
+  deliveryTimeMin        Int?
+  deliveryTimeMax        Int?
+  priceLevel             Int         @default(2) // 1..4
+  ratingAvg              Float       @default(0)
+  ratingCount            Int         @default(0)
   /// pausa manual dos pedidos pelo app (cozinha cheia, sem entregador…)
-  acceptingOrders      Boolean     @default(true)
+  acceptingOrders        Boolean     @default(true)
   // posição no mapa (geocodificada do endereço via OpenStreetMap; null = ainda não achada)
-  latitude             Float?
-  longitude            Float?
-  geocodedAt           DateTime? // última tentativa (evita repetir a busca a cada visita)
+  latitude               Float?
+  longitude              Float?
+  geocodedAt             DateTime? // última tentativa (evita repetir a busca a cada visita)
   /// último número de pedido usado (#1, #2…): cada loja tem a sua sequência
-  orderSeq             Int         @default(0)
+  orderSeq               Int         @default(0)
   /// projeto piloto: vaga 1..10 das primeiras empresas cadastradas (null = fora do piloto)
-  pilotNumber          Int?        @unique
+  pilotNumber            Int?        @unique
   /// segunda categoria (opcional): a loja também aparece nela
-  extraCategoryId      String?
+  extraCategoryId        String?
   /// "Outro" no cadastro: o tipo de negócio que a pessoa escreveu
-  categoryOther        String?
+  categoryOther          String?
   /// cartão fidelidade: a cada `loyaltyGoal` pedidos concluídos, `loyaltyRewardPercent`% off no próximo
-  loyaltyEnabled       Boolean     @default(false)
-  loyaltyGoal          Int         @default(10)
-  loyaltyRewardPercent Int         @default(40)
+  loyaltyEnabled         Boolean     @default(false)
+  loyaltyGoal            Int         @default(10)
+  loyaltyRewardPercent   Int         @default(40)
   /// teto do desconto do prêmio (centavos); null = sem teto
-  loyaltyMaxDiscount   Int?
+  loyaltyMaxDiscount     Int?
   /// pedido mínimo para contar selo (centavos); null = qualquer valor
-  loyaltyMinOrder      Int?
+  loyaltyMinOrder        Int?
   /// tipo do prêmio: PERCENT (% off), FIXED (R$ off) ou PRODUCT (um produto grátis)
-  loyaltyRewardType    String      @default("PERCENT")
+  loyaltyRewardType      String      @default("PERCENT")
   /// prêmio FIXED: desconto em centavos (100 a 50.000)
-  loyaltyRewardAmount  Int?
+  loyaltyRewardAmount    Int?
   /// prêmio PRODUCT: o produto grátis (produto apagado = null; o painel avisa)
   loyaltyRewardProductId String?
   /// visual do cartão: color | photo | dark | light (null = color)
-  loyaltyCardStyle     String?
+  loyaltyCardStyle       String?
   /// cor do cartão (#RRGGBB); null = cor da marca
-  loyaltyCardColor     String?
+  loyaltyCardColor       String?
   /// ícone do selo: logo | check | star | heart | coffee | pizza | cake | paw | scissors (null = check)
-  loyaltyStampIcon     String?
+  loyaltyStampIcon       String?
   /// nome do cartão (até 30 caracteres); null = "Cartão fidelidade"
-  loyaltyCardName      String?
+  loyaltyCardName        String?
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
-  deletedAt            DateTime?
-  createdAt            DateTime    @default(now())
-  updatedAt            DateTime    @updatedAt
+  deletedAt              DateTime?
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
 
-  owner          User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  verifications  StoreVerification[]
-  category       Category             @relation("StoreCategory", fields: [categoryId], references: [id])
-  extraCategory  Category?            @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
-  loyaltyRewardProduct Product?        @relation("LoyaltyRewardProduct", fields: [loyaltyRewardProductId], references: [id], onDelete: SetNull)
-  products       Product[]
-  coupons        Coupon[]
-  googleCalendar StoreGoogleCalendar?
-  reviews        Review[]
-  favorites      Favorite[]
-  promotions     Promotion[]
-  subscription   Subscription?
-  transactions   Transaction[]
-  events         StoreEvent[]
-  orders         Order[]
-  loyaltyCards   LoyaltyCard[]
-  reports        Report[]
+  owner                User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  verifications        StoreVerification[]
+  category             Category             @relation("StoreCategory", fields: [categoryId], references: [id])
+  extraCategory        Category?            @relation("StoreExtraCategory", fields: [extraCategoryId], references: [id], onDelete: SetNull)
+  loyaltyRewardProduct Product?             @relation("LoyaltyRewardProduct", fields: [loyaltyRewardProductId], references: [id], onDelete: SetNull)
+  products             Product[]
+  coupons              Coupon[]
+  googleCalendar       StoreGoogleCalendar?
+  reviews              Review[]
+  favorites            Favorite[]
+  promotions           Promotion[]
+  subscription         Subscription?
+  transactions         Transaction[]
+  events               StoreEvent[]
+  orders               Order[]
+  loyaltyCards         LoyaltyCard[]
+  reports              Report[]
+  portfolio            PortfolioItem[]
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -254,10 +255,12 @@ model Product {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orderItems OrderItem[]
+  store           Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderItems      OrderItem[]
   /// lojas que usam este produto como prêmio do cartão fidelidade
-  loyaltyRewardOf Store[] @relation("LoyaltyRewardProduct")
+  loyaltyRewardOf Store[]     @relation("LoyaltyRewardProduct")
+
+  portfolioItems PortfolioItem[] @relation("PortfolioProduct")
 
   @@index([storeId])
 }
@@ -641,21 +644,21 @@ model Order {
 
 /// Cartão fidelidade de um cliente (com conta) numa loja
 model LoyaltyCard {
-  id          String    @id @default(cuid())
-  storeId     String
-  userId      String
+  id             String    @id @default(cuid())
+  storeId        String
+  userId         String
   /// selos rumo ao próximo prêmio
-  stamps      Int       @default(0)
+  stamps         Int       @default(0)
   /// prêmios ganhos e ainda não usados
-  rewards     Int       @default(0)
+  rewards        Int       @default(0)
   /// histórico (para o painel)
-  totalStamps Int       @default(0)
-  redeemed    Int       @default(0)
-  lastStampAt DateTime?
+  totalStamps    Int       @default(0)
+  redeemed       Int       @default(0)
+  lastStampAt    DateTime?
   /// quando o cliente pôs o cartão na Carteira do Google (null = nunca)
   walletGoogleAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -816,4 +819,28 @@ model SupportEmail {
 
   @@index([createdAt])
   @@index([fromEmail, createdAt])
+}
+
+/// trabalho realizado da loja (portfólio): galeria de 1 a 10 fotos ou antes e depois (2 fotos)
+model PortfolioItem {
+  id          String   @id @default(cuid())
+  storeId     String
+  /// GALLERY | BEFORE_AFTER
+  kind        String   @default("GALLERY")
+  title       String
+  /// linha curta opcional, ex.: "180 m² · 2025"
+  details     String   @default("")
+  description String   @default("")
+  /// URLs das fotos (nosso armazenamento); antes e depois = [antes, depois]
+  images      Json     @default("[]")
+  /// serviço/produto ligado (botão "Ver serviço"); apagado = null
+  productId   String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product? @relation("PortfolioProduct", fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, sortOrder])
 }

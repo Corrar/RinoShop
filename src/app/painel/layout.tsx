@@ -15,7 +15,9 @@ import {
   Star,
   Store,
   TicketPercent,
+  Images,
 } from "lucide-react";
+import { storeKindOf } from "@/lib/verticals";
 import type { ReactNode } from "react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireMerchant } from "@/lib/auth";
@@ -73,6 +75,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       title: "Loja",
       items: [
         { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
+        { href: "/painel/trabalhos", label: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" ? "Trabalhos realizados" : "Galeria", icon: <Images /> },
         { href: "/painel/avaliacoes", label: "Avaliações", icon: <Star />, badge: unanswered || undefined },
       ],
     },
