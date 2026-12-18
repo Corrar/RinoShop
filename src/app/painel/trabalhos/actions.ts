@@ -26,6 +26,8 @@ function refresh(slug: string) {
 export async function savePortfolioItem(_: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
   const raw = formToObject(fd);
+  // antes e depois: as duas fotos chegam em campos separados (um ImageInput para cada)
+  if (raw.kind === "BEFORE_AFTER" && raw.images == null) raw.images = JSON.stringify([raw.before, raw.after].filter(Boolean));
   const parsed = portfolioInput.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;

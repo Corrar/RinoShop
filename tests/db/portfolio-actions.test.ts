@@ -33,9 +33,11 @@ function form(fields: Record<string, string>) {
 /** salva; o sucesso termina em redirect (lança NEXT_REDIRECT) */
 async function save(fields: Record<string, string>) {
   try {
-    return await savePortfolioItem(null, form(fields));
+    const r = await savePortfolioItem(null, form(fields));
+    if (!r) throw new Error("a ação devolveu nada");
+    return r;
   } catch (e) {
-    if ((e as Error).message === "NEXT_REDIRECT") return { ok: true };
+    if ((e as Error).message === "NEXT_REDIRECT") return { ok: true as const };
     throw e;
   }
 }
@@ -69,6 +71,24 @@ describe("savePortfolioItem", () => {
     expect(rows.map((r) => r.title)).toEqual(["Primeiro", "Segundo"]);
     expect(rows[1].sortOrder).toBeGreaterThan(rows[0].sortOrder);
     expect(rows[1].productId).toBe(ownProduct);
+  });
+
+  it("antes e depois: as fotos chegam em before e after", async () => {
+    const fd = form({ kind: "BEFORE_AFTER", before: img(1), after: img(2) });
+    fd.delete("images");
+    try {
+      await savePortfolioItem(null, fd);
+    } catch (e) {
+      if ((e as Error).message !== "NEXT_REDIRECT") throw e;
+    }
+    const [row] = await mine();
+    expect(row.kind).toBe("BEFORE_AFTER");
+    expect(row.images).toEqual([img(1), img(2)]);
+    const half = form({ kind: "BEFORE_AFTER", before: img(1), after: "" });
+    half.delete("images");
+    const r = await savePortfolioItem(null, half);
+    expect(r?.ok).toBe(false);
+    expect(r?.errors?.images?.[0]).toBe("Envie a foto de antes e a de depois.");
   });
 
   it("limite de 30 trabalhos", async () => {
