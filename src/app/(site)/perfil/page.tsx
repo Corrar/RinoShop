@@ -18,7 +18,7 @@ import { progressText, rewardLabel } from "@/lib/loyalty";
 import { resolveLook } from "@/lib/loyalty-look";
 import { LoyaltyCardFace } from "@/components/site/loyalty/stamp-card";
 import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
-import { walletEnabled } from "@/lib/google-wallet";
+import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 
@@ -199,7 +199,7 @@ function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; ca
         />
       </Card>
 
-      {cards.length > 0 && <LoyaltyCardsCard cards={cards} userId={user.id} />}
+      {cards.length > 0 && <LoyaltyCardsCard cards={cards} userId={user.id} wallet={walletOpenTo(user.role)} />}
 
       {/* atalhos com ícones 3D */}
       <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
@@ -223,9 +223,8 @@ function YouTab({ user, counts, cards }: { user: CurrentUser; counts: Counts; ca
 }
 
 /** Cartões fidelidade da pessoa: prêmios prontos primeiro */
-function LoyaltyCardsCard({ cards, userId }: { cards: LoyaltyCards; userId: string }) {
+function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; userId: string; wallet: boolean }) {
   const ready = cards.filter((c) => c.rewards > 0).length;
-  const wallet = walletEnabled();
   return (
     <Card
       className="rise"

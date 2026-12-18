@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, ChevronDown, Mail } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { emailEnabled } from "@/lib/email";
-import { walletEnabled } from "@/lib/google-wallet";
+import { walletEnabled, walletPublic } from "@/lib/google-wallet";
 import { helpFaq, helpFaqJsonLd } from "@/lib/help";
 import { jsonLdText } from "@/lib/seo";
 import { getSettings } from "@/lib/settings";
@@ -25,7 +25,7 @@ const phoneText = (d: string) => d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2
 export default async function HelpPage() {
   const s = await getSettings();
   const app = s.platformName;
-  const sections = helpFaq({ platformName: app, billingEnabled: s.billingEnabled, walletEnabled: walletEnabled(), emailEnabled: emailEnabled() });
+  const sections = helpFaq({ platformName: app, billingEnabled: s.billingEnabled, walletEnabled: walletEnabled() && walletPublic(), emailEnabled: emailEnabled() });
   const wa = whatsappLink(s.supportPhone, `Olá! Preciso de ajuda com o ${app}.`);
   const email = SUPPORT_INBOX();
 

@@ -3,6 +3,11 @@
 O código já está no app, mas o botão **"Adicionar à Carteira do Google"** fica **escondido** até as
 3 variáveis abaixo existirem na Vercel. Sem elas nada é enviado ao Google.
 
+Com as 3 variáveis e **sem** `GOOGLE_WALLET_PUBLIC=1`, o recurso fica em **modo de demonstração**: só quem é
+**admin** do Vitraa vê o botão (para testar). Os clientes só passam a ver depois que o Google aprovar a
+publicação e a variável `GOOGLE_WALLET_PUBLIC` for criada com o valor `1` (passo 6). A pergunta sobre a
+Carteira na página /ajuda também só aparece a partir daí.
+
 ## O que o recurso faz
 
 - Na página da loja e no Perfil, o cliente logado toca em **Adicionar à Carteira do Google**
@@ -59,7 +64,8 @@ Apague o arquivo JSON do computador quando terminar.
 Enquanto o Google não aprova a publicação, a conta fica em **modo de demonstração**: só as contas Google
 cadastradas como usuárias do emissor (passo 3) ou como contas de teste no console conseguem salvar o cartão.
 
-1. No celular Android, entre no Vitraa com uma conta de cliente (não a da loja).
+1. No celular Android, entre no Vitraa com a sua conta de **admin** (é a única que vê o botão nesta fase) e
+   que também é usuária do emissor no console da Carteira.
 2. Abra uma loja com cartão fidelidade ligado e toque em **Adicionar à Carteira do Google**.
 3. A página do Google abre: salve o cartão. Ele mostra "[TEST ONLY]" no modo de demonstração; é normal.
 4. Confira:
@@ -77,10 +83,11 @@ admin: normalmente é o passo 3 (conta de serviço sem acesso ao emissor) ou a c
    de publicação).
 2. O Google pede prints do fluxo. Mande: a página da loja com o botão, a página do Google de salvar e o
    cartão na Carteira.
-3. Antes de pedir, troque o botão desenhado no app pelo **selo oficial "Adicionar à Carteira do Google"**
-   (o Google publica os arquivos nas diretrizes de marca da Google Wallet API). Hoje o botão usa um
-   desenho próprio de carteira; a revisão do Google pode pedir o selo oficial.
-4. Depois de aprovado, todo cliente com Android consegue salvar o cartão.
+3. O botão já é o **selo oficial "Adicionar a Carteira do Google"** em português do Brasil, baixado das
+   diretrizes de marca da Google Wallet API (`public/wallet/adicionar-a-carteira-do-google.svg`). Não mude
+   a cor, o texto nem a proporção do arquivo.
+4. Depois de aprovado, crie na Vercel (Production) a variável `GOOGLE_WALLET_PUBLIC` com o valor `1` e faça
+   um novo deploy: aí todo cliente com Android vê o botão e consegue salvar o cartão.
 
 ## O que conferir depois de ligar
 
