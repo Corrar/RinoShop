@@ -40,7 +40,16 @@ prestadores chegarem.
    - **Serviço ligado:** se houver, aparece o botão "Ver serviço", que abre a ficha dele na própria loja.
 4. **Link para compartilhar.** `/loja/<slug>?trabalho=<id>` abre a loja já com o trabalho aberto, para o
    lojista mandar no WhatsApp.
-5. **Posição na página.**
+5. **Saúde só com Galeria.** As lojas de saúde não usam o tipo "antes e depois", porque os conselhos
+   profissionais (CFM, CFO e outros) limitam ou proíbem essas fotos na propaganda. Conta como loja de saúde a
+   que tem ramo `health` ou a categoria (principal ou extra) `saude`. Para essas lojas:
+   - o painel mostra só a Galeria e explica o motivo em uma linha;
+   - o servidor recusa o tipo antes e depois;
+   - a vitrine não mostra um antes e depois que já existia, caso a loja tenha virado de saúde depois.
+
+   Decisão do Bruno: ele autorizou seguir sem confirmação, e o Claude ficou com a opção que tinha
+   recomendado.
+6. **Posição na página.**
    - **Lojas de serviço:** a seção vem **antes** do catálogo, depois do cartão fidelidade e dos cupons.
    - **Outras lojas:** vem depois do catálogo e antes das avaliações.
    - **Sem trabalhos cadastrados:** a seção não aparece.
@@ -87,6 +96,8 @@ prestadores chegarem.
   - O JSON guarda uma lista de URLs.
   - Na galeria são de 1 a 10. No antes e depois são exatamente 2, na ordem `[antes, depois]`.
   - Toda URL passa por `isOwnImage`, só do nosso armazenamento, como as fotos de produto.
+- **Envios por hora:** continua valendo o limite de 60 fotos por hora por lojista. O seletor de várias
+  fotos mostra o erro com clareza e mantém as fotos que já subiram, para a pessoa continuar depois.
 - **Limites:** até 30 trabalhos por loja. A loja não pode ligar um trabalho a um serviço de outra loja.
 - **Envio das fotos:**
   - Usa o mesmo `/api/upload`, com os mesmos limites e o mesmo teto para loja em análise.
