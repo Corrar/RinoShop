@@ -117,6 +117,8 @@ model Store {
   pickupAvailable        Boolean     @default(true)
   /// presta serviços (lavajato, instalador, salão...): textos de atendimento, sem quantidade e
   /// com dia e horário preferido no pedido. As categorias Beleza, Saúde e Serviços já contam como serviço.
+  /// chave Pix para o cliente pagar pelo app, direto para a loja (normalizada; null = desligado)
+  pixKey                 String?
   offersServices         Boolean     @default(false)
   /// "produtos sob consulta": loja com muitos itens (mercado, farmácia) que não cadastra o estoque;
   /// a página mostra como perguntar e a caixa "Mande sua lista" (WhatsApp) no lugar do catálogo
@@ -618,6 +620,12 @@ model Order {
   reference       String      @default("")
   payment         String? // PIX | CARD | CASH
   changeFor       Int? // troco para (centavos)
+  /// Pix pelo app: chave da loja congelada no pedido (só com payment PIX e loja com chave)
+  pixKey          String?
+  /// cliente tocou "Já paguei" (só avisa a loja; não confirma nada)
+  pixClaimedAt    DateTime?
+  /// a loja confirmou que o Pix caiu na conta
+  paidAt          DateTime?
   /// previsão informada pela loja ao aceitar (minutos)
   etaMinutes      Int?
   /// pedido com item sob encomenda: maior prazo (dias) entre os itens; null = pronta entrega.

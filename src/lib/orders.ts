@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
+import { orderPixView, type OrderPixView } from "@/lib/order-pix";
 import { onlyDigits } from "@/lib/utils";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
@@ -131,6 +132,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       offersServices: true,
       serviceAgenda: true,
       booking: true,
+      pixKey: true,
       category: { select: { slug: true } },
       ...loyaltyStoreSelect,
     },
@@ -285,6 +287,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   }));
   return {
     storeId: store.id,
+    /** chave Pix da loja (o pedido com Pix guarda uma cópia) */
+    pixKey: store.pixKey,
     acceptingOrders: store.acceptingOrders,
     openingHours: store.openingHours,
     agenda,
@@ -639,6 +643,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
           reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
           payment: input.payment,
           changeFor,
+          // Pix pelo app: a chave fica congelada no pedido (trocar a chave depois não muda este pedido)
+          pixKey: input.payment === "PIX" ? priced.pixKey : null,
           // preferência do cliente (dia fora do prazo ou texto estranho vira "sem preferência")
           preferredSlot: slot,
           slotMinutes: timed ? slotMinutes : null,
@@ -890,6 +896,9 @@ const trackingSelect = {
   reference: true,
   payment: true,
   changeFor: true,
+  pixKey: true,
+  pixClaimedAt: true,
+  paidAt: true,
   etaMinutes: true,
   leadTimeDays: true,
   preferredSlot: true,
@@ -905,7 +914,7 @@ const trackingSelect = {
   createdAt: true,
   updatedAt: true,
   store: {
-    select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, offersServices: true, category: { select: { slug: true } } },
+    select: { id: true, slug: true, name: true, city: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, offersServices: true, category: { select: { slug: true } } },
   },
 } satisfies Prisma.OrderSelect;
 
@@ -919,12 +928,14 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   if (!o || o.channel !== "APP") return null;
   const allowed = (viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token);
   if (!allowed) return null;
-  const { tokenHash: _t, userId: _u, ...rest } = o;
-  void _t;
-  void _u;
+  const { tokenHash: _t, userId: _u, pixKey: _k, pixClaimedAt: _c, paidAt: _p, ...rest } = o;
+  void [_t, _u, _k, _c, _p];
   // quem está vendo pode avaliar a loja por este pedido: ele é sem conta (liga à conta ao confirmar) ou é seu
   const claimable = o.userId === null || (!!viewerId && o.userId === viewerId);
-  return { ...rest, claimable, items: readOrderItems(o.items) };
+  const items = readOrderItems(o.items);
+  // Pix da loja: o que a tela mostra (a chave crua não sai daqui; vai só dentro do copia-e-cola)
+  const pix = orderPixView({ ...o, items });
+  return { ...rest, claimable, items, pix };
 }
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
 
@@ -972,6 +983,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     cancelReason: o.cancelReason,
     /** a loja já foi lembrada deste pedido parado */
     storeReminded: o.storeRemindedAt !== null,
+    /** Pix da loja pelo app (null = este pedido não tem) */
+    pix: o.pix,
     updatedAt: o.updatedAt.toISOString(),
   };
 }
@@ -1053,6 +1066,9 @@ const boardSelect = {
   reference: true,
   payment: true,
   changeFor: true,
+  pixKey: true,
+  pixClaimedAt: true,
+  paidAt: true,
   etaMinutes: true,
   leadTimeDays: true,
   preferredSlot: true,
@@ -1068,8 +1084,10 @@ const boardSelect = {
   userId: true,
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | "pixKey" | `${string}At`> & {
   items: OrderItem[];
+  /** Pix da loja pelo app: estado para o selo e os botões (sem o copia-e-cola) */
+  pix: OrderPixView | null;
   /** cupom de brinde usado: o que a loja tem de entregar junto (ex.: "Ganhe uma coxinha") */
   gift: string | null;
   hasAccount: boolean;
@@ -1096,10 +1114,13 @@ async function toBoardList(rows: BoardRow[]) {
 }
 
 function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
-  const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, ...rest } = o;
+  const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, ...rest } = o;
+  const lines = readOrderItems(items);
+  const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, store: { name: "", city: "" } });
   return {
     ...rest,
-    items: readOrderItems(items),
+    items: lines,
+    pix: pix && { ...pix, payload: null },
     gift: couponId ? (gifts.get(couponId) ?? null) : null,
     hasAccount: Boolean(userId),
     createdAt: createdAt.toISOString(),
