@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   cartItems,
   cartReminderPush,
+  cartItemsText,
+  previewRequest,
   cartSignature,
   hiddenAfter,
   isDiscreetStore,
@@ -80,7 +82,7 @@ describe("textos", () => {
     const p = cartReminderPush({ items: 3, storeName: "Burguer do Zé", storeSlug: "burguer-do-ze", discreet: false });
     expect(p.title).toBe("Sua sacola ficou esperando");
     expect(p.body).toBe("Você deixou 3 itens na sacola da Burguer do Zé. É só continuar de onde parou.");
-    expect(p.url).toBe("/loja/burguer-do-ze");
+    expect(p.url).toBe("/loja/burguer-do-ze?sacola=1");
     expect(p.tag).toBe("vitraa-cart");
     expect(p.quiet).toBe(true);
     expect(p.calm).toBe(true);
@@ -128,5 +130,36 @@ describe("correções da revisão", () => {
     expect(isDiscreetStore({ categorySlug: "servicos", extraCategorySlug: "saude", serviceKind: null })).toBe(true);
     expect(isDiscreetStore({ categorySlug: "servicos", extraCategorySlug: null, serviceKind: "health" })).toBe(true);
     expect(isDiscreetStore({ categorySlug: "lanches", extraCategorySlug: null, serviceKind: null })).toBe(false);
+  });
+});
+
+describe("cartItemsText", () => {
+  it("lista os nomes como se fala", () => {
+    expect(cartItemsText([])).toBe("");
+    expect(cartItemsText(["Smash Duplo"])).toBe("Smash Duplo");
+    expect(cartItemsText(["Smash Duplo", "Combo Família"])).toBe("Smash Duplo e Combo Família");
+    expect(cartItemsText(["Smash Duplo", "Combo Família", "Coca"])).toBe("Smash Duplo, Combo Família e Coca");
+    expect(cartItemsText(["Smash Duplo", "Combo Família", "Coca", "Batata"])).toBe("Smash Duplo, Combo Família e mais 2");
+  });
+});
+
+describe("previewRequest", () => {
+  const line = (productId: string, qty: number, options?: string[]) => ({ key: productId, productId, qty, note: "x", options });
+  const cart = (lines: ReturnType<typeof line>[]) => ({ v: 1, storeId: "s1", storeName: "Zé", storeSlug: "ze", lines, coupon: null, mode: "DELIVERY", updatedAt: 1 }) as never;
+
+  it("manda só produto, quantidade e escolhas (nada de observação)", () => {
+    expect(previewRequest(cart([line("p1", 2, ["o1"]), line("p2", 1)]))).toEqual({
+      storeId: "s1",
+      lines: [
+        { productId: "p1", qty: 2, options: ["o1"] },
+        { productId: "p2", qty: 1, options: [] },
+      ],
+    });
+  });
+
+  it("sacola vazia ou ausente: nada a pedir; muitas linhas: as 80 primeiras", () => {
+    expect(previewRequest(null)).toBeNull();
+    expect(previewRequest(cart([]))).toBeNull();
+    expect(previewRequest(cart(Array.from({ length: 90 }, (_, i) => line(`p${i}`, 1))))?.lines).toHaveLength(80);
   });
 });
