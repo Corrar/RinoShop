@@ -18,6 +18,7 @@ export const BOOKING_LEAD_MINUTES = 30;
 export const DEFAULT_SLOT_MINUTES = 30;
 
 export const BOOKING_TAKEN_MESSAGE = "Esse horário acabou de ser marcado. Escolha outro.";
+export const BOOKING_GONE_MESSAGE = "Esse horário não está mais disponível. Escolha outro.";
 export const BOOKING_MISSING_MESSAGE = "Escolha o dia e o horário do atendimento antes de enviar.";
 
 const EMPTY: Booking = { mode: "PERIOD", step: 30, pros: [] };
@@ -70,6 +71,14 @@ export function timeBookingOn(b: Booking, openingHours: string | null | undefine
 /** Motivo para não salvar a configuração do painel (null = pode) */
 export function bookingSaveError(b: Booking, openingHours: string | null | undefined): string | null {
   return b.mode === "TIME" && !timeBookingOn(b, openingHours) ? "Cadastre o horário de funcionamento antes de usar horário marcado." : null;
+}
+
+/**
+ * Loja fechada agora: a sacola com serviço de duração, na loja com horário marcado, vai
+ * mesmo assim (o horário é para depois). Vitrine, sacola e servidor usam a mesma regra.
+ */
+export function bookableWhenClosed(timeBooking: boolean | undefined, items: { durationMin?: number | null; qty: number }[]): boolean {
+  return Boolean(timeBooking) && bookingMinutes(items) > 0;
 }
 
 /** Tempo que a sacola ocupa na agenda: só os itens com duração contam */

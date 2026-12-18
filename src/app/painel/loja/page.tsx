@@ -104,6 +104,10 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           serviceAgenda: parseAgenda(store.serviceAgenda),
           booking: parseBooking(store.booking),
           periodOrders: await futurePeriodOrders(store.id),
+          // no horário marcado, serviço sem duração não ocupa a agenda: o painel avisa quais são
+          untimedServices: (
+            await db.product.findMany({ where: { storeId: store.id, durationMin: null }, select: { name: true }, orderBy: { name: "asc" }, take: 6 })
+          ).map((p) => p.name),
           calendarUrl: store.calendarToken ? `${siteUrl()}/calendario/${store.calendarToken}/agenda.ics` : null,
           googleCalendar,
           googleCalendarHref: googleEnabled ? CONNECT_PATH : undefined,

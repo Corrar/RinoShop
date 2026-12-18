@@ -29,6 +29,7 @@ export function BookingEditor({
   onChange,
   openDays,
   periodOrders,
+  untimedServices,
   error,
   children,
 }: {
@@ -38,6 +39,8 @@ export function BookingEditor({
   openDays: number[];
   /** pedidos futuros marcados por período (avisa ao trocar para horário marcado) */
   periodOrders: number;
+  /** serviços sem duração: no horário marcado, não ocupam a agenda nem pedem horário */
+  untimedServices: string[];
   error?: string;
   /** a agenda por período, mostrada no modo "Por período" */
   children: React.ReactNode;
@@ -96,6 +99,12 @@ export function BookingEditor({
         </div>
       ) : (
         <>
+          {untimedServices.length > 0 && (
+            <p className="rounded-[14px] bg-[#FFF4DB] px-3.5 py-2.5 text-[13px] leading-snug text-fg">
+              Sem duração cadastrada: <b className="font-semibold text-ink">{untimedServices.join(", ")}</b>. Esses serviços não
+              ocupam a agenda e o cliente não marca horário para eles. Cadastre a duração em Produtos.
+            </p>
+          )}
           {periodOrders > 0 && (
             <p className="rounded-[14px] bg-[#FFF4DB] px-3.5 py-2.5 text-[13px] leading-snug text-fg">
               Você tem {periodOrders === 1 ? "1 pedido marcado" : `${periodOrders} pedidos marcados`} por período. Esses não ocupam horário:

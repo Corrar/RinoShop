@@ -17,6 +17,7 @@ import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/s
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
 import {
+  BOOKING_GONE_MESSAGE,
   BOOKING_MISSING_MESSAGE,
   BOOKING_TAKEN_MESSAGE,
   bookingMinutes,
@@ -591,18 +592,13 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         if (refusal) throw new OrderError(refusal);
       }
       // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)
-      const who = timed
-        ? pickProfessional({
-            ...timed,
-            openingHours: priced.openingHours,
-            step: priced.booking.step,
-            minutes: slotMinutes,
-            busy: await busyBlocks(tx, priced.storeId),
-            pros: priced.booking.pros,
-            pro: professionalId,
-          })
+      const slotQuery = timed
+        ? { ...timed, openingHours: priced.openingHours, step: priced.booking.step, minutes: slotMinutes, pros: priced.booking.pros, pro: professionalId }
         : null;
-      if (timed && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
+      // fora do funcionamento, do passo, da folga de 30 min ou do dia da profissional: nunca esteve livre
+      if (slotQuery && !pickProfessional({ ...slotQuery, busy: [] })) throw new OrderError(BOOKING_GONE_MESSAGE);
+      const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId) }) : null;
+      if (slotQuery && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
       const pro = who && who !== "none" ? who : null;
       const stocked = await reserveStock(tx, priced.storeId, data.items);
       const items = data.items.map((i) => ({ ...i, stocked: stocked.has(i.productId) }));

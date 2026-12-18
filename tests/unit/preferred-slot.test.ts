@@ -73,7 +73,9 @@ describe("horário marcado no mesmo campo", () => {
     expect(cleanSlot("2026-12-19|09:35", FRI)).toBe("2026-12-19|09:35");
     expect(cleanSlot("2026-12-19|9:30", FRI)).toBeNull();
     expect(cleanSlot("2026-12-19|24:00", FRI)).toBeNull();
-    expect(cleanSlot("2026-12-19|09:31", FRI)).toBeNull();
+    // loja que abre 08:07: os horários saem de 08:07, 08:37… e precisam valer
+    expect(cleanSlot("2026-12-19|08:07", FRI)).toBe("2026-12-19|08:07");
+    expect(cleanSlot("2026-12-19|09:60", FRI)).toBeNull();
     // hoje, hora que já passou
     expect(cleanSlot("2026-12-18|09:30", FRI)).toBeNull();
     expect(cleanSlot("2026-12-18|10:30", FRI)).toBe("2026-12-18|10:30");

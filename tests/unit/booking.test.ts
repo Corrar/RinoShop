@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingMinutes, bookingSaveError, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy } from "@/lib/booking";
+import { bookableWhenClosed, bookingMinutes, bookingSaveError, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy } from "@/lib/booking";
 
 // sexta, 18/12/2026, 10h em São Paulo; o sábado é 19/12
 const NOW = new Date("2026-12-18T13:00:00Z");
@@ -36,6 +36,13 @@ describe("horário marcado: configuração", () => {
     expect(bookingSaveError(parseBooking({ mode: "TIME" }), "{}")).toBe("Cadastre o horário de funcionamento antes de usar horário marcado.");
     expect(bookingSaveError(parseBooking({ mode: "TIME" }), HOURS)).toBeNull();
     expect(bookingSaveError(parseBooking({ mode: "PERIOD" }), "{}")).toBeNull();
+  });
+
+  it("loja fechada: só a sacola com serviço de duração, na loja com horário marcado, pode ir agora", () => {
+    expect(bookableWhenClosed(true, [{ durationMin: 60, qty: 1 }, { qty: 1 }])).toBe(true);
+    expect(bookableWhenClosed(true, [{ qty: 1 }])).toBe(false);
+    expect(bookableWhenClosed(false, [{ durationMin: 60, qty: 1 }])).toBe(false);
+    expect(bookableWhenClosed(undefined, [{ durationMin: 60, qty: 1 }])).toBe(false);
   });
 
   it("soma só os itens com duração", () => {

@@ -42,9 +42,9 @@ export function slotDays(now = new Date()): { day: string; label: string }[] {
 
 export type ParsedSlot = { day: string; period: SlotPeriod; time?: undefined } | { day: string; time: string; period?: undefined };
 
-/** "HH:MM" de 00:00 a 23:55, de 5 em 5 minutos */
+/** "HH:MM" de 00:00 a 23:59 (os horários saem do funcionamento, que aceita qualquer minuto) */
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const isTime = (v: unknown): v is string => typeof v === "string" && TIME_RE.test(v) && Number(v.slice(3)) % 5 === 0;
+const isTime = (v: unknown): v is string => typeof v === "string" && TIME_RE.test(v);
 
 export function parseSlot(raw: string | null | undefined): ParsedSlot | null {
   if (!raw) return null;

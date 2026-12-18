@@ -74,7 +74,8 @@ function CartBody({ titleId }: { titleId: string }) {
   const [agendaTick, setAgendaTick] = useState(0);
   // horário marcado: só os serviços com duração ocupam a agenda (a soma é o tempo do atendimento)
   const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: productsById.get(l.productId)?.durationMin, qty: l.qty })));
-  const [timeMode, setTimeMode] = useState(false);
+  // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
+  const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
   const [timePros, setTimePros] = useState<TimePro[]>([]);
   const [timeDays, setTimeDays] = useState<TimeDay[] | null>(null);
   const [timePro, setTimePro] = useState<string | null>(null);
@@ -88,8 +89,14 @@ function CartBody({ titleId }: { titleId: string }) {
       .then((d: { agenda?: boolean; mode?: string; pros?: TimePro[]; days?: (DayAvailability & TimeDay)[] } | null) => {
         if (!alive || !d) return;
         const time = d.mode === "time";
+        const pros = time && Array.isArray(d.pros) ? d.pros : [];
         setTimeMode(time);
-        setTimePros(time && Array.isArray(d.pros) ? d.pros : []);
+        setTimePros(pros);
+        // a profissional escolhida saiu da agenda da loja: volta para "Sem preferência" e busca de novo
+        if (timePro && !pros.some((p) => p.id === timePro)) {
+          setTimePro(null);
+          return;
+        }
         setTimeDays(time && d.agenda && Array.isArray(d.days) ? d.days : time ? [] : null);
         setAgenda(!time && d.agenda && Array.isArray(d.days) ? d.days : null);
       })
@@ -119,7 +126,7 @@ function CartBody({ titleId }: { titleId: string }) {
         ? timeOk
           ? `${slotDayPick}|${timePick}`
           : null
-        : !timeMode && slotDayPick && slotOk
+        : slotDayPick && slotOk
           ? `${slotDayPick}|${slotPeriod}`
           : null;
   const timeProName = useTime && timePro ? (timePros.find((p) => p.id === timePro)?.name ?? null) : null;
@@ -502,6 +509,8 @@ function CartBody({ titleId }: { titleId: string }) {
               onPro={(id) => {
                 setTimePro(id);
                 setTimePick(null);
+                // horários da outra profissional não valem: mostra "Buscando…" até chegar a lista nova
+                setTimeDays(null);
               }}
               days={timeDays}
               day={slotDayPick}
@@ -515,8 +524,8 @@ function CartBody({ titleId }: { titleId: string }) {
           </Block>
         )}
 
-        {/* SERVIÇO: QUANDO PREFERE */}
-        {store.kind === "service" && !timeMode && (
+        {/* SERVIÇO: QUANDO PREFERE (também na loja com horário marcado, se nada na sacola tem duração) */}
+        {store.kind === "service" && !useTime && (
           <Block
             field="slot"
             title="Quando você prefere?"

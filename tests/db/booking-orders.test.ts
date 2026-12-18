@@ -100,13 +100,24 @@ describe("horário marcado no pedido", () => {
   });
 
   it("recusa horário forjado", async () => {
-    await expect(book(`${DAY}|12:30`)).rejects.toThrow("Esse horário acabou de ser marcado"); // almoço
-    await expect(book(`${DAY}|15:10`)).rejects.toThrow("Esse horário acabou de ser marcado"); // fora do passo
-    await expect(book(`${DAY}|07:00`)).rejects.toThrow("Esse horário acabou de ser marcado"); // antes de abrir
-    await expect(book(`${DAY}|17:30`)).rejects.toThrow("Esse horário acabou de ser marcado"); // passa das 18h
+    // horário que a loja nunca ofereceu não é "acabou de ser marcado"
+    const gone = "Esse horário não está mais disponível. Escolha outro.";
+    await expect(book(`${DAY}|12:30`)).rejects.toThrow(gone); // almoço
+    await expect(book(`${DAY}|15:10`)).rejects.toThrow(gone); // fora do passo
+    await expect(book(`${DAY}|07:00`)).rejects.toThrow(gone); // antes de abrir
+    await expect(book(`${DAY}|17:30`)).rejects.toThrow(gone); // passa das 18h
     await expect(book(`${DAY}|25:00`)).rejects.toThrow("Escolha o dia e o horário do atendimento antes de enviar.");
     await expect(book(`${DAY}|MORNING`)).rejects.toThrow("Escolha o dia e o horário do atendimento antes de enviar.");
     await expect(book(null)).rejects.toThrow("Escolha o dia e o horário do atendimento antes de enviar.");
+  });
+
+  it("dois clientes no mesmo horário ao mesmo tempo: só um entra", async () => {
+    const results = await Promise.allSettled([book(`${DAY}|16:00`), book(`${DAY}|16:00`), book(`${DAY}|16:30`)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(refused.every((r) => String(r.reason?.message).includes("Esse horário acabou de ser marcado"))).toBe(true);
+    // libera para os testes seguintes
+    await db.order.updateMany({ where: { customerName: NAME, preferredSlot: { in: [`${DAY}|16:00`, `${DAY}|16:30`] } }, data: { status: "CANCELLED" } });
   });
 
   it("sacola só com produto sem duração não pede horário", async () => {

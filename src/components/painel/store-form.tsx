@@ -94,6 +94,8 @@ export type StoreFormData = {
   booking: Booking;
   /** pedidos futuros marcados por período (aviso ao trocar para horário marcado) */
   periodOrders: number;
+  /** serviços sem duração (não ocupam o horário marcado) */
+  untimedServices: string[];
   /** link secreto da agenda (.ics) já criado; null = ainda não */
   calendarUrl: string | null;
   /** "Conectar Google Agenda": undefined = recurso desligado neste servidor; null = não conectado */
@@ -710,6 +712,7 @@ export function StoreForm({
                 .filter(([, v]) => Array.isArray(v) && v.length > 0)
                 .map(([k]) => Number(k))}
               periodOrders={store.periodOrders}
+              untimedServices={store.untimedServices}
               error={err("booking")?.[0]}
             >
               <AgendaEditor value={agenda} onChange={setAgenda} />
