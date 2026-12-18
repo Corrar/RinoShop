@@ -73,6 +73,8 @@ export type StoreBasics = {
   kind: StoreKind;
   /** loja de serviço com horário marcado ligado: serviço com duração pode ser marcado com a loja fechada */
   timeBooking?: boolean;
+  /** a loja recebe Pix pelo app (só o sim/não: a chave nunca vai para a página) */
+  pixEnabled?: boolean;
   /** quem está vendo entrou na conta (cupom de uso único só vale com conta) */
   loggedIn?: boolean;
   /** quem está vendo já tem pedido (não cancelado) nesta loja: cupom de boas-vindas não vale */

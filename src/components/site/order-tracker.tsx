@@ -17,6 +17,8 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { toast } from "@/components/ui/toast";
 import { runAction } from "@/lib/safe-action";
+import type { OrderPixView } from "@/lib/order-pix";
+import { OrderPixCard } from "@/components/site/order-pix-card";
 
 /* ==========================================================================
    Acompanhamento do pedido: linha do tempo que se atualiza sozinha
@@ -36,6 +38,8 @@ type Snapshot = {
   cancelReason: string | null;
   /** a loja já foi lembrada deste pedido parado */
   storeReminded?: boolean;
+  /** Pix da loja pelo app (null = este pedido não tem) */
+  pix?: OrderPixView | null;
   updatedAt: string;
 };
 
@@ -115,6 +119,9 @@ export function OrderTracker({
   const [now, setNow] = useState(renderedAt);
   const router = useRouter();
   const open = OPEN.includes(snap.status);
+  // entregue mas o Pix ainda não foi confirmado: continua consultando para mostrar a confirmação da loja
+  const pixPending = snap.pix?.state === "PAY" || snap.pix?.state === "CLAIMED";
+  const live = open || pixPending;
   const delivery = order.mode === "DELIVERY";
   const off = orderDiscounts(order);
 
@@ -137,7 +144,7 @@ export function OrderTracker({
   }, [snap.status]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!live) return;
     let stop = false;
     let timer: number | undefined;
     const url = `/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
@@ -168,7 +175,7 @@ export function OrderTracker({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [open, order.id, token]);
+  }, [live, order.id, token]);
 
   // encomenda: a loja providencia com o fornecedor; a previsão é uma data, não minutos
   const lead = snap.leadTimeDays ?? null;
@@ -220,6 +227,15 @@ export function OrderTracker({
       </header>
 
       {/* status */}
+      {snap.pix && pixPending && (
+        <OrderPixCard
+          pix={snap.pix}
+          orderId={order.id}
+          token={token}
+          onClaimed={() => setSnap((s) => (s.pix ? { ...s, pix: { ...s.pix, state: "CLAIMED" } } : s))}
+        />
+      )}
+
       <section className="rounded-[22px] bg-card p-5 shadow-float" aria-live="polite">
         {snap.status === "CANCELLED" ? (
           <div className="flex items-start gap-3">
@@ -345,6 +361,8 @@ export function OrderTracker({
           )}
         </div>
       </section>
+
+      {snap.pix && !pixPending && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} />}
 
       {/* detalhes */}
       <section className="rounded-[22px] bg-card p-5 shadow-float">

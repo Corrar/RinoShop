@@ -16,6 +16,7 @@ import { disconnectStore } from "@/lib/google-calendar-sync";
 import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
 import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
+import { storePixKeyInput } from "@/lib/order-pix";
 import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { liveRecheckNeeded } from "@/lib/store-verification/when";
@@ -65,6 +66,17 @@ const schema = z
       .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
       .refine((v) => !v || z.url().safeParse(v).success, "Endereço de site inválido."),
     email: optionalText(120).refine((v) => !v || z.email().safeParse(v).success, "E-mail inválido."),
+    // Pix pelo app: vazio desliga; o cliente paga direto nesta chave
+    pixKey: z
+      .string()
+      .max(120, "Chave Pix muito longa.")
+      .default("")
+      .transform((v, ctx) => {
+        const r = storePixKeyInput(v);
+        if (r.ok) return r.key;
+        ctx.addIssue({ code: "custom", message: r.error });
+        return z.NEVER;
+      }),
     address: z.string().trim().max(120, "Endereço muito longo."),
     neighborhood: z.string().trim().min(2, "Informe o bairro.").max(60),
     deliveryFee: moneyField({ label: "a taxa de entrega" }),
@@ -138,6 +150,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       youtube: v.youtube,
       website: v.website,
       email: v.email,
+      pixKey: v.pixKey,
       address: v.address,
       neighborhood: v.neighborhood,
       // endereço mudou: o pino do mapa é procurado de novo

@@ -1,4 +1,5 @@
 import { date } from "@/lib/format";
+import type { OrderPixView } from "@/lib/order-pix";
 
 /* Formatos compartilhados pelo quadro e pelo diálogo de pedidos */
 
@@ -16,3 +17,18 @@ export function ago(iso: string, now: number) {
   return days === 1 ? `ontem, ${hhmm(iso)}` : `${date(iso, { day: "2-digit", month: "2-digit" })}, ${hhmm(iso)}`;
 }
 export const hhmm = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit" }) : "");
+
+/** Selo do Pix da loja no pedido (null = pedido sem Pix pelo app) */
+export function pixBadge(pix: OrderPixView | null): string | null {
+  if (!pix) return null;
+  switch (pix.state) {
+    case "CLAIMED":
+      return "Cliente avisou que pagou";
+    case "PAID":
+      return "Pix recebido";
+    case "CANCELLED":
+      return "Devolver o Pix ao cliente";
+    default:
+      return "Pix pelo app";
+  }
+}

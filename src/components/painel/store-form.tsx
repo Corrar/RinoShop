@@ -76,6 +76,8 @@ export type StoreFormData = {
   youtube: string | null;
   website: string | null;
   email: string | null;
+  /** chave Pix para receber pelo app (null = desligado) */
+  pixKey: string | null;
   address: string;
   neighborhood: string;
   /** "Rinópolis - SP" */
@@ -189,6 +191,7 @@ export function StoreForm({
   const [phone, setPhone] = useState(formatPhone(store.phone));
   const [website, setWebsite] = useState(store.website ?? "");
   const [email, setEmail] = useState(store.email ?? "");
+  const [pixKey, setPixKey] = useState(store.pixKey ?? "");
   const [address, setAddress] = useState(store.address);
   // fotos do rascunho: troca a chave do campo para ele abrir já com elas
   const [logoSeed, setLogoSeed] = useState(store.logoUrl ?? "");
@@ -241,7 +244,7 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -257,7 +260,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -286,6 +289,7 @@ export function StoreForm({
       phone: formatPhone(store.phone),
       website: store.website ?? "",
       email: store.email ?? "",
+      pixKey: store.pixKey ?? "",
       address: store.address,
       logo: store.logoUrl ?? "",
       cover: store.coverUrl ?? "",
@@ -318,6 +322,7 @@ export function StoreForm({
       phone: setPhone,
       website: setWebsite,
       email: setEmail,
+      pixKey: setPixKey,
       address: setAddress,
       logo: setLogoSeed,
       cover: setCoverSeed,
@@ -552,6 +557,14 @@ export function StoreForm({
               <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@sualoja.com.br" />
             </Field>
           </div>
+          <Field
+            label="Chave Pix para receber pelo app"
+            htmlFor="pixKey"
+            error={err("pixKey")}
+            hint="E-mail, CPF, CNPJ, telefone ou chave aleatória. O cliente paga pelo app depois que você aceita o pedido; o dinheiro cai direto na sua conta e o Vitraa não cobra nada. Deixe vazio para não usar."
+          >
+            <Input id="pixKey" name="pixKey" value={pixKey} onChange={(e) => setPixKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder="sua chave Pix" />
+          </Field>
         </FormSection>
 
         <FormSection

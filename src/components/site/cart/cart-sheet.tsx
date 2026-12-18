@@ -662,12 +662,17 @@ function CartBody({ titleId }: { titleId: string }) {
                   {p.label}
                   {/* a linha de baixo existe nos três para os nomes ficarem na mesma altura */}
                   <span className="mt-0.5 h-[14px] text-[11px] font-medium leading-[14px] text-fg-2">
-                    {p.id === "CARD" ? (mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega") : ""}
+                    {p.id === "CARD" ? (mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega") : p.id === "PIX" && store.pixEnabled ? "pelo app" : ""}
                   </span>
                 </button>
               );
             })}
           </div>
+          {customer.payment === "PIX" && store.pixEnabled && (
+            <p className="mt-3 rounded-[14px] bg-sunken p-3.5 text-[13px] leading-snug text-fg-2">
+              Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja.
+            </p>
+          )}
           {customer.payment === "CASH" && (
             <div data-field="changeFor" className="mt-3 rounded-[14px] bg-sunken p-3.5">
               <label className="text-[13px] font-medium text-fg-2" htmlFor="rs-change">
