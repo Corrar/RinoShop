@@ -1,9 +1,10 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
 import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
+import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 
 /** Avisa a barra que uma navegação começou (para router.push / router.back em botões) */
 export function startNavProgress() {
@@ -190,14 +191,32 @@ export function NavProgress() {
   );
 }
 
-/** as oito pás do indicador de atividade (como o do iPhone) */
-const BLADES = Array.from({ length: 8 }, (_, i) => i);
+/** só o contorno da etiqueta (o primeiro traçado do desenho), sem o furo */
+const TAG_OUTLINE = WORDMARK_TAG_PATH.slice(0, WORDMARK_TAG_PATH.indexOf("Z") + 1);
+/** o furo da etiqueta vira um círculo desenhado à parte */
+const TAG_HOLE = { cx: WORDMARK_TAG_PIVOT.x - 0.05, cy: WORDMARK_TAG_PIVOT.y, r: 3.95 };
+
+/** a etiqueta do Vitraa só no contorno laranja; a trilha clara fica parada e o traço vai percorrendo o contorno */
+function TagTrace() {
+  return (
+    <svg viewBox="74.5 -2.5 44 41" aria-hidden className="nav-loading-tag w-[116px] overflow-visible text-brand">
+      <g fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round">
+        <g className="nav-loading-track">
+          <path d={TAG_OUTLINE} />
+          <circle {...TAG_HOLE} />
+        </g>
+        <path className="nav-loading-trace" d={TAG_OUTLINE} pathLength={100} />
+        <circle className="nav-loading-trace nav-loading-trace-hole" {...TAG_HOLE} pathLength={100} />
+      </g>
+    </svg>
+  );
+}
 
 /**
- * Tela de carregamento no padrão do iPhone: material translúcido sobre a página,
- * o ícone do Vitraa (squircle) respirando de leve, o indicador de oito pás e
- * "Carregando" com o brilho correndo. Se demora muito, a mesma tela troca o texto
- * por um aviso com "Tentar de novo". Ao chegar a página, tudo se desfaz num zoom suave.
+ * Tela de carregamento no padrão do iPhone: material translúcido sobre a página e a
+ * etiqueta do Vitraa só no contorno laranja, que vai sendo percorrido enquanto a página
+ * carrega, com "Carregando" e o brilho correndo. Se demora muito, a mesma tela troca o
+ * texto por um aviso com "Tentar de novo". Ao chegar a página, tudo se desfaz num zoom suave.
  */
 function LoadingScreen({
   slow,
@@ -217,16 +236,10 @@ function LoadingScreen({
       data-leaving={leaving || undefined}
     >
       <div role="status" aria-live="polite" className="nav-loading-stack flex w-full max-w-[320px] flex-col items-center text-center">
-        <span aria-hidden className="nav-loading-icon block size-[88px]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- ícone pequeno já guardado pelo service worker */}
-          <img src="/icons/icon-192.png?v=2" width={88} height={88} alt="" draggable={false} className="nav-loading-squircle size-full" />
+        <span className="nav-loading-icon block">
+          <TagTrace />
         </span>
-        <span aria-hidden className="nav-loading-spinner relative mt-8 block size-[26px] text-fg-2">
-          {BLADES.map((i) => (
-            <i key={i} style={{ "--i": i } as CSSProperties} />
-          ))}
-        </span>
-        <div key={slow ? "slow" : "wait"} className="nav-loading-copy mt-4 w-full">
+        <div key={slow ? "slow" : "wait"} className="nav-loading-copy mt-7 w-full">
           {slow ? (
             <>
               <p className="text-[17px] font-semibold tracking-[-0.022em] text-ink">Está demorando mais que o normal</p>

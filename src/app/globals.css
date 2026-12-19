@@ -1493,40 +1493,26 @@ html[data-splash]:not([data-splash-out]) .onboard * {
 }
 /* entrada em cascata, com a curva das folhas do iOS */
 .nav-loading-icon,
-.nav-loading-spinner,
 .nav-loading-copy {
   animation: nav-loading-rise 560ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-.nav-loading-spinner { animation-delay: 70ms; }
-.nav-loading-copy { animation-delay: 130ms; }
-.nav-loading-icon {
-  /* sombra em duas camadas, como os ícones da tela de início */
-  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.1)) drop-shadow(0 12px 24px rgb(120 30 15 / 0.22));
+.nav-loading-copy { animation-delay: 90ms; }
+/* etiqueta só no contorno: trilha clara parada + traço laranja percorrendo o contorno */
+.nav-loading-track {
+  opacity: 0.16;
 }
-.nav-loading-squircle {
-  /* cantos contínuos (squircle) do ícone de app, não um arredondado comum */
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 0C12 0 0 12 0 50s12 50 50 50 50-12 50-50S88 0 50 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 0C12 0 0 12 0 50s12 50 50 50 50-12 50-50S88 0 50 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-  animation: nav-loading-breathe 2.6s ease-in-out 600ms infinite;
+.nav-loading-trace {
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 1.2px rgb(235 59 37 / 0.45));
+  animation: nav-loading-trace 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
-/* indicador de atividade de oito pás */
-.nav-loading-spinner i {
-  position: absolute;
-  left: calc(50% - 1.5px);
-  top: 0;
-  width: 3px;
-  height: 7.5px;
-  border-radius: 2px;
-  background: currentColor;
-  transform-origin: 1.5px 13px;
-  transform: rotate(calc(var(--i) * 45deg));
-  opacity: 0.18;
-  animation: nav-loading-blade 0.8s linear infinite;
-  animation-delay: calc((var(--i) - 8) * 0.1s);
+/* o furo se desenha junto, no mesmo compasso */
+.nav-loading-trace-hole {
+  animation-name: nav-loading-trace-hole;
 }
-.nav-loading[data-slow] .nav-loading-spinner i {
-  animation-duration: 1.2s;
-  animation-delay: calc((var(--i) - 8) * 0.15s);
+.nav-loading[data-slow] .nav-loading-trace {
+  animation-duration: 3.2s;
 }
 /* "Carregando" com o brilho correndo (como o antigo "deslize para desbloquear") */
 .nav-loading-shimmer {
@@ -1558,23 +1544,31 @@ html[data-splash]:not([data-splash-out]) .onboard * {
 @keyframes nav-loading-zoom-out {
   to { opacity: 0; transform: scale(1.06); }
 }
-@keyframes nav-loading-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.035); }
+/* desenha o contorno inteiro e depois o recolhe a partir do começo, sem parar */
+@keyframes nav-loading-trace {
+  0% { stroke-dashoffset: 100; }
+  55% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
 }
-@keyframes nav-loading-blade {
-  0% { opacity: 1; }
-  100% { opacity: 0.18; }
+@keyframes nav-loading-trace-hole {
+  0%, 20% { stroke-dashoffset: 100; }
+  60% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
+}
+@keyframes nav-loading-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 @keyframes nav-loading-shimmer {
   from { background-position: 100% 0; }
   to { background-position: 0% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nav-loading-icon, .nav-loading-spinner, .nav-loading-copy, .nav-loading-squircle,
+  .nav-loading-icon, .nav-loading-copy,
   .nav-loading[data-leaving] .nav-loading-stack { animation: none; }
+  /* sem movimento: o contorno aparece inteiro, pulsando de leve */
+  .nav-loading-trace { animation: nav-loading-pulse 2.4s ease-in-out infinite; stroke-dashoffset: 0; }
   .nav-loading-shimmer { animation: none; color: var(--color-fg-2); background: none; }
-  .nav-loading-spinner i { animation-duration: 1.6s; animation-delay: calc((var(--i) - 8) * 0.2s); }
 }
 @keyframes nav-progress-shine {
   from { background-position: -40% 0, 0 0; }
