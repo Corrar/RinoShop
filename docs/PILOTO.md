@@ -8,7 +8,7 @@ Cada passo diz onde fica a opção no app.
 | Peça | Onde | Observação |
 |---|---|---|
 | App + backend | Render, serviço `pederino` (https://pederino.onrender.com) | Build `npm ci --include=dev && npm run render-build`, start `npm start` |
-| Banco | Neon, projeto `pederino` (Postgres 17, us-east-1) | `DATABASE_URL` com pooler, `DIRECT_URL` direta |
+| Banco | Neon, projeto `Vitraa` (Postgres 17, us-east-1; as funções da Vercel rodam em `iad1`, ao lado dele) | `DATABASE_URL` com pooler, `DIRECT_URL` direta |
 | Imagens | Postgres (tabela `Upload`, `UPLOAD_STORAGE=db`) | O disco do Render é apagado a cada deploy |
 | Saúde | `GET /api/health` | `{"ok":true,"db":"up"}`: use num monitor (UptimeRobot etc.) |
 

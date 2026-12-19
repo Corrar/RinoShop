@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
+import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 
 /** Avisa a barra que uma navegação começou (para router.push / router.back em botões) */
 export function startNavProgress() {
@@ -14,10 +15,16 @@ const SHOW_AFTER_MS = 120;
 /** esqueletos das páginas (loading.tsx) */
 const SKELETON = '[aria-busy="true"]:not(button)';
 
+/** desistiu de esperar (erro que não troca a página): tudo some sozinho */
+const GIVE_UP_MS = 45_000;
+
 /**
  * Barra fina no topo enquanto a próxima página carrega: aparece no toque (link, aba,
  * voltar) e completa quando a página nova chega. Navegação instantânea (página em
  * cache) não chega a mostrar nada: a barra só surge depois de 120 ms.
+ * Se a página demora (lib/loading-stage), entra a tela de carregamento com a marca;
+ * muito tempo depois, ela avisa que está demorando e oferece tentar de novo.
+ * Abrir o app numa página que ainda está chegando (esqueleto na tela) conta igual.
  */
 export function NavProgress() {
   const pathname = usePathname();
@@ -25,6 +32,7 @@ export function NavProgress() {
   const key = search ? `${pathname}?${search}` : pathname;
 
   const [state, setState] = useState<{ phase: Phase; run: number }>({ phase: "idle", run: 0 });
+  const [stage, setStage] = useState<LoadingStage>("bar");
   const kind = useRef<"push" | "pop">("push");
   const startedAt = useRef(0);
   const first = useRef(true);
@@ -44,7 +52,17 @@ export function NavProgress() {
     if (first.current) {
       first.current = false;
       resetInAppHistory();
-      return;
+      // abriu o app numa página que ainda está chegando: conta desde o início do carregamento
+      if (!document.querySelector(SKELETON)) return;
+      startedAt.current = 0;
+      queueMicrotask(() => setState((s) => ({ phase: "loading", run: s.run + 1 })));
+      const boot = new MutationObserver(() => {
+        if (document.querySelector(SKELETON)) return;
+        boot.disconnect();
+        setState((s) => (s.phase === "loading" ? { ...s, phase: "done" } : s));
+      });
+      boot.observe(document.body, { childList: true, subtree: true });
+      return () => boot.disconnect();
     }
     recordInAppNavigation(kind.current);
     kind.current = "push";
@@ -76,6 +94,8 @@ export function NavProgress() {
       }
       kind.current = k;
       startedAt.current = performance.now();
+      // começa sempre pela barra: a tela da navegação anterior não pode piscar
+      setStage("bar");
       setState((s) => ({ phase: "loading", run: s.run + 1 }));
     };
     const onClick = (e: MouseEvent) => {
@@ -122,28 +142,111 @@ export function NavProgress() {
     const t = window.setTimeout(() => {
       if (state.phase === "loading") release();
       setState((s) => ({ ...s, phase: "idle" }));
-    }, state.phase === "done" ? 420 : 8_000);
+    }, state.phase === "done" ? 420 : GIVE_UP_MS);
     return () => window.clearTimeout(t);
+  }, [state.phase, state.run]);
+
+  // demorando: tela de carregamento; muito: aviso com "Tentar de novo".
+  // Confere a cada 150 ms (o esqueleto da página nova pode surgir no meio da espera).
+  useEffect(() => {
+    if (state.phase !== "loading") return;
+    const tick = () => setStage(loadingStage(performance.now() - startedAt.current, { skeleton: Boolean(document.querySelector(SKELETON)) }));
+    const first = window.setTimeout(tick, 0);
+    const every = window.setInterval(tick, 150);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
   }, [state.phase, state.run]);
 
   if (state.phase === "idle") return null;
   return (
-    <div
-      key={state.run}
-      className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-[200] pt-[env(safe-area-inset-top)]"
-      data-phase={state.phase}
-    >
-      {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
-      <div aria-hidden className="nav-progress-track h-1">
-        <span className="nav-progress-bar block h-full origin-left" />
+    <>
+      <div
+        key={`bar-${state.run}`}
+        className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-[200] pt-[env(safe-area-inset-top)]"
+        data-phase={state.phase}
+      >
+        {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
+        <div aria-hidden className="nav-progress-track h-1">
+          <span className="nav-progress-bar block h-full origin-left" />
+        </div>
       </div>
-      {/* demorou: aviso que dá para ver ("a página está vindo"), não só a barra fina */}
-      {state.phase === "loading" && (
-        <p role="status" className="nav-progress-pill mx-auto mt-3 flex w-fit items-center gap-2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-white shadow-lg">
-          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-          Carregando…
-        </p>
+      {/* fora da barra: a barra anima a opacidade, o que desligaria o desfoque do fundo.
+          Na fase "done" a tela fica mais um instante para sair com o zoom suave */}
+      {stage !== "bar" && (
+        <LoadingScreen
+          key={`screen-${state.run}`}
+          slow={stage === "slow"}
+          leaving={state.phase === "done"}
+          onRetry={() => window.location.reload()}
+          onClose={() => {
+            release();
+            setState((s) => ({ ...s, phase: "done" }));
+          }}
+        />
       )}
+    </>
+  );
+}
+
+/** as oito pás do indicador de atividade (como o do iPhone) */
+const BLADES = Array.from({ length: 8 }, (_, i) => i);
+
+/**
+ * Tela de carregamento no padrão do iPhone: material translúcido sobre a página,
+ * o ícone do Vitraa (squircle) respirando de leve, o indicador de oito pás e
+ * "Carregando" com o brilho correndo. Se demora muito, a mesma tela troca o texto
+ * por um aviso com "Tentar de novo". Ao chegar a página, tudo se desfaz num zoom suave.
+ */
+function LoadingScreen({
+  slow,
+  leaving,
+  onRetry,
+  onClose,
+}: {
+  slow: boolean;
+  leaving: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="nav-loading pointer-events-auto fixed inset-0 z-[190] grid place-items-center px-8"
+      data-slow={slow || undefined}
+      data-leaving={leaving || undefined}
+    >
+      <div role="status" aria-live="polite" className="nav-loading-stack flex w-full max-w-[320px] flex-col items-center text-center">
+        <span aria-hidden className="nav-loading-icon block size-[88px]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- ícone pequeno já guardado pelo service worker */}
+          <img src="/icons/icon-192.png?v=2" width={88} height={88} alt="" draggable={false} className="nav-loading-squircle size-full" />
+        </span>
+        <span aria-hidden className="nav-loading-spinner relative mt-8 block size-[26px] text-fg-2">
+          {BLADES.map((i) => (
+            <i key={i} style={{ "--i": i } as CSSProperties} />
+          ))}
+        </span>
+        <div key={slow ? "slow" : "wait"} className="nav-loading-copy mt-4 w-full">
+          {slow ? (
+            <>
+              <p className="text-[17px] font-semibold tracking-[-0.022em] text-ink">Está demorando mais que o normal</p>
+              <p className="mx-auto mt-1.5 max-w-[270px] text-[15px] leading-snug tracking-[-0.01em] text-fg-2">
+                Pode ser a internet. Tente de novo ou espere mais um pouco.
+              </p>
+              <div className="mt-6 flex flex-col gap-2.5">
+                <button type="button" onClick={onRetry} className="nav-loading-btn h-[50px] rounded-[14px] bg-ink text-[17px] font-semibold tracking-[-0.022em] text-white">
+                  Tentar de novo
+                </button>
+                <button type="button" onClick={onClose} className="nav-loading-btn h-[50px] rounded-[14px] bg-black/[0.055] text-[17px] font-medium tracking-[-0.022em] text-ink">
+                  Fechar
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="nav-loading-shimmer text-[15px] font-medium tracking-[-0.01em]">Carregando</p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
