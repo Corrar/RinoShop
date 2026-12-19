@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["gru1"],
+  "regions": ["iad1"],
   "functions": {
     "src/app/api/image-frame/route.ts": { "supportsCancellation": true },
     "src/app/api/product-photo/route.ts": { "supportsCancellation": true }

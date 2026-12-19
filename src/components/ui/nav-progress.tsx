@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
+import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 
 /** Avisa a barra que uma navegação começou (para router.push / router.back em botões) */
 export function startNavProgress() {
@@ -14,10 +15,16 @@ const SHOW_AFTER_MS = 120;
 /** esqueletos das páginas (loading.tsx) */
 const SKELETON = '[aria-busy="true"]:not(button)';
 
+/** desistiu de esperar (erro que não troca a página): tudo some sozinho */
+const GIVE_UP_MS = 45_000;
+
 /**
  * Barra fina no topo enquanto a próxima página carrega: aparece no toque (link, aba,
  * voltar) e completa quando a página nova chega. Navegação instantânea (página em
  * cache) não chega a mostrar nada: a barra só surge depois de 120 ms.
+ * Se a página demora (lib/loading-stage), entra a tela de carregamento com a marca;
+ * muito tempo depois, ela avisa que está demorando e oferece tentar de novo.
+ * Abrir o app numa página que ainda está chegando (esqueleto na tela) conta igual.
  */
 export function NavProgress() {
   const pathname = usePathname();
@@ -25,6 +32,7 @@ export function NavProgress() {
   const key = search ? `${pathname}?${search}` : pathname;
 
   const [state, setState] = useState<{ phase: Phase; run: number }>({ phase: "idle", run: 0 });
+  const [stage, setStage] = useState<LoadingStage>("bar");
   const kind = useRef<"push" | "pop">("push");
   const startedAt = useRef(0);
   const first = useRef(true);
@@ -44,7 +52,17 @@ export function NavProgress() {
     if (first.current) {
       first.current = false;
       resetInAppHistory();
-      return;
+      // abriu o app numa página que ainda está chegando: conta desde o início do carregamento
+      if (!document.querySelector(SKELETON)) return;
+      startedAt.current = 0;
+      queueMicrotask(() => setState((s) => ({ phase: "loading", run: s.run + 1 })));
+      const boot = new MutationObserver(() => {
+        if (document.querySelector(SKELETON)) return;
+        boot.disconnect();
+        setState((s) => (s.phase === "loading" ? { ...s, phase: "done" } : s));
+      });
+      boot.observe(document.body, { childList: true, subtree: true });
+      return () => boot.disconnect();
     }
     recordInAppNavigation(kind.current);
     kind.current = "push";
@@ -122,8 +140,21 @@ export function NavProgress() {
     const t = window.setTimeout(() => {
       if (state.phase === "loading") release();
       setState((s) => ({ ...s, phase: "idle" }));
-    }, state.phase === "done" ? 420 : 8_000);
+    }, state.phase === "done" ? 420 : GIVE_UP_MS);
     return () => window.clearTimeout(t);
+  }, [state.phase, state.run]);
+
+  // demorando: tela de carregamento; muito: aviso com "Tentar de novo".
+  // Confere a cada 150 ms (o esqueleto da página nova pode surgir no meio da espera).
+  useEffect(() => {
+    if (state.phase !== "loading") return;
+    const tick = () => setStage(loadingStage(performance.now() - startedAt.current, { skeleton: Boolean(document.querySelector(SKELETON)) }));
+    const first = window.setTimeout(tick, 0);
+    const every = window.setInterval(tick, 150);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
   }, [state.phase, state.run]);
 
   if (state.phase === "idle") return null;
@@ -137,13 +168,50 @@ export function NavProgress() {
       <div aria-hidden className="nav-progress-track h-1">
         <span className="nav-progress-bar block h-full origin-left" />
       </div>
-      {/* demorou: aviso que dá para ver ("a página está vindo"), não só a barra fina */}
-      {state.phase === "loading" && (
-        <p role="status" className="nav-progress-pill mx-auto mt-3 flex w-fit items-center gap-2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-white shadow-lg">
-          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-          Carregando…
-        </p>
+      {state.phase === "loading" && stage !== "bar" && (
+        <LoadingScreen
+          slow={stage === "slow"}
+          onRetry={() => window.location.reload()}
+          onClose={() => {
+            release();
+            setState((s) => ({ ...s, phase: "idle" }));
+          }}
+        />
       )}
+    </div>
+  );
+}
+
+/**
+ * Tela de carregamento: a etiqueta do Vitraa respirando dentro de um anel que gira,
+ * sobre a página (que fica velada atrás). Some quando a página nova chega.
+ */
+function LoadingScreen({ slow, onRetry, onClose }: { slow: boolean; onRetry: () => void; onClose: () => void }) {
+  return (
+    <div className="nav-loading pointer-events-auto fixed inset-0 z-[190] grid place-items-center px-6" data-slow={slow || undefined}>
+      <div role="status" aria-live="polite" className="nav-loading-card flex flex-col items-center text-center">
+        <span aria-hidden className="relative grid size-[112px] place-items-center">
+          <span className="nav-loading-ring absolute inset-0 rounded-full" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- ícone pequeno já guardado pelo service worker */}
+          <img src="/icons/icon-192.png?v=2" width={72} height={72} alt="" draggable={false} className="nav-loading-mark size-[72px] rounded-[22px] shadow-[0_14px_30px_rgb(200_55_31/0.35)]" />
+        </span>
+        <p className="mt-6 text-[17px] font-semibold tracking-[-0.01em] text-ink">{slow ? "Está demorando mais que o normal" : "Carregando…"}</p>
+        {slow ? (
+          <>
+            <p className="mt-1.5 max-w-[280px] text-[14px] text-fg-2">Pode ser a internet. Tente de novo ou espere mais um pouco.</p>
+            <div className="mt-5 flex items-center gap-2">
+              <button type="button" onClick={onRetry} className="h-11 rounded-full bg-ink px-5 text-[15px] font-semibold text-white">
+                Tentar de novo
+              </button>
+              <button type="button" onClick={onClose} className="h-11 rounded-full px-4 text-[15px] font-medium text-fg-2">
+                Fechar
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="mt-1 text-[14px] text-fg-2">O comércio da Região num só lugar</p>
+        )}
+      </div>
     </div>
   );
 }
