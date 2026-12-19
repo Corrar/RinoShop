@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
 import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 
@@ -94,6 +94,8 @@ export function NavProgress() {
       }
       kind.current = k;
       startedAt.current = performance.now();
+      // começa sempre pela barra: a tela da navegação anterior não pode piscar
+      setStage("bar");
       setState((s) => ({ phase: "loading", run: s.run + 1 }));
     };
     const onClick = (e: MouseEvent) => {
@@ -159,58 +161,91 @@ export function NavProgress() {
 
   if (state.phase === "idle") return null;
   return (
-    <div
-      key={state.run}
-      className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-[200] pt-[env(safe-area-inset-top)]"
-      data-phase={state.phase}
-    >
-      {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
-      <div aria-hidden className="nav-progress-track h-1">
-        <span className="nav-progress-bar block h-full origin-left" />
+    <>
+      <div
+        key={`bar-${state.run}`}
+        className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-[200] pt-[env(safe-area-inset-top)]"
+        data-phase={state.phase}
+      >
+        {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
+        <div aria-hidden className="nav-progress-track h-1">
+          <span className="nav-progress-bar block h-full origin-left" />
+        </div>
       </div>
-      {state.phase === "loading" && stage !== "bar" && (
+      {/* fora da barra: a barra anima a opacidade, o que desligaria o desfoque do fundo.
+          Na fase "done" a tela fica mais um instante para sair com o zoom suave */}
+      {stage !== "bar" && (
         <LoadingScreen
+          key={`screen-${state.run}`}
           slow={stage === "slow"}
+          leaving={state.phase === "done"}
           onRetry={() => window.location.reload()}
           onClose={() => {
             release();
-            setState((s) => ({ ...s, phase: "idle" }));
+            setState((s) => ({ ...s, phase: "done" }));
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
+/** as oito pás do indicador de atividade (como o do iPhone) */
+const BLADES = Array.from({ length: 8 }, (_, i) => i);
+
 /**
- * Tela de carregamento: a etiqueta do Vitraa respirando dentro de um anel que gira,
- * sobre a página (que fica velada atrás). Some quando a página nova chega.
+ * Tela de carregamento no padrão do iPhone: material translúcido sobre a página,
+ * o ícone do Vitraa (squircle) respirando de leve, o indicador de oito pás e
+ * "Carregando" com o brilho correndo. Se demora muito, a mesma tela troca o texto
+ * por um aviso com "Tentar de novo". Ao chegar a página, tudo se desfaz num zoom suave.
  */
-function LoadingScreen({ slow, onRetry, onClose }: { slow: boolean; onRetry: () => void; onClose: () => void }) {
+function LoadingScreen({
+  slow,
+  leaving,
+  onRetry,
+  onClose,
+}: {
+  slow: boolean;
+  leaving: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
   return (
-    <div className="nav-loading pointer-events-auto fixed inset-0 z-[190] grid place-items-center px-6" data-slow={slow || undefined}>
-      <div role="status" aria-live="polite" className="nav-loading-card flex flex-col items-center text-center">
-        <span aria-hidden className="relative grid size-[112px] place-items-center">
-          <span className="nav-loading-ring absolute inset-0 rounded-full" />
+    <div
+      className="nav-loading pointer-events-auto fixed inset-0 z-[190] grid place-items-center px-8"
+      data-slow={slow || undefined}
+      data-leaving={leaving || undefined}
+    >
+      <div role="status" aria-live="polite" className="nav-loading-stack flex w-full max-w-[320px] flex-col items-center text-center">
+        <span aria-hidden className="nav-loading-icon block size-[88px]">
           {/* eslint-disable-next-line @next/next/no-img-element -- ícone pequeno já guardado pelo service worker */}
-          <img src="/icons/icon-192.png?v=2" width={72} height={72} alt="" draggable={false} className="nav-loading-mark size-[72px] rounded-[22px] shadow-[0_14px_30px_rgb(200_55_31/0.35)]" />
+          <img src="/icons/icon-192.png?v=2" width={88} height={88} alt="" draggable={false} className="nav-loading-squircle size-full" />
         </span>
-        <p className="mt-6 text-[17px] font-semibold tracking-[-0.01em] text-ink">{slow ? "Está demorando mais que o normal" : "Carregando…"}</p>
-        {slow ? (
-          <>
-            <p className="mt-1.5 max-w-[280px] text-[14px] text-fg-2">Pode ser a internet. Tente de novo ou espere mais um pouco.</p>
-            <div className="mt-5 flex items-center gap-2">
-              <button type="button" onClick={onRetry} className="h-11 rounded-full bg-ink px-5 text-[15px] font-semibold text-white">
-                Tentar de novo
-              </button>
-              <button type="button" onClick={onClose} className="h-11 rounded-full px-4 text-[15px] font-medium text-fg-2">
-                Fechar
-              </button>
-            </div>
-          </>
-        ) : (
-          <p className="mt-1 text-[14px] text-fg-2">O comércio da Região num só lugar</p>
-        )}
+        <span aria-hidden className="nav-loading-spinner relative mt-8 block size-[26px] text-fg-2">
+          {BLADES.map((i) => (
+            <i key={i} style={{ "--i": i } as CSSProperties} />
+          ))}
+        </span>
+        <div key={slow ? "slow" : "wait"} className="nav-loading-copy mt-4 w-full">
+          {slow ? (
+            <>
+              <p className="text-[17px] font-semibold tracking-[-0.022em] text-ink">Está demorando mais que o normal</p>
+              <p className="mx-auto mt-1.5 max-w-[270px] text-[15px] leading-snug tracking-[-0.01em] text-fg-2">
+                Pode ser a internet. Tente de novo ou espere mais um pouco.
+              </p>
+              <div className="mt-6 flex flex-col gap-2.5">
+                <button type="button" onClick={onRetry} className="nav-loading-btn h-[50px] rounded-[14px] bg-ink text-[17px] font-semibold tracking-[-0.022em] text-white">
+                  Tentar de novo
+                </button>
+                <button type="button" onClick={onClose} className="nav-loading-btn h-[50px] rounded-[14px] bg-black/[0.055] text-[17px] font-medium tracking-[-0.022em] text-ink">
+                  Fechar
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="nav-loading-shimmer text-[15px] font-medium tracking-[-0.01em]">Carregando</p>
+          )}
+        </div>
       </div>
     </div>
   );
