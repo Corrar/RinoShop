@@ -6,7 +6,7 @@ import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
 import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 
-/** Avisa a barra que uma navegação começou (para router.push / router.back em botões) */
+/** Avisa que uma navegação começou (para router.push / router.back em botões) */
 export function startNavProgress() {
   window.dispatchEvent(new Event("vitraa:nav-start"));
 }
@@ -20,9 +20,8 @@ const SKELETON = '[aria-busy="true"]:not(button)';
 const GIVE_UP_MS = 45_000;
 
 /**
- * Barra fina no topo enquanto a próxima página carrega: aparece no toque (link, aba,
- * voltar) e completa quando a página nova chega. Navegação instantânea (página em
- * cache) não chega a mostrar nada: a barra só surge depois de 120 ms.
+ * Acompanha a navegação entre páginas sem barra no topo: o link tocado fica apagado
+ * na hora (link, aba, voltar) até a página nova chegar.
  * Se a página demora (lib/loading-stage), entra a tela de carregamento com a marca;
  * muito tempo depois, ela avisa que está demorando e oferece tentar de novo.
  * Abrir o app numa página que ainda está chegando (esqueleto na tela) conta igual.
@@ -33,7 +32,7 @@ export function NavProgress() {
   const key = search ? `${pathname}?${search}` : pathname;
 
   const [state, setState] = useState<{ phase: Phase; run: number }>({ phase: "idle", run: 0 });
-  const [stage, setStage] = useState<LoadingStage>("bar");
+  const [stage, setStage] = useState<LoadingStage>("none");
   const kind = useRef<"push" | "pop">("push");
   const startedAt = useRef(0);
   const first = useRef(true);
@@ -46,7 +45,7 @@ export function NavProgress() {
     tapped.current = null;
   };
 
-  // página nova chegou: completa a barra (ou nem mostra, se foi instantâneo)
+  // página nova chegou: a tela de carregamento (se apareceu) sai
   // e conta a página visitada dentro do app (o botão Voltar usa o histórico quando há)
   useEffect(() => {
     shown.current = key;
@@ -72,7 +71,7 @@ export function NavProgress() {
       const quick = performance.now() - startedAt.current < SHOW_AFTER_MS;
       setState((s) => (s.phase === "loading" ? { ...s, phase: quick ? "idle" : "done" } : s));
     };
-    // a página nova pode chegar primeiro como esqueleto (loading.tsx): a barra segue até o conteúdo
+    // a página nova pode chegar primeiro como esqueleto (loading.tsx): conta até o conteúdo chegar
     if (!document.querySelector(SKELETON)) {
       queueMicrotask(finish);
       return;
@@ -95,8 +94,8 @@ export function NavProgress() {
       }
       kind.current = k;
       startedAt.current = performance.now();
-      // começa sempre pela barra: a tela da navegação anterior não pode piscar
-      setStage("bar");
+      // começa sempre sem tela: a da navegação anterior não pode piscar
+      setStage("none");
       setState((s) => ({ phase: "loading", run: s.run + 1 }));
     };
     const onClick = (e: MouseEvent) => {
@@ -160,34 +159,20 @@ export function NavProgress() {
     };
   }, [state.phase, state.run]);
 
-  if (state.phase === "idle") return null;
+  // sem barra no topo: o link tocado já responde (fica apagado) e, se a página demorar,
+  // entra a tela de carregamento. Na fase "done" a tela fica mais um instante para sair com o zoom suave
+  if (state.phase === "idle" || stage === "none") return null;
   return (
-    <>
-      <div
-        key={`bar-${state.run}`}
-        className="nav-progress pointer-events-none fixed inset-x-0 top-0 z-[200] pt-[env(safe-area-inset-top)]"
-        data-phase={state.phase}
-      >
-        {/* barra mais grossa, com brilho correndo: a de 3 px passava despercebida no celular */}
-        <div aria-hidden className="nav-progress-track h-1">
-          <span className="nav-progress-bar block h-full origin-left" />
-        </div>
-      </div>
-      {/* fora da barra: a barra anima a opacidade, o que desligaria o desfoque do fundo.
-          Na fase "done" a tela fica mais um instante para sair com o zoom suave */}
-      {stage !== "bar" && (
-        <LoadingScreen
-          key={`screen-${state.run}`}
-          slow={stage === "slow"}
-          leaving={state.phase === "done"}
-          onRetry={() => window.location.reload()}
-          onClose={() => {
-            release();
-            setState((s) => ({ ...s, phase: "done" }));
-          }}
-        />
-      )}
-    </>
+    <LoadingScreen
+      key={state.run}
+      slow={stage === "slow"}
+      leaving={state.phase === "done"}
+      onRetry={() => window.location.reload()}
+      onClose={() => {
+        release();
+        setState((s) => ({ ...s, phase: "done" }));
+      }}
+    />
   );
 }
 
