@@ -3,6 +3,8 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound } from "lucide-react";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
+import { showsStoreLink } from "@/lib/account-links";
+import { ownsActiveStore } from "@/lib/stores";
 import { db } from "@/lib/db";
 import { APP_TIME_ZONE, date, money, relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -72,6 +74,8 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
     tab === "voce" ? listSavedAddresses(user.id) : Promise.resolve([]),
   ]);
+  // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
+  const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && tab === "app" ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
   const counts = { favorites, reviewCount, orderCount };
   const current = TABS.find((t) => t.key === tab)!;
 
@@ -119,7 +123,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
             {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} />}
-            {tab === "app" && <AppTab user={user} />}
+            {tab === "app" && <AppTab user={user} storeLink={storeLink} />}
           </div>
 
           <Footer logout={tab !== "seguranca"} />
@@ -569,14 +573,14 @@ function SecurityTab({ user }: { user: CurrentUser }) {
 
 /* ------------------------------------ app ----------------------------------- */
 
-function AppTab({ user }: { user: CurrentUser }) {
+function AppTab({ user, storeLink }: { user: CurrentUser; storeLink: boolean }) {
   return (
     <>
       <InstallCard dismissible={false} />
       <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float">
         <div className="divide-y divide-line">
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
-          {user.role === "MERCHANT" && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
+          {storeLink && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
           {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
           {user.role === "CUSTOMER" && (
             <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra toda a Região" />

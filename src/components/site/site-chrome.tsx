@@ -11,12 +11,16 @@ import { AccountProvider } from "@/components/site/account-context";
 import { AddressAccountSync } from "@/components/site/address-account-sync";
 import { CartReminderSync } from "@/components/site/cart/cart-reminder-sync";
 import { currentCity } from "@/lib/city";
+import { showsStoreLink } from "@/lib/account-links";
+import { ownsActiveStore } from "@/lib/stores";
 
 /** Moldura das telas públicas: barra lateral (desktop), cabeçalho com busca, rodapé e barra inferior (celular) */
 export async function SiteChrome({ children }: { children: React.ReactNode }) {
   const city = await currentCity();
   const [user, categories, coupons] = await Promise.all([getCurrentUser(), getCategories(), hasActiveCoupons(city)]);
-  const siteUser = user ? { name: user.name, email: user.email, role: user.role } : null;
+  // só o admin precisa da consulta: o lojista sempre tem loja, o cliente nunca
+  const ownsStore = user?.role === "ADMIN" ? await ownsActiveStore(user.id) : user?.role === "MERCHANT";
+  const siteUser = user ? { name: user.name, email: user.email, role: user.role, store: showsStoreLink(user.role, ownsStore) } : null;
   const withStores = categories.filter((c) => c.count > 0);
   return (
     <CityProvider city={city}>
