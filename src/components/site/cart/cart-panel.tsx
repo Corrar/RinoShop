@@ -5,7 +5,7 @@ import { bookableWhenClosed } from "@/lib/booking";
 import { catalogWord } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
 import { estimateText } from "@/lib/price-type";
 import { quoteOnly } from "@/lib/cart";
@@ -13,10 +13,14 @@ import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
+import { useLandBounce, useLandedValue } from "./use-cart-land";
 
 /** Painel "Sua sacola" fixo à direita (desktop largo) */
 export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   const { enabled, lines, totals, mode, store, setQty, openCart, productsById } = useStorePage();
+  const pill = useRef<HTMLSpanElement>(null);
+  const count = useLandedValue(totals.count);
+  useLandBounce(pill, pill);
   if (!enabled) return <>{fallback}</>;
   // fechada ou pausada: o botão não abre um checkout que não pode ser enviado
   // só encomenda: a loja aceita mesmo fechada (confirma quando abrir)
@@ -35,9 +39,9 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
           <div className="text-[13px] text-fg-2">Seu pedido em</div>
           <h2 className="truncate text-[17px] font-semibold text-ink">{store.name}</h2>
         </div>
-        <span data-cart-target className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-coral-soft px-2.5 text-[12.5px] font-semibold text-coral">
+        <span ref={pill} data-cart-target className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-coral-soft px-2.5 text-[12.5px] font-semibold text-coral">
           <ShoppingBag className="size-3.5" />
-          {totals.count}
+          {count}
         </span>
       </div>
 

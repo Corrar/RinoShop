@@ -1,13 +1,61 @@
 /**
- * Item "voando" até a sacola: uma bolinha com a arte do produto sai de onde o
- * cliente tocou e cai no ícone da sacola visível (barra no celular, painel no
- * desktop). Só decoração: com movimento reduzido, ou sem alvo na tela, não faz nada.
+ * Item "voando" até a sacola, no estilo iFood: uma miniatura redonda da arte do
+ * produto sai de onde o cliente tocou, dá um pulinho e cai num arco até o ícone
+ * da sacola visível (barra no celular, painel no desktop). Quando chega, avisa
+ * com o evento CART_LAND: a barra pula, o número troca e o total rola.
+ * Só decoração: com movimento reduzido, ou sem alvo na tela, avisa na hora.
  */
+
+type Box = { left: number; top: number; width: number; height: number };
+
+/** Evento disparado quando o item "cai" na sacola */
+export const CART_LAND = "rs:cart-land";
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+/** Trajetória: miniatura de tamanho fixo, deslocamento, pulinho e duração */
+export function flightPlan(from: Box, to: Box) {
+  const size = clamp(Math.min(from.width, from.height), 52, 84);
+  const cx = from.left + from.width / 2;
+  const cy = from.top + from.height / 2;
+  const dx = to.left + to.width / 2 - cx;
+  const dy = to.top + to.height / 2 - cy;
+  return {
+    size,
+    x: cx - size / 2,
+    y: cy - size / 2,
+    dx,
+    dy,
+    endScale: 22 / size,
+    // indo para baixo (celular): sobe um pouco antes de cair; para cima: quase reto
+    hop: dy > 0 ? clamp(dy * 0.14, 36, 96) : 24,
+    duration: Math.round(clamp(480 + Math.hypot(dx, dy) * 0.4, 480, 820)),
+  };
+}
+
+/** Valor do total no instante p (0 a 1): rápido no começo, assenta no fim, em centavos */
+export function rollValue(from: number, to: number, p: number) {
+  const e = 1 - (1 - clamp(p, 0, 1)) ** 3;
+  return Math.round((from + (to - from) * e) * 100) / 100;
+}
+
+export const reducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Avisa a sacola que um item chegou (barra pula, número e total atualizam) */
+export function cartLanded() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(CART_LAND));
+}
+
 export function flyToCart(from: Element | null) {
-  if (!from || typeof window === "undefined") return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const src = from.getBoundingClientRect();
-  if (src.width === 0 || src.height === 0) return;
+  if (typeof window === "undefined") return;
+  const src = from?.getBoundingClientRect();
+  if (!from || !src || src.width === 0 || src.height === 0 || reducedMotion()) {
+    cartLanded();
+    return;
+  }
+  // a foto (ou o emoji) da arte, sem botões nem ids repetidos
   const ghost = from.cloneNode(true) as HTMLElement;
   ghost.removeAttribute("id");
   ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
@@ -19,52 +67,75 @@ export function flyToCart(from: Element | null) {
       const target = Array.from(document.querySelectorAll<HTMLElement>("[data-cart-target]"))
         .map((el) => el.getBoundingClientRect())
         .find((r) => r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth);
-      if (!target) return;
+      if (!target) {
+        cartLanded();
+        return;
+      }
+      const f = flightPlan(src, target);
 
-      const size = Math.min(src.width, src.height, 140);
-      const wrap = document.createElement("div");
-      wrap.setAttribute("aria-hidden", "true");
-      Object.assign(wrap.style, {
+      // eixo X e eixo Y em camadas separadas: X anda constante, Y sobe e cai (arco)
+      const lane = document.createElement("div");
+      lane.setAttribute("aria-hidden", "true");
+      Object.assign(lane.style, {
         position: "fixed",
-        left: `${src.left + src.width / 2 - size / 2}px`,
-        top: `${src.top + src.height / 2 - size / 2}px`,
-        width: `${size}px`,
-        height: `${size}px`,
-        borderRadius: "9999px",
-        overflow: "hidden",
+        left: `${f.x}px`,
+        top: `${f.y}px`,
+        width: `${f.size}px`,
+        height: `${f.size}px`,
         zIndex: "90",
         pointerEvents: "none",
-        boxShadow: "0 10px 30px rgb(0 0 0 / .18)",
+        willChange: "transform",
+      } satisfies Partial<CSSStyleDeclaration>);
+      const ball = document.createElement("div");
+      Object.assign(ball.style, {
+        position: "absolute",
+        inset: "0",
+        borderRadius: "9999px",
+        overflow: "hidden",
+        background: "var(--color-card, #fff)",
+        boxShadow: "0 0 0 3px #fff, 0 12px 28px rgb(0 0 0 / .22)",
         willChange: "transform, opacity",
       } satisfies Partial<CSSStyleDeclaration>);
+      // a arte grande cabe na bolinha: escala proporcional, centralizada
+      const fit = f.size / Math.min(src.width, src.height);
       Object.assign(ghost.style, {
         position: "absolute",
-        left: `${size / 2 - src.width / 2}px`,
-        top: `${size / 2 - src.height / 2}px`,
+        left: "50%",
+        top: "50%",
         width: `${src.width}px`,
         height: `${src.height}px`,
         margin: "0",
+        transform: `translate(-50%, -50%) scale(${fit})`,
       });
-      wrap.appendChild(ghost);
-      document.body.appendChild(wrap);
+      ball.appendChild(ghost);
+      lane.appendChild(ball);
+      document.body.appendChild(lane);
 
-      const dx = target.left + target.width / 2 - (src.left + src.width / 2);
-      const dy = target.top + target.height / 2 - (src.top + src.height / 2);
-      const end = Math.max(0.12, 20 / size);
-      // arco: sobe um pouco antes de cair na sacola
-      const lift = Math.min(120, Math.abs(dy) * 0.35 + 40);
-      const anim = wrap.animate(
+      const opts = { duration: f.duration, fill: "forwards" as const };
+      lane.animate([{ transform: "translateX(0)" }, { transform: `translateX(${f.dx}px)` }], {
+        ...opts,
+        easing: "cubic-bezier(.4,0,.6,1)",
+      });
+      const fall = ball.animate(
         [
-          { transform: "translate(0, 0) scale(1)", opacity: 1 },
-          { transform: `translate(${dx * 0.5}px, ${Math.min(0, dy) * 0.5 - lift}px) scale(${Math.max(end, 0.45)})`, opacity: 1, offset: 0.45 },
-          { transform: `translate(${dx}px, ${dy}px) scale(${end})`, opacity: 0.4 },
+          // nasce com um "pop", sobe o pulinho e cai acelerando na sacola
+          { transform: "translateY(0) scale(.7)", opacity: 0.6, easing: "cubic-bezier(.2,.9,.3,1)" },
+          { transform: "translateY(0) scale(1.08)", opacity: 1, offset: 0.12, easing: "cubic-bezier(.3,.7,.4,1)" },
+          { transform: `translateY(${-f.hop}px) scale(.82)`, offset: 0.38, easing: "cubic-bezier(.55,0,.85,.4)" },
+          { transform: `translateY(${f.dy}px) scale(${f.endScale})`, opacity: 0.9 },
         ],
-        { duration: 640, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" },
+        opts,
       );
-      const done = () => wrap.remove();
-      anim.onfinish = done;
-      anim.oncancel = done;
-      setTimeout(done, 1200);
+      let done = false;
+      const end = () => {
+        if (done) return;
+        done = true;
+        lane.remove();
+        cartLanded();
+      };
+      fall.onfinish = end;
+      fall.oncancel = end;
+      setTimeout(end, f.duration + 400);
     }),
   );
 }
