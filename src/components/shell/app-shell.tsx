@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Menu, MoreHorizontal, X } from "lucide-react";
+import { LayoutGrid, Menu, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
@@ -22,6 +22,21 @@ export type ShellNavGroup = { title?: string; items: ShellNavItem[] };
  * Layout de painel (referência fivebot): barra lateral cinza à esquerda,
  * conteúdo em um "palco" arredondado. No celular vira barra superior + gaveta.
  */
+export type ShellAction = {
+  href: string;
+  label: string;
+  description?: string;
+  icon: ReactNode;
+  /** abre em outra aba (ex.: ver a loja no app) */
+  external?: boolean;
+};
+
+/**
+ * Layout de painel (referência fivebot): barra lateral cinza à esquerda,
+ * conteúdo em um "palco" arredondado. No celular: topo com a identidade, barra
+ * inferior no estilo PicPay (botão central elevado para criar) e o "Mais" como
+ * folha que sobe de baixo, com tudo em blocos fáceis de tocar.
+ */
 export function AppShell({
   groups,
   footer,
@@ -29,6 +44,8 @@ export function AppShell({
   logoHref = "/",
   top,
   tabs,
+  create,
+  mobileTop,
   children,
 }: {
   groups: ShellNavGroup[];
@@ -37,34 +54,50 @@ export function AppShell({
   logoHref?: string;
   /** bloco logo abaixo da marca (ex.: cartão da loja com o status) — sidebar e gaveta */
   top?: ReactNode;
-  /** abas fixas no rodapé do celular (a última vira "Mais", que abre a gaveta) */
+  /** abas fixas no rodapé do celular (depois delas vem "Mais", que abre o menu completo) */
   tabs?: ShellNavItem[];
+  /** botão central da barra do celular: atalhos para criar (novo produto, cupom…) */
+  create?: { label: string; title: string; items: ShellAction[] };
+  /** topo do celular no lugar da marca (ex.: logo e status da loja) */
+  mobileTop?: ReactNode;
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  // a gaveta fica aberta apenas para a rota em que foi aberta (fecha ao navegar)
-  const [openAt, setOpenAt] = useState<string | null>(null);
-  const open = openAt === pathname;
-  const setOpen = (v: boolean | ((p: boolean) => boolean)) =>
-    setOpenAt((typeof v === "function" ? v(open) : v) ? pathname : null);
+  // cada folha fica aberta apenas na rota em que foi aberta (fecha ao navegar)
+  const [sheet, setSheet] = useState<{ at: string; kind: "more" | "create" } | null>(null);
+  const openKind = sheet?.at === pathname ? sheet.kind : null;
+  const open = openKind === "more";
+  const creating = openKind === "create";
+  const toggle = (kind: "more" | "create") => setSheet(openKind === kind ? null : { at: pathname, kind });
+  const close = () => setSheet(null);
 
   const drawerRef = useRef<HTMLElement>(null);
-  // gaveta aberta: foco no primeiro item, Esc fecha e devolve o foco para quem abriu
+  const createRef = useRef<HTMLElement>(null);
+  // folha aberta: foco no primeiro item, Esc fecha e devolve o foco para quem abriu; a página não rola por trás
   useEffect(() => {
-    if (!open) return;
+    if (!openKind) return;
     const opener = document.activeElement as HTMLElement | null;
-    drawerRef.current?.querySelector<HTMLElement>("a[href], button")?.focus();
+    const panel = openKind === "create" ? createRef.current : drawerRef.current;
+    panel?.querySelector<HTMLElement>("a[href], button")?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenAt(null);
+      if (e.key === "Escape") setSheet(null);
     };
     document.addEventListener("keydown", onKey);
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    if (tabs) html.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      html.style.overflow = prev;
+      opener?.focus?.({ preventScroll: true });
     };
-  }, [open]);
+  }, [openKind, tabs]);
   const isActive = (it: ShellNavItem) =>
     it.exact ? pathname === it.href : pathname === it.href || pathname.startsWith(it.href + "/");
+
+  // "Mais" ganha um pontinho quando algo fora das abas pede atenção (avaliação, pagamento…)
+  const tabHrefs = new Set(tabs?.map((t) => t.href));
+  const moreAlert = groups.some((g) => g.items.some((it) => !tabHrefs.has(it.href) && it.badge != null && it.badge !== 0));
 
   const nav = (
     <nav className="grid gap-5">
@@ -98,6 +131,77 @@ export function AppShell({
     </nav>
   );
 
+  /* celular com abas: o menu completo vira blocos de toque, em grade */
+  const tiles = (
+    <nav className="grid gap-5" aria-label="Menu completo">
+      {groups.map((g, gi) => (
+        <section key={gi} className="grid gap-2">
+          <h2 className="px-1 text-[12px] font-semibold uppercase tracking-[.08em] text-fg-3">{g.title ?? "Principal"}</h2>
+          <ul className="grid grid-cols-3 gap-2">
+            {g.items.map((it) => {
+              const active = isActive(it);
+              return (
+                <li key={it.href}>
+                  <Link
+                    href={it.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "relative flex h-full min-h-[92px] flex-col justify-between gap-2 rounded-[20px] p-3 transition-[transform,background-color] active:scale-[.97] [&_svg]:size-[20px]",
+                      active ? "bg-ink text-white" : "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.05)]",
+                    )}
+                  >
+                    <span className={cn("grid size-10 place-items-center rounded-full", active ? "bg-white/15 text-white" : "bg-sunken text-ink")}>
+                      {it.icon}
+                    </span>
+                    <span className="text-[13px] font-semibold leading-tight">{it.label}</span>
+                    {it.badge != null && it.badge !== 0 && (
+                      <span className="absolute right-2.5 top-2.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums leading-none text-white">
+                        {it.badge}
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </nav>
+  );
+
+  // barra: metade das abas à esquerda do botão central, o resto e "Mais" à direita
+  const all = tabs ?? [];
+  const leftCount = create ? Math.ceil((all.length + 1) / 2) : all.length;
+  const tabLink = (it: ShellNavItem) => {
+    const active = !openKind && isActive(it);
+    return (
+      <Link
+        key={it.href}
+        href={it.href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[22px]",
+          active ? "font-semibold text-ink" : "text-fg-2",
+        )}
+      >
+        <span
+          className={cn(
+            "relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200",
+            active ? "bg-brand/10 text-brand" : "",
+          )}
+        >
+          {it.icon}
+          {it.badge != null && it.badge !== 0 && (
+            <span className="absolute right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-card bg-brand px-1 text-[10px] font-bold leading-none text-white">
+              {it.badge}
+            </span>
+          )}
+        </span>
+        {it.label}
+      </Link>
+    );
+  };
+
   return (
     <div className="min-h-dvh bg-bg">
       <a
@@ -107,10 +211,10 @@ export function AppShell({
         Pular para o conteúdo
       </a>
       {/* topo mobile */}
-      <div className="sticky top-0 z-40 flex h-14 items-center justify-between bg-bg/90 px-4 backdrop-blur-md lg:hidden">
-        <Logo href={logoHref} suffix={logoSuffix} />
+      <div className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 bg-bg/90 px-4 backdrop-blur-md lg:hidden">
+        {tabs && mobileTop ? mobileTop : <Logo href={logoHref} suffix={logoSuffix} />}
         <button
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => toggle("more")}
           className={cn("grid size-10 place-items-center rounded-full text-fg-2 hover:bg-hover", tabs && "hidden")}
           aria-label="Abrir menu"
         >
@@ -118,33 +222,92 @@ export function AppShell({
         </button>
       </div>
 
-      {/* gaveta mobile: sempre montada, desliza para dentro e para fora (fechada fica inerte) */}
-      <div className={cn("fixed inset-0 z-30 lg:hidden", !open && "pointer-events-none")} inert={!open} aria-hidden={!open}>
+      {/* gaveta mobile: sempre montada, desliza para dentro e para fora (fechada fica inerte).
+          Com abas, vira uma folha que sobe de baixo (o "Mais") */}
+      <div className={cn("fixed inset-0 z-[45] lg:hidden", !open && "pointer-events-none")} inert={!open} aria-hidden={!open}>
         <div
-          onClick={() => setOpen(false)}
+          onClick={close}
           className={cn(
             "absolute inset-0 bg-black/40 transition-opacity duration-200 ease-out",
             open ? "opacity-100" : "opacity-0",
           )}
         />
-        <aside
-          ref={drawerRef}
-          aria-label="Menu"
-          className={cn(
-            "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pt-20 shadow-[8px_0_24px_rgb(0_0_0/.08)]",
-            "transition-transform duration-[260ms] ease-[cubic-bezier(.22,1,.36,1)]",
-            open ? "translate-x-0" : "-translate-x-full shadow-none",
-            tabs ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-4",
-          )}
-        >
-          {top}
-          {nav}
-          {footer && <div className="mt-auto">{footer}</div>}
-        </aside>
+        {tabs ? (
+          <aside
+            ref={drawerRef}
+            aria-label="Menu"
+            className={cn(
+              "absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-56px)] flex-col gap-5 overflow-y-auto overscroll-contain rounded-t-[28px] bg-bg px-4 pt-2",
+              "pb-[calc(88px+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgb(0_0_0/.14)]",
+              "transition-transform duration-[320ms] ease-[cubic-bezier(.22,1,.36,1)]",
+              open ? "translate-y-0" : "translate-y-full shadow-none",
+            )}
+          >
+            <span aria-hidden className="mx-auto h-1.5 w-10 shrink-0 rounded-full bg-line-2" />
+            {top}
+            {tiles}
+            {footer && <div className="mt-1">{footer}</div>}
+          </aside>
+        ) : (
+          <aside
+            ref={drawerRef}
+            aria-label="Menu"
+            className={cn(
+              "absolute inset-y-0 left-0 flex w-[280px] flex-col gap-6 overflow-y-auto bg-side px-3 pb-4 pt-20 shadow-[8px_0_24px_rgb(0_0_0/.08)]",
+              "transition-transform duration-[260ms] ease-[cubic-bezier(.22,1,.36,1)]",
+              open ? "translate-x-0" : "-translate-x-full shadow-none",
+            )}
+          >
+            {top}
+            {nav}
+            {footer && <div className="mt-auto">{footer}</div>}
+          </aside>
+        )}
       </div>
 
-      {/* com a gaveta aberta, o Tab não vai para a página de trás */}
-      <div className="flex min-h-dvh overflow-clip bg-bg" inert={open}>
+      {/* folha "Criar" do botão central */}
+      {tabs && create && (
+        <div className={cn("fixed inset-0 z-[45] lg:hidden", !creating && "pointer-events-none")} inert={!creating} aria-hidden={!creating}>
+          <div
+            onClick={close}
+            className={cn("absolute inset-0 bg-black/40 transition-opacity duration-200 ease-out", creating ? "opacity-100" : "opacity-0")}
+          />
+          <section
+            ref={createRef}
+            aria-label={create.title}
+            className={cn(
+              "absolute inset-x-0 bottom-0 grid gap-4 rounded-t-[28px] bg-bg px-4 pt-2",
+              "pb-[calc(96px+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgb(0_0_0/.14)]",
+              "transition-transform duration-[320ms] ease-[cubic-bezier(.22,1,.36,1)]",
+              creating ? "translate-y-0" : "translate-y-full shadow-none",
+            )}
+          >
+            <span aria-hidden className="mx-auto h-1.5 w-10 rounded-full bg-line-2" />
+            <h2 className="px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">{create.title}</h2>
+            <ul className="grid grid-cols-2 gap-2.5">
+              {create.items.map((a) => (
+                <li key={a.href}>
+                  <Link
+                    href={a.href}
+                    target={a.external ? "_blank" : undefined}
+                    onClick={close}
+                    className="flex h-full flex-col gap-3 rounded-[22px] bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/.05)] transition-transform active:scale-[.97] [&_svg]:size-[20px]"
+                  >
+                    <span className="grid size-11 place-items-center rounded-full bg-brand/10 text-brand">{a.icon}</span>
+                    <span className="grid gap-0.5">
+                      <b className="text-[15px] font-semibold leading-tight text-ink">{a.label}</b>
+                      {a.description && <small className="text-[12.5px] leading-snug text-fg-2">{a.description}</small>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
+
+      {/* com uma folha aberta, o Tab não vai para a página de trás */}
+      <div className="flex min-h-dvh overflow-clip bg-bg" inert={openKind != null}>
         {/* sidebar desktop */}
         <aside className="hidden w-[240px] shrink-0 bg-side lg:block">
           <div className="sticky top-0 flex max-h-dvh flex-col gap-6 overflow-y-auto px-3 py-5 [scrollbar-width:thin]">
@@ -160,8 +323,8 @@ export function AppShell({
         <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip outline-none">
           <div
             className={cn(
-              "mx-auto w-full max-w-[1180px] px-4 pt-6 sm:px-6 lg:px-10 lg:py-10",
-              tabs ? "pb-[calc(84px+env(safe-area-inset-bottom))]" : "pb-6",
+              "mx-auto w-full max-w-[1180px] px-4 pt-4 sm:px-6 sm:pt-6 lg:px-10 lg:py-10",
+              tabs ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : "pb-6",
             )}
           >
             {children}
@@ -171,44 +334,46 @@ export function AppShell({
 
       {tabs && (
         <nav
-          className="fixed inset-x-0 bottom-0 z-40 bg-bg/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--color-line)] backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-50 rounded-t-[22px] bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_rgb(0_0_0/.04),0_-8px_24px_rgb(0_0_0/.07)] lg:hidden"
           aria-label="Navegação do painel"
         >
-          <div className="flex h-[60px] items-stretch">
-            {tabs.map((it) => {
-              const active = !open && isActive(it);
-              return (
-                <Link
-                  key={it.href}
-                  href={it.href}
-                  aria-current={active ? "page" : undefined}
+          <div className="mx-auto flex h-16 max-w-[560px] items-stretch px-1">
+            {all.slice(0, leftCount).map(tabLink)}
+            {create && (
+              <button
+                type="button"
+                onClick={() => toggle("create")}
+                aria-expanded={creating}
+                aria-label={creating ? "Fechar atalhos" : create.title}
+                className="flex flex-1 flex-col items-center justify-end gap-1 pb-[9px] text-[11px] font-semibold leading-none text-ink"
+              >
+                <span
                   className={cn(
-                    "relative flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:opacity-70 [&_svg]:size-[22px]",
-                    active ? "font-semibold text-ink" : "text-fg-2",
+                    "-mt-7 grid size-[58px] place-items-center rounded-full text-white ring-[5px] ring-card transition-[transform,background-color] duration-200 active:scale-95",
+                    "shadow-[0_10px_20px_-6px_rgb(235_59_37/.6)]",
+                    creating ? "bg-ink" : "bg-brand",
                   )}
                 >
-                  <span className="relative">
-                    {it.icon}
-                    {it.badge != null && it.badge !== 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-bg bg-coral px-1 text-[10px] font-bold leading-none text-white">
-                        {it.badge}
-                      </span>
-                    )}
-                  </span>
-                  {it.label}
-                </Link>
-              );
-            })}
+                  <Plus className={cn("size-7 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.4} />
+                </span>
+                {create.label}
+              </button>
+            )}
+            {all.slice(leftCount).map(tabLink)}
             <button
               type="button"
-              onClick={() => setOpen((v) => !v)}
+              onClick={() => toggle("more")}
               aria-expanded={open}
+              aria-label={moreAlert ? "Mais (há itens pedindo atenção)" : "Mais"}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:opacity-70 [&_svg]:size-[22px]",
+                "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[22px]",
                 open ? "font-semibold text-ink" : "text-fg-2",
               )}
             >
-              {open ? <X /> : <MoreHorizontal />}
+              <span className={cn("relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200", open && "bg-brand/10 text-brand")}>
+                {open ? <X /> : <LayoutGrid />}
+                {moreAlert && !open && <span aria-hidden className="absolute right-3 top-0.5 size-2.5 rounded-full border-2 border-card bg-brand" />}
+              </span>
               Mais
             </button>
           </div>

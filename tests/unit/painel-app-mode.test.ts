@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { growthLinks, painelTabExtra, planNoteFor, planPageView, promoShortcut } from "@/lib/painel-app-mode";
+import { growthLinks, painelCreateActions, painelTabExtra, planNoteFor, planPageView, promoShortcut } from "@/lib/painel-app-mode";
 
 // Regra da Play (ver lib/app-mode.ts): no app Android nada de preço, "a pagar", contador
 // de pagamento pendente ou convite de compra de plano/destaque.
@@ -63,6 +63,27 @@ describe("aviso do plano no cadastro de empresa", () => {
     for (const billingEnabled of [true, false]) {
       const n = planNoteFor({ billingEnabled, trialDays: 30, plan, inApp: true });
       for (const text of [n.headline, n.pill, n.detail]) expect(hasPrice(text)).toBe(false);
+    }
+  });
+});
+
+describe("painelCreateActions: botão central Criar da barra do celular", () => {
+  it("no site: produto, cupom, destaque e divulgar", () =>
+    expect(painelCreateActions(false).map((a) => a.href)).toEqual([
+      "/painel/produtos/novo",
+      "/painel/cupons/novo",
+      "/painel/destaques/novo",
+      "/painel/divulgar",
+    ]));
+  it("no app Android: sem destaque (nada de compra dentro do app)", () => {
+    const hrefs = painelCreateActions(true).map((a) => a.href);
+    expect(hrefs).not.toContain("/painel/destaques/novo");
+    expect(hrefs).toContain("/painel/produtos/novo");
+  });
+  it("todo atalho tem nome e explicação curta", () => {
+    for (const a of painelCreateActions(false)) {
+      expect(a.label.length).toBeGreaterThan(2);
+      expect(a.description.length).toBeLessThanOrEqual(40);
     }
   });
 });

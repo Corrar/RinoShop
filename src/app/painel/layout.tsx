@@ -31,7 +31,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
 import { isAndroidApp } from "@/lib/app-mode-server";
-import { growthLinks, painelTabExtra } from "@/lib/painel-app-mode";
+import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
 import { logout } from "./conta/actions";
 
 export const metadata: Metadata = {
@@ -156,16 +156,59 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     </div>
   );
 
-  const extraTab = painelTabExtra(inApp, pendingPayments);
+  // celular: Início e Pedidos | botão Criar | Produtos e Mais (estilo PicPay)
   const tabs = [
     { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
-    { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
     { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
-    { ...extraTab, icon: navIcon[extraTab.href] },
+    { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
   ];
+  const createIcon: Record<string, ReactNode> = {
+    "/painel/produtos/novo": <Package />,
+    "/painel/cupons/novo": <TicketPercent />,
+    "/painel/destaques/novo": <Megaphone />,
+    "/painel/divulgar": <QrCode />,
+  };
+  const create = {
+    label: "Criar",
+    title: "O que você quer fazer?",
+    items: painelCreateActions(inApp).map((a) => ({ ...a, icon: createIcon[a.href] })),
+  };
+
+  // topo do celular: a loja (logo, nome e se está aberta) e o atalho para vê-la no app
+  const mobileTop = (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <Link href="/painel/loja" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full py-1 pr-2 active:opacity-70">
+        <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={36} />
+        <span className="grid min-w-0 leading-tight">
+          <b className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{store.name}</b>
+          <small className={cn("flex items-center gap-1.5 truncate text-[12px] font-medium", status.text)}>
+            <i className={cn("size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
+            <span className="truncate">{status.label}</span>
+          </small>
+        </span>
+      </Link>
+      <Link
+        href={`/loja/${store.slug}`}
+        target="_blank"
+        aria-label="Ver minha loja no app"
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
+      >
+        <ArrowUpRight className="size-[18px]" />
+      </Link>
+    </div>
+  );
 
   return (
-    <AppShell groups={groups} footer={footer} top={top} tabs={tabs} logoSuffix="empresas" logoHref="/painel">
+    <AppShell
+      groups={groups}
+      footer={footer}
+      top={top}
+      tabs={tabs}
+      create={create}
+      mobileTop={mobileTop}
+      logoSuffix="empresas"
+      logoHref="/painel"
+    >
       <OrderAlert initialCount={newOrders} />
       {children}
     </AppShell>
