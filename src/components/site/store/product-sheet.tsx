@@ -16,7 +16,7 @@ import { notePlaceholder } from "@/lib/verticals";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
-import { flyToCart } from "@/components/site/cart/fly-to-cart";
+import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import type { MenuProduct } from "./types";
 
 /** Sheet do produto: arte grande, descrição, observação, quantidade e "Adicionar · R$" */
@@ -108,8 +108,10 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       toast(single ? `${p.name} já está na sua sacola.` : `Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
       return;
     }
-    if (add(p.id, single ? 1 : Math.min(qty, maxQty), note, opts.ids, answers)) {
-      flyToCart(artRef.current);
+    // com movimento: o item voa até a sacola (sem aviso por cima); sem movimento: aviso normal
+    const flies = !reducedMotion();
+    if (add(p.id, single ? 1 : Math.min(qty, maxQty), note, opts.ids, answers, flies)) {
+      if (flies) flyToCart(artRef.current);
       closeProduct();
     }
   }

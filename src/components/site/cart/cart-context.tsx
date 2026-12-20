@@ -3,6 +3,7 @@
 import { CART_OPEN_PARAM } from "@/lib/cart-reminder-rules";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast as toastAll } from "@/components/ui/toast";
+import { cartLanded } from "./fly-to-cart";
 import {
   addLine,
   computeTotals,
@@ -49,7 +50,8 @@ type Conflict = {
 };
 /** Pedido antigo a repetir (vem de /pedidos → "Pedir de novo") */
 export type ReorderInput = { orderId: string; lines: ItemInput[] };
-export type Toast = { id: number; text: string; tone: "ok" | "info" };
+/** quiet: só para leitor de tela (o item voando até a sacola já mostra) */
+export type Toast = { id: number; text: string; tone: "ok" | "info"; quiet?: boolean };
 
 type Ctx = {
   store: StoreBasics;
@@ -81,7 +83,15 @@ type Ctx = {
   feeRange: { min: number | null; max: number | null };
   customer: CustomerPrefs;
   setCustomer: (patch: Partial<CustomerPrefs>) => void;
-  add: (productId: string, qty: number, note?: string, options?: string[], answers?: Record<string, string>) => boolean;
+  /** quiet: o item vai voar até a sacola (sem aviso visível; a sacola avisa quando ele chega) */
+  add: (
+    productId: string,
+    qty: number,
+    note?: string,
+    options?: string[],
+    answers?: Record<string, string>,
+    quiet?: boolean,
+  ) => boolean;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
   clear: () => void;
@@ -100,7 +110,7 @@ type Ctx = {
   openInfo: () => void;
   closeInfo: () => void;
   toasts: Toast[];
-  toast: (text: string, tone?: Toast["tone"]) => void;
+  toast: (text: string, tone?: Toast["tone"], quiet?: boolean) => void;
   /** muda a cada item adicionado (anima a barra da sacola) */
   bump: number;
 };
@@ -238,9 +248,9 @@ export function StorePageProvider({
   /* ------------------------------- toasts ------------------------------- */
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
-  const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
+  const toast = useCallback((text: string, tone: Toast["tone"] = "ok", quiet = false) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
+    setToasts((t) => [...t.slice(-2), { id, text, tone, quiet }]);
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
   }, []);
 
@@ -276,11 +286,13 @@ export function StorePageProvider({
   const [productId, setProductId] = useState<string | null>(null);
 
   const doAdd = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>) => {
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false) => {
       write((c) => ({ ...c, lines: addLine(c.lines, productId, qty, note, options, answers) }));
       setBump((b) => b + 1);
       const p = productsById.get(productId);
-      toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola");
+      toast(p ? `${qty}× ${p.name} na sacola` : "Item adicionado à sacola", "ok", quiet);
+      // sem item voando: a sacola atualiza na hora
+      if (!quiet) cartLanded();
       // funil do primeiro pedido (admin): a rota conta 1 por pessoa e loja a cada 30 min
       track({ storeId: store.id, type: "CART_ADD", source: store.source });
     },
@@ -298,6 +310,7 @@ export function StorePageProvider({
         coupon: null,
       }));
       setBump((b) => b + 1);
+      cartLanded();
       const n = items.reduce((s, it) => s + it.qty, 0);
       toast(n === 1 ? "1 item na sacola" : `${n} itens na sacola`);
       setCartOpen(true);
@@ -315,14 +328,14 @@ export function StorePageProvider({
   }, [store.id]);
 
   const add = useCallback(
-    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>) => {
+    (productId: string, qty: number, note = "", options: string[] = [], answers?: Record<string, string>, quiet = false) => {
       if (!enabled) return false;
       const other = otherCart();
       if (other) {
         setConflict({ items: [{ productId, qty, note, options, answers }], reorder: false, ...other });
         return false;
       }
-      doAdd(productId, qty, note, options, answers);
+      doAdd(productId, qty, note, options, answers, quiet);
       return true;
     },
     [enabled, otherCart, doAdd],

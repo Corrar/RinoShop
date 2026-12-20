@@ -105,7 +105,12 @@ function Toasts() {
       role="status"
       className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+88px)] z-[65] flex flex-col items-center gap-2 px-4 xl:bottom-8"
     >
-      {toasts.map((t) => (
+      {toasts.map((t) =>
+        t.quiet ? (
+          <span key={t.id} className="sr-only">
+            {t.text}
+          </span>
+        ) : (
         <div
           key={t.id}
           className={cn(
@@ -123,7 +128,8 @@ function Toasts() {
           </span>
           <span className="truncate">{t.text}</span>
         </div>
-      ))}
+        ),
+      )}
     </div>
   );
 }
