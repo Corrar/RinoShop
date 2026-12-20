@@ -114,10 +114,10 @@ export function StoreHeader({
 
       {/* flow-root: a margem negativa do logo não "vaza" para este bloco (sem isso o
           bloco inteiro subia e cobria o pé da capa, e o logo parecia encostado nela).
-          Celular: cartão branco por cima do pé da capa, com o logo centralizado na borda. */}
+          Celular: cartão branco por cima do pé da capa, com o logo à esquerda na borda. */}
       <div className="relative -mt-[58px] flow-root md:-mx-0 md:mt-0 md:px-6">
         <div className="rounded-[28px] bg-card px-4 pb-1 shadow-[0_10px_30px_-14px_rgb(30_28_24/.28)] ring-1 ring-black/[.06] md:rounded-none md:bg-transparent md:p-0 md:shadow-none md:ring-0">
-        <div className="flex max-md:justify-center">
+        <div className="flex">
           <StoreLogo
             name={store.name}
             logoUrl={store.logoUrl}

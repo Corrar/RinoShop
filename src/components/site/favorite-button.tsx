@@ -9,7 +9,7 @@ import { runAction } from "@/lib/safe-action";
 
 /** Botão redondo escuro e translúcido sobre a capa da loja (voltar, favoritar, compartilhar) */
 export const COVER_BUTTON =
-  "grid size-11 place-items-center rounded-full bg-[rgb(28_26_24/.52)] text-white shadow-[0_4px_16px_rgb(0_0_0/.18)] ring-1 ring-white/12 backdrop-blur-md backdrop-saturate-150 transition-[transform,background-color] duration-200 ease-spring hover:bg-[rgb(28_26_24/.64)] active:scale-90";
+  "grid size-10 place-items-center md:size-11 rounded-full bg-[rgb(28_26_24/.52)] text-white shadow-[0_4px_16px_rgb(0_0_0/.18)] ring-1 ring-white/12 backdrop-blur-md backdrop-saturate-150 transition-[transform,background-color] duration-200 ease-spring hover:bg-[rgb(28_26_24/.64)] active:scale-90";
 
 /** Parâmetro que a tela de entrar devolve: favoritar esta loja assim que a pessoa voltar */
 const RESUME = "favoritar";
@@ -100,7 +100,7 @@ export function FavoriteButton({
       >
         <Heart
           key={fav ? "on" : "off"}
-          className={cn("size-[22px] transition-transform duration-300 ease-spring", fav && "pop-in scale-110 fill-[#FF3B4E] text-[#FF3B4E]")}
+          className={cn("size-[19px] transition-transform duration-300 ease-spring md:size-[22px]", fav && "pop-in scale-110 fill-[#FF3B4E] text-[#FF3B4E]")}
           strokeWidth={2.2}
         />
       </button>

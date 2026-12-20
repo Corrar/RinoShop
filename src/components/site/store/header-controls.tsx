@@ -31,12 +31,12 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
   return (
     <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-4">
       <BackLink href="/" aria-label="Voltar" className={COVER_BUTTON}>
-        <ChevronLeft className="size-[26px] -translate-x-px" strokeWidth={2.4} />
+        <ChevronLeft className="size-[23px] -translate-x-px md:size-[26px]" strokeWidth={2.4} />
       </BackLink>
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2 md:gap-2.5">
         <FavoriteButton storeId={store.id} initial={favorite} source={store.source} variant="dark" />
         <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={COVER_BUTTON}>
-          <Share className="size-[20px] -translate-y-px" strokeWidth={2.2} />
+          <Share className="size-[17px] -translate-y-px md:size-[20px]" strokeWidth={2.2} />
         </button>
       </div>
     </div>
