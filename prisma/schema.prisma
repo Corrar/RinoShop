@@ -208,6 +208,8 @@ model Store {
   reports              Report[]
   portfolio            PortfolioItem[]
   cartReminders        CartReminder[]
+  instagramPosts       InstagramPost[]
+  instagramConnection  InstagramConnection?
 
   @@index([categoryId])
   @@index([extraCategoryId])
@@ -604,75 +606,75 @@ model RateLimit {
 /// (NEW → ACCEPTED → READY → COMPLETED, ou CANCELLED); WHATSAPP = registro antigo,
 /// só histórico de quem estava logado. Preços sempre recalculados no servidor.
 model Order {
-  id              String      @id @default(cuid())
+  id               String      @id @default(cuid())
   /// versão dos termos aceita ao enviar o pedido (o aceite é no momento de createdAt)
-  termsVersion    String?
+  termsVersion     String?
   /// null = pedido sem conta (acompanhado pelo link com `token`)
-  userId          String?
+  userId           String?
   /// o cliente tirou do histórico: some da lista dele, mas segue ligado à conta (LGPD:
   /// ao excluir a conta, é anonimizado junto com os outros)
-  hiddenAt        DateTime?
-  storeId         String
-  channel         String      @default("WHATSAPP") // APP | WHATSAPP
+  hiddenAt         DateTime?
+  storeId          String
+  channel          String      @default("WHATSAPP") // APP | WHATSAPP
   /// número sequencial na loja (#12); só pedidos APP
-  number          Int?
-  status          OrderStatus @default(NEW)
+  number           Int?
+  status           OrderStatus @default(NEW)
   /// SHA-256 do segredo do link de acompanhamento (/pedido/[id]?t=…); o segredo puro não é salvo
-  tokenHash       String?     @unique
+  tokenHash        String?     @unique
   /// chave gerada no aparelho a cada envio: dois toques não viram dois pedidos
-  idemKey         String?     @unique
+  idemKey          String?     @unique
   /// cópia dos itens como foram enviados [{ productId, name, qty, unitPrice, note }]
   /// (as mesmas linhas ficam em OrderItem, para relatórios e consultas)
-  items           Json
-  itemCount       Int
-  subtotal        Int // centavos
-  discount        Int         @default(0)
-  deliveryCharged Int? // null = a combinar
-  total           Int
-  mode            String? // DELIVERY | PICKUP
-  couponCode      String?
-  couponId        String?
+  items            Json
+  itemCount        Int
+  subtotal         Int // centavos
+  discount         Int         @default(0)
+  deliveryCharged  Int? // null = a combinar
+  total            Int
+  mode             String? // DELIVERY | PICKUP
+  couponCode       String?
+  couponId         String?
   /// desconto do prêmio do cartão fidelidade (centavos, já somado em `discount`); 0 = sem prêmio
-  loyaltyDiscount Int         @default(0)
+  loyaltyDiscount  Int         @default(0)
   /// este pedido já deu selo no cartão (não conta duas vezes)
-  loyaltyStamped  Boolean     @default(false)
-  customerName    String      @default("")
-  customerPhone   String      @default("")
-  address         String      @default("")
+  loyaltyStamped   Boolean     @default(false)
+  customerName     String      @default("")
+  customerPhone    String      @default("")
+  address          String      @default("")
   /// bairro de entrega (da lista da cidade), para a taxa e relatórios
-  neighborhood    String      @default("")
-  reference       String      @default("")
-  payment         String? // PIX | CARD | CASH
-  changeFor       Int? // troco para (centavos)
+  neighborhood     String      @default("")
+  reference        String      @default("")
+  payment          String? // PIX | CARD | CASH
+  changeFor        Int? // troco para (centavos)
   /// Pix pelo app: chave da loja congelada no pedido (só com payment PIX e loja com chave)
-  pixKey          String?
+  pixKey           String?
   /// cliente tocou "Já paguei" (só avisa a loja; não confirma nada)
-  pixClaimedAt    DateTime?
+  pixClaimedAt     DateTime?
   /// a loja confirmou que o Pix caiu na conta
-  paidAt          DateTime?
+  paidAt           DateTime?
   /// previsão informada pela loja ao aceitar (minutos)
-  etaMinutes      Int?
+  etaMinutes       Int?
   /// pedido com item sob encomenda: maior prazo (dias) entre os itens; null = pronta entrega.
   /// No aceite, a previsão (etaMinutes) vem em dias × 1440.
-  leadTimeDays    Int?
+  leadTimeDays     Int?
   /// serviço: dia e horário que o cliente prefere, no horário de Brasília ("2026-12-20" ou "2026-12-20T14:00")
-  preferredSlot   String?
+  preferredSlot    String?
   /// horário marcado ("AAAA-MM-DD|HH:MM"): quanto tempo o atendimento ocupa na agenda
-  slotMinutes     Int?
+  slotMinutes      Int?
   /// horário marcado: quem atende (null = loja sem profissionais; ocupa o horário de todas)
-  professionalId  String?
+  professionalId   String?
   /// nome de quem atende, gravado no pedido (sobrevive à profissional sair do cadastro)
   professionalName String?
-  acceptedAt      DateTime?
-  readyAt         DateTime?
-  completedAt     DateTime?
-  cancelledAt     DateTime?
-  cancelledBy     String? // STORE | CUSTOMER
-  cancelReason    String?
+  acceptedAt       DateTime?
+  readyAt          DateTime?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  cancelledBy      String? // STORE | CUSTOMER
+  cancelReason     String?
   /// quando a loja foi lembrada de um pedido parado sem aceite (um lembrete por pedido)
-  storeRemindedAt DateTime?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @default(now()) @updatedAt
+  storeRemindedAt  DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @default(now()) @updatedAt
 
   user    User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
@@ -908,4 +910,52 @@ model PortfolioItem {
   product Product? @relation("PortfolioProduct", fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([storeId, sortOrder])
+}
+
+/// post do Instagram mostrado na página da loja (seção "No Instagram").
+/// LINK: o lojista colou o link e a página mostra o quadro oficial do Instagram.
+/// API: veio da conta conectada (opção 2) e a foto fica no nosso armazenamento.
+model InstagramPost {
+  id        String    @id @default(cuid())
+  storeId   String
+  /// LINK | API
+  source    String    @default("LINK")
+  /// p (foto, carrossel, vídeo antigo) | reel
+  kind      String    @default("p")
+  /// código do post no link (instagram.com/p/<código>/)
+  shortcode String
+  /// id da mídia na API da Meta (só API)
+  mediaId   String?
+  /// foto guardada por nós (só API: o endereço do CDN do Instagram expira)
+  imageUrl  String?
+  caption   String    @default("")
+  postedAt  DateTime?
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, source, shortcode])
+  @@index([storeId, source, sortOrder])
+}
+
+/// conta do Instagram ligada à loja pela API oficial da Meta (opção 2)
+model InstagramConnection {
+  storeId        String    @id
+  /// id da conta profissional no Instagram (o mesmo que a Meta manda nos avisos)
+  igUserId       String
+  username       String
+  /// token de longa duração (60 dias, renovado pelo cron), cifrado com AUTH_SECRET
+  accessToken    String
+  tokenExpiresAt DateTime
+  lastSyncAt     DateTime?
+  /// último erro da sincronização (mostrado ao lojista); null = tudo certo
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([igUserId])
+  @@index([tokenExpiresAt])
 }

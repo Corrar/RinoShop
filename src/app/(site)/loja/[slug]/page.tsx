@@ -15,9 +15,10 @@ import { cleanPriceType, priceText, showQuoteAction } from "@/lib/price-type";
 import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
-import { getProductOrderCounts, getRatingDistribution, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
+import { getProductOrderCounts, getRatingDistribution, getStoreInstagramSection, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
 import { isHealthStore, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
 import { StorePortfolio } from "@/components/site/store/portfolio";
+import { StoreInstagram } from "@/components/site/store/instagram";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
 import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
@@ -37,7 +38,7 @@ import { CATALOG_ANCHOR, type MenuProduct, type StoreBasics, type StoreContacts,
 import { ipFromHeaders } from "@/lib/rate-limit";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
-import { storeSocialLinks } from "@/lib/socials";
+import { socialLabel, socialUrl, storeSocialLinks } from "@/lib/socials";
 import { loyaltyRules, rewardLabel } from "@/lib/loyalty";
 import { resolveLook } from "@/lib/loyalty-look";
 import { localDayKey } from "@/lib/dates";
@@ -109,7 +110,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   if (!store) notFound();
 
   const source = parseSource(Array.isArray(sp.from) ? sp.from[0] : sp.from);
-  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory] = await Promise.all([
+  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory, instagram] = await Promise.all([
     getCurrentUser(),
     headers(),
     getSimilarStores(store.id, store.category.slug),
@@ -118,6 +119,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getProductOrderCounts(store.id),
     getStorePortfolio(store.id),
     store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
+    getStoreInstagramSection(store.id),
   ]);
   const isServiceStore = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   // trabalhos realizados: saúde não mostra antes e depois; o botão só liga a serviço disponível
@@ -434,6 +436,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             )}
 
             {!isServiceStore && portfolioSection}
+
+            <StoreInstagram
+              posts={instagram.posts}
+              username={instagram.username ?? socialLabel("instagram", store.instagram)?.replace(/^@/, "") ?? null}
+              profileUrl={instagram.username ? `https://instagram.com/${encodeURIComponent(instagram.username)}` : socialUrl("instagram", store.instagram)}
+            />
 
             <StoreReviews
               storeId={store.id}

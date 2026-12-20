@@ -28,6 +28,7 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { INSTAGRAM } from "@/lib/email-template";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { InstagramIcon } from "@/components/site/icons";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
 import { isAndroidApp } from "@/lib/app-mode-server";
@@ -76,6 +77,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       items: [
         { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
         { href: "/painel/trabalhos", label: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" ? "Trabalhos realizados" : "Galeria", icon: <Images /> },
+        { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon /> },
         { href: "/painel/avaliacoes", label: "Avaliações", icon: <Star />, badge: unanswered || undefined },
       ],
     },

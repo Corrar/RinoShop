@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { getStoreLimits } from "@/lib/billing";
+import { getStoreInstagram } from "@/lib/instagram/posts";
 
 /* Consultas extras da página da loja (complementam getStorePage de ./public) */
 
@@ -65,3 +66,7 @@ export const getStorePortfolio = cache(async (storeId: string) =>
     select: { id: true, kind: true, title: true, details: true, description: true, images: true, productId: true },
   }),
 );
+
+/** Posts do Instagram da página (conta conectada ou links colados) */
+export const getStoreInstagramSection = cache(async (storeId: string) => getStoreInstagram(storeId));
+

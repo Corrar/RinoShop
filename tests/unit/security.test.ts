@@ -14,6 +14,11 @@ describe("CSP", () => {
     expect(img).not.toMatch(/ https: |https:$/);
     expect(csp).toContain("frame-ancestors 'none'");
   });
+
+  it("quadros (iframe) só do Instagram, para os posts da loja", () => {
+    const frame = buildCsp("abc123", false).split("; ").find((d) => d.startsWith("frame-src"));
+    expect(frame).toBe("frame-src https://www.instagram.com");
+  });
 });
 
 describe("imagens aceitas", () => {
