@@ -5,25 +5,29 @@ import { durationRangeText } from "@/lib/service-questions";
 import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock, FileText, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
+import { ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
 import { groupBySection } from "@/lib/menu-order";
+import { menuShelves } from "@/lib/store-menu";
 import { ItemArt } from "@/components/site/item-art";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { SectionTabs, type SectionTab } from "@/components/site/section-tabs";
 import { Emoji } from "@/components/brand/emoji";
 import { OffBadge, PriceTag } from "./product-bits";
+import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
 
 /* ==========================================================================
-   Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, trilho
-   de destaques e linhas com miniatura à direita. Âncoras #p-<id> (vindas
+   Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, menu ☰
+   com todas as seções, grade de destaques escolhidos pela loja, trilho de
+   "Mais pedidos" e linhas com miniatura à direita. Âncoras #p-<id> (vindas
    da busca) rolam até o item e piscam um destaque.
    ========================================================================== */
 
-const RAIL_ID = "sec-destaques";
+const HIGHLIGHTS_ID = "shelf-destaques"; // prefixo diferente de sec-<seção>: nunca colide
+const TOP_ID = "shelf-mais-pedidos";
 
 function groupMenu(products: MenuProduct[]) {
   // a consulta já vem na ordem da loja; a posição vira a ordem para agrupar pela mesma regra do painel
@@ -36,15 +40,8 @@ function groupMenu(products: MenuProduct[]) {
       items: [...items.filter((i) => i.available), ...items.filter((i) => !i.available)],
     };
   });
-  // com pedidos suficientes, o trilho vira "Mais pedidos"; senão, os destaques da loja
-  const top = products
-    .filter((p) => p.topRank != null && p.available)
-    .sort((a, b) => (a.topRank as number) - (b.topRank as number));
-  if (top.length >= 2) return { sections, rail: top, railLabel: "Mais pedidos" };
-  const hasDestaquesSection = sections.some((s) => normalize(s.label) === "destaques");
-  const featured = products.filter((p) => p.featured && p.available);
-  const rail = !hasDestaquesSection && featured.length > 0 && products.length > featured.length ? featured : [];
-  return { sections, rail, railLabel: "Destaques" };
+  // topo: destaques escolhidos pela loja (grade) e, com pedidos suficientes, "Mais pedidos" (trilho)
+  return { sections, ...menuShelves(products, sections.map((s) => s.label)) };
 }
 
 function matches(p: MenuProduct, tokens: string[]) {
@@ -62,12 +59,13 @@ export function StoreMenu({ title }: { title: string }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const [indexOpen, setIndexOpen] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lockUntil = useRef(0);
 
-  const { sections, rail, railLabel } = useMemo(() => groupMenu(products), [products]);
+  const { sections, highlights, highlightsLabel, top } = useMemo(() => groupMenu(products), [products]);
   const tokens = useMemo(() => normalize(query).split(" ").filter(Boolean), [query]);
   const searching = tokens.length > 0;
   const shown = useMemo(
@@ -77,13 +75,15 @@ export function StoreMenu({ title }: { title: string }) {
         : sections,
     [sections, tokens, searching],
   );
-  const showRail = !searching && rail.length > 0;
+  const showHighlights = !searching && highlights.length > 0;
+  const showTop = !searching && top.length > 0;
   const tabs: SectionTab[] = useMemo(
     () => [
-      ...(showRail ? [{ id: RAIL_ID, label: railLabel, count: rail.length }] : []),
+      ...(showHighlights ? [{ id: HIGHLIGHTS_ID, label: highlightsLabel, count: highlights.length }] : []),
+      ...(showTop ? [{ id: TOP_ID, label: "Mais pedidos", count: top.length }] : []),
       ...shown.map((s) => ({ id: s.id, label: s.label, count: s.items.length })),
     ],
-    [showRail, railLabel, rail.length, shown],
+    [showHighlights, highlightsLabel, highlights.length, showTop, top.length, shown],
   );
   const tabKey = tabs.map((t) => t.id).join("|");
   const resultCount = shown.reduce((n, s) => n + s.items.length, 0);
@@ -294,6 +294,21 @@ export function StoreMenu({ title }: { title: string }) {
               Cancelar
             </button>
           )}
+          {/* ☰ todas as seções numa lista (cardápio grande não cabe nas abas) */}
+          {tabs.length > 2 && (
+            <button
+              type="button"
+              onClick={() => setIndexOpen(true)}
+              aria-label="Ver todas as seções"
+              aria-haspopup="dialog"
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-card",
+                searchActive && "max-sm:hidden",
+              )}
+            >
+              <Menu className="size-5" />
+            </button>
+          )}
           {tabs.length > 0 && (
             <SectionTabs
               sections={tabs}
@@ -316,12 +331,26 @@ export function StoreMenu({ title }: { title: string }) {
         </p>
       )}
 
-      {/* destaques */}
-      {showRail && (
-        <div id={RAIL_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
-          <h3 className="mb-3 text-[18px] font-semibold text-ink">{railLabel}</h3>
+      {/* destaques escolhidos pela loja: grade de fotos grandes */}
+      {showHighlights && (
+        <div id={HIGHLIGHTS_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
+          <h3 className="mb-3 text-[18px] font-semibold text-ink">{highlightsLabel}</h3>
+          <ul className="stagger grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-5">
+            {highlights.map((p) => (
+              <li key={p.id} className="min-w-0">
+                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={enabled} onOpen={() => openProduct(p.id)} fluid />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* mais pedidos */}
+      {showTop && (
+        <div id={TOP_ID} style={{ scrollMarginTop: "var(--rs-sticky, 130px)" }} className="pt-6">
+          <h3 className="mb-3 text-[18px] font-semibold text-ink">Mais pedidos</h3>
           <div className="stagger no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:px-0">
-            {rail.map((p) => (
+            {top.map((p) => (
               <FeaturedCard
                 key={p.id}
                 p={p}
@@ -353,6 +382,32 @@ export function StoreMenu({ title }: { title: string }) {
           </div>
         ))}
       </div>
+
+      <Sheet open={indexOpen} onClose={() => setIndexOpen(false)} label={`Seções do ${catalogWord(store.kind)}`} size="sm">
+        <div className="px-5 pb-6 pt-7 sm:pt-5">
+          <h3 className="text-[20px] font-semibold text-ink">Seções</h3>
+          <ul className="mt-3 divide-y divide-line">
+            {tabs.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIndexOpen(false);
+                    // espera a janela fechar (ela devolve a rolagem da página) antes de rolar
+                    window.setTimeout(() => goTo(t.id), 320);
+                  }}
+                  aria-current={active === t.id ? "true" : undefined}
+                  className="flex h-14 w-full items-center gap-3 text-left"
+                >
+                  <span className={cn("min-w-0 flex-1 truncate text-[16px]", active === t.id ? "font-semibold text-ink" : "text-fg")}>{t.label}</span>
+                  <span className="text-[13.5px] tabular-nums text-fg-3">{t.count}</span>
+                  <ChevronRight className="size-4 text-fg-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Sheet>
 
       {searching && resultCount === 0 && (
         <div className="mt-6 grid justify-items-center gap-2 px-6 py-12 text-center">
@@ -498,29 +553,36 @@ function FeaturedCard({
   qty,
   canAdd,
   onOpen,
+  fluid = false,
 }: {
   p: MenuProduct;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
+  /** na grade de destaques: ocupa a coluna inteira (no trilho a largura é fixa) */
+  fluid?: boolean;
 }) {
   const off = discountPercent(p);
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="press group flex w-[148px] shrink-0 snap-start flex-col self-start text-left sm:w-[168px]"
+      className={cn(
+        "press group flex flex-col self-start text-left",
+        fluid ? "w-full" : "w-[148px] shrink-0 snap-start sm:w-[168px]",
+      )}
     >
-      <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="zoom-media aspect-square w-full" rounded="rounded-[12px]">
-        {p.topRank != null && (
+      <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="zoom-media aspect-square w-full" rounded={fluid ? "rounded-[16px]" : "rounded-[12px]"}>
+        {/* posição no ranking: só no trilho "Mais pedidos" (na grade de destaques confundiria) */}
+        {p.topRank != null && !fluid && (
           <span className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-white">
             {p.topRank}º
           </span>
         )}
         {qty > 0 && <QtyBadge qty={qty} className="absolute right-2 top-2" />}
-        {canAdd && <AddBadge className="absolute bottom-2 right-2" />}
+        {canAdd && !p.requiresPrescription && <AddBadge className={cn("absolute", fluid ? "bottom-1.5 right-1.5 max-sm:size-7" : "bottom-2 right-2")} />}
       </ItemArt>
-      <span className="mt-2 flex items-center gap-1.5">
+      <span className="mt-2 flex flex-wrap items-center gap-x-1.5">
         {p.priceType === "FROM" && <span className="text-[12px] text-fg-2">a partir de</span>}
         <b className={cn("text-[15px] font-semibold tabular-nums", off ? "text-mint" : "text-ink")}>
           {p.priceType === "QUOTE" ? "Sob orçamento" : money(unitPrice(p))}

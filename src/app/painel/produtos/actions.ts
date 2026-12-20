@@ -15,7 +15,7 @@ import { cleanPriceType } from "@/lib/price-type";
 import { pickSuggestions, readServiceFields } from "@/lib/service-product";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
-import { saveMenuOrderFor } from "@/lib/menu-order-server";
+import { saveMenuOrderFor, type MenuEdits } from "@/lib/menu-order-server";
 import { sectionOf } from "@/lib/menu-order";
 import { lockStore, saveImportRows } from "@/lib/product-import-save";
 import { validatePhotoRows } from "@/lib/product-photo/rows";
@@ -195,10 +195,10 @@ export async function toggleProductAvailable(id: string, next?: boolean) {
 }
 
 /** Grava a ordem arrumada em "Organizar cardápio": ids dos produtos na sequência escolhida */
-export async function saveMenuOrder(ids: string[]) {
+export async function saveMenuOrder(ids: string[], edits?: MenuEdits) {
   const { store } = await requireMerchant();
   try {
-    await saveMenuOrderFor(store.id, ids);
+    await saveMenuOrderFor(store.id, ids, edits);
   } catch {
     return { ok: false, message: "Não foi possível salvar a ordem. Atualize a página e tente de novo." };
   }
