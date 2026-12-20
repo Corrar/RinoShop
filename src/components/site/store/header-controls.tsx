@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share2, Store as StoreIcon } from "lucide-react";
+import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
 import { cn, splitForBadge } from "@/lib/utils";
 import { closedByHours } from "@/lib/hours";
@@ -10,13 +10,10 @@ import { catalogWord, deliveryLabel, pickupLabel } from "@/lib/verticals";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { shareLink } from "@/components/site/share";
 import { VerifiedBadge } from "@/components/brand/verified-badge";
-import { FavoriteButton } from "@/components/site/favorite-button";
+import { COVER_BUTTON, FavoriteButton } from "@/components/site/favorite-button";
 import { deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
 
-const round =
-  "grid size-10 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-[transform,background-color] duration-200 hover:bg-sunken active:scale-90";
-
-/** Botões brancos sobre a capa: voltar, compartilhar e favoritar */
+/** Botões escuros e translúcidos sobre a capa: voltar, favoritar e compartilhar */
 export function CoverControls({ favorite }: { favorite: boolean }) {
   const { store, toast } = useStorePage();
 
@@ -32,15 +29,15 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
   }
 
   return (
-    <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-3 sm:p-4">
-      <BackLink href="/" aria-label="Voltar" className={round}>
-        <ChevronLeft className="size-6" strokeWidth={2} />
+    <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-4">
+      <BackLink href="/" aria-label="Voltar" className={COVER_BUTTON}>
+        <ChevronLeft className="size-[26px] -translate-x-px" strokeWidth={2.4} />
       </BackLink>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={round}>
-          <Share2 className="size-[18px]" />
+      <div className="flex items-center gap-2.5">
+        <FavoriteButton storeId={store.id} initial={favorite} source={store.source} variant="dark" />
+        <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={COVER_BUTTON}>
+          <Share className="size-[20px] -translate-y-px" strokeWidth={2.2} />
         </button>
-        <FavoriteButton storeId={store.id} initial={favorite} source={store.source} className="!size-10" />
       </div>
     </div>
   );
@@ -161,7 +158,7 @@ export function ClosedNotice({ className }: { className?: string }) {
  * Bloco de entrega estilo iFood: seletor Entrega | Retirada (quando a loja
  * oferece os dois) e as linhas de tempo/taxa e horário. Tocar abre "Informações".
  */
-export function InfoPills({ className }: { className?: string }) {
+export function InfoPills({ className, flat = false }: { className?: string; /** no celular, dentro do cartão do cabeçalho: sem cartão próprio */ flat?: boolean }) {
   const { store, openInfo, modes, mode, setMode, neighborhood, deliveryServed, quoteFee, feeRange } = useStorePage();
   const time = deliveryTime(store)?.replace("–", "-");
   // loja com taxa por bairro: a taxa do bairro salvo, ou a faixa de preços
@@ -208,7 +205,12 @@ export function InfoPills({ className }: { className?: string }) {
           })}
         </div>
       )}
-      <div className="divide-y divide-line rounded-[18px] bg-card shadow-float">
+      <div
+        className={cn(
+          "divide-y divide-line rounded-[18px] bg-card shadow-float",
+          flat && "max-md:-mx-4 max-md:rounded-none max-md:border-t max-md:border-line max-md:bg-transparent max-md:shadow-none max-md:[&>button]:px-4",
+        )}
+      >
         <button type="button" onClick={openInfo} className={row}>
           {pickup ? (
             <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
