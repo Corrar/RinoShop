@@ -154,6 +154,18 @@ function InviteFormInner({
             </div>
           </Step>
 
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[22px] bg-card px-5 py-4 shadow-float">
+            <span className="grid gap-0.5">
+              <span className="text-[14.5px] font-semibold text-ink">Loja de teste</span>
+              <span className="text-[13px] text-fg-2">Para testar o app: abre pelo link, mas não aparece para os clientes nem pega vaga do piloto.</span>
+            </span>
+            <span className="relative inline-flex shrink-0">
+              <input type="checkbox" name="testStore" className="peer sr-only" />
+              <span className="h-7 w-12 rounded-full bg-raised transition-colors peer-checked:bg-ink peer-focus-visible:ring-4 peer-focus-visible:ring-ink/10" />
+              <span className="absolute left-1 top-1 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+            </span>
+          </label>
+
           {emailReady && (
             <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[22px] bg-card px-5 py-4 shadow-float">
               <span className="grid gap-0.5">

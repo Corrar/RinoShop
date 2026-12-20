@@ -23,10 +23,10 @@ export const cityStoreWhere = (c: ServedCity): Prisma.StoreWhereInput => ({
 });
 
 /**
- * Lojas que aparecem nas vitrines: visíveis e da cidade que o cliente está vendo.
- * Página da loja, pedido e favoritos não filtram cidade (link direto sempre abre).
+ * Lojas que aparecem nas vitrines: visíveis, da cidade que o cliente está vendo e que não são
+ * loja de teste. Página da loja, pedido e favoritos não filtram cidade nem teste (link direto sempre abre).
  */
 export async function listingStoreWhere(city?: ServedCity): Promise<Prisma.StoreWhereInput> {
   const [visible, c] = await Promise.all([visibleStoreWhere(), city ?? currentCity()]);
-  return { AND: [visible, cityStoreWhere(c)] };
+  return { AND: [visible, cityStoreWhere(c), { isTest: false }] };
 }

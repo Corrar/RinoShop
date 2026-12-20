@@ -20,7 +20,7 @@ export default async function NewStorePage() {
       orderBy: { sortOrder: "asc" },
       select: { id: true, name: true, slug: true, icon: true, color: true },
     }),
-    db.store.count({ where: { status: "ACTIVE", deletedAt: null } }),
+    db.store.count({ where: { status: "ACTIVE", deletedAt: null, isTest: false } }),
   ]);
   return (
     <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-6 pb-10">

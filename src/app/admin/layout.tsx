@@ -33,7 +33,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireAdmin();
   const [badges, liveStores, pushKey] = await Promise.all([
     getAdminBadges(),
-    db.store.count({ where: { status: "ACTIVE" } }),
+    db.store.count({ where: { status: "ACTIVE", isTest: false } }),
     pushPublicKey(),
   ]);
   const pending = badges.pendingStores + badges.pendingPromos;

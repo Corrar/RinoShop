@@ -16,7 +16,8 @@ export async function getFunnel(days: number, now = new Date()) {
   // a primeira sacola medida marca o início da medição (índice type+createdAt)
   const first = await db.storeEvent.findFirst({ where: { type: "CART_ADD" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   const { since, clamped } = funnelWindow(days, now, first?.createdAt ?? null);
-  const inRange = { createdAt: { gte: since, lte: now } };
+  // loja de teste não entra no funil (os testes do app distorceriam a conversão)
+  const inRange = { createdAt: { gte: since, lte: now }, store: { isTest: false } };
   const [events, direct, blocks, orders] = await Promise.all([
     db.storeEvent.groupBy({ by: ["storeId", "type"], where: { ...inRange, type: { in: [...FUNNEL_TYPES] } }, _count: { _all: true } }),
     // "mandar o pedido no WhatsApp" (refId order) é parte do pedido, não contato por fora

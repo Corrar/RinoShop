@@ -14,6 +14,9 @@ import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { notifyOwnerApproved, notifyOwnerRejected, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { getSettings } from "@/lib/settings";
+import { defaultPlan, initialSubscription, uniqueSlug } from "@/lib/stores";
+import { DEFAULT_CITY } from "@/lib/served-cities";
 
 /** Mudanças em loja afetam o app público, o caixa e as listas do admin */
 function revalidateStore(id?: string) {
@@ -156,4 +159,64 @@ export async function rerunVerification(_prev: ActionState, fd: FormData): Promi
     } catch {}
   });
   return ok("Verificação iniciada. Atualize a página em cerca de um minuto para ver o parecer.");
+}
+
+/** Aberta o dia todo, todos os dias: a loja de teste nunca trava o teste por horário */
+const ALL_DAY = JSON.stringify(Object.fromEntries(Array.from({ length: 7 }, (_, d) => [String(d), [["00:00", "23:59"]]])));
+
+const TEST_PRODUCTS = [
+  { name: "Bolo de pote de chocolate", description: "Produto de exemplo da loja de teste.", price: 1200, section: "Doces" },
+  { name: "Brigadeiro gourmet", description: "Produto de exemplo da loja de teste.", price: 350, section: "Doces" },
+  { name: "Coxinha de frango", description: "Produto de exemplo da loja de teste.", price: 700, section: "Salgados" },
+  { name: "Suco natural 500 ml", description: "Produto de exemplo da loja de teste.", price: 900, section: "Bebidas" },
+];
+
+/**
+ * Loja de teste do admin, com um clique: ativa, fora das vitrines e das contagens, sem vaga do
+ * piloto, aberta o dia todo e com produtos de exemplo. O admin testa o lojista no /painel e o
+ * cliente com outra conta. Já existe: abre a mesma.
+ */
+export async function createTestStore(): Promise<ActionState> {
+  const admin = await requireAdmin();
+  const own = await db.store.findMany({
+    where: { ownerId: admin.id, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, isTest: true },
+  });
+  const existing = own.find((s) => s.isTest);
+  if (existing) redirect(`/admin/lojas/${existing.id}`);
+  // o /painel abre a primeira loja da conta: com uma loja real, a de teste ficaria escondida
+  if (own.length)
+    return fail("Sua conta já é dona de uma loja. Use \"Cadastrar loja\" com a opção \"Loja de teste\" e outro e-mail.");
+  const category =
+    (await db.category.findFirst({ where: { active: true, slug: "acai-e-doces" }, select: { id: true, color: true } })) ??
+    (await db.category.findFirstOrThrow({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, color: true } }));
+  const [settings, plan] = await Promise.all([getSettings(), defaultPlan()]);
+  const store = await db.store.create({
+    data: {
+      slug: await uniqueSlug("loja-de-teste"),
+      ownerId: admin.id,
+      categoryId: category.id,
+      name: "Loja de teste",
+      tagline: "Loja para testar o app. Não aparece para os clientes.",
+      isTest: true,
+      status: "ACTIVE",
+      brandColor: category.color || "#EE5641",
+      address: "Rua de Teste, 100",
+      neighborhood: "Centro",
+      city: DEFAULT_CITY.name,
+      state: DEFAULT_CITY.uf,
+      openingHours: ALL_DAY,
+      pickupAvailable: true,
+      deliveryAvailable: true,
+      deliveryFee: 500,
+      deliveryTimeMin: 20,
+      deliveryTimeMax: 40,
+      products: { create: TEST_PRODUCTS.map((p, i) => ({ ...p, sortOrder: i })) },
+      ...(plan ? { subscription: { create: initialSubscription(plan.id, settings) } } : {}),
+    },
+    select: { id: true },
+  });
+  revalidatePath("/admin/lojas");
+  redirect(`/admin/lojas/${store.id}`);
 }
