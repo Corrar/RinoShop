@@ -34,3 +34,9 @@ export function initialSubscription(
     ? { planId, status: "TRIAL", currentPeriodEnd: new Date(Date.now() + settings.trialDays * DAY) }
     : { planId, status: "FREE" };
 }
+
+/** A conta é dona de uma loja não excluída? (usado para o atalho "Minha loja" do admin) */
+export async function ownsActiveStore(userId: string) {
+  const store = await db.store.findFirst({ where: { ownerId: userId, deletedAt: null }, select: { id: true } });
+  return Boolean(store);
+}

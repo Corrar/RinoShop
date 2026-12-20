@@ -23,6 +23,7 @@ import { number } from "@/lib/format";
 import { Emoji } from "@/components/brand/emoji";
 import { pushPublicKey } from "@/lib/push";
 import { AdminPushAuto } from "@/components/admin/admin-push-auto";
+import { ownsActiveStore } from "@/lib/stores";
 
 export const metadata: Metadata = {
   title: { default: "Admin", template: "%s · Admin Vitraa" },
@@ -31,10 +32,11 @@ export const metadata: Metadata = {
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireAdmin();
-  const [badges, liveStores, pushKey] = await Promise.all([
+  const [badges, liveStores, pushKey, ownStore] = await Promise.all([
     getAdminBadges(),
     db.store.count({ where: { status: "ACTIVE", isTest: false } }),
     pushPublicKey(),
+    ownsActiveStore(user.id),
   ]);
   const pending = badges.pendingStores + badges.pendingPromos;
 
@@ -117,6 +119,16 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
             Ver o app
             <ArrowUpRight className="size-4 text-fg-3" />
           </Link>
+          {/* a loja de teste do admin é gerenciada pelo painel do lojista */}
+          {ownStore && (
+            <Link
+              href="/painel"
+              className="flex h-9 items-center justify-between rounded-xl px-3 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+            >
+              Minha loja (painel do lojista)
+              <Store className="size-4 text-fg-3" />
+            </Link>
+          )}
           <ShellUser name={user.name} subtitle={user.email} href="/admin/configuracoes" />
         </div>
       }

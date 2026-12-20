@@ -7,7 +7,8 @@ import { ChevronDown, Heart, LayoutDashboard, LogOut, ReceiptText, Shield, Smart
 import { logout } from "@/app/(auth)/actions";
 import { cn } from "@/lib/utils";
 
-export type SiteUser = { name: string; email: string; role: string } | null;
+/** store: mostra o atalho "Minha loja" (lojista, ou admin dono de uma loja como a de teste) */
+export type SiteUser = { name: string; email: string; role: string; store?: boolean } | null;
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
   return (
@@ -31,7 +32,7 @@ export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>
       <Link href="/perfil" className={item} onClick={onNavigate}>
         <UserRound /> Meu perfil
       </Link>
-      {user.role === "MERCHANT" && (
+      {user.store && (
         <Link href="/painel" className={cn(item, "text-fg")} onClick={onNavigate}>
           <LayoutDashboard /> Minha loja
         </Link>
