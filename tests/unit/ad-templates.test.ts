@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { adTemplates } from "@/lib/ad-templates";
+import { money } from "@/lib/format";
+
+const store = { name: "Doceria da Ana", tagline: "Doces caseiros feitos todo dia" };
+const p = (o: Partial<Parameters<typeof adTemplates>[1][number]> = {}) => ({
+  id: "p1",
+  name: "Bolo de pote",
+  price: 1400,
+  promoPrice: null,
+  imageUrl: "/b.webp",
+  priceType: "FIXED",
+  ...o,
+});
+
+describe("adTemplates: modelos prontos para o anúncio", () => {
+  it("produto vira anúncio com nome e preço, foto e botão de pedir", () => {
+    const [t] = adTemplates(store, [p()], []);
+    expect(t).toMatchObject({
+      kind: "product",
+      label: "Bolo de pote",
+      title: `Bolo de pote por ${money(1400)}`,
+      subtitle: "Doces caseiros feitos todo dia",
+      ctaLabel: "Pedir agora",
+      imageUrl: "/b.webp",
+      couponId: null,
+    });
+  });
+
+  it("produto em promoção mostra o preço de antes no subtítulo", () => {
+    const [t] = adTemplates(store, [p({ promoPrice: 1100 })], []);
+    expect(t.title).toBe(`Bolo de pote por ${money(1100)}`);
+    expect(t.subtitle).toBe(`De ${money(1400)} por ${money(1100)}`);
+  });
+
+  it("preço a partir de e sob orçamento", () => {
+    expect(adTemplates(store, [p({ priceType: "FROM" })], [])[0].title).toBe(`Bolo de pote a partir de ${money(1400)}`);
+    const q = adTemplates(store, [p({ priceType: "QUOTE", price: 0 })], [])[0];
+    expect(q.title).toBe("Bolo de pote");
+    expect(q.ctaLabel).toBe("Ver loja");
+  });
+
+  it("nome longo: título cabe em 40 letras (sem preço se precisar)", () => {
+    const [t] = adTemplates(store, [p({ name: "Torta holandesa de chocolate belga grande" })], []);
+    expect(t.title.length).toBeLessThanOrEqual(40);
+    expect(t.title.startsWith("Torta holandesa")).toBe(true);
+  });
+
+  it("produtos em promoção e com foto vêm primeiro, no máximo 6", () => {
+    const list = [
+      p({ id: "a", name: "Sem foto", imageUrl: null }),
+      p({ id: "b", name: "Com foto" }),
+      p({ id: "c", name: "Promo", promoPrice: 900 }),
+      ...Array.from({ length: 8 }, (_, i) => p({ id: `x${i}`, name: `Item ${i}` })),
+    ];
+    const ts = adTemplates(store, list, []).filter((t) => t.kind === "product");
+    expect(ts).toHaveLength(6);
+    expect(ts[0].label).toBe("Promo");
+    expect(ts.map((t) => t.label)).not.toContain("Sem foto");
+  });
+
+  it("produto sem foto também vira modelo (texto com o preço)", () => {
+    const [t] = adTemplates(store, [p({ imageUrl: null })], []);
+    expect(t).toMatchObject({ kind: "product", label: "Bolo de pote", imageUrl: null });
+  });
+
+  it("cupom vira anúncio ligado ao cupom", () => {
+    const t = adTemplates(store, [], [{ id: "c1", code: "BEMVINDO", title: "10% no primeiro pedido" }]).find((x) => x.kind === "coupon");
+    expect(t).toMatchObject({
+      label: "Cupom BEMVINDO",
+      title: "10% no primeiro pedido",
+      subtitle: "Use o código BEMVINDO no app",
+      ctaLabel: "Pegar cupom",
+      couponId: "c1",
+      imageUrl: null,
+    });
+  });
+
+  it("sempre há modelos de texto, mesmo sem produtos nem cupons", () => {
+    const ts = adTemplates(store, [], []);
+    expect(ts.map((t) => t.label)).toEqual(["Novidade", "Promoção da semana"]);
+    expect(ts[0].title).toBe("Novidade na Doceria da Ana");
+    for (const t of ts) {
+      expect(t.title.length).toBeGreaterThanOrEqual(3);
+      expect(t.title.length).toBeLessThanOrEqual(40);
+      expect(t.subtitle.length).toBeLessThanOrEqual(70);
+    }
+  });
+});

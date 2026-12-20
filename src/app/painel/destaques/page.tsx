@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, House, LayoutGrid, Plus, QrCode, Search, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, House, LayoutGrid, Plus, QrCode, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AD_TYPES, PROMOTION_STATUS_LABEL, type PromotionStatus } from "@/lib/constants";
@@ -9,7 +9,7 @@ import { cn, readableOn } from "@/lib/utils";
 import { BigHeader, SURFACE, StatCell } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { SavedToast } from "@/components/painel/limit-meter";
-import { getAdRemainingSlots } from "@/lib/queries/merchant";
+import { getAdRemainingSlots, localDayKey } from "@/lib/queries/merchant";
 import { cancelPromotion } from "./actions";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { AppUnavailable } from "@/components/painel/app-unavailable";
@@ -190,6 +190,20 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                     </p>
                     {status === "REJECTED" && p.rejectReason && (
                       <p className="text-[13px] font-medium text-danger">Motivo: {p.rejectReason}</p>
+                    )}
+                    {/* repetir o mesmo anúncio sem montar de novo; no ar: renova a partir do fim */}
+                    {!inApp && status !== "PENDING_PAYMENT" && (
+                      <Link
+                        href={
+                          status === "ACTIVE" || status === "PENDING_REVIEW"
+                            ? `/painel/destaques/novo?de=${p.id}&inicio=${localDayKey(p.endsAt)}`
+                            : `/painel/destaques/novo?de=${p.id}`
+                        }
+                        className="mt-1 inline-flex h-9 w-fit items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink"
+                      >
+                        <RotateCcw className="size-3.5" />
+                        {status === "ACTIVE" || status === "PENDING_REVIEW" ? "Renovar" : "Repetir"}
+                      </Link>
                     )}
                   </div>
 

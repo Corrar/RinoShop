@@ -8,7 +8,8 @@ import { blockPurchaseInApp } from "@/lib/app-mode-server";
 import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { getPaymentProvider, paymentsUnavailable } from "@/lib/payments";
-import { getAdRemainingSlots, promotionWindow, todayKey } from "@/lib/queries/merchant";
+import { adSpans, getAdRemainingSlots, localDayKey, promotionWindow, todayKey } from "@/lib/queries/merchant";
+import { nextFreeStart } from "@/lib/ad-slots";
 import { formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { imageUrl } from "@/components/painel/schemas";
 
@@ -64,6 +65,28 @@ export async function checkAvailability(input: {
     total: ad.pricePerDay * days,
     endDay,
   };
+}
+
+/**
+ * Próxima data de início com vaga em todos os dias escolhidos (a partir da data
+ * pedida ou de hoje). Usada quando o período escolhido está lotado.
+ */
+export async function findNextFreeStart(input: { adProductId: string; startDay: string; days: number }): Promise<string | null> {
+  await requireMerchant();
+  const parsed = periodSchema.safeParse(input);
+  if (!parsed.success) return null;
+  const { adProductId, days } = parsed.data;
+  const today = todayKey();
+  const from = parsed.data.startDay > today ? parsed.data.startDay : today;
+  const ad = await db.adProduct.findFirst({ where: { id: adProductId, active: true } });
+  if (!ad) return null;
+  const { start } = promotionWindow(from, 1);
+  const lastStart = promotionWindow(today, MAX_AHEAD_DAYS + 1).end.getTime() - DAY;
+  const ahead = Math.max(0, Math.round((lastStart - start.getTime()) / DAY));
+  const spans = await adSpans(ad.id, start, new Date(lastStart + days * DAY));
+  const found = nextFreeStart(spans, ad.maxActive, start, days, ahead);
+  // meio-dia evita cair no dia anterior pelo fuso
+  return found ? localDayKey(new Date(found.getTime() + 12 * 3_600_000)) : null;
 }
 
 const checkoutSchema = periodSchema.extend({

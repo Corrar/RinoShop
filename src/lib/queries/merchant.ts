@@ -4,6 +4,7 @@ import type { EventSource } from "@/lib/constants";
 import { checklistItems, type ReadinessStore } from "@/lib/store-readiness";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { dayStart, localDayKey } from "@/lib/dates";
+import { remainingSlots } from "@/lib/ad-slots";
 import { readOrderItems } from "@/lib/orders";
 import { priceEstimate } from "@/lib/price-type";
 
@@ -207,17 +208,15 @@ export const SLOT_STATUSES = ["ACTIVE", "PENDING_REVIEW"];
  * maior número de destaques simultâneos em qualquer dia do período.
  */
 export async function getAdRemainingSlots(adProductId: string, maxActive: number, start: Date, end: Date) {
-  const overlapping = await db.promotion.findMany({
+  return remainingSlots(await adSpans(adProductId, start, end), maxActive, start, end);
+}
+
+/** Destaques que ocupam vaga deste tipo e cruzam o período */
+export async function adSpans(adProductId: string, start: Date, end: Date) {
+  return db.promotion.findMany({
     where: { adProductId, status: { in: SLOT_STATUSES }, startsAt: { lt: end }, endsAt: { gt: start } },
     select: { startsAt: true, endsAt: true },
   });
-  let peak = 0;
-  for (let t = start.getTime(); t < end.getTime(); t += DAY) {
-    const dayEnd = Math.min(t + DAY, end.getTime());
-    const n = overlapping.filter((p) => p.startsAt.getTime() < dayEnd && p.endsAt.getTime() > t).length;
-    if (n > peak) peak = n;
-  }
-  return Math.max(0, maxActive - peak);
 }
 
 /** Período de um destaque: começa à 00:00 (Rinópolis) do dia escolhido */

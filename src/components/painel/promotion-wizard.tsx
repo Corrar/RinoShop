@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,9 +10,12 @@ import {
   House,
   LayoutGrid,
   Loader2,
+  Package,
   QrCode,
   Search,
   Sparkles,
+  Ticket,
+  Type,
 } from "lucide-react";
 import { Field, Input, Select } from "@/components/ui/field";
 import { ImageInput } from "@/components/ui/image-input";
@@ -23,6 +26,27 @@ import type { ActionState } from "./action-state";
 import { ColorField, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { PlacementPreview } from "./ad-preview";
 import type { PreviewStore } from "./store-preview";
+import type { AdTemplate } from "@/lib/ad-templates";
+import { parseAdDraft, type AdDraft } from "@/lib/ad-draft";
+import { createLocalStore, type LocalStore } from "@/components/site/cart/local-store";
+
+/** Guarda o rascunho com a hora (para expirar depois de alguns dias) */
+function saveDraft(store: LocalStore<AdDraft | null>, d: Omit<AdDraft, "savedAt">) {
+  store.set({ ...d, savedAt: Date.now() });
+}
+
+/** Anúncio vindo de "Repetir" / "Renovar" um destaque anterior */
+export type WizardInitial = {
+  type: string;
+  title: string;
+  subtitle: string;
+  bgColor: string;
+  imageUrl: string;
+  ctaLabel: string;
+  couponId: string;
+  days: number;
+  startDay: string;
+};
 
 export type WizardAd = {
   id: string;
@@ -64,9 +88,17 @@ export function PromotionWizard({
   maxDay,
   checkAvailability,
   checkout,
+  initial,
+  storeId,
+  templates,
+  findNextFreeStart,
 }: {
   ads: WizardAd[];
   initialType?: string;
+  initial?: WizardInitial;
+  storeId: string;
+  templates: AdTemplate[];
+  findNextFreeStart: (input: { adProductId: string; startDay: string; days: number }) => Promise<string | null>;
   store: PreviewStore & { logoUrl: string | null };
   coupons: { id: string; code: string; title: string }[];
   today: string;
@@ -76,20 +108,68 @@ export function PromotionWizard({
 }) {
   const { state, pending, onSubmit, err } = useActionForm(checkout);
   const formRef = useRef<HTMLFormElement>(null);
-  const initial = ads.find((a) => a.type === initialType) ?? ads[0];
-  const [step, setStep] = useState(initialType && initial ? 1 : 0);
-  const [adId, setAdId] = useState(initial?.id ?? "");
+  const firstAd = ads.find((a) => a.type === (initial?.type ?? initialType)) ?? ads[0];
+  // repetir: o anúncio já está pronto, vai direto para as datas
+  const [step, setStep] = useState(initial && firstAd ? 2 : initialType && firstAd ? 1 : 0);
+  const [adId, setAdId] = useState(firstAd?.id ?? "");
   const ad = ads.find((a) => a.id === adId);
 
-  const [title, setTitle] = useState(store.name.slice(0, 40));
-  const [subtitle, setSubtitle] = useState(store.tagline.slice(0, 70));
-  const [bgColor, setBgColor] = useState("#EA1D2C");
-  const [cta, setCta] = useState("Ver loja");
-  const [couponId, setCouponId] = useState("");
-  const [startDay, setStartDay] = useState(today);
-  const [days, setDays] = useState(7);
+  const brand = /^#[0-9a-fA-F]{6}$/.test(store.brandColor ?? "") ? store.brandColor! : "#EA1D2C";
+  const [title, setTitle] = useState(initial?.title ?? store.name.slice(0, 40));
+  const [subtitle, setSubtitle] = useState(initial?.subtitle ?? store.tagline.slice(0, 70));
+  const [bgColor, setBgColor] = useState(initial?.bgColor ?? brand);
+  const [cta, setCta] = useState(initial?.ctaLabel ?? "Ver loja");
+  const [couponId, setCouponId] = useState(initial?.couponId ?? "");
+  const [startDay, setStartDay] = useState(initial?.startDay ?? today);
+  const [days, setDays] = useState(initial?.days ?? 7);
   const [stepError, setStepError] = useState<string | null>(null);
-  const imageUrl = useHiddenInputValue(formRef, "imageUrl", "");
+  const [picked, setPicked] = useState<string | null>(null);
+  // imagem pré-preenchida (modelo, rascunho ou repetir): remonta o campo com ela
+  const [imgSeed, setImgSeed] = useState({ key: 0, url: initial?.imageUrl ?? "" });
+  const imageUrl = useHiddenInputValue(formRef, "imageUrl", initial?.imageUrl ?? "");
+
+  /* rascunho no aparelho: sair no meio não perde o anúncio */
+  const draftStore = useMemo(() => createLocalStore(`vitraa:destaque:${storeId}`, null, (v) => parseAdDraft(v)), [storeId]);
+  const draft = useSyncExternalStore(draftStore.subscribe, draftStore.get, draftStore.getServer);
+  const [touched, setTouched] = useState(false);
+  const edit =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      setTouched(true);
+      set(v);
+    };
+  const adType = ad?.type ?? "";
+  useEffect(() => {
+    if (!touched) return;
+    saveDraft(draftStore, { adType, title, subtitle, bgColor, ctaLabel: cta, couponId, imageUrl, days });
+  }, [touched, draftStore, adType, title, subtitle, bgColor, cta, couponId, imageUrl, days]);
+  const offerDraft = !touched && !initial && draft && draft.title.trim().length >= 3 ? draft : null;
+
+  function applyTemplate(t: AdTemplate) {
+    setTouched(true);
+    setPicked(t.id);
+    setTitle(t.title);
+    setSubtitle(t.subtitle);
+    setCta(t.ctaLabel);
+    setCouponId(t.couponId ?? "");
+    setImgSeed((s) => ({ key: s.key + 1, url: t.imageUrl ?? "" }));
+    setStepError(null);
+  }
+  function resumeDraft() {
+    if (!draft) return;
+    setTouched(true);
+    const a = ads.find((x) => x.type === draft.adType);
+    if (a) setAdId(a.id);
+    setTitle(draft.title);
+    setSubtitle(draft.subtitle);
+    setBgColor(draft.bgColor);
+    setCta(CTAS.includes(draft.ctaLabel) ? draft.ctaLabel : "Ver loja");
+    setCouponId(coupons.some((c) => c.id === draft.couponId) ? draft.couponId : "");
+    setDays(draft.days);
+    setImgSeed((s) => ({ key: s.key + 1, url: draft.imageUrl }));
+    setStepError(null);
+    setStep(a ? 1 : 0);
+  }
 
   const coupon = coupons.find((c) => c.id === couponId);
   const creative = {
@@ -119,6 +199,21 @@ export function PromotionWizard({
   }, [adId, startDay, days, checkAvailability]);
   const checking = !avail || avail.key !== key;
   const availability = checking ? null : avail.data;
+
+  // período lotado: procura a próxima data que cabe o período inteiro
+  const [nextFree, setNextFree] = useState<{ key: string; day: string | null } | null>(null);
+  const full = availability != null && !availability.ok && availability.remaining === 0;
+  useEffect(() => {
+    if (!full) return;
+    let alive = true;
+    findNextFreeStart({ adProductId: adId, startDay, days })
+      .then((day) => alive && setNextFree({ key: `${adId}|${startDay}|${days}`, day }))
+      .catch(() => alive && setNextFree({ key: `${adId}|${startDay}|${days}`, day: null }));
+    return () => {
+      alive = false;
+    };
+  }, [full, adId, startDay, days, findNextFreeStart]);
+  const suggestion = full && nextFree?.key === key ? nextFree : null;
   const total = (ad?.pricePerDay ?? 0) * days;
 
   function validate(s: number) {
@@ -155,6 +250,8 @@ export function PromotionWizard({
           go(step + 1);
           return;
         }
+        // pagamento: o rascunho já virou destaque
+        draftStore.remove();
         onSubmit(e);
       }}
       className="grid scroll-mt-20 gap-6"
@@ -164,6 +261,34 @@ export function PromotionWizard({
       <input type="hidden" name="days" value={days} />
       <input type="hidden" name="ctaLabel" value={cta} />
       <input type="hidden" name="couponId" value={couponId} />
+
+      {offerDraft && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[22px] bg-card p-4 shadow-float sm:px-5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink">
+            <CalendarDays className="size-[18px]" />
+          </span>
+          <p className="min-w-0 flex-1 text-[14px] leading-snug text-fg-2">
+            <b className="block truncate font-semibold text-ink">Continuar o anúncio “{offerDraft.title}”?</b>
+            Você começou a montar e não terminou. Está guardado neste aparelho.
+          </p>
+          <div className="flex gap-2 max-sm:w-full">
+            <button
+              type="button"
+              onClick={() => draftStore.remove()}
+              className="h-10 rounded-full border-[1.5px] border-line-2 px-4 text-[13.5px] font-semibold text-fg-2 transition-colors hover:border-ink hover:text-ink max-sm:flex-1"
+            >
+              Descartar
+            </button>
+            <button
+              type="button"
+              onClick={resumeDraft}
+              className="h-10 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90 max-sm:flex-1"
+            >
+              Continuar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* progresso */}
       <ol className="grid grid-cols-4 gap-2 rounded-[28px] bg-card p-4 shadow-float sm:p-5">
@@ -216,6 +341,7 @@ export function PromotionWizard({
                     key={a.id}
                     type="button"
                     onClick={() => {
+                      setTouched(true);
                       setAdId(a.id);
                       setStepError(null);
                     }}
@@ -264,15 +390,55 @@ export function PromotionWizard({
           {/* PASSO 2 */}
           <section className={cn("grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6", step !== 1 && "hidden")}>
             <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Monte seu anúncio</h2>
+            {templates.length > 0 && (
+              <div className="grid gap-2">
+                <p className="text-[13.5px] font-medium text-fg-2">Comece com um modelo pronto e ajuste se quiser</p>
+                <ul className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6" aria-label="Modelos de anúncio">
+                  {templates.map((t) => {
+                    const on = picked === t.id;
+                    const Icon = t.kind === "coupon" ? Ticket : t.kind === "product" ? Package : Type;
+                    return (
+                      <li key={t.id} className="shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => applyTemplate(t)}
+                          aria-pressed={on}
+                          className={cn(
+                            "flex h-14 max-w-[220px] items-center gap-2.5 rounded-[16px] border-[1.5px] bg-card py-1.5 pl-1.5 pr-3.5 text-left transition-[border-color,transform] active:scale-[.98]",
+                            on ? "border-ink" : "border-line hover:border-line-2",
+                          )}
+                        >
+                          {t.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={t.imageUrl} alt="" className="size-10 shrink-0 rounded-[11px] object-cover" />
+                          ) : (
+                            <span className="grid size-10 shrink-0 place-items-center rounded-[11px] bg-sunken text-ink">
+                              <Icon className="size-[18px]" />
+                            </span>
+                          )}
+                          <span className="min-w-0">
+                            <span className="block truncate text-[13.5px] font-semibold text-ink">{t.label}</span>
+                            <span className="block text-[11.5px] text-fg-3">
+                              {t.kind === "product" ? "Produto" : t.kind === "coupon" ? "Cupom" : "Texto pronto"}
+                            </span>
+                          </span>
+                          {on && <Check className="size-4 shrink-0 text-ink" />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             <Field label="Título" htmlFor="ad-title" error={err("title")} hint={`Curto e direto. Ex.: “Smash duplo por R$ 24,90”. ${title.length}/40`}>
-              <Input id="ad-title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} />
+              <Input id="ad-title" name="title" value={title} onChange={(e) => edit(setTitle)(e.target.value)} maxLength={40} />
             </Field>
             <Field label="Subtítulo (opcional)" htmlFor="ad-subtitle" error={err("subtitle")} hint={`${subtitle.length}/70`}>
-              <Input id="ad-subtitle" name="subtitle" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={70} placeholder="Só esta semana, entrega grátis no Centro" />
+              <Input id="ad-subtitle" name="subtitle" value={subtitle} onChange={(e) => edit(setSubtitle)(e.target.value)} maxLength={70} placeholder="Só esta semana, entrega grátis no Centro" />
             </Field>
             <div className="grid items-start gap-4 sm:grid-cols-2">
               <Field label="Texto do botão" htmlFor="ad-cta">
-                <Select id="ad-cta" value={cta} onChange={(e) => setCta(e.target.value)}>
+                <Select id="ad-cta" value={cta} onChange={(e) => edit(setCta)(e.target.value)}>
                   {CTAS.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
@@ -283,7 +449,7 @@ export function PromotionWizard({
                   id="ad-coupon"
                   value={couponId}
                   onChange={(e) => {
-                    setCouponId(e.target.value);
+                    edit(setCouponId)(e.target.value);
                     if (e.target.value && cta === "Ver loja") setCta("Pegar cupom");
                   }}
                   disabled={!coupons.length}
@@ -298,11 +464,11 @@ export function PromotionWizard({
               </Field>
             </div>
             <Field label="Cor de fundo" error={err("bgColor")}>
-              <ColorField name="bgColor" value={bgColor} onChange={setBgColor} swatches={AD_SWATCHES} />
+              <ColorField name="bgColor" value={bgColor} onChange={edit(setBgColor)} swatches={[...new Set([brand, ...AD_SWATCHES])]} />
             </Field>
             <div className={cn(ad?.type !== "HOME_HERO" && "hidden")}>
               <Field label="Imagem de fundo (opcional)" hint="Foto do produto ou da fachada. Se enviar, ela substitui a cor de fundo." error={err("imageUrl")}>
-                <ImageInput name="imageUrl" aspect="banner" label="Enviar imagem do banner" crop />
+                <ImageInput key={imgSeed.key} name="imageUrl" defaultValue={imgSeed.url} aspect="banner" label="Enviar imagem do banner" crop />
               </Field>
             </div>
           </section>
@@ -318,7 +484,7 @@ export function PromotionWizard({
                   value={startDay}
                   min={today}
                   max={maxDay}
-                  onChange={(e) => setStartDay(e.target.value || today)}
+                  onChange={(e) => edit(setStartDay)(e.target.value || today)}
                 />
               </Field>
               <Field label="Quantos dias" error={err("days")}>
@@ -327,7 +493,7 @@ export function PromotionWizard({
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setDays(d)}
+                      onClick={() => edit(setDays)(d)}
                       className={cn(
                         "h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors",
                         days === d ? "border-ink bg-ink text-white" : "border-line-2 text-fg-2 hover:border-ink hover:text-ink",
@@ -341,7 +507,7 @@ export function PromotionWizard({
                     min={1}
                     max={60}
                     value={days}
-                    onChange={(e) => setDays(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                    onChange={(e) => edit(setDays)(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
                     className="w-20 text-center"
                     aria-label="Outro número de dias"
                   />
@@ -376,10 +542,29 @@ export function PromotionWizard({
                     </span>
                   </>
                 ) : (
-                  <>
-                    <CircleAlert className="size-4 text-[#946200]" />
-                    <span className="text-[#946200]">{availability?.message}</span>
-                  </>
+                  <span className="grid min-w-0 flex-1 gap-2">
+                    <span className="flex items-start gap-2">
+                      <CircleAlert className="mt-px size-4 shrink-0 text-[#946200]" />
+                      <span className="text-[#946200]">{availability?.message}</span>
+                    </span>
+                    {full &&
+                      (!suggestion ? (
+                        <span className="flex items-center gap-2 text-fg-3">
+                          <Loader2 className="size-4 animate-spin" /> Procurando a próxima data com vaga…
+                        </span>
+                      ) : suggestion.day ? (
+                        <button
+                          type="button"
+                          onClick={() => edit(setStartDay)(suggestion.day!)}
+                          className="inline-flex h-10 w-fit items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90"
+                        >
+                          <CalendarDays className="size-4" />
+                          Começar em {date(`${suggestion.day}T12:00:00`, { day: "2-digit", month: "short" })}, que tem vaga
+                        </button>
+                      ) : (
+                        <span className="text-fg-2">Sem vaga para {days} dias nos próximos 90 dias. Tente menos dias ou outro lugar.</span>
+                      ))}
+                  </span>
                 )}
               </div>
             </div>
