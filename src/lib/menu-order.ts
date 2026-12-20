@@ -56,3 +56,35 @@ export function hiddenByPlan({ raw, shown, limit, dirty }: { raw: string[]; show
   if (limit == null) return new Set();
   return new Set((dirty ? shown : raw).slice(limit));
 }
+
+/** mesmo limite do formulário do produto */
+export const SECTION_MAX = 40;
+
+/** Nome de seção limpo (espaços sobrando, até 40 caracteres); vazio = inválido */
+export function cleanSectionName(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.replace(/\s+/g, " ").trim().slice(0, SECTION_MAX).trim();
+  return s || null;
+}
+
+/**
+ * Renomeia uma seção na tela de organizar. Se o nome novo já é de outra seção, as duas viram
+ * uma só, no lugar da que já existia (os produtos da renomeada vão para o fim dela).
+ */
+export function renameSection<G extends { section: string; items: unknown[] }>(groups: G[], from: string, to: string): G[] {
+  const name = cleanSectionName(to);
+  if (!name || name === from) return groups;
+  const source = groups.find((g) => g.section === from);
+  if (!source) return groups;
+  const target = groups.find((g) => g.section === name);
+  if (!target) return groups.map((g) => (g === source ? { ...g, section: name } : g));
+  return groups.filter((g) => g !== source).map((g) => (g === target ? { ...g, items: [...g.items, ...source.items] } : g));
+}
+
+/** produtos que trocaram de seção entre duas versões da tela: { id: seção nova } */
+export function sectionChanges(before: { section: string; items: { id: string }[] }[], after: { section: string; items: { id: string }[] }[]): Record<string, string> {
+  const was = new Map(before.flatMap((g) => g.items.map((i) => [i.id, g.section] as const)));
+  const out: Record<string, string> = {};
+  for (const g of after) for (const i of g.items) if (was.get(i.id) !== g.section) out[i.id] = g.section;
+  return out;
+}

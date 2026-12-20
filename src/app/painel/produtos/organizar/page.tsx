@@ -16,7 +16,7 @@ export default async function OrganizarPage() {
     db.product.findMany({
       where: { storeId: store.id },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      select: { id: true, name: true, section: true, sortOrder: true, imageUrl: true, available: true, tags: true },
+      select: { id: true, name: true, section: true, sortOrder: true, imageUrl: true, available: true, tags: true, featured: true, requiresPrescription: true },
     }),
     getStoreLimits(store.id),
   ]);
@@ -28,6 +28,8 @@ export default async function OrganizarPage() {
       imageUrl: p.imageUrl,
       available: p.available,
       emoji: productEmoji(p, store.category),
+      featured: p.featured && !p.requiresPrescription,
+      rx: p.requiresPrescription,
     })),
   }));
   // acima do limite do plano (ex.: plano rebaixado), a loja mostra só os primeiros da ordem

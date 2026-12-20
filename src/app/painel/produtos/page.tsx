@@ -28,7 +28,7 @@ const SAVED: Record<string, string> = {
   editado: "Produto atualizado.",
   removido: "Produto excluído.",
   fotos: "Pronto: todos os produtos estão com foto.",
-  ordem: "Ordem do cardápio salva. A sua página já mostra assim.",
+  ordem: "Cardápio salvo: ordem, seções e destaques. A sua página já mostra assim.",
 };
 
 type Product = Awaited<ReturnType<typeof db.product.findMany>>[number];

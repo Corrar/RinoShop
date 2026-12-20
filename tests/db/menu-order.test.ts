@@ -6,24 +6,25 @@ import { saveMenuOrderFor } from "@/lib/menu-order-server";
 /** Usa a loja de exemplo local e devolve a ordem original no fim */
 let storeId = "";
 let otherProduct: { id: string; sortOrder: number } | null = null;
-let before: { id: string; sortOrder: number }[] = [];
+let before: { id: string; sortOrder: number; section: string; featured: boolean }[] = [];
 
 const load = () =>
   db.product.findMany({
     where: { storeId },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { id: true, section: true, sortOrder: true },
+    select: { id: true, section: true, sortOrder: true, featured: true, requiresPrescription: true },
   });
 
 beforeAll(async () => {
   const store = await db.store.findUniqueOrThrow({ where: { slug: "acai-tropical" }, select: { id: true } });
   storeId = store.id;
-  before = (await load()).map((p) => ({ id: p.id, sortOrder: p.sortOrder }));
+  before = (await load()).map((p) => ({ id: p.id, sortOrder: p.sortOrder, section: p.section, featured: p.featured }));
   otherProduct = await db.product.findFirst({ where: { storeId: { not: storeId } }, select: { id: true, sortOrder: true } });
 });
 
 afterAll(async () => {
-  for (const p of before) await db.product.update({ where: { id: p.id }, data: { sortOrder: p.sortOrder } });
+  for (const p of before)
+    await db.product.update({ where: { id: p.id }, data: { sortOrder: p.sortOrder, section: p.section, featured: p.featured } });
 });
 
 describe("gravar a ordem do cardápio", () => {
@@ -71,5 +72,34 @@ describe("gravar a ordem do cardápio", () => {
     const ids = (await load()).map((p) => p.id);
     await saveMenuOrderFor(storeId, []);
     expect((await load()).map((p) => p.id)).toEqual(ids);
+  });
+
+  it("renomeia a seção dos produtos que vieram junto com a ordem", async () => {
+    const all = await load();
+    const first = groupBySection(all)[0];
+    const edits = Object.fromEntries(first.items.map((p) => [p.id, "  Seção   renomeada "]));
+    await saveMenuOrderFor(storeId, all.map((p) => p.id), { sections: edits });
+    const after = await load();
+    for (const p of after) {
+      const was = all.find((x) => x.id === p.id)!;
+      expect(p.section).toBe(first.items.some((i) => i.id === p.id) ? "Seção renomeada" : was.section);
+    }
+  });
+
+  it("seção sem nome é recusada sem mexer em nada", async () => {
+    const all = await load();
+    await expect(saveMenuOrderFor(storeId, [], { sections: { [all[0].id]: "   " } })).rejects.toThrow();
+    expect((await load()).map((p) => p.section)).toEqual(all.map((p) => p.section));
+  });
+
+  it("destaques: marca os escolhidos, desmarca o resto e não toca outra loja", async () => {
+    const all = await load();
+    const pick = all.filter((p) => !p.requiresPrescription).slice(0, 2).map((p) => p.id);
+    const otherBefore = await db.product.findUniqueOrThrow({ where: { id: otherProduct!.id }, select: { featured: true } });
+    await saveMenuOrderFor(storeId, [], { featured: [...pick, otherProduct!.id] });
+    const after = await load();
+    expect(after.filter((p) => p.featured).map((p) => p.id).sort()).toEqual([...pick].sort());
+    const other = await db.product.findUniqueOrThrow({ where: { id: otherProduct!.id }, select: { featured: true } });
+    expect(other.featured).toBe(otherBefore.featured);
   });
 });
