@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheck, ChevronRight, Filter, Plus, Rocket, Store } from "lucide-react";
+import { BadgeCheck, ChevronRight, FlaskConical, Filter, Plus, Rocket, Store } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/card";
 import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
 import { Input, Select } from "@/components/ui/field";
@@ -18,7 +18,7 @@ import {
   type SubscriptionStatus,
 } from "@/lib/constants";
 import { date, money, number } from "@/lib/format";
-import { approveStore } from "./actions";
+import { approveStore, createTestStore } from "./actions";
 import { UnderlineTabs } from "@/components/painel/ui";
 import { FilterToggle } from "@/components/admin/filter-toggle";
 import { filterItem } from "@/components/admin/bits";
@@ -70,6 +70,9 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
         actions={
           <>
             <AdminPushButton pushKey={pushKey} />
+            <ActionButton action={createTestStore} fields={{}} variant="secondary" size="md">
+              <FlaskConical className="size-4" /> Loja de teste
+            </ActionButton>
             <ButtonLink href="/admin/lojas/ativacao" variant="secondary">
               <Rocket className="size-4" /> Ativação
             </ButtonLink>
@@ -150,7 +153,12 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                           piloto {s.pilotNumber}
                         </span>
                       ) : null}
-                      {!s.logoUrl && (
+                      {s.isTest ? (
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FFF1C7] px-1.5 py-px text-[10.5px] font-semibold text-[#7A4E00]" title="Loja de teste: abre pelo link, mas não aparece para os clientes">
+                          teste
+                        </span>
+                      ) : null}
+                      {!s.logoUrl && !s.isTest && (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
                           sem logo
                         </span>
@@ -206,7 +214,12 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                           piloto {s.pilotNumber}
                         </span>
                       ) : null}
-                      {!s.logoUrl && (
+                      {s.isTest ? (
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FFF1C7] px-1.5 py-px text-[10.5px] font-semibold text-[#7A4E00]" title="Loja de teste: abre pelo link, mas não aparece para os clientes">
+                          teste
+                        </span>
+                      ) : null}
+                      {!s.logoUrl && !s.isTest && (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-coral-soft px-1.5 py-px text-[10.5px] font-semibold text-coral" title="Sem logo: aparece só com as iniciais">
                           sem logo
                         </span>

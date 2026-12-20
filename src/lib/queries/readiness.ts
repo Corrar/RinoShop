@@ -50,7 +50,8 @@ export type ActivationRow = Awaited<ReturnType<typeof activationRows>>[number];
 /** Lojas ativas com o que falta, pedidos e o link para chamar o lojista. Menos completas primeiro. */
 export async function activationRows(now = new Date()) {
   const stores = await db.store.findMany({
-    where: { status: "ACTIVE", deletedAt: null },
+    // loja de teste não precisa de ativação
+    where: { status: "ACTIVE", deletedAt: null, isTest: false },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,

@@ -484,8 +484,8 @@ export async function getPlansBoard(now: Date = new Date()) {
     getAdminSettings(),
     db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { priceMonthly: "asc" }] }),
     db.subscription.findMany({ select: { planId: true, status: true, currentPeriodEnd: true, store: { select: { status: true, deletedAt: true } } } }),
-    db.store.count({ where: { status: "ACTIVE" } }),
-    db.store.count({ where: { status: "ACTIVE", subscription: { is: null } } }),
+    db.store.count({ where: { status: "ACTIVE", isTest: false } }),
+    db.store.count({ where: { status: "ACTIVE", isTest: false, subscription: { is: null } } }),
   ]);
   const planStats = plans.map((p) => {
     const mine = subs.filter((s) => s.planId === p.id);

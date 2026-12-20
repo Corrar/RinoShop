@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { MessageCircle, Package } from "lucide-react";
+import { FlaskConical, MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { hasBoughtAt } from "@/lib/ratings";
 import { date, money } from "@/lib/format";
@@ -54,6 +54,8 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   // sem loja: 404 aqui, antes do streaming, para robôs e checagens receberem o status certo
   if (!store) notFound();
   const description = (store.tagline ? `${store.tagline}. ` : "") + (store.description || `${store.category.name} em ${store.city}.`);
+  // loja de teste: abre pelo link, mas o Google não indexa
+  const robots = store.isTest ? { robots: { index: false, follow: false } } : {};
 
   // link de um produto (?produto=<id>): prévia com a foto, o nome e o preço dele
   const sp = await props.searchParams;
@@ -68,6 +70,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
       title,
       description: text,
       alternates: { canonical: `/loja/${store.slug}` },
+      ...robots,
       openGraph: { title, description: text, images: [image] },
       twitter: { title, description: text, images: [image] },
     };
@@ -77,6 +80,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
     title: `${store.name} — ${store.category.name} em ${store.city}`,
     description: description.slice(0, 160),
     alternates: { canonical: `/loja/${store.slug}` },
+    ...robots,
     openGraph: {
       title: store.name,
       description: description.slice(0, 160),
@@ -366,6 +370,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       {/* dados estruturados (Google: horário, nota, cardápio com preços) */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(storeJsonLd(store, siteUrl())) }} />
       <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
+        {store.isTest && (
+          <p role="note" className="mb-3 mt-3 flex items-center gap-2 rounded-2xl bg-[#FFF1C7] px-4 py-3 text-[13.5px] leading-snug text-[#5C3B00]">
+            <FlaskConical className="size-4 shrink-0" aria-hidden />
+            <span>
+              <b className="font-semibold">Loja de teste.</b> Só abre por este link e não aparece para os clientes do Vitraa.
+            </span>
+          </p>
+        )}
         <StoreHeader
           store={store}
           emoji={coverEmoji}

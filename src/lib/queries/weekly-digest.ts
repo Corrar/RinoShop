@@ -30,6 +30,7 @@ export async function sendWeeklyDigests({
       ...(storeIds ? { id: { in: storeIds } } : {}),
       status: "ACTIVE",
       deletedAt: null,
+      isTest: false,
       owner: { active: true, pushSubscriptions: { some: {} } },
       OR: [{ weeklyDigestAt: null }, { weeklyDigestAt: { lt: due } }],
     },

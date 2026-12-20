@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: PageProps<"/admin/lojas/[id]"
 
 export default async function StoreDetailPage({ params }: PageProps<"/admin/lojas/[id]">) {
   // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { id } = await params;
   const [detail, plans, verification] = await Promise.all([
     getStoreDetail(id),
@@ -68,6 +68,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               <Badge>
                 <CategoryIcon name={s.category.icon} className="size-3" /> {s.category.name}
               </Badge>
+              {s.isTest && <Badge tone="amber">Loja de teste</Badge>}
             </div>
             <h1 className="truncate text-[24px] font-bold tracking-[-0.02em] text-ink sm:text-[30px]">{s.name}</h1>
             <p className="truncate text-[14px] text-fg-3">{s.tagline || "Sem slogan"}</p>
@@ -131,6 +132,25 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
           )}
         </div>
       </header>
+
+      {s.isTest && !deleted && (
+        <Card>
+          <CardBody className="grid gap-3 sm:flex sm:items-center sm:justify-between">
+            <div className="grid gap-1">
+              <p className="text-[15px] font-semibold text-ink">Esta é uma loja de teste</p>
+              <p className="text-[13.5px] text-fg-2">
+                Abre pelo link, recebe pedidos de verdade e funciona como uma loja comum, mas não aparece para os clientes (início, busca, categorias e
+                cupons) nem pega vaga do piloto. Para testar como cliente, use outra conta ou uma aba anônima. Quando terminar, exclua a loja.
+              </p>
+            </div>
+            {s.owner.id === admin.id && (
+              <a href="/painel" className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-white">
+                Abrir o painel <ArrowUpRight className="size-4" />
+              </a>
+            )}
+          </CardBody>
+        </Card>
+      )}
 
       {(s.status === "PENDING" || verification) && !deleted && (
         <VerificationCard storeId={s.id} v={verification} enabled={verificationEnabled()} />

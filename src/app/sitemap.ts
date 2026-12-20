@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Categoria só com lojas de outra cidade sairia vazia; essas lojas entram pelo link /loja/...
     const [where, listed] = await Promise.all([visibleStoreWhere(), listingStoreWhere(DEFAULT_CITY)]);
     const [stores, categories] = await Promise.all([
-      db.store.findMany({ where, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 5000 }),
+      db.store.findMany({ where: { AND: [where, { isTest: false }] }, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 5000 }),
       db.category.findMany({
         where: { active: true, OR: [{ stores: { some: listed } }, { extraStores: { some: listed } }] },
         select: { slug: true },

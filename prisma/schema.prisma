@@ -153,6 +153,9 @@ model Store {
   orderSeq               Int         @default(0)
   /// projeto piloto: vaga 1..10 das primeiras empresas cadastradas (null = fora do piloto)
   pilotNumber            Int?        @unique
+  /// loja de teste (criada pelo admin para testar o app): abre por link, mas não aparece em
+  /// vitrine, busca, sitemap nem nas contagens; não pega vaga do piloto
+  isTest                 Boolean     @default(false)
   /// segunda categoria (opcional): a loja também aparece nela
   extraCategoryId        String?
   /// "Outro" no cadastro: o tipo de negócio que a pessoa escreveu

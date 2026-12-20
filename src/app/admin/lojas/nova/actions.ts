@@ -26,6 +26,8 @@ const schema = z.object({
   address: z.string().trim().min(3, "Informe rua e número.").max(120),
   neighborhood: z.string().trim().min(2, "Informe o bairro.").max(60),
   sendEmail: z.string().optional(),
+  /** loja de teste: abre por link, fica fora das vitrines e não pega vaga do piloto */
+  testStore: z.string().optional(),
 });
 
 function invalid(error: z.ZodError): InviteState {
@@ -75,12 +77,14 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
                 passwordHash: await hashPassword(randomBytes(24).toString("base64url")),
               },
             });
-        // loja cadastrada pela equipe também conta para as 10 vagas do projeto piloto
-        const pilotNumber = await claimPilotSeat(tx);
+        // loja cadastrada pela equipe também conta para as 10 vagas do projeto piloto (a de teste, não)
+        const isTest = d.testStore === "on";
+        const pilotNumber = isTest ? null : await claimPilotSeat(tx);
         const store = await tx.store.create({
           data: {
             slug,
             pilotNumber,
+            isTest,
             ownerId: user.id,
             categoryId: category.id,
             name: d.storeName,
