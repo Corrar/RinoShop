@@ -124,6 +124,14 @@ export default async function PrivacyPage() {
             </li>
           </ul>
         </li>
+        <li id="instagram">
+          Instagram (Meta): na página de uma loja que mostra posts do Instagram, o quadro do post é carregado do próprio
+          Instagram quando chega perto da tela, e o Instagram pode registrar a visita e usar cookies dele, conforme a política
+          de privacidade da Meta. Se a loja conecta a conta dela (conta profissional), o {s.platformName} recebe só o nome de
+          usuário e os posts públicos mais recentes (foto, legenda e link), guarda uma cópia das fotos para mostrar na página e
+          guarda o acesso cifrado. A loja pode desconectar no painel, e quem tira o acesso do {s.platformName} nas
+          configurações do Instagram ou pede a exclusão pela Meta tem o acesso e os posts copiados apagados na hora.
+        </li>
         <li>
           Alguns desses prestadores guardam ou processam dados fora do Brasil (principalmente nos Estados Unidos e, no caso do
           OpenStreetMap, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.

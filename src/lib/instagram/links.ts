@@ -1,0 +1,55 @@
+/* ==========================================================================
+   Posts do Instagram na página da loja, pelo link (opção 1).
+   O lojista cola o link do post como o app copia ("Copiar link") e aqui vira
+   { tipo, código }. Só o código vai para o banco: o endereço do quadro oficial
+   é montado por nós, então nada que o lojista digite vai parar num <iframe>.
+   Arquivo puro: usado no servidor (validação) e na tela (prévia).
+   ========================================================================== */
+
+/** quantos posts a loja mostra (cabe numa fileira sem pesar a página) */
+export const INSTAGRAM_POSTS_MAX = 6;
+
+/** "p" vale para foto, carrossel e vídeo antigo (/tv/); "reel" para Reels */
+export type InstagramKind = "p" | "reel";
+
+export type InstagramPostParse =
+  | { ok: true; kind: InstagramKind; shortcode: string }
+  | { ok: false; message: string };
+
+const SHORTCODE = /^[A-Za-z0-9_-]{5,40}$/;
+const KINDS: Record<string, InstagramKind> = { p: "p", tv: "p", reel: "reel", reels: "reel" };
+
+const fail = (message: string): InstagramPostParse => ({ ok: false, message });
+
+export function parseInstagramPost(raw: string | null | undefined): InstagramPostParse {
+  const v = (raw ?? "").trim();
+  if (!v) return fail("Cole o link de um post do Instagram.");
+  if (v.length > 300) return fail("Link muito longo. Copie de novo pelo app do Instagram.");
+
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+  } catch {
+    return fail("Isso não parece um link. No Instagram, abra o post e toque em Compartilhar > Copiar link.");
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www\.|m\.)/, "");
+  if (host !== "instagram.com" && host !== "instagr.am") return fail("Esse link não é do Instagram.");
+
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0]?.toLowerCase() === "stories") return fail("Stories somem em 24 horas. Use o link de um post ou de um Reels.");
+
+  // instagram.com/p/CODIGO, instagram.com/reel/CODIGO ou instagram.com/conta/p/CODIGO
+  const at = parts.findIndex((p) => KINDS[p.toLowerCase()]);
+  if (at === -1 || at > 1) return fail("Esse é o link do perfil. Abra o post, toque em Compartilhar e em Copiar link.");
+  const shortcode = parts[at + 1] ?? "";
+  if (!SHORTCODE.test(shortcode)) return fail("Link de post incompleto. Copie de novo pelo app do Instagram.");
+  return { ok: true, kind: KINDS[parts[at].toLowerCase()], shortcode };
+}
+
+export const isInstagramKind = (v: string): v is InstagramKind => v === "p" || v === "reel";
+
+/** link público do post (abre no app do Instagram no celular) */
+export const instagramPostUrl = (kind: InstagramKind, shortcode: string) => `https://www.instagram.com/${kind}/${shortcode}/`;
+
+/** quadro oficial do Instagram para o post (o que o "Incorporar" do próprio Instagram usa) */
+export const instagramEmbedUrl = (kind: InstagramKind, shortcode: string) => `${instagramPostUrl(kind, shortcode)}embed/`;

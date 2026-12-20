@@ -78,7 +78,13 @@ export function sniffImageType(b: Uint8Array): string | null {
 export async function saveUpload(file: File): Promise<string> {
   if (file.size === 0) throw new UploadError("O arquivo está vazio.");
   if (file.size > MAX_UPLOAD_BYTES) throw new UploadError(`Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).`);
-  const raw = new Uint8Array(await file.arrayBuffer());
+  return saveImageBytes(new Uint8Array(await file.arrayBuffer()));
+}
+
+/** Guarda uma imagem já baixada (ex.: foto de post do Instagram), com a mesma conferência e otimização do envio */
+export async function saveImageBytes(raw: Uint8Array): Promise<string> {
+  if (raw.length === 0) throw new UploadError("O arquivo está vazio.");
+  if (raw.length > MAX_UPLOAD_BYTES) throw new UploadError(`Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).`);
   const sniffed = sniffImageType(raw);
   if (!sniffed || !ALLOWED_TYPES[sniffed]) throw new UploadError("Formato não suportado. Use PNG, JPG, WEBP ou GIF.");
   const { bytes, type } = await optimizeImage(raw, sniffed);
