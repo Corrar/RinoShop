@@ -25,6 +25,16 @@ export function painelTabExtra(inApp: boolean, pendingPayments: number): PainelL
     : { href: "/painel/destaques", label: "Destaques", badge: pendingPayments || undefined };
 }
 
+/** Botão central "Criar" da barra do celular. No app: sem destaque (compra). */
+export function painelCreateActions(inApp: boolean): { href: string; label: string; description: string }[] {
+  return [
+    { href: "/painel/produtos/novo", label: "Novo produto", description: "Foto, preço e descrição" },
+    { href: "/painel/cupons/novo", label: "Novo cupom", description: "Desconto para atrair clientes" },
+    ...(inApp ? [] : [{ href: "/painel/destaques/novo", label: "Novo destaque", description: "Apareça primeiro no app" }]),
+    { href: "/painel/divulgar", label: "Divulgar loja", description: "QR code, status e link" },
+  ];
+}
+
 /** Atalho de destaques na visão geral; null no app (o lugar fica com outro atalho). */
 export function promoShortcut(inApp: boolean, pendingPromos: number, activePromos: number) {
   if (inApp) return null;
