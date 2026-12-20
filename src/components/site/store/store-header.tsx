@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { PilotBadge } from "@/components/pilot/pilot";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { Dot, Rating } from "@/components/site/bits";
@@ -10,7 +11,11 @@ import { ClosedNotice, CoverControls, InfoPills, InfoTitle } from "./header-cont
 import type { StoreContacts } from "./types";
 import { Emoji } from "@/components/brand/emoji";
 
-/** Cabeçalho estilo iFood: capa, logo redondo sobreposto, nome, "★ 4,8 • Lanches • bairro" e linhas de informação */
+/**
+ * Cabeçalho estilo iFood: capa com botões escuros (voltar, favoritar, compartilhar), logo redondo
+ * sobreposto, nome, "★ 4,8 • Lanches • bairro" e linhas de informação. No celular, o logo fica
+ * centralizado sobre um cartão branco que reúne nome, nota e entrega.
+ */
 export function StoreHeader({
   store,
   emoji,
@@ -48,12 +53,25 @@ export function StoreHeader({
       {/* capa: foto da loja ou composição 3D (ilustração principal + itens do cardápio) sobre a cor da marca */}
       <div
         className="relative -mx-4 h-[168px] overflow-hidden sm:-mx-6 sm:h-[210px] md:mx-0 md:mt-5 md:rounded-[16px] lg:h-[240px]"
-        style={store.coverUrl ? undefined : { background: `linear-gradient(135deg, ${bg} 0%, color-mix(in srgb, ${bg} 72%, #000) 100%)` }}
+        style={
+          store.coverUrl
+            ? undefined
+            : store.logoUrl
+              ? // fundo claro na cor da marca: aparece se o logo não carregar
+                { background: `color-mix(in srgb, ${bg} 30%, #fff)` }
+              : { background: `linear-gradient(135deg, ${bg} 0%, color-mix(in srgb, ${bg} 72%, #000) 100%)` }
+        }
       >
         {store.coverUrl ? (
           <>
             <img src={store.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
             <span aria-hidden className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
+          </>
+        ) : store.logoUrl ? (
+          // sem foto de capa: o próprio logo, ampliado e desfocado, vira a capa
+          <>
+            <img src={store.logoUrl} alt="" aria-hidden className="absolute inset-0 size-full scale-[1.6] object-cover opacity-80 blur-[22px] saturate-150" />
+            <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-white/0 via-white/10 to-white/40" />
           </>
         ) : (
           <>
@@ -95,19 +113,29 @@ export function StoreHeader({
       </div>
 
       {/* flow-root: a margem negativa do logo não "vaza" para este bloco (sem isso o
-          bloco inteiro subia e cobria o pé da capa, e o logo parecia encostado nela) */}
-      <div className="relative -mx-4 -mt-4 flow-root rounded-t-[18px] bg-bg px-4 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:rounded-none md:px-6">
-        <StoreLogo
-          name={store.name}
-          logoUrl={store.logoUrl}
-          color={store.brandColor}
-          size={88}
-          className="relative -mt-10 shadow-[0_6px_18px_-6px_rgb(30_28_24/.3)] ring-4 ring-bg max-sm:!size-[72px] max-sm:!text-[26px] md:-mt-11"
-        />
+          bloco inteiro subia e cobria o pé da capa, e o logo parecia encostado nela).
+          Celular: cartão branco por cima do pé da capa, com o logo à esquerda na borda. */}
+      <div className="relative -mt-[58px] flow-root md:-mx-0 md:mt-0 md:px-6">
+        <div className="rounded-[28px] bg-card px-4 pb-1 shadow-[0_10px_30px_-14px_rgb(30_28_24/.28)] ring-1 ring-black/[.06] md:rounded-none md:bg-transparent md:p-0 md:shadow-none md:ring-0">
+        <div className="flex">
+          <StoreLogo
+            name={store.name}
+            logoUrl={store.logoUrl}
+            color={store.brandColor}
+            size={88}
+            className="relative -mt-11 shadow-[0_6px_18px_-6px_rgb(30_28_24/.3)] ring-4 ring-card max-md:!size-[80px] max-md:!text-[28px] md:ring-bg"
+          />
+        </div>
 
         <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:items-start xl:gap-10">
           <div className="min-w-0">
-            <InfoTitle name={store.name} verified={store.verified} />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <InfoTitle name={store.name} verified={store.verified} />
+              </div>
+              {/* o nome abre as informações da loja: a seta mostra isso no celular */}
+              <ChevronRight aria-hidden className="mt-[18px] size-5 shrink-0 text-fg-3 md:hidden" />
+            </div>
 
             {/* uma linha só: nota • categoria • bairro • faixa de preço */}
             <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
@@ -158,8 +186,9 @@ export function StoreHeader({
 
           <div className="mt-4 xl:mt-3">
             <ClosedNotice className="mb-3" />
-            <InfoPills />
+            <InfoPills flat />
           </div>
+        </div>
         </div>
 
         <div className="xl:hidden">
