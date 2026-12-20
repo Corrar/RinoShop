@@ -7,7 +7,8 @@ import { splitTags } from "@/lib/utils";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { PromotionWizard } from "@/components/painel/promotion-wizard";
 import { getAdRemainingSlots, localDayKey, todayKey } from "@/lib/queries/merchant";
-import { checkAvailability, createPromotionCheckout } from "../actions";
+import { checkAvailability, createPromotionCheckout, findNextFreeStart } from "../actions";
+import { adTemplates } from "@/lib/ad-templates";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { AppUnavailable } from "@/components/painel/app-unavailable";
 
@@ -25,14 +26,41 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
     );
   }
   const now = new Date();
-  const [adProducts, coupons] = await Promise.all([
+  const from = typeof sp.de === "string" ? sp.de : null;
+  const [adProducts, coupons, products, previous] = await Promise.all([
     db.adProduct.findMany({ where: { active: true } }),
     db.coupon.findMany({
       where: { storeId: store.id, active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       select: { id: true, code: true, title: true },
       orderBy: { createdAt: "desc" },
     }),
+    // modelos prontos: produtos à venda (remédio com receita nunca vai para anúncio)
+    db.product.findMany({
+      where: { storeId: store.id, available: true, requiresPrescription: false },
+      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true },
+      orderBy: [{ featured: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+      take: 40,
+    }),
+    // "Repetir" / "Renovar": só um destaque da própria loja
+    from
+      ? db.promotion.findFirst({ where: { id: from, storeId: store.id }, include: { adProduct: { select: { type: true } } } })
+      : null,
   ]);
+  const startParam = typeof sp.inicio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.inicio) ? sp.inicio : null;
+  const initial = previous
+    ? {
+        type: previous.adProduct.type,
+        title: previous.title,
+        subtitle: previous.subtitle,
+        bgColor: previous.bgColor,
+        imageUrl: previous.imageUrl ?? "",
+        ctaLabel: previous.ctaLabel,
+        // cupom vencido ou desligado não volta
+        couponId: coupons.some((c) => c.id === previous.couponId) ? (previous.couponId ?? "") : "",
+        days: previous.days,
+        startDay: startParam && startParam > todayKey() ? startParam : todayKey(),
+      }
+    : undefined;
   adProducts.sort((a, b) => AD_TYPES.indexOf(a.type as never) - AD_TYPES.indexOf(b.type as never));
   const ads = await Promise.all(
     adProducts.map(async (a) => ({
@@ -61,6 +89,10 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
         <PromotionWizard
           ads={ads}
           initialType={typeof sp.tipo === "string" ? sp.tipo : undefined}
+          initial={initial}
+          storeId={store.id}
+          templates={adTemplates({ name: store.name, tagline: store.tagline }, products, coupons)}
+          findNextFreeStart={findNextFreeStart}
           coupons={coupons}
           today={todayKey()}
           maxDay={localDayKey(new Date(now.getTime() + 90 * 86_400_000))}
