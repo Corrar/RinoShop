@@ -28,6 +28,7 @@ import {
   type Booking,
 } from "@/lib/booking";
 import { busyBlocks } from "@/lib/booking-server";
+import { alertBackInStockLater } from "@/lib/stock-alert";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
@@ -857,8 +858,10 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
  */
 export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
   let rewardBack: { storeId: string; userId: string } | null = null;
+  let restocked: string[] = [];
   const done = await db.$transaction(async (tx) => {
     rewardBack = null;
+    restocked = [];
     const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } });
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
@@ -868,13 +871,16 @@ export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Pris
     await releaseStock(tx, o.id, o.items);
     // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
     const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
-    await dropOrderEvents(tx, o.storeId, o.createdAt, [...new Set(lines.map((l) => l.productId!))]);
+    restocked = [...new Set(lines.map((l) => l.productId!))];
+    await dropOrderEvents(tx, o.storeId, o.createdAt, restocked);
     if (o.loyaltyDiscount > 0 && o.userId) rewardBack = { storeId: o.storeId, userId: o.userId };
     return true;
   });
   // o prêmio voltou para o cartão: a Carteira do Google mostra de novo (fora da transação)
   const back = rewardBack as { storeId: string; userId: string } | null;
   if (done && back) inBackground(() => syncWalletCardOf(back.storeId, back.userId));
+  // o estoque devolvido pode ter posto um produto esgotado de volta à venda: avisa quem esperava
+  if (done) alertBackInStockLater(restocked);
   return done;
 }
 

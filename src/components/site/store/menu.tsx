@@ -5,7 +5,7 @@ import { durationRangeText } from "@/lib/service-questions";
 import { catalogWord } from "@/lib/verticals";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
+import { Bell, ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { cn, normalize, slugify } from "@/lib/utils";
@@ -164,11 +164,12 @@ export function StoreMenu({ title }: { title: string }) {
         const p = products.find((x) => x.id === pid);
         id = `p-${pid}`;
         history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${id}`);
-        if (!p || !p.available) {
+        if (!p) {
           toast.error("Esse produto não está disponível agora. Veja as outras opções da loja.");
           return;
         }
-        if (enabled) {
+        // indisponível: abre igual, com "Avise-me quando voltar" no lugar de adicionar
+        if (enabled || !p.available) {
           openProduct(pid);
           return;
         }
@@ -490,12 +491,11 @@ function ProductRow({
       <button
         type="button"
         onClick={onOpen}
-        disabled={!p.available}
-        aria-label={p.available ? undefined : `${p.name} — indisponível`}
+        aria-label={p.available ? undefined : `${p.name} — indisponível. Toque para pedir aviso quando voltar`}
         className={cn(
           "group flex w-full items-stretch gap-4 border-b border-line py-4 text-left transition-colors duration-200",
           "md:h-full md:rounded-[20px] md:bg-card md:p-4 md:shadow-float",
-          p.available ? "md:hover:border-fg-3/50 md:hover:shadow-mat active:bg-hover md:active:bg-card" : "cursor-not-allowed",
+          p.available ? "md:hover:border-fg-3/50 md:hover:shadow-mat active:bg-hover md:active:bg-card" : "active:bg-hover md:active:bg-card",
         )}
       >
         <div className="flex min-w-0 flex-1 flex-col">
@@ -528,7 +528,13 @@ function ProductRow({
             {p.available ? (
               <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} />
             ) : (
-              <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Indisponível</span>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Indisponível</span>
+                {/* tocar abre o produto com "Avise-me quando voltar" */}
+                <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-coral" aria-hidden>
+                  <Bell className="size-3.5" /> Avise-me
+                </span>
+              </span>
             )}
           </div>
         </div>
