@@ -24,7 +24,7 @@ export function FilterToggle({ count = 0, className }: { count?: number; classNa
       onClick={() => setOpen((v) => !v)}
       className={cn(
         "inline-flex h-11 items-center justify-center gap-2 rounded-full border px-4 text-[14px] font-medium transition-colors lg:hidden",
-        open || count > 0 ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-white text-fg",
+        open || count > 0 ? "border-coral bg-coral-soft text-coral" : "border-line-2 bg-card text-fg",
         className,
       )}
     >

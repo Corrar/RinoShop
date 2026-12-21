@@ -283,7 +283,7 @@ export function ProductForm({
                     onClick={() => setPriceType(value)}
                     className={cn(
                       "h-10 whitespace-nowrap rounded-full border-[1.5px] px-4 text-[13px] font-semibold transition-colors",
-                      priceType === value ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                      priceType === value ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink",
                     )}
                   >
                     {label}
@@ -336,7 +336,7 @@ export function ProductForm({
                     onClick={() => setDuration(d)}
                     className={cn(
                       "h-10 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold transition-colors",
-                      duration === d ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                      duration === d ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink",
                     )}
                   >
                     {d ? durationText(d).replace("≈ ", "") : "Não informar"}
@@ -375,7 +375,7 @@ export function ProductForm({
                     m.on ? "border-ink" : "border-line-2 hover:border-fg-3",
                   )}
                 >
-                  <span className={cn("grid size-9 place-items-center rounded-full", m.on ? "bg-ink text-white" : "bg-sunken text-ink")}>{m.icon}</span>
+                  <span className={cn("grid size-9 place-items-center rounded-full", m.on ? "bg-ink text-on-ink" : "bg-sunken text-ink")}>{m.icon}</span>
                   <span>
                     <span className="block text-[14.5px] font-semibold text-ink">{m.title}</span>
                     <span className="mt-0.5 block text-[12.5px] leading-snug text-fg-2">{m.text}</span>
@@ -400,7 +400,7 @@ export function ProductForm({
                     onClick={() => setLead(d)}
                     className={cn(
                       "h-10 min-w-[64px] whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-[13px] font-semibold transition-colors",
-                      lead === d ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                      lead === d ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink",
                     )}
                   >
                     {daysText(d)}
@@ -491,7 +491,7 @@ export function ProductForm({
                   aria-pressed={s === section}
                   className={
                     s === section
-                      ? "h-9 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-white"
+                      ? "h-9 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-on-ink"
                       : "h-9 rounded-full border-[1.5px] border-line-2 px-3.5 text-[13px] font-semibold text-fg-2 transition-colors hover:border-ink hover:text-ink"
                   }
                 >

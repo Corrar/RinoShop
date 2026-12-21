@@ -325,7 +325,7 @@ export function OrderBoard({
           onClick={toggleAccepting}
           disabled={toggling}
           aria-pressed={accepting}
-          className={cn(pill, "max-sm:w-full", accepting ? "bg-card text-ink shadow-float hover:bg-hover" : "bg-ink text-white hover:opacity-90")}
+          className={cn(pill, "max-sm:w-full", accepting ? "bg-card text-ink shadow-float hover:bg-hover" : "theme-ink bg-ink text-on-ink hover:opacity-90")}
         >
           {accepting ? (
             <>
@@ -449,14 +449,14 @@ export function OrderBoard({
             onClick={() => setTab(c.key)}
             className={cn(
               "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors",
-              tab === c.key ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
+              tab === c.key ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
             )}
           >
             {c.short}
             <span
               className={cn(
                 "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums",
-                c.key === "NEW" && byCol.NEW.length ? "bg-coral text-white" : tab === c.key ? "bg-white/20" : "bg-sunken",
+                c.key === "NEW" && byCol.NEW.length ? "bg-coral text-white" : tab === c.key ? "bg-on-ink/20" : "bg-sunken",
               )}
             >
               {byCol[c.key].length}
@@ -668,7 +668,7 @@ function OrderCard({
                 onClick={() => setEta((v) => (v === m ? null : m))}
                 className={cn(
                   "h-10 whitespace-nowrap rounded-full border-[1.5px] text-[13px] font-semibold transition-colors disabled:opacity-50",
-                  eta === m ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                  eta === m ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink",
                 )}
               >
                 {etaChip(m)}
@@ -679,7 +679,7 @@ function OrderCard({
             type="button"
             disabled={busy}
             onClick={() => run(eta ?? undefined)}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
             {lead ? <PackageCheck className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
             {busy ? "Aceitando…" : eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : "Aceitar pedido"}

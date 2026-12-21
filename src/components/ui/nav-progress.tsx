@@ -232,7 +232,7 @@ function LoadingScreen({
                 Pode ser a internet. Tente de novo ou espere mais um pouco.
               </p>
               <div className="mt-6 flex flex-col gap-2.5">
-                <button type="button" onClick={onRetry} className="nav-loading-btn h-[50px] rounded-[14px] bg-ink text-[17px] font-semibold tracking-[-0.022em] text-white">
+                <button type="button" onClick={onRetry} className="nav-loading-btn h-[50px] rounded-[14px] bg-ink text-[17px] font-semibold tracking-[-0.022em] text-on-ink">
                   Tentar de novo
                 </button>
                 <button type="button" onClick={onClose} className="nav-loading-btn h-[50px] rounded-[14px] bg-black/[0.055] text-[17px] font-medium tracking-[-0.022em] text-ink">

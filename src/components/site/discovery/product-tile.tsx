@@ -47,7 +47,7 @@ export function ProductTile({
           {rank != null ? (
             <span
               aria-label={`${rank}º lugar`}
-              className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-white"
+              className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-on-ink"
             >
               {rank}º
             </span>
@@ -61,7 +61,7 @@ export function ProductTile({
             />
           )}
           {closed && (
-            <span className="absolute inset-x-2 bottom-2 rounded-[6px] bg-white/90 px-2 py-0.5 text-center text-[11px] font-medium text-fg-2">
+            <span className="absolute inset-x-2 bottom-2 rounded-[6px] bg-card/90 px-2 py-0.5 text-center text-[11px] font-medium text-fg-2">
               Loja fechada
             </span>
           )}
@@ -98,7 +98,7 @@ export function ProductTile({
           <Link
             href={storeHref(item.store.slug, from, `add-${item.id}`)}
             aria-label={`Adicionar ${item.name}`}
-            className="hit press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-card text-ink shadow-[0_4px_12px_-4px_rgb(30_28_24/.25)] transition-colors duration-200 hover:bg-ink hover:text-white"
+            className="hit press pointer-events-auto absolute bottom-2 right-2 grid size-[34px] place-items-center rounded-full bg-card text-ink shadow-[0_4px_12px_-4px_rgb(30_28_24/.25)] transition-colors duration-200 hover:bg-ink hover:text-on-ink"
           >
             <Plus className="size-[18px]" strokeWidth={2.2} />
           </Link>

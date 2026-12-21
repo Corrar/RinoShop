@@ -114,7 +114,7 @@ function Toasts() {
         <div
           key={t.id}
           className={cn(
-            "inline-flex max-w-full items-center gap-2 rounded-[8px] bg-ink py-2.5 pl-2.5 pr-4 text-[14px] font-medium text-white shadow-pop",
+            "inline-flex max-w-full items-center gap-2 rounded-[8px] bg-ink py-2.5 pl-2.5 pr-4 text-[14px] font-medium text-on-ink shadow-pop",
             "animate-[rs-toast_.35s_var(--ease-spring)_both]",
           )}
         >

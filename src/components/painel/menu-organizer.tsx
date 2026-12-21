@@ -234,7 +234,7 @@ export function MenuOrganizer({
           <button
             type="button"
             onClick={() => setCreating("start")}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-ink pl-4 pr-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-ink pl-4 pr-5 text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90"
           >
             <Plus className="size-[18px]" strokeWidth={2.4} /> Nova seção
           </button>
@@ -369,7 +369,7 @@ export function MenuOrganizer({
             type="button"
             onClick={save}
             disabled={!dirty || pending}
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             {pending && <Loader2 className="size-4 animate-spin" />}
             Salvar
@@ -469,7 +469,7 @@ function SectionCard({
               aria-label={`Novo nome da seção ${group.section}`}
               className="h-11 min-w-0 flex-1 rounded-[14px] bg-sunken px-3 text-[16px] font-semibold text-ink outline-none focus:shadow-[0_0_0_1.5px_var(--color-ink)]"
             />
-            <button type="submit" disabled={!clean} aria-label="Salvar nome" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-white disabled:opacity-30">
+            <button type="submit" disabled={!clean} aria-label="Salvar nome" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink disabled:opacity-30">
               <Check className="size-[18px]" />
             </button>
             <button type="button" onClick={() => setEditing(false)} aria-label="Cancelar" className="grid size-10 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-sunken">
@@ -534,7 +534,7 @@ function SectionCard({
               <button
                 type="button"
                 onClick={onPick}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-white transition-opacity hover:opacity-90"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-on-ink transition-opacity hover:opacity-90"
               >
                 <ArrowDownToLine className="size-4" /> Trazer produtos
               </button>
@@ -616,7 +616,7 @@ function NewSectionForm({ names, onCreate, onCancel }: { names: string[]; onCrea
           <button
             type="submit"
             disabled={!clean || exists}
-            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-ink px-5 text-[15px] font-semibold text-white disabled:opacity-30"
+            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-ink px-5 text-[15px] font-semibold text-on-ink disabled:opacity-30"
           >
             <Check className="size-[18px]" /> Criar
           </button>
@@ -660,7 +660,7 @@ function MovePicker({
   // no corpo da página: o conteúdo do painel cria camadas próprias e a barra de abas ficaria por cima
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
-      <button type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" />
+      <button type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
       <div
         ref={box}
         role="dialog"
@@ -695,7 +695,7 @@ function MovePicker({
                           aria-hidden
                           className={cn(
                             "grid size-6 shrink-0 place-items-center rounded-[8px] border-[1.5px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2",
-                            on ? "border-ink bg-ink text-white" : "border-line-2 bg-card",
+                            on ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card",
                           )}
                         >
                           {on && <Check className="size-4" strokeWidth={3} />}
@@ -722,7 +722,7 @@ function MovePicker({
             type="button"
             disabled={chosen.size === 0}
             onClick={() => onMove(ids.filter((id) => chosen.has(id)))}
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-30"
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-30"
           >
             <ArrowDownToLine className="size-[18px]" />
             {chosen.size === 0 ? "Escolha os produtos" : chosen.size === 1 ? "Trazer 1 produto" : `Trazer ${chosen.size} produtos`}

@@ -689,11 +689,11 @@ export function OnboardingWizard({
                         aria-disabled={off || undefined}
                         className={cn(
                           "relative flex min-h-[58px] min-w-0 items-center gap-2.5 rounded-[16px] border-[1.5px] p-2.5 pr-2 text-left text-[14.5px] font-semibold leading-tight transition-[color,background-color,border-color,opacity] active:scale-[.98]",
-                          on ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
+                          on ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-ink hover:border-ink/40",
                           off && "opacity-40",
                         )}
                       >
-                        <span className={cn("grid size-9 shrink-0 place-items-center rounded-[12px]", on ? "bg-white/15" : "bg-sunken")}>
+                        <span className={cn("grid size-9 shrink-0 place-items-center rounded-[12px]", on ? "bg-on-ink/15" : "bg-sunken")}>
                           <CategoryIcon name={c.icon} className="size-[18px]" />
                         </span>
                         <span className="min-w-0 hyphens-auto">{c.name}</span>
@@ -712,11 +712,11 @@ export function OnboardingWizard({
                     aria-disabled={(!otherOn && full) || undefined}
                     className={cn(
                       "relative flex min-h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-dashed p-2.5 pr-2 text-left text-[14.5px] font-semibold transition-[color,background-color,border-color,opacity] active:scale-[.98]",
-                      otherOn ? "border-solid border-ink bg-ink text-white" : "border-line-2 bg-card text-ink hover:border-ink/40",
+                      otherOn ? "border-solid border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-ink hover:border-ink/40",
                       !otherOn && full && "opacity-40",
                     )}
                   >
-                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-[12px]", otherOn ? "bg-white/15" : "bg-sunken")}>
+                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-[12px]", otherOn ? "bg-on-ink/15" : "bg-sunken")}>
                       <PenLine className="size-[17px]" strokeWidth={2.2} />
                     </span>
                     Outro
@@ -737,7 +737,7 @@ export function OnboardingWizard({
                     services ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",
                   )}
                 >
-                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", services ? "bg-ink text-white" : "bg-sunken text-ink")}>
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", services ? "bg-ink text-on-ink" : "bg-sunken text-ink")}>
                     <Wrench className="size-[18px]" strokeWidth={2.2} />
                   </span>
                   <span className="grid min-w-0 flex-1">
@@ -761,7 +761,7 @@ export function OnboardingWizard({
                     onRequest ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",
                   )}
                 >
-                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", onRequest ? "bg-ink text-white" : "bg-sunken text-ink")}>
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", onRequest ? "bg-ink text-on-ink" : "bg-sunken text-ink")}>
                     <ClipboardList className="size-[18px]" strokeWidth={2.2} />
                   </span>
                   <span className="grid min-w-0 flex-1">
@@ -816,7 +816,7 @@ export function OnboardingWizard({
                         )}
                       >
                         <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]", checked ? "border-ink bg-ink" : "border-line-2")}>
-                          {checked && <span className="size-2 rounded-full bg-white" />}
+                          {checked && <span className="size-2 rounded-full bg-on-ink" />}
                         </span>
                         <span className="grid min-w-0">
                           <b className="text-[15.5px] font-semibold text-ink">{o.title}</b>
@@ -950,7 +950,7 @@ export function OnboardingWizard({
                 <button
                   type="submit"
                   disabled={pending}
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-white transition-[background-color,transform,opacity] hover:bg-black active:scale-[.98] disabled:opacity-60"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-on-ink transition-[background-color,transform,opacity] hover:bg-black active:scale-[.98] disabled:opacity-60"
                 >
                   {pending ? (
                     <>
@@ -978,7 +978,7 @@ export function OnboardingWizard({
               <div className="grid gap-2">
                 <button
                   type="submit"
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-white transition-[background-color,transform] hover:bg-black active:scale-[.98]"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-on-ink transition-[background-color,transform] hover:bg-black active:scale-[.98]"
                 >
                   {current === "document" && !document ? "Pular esta etapa" : "Continuar"}
                   <ArrowRight className="size-[18px]" strokeWidth={2.4} />

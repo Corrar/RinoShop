@@ -78,7 +78,7 @@ export function AuthChoices({
       <Link
         href={emailHref}
         onClick={() => remember("email")}
-        className={cn(pill, "bg-ink text-white hover:bg-black")}
+        className={cn(pill, "bg-ink text-on-ink hover:bg-black")}
       >
         <Mail className="size-[19px]" strokeWidth={2} />
         {emailLabel}
@@ -94,7 +94,7 @@ function LastUsed({ light = false }: { light?: boolean }): ReactNode {
     <span
       className={cn(
         "pop-in pointer-events-none absolute -top-2.5 right-5 inline-flex h-[22px] items-center rounded-full px-2.5 text-[11.5px] font-semibold tracking-[-0.005em] ring-[3px] ring-brand lg:ring-white",
-        light ? "bg-white text-ink" : "bg-ink text-white",
+        light ? "bg-white text-ink" : "bg-ink text-on-ink",
       )}
     >
       Último usado

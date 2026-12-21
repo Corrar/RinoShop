@@ -9,7 +9,7 @@ export type TimePro = { id: string; name: string };
 const pill = (active: boolean, off = false) =>
   cn(
     "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-    active ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+    active ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
     off && "cursor-not-allowed border-line bg-sunken text-fg-3 line-through hover:border-line",
   );
 
@@ -88,7 +88,7 @@ export function TimeSlotPicker({
               onClick={() => onTime(t)}
               className={cn(
                 "h-10 rounded-[8px] border text-[14px] font-medium tabular-nums transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                time === t ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                time === t ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
               )}
             >
               {t}

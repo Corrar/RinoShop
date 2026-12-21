@@ -315,7 +315,7 @@ export function OrderTracker({
               rel="noopener noreferrer"
               className={cn(
                 "press inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold",
-                stalled ? "bg-ink text-white hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
+                stalled ? "bg-ink text-on-ink hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
               )}
             >
               <WhatsAppIcon className="size-4 text-[#25D366]" /> {stalled ? "Chamar a loja" : "Falar com a loja"}

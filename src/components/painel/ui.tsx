@@ -166,7 +166,7 @@ export function UnderlineTabs({ items, className }: { items: TabItem[]; classNam
             <span
               className={cn(
                 "rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
-                it.active ? "bg-ink text-white" : "bg-sunken text-fg-2",
+                it.active ? "bg-ink text-on-ink" : "bg-sunken text-fg-2",
               )}
             >
               {it.count}

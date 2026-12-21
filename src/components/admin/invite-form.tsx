@@ -239,7 +239,7 @@ function Step({ n, title, caption, children }: { n: number; title: string; capti
   return (
     <section className="rounded-[28px] bg-card p-5 shadow-float sm:p-7" aria-labelledby={`nf-step-${n}`}>
       <header className="mb-5 flex items-start gap-3.5">
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-[14px] font-bold tabular-nums text-white">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-[14px] font-bold tabular-nums text-on-ink">
           {n}
         </span>
         <div className="min-w-0 pt-0.5">
@@ -313,7 +313,7 @@ function Submit() {
     <button
       type="submit"
       disabled={pending}
-      className="group inline-flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-7 text-[15.5px] font-semibold text-white transition-[transform,background-color,opacity] duration-150 hover:bg-black active:scale-[.97] disabled:opacity-60"
+      className="group inline-flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-7 text-[15.5px] font-semibold text-on-ink transition-[transform,background-color,opacity] duration-150 hover:bg-black active:scale-[.97] disabled:opacity-60"
     >
       {pending ? (
         <>
@@ -383,7 +383,7 @@ function AfterSteps({ first }: { first: string }) {
     { icon: Store, title: "Vitrine completa", text: "Fotos, horários e cardápio pelo painel." },
   ];
   return (
-    <section className="relative mt-12 rounded-[28px] bg-ink px-5 pb-5 pt-6 text-white shadow-[0_24px_48px_-24px_rgb(0_0_0/.5)]" aria-labelledby="nf-after">
+    <section className="relative mt-12 rounded-[28px] theme-ink bg-ink px-5 pb-5 pt-6 text-on-ink shadow-[0_24px_48px_-24px_rgb(0_0_0/.5)]" aria-labelledby="nf-after">
       <span aria-hidden className="pointer-events-none absolute -top-[54px] right-5">
         <Mascot className="w-[84px] drop-shadow-[0_8px_10px_rgb(0_0_0/.22)]" />
       </span>
@@ -466,7 +466,7 @@ function Done({ invite, message, category, onAgain }: { invite: Invite; message?
             href={wa}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-semibold text-white transition-[transform,background-color] hover:bg-black active:scale-[.98]"
+            className="group inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-semibold text-on-ink transition-[transform,background-color] hover:bg-black active:scale-[.98]"
           >
             <MessageCircle className="size-[18px]" />
             Enviar convite para {first} no WhatsApp

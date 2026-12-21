@@ -90,7 +90,7 @@ export function ServiceQuestionsEditor({
                   onClick={() => update(q.id, (x) => ({ ...x, kind: k, choices: k === "choice" && x.choices.length < 2 ? ["", ""] : x.choices }))}
                   className={cn(
                     "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
-                    q.kind === k ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
+                    q.kind === k ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                   )}
                 >
                   {KIND_LABEL[k]}
@@ -153,7 +153,7 @@ export function ServiceQuestionsEditor({
           <button
             type="button"
             onClick={() => set([...qs, { id: newId(), label: "", kind: "text", required: false, choices: [] }])}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
           >
             <MessageCircleQuestion className="size-4" /> Nova pergunta
           </button>

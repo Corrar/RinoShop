@@ -164,11 +164,11 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap transition-colors",
-                      active ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
+                      active ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
                     )}
                   >
                     {f.label}
-                    <span className={cn("text-[12.5px] tabular-nums", active ? "text-white/60" : "text-fg-3")}>{count}</span>
+                    <span className={cn("text-[12.5px] tabular-nums", active ? "text-on-ink/60" : "text-fg-3")}>{count}</span>
                   </Link>
                 );
               })}
@@ -273,7 +273,7 @@ const SURFACE = "rounded-[28px] bg-card shadow-float";
 function btn(kind: "dark" | "line") {
   return cn(
     "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[15px] font-semibold sm:px-6 transition-[opacity,background-color,transform] active:scale-[.98] [&_svg]:size-[18px]",
-    kind === "dark" ? "bg-ink text-white hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
+    kind === "dark" ? "bg-ink text-on-ink hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
   );
 }
 

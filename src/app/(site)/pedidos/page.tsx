@@ -246,7 +246,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
 
       <Link
         href={`/pedido/${o.id}`}
-        className="mt-4 inline-flex h-12 w-full items-center justify-center gap-1 rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.98]"
+        className="mt-4 inline-flex h-12 w-full items-center justify-center gap-1 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98]"
       >
         Acompanhar pedido <ChevronRight className="size-[18px]" />
       </Link>
@@ -312,7 +312,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
             {live ? (
               <Link
                 href={`/loja/${o.store.slug}?pedido=${o.id}`}
-                className="pointer-events-auto relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] sm:px-3.5 font-semibold text-white transition-transform active:scale-[.96]"
+                className="pointer-events-auto relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] sm:px-3.5 font-semibold text-on-ink transition-transform active:scale-[.96]"
               >
                 <RotateCcw className="size-3.5" strokeWidth={2.6} />
                 Pedir de novo

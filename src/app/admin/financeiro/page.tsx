@@ -382,7 +382,7 @@ async function Revenues({ params }: { params: Params }) {
           <Emoji char="🧾" className="text-[16px]" />
           No extrato
         </span>
-        <button type="submit" aria-label="Buscar" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-white transition-colors hover:bg-black">
+        <button type="submit" aria-label="Buscar" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-colors hover:bg-black">
           <ArrowUp className="size-[18px]" strokeWidth={2.4} />
         </button>
       </Composer>

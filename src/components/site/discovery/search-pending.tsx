@@ -50,7 +50,7 @@ export function SearchPending({ children }: { children: ReactNode }) {
       {showing && (
         <p
           role="status"
-          className="sticky top-2 z-10 mx-auto mb-3 flex w-fit items-center gap-2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-white shadow-lg"
+          className="sticky top-2 z-10 mx-auto mb-3 flex w-fit items-center gap-2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-on-ink shadow-lg"
         >
           <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />
           {showing.term ? <>Buscando “{showing.term.slice(0, 40)}”…</> : "Atualizando…"}

@@ -93,7 +93,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 "mt-4 flex h-12 w-full items-center justify-between gap-3 rounded-full px-5 text-[15px] font-semibold transition-colors",
                 blocked
                   ? "cursor-not-allowed border-[1.5px] border-line-2 text-fg-2"
-                  : "bg-ink text-white hover:bg-ink/90 active:scale-[.99]",
+                  : "bg-ink text-on-ink hover:bg-ink/90 active:scale-[.99]",
               )}
             >
               <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : quoteOnly(lines) ? "Pedir orçamento" : "Finalizar pedido"}</span>

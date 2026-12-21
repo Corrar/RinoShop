@@ -513,7 +513,7 @@ function StoreHero({
         <Link
           href={`/loja/${store.slug}`}
           target="_blank"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90 [&_svg]:size-4"
+          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-opacity hover:opacity-90 [&_svg]:size-4"
         >
           Ver loja
           <ArrowUpRight />
@@ -574,7 +574,7 @@ function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: stri
   return (
     <Link
       href="/painel/destaques/novo"
-      className="group relative isolate block overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-5 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99] sm:px-8 sm:py-7"
+      className="group relative isolate block overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-5 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99] sm:px-8 sm:py-7"
     >
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
       <p className="text-[13px] font-semibold text-[#ff8a70]">Destaques Vitraa</p>
@@ -595,7 +595,7 @@ function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: stri
 
 function WelcomeCard({ name, slug, pending, city }: { name: string; slug: string; pending: boolean; city: string }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
+    <section className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
       <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#ff8a70]">
         <Check className="size-4" strokeWidth={2.6} />

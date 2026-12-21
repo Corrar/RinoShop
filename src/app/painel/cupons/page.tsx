@@ -135,11 +135,11 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap transition-colors",
-                    active ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
+                    active ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
                   )}
                 >
                   {f.label}
-                  <span className={cn("text-[12.5px] tabular-nums", active ? "text-white/60" : "text-fg-3")}>{count}</span>
+                  <span className={cn("text-[12.5px] tabular-nums", active ? "text-on-ink/60" : "text-fg-3")}>{count}</span>
                 </Link>
               );
             })}
@@ -189,7 +189,7 @@ const SURFACE = "rounded-[28px] bg-card shadow-float";
 function btn(kind: "dark" | "line") {
   return cn(
     "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[15px] font-semibold transition-[opacity,background-color,transform] active:scale-[.98] sm:px-6 [&_svg]:size-[18px]",
-    kind === "dark" ? "bg-ink text-white hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
+    kind === "dark" ? "bg-ink text-on-ink hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
   );
 }
 
@@ -243,7 +243,7 @@ function CouponRow({ c }: { c: Row }) {
         <div
           className={cn(
             "flex w-24 shrink-0 flex-col items-center justify-center px-2 py-4",
-            dim ? "bg-sunken text-fg-3" : "bg-ink text-white",
+            dim ? "bg-sunken text-fg-3" : "bg-ink text-on-ink",
           )}
         >
           <StubValue type={c.discountType} value={c.discountValue} />
@@ -315,7 +315,7 @@ function CouponRow({ c }: { c: Row }) {
         </span>
         <Link
           href={`/painel/cupons/${c.id}`}
-          className="inline-flex h-8 items-center rounded-full border-[1.5px] border-ink px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+          className="inline-flex h-8 items-center rounded-full border-[1.5px] border-ink px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
         >
           Editar
         </Link>
@@ -369,7 +369,7 @@ function Templates({ items, className }: { items: typeof COUPON_TEMPLATES; class
 function EmptyCoupons() {
   return (
     <section className="grid gap-6">
-      <div className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
+      <div className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
         <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
         <p className="text-[13px] font-semibold text-[#ff8a70]">Primeiro cupom</p>
         <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Cupom traz cliente novo</h2>

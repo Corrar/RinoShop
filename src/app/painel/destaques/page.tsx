@@ -69,7 +69,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
       >
         {!inApp && <Link
           href="/painel/destaques/novo"
-          className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] max-lg:w-full sm:max-lg:w-fit"
+          className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] max-lg:w-full sm:max-lg:w-fit"
         >
           <Plus className="size-[18px]" /> Novo destaque
         </Link>}
@@ -222,7 +222,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                           href={`/painel/pagamento/${pendingTx.id}`}
                           className={cn(
                             "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold transition-opacity hover:opacity-90",
-                            claimed ? "bg-sunken text-ink" : "bg-ink text-white",
+                            claimed ? "bg-sunken text-ink" : "bg-ink text-on-ink",
                           )}
                         >
                           <QrCode className="size-4" /> {claimed ? "Ver pagamento" : "Pagar agora"}
@@ -248,7 +248,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
 
 function FirstPromo({ minPrice }: { minPrice: number }) {
   return (
-    <div className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 pb-6 pt-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
+    <div className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
       <span
         aria-hidden
         className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]"
@@ -274,7 +274,7 @@ function StatusPill({ tone, label }: { tone: "live" | "wait" | "pay" | "off"; la
     <span
       className={cn(
         "inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-2.5 text-[11.5px] font-semibold",
-        tone === "off" ? "border-line-2 text-fg-3" : tone === "pay" ? "border-ink bg-ink text-white" : "border-ink text-ink",
+        tone === "off" ? "border-line-2 text-fg-3" : tone === "pay" ? "border-ink bg-ink text-on-ink" : "border-ink text-ink",
       )}
     >
       {tone === "live" && <span className="live-pulse" aria-hidden />}

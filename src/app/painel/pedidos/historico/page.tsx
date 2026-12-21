@@ -102,7 +102,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     href={`/painel/pedidos/${o.id}/imprimir`}
                     target="_blank"
                     aria-label={`Ver comanda do pedido ${orderNumber(o.number)}`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white max-sm:size-8 max-sm:justify-center max-sm:px-0"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink max-sm:size-8 max-sm:justify-center max-sm:px-0"
                   >
                     <Printer className="size-3.5" />
                     <span className="max-sm:hidden">Comanda</span>

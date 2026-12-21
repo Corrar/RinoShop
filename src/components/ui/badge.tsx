@@ -14,7 +14,7 @@ const tones: Record<BadgeTone, string> = {
   pink: "bg-pink/15 text-[#a72a56]",
   sky: "bg-sky/15 text-[#1a59b0]",
   danger: "bg-danger/15 text-[#b0261f]",
-  solid: "bg-ink text-white",
+  solid: "bg-ink text-on-ink",
 };
 
 export function Badge({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: BadgeTone }) {

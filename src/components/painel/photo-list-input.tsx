@@ -102,7 +102,7 @@ export function PhotoListInput({ name, defaultValue, max }: { name: string; defa
         {urls.map((u, i) => (
           <li key={u} className="group relative aspect-square overflow-hidden rounded-[14px] bg-sunken">
             <UploadedImage src={u} alt={`Foto ${i + 1}`} className="size-full object-cover" sizes="160px" />
-            {i === 0 && <span className="absolute left-1.5 top-1.5 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-medium text-white">Capa</span>}
+            {i === 0 && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/80 px-2 py-0.5 text-[11px] font-medium text-white">Capa</span>}
             <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between gap-1">
               <span className="flex gap-1">
                 <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Mover a foto ${i + 1} para a esquerda`} className="grid size-8 place-items-center rounded-full bg-white/90 text-ink shadow disabled:opacity-40">

@@ -367,7 +367,7 @@ export function PillRadio<T extends string | number>({
           className={cn(
             "inline-flex h-10 items-center rounded-full border px-4 text-[13.5px] font-medium transition-colors",
             o.value === value
-              ? "border-ink bg-ink text-white"
+              ? "border-ink bg-ink text-on-ink"
               : "border-line-2 bg-card text-fg hover:border-fg-3",
           )}
         >
@@ -426,7 +426,7 @@ export function OptionCard({
       <span
         className={cn(
           "absolute right-3 top-3 grid size-6 place-items-center rounded-full border-2 transition-colors",
-          checked ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-transparent",
+          checked ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-transparent",
         )}
         aria-hidden
       >

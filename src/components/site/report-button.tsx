@@ -104,7 +104,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
             <button
               type="button"
               onClick={onClose}
-              className="mt-1 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[14.5px] font-semibold text-white hover:opacity-90"
+              className="mt-1 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[14.5px] font-semibold text-on-ink hover:opacity-90"
             >
               Fechar
             </button>

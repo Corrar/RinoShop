@@ -17,7 +17,7 @@ const variants: Record<ButtonVariant, string> = {
   coral: "bg-coral text-white hover:brightness-95",
   danger: "bg-danger/10 text-danger hover:bg-danger/15",
   outline: "bg-card text-ink shadow-float hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
-  ink: "bg-ink text-white hover:bg-black",
+  ink: "bg-ink text-on-ink hover:bg-ink/90",
 };
 
 const sizes: Record<ButtonSize, string> = {

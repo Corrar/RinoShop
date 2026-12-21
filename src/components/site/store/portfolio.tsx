@@ -247,7 +247,7 @@ function Viewer({
             type="button"
             onClick={onShare}
             aria-label="Compartilhar este trabalho"
-            className="grid size-9 place-items-center rounded-full bg-white text-ink shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken"
+            className="grid size-9 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken"
           >
             <Share2 className="size-[18px]" />
           </button>
@@ -263,7 +263,7 @@ function Viewer({
           <button
             type="button"
             onClick={() => item.product && onProduct(item.product.id)}
-            className="mt-3 inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 text-[15px] font-semibold text-white hover:bg-ink/90"
+            className="mt-3 inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink hover:bg-ink/90"
           >
             {service ? "Ver serviço" : "Ver produto"}: {item.product.name}
           </button>
@@ -281,7 +281,7 @@ function ArrowButton({ side, onClick }: { side: "left" | "right"; onClick: () =>
       onClick={onClick}
       aria-label={side === "left" ? "Foto anterior" : "Próxima foto"}
       className={cn(
-        "absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-ink shadow-float hover:bg-white",
+        "absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-card/90 text-ink shadow-float hover:bg-card",
         side === "left" ? "left-3" : "right-3",
       )}
     >
@@ -343,7 +343,7 @@ export function BeforeAfter({ before, after }: { before: string; after: string }
         className="pointer-events-none absolute inset-0 size-full opacity-0"
       />
       <span aria-hidden className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white" style={{ left: `${v}%` }}>
-        <span className="absolute left-1/2 top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow-float group-has-[input:focus-visible]:ring-4 group-has-[input:focus-visible]:ring-white/60 group-has-[input:focus-visible]:outline-2 group-has-[input:focus-visible]:outline-ink">
+        <span className="absolute left-1/2 top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-card text-ink shadow-float group-has-[input:focus-visible]:ring-4 group-has-[input:focus-visible]:ring-white/60 group-has-[input:focus-visible]:outline-2 group-has-[input:focus-visible]:outline-ink">
           <ChevronLeft className="-mr-1 size-4" />
           <ChevronRight className="-ml-1 size-4" />
         </span>

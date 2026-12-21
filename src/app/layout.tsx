@@ -32,7 +32,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F4F4F2",
+  // barra do sistema na cor do fundo, clara ou escura conforme o tema do celular
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F4F4F2" },
+    { media: "(prefers-color-scheme: dark)", color: "#151514" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

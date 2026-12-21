@@ -216,7 +216,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
         <button
           type="submit"
           disabled={busy}
-          className="mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.98] disabled:opacity-70"
+          className="mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98] disabled:opacity-70"
         >
           {busy && <Loader2 className="size-4 animate-spin" />}
           Salvar endereço
@@ -244,7 +244,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
                       current ? "bg-card shadow-float ring-[1.5px] ring-ink" : "bg-sunken/60 hover:bg-hover",
                     )}
                   >
-                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", current ? "bg-ink text-white" : "bg-card text-fg-2")}>
+                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", current ? "bg-ink text-on-ink" : "bg-card text-fg-2")}>
                       {current ? <Check className="size-[17px]" /> : <MapPin className="size-[17px]" />}
                     </span>
                     <span className="grid min-w-0 flex-1 leading-tight">
@@ -352,7 +352,7 @@ function LabelPicker({ value, onChange }: { value: string; onChange: (v: string)
             }}
             className={cn(
               "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
-              !other && value === l ? "bg-ink text-white" : "bg-card text-fg-2 hover:text-ink",
+              !other && value === l ? "bg-ink text-on-ink" : "bg-card text-fg-2 hover:text-ink",
             )}
           >
             {l}
@@ -365,7 +365,7 @@ function LabelPicker({ value, onChange }: { value: string; onChange: (v: string)
             setOther(true);
             if (!custom) onChange("");
           }}
-          className={cn("h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors", other ? "bg-ink text-white" : "bg-card text-fg-2 hover:text-ink")}
+          className={cn("h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors", other ? "bg-ink text-on-ink" : "bg-card text-fg-2 hover:text-ink")}
         >
           Outro
         </button>

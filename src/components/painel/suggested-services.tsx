@@ -54,7 +54,7 @@ export function SuggestedServices({
                   on ? "border-ink" : "border-line-2 hover:border-fg-3",
                 )}
               >
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-md border-[1.5px]", on ? "border-ink bg-ink text-white" : "border-line-2")}>
+                <span className={cn("grid size-5 shrink-0 place-items-center rounded-md border-[1.5px]", on ? "border-ink bg-ink text-on-ink" : "border-line-2")}>
                   {on && <Check className="size-3.5" />}
                 </span>
                 <span className="min-w-0">
@@ -87,7 +87,7 @@ export function SuggestedServices({
               if (r.ok) router.refresh();
             })
           }
-          className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-opacity disabled:opacity-40"
+          className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-opacity disabled:opacity-40"
         >
           {pending ? "Adicionando…" : picked.length ? `Adicionar ${picked.length} ${picked.length === 1 ? "serviço" : "serviços"}` : "Marque um serviço"}
         </button>

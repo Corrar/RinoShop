@@ -75,7 +75,7 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
           <Link
             href={placed.href}
             onClick={closeCart}
-            className="grid h-12 place-items-center rounded-full bg-ink text-[15px] font-semibold text-white transition-[filter] hover:brightness-110"
+            className="grid h-12 place-items-center rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[filter] hover:brightness-110"
           >
             Acompanhar pedido
           </Link>

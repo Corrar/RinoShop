@@ -250,7 +250,7 @@ export function ProductOptionsEditor({
           <button
             type="button"
             onClick={() => addGroup()}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
           >
             <ListPlus className="size-4" /> Novo grupo
           </button>
@@ -296,7 +296,7 @@ function Pill({ active, onClick, children }: { active: boolean; onClick: () => v
       onClick={onClick}
       className={cn(
         "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
-        active ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
+        active ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
       )}
     >
       {children}

@@ -23,7 +23,7 @@ export function Segmented({ items, className, size = "md" }: { items: SegmentIte
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full whitespace-nowrap font-medium transition-colors",
             size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-[13px]",
-            it.active ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
+            it.active ? "bg-card text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
           )}
           aria-current={it.active ? "page" : undefined}
         >

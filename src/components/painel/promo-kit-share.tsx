@@ -33,7 +33,7 @@ export function PromoKitShare({ url, display, whatsappHref }: { url: string; dis
         className="h-12 min-w-0 rounded-[16px] bg-sunken px-4 text-[14px] text-ink outline-none focus:ring-[1.5px] focus:ring-ink"
       />
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={copy} className={cn(pill, "bg-ink text-white")}>
+        <button type="button" onClick={copy} className={cn(pill, "bg-ink text-on-ink")}>
           {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
           {copied ? "Link copiado" : "Copiar link"}
         </button>

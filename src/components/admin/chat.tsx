@@ -132,7 +132,7 @@ export function Pills({ label, className, children }: { label?: string; classNam
 export const pillClass = (tone: "default" | "primary" | "active" = "default") =>
   cn(
     "inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold transition-colors",
-    tone === "primary" && "bg-ink text-white hover:bg-black",
+    tone === "primary" && "bg-ink text-on-ink hover:bg-black",
     tone === "active" && "bg-card text-ink ring-[1.5px] ring-ink",
     tone === "default" && "bg-black/[.07] text-ink hover:bg-black/[.11]",
   );

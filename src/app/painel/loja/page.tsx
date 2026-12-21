@@ -63,7 +63,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
         <Link
           href={`/loja/${store.slug}`}
           target="_blank"
-          className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full border-[1.5px] border-ink px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white max-lg:hidden"
+          className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full border-[1.5px] border-ink px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink max-lg:hidden"
         >
           Ver minha loja <ExternalLink className="size-4" />
         </Link>

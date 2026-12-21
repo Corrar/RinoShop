@@ -29,7 +29,7 @@ export function PilotSeats({ taken, mine, tone = "dark" }: { taken: number; mine
                 (tone === "brand"
                   ? "pilot-next bg-white text-brand [--ring:#fff]"
                   : "pilot-next bg-coral text-white shadow-[0_10px_24px_-10px_rgb(200_55_31/.8)]"),
-              isTaken && (tone === "light" ? "bg-ink text-white" : tone === "brand" ? "bg-ink text-white" : "bg-white/[.14] text-white/70"),
+              isTaken && (tone === "light" ? "bg-ink text-on-ink" : tone === "brand" ? "bg-ink text-on-ink" : "bg-white/[.14] text-white/70"),
               !isMine &&
                 !isTaken &&
                 (tone === "brand"
@@ -80,7 +80,7 @@ export function PilotTicket({
   const month = (since ?? new Date()).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
   const paper = tone === "paper";
   return (
-    <div className={cn("pilot-in relative w-full max-w-[360px] -rotate-2", className)}>
+    <div className={cn("theme-light pilot-in relative w-full max-w-[360px] -rotate-2", className)}>
       <div
         className={cn(
           "pilot-ticket relative overflow-hidden rounded-[24px]",
@@ -159,7 +159,7 @@ export function PilotCertificate({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 pb-7 pt-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:px-8 sm:py-8">
+    <section className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-7 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:px-8 sm:py-8">
       <span aria-hidden className="pointer-events-none absolute -left-24 -top-28 -z-10 size-96 rounded-full bg-[radial-gradient(closest-side,rgb(235_59_37/.45),transparent)]" />
       <div aria-hidden className="pilot-confetti pointer-events-none absolute inset-x-0 top-0 h-full overflow-hidden">
         {Array.from({ length: 26 }, (_, i) => (

@@ -266,7 +266,7 @@ export function SheetClose({
       aria-label={label}
       className={cn(
         "grid size-9 shrink-0 place-items-center rounded-full transition-[transform,background-color] duration-200 ease-spring active:scale-90",
-        tone === "glass" ? "bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken" : "text-coral hover:bg-coral-soft",
+        tone === "glass" ? "bg-card text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken" : "text-coral hover:bg-coral-soft",
         className,
       )}
     >

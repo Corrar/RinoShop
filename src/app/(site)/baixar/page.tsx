@@ -78,7 +78,7 @@ export default async function DownloadPage() {
                 href={play}
                 target="_blank"
                 rel="noopener"
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-transform active:scale-[.97] sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-transform active:scale-[.97] sm:w-auto"
               >
                 Baixar na Google Play
               </a>

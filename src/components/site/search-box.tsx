@@ -297,7 +297,7 @@ export function SearchBox({
         {hero && (
           <button
             type="submit"
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink px-4 text-[14px] font-medium text-white transition-opacity hover:opacity-85 sm:h-11 sm:px-5"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink px-4 text-[14px] font-medium text-on-ink transition-opacity hover:opacity-85 sm:h-11 sm:px-5"
           >
             <span className="hidden sm:inline">Buscar</span>
             <Search className="size-4 sm:hidden" />

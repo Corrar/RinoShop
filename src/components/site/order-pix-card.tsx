@@ -97,7 +97,7 @@ export function OrderPixCard({ pix, orderId, token, onClaimed }: { pix: OrderPix
           <button
             type="button"
             onClick={copy}
-            className="press mt-2.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 text-[14px] font-semibold text-white hover:bg-ink/90"
+            className="press mt-2.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 text-[14px] font-semibold text-on-ink hover:bg-ink/90"
           >
             <Copy className="size-4" /> Copiar código
           </button>

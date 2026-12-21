@@ -125,7 +125,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                 key={plan.id}
                 className={cn(
                   "relative isolate flex flex-col overflow-hidden rounded-[28px] p-6 sm:p-7",
-                  dark ? "bg-ink text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)]" : "bg-card shadow-float",
+                  dark ? "theme-ink bg-ink text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)]" : "bg-card shadow-float",
                 )}
               >
                 {dark && (
@@ -249,7 +249,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                   {status === "PENDING" ? (
                     <Link
                       href={`/painel/pagamento/${t.id}`}
-                      className="col-span-2 inline-flex h-10 items-center justify-center gap-1 rounded-full bg-ink px-4 sm:col-span-1 sm:w-[96px] text-[13.5px] font-semibold text-white transition-transform active:scale-[.98]"
+                      className="col-span-2 inline-flex h-10 items-center justify-center gap-1 rounded-full bg-ink px-4 sm:col-span-1 sm:w-[96px] text-[13.5px] font-semibold text-on-ink transition-transform active:scale-[.98]"
                     >
                       Pagar <ArrowUpRight className="size-4" />
                     </Link>
@@ -268,7 +268,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
 
 function LaunchCard() {
   return (
-    <section className="relative isolate overflow-hidden rounded-[28px] bg-ink px-5 py-6 text-white shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
+    <section className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 py-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
       <span
         aria-hidden
         className="pointer-events-none absolute -right-20 -top-24 -z-10 size-80 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]"

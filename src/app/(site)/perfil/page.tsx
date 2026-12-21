@@ -439,7 +439,7 @@ async function ActivityTab({
         }
       >
         {top.length ? (
-          <ul className="-mx-2 grid gap-0.5 rounded-[20px] bg-white/60 p-1.5 ring-1 ring-line">
+          <ul className="-mx-2 grid gap-0.5 rounded-[20px] bg-card/60 p-1.5 ring-1 ring-line">
             {top.map((t, i) => {
               const s = byId.get(t.storeId);
               if (!s) return null;
@@ -632,7 +632,7 @@ function Footer({ logout: showLogout }: { logout: boolean }) {
       <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio da Região num só lugar</p>
       <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
         {showLogout && <LogoutButton />}
-        <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-transform active:scale-[.97]">
+        <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-transform active:scale-[.97]">
           Pronto
         </Link>
       </div>
@@ -665,7 +665,7 @@ function GuestProfile() {
         <div className="relative mt-6 grid gap-2.5 sm:grid-cols-2">
           <Link
             href="/entrar?next=%2Fperfil"
-            className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.97]"
+            className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.97]"
           >
             Entrar
           </Link>

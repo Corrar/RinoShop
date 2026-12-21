@@ -250,7 +250,7 @@ export function OrderDialog({
                     }}
                     className={cn(
                       "h-10 shrink-0 rounded-full px-4 text-[13.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50",
-                      o.pix.state === "PAID" ? "text-fg-2 hover:bg-hover" : "bg-ink text-white",
+                      o.pix.state === "PAID" ? "text-fg-2 hover:bg-hover" : "bg-ink text-on-ink",
                     )}
                   >
                     {o.pix.state === "PAID" ? "Desfazer" : "Confirmar Pix recebido"}
@@ -279,7 +279,7 @@ export function OrderDialog({
                     onClick={() => setReason(r)}
                     className={cn(
                       "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
-                      reason === r ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
+                      reason === r ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                     )}
                   >
                     {r}
@@ -346,7 +346,7 @@ export function OrderDialog({
                   setBusy(false);
                 }
               }}
-              className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
+              className="ml-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 max-sm:order-first max-sm:h-12 max-sm:w-full text-[14.5px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
             >
               {o.status === "NEW" ? <ChefHat className="size-4" /> : <Check className="size-4" />}
               {next}

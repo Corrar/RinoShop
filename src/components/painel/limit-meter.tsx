@@ -43,7 +43,7 @@ export function LimitMeter({
         href="/painel/plano"
         className={cn(
           "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold transition-colors",
-          reached ? "bg-ink text-white hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
+          reached ? "bg-ink text-on-ink hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
         )}
       >
         <Crown className="size-4" /> {reached ? "Aumentar limite" : "Ver planos"}
