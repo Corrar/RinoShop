@@ -17,6 +17,7 @@ import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
+import { StockAlertButton } from "./stock-alert-button";
 import type { MenuProduct } from "./types";
 
 /** Sheet do produto: arte grande, descrição, observação, quantidade e "Adicionar · R$" */
@@ -280,13 +281,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         {/* rodapé */}
         <div className="shrink-0 border-t border-line bg-card px-4 py-3 max-[380px]:px-3 sm:px-6 sm:py-4">
           {!p.available ? (
-            <button
-              type="button"
-              disabled
-              className="h-12 w-full rounded-[14px] bg-sunken text-[15px] font-semibold text-fg-3"
-            >
-              Indisponível no momento
-            </button>
+            <StockAlertButton productId={p.id} toast={toast} />
           ) : p.requiresPrescription ? (
             store.whatsapp ? (
               <a

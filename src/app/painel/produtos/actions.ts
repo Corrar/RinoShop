@@ -22,6 +22,7 @@ import { validatePhotoRows } from "@/lib/product-photo/rows";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
+import { alertBackInStockLater } from "@/lib/stock-alert";
 
 
 const schema = z
@@ -166,6 +167,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
       return { ok: false, message: productLimitMessage(limits.maxProducts, await isAndroidApp()) };
   }
   revalidate(store.slug);
+  // voltou à venda (estoque novo ou "À venda" marcado): avisa quem pediu "Avise-me"
+  if (id) alertBackInStockLater([id]);
   // "colocando fotos": segue para o próximo produto sem foto, na ordem do cardápio
   if (id && fd.get("proximo") === "semfoto") {
     const list = await db.product.findMany({
@@ -191,6 +194,7 @@ export async function toggleProductAvailable(id: string, next?: boolean) {
     return { ok: false, message: "O estoque está zerado. Abra o produto e informe a quantidade para voltar à venda." };
   await db.product.update({ where: { id: product.id }, data: { available } });
   revalidate(store.slug);
+  if (available) alertBackInStockLater([product.id]);
   return { ok: true };
 }
 
