@@ -5,6 +5,7 @@ import { orderToken } from "@/lib/orders";
 import { siteUrl } from "@/lib/site";
 import { WhatsAppAuthError, sendText } from "./api";
 import { botDecision, greetingText, orderAckText, orderRefFromText } from "./bot";
+import { sameWaId } from "./phone";
 import type { WebhookEvent } from "./webhook";
 import { type Connection, connByPhoneNumberId, markBotReplied, markDisconnected, markTokenError, recordEcho, recordInbound } from "./store";
 
@@ -39,19 +40,21 @@ async function onInbound(ev: Extract<WebhookEvent, { kind: "inbound" }>) {
     ref != null
       ? await db.order.findFirst({
           where: { storeId: conn.storeId, number: ref, channel: "APP", createdAt: { gte: new Date(Date.now() - ORDER_ACK_MAX_AGE_MS) } },
-          select: { id: true, number: true, idemKey: true, whatsappTo: true },
+          select: { id: true, number: true, idemKey: true, whatsappTo: true, customerPhone: true },
         })
       : null;
+  // o número do pedido é fácil de adivinhar: só confirma (e entrega o link com o token) para quem
+  // fez o pedido, e uma vez só (whatsappTo vazio = ainda não confirmado por aqui)
+  const mine = order && !order.whatsappTo && sameWaId(ev.waId, order.customerPhone) ? order : null;
   const now = new Date();
-  const decision = botDecision({ contact, now, autoReply: conn.autoReply, orderRef: order?.number ?? null });
-
-  // os avisos de status deste pedido vão para quem mandou a mensagem dele
-  if (order && !order.whatsappTo) await db.order.updateMany({ where: { id: order.id, whatsappTo: null }, data: { whatsappTo: ev.waId } });
+  // liga o pedido a este WhatsApp (avisos de status vão para cá); quem ganhar a corrida confirma
+  const claimed = mine ? (await db.order.updateMany({ where: { id: mine.id, whatsappTo: null }, data: { whatsappTo: ev.waId } })).count === 1 : false;
+  const decision = botDecision({ contact, now, autoReply: conn.autoReply, orderRef: claimed && mine ? mine.number : null });
   if (!decision) return;
 
   let body: string;
-  if (decision === "order-ack" && order) {
-    body = orderAckText({ number: order.number ?? 0, storeName: conn.store.name, link: trackingUrl(order, conn.store.slug) });
+  if (decision === "order-ack" && mine) {
+    body = orderAckText({ number: mine.number ?? 0, storeName: conn.store.name, link: trackingUrl(mine, conn.store.slug) });
   } else {
     const state = openState(conn.store.openingHours, now);
     const unknown = state.label === NO_HOURS_LABEL;

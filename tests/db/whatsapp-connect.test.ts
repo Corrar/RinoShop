@@ -103,6 +103,14 @@ describe("connectStoreWhatsApp", () => {
     expect(r.message).toMatch(/outra loja/);
   });
 
+  it("número que a Meta desconectou de outra loja: pode ser ligado a esta", async () => {
+    await db.storeWhatsApp.updateMany({ where: { phoneNumberId: PN }, data: { status: "DISCONNECTED" } });
+    const r = await connectStoreWhatsApp(otherStoreId, input);
+    expect(r.ok).toBe(true);
+    expect((await db.storeWhatsApp.findUniqueOrThrow({ where: { phoneNumberId: PN } })).storeId).toBe(otherStoreId);
+    expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
+  });
+
   it("sem as variáveis da Meta: indisponível", async () => {
     vi.stubEnv("WHATSAPP_CONFIG_ID", "");
     const r = await connectStoreWhatsApp(storeId, input);

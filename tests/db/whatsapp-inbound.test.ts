@@ -73,13 +73,52 @@ describe("robô", () => {
 
   it("mensagem do pedido: confirma com o link de acompanhamento e liga o pedido a este WhatsApp", async () => {
     const order = await db.order.create({
-      data: { storeId, channel: "APP", number: 52, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, customerPhone: "18999990000", idemKey: randomUUID() },
+      data: { storeId, channel: "APP", number: 52, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, customerPhone: "(18) 99000-0003", idemKey: randomUUID() },
     });
     await processEvents([inbound("5518990000003", "m4", "*Pedido #0052 — Pastelaria Teste*\n1× Pastel")]);
     expect(sent).toHaveLength(1);
     expect(sent[0].body).toContain("#0052");
     expect(sent[0].body).toContain(`/pedido/${order.id}?t=`);
     expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).whatsappTo).toBe("5518990000003");
+  });
+
+  it("número do pedido mandado por outra pessoa: não entrega o link nem liga o pedido a ela", async () => {
+    const order = await db.order.create({
+      data: { storeId, channel: "APP", number: 53, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, customerPhone: "(18) 99000-0010", idemKey: randomUUID() },
+    });
+    await processEvents([inbound("5518990000011", "m20", "pedido #53")]);
+    expect(sent.every((m) => !m.body.includes(`/pedido/${order.id}`))).toBe(true);
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).whatsappTo).toBeNull();
+  });
+
+  it("confirmação do pedido sai uma vez só, mesmo citando o pedido de novo", async () => {
+    await db.order.create({
+      data: { storeId, channel: "APP", number: 54, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, customerPhone: "18990000012", idemKey: randomUUID() },
+    });
+    const t = Date.now();
+    await processEvents([inbound("5518990000012", "m21", "*Pedido #0054*", new Date(t))]);
+    await processEvents([inbound("5518990000012", "m22", "*Pedido #0054*", new Date(t + 1000))]);
+    await processEvents([inbound("5518990000012", "m23", "*Pedido #0054*", new Date(t + 2000))]);
+    expect(sent.filter((m) => m.body.includes("#0054"))).toHaveLength(1);
+  });
+
+  it("Meta reenvia uma mensagem antiga depois de uma nova: não responde de novo nem volta o horário", async () => {
+    const t = Date.now();
+    await processEvents([inbound("5518990000013", "m24", "Oi", new Date(t - 60_000))]);
+    await processEvents([inbound("5518990000013", "m25", "tudo bem?", new Date(t))]);
+    await db.whatsAppContact.updateMany({ where: { storeId, waId: "5518990000013" }, data: { lastBotReplyAt: null } });
+    await processEvents([inbound("5518990000013", "m24", "Oi", new Date(t - 60_000))]);
+    expect(sent).toHaveLength(1);
+    const c = await db.whatsAppContact.findFirstOrThrow({ where: { storeId, waId: "5518990000013" } });
+    expect(c.lastInboundAt.getTime()).toBe(t);
+    expect(c.lastInboundId).toBe("m25");
+  });
+
+  it("lojista chamou primeiro pelo celular: o robô não entra na conversa", async () => {
+    const t = new Date();
+    await processEvents([{ kind: "echo", phoneNumberId: PN, waId: "5518990000014", at: t }]);
+    await processEvents([inbound("5518990000014", "m26", "Oi, recebi sua mensagem", new Date(t.getTime() + 1000))]);
+    expect(sent).toHaveLength(0);
   });
 
   it("pedido de outra loja ou inexistente: vira saudação comum", async () => {

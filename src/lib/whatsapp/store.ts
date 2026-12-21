@@ -52,8 +52,12 @@ export async function saveConnection(
   storeId: string,
   c: { wabaId: string; phoneNumberId: string; displayPhone: string; verifiedName: string; token: string },
 ) {
-  const other = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: c.phoneNumberId }, select: { storeId: true } });
-  if (other && other.storeId !== storeId) throw new WhatsAppError("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
+  const other = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: c.phoneNumberId }, select: { storeId: true, status: true } });
+  if (other && other.storeId !== storeId) {
+    if (other.status === "CONNECTED") throw new WhatsAppError("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
+    // a ligação antiga caiu (Meta desconectou): o número passa para esta loja
+    await disconnectStore(other.storeId);
+  }
   const data = {
     wabaId: c.wabaId,
     phoneNumberId: c.phoneNumberId,
@@ -98,7 +102,7 @@ export async function recordInbound(
   const name = ev.name.slice(0, 60);
   const prev = await db.whatsAppContact.findUnique({
     where: { storeId_waId: { storeId, waId: ev.waId } },
-    select: { id: true, lastBotReplyAt: true, pausedUntil: true, lastInboundId: true },
+    select: { id: true, lastBotReplyAt: true, pausedUntil: true, lastInboundId: true, lastInboundAt: true },
   });
   if (!prev) {
     try {
@@ -114,9 +118,11 @@ export async function recordInbound(
     }
   }
   const contact = { id: prev.id, lastBotReplyAt: prev.lastBotReplyAt, pausedUntil: prev.pausedUntil };
-  if (prev.lastInboundId === ev.messageId) return { duplicate: true, contact };
+  // mesma mensagem de novo, ou uma mais antiga que a última tratada (a Meta reenvia o que não
+  // confirmamos a tempo): não age de novo e não volta o horário da última mensagem
+  if (prev.lastInboundId === ev.messageId || ev.at < prev.lastInboundAt) return { duplicate: true, contact };
   const res = await db.whatsAppContact.updateMany({
-    where: { id: prev.id, lastInboundId: prev.lastInboundId },
+    where: { id: prev.id, lastInboundId: prev.lastInboundId, lastInboundAt: { lte: ev.at } },
     data: { lastInboundAt: ev.at, lastInboundId: ev.messageId, ...(name ? { name } : {}) },
   });
   return { duplicate: res.count === 0, contact };
@@ -126,12 +132,24 @@ export async function markBotReplied(contactId: string, at = new Date()) {
   await db.whatsAppContact.updateMany({ where: { id: contactId }, data: { lastBotReplyAt: at } });
 }
 
-/** O lojista respondeu pelo celular: o robô sai daquela conversa por 2 h */
+/** horário "nunca escreveu": contato criado pelo lojista, fora da janela de 24 h (e a faxina leva) */
+const NEVER = new Date(0);
+
+/**
+ * O lojista escreveu pelo celular: o robô sai daquela conversa por 2 h. Se o cliente ainda não
+ * tinha escrito, cria o contato já pausado (sem contar como mensagem do cliente).
+ */
 export async function recordEcho(storeId: string, waId: string, at: Date) {
-  await db.whatsAppContact.updateMany({
+  const pausedUntil = new Date(at.getTime() + MERCHANT_PAUSE_MS);
+  const res = await db.whatsAppContact.updateMany({
     where: { storeId, waId: { in: waIdsForPhone(waId).length ? waIdsForPhone(waId) : [waId] } },
-    data: { pausedUntil: new Date(at.getTime() + MERCHANT_PAUSE_MS) },
+    data: { pausedUntil },
   });
+  if (res.count === 0) {
+    await db.whatsAppContact
+      .create({ data: { storeId, waId, lastInboundAt: NEVER, pausedUntil } })
+      .catch(() => db.whatsAppContact.updateMany({ where: { storeId, waId }, data: { pausedUntil } }));
+  }
 }
 
 /** wa_id do cliente deste telefone se ele escreveu para a loja nas últimas ~24 h (janela grátis) */

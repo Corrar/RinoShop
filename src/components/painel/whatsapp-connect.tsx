@@ -91,9 +91,13 @@ export function WhatsAppConnect({
     const onMessage = (e: MessageEvent) => {
       const m = readSignupMessage(e.origin, e.data);
       if (!m) return;
-      if ("cancelled" in m) {
+      if ("cancelled" in m || "noNumber" in m) {
+        code.current = null;
         setOpen(false);
-        setResult({ ok: false, message: "Cadastro cancelado. Nada foi alterado." });
+        setResult({
+          ok: false,
+          message: "cancelled" in m ? "Cadastro cancelado. Nada foi alterado." : "O cadastro terminou sem escolher o número da loja. Toque em Conectar e escolha o número.",
+        });
         return;
       }
       session.current = m.done;
@@ -122,6 +126,14 @@ export function WhatsAppConnect({
         }
         code.current = c;
         finish();
+        // o código chegou mas a Meta não mandou os dados do número: não deixa o botão preso
+        if (!session.current)
+          setTimeout(() => {
+            if (code.current !== c) return;
+            code.current = null;
+            setOpen(false);
+            setResult({ ok: false, message: "Não recebemos o número escolhido na janela da Meta. Toque em Conectar para tentar de novo." });
+          }, 15_000);
       },
       { config_id: configId, response_type: "code", override_default_response_type: true, extras: { version: "v5" } },
     );

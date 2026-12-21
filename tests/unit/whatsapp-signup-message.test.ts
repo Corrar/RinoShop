@@ -15,6 +15,10 @@ describe("mensagem do Cadastro Incorporado", () => {
     expect(readSignupMessage("https://www.facebook.com", JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "CANCEL", data: {} }))).toEqual({ cancelled: true });
     expect(readSignupMessage("https://www.facebook.com", JSON.stringify({ type: "OUTRO", event: "FINISH" }))).toBeNull();
     expect(readSignupMessage("https://www.facebook.com", "{não é json")).toBeNull();
-    expect(readSignupMessage("https://www.facebook.com", JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "FINISH", data: { waba_id: 1 } }))).toBeNull();
+    expect(readSignupMessage("https://www.facebook.com", JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "FINISH", data: { waba_id: 1 } }))).toEqual({ noNumber: true });
+  });
+  it("cadastro terminado sem escolher número: avisa em vez de esperar para sempre", () => {
+    expect(readSignupMessage("https://www.facebook.com", JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "FINISH_ONLY_WABA", data: { waba_id: "111" } }))).toEqual({ noNumber: true });
+    expect(readSignupMessage("https://www.facebook.com", JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "FINISH_OUTRO", data: { waba_id: "1", phone_number_id: "2" } }))).toEqual({ done: { wabaId: "1", phoneNumberId: "2" } });
   });
 });

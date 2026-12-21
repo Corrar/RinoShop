@@ -34,8 +34,8 @@ export async function connectStoreWhatsApp(storeId: string, input: Partial<Conne
   if (!whatsappEnabled()) return fail("A conexão com o WhatsApp ainda não está disponível.");
   if (!validConnectInput(input)) return fail("Os dados do cadastro vieram incompletos. Toque em Conectar de novo.");
 
-  const owner = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { storeId: true } });
-  if (owner && owner.storeId !== storeId) return fail("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
+  const owner = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { storeId: true, status: true } });
+  if (owner && owner.storeId !== storeId && owner.status === "CONNECTED") return fail("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
 
   let token: string;
   try {
