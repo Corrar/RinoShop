@@ -25,6 +25,7 @@ import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 import { SavedAddressesList } from "./saved-addresses-card";
 import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
+import { ThemePicker } from "@/components/theme/theme-picker";
 
 export const metadata: Metadata = { title: "Perfil" };
 
@@ -579,6 +580,7 @@ function AppTab({ user, storeLink }: { user: CurrentUser; storeLink: boolean }) 
       <InstallCard dismissible={false} />
       <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float">
         <div className="divide-y divide-line">
+          <ThemePicker />
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
           {storeLink && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
           {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
@@ -688,7 +690,8 @@ function GuestProfile() {
       </Card>
 
       <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
-        <div>
+        <div className="divide-y divide-line">
+          <ThemePicker />
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
         </div>
       </div>

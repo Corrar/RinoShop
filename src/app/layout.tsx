@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { PwaRegister } from "@/components/pwa/pwa";
 import { AppModeSync } from "@/components/pwa/app-mode-sync";
 import { SiteAnalytics } from "@/components/site/site-analytics";
+import { ThemeScript } from "@/components/theme/theme-script";
 
 /** Visitas e velocidade real (Core Web Vitals): só na Vercel, onde o painel mostra os dados */
 const onVercel = process.env.VERCEL === "1";
@@ -32,11 +33,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // barra do sistema na cor do fundo, clara ou escura conforme o tema do celular
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F4F4F2" },
-    { media: "(prefers-color-scheme: dark)", color: "#151514" },
-  ],
+  // barra do sistema na cor do fundo claro; quem escolhe o tema escuro no Perfil troca na hora (lib/theme)
+  themeColor: "#F4F4F2",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -44,7 +42,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: o IntroScript marca o <html> (data-splash/data-onboard) antes do React
+    // suppressHydrationWarning: o IntroScript e o ThemeScript marcam o <html> (data-splash/data-onboard/data-theme) antes do React
     <html
       lang="pt-BR"
       className={`${inter.variable} ${jetbrains.variable} h-full`}
@@ -53,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="min-h-full">
+        <ThemeScript />
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
