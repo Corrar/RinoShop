@@ -1,0 +1,2 @@
+ALTER TABLE "Store" ADD COLUMN "dailySummary" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "dailySummaryAt" TIMESTAMP(3);

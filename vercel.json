@@ -12,6 +12,7 @@
     { "path": "/api/cron/lembrete-semanal", "schedule": "41 12 * * 1" },
     { "path": "/api/cron/lembrete-semanal", "schedule": "11 14 * * 1" },
     { "path": "/api/cron/lembrete-sacola", "schedule": "41 13 * * *" },
+    { "path": "/api/cron/resumo-do-dia", "schedule": "37 11 * * *" },
     { "path": "/api/cron/instagram", "schedule": "27 9 * * *" }
   ]
 }

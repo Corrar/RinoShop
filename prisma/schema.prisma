@@ -188,6 +188,10 @@ model Store {
   deletedAt              DateTime?
   /// último lembrete semanal por push (segunda de manhã); evita mandar duas vezes na mesma semana
   weeklyDigestAt         DateTime?
+  /// resumo de ontem por push (de manhã, só com pedido): false = o lojista desligou
+  dailySummary           Boolean     @default(true)
+  /// último resumo de ontem enviado (um por dia)
+  dailySummaryAt         DateTime?
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
