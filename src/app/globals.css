@@ -85,39 +85,39 @@
 }
 
 /* ==========================================================================
-   Modo escuro: segue o tema do celular. Só os tokens trocam; as classes do app
-   (bg-bg, bg-card, text-ink, text-fg-2...) continuam as mesmas. O "ink" vira
-   claro (botões pretos ficam claros com texto escuro: use text-on-ink neles).
+   Modo escuro: o app é claro por padrão. Quem escolhe "Escuro" (ou "Do
+   celular" com o aparelho no escuro) no Perfil ganha <html data-theme="dark">
+   (src/lib/theme.ts). Só os tokens trocam; as classes do app (bg-bg, bg-card,
+   text-ink, text-fg-2...) continuam as mesmas. O "ink" vira claro (botões
+   pretos ficam claros com texto escuro: use text-on-ink neles).
    Fora da camada de propósito, para valer sobre o @theme.
    ========================================================================== */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-bg: #151514;
-    --color-side: #1b1b19;
-    --color-card: #20201e;
-    --color-sunken: #2a2a27;
-    --color-raised: #353531;
-    --color-hover: rgb(255 250 240 / 0.06);
-    --color-line: rgb(255 250 240 / 0.08);
-    --color-line-2: rgb(255 250 240 / 0.15);
-    --color-fg: #ecebe7;
-    --color-fg-2: #b5b2ab;
-    --color-fg-3: #a19e97;
-    --color-muted: #aaa7a0;
-    --color-ink: #f3f2ee;
-    --color-on-ink: #141413;
-    --color-coral: #e9553b;
-    --color-coral-soft: #3b211b;
-    --color-mint: #3ca267;
-    --color-mint-soft: #1a2d21;
-    --color-bone: #262624;
-    --color-danger: #f0605a;
-    --shadow-float: 0 0 0 1px rgb(255 250 240 / 0.05), 0 2px 10px rgb(0 0 0 / 0.3);
-    --shadow-mat: 0 0 0 1px rgb(255 250 240 / 0.05), 0 2px 8px rgb(0 0 0 / 0.25);
-    --shadow-key: 0 0 0 1px rgb(255 250 240 / 0.06);
-    --shadow-pop: 0 14px 44px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 250 240 / 0.08);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #151514;
+  --color-side: #1b1b19;
+  --color-card: #20201e;
+  --color-sunken: #2a2a27;
+  --color-raised: #353531;
+  --color-hover: rgb(255 250 240 / 0.06);
+  --color-line: rgb(255 250 240 / 0.08);
+  --color-line-2: rgb(255 250 240 / 0.15);
+  --color-fg: #ecebe7;
+  --color-fg-2: #b5b2ab;
+  --color-fg-3: #a19e97;
+  --color-muted: #aaa7a0;
+  --color-ink: #f3f2ee;
+  --color-on-ink: #141413;
+  --color-coral: #e9553b;
+  --color-coral-soft: #3b211b;
+  --color-mint: #3ca267;
+  --color-mint-soft: #1a2d21;
+  --color-bone: #262624;
+  --color-danger: #f0605a;
+  --shadow-float: 0 0 0 1px rgb(255 250 240 / 0.05), 0 2px 10px rgb(0 0 0 / 0.3);
+  --shadow-mat: 0 0 0 1px rgb(255 250 240 / 0.05), 0 2px 8px rgb(0 0 0 / 0.25);
+  --shadow-key: 0 0 0 1px rgb(255 250 240 / 0.06);
+  --shadow-pop: 0 14px 44px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 250 240 / 0.08);
 }
 /* trecho que fica sempre claro (login, abertura, cupom impresso). O .theme-ink é o cartão
    preto de destaque: por dentro ele continua igual ao claro (texto branco, botão branco),
@@ -146,10 +146,8 @@
   --color-bone: #efeeeb;
   --color-danger: #d8312a;
 }
-@media (prefers-color-scheme: dark) {
-  .theme-ink {
-    --color-ink: #2c2b28;
-  }
+:root[data-theme="dark"] .theme-ink {
+  --color-ink: #2c2b28;
 }
 
 @layer base {

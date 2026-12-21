@@ -10,6 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordForm, ProfileForm } from "@/components/painel/account-forms";
 import { DeleteAccountForm } from "@/app/(site)/perfil/profile-forms";
 import Link from "next/link";
+import { ThemePicker } from "@/components/theme/theme-picker";
 import { changePassword, logout, updateProfile } from "./actions";
 import { logoutEverywhere } from "@/app/(auth)/actions";
 
@@ -58,6 +59,9 @@ export default async function ContaPage() {
                 </ButtonLink>
               )}
             </CardBody>
+          </Card>
+          <Card className="overflow-hidden">
+            <ThemePicker />
           </Card>
           <form action={logout}>
             <SubmitButton variant="danger" size="lg" className="w-full" pendingText="Saindo…">

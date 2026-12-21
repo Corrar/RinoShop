@@ -2,8 +2,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Modo escuro: segue o tema do celular (prefers-color-scheme). Os tokens de cor trocam de valor
-// e o resto do app continua usando as mesmas classes (bg-bg, text-ink, bg-card...).
+// Modo escuro: o app é claro por padrão; o escuro vale quando o <html> tem data-theme="dark"
+// (escolha do usuário no Perfil). Os tokens de cor trocam de valor e o resto do app continua
+// usando as mesmas classes (bg-bg, text-ink, bg-card...).
 
 const css = readFileSync(join(__dirname, "../../src/app/globals.css"), "utf8");
 
@@ -25,7 +26,7 @@ function blockAfter(start: number): string {
 }
 
 const light = tokens(blockAfter(css.indexOf("@theme {")));
-const darkAt = css.indexOf("@media (prefers-color-scheme: dark)");
+const darkAt = css.indexOf(':root[data-theme="dark"] {');
 const dark = darkAt >= 0 ? tokens(blockAfter(darkAt)) : {};
 
 function lum(hex: string): number {
@@ -69,6 +70,10 @@ describe("tokens do modo escuro", () => {
 
   it("botão coral com texto branco segue legível (texto grande/negrito, 3:1)", () => {
     expect(contrast("#ffffff", dark.coral)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("o tema do celular sozinho não deixa o app escuro (claro é o padrão)", () => {
+    expect(css).not.toMatch(/prefers-color-scheme:\s*dark/);
   });
 
   it("o navegador recebe color-scheme escuro (campos, barras de rolagem)", () => {
