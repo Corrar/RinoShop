@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX, X } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
-import { advanceOrderAction, cancelOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
+import { advanceOrderAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
@@ -98,14 +98,17 @@ export function OrderBoard({
   const newOrders = orders.filter((o) => o.status === "NEW");
 
   /** fecha o pedido e tira o ?pedido= do endereço (recarregar não abre de novo) */
-  const closeOrder = useCallback(() => {
-    setSelected(null);
+  const dropOpenParam = useCallback(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.has("pedido")) {
       url.searchParams.delete("pedido");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
   }, []);
+  const closeOrder = useCallback(() => {
+    setSelected(null);
+    dropOpenParam();
+  }, [dropOpenParam]);
 
   /* ------------------------------ atualização ------------------------------ */
   const refresh = useCallback(async () => {
@@ -252,6 +255,23 @@ export function OrderBoard({
     patch(o.id, { status: "CANCELLED", cancelledAt: new Date().toISOString(), cancelledBy: "STORE", cancelReason: reason });
     toast.success(res.message);
     router.refresh();
+    return true;
+  }
+
+  // apagar de vez (pedidos de teste): sai do quadro na hora; os outros aparelhos veem na próxima busca
+  async function remove(o: BoardOrder) {
+    const res = await runAction(() => deleteOrderAction({ orderId: o.id }));
+    if (!res?.ok) return false;
+    setOrders((list) => list.filter((x) => x.id !== o.id));
+    version.current = null;
+    setSelected(null);
+    // a resposta da ação volta com a URL de quando ela saiu (ainda com ?pedido=): troca pelo
+    // roteador, que é quem guarda essa URL (o replaceState do fechar seria desfeito)
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("pedido")) {
+      url.searchParams.delete("pedido");
+      router.replace(url.pathname + url.search, { scroll: false });
+    }
     return true;
   }
 
@@ -558,7 +578,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={() => setChoosingPause(false)} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={remove} />}
     </div>
   );
 }

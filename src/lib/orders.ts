@@ -854,36 +854,69 @@ async function dropOrderEvents(tx: Prisma.TransactionClient, storeId: string, cr
   }
 }
 
+const undoSelect = { id: true, storeId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } as const;
+type Undoable = Prisma.OrderGetPayload<{ select: typeof undoSelect }>;
+type Undone = { restocked: string[]; rewardBack: { storeId: string; userId: string } | null };
+
+/** Desfaz o que o pedido gastou (cupom, prêmio do cartão, estoque, "Mais pedidos"), dentro da transação */
+async function undoOrder(tx: Prisma.TransactionClient, o: Undoable): Promise<Undone> {
+  await releaseCoupon(tx, o.couponId);
+  await refundReward(o.id, tx);
+  await releaseStock(tx, o.id, o.items);
+  // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
+  const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
+  const restocked = [...new Set(lines.map((l) => l.productId!))];
+  await dropOrderEvents(tx, o.storeId, o.createdAt, restocked);
+  return { restocked, rewardBack: o.loyaltyDiscount > 0 && o.userId ? { storeId: o.storeId, userId: o.userId } : null };
+}
+
+/** Depois da transação: o prêmio que voltou aparece na Carteira; quem esperava o produto é avisado */
+function afterUndo(undone: Undone | null) {
+  if (!undone) return;
+  const back = undone.rewardBack;
+  if (back) inBackground(() => syncWalletCardOf(back.storeId, back.userId));
+  alertBackInStockLater(undone.restocked);
+}
+
 /**
  * Cancela e desfaz tudo o que o pedido gastou (cupom, prêmio do cartão, estoque, "Mais pedidos")
  * numa transação só: ou fica tudo certo, ou nada muda e dá para tentar de novo.
  */
 export async function cancelOrderWhere(where: Prisma.OrderWhereInput, data: Prisma.OrderUpdateManyMutationInput) {
-  let rewardBack: { storeId: string; userId: string } | null = null;
-  let restocked: string[] = [];
+  let undone: Undone | null = null;
   const done = await db.$transaction(async (tx) => {
-    rewardBack = null;
-    restocked = [];
-    const o = await tx.order.findFirst({ where, select: { id: true, storeId: true, userId: true, loyaltyDiscount: true, couponId: true, createdAt: true, items: true } });
+    undone = null;
+    const o = await tx.order.findFirst({ where, select: undoSelect });
     if (!o) return false;
     const res = await tx.order.updateMany({ where: { ...where, id: o.id }, data: { ...data, status: "CANCELLED", cancelledAt: new Date() } });
     if (!res.count) return false;
-    await releaseCoupon(tx, o.couponId);
-    await refundReward(o.id, tx);
-    await releaseStock(tx, o.id, o.items);
-    // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
-    const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
-    restocked = [...new Set(lines.map((l) => l.productId!))];
-    await dropOrderEvents(tx, o.storeId, o.createdAt, restocked);
-    if (o.loyaltyDiscount > 0 && o.userId) rewardBack = { storeId: o.storeId, userId: o.userId };
+    undone = await undoOrder(tx, o);
     return true;
   });
-  // o prêmio voltou para o cartão: a Carteira do Google mostra de novo (fora da transação)
-  const back = rewardBack as { storeId: string; userId: string } | null;
-  if (done && back) inBackground(() => syncWalletCardOf(back.storeId, back.userId));
-  // o estoque devolvido pode ter posto um produto esgotado de volta à venda: avisa quem esperava
-  if (done) alertBackInStockLater(restocked);
+  if (done) afterUndo(undone);
   return done;
+}
+
+/**
+ * A loja apaga o pedido de vez (para limpar pedidos de teste): some do painel, do histórico
+ * e dos relatórios. O que ele ainda segurava (cupom, prêmio, estoque, "Mais pedidos") volta
+ * antes; pedido cancelado já devolveu tudo no cancelamento. Selo de fidelidade já dado fica.
+ * Devolve o pedido apagado (para tirar da agenda do Google) ou null se não era desta loja.
+ */
+export async function deleteOrderByStore(storeId: string, orderId: string) {
+  let undone: Undone | null = null;
+  const deleted = await db.$transaction(async (tx) => {
+    undone = null;
+    const o = await tx.order.findFirst({ where: { id: orderId, storeId }, select: { ...undoSelect, status: true, preferredSlot: true } });
+    if (!o) return null;
+    if (o.status !== "CANCELLED") undone = await undoOrder(tx, o);
+    // o status não mudou no meio do caminho (senão desfaria duas vezes)
+    const res = await tx.order.deleteMany({ where: { id: o.id, storeId, status: o.status } });
+    if (!res.count) throw new OrderError("O pedido acabou de mudar. Tente apagar de novo.");
+    return { id: o.id, storeId: o.storeId, preferredSlot: o.preferredSlot };
+  });
+  if (deleted) afterUndo(undone);
+  return deleted;
 }
 
 /** Confere o token do link contra o hash salvo, sem vazar tempo de comparação */
