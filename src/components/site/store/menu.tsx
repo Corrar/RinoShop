@@ -18,6 +18,8 @@ import { Emoji } from "@/components/brand/emoji";
 import { OffBadge, PriceTag } from "./product-bits";
 import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
+import { quickAdd } from "@/lib/quick-add";
+import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 
 /* ==========================================================================
    Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, menu ☰
@@ -55,7 +57,20 @@ const rootVar = (name: string, fallback: number) => {
 };
 
 export function StoreMenu({ title }: { title: string }) {
-  const { products, store, enabled, openProduct, qtyByProduct } = useStorePage();
+  const { products, store, enabled, openProduct, qtyByProduct, add, toast: pageToast } = useStorePage();
+  /** o "+" de produto simples: 1 na sacola, sem abrir a ficha (com adicionais, abre a ficha) */
+  const quickAddOf = (p: MenuProduct) => {
+    const how = quickAdd(p, { storeKind: store.kind, inCart: qtyByProduct.get(p.id) ?? 0 });
+    if (how !== "add" && how !== "full") return undefined;
+    return (from: Element | null) => {
+      if (how === "full") {
+        pageToast(`Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
+        return;
+      }
+      const flies = !reducedMotion();
+      if (add(p.id, 1, "", [], undefined, flies) && flies) flyToCart(from);
+    };
+  };
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
@@ -339,7 +354,7 @@ export function StoreMenu({ title }: { title: string }) {
           <ul className="stagger grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-5">
             {highlights.map((p) => (
               <li key={p.id} className="min-w-0">
-                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={enabled} onOpen={() => openProduct(p.id)} fluid />
+                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={enabled} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
               </li>
             ))}
           </ul>
@@ -358,6 +373,7 @@ export function StoreMenu({ title }: { title: string }) {
                 qty={qtyByProduct.get(p.id) ?? 0}
                 canAdd={enabled}
                 onOpen={() => openProduct(p.id)}
+                onQuickAdd={enabled ? quickAddOf(p) : undefined}
               />
             ))}
           </div>
@@ -377,6 +393,7 @@ export function StoreMenu({ title }: { title: string }) {
                   qty={qtyByProduct.get(p.id) ?? 0}
                   canAdd={enabled}
                   onOpen={() => openProduct(p.id)}
+                  onQuickAdd={enabled ? quickAddOf(p) : undefined}
                 />
               ))}
             </ul>
@@ -446,12 +463,28 @@ function TopBadge({ rank, className }: { rank: number; className?: string }) {
 }
 
 /** "+" branco sobre a foto (só aparece quando dá pra pedir pela sacola) */
-function AddBadge({ className }: { className?: string }) {
+/**
+ * "+" do cardápio. Com `onAdd` (produto simples), tocar nele põe 1 na sacola sem abrir a ficha;
+ * o resto do cartão continua abrindo a ficha. Leitor de tela e teclado usam a ficha, como antes.
+ */
+function AddBadge({ className, onAdd }: { className?: string; onAdd?: (from: Element | null) => void }) {
   return (
     <span
       aria-hidden
+      data-quick-add={onAdd ? "" : undefined}
+      onClick={
+        onAdd
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onAdd(e.currentTarget.parentElement);
+            }
+          : undefined
+      }
       className={cn(
         "grid size-8 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(30_28_24/.16)] transition-transform duration-200 group-hover:scale-110 group-active:scale-90",
+        // área de toque maior que o desenho
+        onAdd && "after:absolute after:-inset-2.5 after:content-[''] active:scale-90",
         className,
       )}
     >
@@ -480,11 +513,13 @@ function ProductRow({
   qty,
   canAdd,
   onOpen,
+  onQuickAdd,
 }: {
   p: MenuProduct;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
+  onQuickAdd?: (from: Element | null) => void;
 }) {
   return (
     <li id={`p-${p.id}`} style={{ scrollMarginTop: "var(--rs-sticky, 140px)" }} className="rounded-[8px]">
@@ -547,7 +582,7 @@ function ProductRow({
             className="size-[96px] sm:size-[108px]"
           />
           {qty > 0 && <QtyBadge qty={qty} className="absolute -left-1.5 -top-1.5" />}
-          {p.available && canAdd && !p.requiresPrescription && <AddBadge className="absolute bottom-1.5 right-1.5" />}
+          {p.available && canAdd && !p.requiresPrescription && <AddBadge className="absolute bottom-1.5 right-1.5" onAdd={onQuickAdd} />}
         </span>
       </button>
     </li>
@@ -559,12 +594,14 @@ function FeaturedCard({
   qty,
   canAdd,
   onOpen,
+  onQuickAdd,
   fluid = false,
 }: {
   p: MenuProduct;
   qty: number;
   canAdd: boolean;
   onOpen: () => void;
+  onQuickAdd?: (from: Element | null) => void;
   /** na grade de destaques: ocupa a coluna inteira (no trilho a largura é fixa) */
   fluid?: boolean;
 }) {
@@ -586,7 +623,9 @@ function FeaturedCard({
           </span>
         )}
         {qty > 0 && <QtyBadge qty={qty} className="absolute right-2 top-2" />}
-        {canAdd && !p.requiresPrescription && <AddBadge className={cn("absolute", fluid ? "bottom-1.5 right-1.5 max-sm:size-7" : "bottom-2 right-2")} />}
+        {canAdd && !p.requiresPrescription && (
+          <AddBadge className={cn("absolute", fluid ? "bottom-1.5 right-1.5 max-sm:size-7" : "bottom-2 right-2")} onAdd={onQuickAdd} />
+        )}
       </ItemArt>
       <span className="mt-2 flex flex-wrap items-center gap-x-1.5">
         {p.priceType === "FROM" && <span className="text-[12px] text-fg-2">a partir de</span>}
