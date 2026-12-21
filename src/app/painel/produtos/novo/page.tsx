@@ -9,18 +9,23 @@ import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { cleanSectionName } from "@/lib/menu-order";
 import { saveProduct } from "../actions";
 
 export const metadata: Metadata = { title: "Novo produto" };
 
-export default async function NovoProdutoPage() {
+export default async function NovoProdutoPage({ searchParams }: PageProps<"/painel/produtos/novo">) {
   const { store } = await requireMerchant();
+  // vindo de "Organizar cardápio": o produto já nasce na seção (nova ou não) que o lojista escolheu
+  const secao = cleanSectionName((await searchParams).secao);
   const inApp = await isAndroidApp();
   const [limits, count, sections] = await Promise.all([
     getStoreLimits(store.id),
     db.product.count({ where: { storeId: store.id } }),
     db.product.findMany({ where: { storeId: store.id }, distinct: ["section"], select: { section: true } }),
   ]);
+  const names = sections.map((s) => s.section);
+  if (secao && !names.includes(secao)) names.push(secao);
   const reached = limits.maxProducts != null && count >= limits.maxProducts;
   // loja que trabalha sob encomenda: o produto novo já vem com o prazo do último cadastrado
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true } });
@@ -53,7 +58,7 @@ export default async function NovoProdutoPage() {
       ) : (
         <ProductForm
           action={saveProduct}
-          sections={sections.map((s) => s.section)}
+          sections={names}
           category={store.category}
           services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
           serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
@@ -63,7 +68,7 @@ export default async function NovoProdutoPage() {
             price: null,
             promoPrice: null,
             imageUrl: null,
-            section: sections[0]?.section ?? "Destaques",
+            section: secao ?? sections[0]?.section ?? "Destaques",
             tags: "",
             available: true,
             stock: null,

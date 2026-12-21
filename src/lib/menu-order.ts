@@ -88,3 +88,33 @@ export function sectionChanges(before: { section: string; items: { id: string }[
   for (const g of after) for (const i of g.items) if (was.get(i.id) !== g.section) out[i.id] = g.section;
   return out;
 }
+
+/**
+ * Seção nova na tela de organizar: entra vazia, no começo ou no fim. Ela só fica gravada quando
+ * receber produtos (não existe tabela de seções). Nome vazio ou de seção que já existe: nada muda.
+ */
+export function addSection<G extends { section: string; items: unknown[] }>(groups: G[], name: string, at: "start" | "end"): G[] {
+  const clean = cleanSectionName(name);
+  if (!clean || groups.some((g) => g.section === clean)) return groups;
+  const fresh = { section: clean, items: [] } as unknown as G;
+  return at === "start" ? [fresh, ...groups] : [...groups, fresh];
+}
+
+/**
+ * Leva produtos para outra seção (no fim dela, na ordem em que estavam na tela). A seção que
+ * ficar vazia continua na tela, para o lojista ver o que aconteceu; ao salvar ela some sozinha.
+ */
+export function moveItems<I extends { id: string }, G extends { section: string; items: I[] }>(groups: G[], ids: string[], to: string): G[] {
+  if (!groups.some((g) => g.section === to)) return groups;
+  const wanted = new Set(ids);
+  const moving = groups.flatMap((g) => (g.section === to ? [] : g.items.filter((i) => wanted.has(i.id))));
+  if (!moving.length) return groups;
+  return groups.map((g) =>
+    g.section === to ? { ...g, items: [...g.items, ...moving] } : { ...g, items: g.items.filter((i) => !wanted.has(i.id)) },
+  );
+}
+
+/** Tira da tela uma seção sem produtos (seção com produto não se apaga por aqui) */
+export function removeEmptySection<G extends { section: string; items: unknown[] }>(groups: G[], name: string): G[] {
+  return groups.some((g) => g.section === name && g.items.length === 0) ? groups.filter((g) => g.section !== name) : groups;
+}
