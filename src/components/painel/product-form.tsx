@@ -20,6 +20,7 @@ import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, TagInput, useActionForm, useHiddenInputValue } from "./fields";
 import { ActionButton } from "./confirm-button";
 import { ProductOptionsEditor } from "./product-options";
+import { flavorAsk } from "@/lib/order-details";
 import type { OptionGroup } from "@/lib/cart";
 import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
 import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
@@ -94,7 +95,7 @@ export function ProductForm({
   const showPriceType = services || priceType !== "FIXED";
   const [duration, setDuration] = useState<number | null>(product.durationMin ?? null);
   // a prévia mostra as perguntas como o cliente vai ver
-  const [optionsPreview, setOptionsPreview] = useState<{ min: number; max: number; choices: { minutes?: number }[] }[]>(product.options);
+  const [optionsPreview, setOptionsPreview] = useState<{ name: string; min: number; max: number; choices: { minutes?: number }[] }[]>(product.options);
   const [questionsPreview, setQuestionsPreview] = useState<{ label: string; required: boolean }[]>(product.questions ?? []);
   const kind: ServiceKind = serviceKind ?? "other";
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
@@ -456,6 +457,13 @@ export function ProductForm({
               : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
           }
         >
+          {!services && flavorAsk({ description, options: optionsPreview }) && (
+            <p role="status" className="mb-3 rounded-[14px] bg-[#FFF4DB] p-3 text-[13px] leading-snug text-fg">
+              <b className="font-semibold text-ink">O cliente precisa dizer o sabor.</b> A descrição fala em sabores, mas não há
+              onde escolher. Por enquanto o app pergunta “Qual sabor?” no pedido. Fica mais fácil com o grupo <b>Sabor</b> abaixo,
+              com os sabores que você tem.
+            </p>
+          )}
           <ProductOptionsEditor
             initial={product.options}
             onChange={setOptionsPreview}

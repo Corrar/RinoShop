@@ -13,6 +13,7 @@ import { rxContactText, rxOrderable } from "@/lib/rx";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
+import { flavorAsk, flavorNote } from "@/lib/order-details";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
@@ -41,6 +42,11 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   // remédio com receita: só consulta (fala com a farmácia), nunca vai para a sacola
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
+  // loja escreveu "consultar sabores" sem cadastrar a opção: o cliente diz o sabor aqui
+  const ask = flavorAsk(p);
+  const [flavor, setFlavor] = useState("");
+  const flavorRef = useRef<HTMLInputElement>(null);
+  const flavorId = useId();
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [tried, setTried] = useState(false);
   // serviço: respostas às perguntas da loja (id da pergunta → resposta)
@@ -101,7 +107,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-question="${unanswered.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (perAnswer && serviceInCart(cart?.lines ?? [], p.id, note, opts.ids, answers)) {
+    if (ask && !flavor.trim()) {
+      setTried(true);
+      flavorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      flavorRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const fullNote = ask ? flavorNote(flavor, note) : note;
+    if (perAnswer && serviceInCart(cart?.lines ?? [], p.id, fullNote, opts.ids, answers)) {
       toast(`${p.name} com essas respostas já está na sua sacola.`, "info");
       return;
     }
@@ -111,7 +124,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
     }
     // com movimento: o item voa até a sacola (sem aviso por cima); sem movimento: aviso normal
     const flies = !reducedMotion();
-    if (add(p.id, single ? 1 : Math.min(qty, maxQty), note, opts.ids, answers, flies)) {
+    if (add(p.id, single ? 1 : Math.min(qty, maxQty), fullNote, opts.ids, answers, flies)) {
       if (flies) flyToCart(artRef.current);
       closeProduct();
     }
@@ -223,6 +236,35 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   error={tried && (picked[g.id]?.length ?? 0) < g.min}
                 />
               ))}
+            </div>
+          )}
+
+          {orderable && p.available && ask && (
+            <div className="-mx-5 mt-6 sm:-mx-7">
+              <div className="flex items-baseline justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+                <label htmlFor={flavorId} className="text-[15px] font-semibold text-ink">
+                  {ask.label}
+                </label>
+                <span className={cn("text-[12px] font-semibold", tried && !flavor.trim() ? "text-coral" : "text-fg-2")}>Obrigatório</span>
+              </div>
+              <input
+                ref={flavorRef}
+                id={flavorId}
+                value={flavor}
+                onChange={(e) => setFlavor(e.target.value.slice(0, 80))}
+                maxLength={80}
+                required
+                aria-invalid={tried && !flavor.trim()}
+                aria-describedby={`${flavorId}-hint`}
+                placeholder={ask.placeholder}
+                className={cn(
+                  "mx-5 mt-3 block h-12 w-[calc(100%-2.5rem)] rounded-[18px] bg-card px-3.5 text-[14px] text-ink shadow-float outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]",
+                  tried && !flavor.trim() && "ring-[1.5px] ring-coral",
+                )}
+              />
+              <p id={`${flavorId}-hint`} className="mx-5 mt-1.5 text-[12.5px] text-fg-2 sm:mx-7">
+                {tried && !flavor.trim() ? "Diga o sabor para a loja saber o que preparar." : "A loja vê isso junto com o pedido."}
+              </p>
             </div>
           )}
 
