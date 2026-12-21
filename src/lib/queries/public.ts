@@ -1,5 +1,6 @@
 import "server-only";
 
+import { publicStoreGeo, type Point } from "@/lib/distance";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -59,6 +60,8 @@ export type StoreCardData = {
   tags: string[];
   /** melhor cupom ativo (para o selo da linha/card) */
   topCoupon: { discountType: string; discountValue: number } | null;
+  /** ponto da loja, arredondado (~100 m), só com endereço público: "1,2 km" no cartão */
+  geo: Point | null;
 };
 
 /** Cupom válido agora (o limite de usos é checado em memória com couponHasUses) */
@@ -99,6 +102,9 @@ export function storeCardSelect(now = new Date()) {
     category: { select: { slug: true, name: true, color: true, icon: true } },
     extraCategory: { select: { slug: true } },
     pickupAvailable: true,
+    address: true,
+    latitude: true,
+    longitude: true,
     _count: { select: { coupons: { where: activeCouponWhere(now) } } },
   } satisfies Prisma.StoreSelect;
 }
@@ -156,6 +162,7 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     pickupAvailable: row.pickupAvailable,
     tags: splitTags(row.tags),
     topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
+    geo: publicStoreGeo(row),
   };
 }
 

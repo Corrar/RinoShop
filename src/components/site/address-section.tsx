@@ -10,6 +10,7 @@ import { inUseSaved } from "@/lib/address-sync";
 import { pickMyAddress, saveMyAddress } from "@/app/(site)/perfil/address-actions";
 import { useAccountId } from "./account-context";
 import { saveCityCookie } from "./city-cookie";
+import { rememberPosition } from "./store-distance";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -101,6 +102,8 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
       async (pos) => {
         try {
           const { latitude: lat, longitude: lng } = pos.coords;
+          // a pessoa acabou de dar a posição: os cartões passam a mostrar a distância das lojas
+          rememberPosition(lat, lng);
           const res = await fetch(`/api/geo/reverse?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`);
           const data = (await res.json().catch(() => null)) as { address?: Reverse | null; error?: string } | null;
           if (!res.ok) {
