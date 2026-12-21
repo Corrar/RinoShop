@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LayoutGrid, Menu, Plus, X } from "lucide-react";
+import { ChevronRight, LayoutGrid, Menu, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
@@ -14,6 +14,8 @@ export type ShellNavItem = {
   /** marca ativo apenas quando o caminho é exatamente igual */
   exact?: boolean;
   badge?: string | number;
+  /** frase curta do que tem ali (folha "Mais" do celular e dica no computador) */
+  hint?: string;
 };
 
 export type ShellNavGroup = { title?: string; items: ShellNavItem[] };
@@ -46,6 +48,7 @@ export function AppShell({
   tabs,
   create,
   mobileTop,
+  moreTitle = "Menu",
   children,
 }: {
   groups: ShellNavGroup[];
@@ -60,6 +63,8 @@ export function AppShell({
   create?: { label: string; title: string; items: ShellAction[] };
   /** topo do celular no lugar da marca (ex.: logo e status da loja) */
   mobileTop?: ReactNode;
+  /** título da folha "Mais" do celular */
+  moreTitle?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -111,6 +116,7 @@ export function AppShell({
                 key={it.href}
                 href={it.href}
                 aria-current={active ? "page" : undefined}
+                title={it.hint}
                 className={cn(
                   "group flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14px] transition-colors [&_svg]:size-[18px] [&_svg]:shrink-0",
                   active ? "bg-card font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)]" : "text-fg hover:bg-hover hover:text-ink",
@@ -131,33 +137,45 @@ export function AppShell({
     </nav>
   );
 
-  /* celular com abas: o menu completo vira blocos de toque, em grade */
+  /* celular com abas: o "Mais" lista o que não está na barra de baixo, em cartões
+     agrupados, cada item com uma frase curta do que tem ali */
+  const moreGroups = groups
+    .map((g) => ({ ...g, items: g.items.filter((it) => !tabHrefs.has(it.href)) }))
+    .filter((g) => g.items.length > 0);
   const tiles = (
     <nav className="grid gap-5" aria-label="Menu completo">
-      {groups.map((g, gi) => (
+      {moreGroups.map((g, gi) => (
         <section key={gi} className="grid gap-2">
-          <h2 className="px-1 text-[12px] font-semibold uppercase tracking-[.08em] text-fg-3">{g.title ?? "Principal"}</h2>
-          <ul className="grid grid-cols-3 gap-2">
-            {g.items.map((it) => {
+          {g.title && <h3 className="px-1 text-[12px] font-semibold uppercase tracking-[.08em] text-fg-3">{g.title}</h3>}
+          <ul className="overflow-hidden rounded-[22px] bg-card shadow-[0_1px_2px_rgb(0_0_0/.05)]">
+            {g.items.map((it, i) => {
               const active = isActive(it);
+              const alert = it.badge != null && it.badge !== 0;
               return (
-                <li key={it.href}>
+                <li key={it.href} className={cn(i > 0 && "border-t border-line")}>
                   <Link
                     href={it.href}
                     aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "relative flex h-full min-h-[92px] flex-col justify-between gap-2 rounded-[20px] p-3 transition-[transform,background-color] active:scale-[.97] [&_svg]:size-[20px]",
-                      active ? "bg-ink text-white" : "bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.05)]",
-                    )}
+                    className="flex min-h-[68px] items-center gap-3.5 px-4 py-3 transition-colors active:bg-hover [&_svg]:size-[20px]"
                   >
-                    <span className={cn("grid size-10 place-items-center rounded-full", active ? "bg-white/15 text-white" : "bg-sunken text-ink")}>
+                    <span
+                      className={cn(
+                        "grid size-11 shrink-0 place-items-center rounded-full",
+                        active ? "bg-ink text-white" : alert ? "bg-brand/10 text-brand" : "bg-sunken text-ink",
+                      )}
+                    >
                       {it.icon}
                     </span>
-                    <span className="text-[13px] font-semibold leading-tight">{it.label}</span>
-                    {it.badge != null && it.badge !== 0 && (
-                      <span className="absolute right-2.5 top-2.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums leading-none text-white">
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <b className="truncate text-[15px] font-semibold leading-tight text-ink">{it.label}</b>
+                      {it.hint && <small className="text-[12.5px] leading-snug text-fg-2">{it.hint}</small>}
+                    </span>
+                    {alert ? (
+                      <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-brand px-2 text-[12px] font-bold tabular-nums leading-none text-white">
                         {it.badge}
                       </span>
+                    ) : (
+                      <ChevronRight className="!size-[18px] shrink-0 text-fg-3" aria-hidden />
                     )}
                   </Link>
                 </li>
@@ -180,24 +198,14 @@ export function AppShell({
         href={it.href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[22px]",
-          active ? "font-semibold text-ink" : "text-fg-2",
+          "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[21px]",
+          active ? "font-semibold text-ink" : "font-medium text-fg-2",
         )}
       >
-        <span
-          className={cn(
-            "relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200",
-            active ? "bg-brand/10 text-brand" : "",
-          )}
-        >
+        <TabIcon active={active} badge={it.badge}>
           {it.icon}
-          {it.badge != null && it.badge !== 0 && (
-            <span className="absolute right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-card bg-brand px-1 text-[10px] font-bold leading-none text-white">
-              {it.badge}
-            </span>
-          )}
-        </span>
-        {it.label}
+        </TabIcon>
+        <span className="truncate">{it.label}</span>
       </Link>
     );
   };
@@ -244,9 +252,30 @@ export function AppShell({
             )}
           >
             <span aria-hidden className="mx-auto h-1.5 w-10 shrink-0 rounded-full bg-line-2" />
-            {top}
+            {/* a loja já aparece no topo da tela: aqui só o título */}
+            {mobileTop ? (
+              <div className="-mb-1 flex items-center justify-between gap-3 px-1">
+                <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">{moreTitle}</h2>
+                <button
+                  type="button"
+                  onClick={close}
+                  aria-label="Fechar menu"
+                  className="grid size-10 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
+                >
+                  <X className="size-[18px]" />
+                </button>
+              </div>
+            ) : (
+              top
+            )}
             {tiles}
-            {footer && <div className="mt-1">{footer}</div>}
+            {/* conta e ajuda no mesmo cartão branco dos grupos acima */}
+            {footer && (
+              <section className="grid gap-2">
+                <h3 className="px-1 text-[12px] font-semibold uppercase tracking-[.08em] text-fg-3">Conta</h3>
+                <div className="rounded-[22px] bg-card px-2 py-2 shadow-[0_1px_2px_rgb(0_0_0/.05)] [&>div]:border-t-0 [&>div]:pt-0">{footer}</div>
+              </section>
+            )}
           </aside>
         ) : (
           <aside
@@ -333,31 +362,29 @@ export function AppShell({
       </div>
 
       {tabs && (
+        // barra flutuante: cartão arredondado solto da borda, com o botão de criar no meio
         <nav
-          className="fixed inset-x-0 bottom-0 z-50 rounded-t-[22px] bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_rgb(0_0_0/.04),0_-8px_24px_rgb(0_0_0/.07)] lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-50 bg-gradient-to-t from-bg via-bg/85 to-transparent px-3 pt-5 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
           aria-label="Navegação do painel"
         >
-          <div className="mx-auto flex h-16 max-w-[560px] items-stretch px-1">
+          <div className="pointer-events-auto mx-auto flex h-[66px] max-w-[520px] items-stretch rounded-[26px] border border-line/70 bg-card px-1.5 shadow-[0_12px_32px_-10px_rgb(0_0_0/.22),0_2px_6px_rgb(0_0_0/.04)]">
             {all.slice(0, leftCount).map(tabLink)}
             {create && (
-              <button
-                type="button"
-                onClick={() => toggle("create")}
-                aria-expanded={creating}
-                aria-label={creating ? "Fechar atalhos" : create.title}
-                className="flex flex-1 flex-col items-center justify-end gap-1 pb-[9px] text-[11px] font-semibold leading-none text-ink"
-              >
-                <span
+              <div className="flex flex-1 items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => toggle("create")}
+                  aria-expanded={creating}
+                  aria-label={creating ? "Fechar atalhos" : `${create.label}: ${create.title}`}
+                  title={create.label}
                   className={cn(
-                    "-mt-7 grid size-[58px] place-items-center rounded-full text-white ring-[5px] ring-card transition-[transform,background-color] duration-200 active:scale-95",
-                    "shadow-[0_10px_20px_-6px_rgb(235_59_37/.6)]",
-                    creating ? "bg-ink" : "bg-brand",
+                    "grid size-[50px] place-items-center rounded-[18px] text-white transition-[transform,background-color] duration-200 active:scale-95",
+                    creating ? "bg-ink" : "bg-brand shadow-[0_8px_16px_-6px_rgb(235_59_37/.55)]",
                   )}
                 >
-                  <Plus className={cn("size-7 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.4} />
-                </span>
-                {create.label}
-              </button>
+                  <Plus className={cn("size-6 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.5} />
+                </button>
+              </div>
             )}
             {all.slice(leftCount).map(tabLink)}
             <button
@@ -366,20 +393,39 @@ export function AppShell({
               aria-expanded={open}
               aria-label={moreAlert ? "Mais (há itens pedindo atenção)" : "Mais"}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[22px]",
-                open ? "font-semibold text-ink" : "text-fg-2",
+                "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[21px]",
+                open ? "font-semibold text-ink" : "font-medium text-fg-2",
               )}
             >
-              <span className={cn("relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200", open && "bg-brand/10 text-brand")}>
+              <TabIcon active={open} dot={moreAlert && !open}>
                 {open ? <X /> : <LayoutGrid />}
-                {moreAlert && !open && <span aria-hidden className="absolute right-3 top-0.5 size-2.5 rounded-full border-2 border-card bg-brand" />}
-              </span>
+              </TabIcon>
               Mais
             </button>
           </div>
         </nav>
       )}
     </div>
+  );
+}
+
+/** Ícone de uma aba da barra do celular: pílula preta quando ativa, contador ou ponto quando algo pede atenção */
+function TabIcon({ active, badge, dot, children }: { active: boolean; badge?: string | number; dot?: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "relative grid h-[30px] w-[46px] place-items-center rounded-full transition-colors duration-200",
+        active ? "bg-ink text-white" : "",
+      )}
+    >
+      {children}
+      {badge != null && badge !== 0 && (
+        <span className="absolute -right-1 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-bold tabular-nums leading-none text-white ring-2 ring-card">
+          {badge}
+        </span>
+      )}
+      {dot && <span aria-hidden className="absolute right-1.5 top-0 size-2.5 rounded-full bg-brand ring-2 ring-card" />}
+    </span>
   );
 }
 

@@ -50,6 +50,12 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   ]);
   // app da Play Store: sem Destaques e sem selo de pagamento pendente (ver lib/painel-app-mode.ts)
   const inApp = await isAndroidApp();
+  const navHint: Record<string, string> = {
+    "/painel/divulgar": "QR code, imagem para status e link",
+    "/painel/destaques": pendingPayments && !inApp ? `${pendingPayments} esperando pagamento` : "Apareça primeiro no app",
+    "/painel/plano": "Seu plano e quanto já usou",
+  };
+  const isService = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const navIcon: Record<string, ReactNode> = {
     "/painel/divulgar": <QrCode />,
     "/painel/destaques": <Megaphone />,
@@ -60,31 +66,42 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const groups: ShellNavGroup[] = [
     {
       items: [
-        { href: "/painel", label: "Visão geral", icon: <LayoutDashboard />, exact: true },
-        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
+        { href: "/painel", label: "Visão geral", icon: <LayoutDashboard />, exact: true, hint: "Resumo do dia e próximos passos" },
+        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined, hint: "Aceite, prepare e entregue" },
       ],
     },
     {
       title: "Catálogo",
       items: [
-        { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
-        { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent /> },
-        { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift /> },
+        { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
+        { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent />, hint: "Descontos para atrair clientes" },
+        { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift />, hint: "Selos que fazem o cliente voltar" },
       ],
     },
     {
       title: "Loja",
       items: [
-        { href: "/painel/loja", label: "Como aparece", icon: <Store /> },
-        { href: "/painel/trabalhos", label: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" ? "Trabalhos realizados" : "Galeria", icon: <Images /> },
-        { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon /> },
-        { href: "/painel/avaliacoes", label: "Avaliações", icon: <Star />, badge: unanswered || undefined },
+        { href: "/painel/loja", label: "Como aparece", icon: <Store />, hint: "Logo, capa, horários e entrega" },
+        {
+          href: "/painel/trabalhos",
+          label: isService ? "Trabalhos realizados" : "Galeria",
+          icon: <Images />,
+          hint: isService ? "Fotos de antes e depois" : "Fotos do ambiente e do dia a dia",
+        },
+        { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
+        {
+          href: "/painel/avaliacoes",
+          label: "Avaliações",
+          icon: <Star />,
+          badge: unanswered || undefined,
+          hint: unanswered ? `${unanswered} esperando resposta` : "O que os clientes dizem",
+        },
       ],
     },
     {
       title: "Crescer",
       items: [
-        ...growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href] })),
+        ...growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href], hint: navHint[l.href] })),
       ],
     },
   ];
@@ -134,15 +151,17 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     : hours.open
       ? { tone: "bg-mint", text: "text-mint", label: `Aberta agora · ${hours.label.replace("Aberto ", "")}` }
       : { tone: "bg-fg-3", text: "text-fg-2", label: `Fechada · ${hours.label.replace(/^Abre /, "abre ")}` };
+  // na barra lateral (estreita) o status cabe numa linha só
+  const statusShort = { ...status, short: status.label.replace("Aberta agora · ", "Aberta · ") };
   const top = (
     <div className="mx-1 shrink-0 overflow-hidden rounded-[18px] bg-card shadow-float">
       <Link href="/painel/loja" className="group flex items-center gap-2.5 p-3 pb-2.5 transition-colors hover:bg-hover">
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />
         <span className="grid min-w-0 flex-1 gap-1 leading-tight">
           <b className="truncate text-[14px] font-semibold text-ink">{store.name}</b>
-          <small className={cn("flex items-start gap-1.5 text-[11.5px] font-medium leading-snug", status.text)}>
-            <i className={cn("mt-[5px] size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
-            {status.label}
+          <small className={cn("flex items-center gap-1.5 text-[11.5px] font-medium leading-snug", status.text)}>
+            <i className={cn("size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
+            <span className="truncate">{statusShort.short}</span>
           </small>
         </span>
         <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
@@ -208,6 +227,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       tabs={tabs}
       create={create}
       mobileTop={mobileTop}
+      moreTitle="Tudo da sua loja"
       logoSuffix="empresas"
       logoHref="/painel"
     >
