@@ -45,7 +45,8 @@ export async function proxy(request: NextRequest) {
   }
 
   const nonce = newNonce();
-  const csp = buildCsp(nonce);
+  // o painel pode abrir o Cadastro do WhatsApp (SDK do Facebook); o resto do site, não
+  const csp = buildCsp(nonce, undefined, { meta: pathname.startsWith("/painel") });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);

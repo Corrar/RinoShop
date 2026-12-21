@@ -28,7 +28,8 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { INSTAGRAM } from "@/lib/email-template";
 import { StoreLogo } from "@/components/brand/store-visuals";
-import { InstagramIcon } from "@/components/site/icons";
+import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
+import { whatsappEnabled } from "@/lib/whatsapp/config";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
 import { isAndroidApp } from "@/lib/app-mode-server";
@@ -89,6 +90,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           hint: isService ? "Fotos de antes e depois" : "Fotos do ambiente e do dia a dia",
         },
         { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
+        ...(whatsappEnabled() ? [{ href: "/painel/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon />, hint: "Respostas e avisos automáticos" }] : []),
         {
           href: "/painel/avaliacoes",
           label: "Avaliações",

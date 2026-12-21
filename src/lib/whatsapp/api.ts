@@ -1,0 +1,121 @@
+import "server-only";
+import { graphBase } from "./config";
+
+/* ==========================================================================
+   Chamadas à Graph API (WhatsApp Cloud API) com o token da empresa do lojista,
+   recebido no Cadastro Incorporado. Só no servidor; o token nunca vai para log.
+   ========================================================================== */
+
+export class WhatsAppApiError extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
+    super(message);
+  }
+}
+/** token vencido ou acesso retirado: a loja precisa conectar de novo */
+export class WhatsAppAuthError extends WhatsAppApiError {}
+
+const env = (k: string) => process.env[k]?.trim() ?? "";
+const TIMEOUT_MS = 10_000;
+
+type GraphError = { error?: { message?: string; code?: number } };
+
+async function graph<T>(path: string, init: { method?: "GET" | "POST" | "DELETE"; token?: string; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
+  const url = new URL(`${graphBase()}/${path}`);
+  for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
+  const headers: Record<string, string> = {};
+  if (init.token) headers.Authorization = `Bearer ${init.token}`;
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      method: init.method ?? "GET",
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+  } catch {
+    throw new WhatsAppApiError("Sem resposta da Meta");
+  }
+  const data = (await res.json().catch(() => ({}))) as T & GraphError;
+  if (!res.ok || data.error) {
+    const code = data.error?.code;
+    const msg = `Meta ${res.status}${code ? ` (${code})` : ""}: ${String(data.error?.message ?? "erro").slice(0, 120)}`;
+    // 190: token inválido/vencido; 200 e 10: permissão retirada
+    if (code === 190 || code === 200 || code === 10 || res.status === 401) throw new WhatsAppAuthError(msg, code);
+    throw new WhatsAppApiError(msg, code);
+  }
+  return data;
+}
+
+/** Troca o código do Cadastro Incorporado (vale 5 min) pelo token da empresa do lojista */
+export async function exchangeCode(code: string): Promise<string> {
+  const r = await graph<{ access_token?: string }>("oauth/access_token", {
+    query: { client_id: env("WHATSAPP_APP_ID"), client_secret: env("WHATSAPP_APP_SECRET"), code },
+  });
+  if (!r.access_token) throw new WhatsAppApiError("A Meta não devolveu o token");
+  return r.access_token;
+}
+
+/**
+ * Confere com a Meta que o número veio mesmo daquele WABA e que o token enxerga os dois
+ * (os ids chegam pelo navegador: não dá para confiar neles sozinhos).
+ */
+export async function checkAssets(token: string, wabaId: string, phoneNumberId: string) {
+  const r = await graph<{ data?: { id?: string; display_phone_number?: string; verified_name?: string }[] }>(`${encodeURIComponent(wabaId)}/phone_numbers`, {
+    token,
+    query: { fields: "id,display_phone_number,verified_name" },
+  });
+  const pn = (r.data ?? []).find((p) => p.id === phoneNumberId);
+  if (!pn) throw new WhatsAppApiError("O número não pertence a esta conta do WhatsApp");
+  return { displayPhone: pn.display_phone_number ?? "", verifiedName: pn.verified_name ?? "" };
+}
+
+/** Faz a Meta mandar os avisos (mensagens, respostas do lojista, desconexão) deste WABA para o Vitraa */
+export async function subscribeApp(token: string, wabaId: string) {
+  await graph(`${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "POST", token });
+}
+
+/** Desconexão pelo painel: para de receber os avisos deste WABA (falha só vai para o log) */
+export async function unsubscribeApp(token: string, wabaId: string) {
+  try {
+    await graph(`${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "DELETE", token });
+  } catch (e) {
+    console.error(JSON.stringify({ event: "wa_unsubscribe_failed", error: e instanceof Error ? e.message : "erro" }));
+  }
+}
+
+/**
+ * Coexistência: pede a sincronização dos contatos e do histórico (só vale nas primeiras 24 h, uma vez
+ * cada). O Vitraa não guarda o histórico, mas a Meta exige o pedido. Falha aqui não desfaz a conexão.
+ */
+export async function requestSync(token: string, phoneNumberId: string) {
+  for (const sync_type of ["smb_app_state_sync", "history"]) {
+    try {
+      await graph(`${encodeURIComponent(phoneNumberId)}/smb_app_data`, { method: "POST", token, body: { messaging_product: "whatsapp", sync_type } });
+    } catch (e) {
+      console.error(JSON.stringify({ event: "wa_sync_failed", sync_type, error: e instanceof Error ? e.message : "erro" }));
+    }
+  }
+}
+
+/**
+ * Manda texto pelo número da loja. Recusa comum (ex.: 131047, fora da janela de 24 h) volta como
+ * { ok: false, code }; token recusado lança WhatsAppAuthError.
+ */
+export async function sendText(conn: { phoneNumberId: string; token: string }, to: string, body: string): Promise<{ ok: true; id: string } | { ok: false; code?: number }> {
+  try {
+    const r = await graph<{ messages?: { id?: string }[] }>(`${encodeURIComponent(conn.phoneNumberId)}/messages`, {
+      method: "POST",
+      token: conn.token,
+      body: { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: true, body: body.slice(0, 4096) } },
+    });
+    return { ok: true, id: r.messages?.[0]?.id ?? "" };
+  } catch (e) {
+    if (e instanceof WhatsAppAuthError) throw e;
+    return { ok: false, code: e instanceof WhatsAppApiError ? e.code : undefined };
+  }
+}
