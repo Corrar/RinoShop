@@ -210,19 +210,31 @@ export async function removeOrdersFromGoogle(orderIds: string[]): Promise<void> 
     });
     const byStore = new Map<string, string[]>();
     for (const o of orders) byStore.set(o.storeId, [...(byStore.get(o.storeId) ?? []), o.id]);
-    for (const [storeId, ids] of byStore) {
-      try {
-        const conn = await db.storeGoogleCalendar.findUnique({ where: { storeId }, select: { calendarId: true, refreshToken: true } });
-        if (!conn) continue;
-        const token = await freshAccessToken(conn.refreshToken);
-        for (const id of ids) await deleteEvent(token, conn.calendarId, id).catch((e) => console.error(JSON.stringify({ event: "gcal_scrub_failed", orderId: id, error: reason(e) })));
-      } catch (e) {
-        console.error(JSON.stringify({ event: "gcal_scrub_failed", storeId, error: reason(e) }));
-      }
-    }
+    for (const [storeId, ids] of byStore) await scrubEvents(storeId, ids);
   } catch (e) {
     console.error(JSON.stringify({ event: "gcal_scrub_failed", error: reason(e) }));
   }
+}
+
+/** Apaga da agenda da loja os eventos destes pedidos (nunca lança) */
+async function scrubEvents(storeId: string, ids: string[]) {
+  try {
+    const conn = await db.storeGoogleCalendar.findUnique({ where: { storeId }, select: { calendarId: true, refreshToken: true } });
+    if (!conn) return;
+    const token = await freshAccessToken(conn.refreshToken);
+    for (const id of ids) await deleteEvent(token, conn.calendarId, id).catch((e) => console.error(JSON.stringify({ event: "gcal_scrub_failed", orderId: id, error: reason(e) })));
+  } catch (e) {
+    console.error(JSON.stringify({ event: "gcal_scrub_failed", storeId, error: reason(e) }));
+  }
+}
+
+/**
+ * A loja apagou o pedido: o evento dele sai da agenda (o pedido já não está no banco, por
+ * isso recebe a loja e o id do que foi apagado). Nunca lança.
+ */
+export async function removeDeletedOrderFromGoogle(deleted: { id: string; storeId: string; preferredSlot: string | null }): Promise<void> {
+  if (!deleted.preferredSlot || !calendarConnectEnabled()) return;
+  await scrubEvents(deleted.storeId, [deleted.id]);
 }
 
 /**

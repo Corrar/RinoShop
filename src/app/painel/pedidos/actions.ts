@@ -1,6 +1,6 @@
 "use server";
 
-import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { removeDeletedOrderFromGoogle, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { ETA_MAX_MINUTES } from "@/lib/made-to-order";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { rememberPushDevice } from "@/lib/push-device";
@@ -9,7 +9,7 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
-import { OrderError, advanceOrder, cancelOrderByStore, setOrderPixPaid } from "@/lib/orders";
+import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, setOrderPixPaid } from "@/lib/orders";
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
 import { notifyOrderStatus, sendPushToUser } from "@/lib/push";
@@ -57,6 +57,28 @@ export async function cancelOrderAction(raw: unknown): Promise<Result> {
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
     return { ok: true, message: "Pedido cancelado. O cliente vê o motivo na tela do pedido.", status: "CANCELLED" };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+const deleteSchema = z.object({ orderId: z.string().min(8).max(40) });
+
+/**
+ * Loja apaga o pedido de vez (para limpar os pedidos de teste): some do painel, do histórico
+ * e dos relatórios, e o que ele segurava (estoque, cupom, prêmio) volta.
+ */
+export async function deleteOrderAction(raw: unknown): Promise<Result> {
+  const { store } = await requireMerchant();
+  const p = deleteSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Pedido inválido." };
+  try {
+    const deleted = await deleteOrderByStore(store.id, p.data.orderId);
+    if (!deleted) return { ok: false, message: "Esse pedido não está mais aqui." };
+    after(() => removeDeletedOrderFromGoogle(deleted));
+    revalidatePath("/painel", "layout");
+    return { ok: true, message: "Pedido apagado." };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

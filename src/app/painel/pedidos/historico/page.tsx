@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, X } from "lucide-react";
+import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, Trash2, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { countNewOrders, searchStoreOrders } from "@/lib/orders";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
@@ -9,6 +9,9 @@ import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { SURFACE } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
+import { ActionButton } from "@/components/painel/confirm-button";
+import { deleteOrderAction } from "@/app/painel/pedidos/actions";
+import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 
 export const metadata: Metadata = { title: "Histórico de pedidos" };
 
@@ -108,6 +111,15 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     <span className="max-sm:hidden">Comanda</span>
                   </Link>
                 </div>
+                <ActionButton
+                  action={deleteOrderAction.bind(null, { orderId: o.id })}
+                  confirm={`${DELETE_ORDER_TEXT.title}\n\n${DELETE_ORDER_TEXT.body}`}
+                  title={`Apagar pedido ${orderNumber(o.number)}`}
+                  size="icon"
+                  className="size-10 shrink-0 text-fg-3 hover:bg-coral-soft hover:text-coral"
+                >
+                  <Trash2 className="size-4" />
+                </ActionButton>
               </li>
             ))}
           </ul>

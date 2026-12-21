@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { cancelOrderByStore, createAppOrder, GUEST_STOCK_MAX, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
+import { cancelOrderByStore, createAppOrder, deleteOrderByStore, GUEST_STOCK_MAX, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
 import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;
@@ -160,6 +160,54 @@ describe("cancelar devolve só o estoque que o pedido baixou", () => {
     expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(6);
     await cancelOrderByStore(storeId, o.id, "Teste");
     expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(10);
+  });
+});
+
+describe("loja apaga pedido (testes)", () => {
+  it("pedido aberto: some com as linhas e devolve estoque, cupom e \"Mais pedidos\"", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Apagar estoque", price: 800, stock: 10 }, select: { id: true } });
+    const c = await db.coupon.create({
+      data: { storeId, code: `AP${randomUUID().slice(0, 6).toUpperCase()}`, title: "Teste", discountType: "FIXED", discountValue: 100, oncePerCustomer: false },
+    });
+    const o = await createAppOrder(
+      input({ lines: [{ productId: p.id, qty: 3, note: "" }], coupon: c.code, customer: { name: NAME, phone: "18990002001", address: "", reference: "" } }),
+      null,
+    );
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(7);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id }, select: { uses: true } })).uses).toBe(1);
+
+    expect(await deleteOrderByStore(storeId, o.id)).toMatchObject({ id: o.id });
+
+    expect(await db.order.findUnique({ where: { id: o.id } })).toBeNull();
+    expect(await db.orderItem.count({ where: { orderId: o.id } })).toBe(0);
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(10);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id }, select: { uses: true } })).uses).toBe(0);
+    expect(await db.storeEvent.count({ where: { storeId, type: "PRODUCT_ORDER", refId: p.id } })).toBe(0);
+  });
+
+  it("pedido entregue também pode ser apagado (e devolve o estoque)", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Apagar entregue", price: 800, stock: 5 }, select: { id: true } });
+    const o = await createAppOrder(input({ lines: [{ productId: p.id, qty: 2, note: "" }], customer: { name: NAME, phone: "18990002002", address: "", reference: "" } }), null);
+    await db.order.update({ where: { id: o.id }, data: { status: "COMPLETED", completedAt: new Date() } });
+    expect(await deleteOrderByStore(storeId, o.id)).toMatchObject({ id: o.id });
+    expect(await db.order.findUnique({ where: { id: o.id } })).toBeNull();
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(5);
+  });
+
+  it("pedido cancelado não devolve de novo o que o cancelamento já devolveu", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Apagar cancelado", price: 800, stock: 5 }, select: { id: true } });
+    const o = await createAppOrder(input({ lines: [{ productId: p.id, qty: 2, note: "" }], customer: { name: NAME, phone: "18990002003", address: "", reference: "" } }), null);
+    await cancelOrderByStore(storeId, o.id, "Teste");
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(5);
+    expect(await deleteOrderByStore(storeId, o.id)).toMatchObject({ id: o.id });
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id }, select: { stock: true } })).stock).toBe(5);
+    expect(await db.order.findUnique({ where: { id: o.id } })).toBeNull();
+  });
+
+  it("não apaga pedido de outra loja", async () => {
+    const o = await createAppOrder(input({ customer: { name: NAME, phone: "18990002004", address: "", reference: "" } }), null);
+    expect(await deleteOrderByStore("outra-loja", o.id)).toBeNull();
+    expect(await db.order.findUnique({ where: { id: o.id }, select: { id: true } })).not.toBeNull();
   });
 });
 

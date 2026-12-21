@@ -4,9 +4,9 @@ import { answerLabel, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, UserRound, X } from "lucide-react";
+import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
@@ -16,6 +16,7 @@ import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { PAY, ago, hhmm, pixBadge } from "./order-format";
+import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 
 /* Diálogo do pedido no painel: itens, cliente, entrega, pagamento e ações */
 
@@ -26,6 +27,7 @@ export function OrderDialog({
   onAdvance,
   onCancel,
   onPixPaid,
+  onDelete,
   storeCity,
   service = false,
 }: {
@@ -39,6 +41,8 @@ export function OrderDialog({
   onCancel: (o: BoardOrder, reason: string) => Promise<boolean>;
   /** confirma (ou desfaz) o Pix recebido pelo app */
   onPixPaid: (o: BoardOrder, paid: boolean) => Promise<boolean>;
+  /** apaga o pedido de vez (pedidos de teste) */
+  onDelete?: (o: BoardOrder) => Promise<boolean>;
 }) {
   // evento pronto no Google Agenda (pedido cancelado não vai para a agenda)
   const calendarHref =
@@ -50,6 +54,7 @@ export function OrderDialog({
         );
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
@@ -72,6 +77,11 @@ export function OrderDialog({
     `Olá, ${o.customerName.split(" ")[0]}! Aqui é da loja, sobre o seu pedido ${orderNumber(o.number)} feito pelo Vitraa.`,
   );
   const phoneLabel = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
+
+  // aberto pelo link (?pedido=) o diálogo já vem no HTML do servidor, que não tem document:
+  // o portal só entra depois de montar no aparelho
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
+  if (!mounted) return null;
 
   // portal: o conteúdo do painel cria um contexto de empilhamento próprio,
   // e sem isso a barra de abas do celular ficaria por cima do rodapé do pedido
@@ -317,6 +327,49 @@ export function OrderDialog({
               </div>
             </div>
           )}
+
+          {onDelete && !cancelling && !deleting && (
+            <button
+              type="button"
+              onClick={() => setDeleting(true)}
+              className="mx-auto mt-4 flex h-11 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold text-fg-3 transition-colors hover:bg-coral-soft hover:text-coral"
+            >
+              <Trash2 className="size-4" /> Apagar pedido
+            </button>
+          )}
+
+          {onDelete && deleting && (
+            <div
+              role="alertdialog"
+              aria-label={DELETE_ORDER_TEXT.title}
+              // no celular a confirmação nasce atrás do rodapé: rola até ela ao abrir
+              ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
+              className="mt-3 rounded-[24px] bg-card p-4 shadow-float ring-[1.5px] ring-coral/40 sm:p-5">
+              <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{DELETE_ORDER_TEXT.title}</p>
+              <p className="mt-1 text-[13.5px] leading-snug text-fg-2">{DELETE_ORDER_TEXT.body}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const ok = await onDelete(o);
+                      if (!ok) setDeleting(false);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full bg-coral px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  <Trash2 className="size-4" /> {DELETE_ORDER_TEXT.confirm}
+                </button>
+                <button type="button" onClick={() => setDeleting(false)} className="h-11 rounded-full px-4 text-[14px] font-semibold text-fg-2 hover:bg-hover">
+                  Voltar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3.5 sm:px-6">
@@ -358,6 +411,8 @@ export function OrderDialog({
     document.body,
   );
 }
+
+const noSubscribe = () => () => {};
 
 export function Box({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
