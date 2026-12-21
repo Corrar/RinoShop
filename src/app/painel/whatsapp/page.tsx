@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BellRing, Link2, MessageCircle, Smartphone, Unplug } from "lucide-react";
+import { BellRing, MessageCircle, Smartphone, Unplug } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
 import { graphVersion, whatsappEnabled } from "@/lib/whatsapp/config";
@@ -114,8 +114,7 @@ export default async function WhatsAppPage() {
               <h2 id="wa-ajustes" className="text-[19px] font-semibold tracking-[-0.01em] text-ink">
                 Respostas e avisos
               </h2>
-              <p className="mt-1 flex items-center gap-1.5 text-[14px] leading-snug text-fg-2">
-                <Link2 className="size-4 shrink-0" />
+              <p className="mt-1 text-[14px] leading-snug text-fg-2">
                 Quando você responde o cliente pelo celular, o robô fica 2 horas sem falar com ele.
               </p>
             </div>
