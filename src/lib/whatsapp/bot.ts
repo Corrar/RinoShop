@@ -40,3 +40,15 @@ export function statusText(o: { title: string; body: string; number: number | nu
   const ref = o.number ? ` (pedido ${orderNumber(o.number)})` : "";
   return `*${o.title}*${ref}\n${o.body}\n\nAcompanhe: ${o.link}`;
 }
+
+/** texto livre do lojista: sem caracteres de controle (menos a quebra de linha) e no máximo GREETING_MAX */
+export function cleanGreeting(raw: unknown) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, GREETING_MAX);
+}

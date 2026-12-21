@@ -19,6 +19,15 @@ describe("CSP", () => {
     const frame = buildCsp("abc123", false).split("; ").find((d) => d.startsWith("frame-src"));
     expect(frame).toBe("frame-src https://www.instagram.com");
   });
+
+  it("Facebook (Cadastro do WhatsApp) só nas páginas do painel", () => {
+    const pub = buildCsp("abc123", false);
+    expect(pub).not.toContain("facebook");
+    const painel = buildCsp("abc123", false, { meta: true }).split("; ");
+    expect(painel.find((d) => d.startsWith("frame-src"))).toBe("frame-src https://www.instagram.com https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com");
+    expect(painel.find((d) => d.startsWith("connect-src"))).toContain("https://graph.facebook.com");
+    expect(painel.find((d) => d.startsWith("script-src"))).not.toContain("unsafe-inline");
+  });
 });
 
 describe("imagens aceitas", () => {

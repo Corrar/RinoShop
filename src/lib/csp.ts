@@ -9,16 +9,23 @@ import { blobImgSrc } from "./images";
  *   barras de progresso), e nonce não cobre atributos de estilo.
  * - img-src: só o próprio site, o nosso storage e os mapas do OpenStreetMap.
  * - frame-src: só o quadro oficial do Instagram (posts na página da loja).
+ * - meta (só no painel): o SDK do Facebook do Cadastro Incorporado do WhatsApp. O script entra
+ *   pelo 'strict-dynamic' (criado por um script nosso); os quadros e chamadas dele precisam
+ *   destes endereços.
  */
-export function buildCsp(nonce: string, dev = process.env.NODE_ENV !== "production") {
+const META_FRAMES = " https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com";
+const META_CONNECT = " https://graph.facebook.com https://www.facebook.com https://web.facebook.com";
+
+export function buildCsp(nonce: string, dev = process.env.NODE_ENV !== "production", opts: { meta?: boolean } = {}) {
+  const meta = Boolean(opts.meta);
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${blobImgSrc()} https://tile.openstreetmap.org`,
+    `img-src 'self' data: blob: ${blobImgSrc()} https://tile.openstreetmap.org${meta ? " https://www.facebook.com" : ""}`,
     "font-src 'self' data:",
-    `connect-src 'self'${dev ? " ws: wss:" : ""}`,
-    "frame-src https://www.instagram.com",
+    `connect-src 'self'${meta ? META_CONNECT : ""}${dev ? " ws: wss:" : ""}`,
+    `frame-src https://www.instagram.com${meta ? META_FRAMES : ""}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

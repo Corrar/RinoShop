@@ -22,7 +22,7 @@ const TIMEOUT_MS = 10_000;
 
 type GraphError = { error?: { message?: string; code?: number } };
 
-async function graph<T>(path: string, init: { method?: "GET" | "POST"; token?: string; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
+async function graph<T>(path: string, init: { method?: "GET" | "POST" | "DELETE"; token?: string; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
   const url = new URL(`${graphBase()}/${path}`);
   for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
   const headers: Record<string, string> = {};
@@ -77,6 +77,15 @@ export async function checkAssets(token: string, wabaId: string, phoneNumberId: 
 /** Faz a Meta mandar os avisos (mensagens, respostas do lojista, desconexão) deste WABA para o Vitraa */
 export async function subscribeApp(token: string, wabaId: string) {
   await graph(`${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "POST", token });
+}
+
+/** Desconexão pelo painel: para de receber os avisos deste WABA (falha só vai para o log) */
+export async function unsubscribeApp(token: string, wabaId: string) {
+  try {
+    await graph(`${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "DELETE", token });
+  } catch (e) {
+    console.error(JSON.stringify({ event: "wa_unsubscribe_failed", error: e instanceof Error ? e.message : "erro" }));
+  }
 }
 
 /**

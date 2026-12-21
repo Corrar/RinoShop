@@ -1,0 +1,112 @@
+/**
+ * Conexão do WhatsApp da loja (Cadastro Incorporado), com a Graph API simulada (prefixo "wac-vt").
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { db } from "@/lib/db";
+import { connectStoreWhatsApp } from "@/lib/whatsapp/connect";
+import { connByStore } from "@/lib/whatsapp/store";
+
+const TAG = `wac-vt-${randomUUID().slice(0, 8)}`;
+const PN = `PN-${TAG}`;
+const WABA = `W-${TAG}`;
+let storeId = "";
+let otherStoreId = "";
+let calls: { url: string; method: string; body?: string }[] = [];
+let tokenOk = true;
+
+beforeAll(async () => {
+  const category = await db.category.findUniqueOrThrow({ where: { slug: "lanches" }, select: { id: true } });
+  const owner = await db.user.create({ data: { name: "WA", email: `${TAG}@teste.local`, passwordHash: "x", role: "MERCHANT" } });
+  storeId = (await db.store.create({ data: { slug: TAG, ownerId: owner.id, categoryId: category.id, name: "Loja A" } })).id;
+  const owner2 = await db.user.create({ data: { name: "WA2", email: `${TAG}-2@teste.local`, passwordHash: "x", role: "MERCHANT" } });
+  otherStoreId = (await db.store.create({ data: { slug: `${TAG}-2`, ownerId: owner2.id, categoryId: category.id, name: "Loja B" } })).id;
+});
+
+beforeEach(() => {
+  calls = [];
+  tokenOk = true;
+  vi.stubEnv("WHATSAPP_APP_ID", "APP1");
+  vi.stubEnv("WHATSAPP_APP_SECRET", "SECRET1");
+  vi.stubEnv("WHATSAPP_CONFIG_ID", "CFG1");
+  vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "VERIFY1");
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const u = String(url);
+    calls.push({ url: u, method: init.method ?? "GET", body: init.body ? String(init.body) : undefined });
+    if (u.includes("/oauth/access_token"))
+      return tokenOk
+        ? new Response(JSON.stringify({ access_token: "BIZTOKEN" }), { status: 200 })
+        : new Response(JSON.stringify({ error: { message: "code expired", code: 100 } }), { status: 400 });
+    if (u.includes(`/${WABA}/phone_numbers`))
+      return new Response(JSON.stringify({ data: [{ id: PN, display_phone_number: "+55 18 99712-3456", verified_name: "Loja A" }] }), { status: 200 });
+    if (u.includes(`/${WABA}/subscribed_apps`)) return new Response(JSON.stringify({ success: true }), { status: 200 });
+    if (u.includes(`/${PN}/smb_app_data`)) return new Response(JSON.stringify({ success: true }), { status: 200 });
+    return new Response("{}", { status: 404 });
+  });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+afterAll(async () => {
+  await db.store.deleteMany({ where: { slug: { startsWith: TAG } } });
+  await db.user.deleteMany({ where: { email: { startsWith: TAG } } });
+  await db.$disconnect();
+});
+
+const input = { code: "CODE123", wabaId: WABA, phoneNumberId: PN };
+
+describe("connectStoreWhatsApp", () => {
+  it("troca o código, confere o número, assina o app e guarda a conexão", async () => {
+    const r = await connectStoreWhatsApp(storeId, input);
+    expect(r.ok).toBe(true);
+    const conn = await connByStore(storeId);
+    expect(conn?.phoneNumberId).toBe(PN);
+    expect(conn?.token).toBe("BIZTOKEN");
+    const view = await db.storeWhatsApp.findUniqueOrThrow({ where: { storeId } });
+    expect(view.displayPhone).toBe("+55 18 99712-3456");
+    expect(view.accessToken).not.toContain("BIZTOKEN");
+    expect(calls.some((c) => c.url.includes(`/${WABA}/subscribed_apps`) && c.method === "POST")).toBe(true);
+    // pede a sincronização da coexistência (contatos e histórico)
+    expect(calls.filter((c) => c.url.includes("/smb_app_data")).length).toBe(2);
+  });
+
+  it("código vencido: não guarda nada e explica", async () => {
+    await db.storeWhatsApp.deleteMany({ where: { storeId } });
+    tokenOk = false;
+    const r = await connectStoreWhatsApp(storeId, input);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/de novo/i);
+    expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
+  });
+
+  it("número que não é da conta informada: recusa", async () => {
+    const r = await connectStoreWhatsApp(storeId, { ...input, phoneNumberId: "OUTRO" });
+    expect(r.ok).toBe(false);
+    expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
+  });
+
+  it("ids com formato estranho: recusa sem chamar a Meta", async () => {
+    const r = await connectStoreWhatsApp(storeId, { code: "", wabaId: "../x", phoneNumberId: PN });
+    expect(r.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("número já ligado a outra loja: recusa com a mensagem certa", async () => {
+    expect((await connectStoreWhatsApp(storeId, input)).ok).toBe(true);
+    const r = await connectStoreWhatsApp(otherStoreId, input);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/outra loja/);
+  });
+
+  it("sem as variáveis da Meta: indisponível", async () => {
+    vi.stubEnv("WHATSAPP_CONFIG_ID", "");
+    const r = await connectStoreWhatsApp(storeId, input);
+    expect(r.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sameWaId, waIdsForPhone } from "@/lib/whatsapp/phone";
 import { validSignature } from "@/lib/whatsapp/signature";
 import { parseWebhook } from "@/lib/whatsapp/webhook";
-import { BOT_GREETING_EVERY_MS, MERCHANT_PAUSE_MS, botDecision, greetingText, orderAckText, orderRefFromText, statusText } from "@/lib/whatsapp/bot";
+import { BOT_GREETING_EVERY_MS, GREETING_MAX, MERCHANT_PAUSE_MS, botDecision, cleanGreeting, greetingText, orderAckText, orderRefFromText, statusText } from "@/lib/whatsapp/bot";
 
 describe("telefone ↔ WhatsApp", () => {
   it("celular com 9: com e sem o nono dígito, sempre com 55", () => {
@@ -126,5 +126,13 @@ describe("robô", () => {
     expect(statusText({ title: "P aceitou seu pedido", body: "Já está sendo preparado.", number: 52, link: "T" })).toBe(
       "*P aceitou seu pedido* (pedido #0052)\nJá está sendo preparado.\n\nAcompanhe: T",
     );
+  });
+});
+
+describe("saudação do lojista", () => {
+  it("tira caracteres de controle, junta quebras demais e corta no limite", () => {
+    expect(cleanGreeting("  Oi\u0007 tudo bem?\r\n\r\n\r\n\r\nBem-vindo ")).toBe("Oi tudo bem?\n\nBem-vindo");
+    expect(cleanGreeting("x".repeat(GREETING_MAX + 50))).toHaveLength(GREETING_MAX);
+    expect(cleanGreeting(null)).toBe("");
   });
 });

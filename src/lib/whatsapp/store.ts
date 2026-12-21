@@ -11,6 +11,7 @@ export class WhatsAppError extends Error {}
 
 export type Connection = {
   storeId: string;
+  wabaId: string;
   phoneNumberId: string;
   token: string;
   autoReply: boolean;
@@ -25,6 +26,7 @@ export async function connByPhoneNumberId(phoneNumberId: string): Promise<Connec
     where: { phoneNumberId },
     select: {
       storeId: true,
+      wabaId: true,
       phoneNumberId: true,
       accessToken: true,
       status: true,
