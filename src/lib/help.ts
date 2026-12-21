@@ -27,7 +27,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
       items: [
         {
           q: "Como faço um pedido?",
-          a: "Escolha a loja, coloque os itens na sacola e toque em “Fazer pedido”. O pedido chega na hora no painel da loja e você acompanha cada etapa pela tela do pedido.",
+          a: "Escolha a loja, coloque os itens na sacola e toque em “Pedir pelo WhatsApp” (ou “Fazer pedido”, se a loja não tiver WhatsApp). O pedido chega na hora no painel da loja, o WhatsApp dela abre com a mensagem pronta para você tocar em Enviar, e você acompanha cada etapa pela tela do pedido.",
         },
         {
           q: "Preciso criar uma conta para pedir?",

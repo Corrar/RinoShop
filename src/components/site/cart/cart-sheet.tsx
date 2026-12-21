@@ -31,10 +31,13 @@ import { addressMetaStore, addressStore, checkoutAddressParts, saveAddress, stre
 import { useAccountId } from "../account-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
 import { newKey, pendingKey, PlacedView, setPendingKey, type Placed } from "./placed-view";
+import { orderButtonLabel } from "@/lib/order-whatsapp";
+import { WhatsAppIcon } from "@/components/site/icons";
 
 /* ==========================================================================
    Sacola: itens, entrega/retirada, cupom, dados, pagamento, totais e
-   "Fazer pedido" (vai para o painel da loja; o WhatsApp vira um aviso opcional).
+   "Enviar pedido pelo WhatsApp": o pedido entra no painel da loja e o WhatsApp da
+   loja abre com a mensagem pronta (sem WhatsApp cadastrado, "Fazer pedido").
    ========================================================================== */
 
 export function CartSheet() {
@@ -80,6 +83,9 @@ function CartBody({ titleId }: { titleId: string }) {
   // (porte grande, pelo longo: as opções escolhidas somam tempo)
   // pedido só de orçamento (projeto, laudo…): sem preço, não pergunta forma de pagamento
   const onlyQuote = quoteOnly(lines);
+  // loja com WhatsApp: o mesmo toque cria o pedido e abre o WhatsApp dela com a mensagem pronta
+  const viaWhatsApp = Boolean(whatsappLink(store.whatsapp));
+  const sendLabel = orderButtonLabel({ sending: false, paused: false, closed: false, onlyQuote, viaWhatsApp, openLabel: "" });
   const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
   const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
@@ -334,10 +340,10 @@ function CartBody({ titleId }: { titleId: string }) {
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
       });
-      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message) });
+      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true });
       ctx.clear();
     } catch {
-      toast.error(`Sem conexão. Confira a internet e toque em “${onlyQuote ? "Pedir orçamento" : "Fazer pedido"}” de novo.`);
+      toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);
     } finally {
       setSending(false);
     }
@@ -742,7 +748,10 @@ function CartBody({ titleId }: { titleId: string }) {
         </div>
         {!closed && (
         <p className="mx-auto mt-3 max-w-[420px] text-center text-[12px] leading-relaxed text-fg-2">
-          O pedido chega na hora no painel da {store.name} e você acompanha cada etapa por aqui. Ao enviar, você concorda
+          {viaWhatsApp
+            ? `O pedido chega na hora no painel da ${store.name} e o WhatsApp da loja abre com a mensagem pronta: é só tocar em Enviar.`
+            : `O pedido chega na hora no painel da ${store.name} e você acompanha cada etapa por aqui.`}{" "}
+          Ao enviar, você concorda
           com os <Link href="/termos" className="underline">termos de uso</Link> e a{" "}
           <Link href="/privacidade" className="underline">política de privacidade</Link>.
         </p>
@@ -764,8 +773,14 @@ function CartBody({ titleId }: { titleId: string }) {
           )}
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
-            {sending ? <Loader2 className="size-5 shrink-0 animate-spin" /> : <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />}
-            <span className="truncate">{sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : onlyQuote ? "Pedir orçamento" : "Fazer pedido"}</span>
+            {sending ? (
+              <Loader2 className="size-5 shrink-0 animate-spin" />
+            ) : viaWhatsApp && !paused && !closed ? (
+              <WhatsAppIcon className="size-5 shrink-0" />
+            ) : (
+              <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />
+            )}
+            <span className="truncate">{orderButtonLabel({ sending, paused, closed, onlyQuote, viaWhatsApp, openLabel: store.openLabel })}</span>
           </span>
           <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-on-ink/15")}>
             {estimateText(totals.total, totals.estimate, true)}

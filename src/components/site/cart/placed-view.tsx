@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { opensWhatsAppApp, whatsappAppLink } from "@/lib/order-whatsapp";
 import { Check } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { track } from "@/components/site/track";
 import { SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
 import { orderNumber } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 
 /* Tela de "pedido enviado" e a chave de idempotência de cada envio */
 
@@ -16,6 +19,8 @@ export type Placed = {
   whatsapp: string | null;
   /** o pedido que chegou não é o da sacola atual (reenvio depois de a rede cair, com a sacola mudada) */
   notice?: string;
+  /** abre o WhatsApp da loja sozinho assim que a tela aparece (o toque em "Enviar pedido pelo WhatsApp") */
+  autoOpen?: boolean;
 };
 
 /**
@@ -50,6 +55,19 @@ export function newKey() {
 
 export function PlacedView({ titleId, placed }: { titleId: string; placed: Placed }) {
   const { store, closeCart } = useStorePage();
+  const opened = useRef(false);
+  const wa = placed.whatsapp;
+  // o mesmo toque que fez o pedido abre o WhatsApp da loja: no celular, o aplicativo (a tela do
+  // pedido fica aqui); no computador, o WhatsApp Web em outra aba. Se o navegador barrar, o botão
+  // grande abaixo faz o mesmo com um toque.
+  useEffect(() => {
+    if (!placed.autoOpen || !wa || opened.current) return;
+    opened.current = true;
+    track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "order-auto" });
+    const app = opensWhatsAppApp(navigator.userAgent) ? whatsappAppLink(wa) : null;
+    if (app) window.location.href = app;
+    else window.open(wa, "_blank", "noopener,noreferrer");
+  }, [placed.autoOpen, wa, store.id, store.source]);
   return (
     <>
       <SheetHeader title="Pedido enviado!" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
@@ -64,6 +82,12 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
             {placed.notice}
           </p>
         )}
+        {wa && (
+          <p className="max-w-[340px] rounded-[14px] bg-mint-soft p-3 text-[13.5px] leading-snug text-fg">
+            <b className="font-semibold text-ink">Agora toque em Enviar no WhatsApp</b> para a loja receber o pedido lá também.
+            Se ele não abriu, use o botão abaixo.
+          </p>
+        )}
         <p className="max-w-[340px] text-[13.5px] leading-relaxed text-fg-2">
           {store.kind === "food"
             ? "Assim que a loja aceitar, você vê aqui o tempo de preparo e quando sair para entrega ou ficar pronto."
@@ -72,24 +96,27 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
               : "Assim que a loja aceitar, você vê aqui quando o pedido sair para entrega ou ficar pronto para retirar."}
         </p>
         <div className="mt-5 grid w-full max-w-[360px] gap-2">
-          <Link
-            href={placed.href}
-            onClick={closeCart}
-            className="grid h-12 place-items-center rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[filter] hover:brightness-110"
-          >
-            Acompanhar pedido
-          </Link>
-          {placed.whatsapp && (
+          {wa && (
             <a
-              href={placed.whatsapp}
+              href={wa}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "order" })}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-card text-[14.5px] font-semibold text-ink shadow-float transition-colors hover:bg-hover"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#0E7A3C] text-[15px] font-semibold text-white transition-[filter] hover:brightness-110"
             >
-              <WhatsAppIcon className="size-5 text-[#25D366]" /> Avisar a loja no WhatsApp
+              <WhatsAppIcon className="size-5" /> Enviar no WhatsApp da loja
             </a>
           )}
+          <Link
+            href={placed.href}
+            onClick={closeCart}
+            className={cn(
+              "grid h-12 place-items-center rounded-full text-[15px] font-semibold transition-[filter,background-color]",
+              wa ? "bg-card text-ink shadow-float hover:bg-hover" : "bg-ink text-on-ink hover:brightness-110",
+            )}
+          >
+            Acompanhar pedido
+          </Link>
           <p className="mt-1 text-[12.5px] text-fg-3">O link do pedido também fica salvo em Meus pedidos.</p>
         </div>
       </div>
