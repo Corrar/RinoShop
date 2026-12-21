@@ -83,6 +83,7 @@ afterAll(async () => {
   await setStore({
     openingHours: store.openingHours,
     acceptingOrders: store.acceptingOrders,
+    pausedUntil: null,
     pickupAvailable: store.pickupAvailable,
     offersServices: store.offersServices,
     serviceAgenda: store.serviceAgenda ?? {},
@@ -148,6 +149,15 @@ describe("horário marcado no pedido", () => {
     await setStore({ acceptingOrders: false });
     await expect(book(`${DAY}|16:30`, { professionalId: "ana" })).rejects.toThrow("A loja pausou os pedidos");
     await setStore({ acceptingOrders: true });
+  });
+
+  it("pausa por um tempo: bloqueia até a hora marcada e depois volta sozinha", async () => {
+    await setStore({ acceptingOrders: false, pausedUntil: new Date(Date.now() + 30 * 60_000) });
+    await expect(book(`${DAY}|16:30`, { professionalId: "ana" })).rejects.toThrow("A loja pausou os pedidos");
+    // a hora passou: ninguém retomou, mas a loja já recebe
+    await setStore({ pausedUntil: new Date(Date.now() - 1000) });
+    await book(`${DAY}|16:30`, { professionalId: "ana" });
+    await setStore({ acceptingOrders: true, pausedUntil: null });
   });
 
   it("de volta ao modo período, o horário marcado conta no período dele", async () => {

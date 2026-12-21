@@ -19,6 +19,8 @@ import { useLocalStore } from "@/components/site/cart/local-store";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
 import { OrderDialog } from "./order-dialog";
+import { PauseDialog } from "./pause-dialog";
+import { resumeText } from "@/lib/order-pause";
 
 /* ==========================================================================
    Quadro de pedidos ao vivo: consulta o servidor a cada poucos segundos,
@@ -41,6 +43,7 @@ const REPEAT_MS = 25000;
 export function OrderBoard({
   initial,
   acceptingOrders,
+  pausedUntil = null,
   storeName,
   storeOpen,
   pushKey,
@@ -50,6 +53,8 @@ export function OrderBoard({
 }: {
   initial: BoardOrder[];
   acceptingOrders: boolean;
+  /** pausa com hora marcada (ISO): o quadro mostra "volta às 14:40" */
+  pausedUntil?: string | null;
   storeName: string;
   storeOpen: boolean;
   pushKey: string | null;
@@ -62,6 +67,8 @@ export function OrderBoard({
   const router = useRouter();
   const [orders, setOrders] = useState(initial);
   const [accepting, setAccepting] = useState(acceptingOrders);
+  const [until, setUntil] = useState(pausedUntil);
+  const [choosingPause, setChoosingPause] = useState(false);
   const [now, setNow] = useState(renderedAt);
   const [offline, setOffline] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -90,12 +97,13 @@ export function OrderBoard({
       const q = version.current ? `?v=${encodeURIComponent(version.current)}` : "";
       const r = await fetch(`/api/painel/pedidos${q}`, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
-      const data = (await r.json()) as { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean };
+      const data = (await r.json()) as { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
       setOffline(false);
       version.current = data.version ?? null;
       if (data.unchanged) return;
       setOrders(data.orders);
       setAccepting(data.acceptingOrders);
+      setUntil(data.pausedUntil ?? null);
       const fresh = data.orders.filter((o) => o.status === "NEW" && !seen.current.has(o.id));
       for (const o of data.orders) seen.current.add(o.id);
       if (fresh.length) {
@@ -241,14 +249,23 @@ export function OrderBoard({
 
   const [toggling, startToggle] = useTransition();
   function toggleAccepting() {
-    const next = !accepting;
-    if (!next && !confirm("Pausar os pedidos pelo app? Os clientes verão o aviso “Pedidos pausados” na sua loja.")) return;
+    // pausar: escolhe por quanto tempo antes (a pausa com hora volta sozinha)
+    if (accepting) setChoosingPause(true);
+    else applyAccepting(true, null);
+  }
+  function applyAccepting(next: boolean, minutes: number | null) {
+    setChoosingPause(false);
     startToggle(async () => {
       // runAction mostra o aviso de sucesso ou de erro e nunca derruba o quadro
-      const res = await runAction(() => setAcceptingOrders(next));
-      if (res?.ok) setAccepting(next);
+      const res = await runAction(() => setAcceptingOrders(next, minutes));
+      if (res?.ok) {
+        setAccepting(next);
+        setUntil(res.pausedUntil ?? null);
+        version.current = null;
+      }
     });
   }
+  const pausedLabel = !accepting && until ? resumeText({ acceptingOrders: false, pausedUntil: new Date(until) }, new Date(now)) : null;
 
   async function enablePush(loud: boolean) {
     if (!pushKey || !pushSupported()) return false;
@@ -321,6 +338,7 @@ export function OrderBoard({
           ) : (
             <>
               <Pause /> Pedidos pausados
+              {pausedLabel && <span className="text-[12.5px] font-medium text-white/75">· {pausedLabel}</span>}
               <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[12.5px] text-ink">
                 <Play className="!size-3" /> Retomar
               </span>
@@ -523,6 +541,7 @@ export function OrderBoard({
         .
       </p>
 
+      {choosingPause && <PauseDialog onClose={() => setChoosingPause(false)} onPick={(m) => applyAccepting(false, m)} />}
       {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} />}
     </div>
   );

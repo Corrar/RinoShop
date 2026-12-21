@@ -251,7 +251,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
             {store.open && !store.acceptingOrders ? (
               <>
                 <span className="font-medium text-[#b7791f]">Pedidos pausados</span>
-                <span className="text-fg-2"> • a loja volta a aceitar em breve</span>
+                <span className="text-fg-2"> • {store.pausedLabel ?? "a loja volta a aceitar em breve"}</span>
               </>
             ) : store.open ? (
               <>

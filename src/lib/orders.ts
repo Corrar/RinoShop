@@ -29,6 +29,7 @@ import {
 } from "@/lib/booking";
 import { busyBlocks } from "@/lib/booking-server";
 import { alertBackInStockLater } from "@/lib/stock-alert";
+import { acceptingNow } from "@/lib/order-pause";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
@@ -129,6 +130,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       deliveryAvailable: true,
       pickupAvailable: true,
       acceptingOrders: true,
+      pausedUntil: true,
       openingHours: true,
       offersServices: true,
       serviceAgenda: true,
@@ -290,7 +292,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     storeId: store.id,
     /** chave Pix da loja (o pedido com Pix guarda uma cópia) */
     pixKey: store.pixKey,
-    acceptingOrders: store.acceptingOrders,
+    acceptingOrders: acceptingNow(store),
     openingHours: store.openingHours,
     agenda,
     booking,

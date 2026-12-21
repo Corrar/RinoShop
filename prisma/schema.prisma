@@ -145,6 +145,8 @@ model Store {
   ratingCount            Int         @default(0)
   /// pausa manual dos pedidos pelo app (cozinha cheia, sem entregador…)
   acceptingOrders        Boolean     @default(true)
+  /// pausa com hora marcada: volta a receber pedidos sozinha depois disto (null = até o lojista retomar)
+  pausedUntil            DateTime?
   // posição no mapa (geocodificada do endereço via OpenStreetMap; null = ainda não achada)
   latitude               Float?
   longitude              Float?

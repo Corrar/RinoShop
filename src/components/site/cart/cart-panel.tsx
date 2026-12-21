@@ -79,7 +79,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                   {closed ? "Fechada agora" : "Pedidos pausados"}
                 </TagPill>
                 <p className="mt-2 text-[16px] font-bold tracking-[-0.02em] text-ink">
-                  {closed ? store.openLabel : "Volta a receber pelo app em breve"}
+                  {closed ? store.openLabel : store.pausedLabel ? `Pedidos pelo app: ${store.pausedLabel}` : "Volta a receber pelo app em breve"}
                 </p>
                 <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">Sua sacola fica guardada. Você finaliza o pedido quando a loja {closed ? "abrir" : "voltar"}.</p>
               </div>

@@ -1,3 +1,4 @@
+import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { getOrderBoard } from "@/lib/orders";
@@ -33,7 +34,8 @@ export default async function PainelPedidosPage() {
       )}
       <OrderBoard
         initial={orders}
-        acceptingOrders={store.acceptingOrders}
+        acceptingOrders={acceptingNow(store)}
+        pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
         storeName={store.name}
         storeCity={`${store.city} - ${store.state}`}
         service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}

@@ -1,3 +1,4 @@
+import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PilotCertificate } from "@/components/pilot/pilot";
@@ -152,7 +153,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         ? `${number(waiting)} ${waiting === 1 ? "novo esperando" : "novos esperando"}`
         : weekOrders
           ? `${number(weekOrders)} na semana`
-          : store.acceptingOrders
+          : acceptingNow(store)
             ? "Nenhum na semana"
             : "Pedidos pausados",
     },
