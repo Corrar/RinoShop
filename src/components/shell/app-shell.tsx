@@ -198,24 +198,14 @@ export function AppShell({
         href={it.href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[22px]",
-          active ? "font-semibold text-ink" : "text-fg-2",
+          "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[21px]",
+          active ? "font-semibold text-ink" : "font-medium text-fg-2",
         )}
       >
-        <span
-          className={cn(
-            "relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200",
-            active ? "bg-brand/10 text-brand" : "",
-          )}
-        >
+        <TabIcon active={active} badge={it.badge}>
           {it.icon}
-          {it.badge != null && it.badge !== 0 && (
-            <span className="absolute right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-card bg-brand px-1 text-[10px] font-bold leading-none text-white">
-              {it.badge}
-            </span>
-          )}
-        </span>
-        {it.label}
+        </TabIcon>
+        <span className="truncate">{it.label}</span>
       </Link>
     );
   };
@@ -372,31 +362,29 @@ export function AppShell({
       </div>
 
       {tabs && (
+        // barra flutuante: cartão arredondado solto da borda, com o botão de criar no meio
         <nav
-          className="fixed inset-x-0 bottom-0 z-50 rounded-t-[22px] bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_rgb(0_0_0/.04),0_-8px_24px_rgb(0_0_0/.07)] lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-50 bg-gradient-to-t from-bg via-bg/85 to-transparent px-3 pt-5 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
           aria-label="Navegação do painel"
         >
-          <div className="mx-auto flex h-16 max-w-[560px] items-stretch px-1">
+          <div className="pointer-events-auto mx-auto flex h-[66px] max-w-[520px] items-stretch rounded-[26px] border border-line/70 bg-card px-1.5 shadow-[0_12px_32px_-10px_rgb(0_0_0/.22),0_2px_6px_rgb(0_0_0/.04)]">
             {all.slice(0, leftCount).map(tabLink)}
             {create && (
-              <button
-                type="button"
-                onClick={() => toggle("create")}
-                aria-expanded={creating}
-                aria-label={creating ? "Fechar atalhos" : create.title}
-                className="flex flex-1 flex-col items-center justify-end gap-1 pb-[9px] text-[11px] font-semibold leading-none text-ink"
-              >
-                <span
+              <div className="flex flex-1 items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => toggle("create")}
+                  aria-expanded={creating}
+                  aria-label={creating ? "Fechar atalhos" : `${create.label}: ${create.title}`}
+                  title={create.label}
                   className={cn(
-                    "-mt-7 grid size-[58px] place-items-center rounded-full text-white ring-[5px] ring-card transition-[transform,background-color] duration-200 active:scale-95",
-                    "shadow-[0_10px_20px_-6px_rgb(235_59_37/.6)]",
-                    creating ? "bg-ink" : "bg-brand",
+                    "grid size-[50px] place-items-center rounded-[18px] text-white transition-[transform,background-color] duration-200 active:scale-95",
+                    creating ? "bg-ink" : "bg-brand shadow-[0_8px_16px_-6px_rgb(235_59_37/.55)]",
                   )}
                 >
-                  <Plus className={cn("size-7 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.4} />
-                </span>
-                {create.label}
-              </button>
+                  <Plus className={cn("size-6 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.5} />
+                </button>
+              </div>
             )}
             {all.slice(leftCount).map(tabLink)}
             <button
@@ -405,20 +393,39 @@ export function AppShell({
               aria-expanded={open}
               aria-label={moreAlert ? "Mais (há itens pedindo atenção)" : "Mais"}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[22px]",
-                open ? "font-semibold text-ink" : "text-fg-2",
+                "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[21px]",
+                open ? "font-semibold text-ink" : "font-medium text-fg-2",
               )}
             >
-              <span className={cn("relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200", open && "bg-brand/10 text-brand")}>
+              <TabIcon active={open} dot={moreAlert && !open}>
                 {open ? <X /> : <LayoutGrid />}
-                {moreAlert && !open && <span aria-hidden className="absolute right-3 top-0.5 size-2.5 rounded-full border-2 border-card bg-brand" />}
-              </span>
+              </TabIcon>
               Mais
             </button>
           </div>
         </nav>
       )}
     </div>
+  );
+}
+
+/** Ícone de uma aba da barra do celular: pílula preta quando ativa, contador ou ponto quando algo pede atenção */
+function TabIcon({ active, badge, dot, children }: { active: boolean; badge?: string | number; dot?: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "relative grid h-[30px] w-[46px] place-items-center rounded-full transition-colors duration-200",
+        active ? "bg-ink text-white" : "",
+      )}
+    >
+      {children}
+      {badge != null && badge !== 0 && (
+        <span className="absolute -right-1 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-bold tabular-nums leading-none text-white ring-2 ring-card">
+          {badge}
+        </span>
+      )}
+      {dot && <span aria-hidden className="absolute right-1.5 top-0 size-2.5 rounded-full bg-brand ring-2 ring-card" />}
+    </span>
   );
 }
 
