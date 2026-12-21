@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -18,12 +19,13 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, GripVertical, Loader2, Pencil, Star, Undo2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, Check, ChevronDown, ChevronUp, FolderPlus, GripVertical, Loader2, Pencil, Plus, Star, Trash2, Undo2, X } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
 import { runAction } from "@/lib/safe-action";
-import { SECTION_MAX, cleanSectionName, hiddenByPlan, renameSection, sectionChanges } from "@/lib/menu-order";
+import { SECTION_MAX, addSection, cleanSectionName, hiddenByPlan, moveItems, removeEmptySection, renameSection, sectionChanges } from "@/lib/menu-order";
 import { HIGHLIGHTS_MAX } from "@/lib/store-menu";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 
 export type OrganizerItem = {
@@ -49,9 +51,9 @@ const featuredOf = (groups: OrganizerGroup[]) => groups.flatMap((g) => g.items.f
 
 /**
  * Organizar cardápio: seções e produtos com alça para arrastar (dedo, mouse ou teclado), seção
- * com nome editável (nome de outra seção junta as duas) e estrela para marcar os destaques da
- * loja. Produto só se move dentro da própria seção; trocar um produto de seção é no formulário
- * dele. Nada é gravado até "Salvar".
+ * com nome editável (nome de outra seção junta as duas), estrela para marcar os destaques da
+ * loja, seção nova e "Trazer produtos" para trocar produtos de seção. O arrasto só move dentro
+ * da própria seção (evita troca sem querer). Nada é gravado até "Salvar".
  */
 export function MenuOrganizer({
   initial,
@@ -109,6 +111,28 @@ export function MenuOrganizer({
   function rename(from: string, to: string) {
     setGroups((g) => renameSection(g, from, to));
   }
+
+  /** onde o formulário de seção nova está aberto: no topo da lista ou no fim */
+  const [creating, setCreating] = useState<"start" | "end" | null>(null);
+  /** seção recém-criada: rola até ela e destaca por um instante */
+  const [fresh, setFresh] = useState<string | null>(null);
+  /** seção que vai receber produtos (janela "Trazer produtos") */
+  const [picking, setPicking] = useState<string | null>(null);
+
+  function createSection(name: string, at: "start" | "end") {
+    setGroups((g) => addSection(g, name, at));
+    setFresh(cleanSectionName(name));
+    setCreating(null);
+  }
+
+  useEffect(() => {
+    if (!fresh) return;
+    document.querySelector(`[data-section="${globalThis.CSS.escape(fresh)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const t = setTimeout(() => setFresh(null), 2400);
+    return () => clearTimeout(t);
+  }, [fresh]);
+
+  const emptyCount = groups.filter((g) => g.items.length === 0).length;
 
   const sectionOfItem = useMemo(() => {
     const m = new Map<string, string>();
@@ -198,25 +222,42 @@ export function MenuOrganizer({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pb-28 sm:gap-6">
-      <header className="grid gap-2">
+      <header className="grid gap-4">
         <Link href="/painel/produtos" className="inline-flex w-fit items-center gap-1.5 text-[14px] font-medium text-fg-2 hover:text-ink">
           <ArrowLeft className="size-4" /> Produtos
         </Link>
-        <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Organizar cardápio</h1>
-        <p className="max-w-2xl text-[15px] leading-snug text-fg-2">
-          Arraste pela alça <GripVertical className="inline size-4 align-[-3px] text-fg-3" aria-hidden /> para mudar a ordem das seções e dos
-          produtos. A sua página mostra nesta mesma ordem (os esgotados vão para o fim da seção). Toque no lápis{" "}
-          <Pencil className="inline size-3.5 align-[-2px] text-fg-3" aria-hidden /> para renomear uma seção (com o nome de outra, as duas viram
-          uma só). Para trocar um produto de seção, abra o produto.
-        </p>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="grid gap-1.5">
+            <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Organizar cardápio</h1>
+            <p className="text-[15px] leading-snug text-fg-2">Sua loja mostra as seções e os produtos nesta ordem.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreating("start")}
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-ink pl-4 pr-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Plus className="size-[18px]" strokeWidth={2.4} /> Nova seção
+          </button>
+        </div>
+        {/* dicas curtas: o que cada controle faz, sem parágrafo para ler */}
+        <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 text-[13px] font-medium text-fg-2 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Como organizar">
+          <li className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-3 py-1.5 shadow-float">
+            <GripVertical className="size-4 text-fg-3" aria-hidden /> Arraste para mudar a ordem
+          </li>
+          <li className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-3 py-1.5 shadow-float">
+            <Pencil className="size-3.5 text-fg-3" aria-hidden /> Toque no nome para renomear
+          </li>
+          <li className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-3 py-1.5 shadow-float">
+            <ArrowDownToLine className="size-3.5 text-fg-3" aria-hidden /> Traga produtos de outra seção
+          </li>
+        </ul>
         <p className="flex items-start gap-2.5 rounded-[18px] bg-card px-4 py-3 text-[14px] leading-snug text-fg-2 shadow-float">
           <Star className="mt-0.5 size-[18px] shrink-0 fill-[#F5A524] text-[#F5A524]" aria-hidden />
           <span>
             <b className="font-semibold text-ink">
               {featured.length === 0 ? "Nenhum destaque" : featured.length === 1 ? "1 destaque" : `${featured.length} destaques`}
             </b>
-            {" · "}Toque na estrela dos produtos que você quer mostrar primeiro. Eles aparecem em grade, com foto grande, no topo da sua loja
-            (até {HIGHLIGHTS_MAX}, nesta ordem).
+            {" · "}Toque na estrela de um produto para ele aparecer em grade, com foto grande, no topo da loja (até {HIGHLIGHTS_MAX}).
           </span>
         </p>
         {visibleLimit != null && (
@@ -235,6 +276,9 @@ export function MenuOrganizer({
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <SortableContext items={groups.map((g) => secId(g.section))} strategy={verticalListSortingStrategy}>
           <ol className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-label="Seções do cardápio">
+            {creating === "start" && (
+              <NewSectionForm names={sectionNames} onCreate={(name) => createSection(name, "start")} onCancel={() => setCreating(null)} />
+            )}
             {groups.map((g, index) => (
               <SectionCard
                 key={g.section}
@@ -250,8 +294,25 @@ export function MenuOrganizer({
                 featured={featuredSet}
                 overflow={overflow}
                 onToggleFeatured={toggleFeatured}
+                fresh={fresh === g.section}
+                canPick={groups.some((o) => o.section !== g.section && o.items.length > 0)}
+                onPick={() => setPicking(g.section)}
+                onRemove={() => setGroups((gs) => removeEmptySection(gs, g.section))}
               />
             ))}
+            {creating === "end" ? (
+              <NewSectionForm names={sectionNames} onCreate={(name) => createSection(name, "end")} onCancel={() => setCreating(null)} />
+            ) : (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setCreating("end")}
+                  className="flex w-full items-center justify-center gap-2 rounded-[28px] border-[1.5px] border-dashed border-line-2 py-5 text-[15px] font-semibold text-fg-2 transition-colors hover:border-ink hover:text-ink"
+                >
+                  <FolderPlus className="size-5" /> Nova seção no fim
+                </button>
+              </li>
+            )}
           </ol>
         </SortableContext>
         <DragOverlay>
@@ -269,11 +330,29 @@ export function MenuOrganizer({
         </DragOverlay>
       </DndContext>
 
-      {/* barra fixa: salvar fica sempre à mão, mesmo com cardápio longo */}
-      <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-6 lg:left-auto lg:right-8 lg:w-[420px] lg:px-0">
-        <div className="mx-auto flex max-w-[560px] items-center gap-2.5 rounded-full bg-card p-2 pl-5 shadow-float ring-1 ring-line">
+      {picking && (
+        <MovePicker
+          target={picking}
+          groups={groups}
+          onClose={() => setPicking(null)}
+          onMove={(ids) => {
+            setGroups((gs) => moveItems(gs, ids, picking));
+            setPicking(null);
+          }}
+        />
+      )}
+
+      {/* barra fixa: salvar fica sempre à mão, mesmo com cardápio longo; no celular, logo acima da barra de abas flutuante */}
+      <div className="fixed inset-x-0 bottom-[calc(max(10px,env(safe-area-inset-bottom))+78px)] z-40 px-3 lg:bottom-6 lg:left-auto lg:right-8 lg:w-[420px] lg:px-0">
+        <div className="mx-auto flex max-w-[520px] items-center gap-2 rounded-full bg-card p-1.5 pl-5 shadow-[0_10px_30px_-12px_rgba(20,20,20,0.35)] ring-1 ring-line">
           <p className="min-w-0 flex-1 truncate text-[14px] text-fg-2" aria-live="polite">
-            {dirty ? "Mudanças ainda não salvas" : "Nenhuma mudança"}
+            {dirty ? (
+              <b className="font-semibold text-ink">Falta salvar</b>
+            ) : emptyCount > 0 ? (
+              emptyCount === 1 ? "1 seção vazia" : `${emptyCount} seções vazias`
+            ) : (
+              "Tudo salvo"
+            )}
           </p>
           {dirty && (
             <button
@@ -322,6 +401,10 @@ function SectionCard({
   featured,
   overflow,
   onToggleFeatured,
+  fresh,
+  canPick,
+  onPick,
+  onRemove,
 }: {
   group: OrganizerGroup;
   index: number;
@@ -335,8 +418,14 @@ function SectionCard({
   featured: Set<string>;
   overflow: Set<string>;
   onToggleFeatured: (id: string) => void;
+  fresh: boolean;
+  /** há produtos em outras seções para trazer */
+  canPick: boolean;
+  onPick: () => void;
+  onRemove: () => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({ id: secId(group.section) });
+  const empty = group.items.length === 0;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(group.section);
   const clean = cleanSectionName(draft);
@@ -349,7 +438,7 @@ function SectionCard({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn("rounded-[28px] bg-card shadow-float", dimmed && "opacity-40")}
+      className={cn("rounded-[28px] bg-card shadow-float transition-shadow duration-500", dimmed && "opacity-40", fresh && "ring-2 ring-ink")}
       data-section={group.section}
     >
       <div className="flex items-center gap-2 py-2.5 pl-2 pr-3 sm:pl-3">
@@ -389,21 +478,22 @@ function SectionCard({
           </form>
         ) : (
           <>
-            <h2 className="min-w-0 flex-1 truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">
-              {group.section}
-              <span className="ml-2 text-[14px] font-medium text-fg-3 tabular-nums">{group.items.length}</span>
+            <h2 className="min-w-0 flex-1">
+              {/* o nome é o botão de renomear: um controle a menos na linha */}
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(group.section);
+                  setEditing(true);
+                }}
+                aria-label={`Renomear a seção ${group.section}`}
+                className="group flex max-w-full items-center gap-2 rounded-[12px] py-1 pr-2 text-left"
+              >
+                <span className="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">{group.section}</span>
+                <span className="shrink-0 text-[14px] font-medium text-fg-3 tabular-nums">{group.items.length}</span>
+                <Pencil className="size-[15px] shrink-0 text-fg-3 transition-colors group-hover:text-ink" aria-hidden />
+              </button>
             </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(group.section);
-                setEditing(true);
-              }}
-              aria-label={`Renomear a seção ${group.section}`}
-              className="grid size-10 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-sunken hover:text-ink"
-            >
-              <Pencil className="size-[17px]" />
-            </button>
           </>
         )}
         {/* setas: alternativa ao arrastar para quem prefere tocar */}
@@ -414,7 +504,7 @@ function SectionCard({
           onClick={() => onMove(index - 1)}
           disabled={index === 0}
           aria-label={`Subir a seção ${group.section}`}
-          className="grid size-10 place-items-center rounded-full border-[1.5px] border-line-2 text-ink disabled:opacity-30"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-line disabled:bg-transparent disabled:opacity-25"
         >
           <ChevronUp className="size-[18px]" />
         </button>
@@ -423,7 +513,7 @@ function SectionCard({
           onClick={() => onMove(index + 1)}
           disabled={index === total - 1}
           aria-label={`Descer a seção ${group.section}`}
-          className="grid size-10 place-items-center rounded-full border-[1.5px] border-line-2 text-ink disabled:opacity-30"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-line disabled:bg-transparent disabled:opacity-25"
         >
           <ChevronDown className="size-[18px]" />
         </button>
@@ -435,6 +525,36 @@ function SectionCard({
           Já existe a seção &quot;{clean}&quot;: os produtos desta vão para lá e as duas viram uma só.
         </p>
       )}
+      {empty ? (
+        <div className="mx-3 mb-3 grid justify-items-center gap-1 rounded-[22px] border-[1.5px] border-dashed border-line-2 px-4 py-5 text-center">
+          <p className="text-[15px] font-semibold text-ink">Seção vazia</p>
+          <p className="max-w-xs text-[13.5px] leading-snug text-fg-2">Ela aparece na loja quando tiver produtos. Traga de outra seção ou cadastre um novo.</p>
+          <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+            {canPick && (
+              <button
+                type="button"
+                onClick={onPick}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-white transition-opacity hover:opacity-90"
+              >
+                <ArrowDownToLine className="size-4" /> Trazer produtos
+              </button>
+            )}
+            <Link
+              href={`/painel/produtos/novo?secao=${encodeURIComponent(group.section)}`}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-4 text-[14px] font-semibold text-ink transition-colors hover:border-ink"
+            >
+              <Plus className="size-4" /> Cadastrar produto
+            </Link>
+          </div>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="mt-1.5 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-fg-3 hover:bg-sunken hover:text-ink"
+          >
+            <Trash2 className="size-3.5" /> Remover seção
+          </button>
+        </div>
+      ) : (
       <SortableContext items={group.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
         <ul className="divide-y divide-line border-t border-line px-2 sm:px-3" aria-label={`Produtos de ${group.section}`}>
           {group.items.map((item) => (
@@ -450,7 +570,167 @@ function SectionCard({
           ))}
         </ul>
       </SortableContext>
+      )}
+      {!empty && canPick && (
+        <button
+          type="button"
+          onClick={onPick}
+          className="flex w-full items-center justify-center gap-1.5 rounded-b-[28px] border-t border-line py-3 text-[14px] font-semibold text-fg-2 transition-colors hover:bg-sunken/60 hover:text-ink"
+        >
+          <ArrowDownToLine className="size-4" /> Trazer produtos para cá
+        </button>
+      )}
     </li>
+  );
+}
+
+/** Formulário curto de seção nova (no topo ou no fim da lista) */
+function NewSectionForm({ names, onCreate, onCancel }: { names: string[]; onCreate: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const clean = cleanSectionName(name);
+  const exists = clean != null && names.includes(clean);
+  return (
+    <li className="rounded-[28px] bg-card p-4 shadow-float ring-2 ring-ink sm:p-5">
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (clean && !exists) onCreate(clean);
+        }}
+      >
+        <label htmlFor="nova-secao" className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
+          Nome da nova seção
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="nova-secao"
+            autoFocus
+            value={name}
+            maxLength={SECTION_MAX}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && onCancel()}
+            placeholder="Ex.: Bebidas, Combos, Sobremesas"
+            aria-describedby="nova-secao-dica"
+            className="h-12 min-w-0 flex-1 rounded-[16px] bg-sunken px-4 text-[16px] font-medium text-ink outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1.5px_var(--color-ink)]"
+          />
+          <button
+            type="submit"
+            disabled={!clean || exists}
+            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-ink px-5 text-[15px] font-semibold text-white disabled:opacity-30"
+          >
+            <Check className="size-[18px]" /> Criar
+          </button>
+          <button type="button" onClick={onCancel} aria-label="Cancelar" className="grid size-11 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-sunken">
+            <X className="size-5" />
+          </button>
+        </div>
+        <p id="nova-secao-dica" className={cn("text-[13px] leading-snug", exists ? "font-medium text-[#B42318]" : "text-fg-2")}>
+          {exists ? `Já existe a seção "${clean}".` : "Depois de criar, traga produtos de outra seção ou cadastre um novo nela."}
+        </p>
+      </form>
+    </li>
+  );
+}
+
+/** Janela para escolher produtos de outras seções e trazer para `target` */
+function MovePicker({
+  target,
+  groups,
+  onClose,
+  onMove,
+}: {
+  target: string;
+  groups: OrganizerGroup[];
+  onClose: () => void;
+  onMove: (ids: string[]) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, onClose);
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const others = groups.filter((g) => g.section !== target && g.items.length > 0);
+  const ids = others.flatMap((g) => g.items.map((i) => i.id));
+  function toggle(id: string) {
+    setChosen((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+  // no corpo da página: o conteúdo do painel cria camadas próprias e a barra de abas ficaria por cima
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
+      <button type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" />
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="trazer-titulo"
+        tabIndex={-1}
+        className="relative flex max-h-[85dvh] w-full max-w-[520px] flex-col rounded-t-[28px] bg-bg outline-none sm:rounded-[28px]"
+      >
+        <div className="flex items-start gap-3 px-5 pb-3 pt-5">
+          <div className="min-w-0 flex-1">
+            <h2 id="trazer-titulo" className="text-[20px] font-bold leading-tight tracking-[-0.02em] text-ink">
+              Trazer para &quot;{target}&quot;
+            </h2>
+            <p className="mt-1 text-[14px] text-fg-2">Escolha os produtos. Eles saem da seção onde estão.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="grid gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
+          {others.map((g) => (
+            <section key={g.section} aria-label={g.section}>
+              <h3 className="px-2 pb-1.5 text-[13px] font-semibold uppercase tracking-[0.04em] text-fg-3">{g.section}</h3>
+              <ul className="divide-y divide-line rounded-[22px] bg-card px-2 shadow-float">
+                {g.items.map((item) => {
+                  const on = chosen.has(item.id);
+                  return (
+                    <li key={item.id}>
+                      <label className="flex cursor-pointer items-center gap-3 px-1.5 py-2">
+                        <input type="checkbox" checked={on} onChange={() => toggle(item.id)} className="peer sr-only" />
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "grid size-6 shrink-0 place-items-center rounded-[8px] border-[1.5px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2",
+                            on ? "border-ink bg-ink text-white" : "border-line-2 bg-card",
+                          )}
+                        >
+                          {on && <Check className="size-4" strokeWidth={3} />}
+                        </span>
+                        <ItemArt name={item.name} imageUrl={item.imageUrl} emoji={item.emoji} dim={!item.available} rounded="rounded-[10px]" className="size-10 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{item.name}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 border-t border-line px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
+          <button
+            type="button"
+            onClick={() => setChosen(chosen.size === ids.length ? new Set() : new Set(ids))}
+            className="h-12 shrink-0 rounded-full px-4 text-[14px] font-semibold text-fg-2 hover:bg-sunken hover:text-ink"
+          >
+            {chosen.size === ids.length ? "Limpar" : "Todos"}
+          </button>
+          <button
+            type="button"
+            disabled={chosen.size === 0}
+            onClick={() => onMove(ids.filter((id) => chosen.has(id)))}
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-30"
+          >
+            <ArrowDownToLine className="size-[18px]" />
+            {chosen.size === 0 ? "Escolha os produtos" : chosen.size === 1 ? "Trazer 1 produto" : `Trazer ${chosen.size} produtos`}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
