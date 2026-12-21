@@ -3,6 +3,7 @@
 import { revalidatePath } from "@/lib/public-cache";
 import { after } from "next/server";
 import { ensureStoreGeo } from "@/lib/geo";
+import { gpsPinFor } from "@/lib/store-location";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -130,6 +131,9 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   if (bookingError) return { ok: false, message: bookingError, errors: { booking: [bookingError] } };
 
   const moved = store.address !== v.address || store.neighborhood !== v.neighborhood;
+  // "Usar a localização atual" na loja: o GPS vira o pino (mais certo que achar o endereço no mapa).
+  // Só vale perto da cidade da loja; fora disso o formulário é ignorado e o endereço é procurado como sempre
+  const pin = gpsPinFor(fd.get("gpsLat"), fd.get("gpsLng"), store.city, store.state);
   await db.store.update({
     // o id vem da sessão (requireMerchant), nunca do formulário
     where: { id: store.id },
@@ -154,7 +158,11 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       address: v.address,
       neighborhood: v.neighborhood,
       // endereço mudou: o pino do mapa é procurado de novo
-      ...(moved ? { latitude: null, longitude: null, geocodedAt: null } : {}),
+      ...(pin
+        ? { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() }
+        : moved
+          ? { latitude: null, longitude: null, geocodedAt: null }
+          : {}),
       // entrega desligada não apaga bairros, taxa nem tempos (ver lib/store-delivery.ts)
       ...deliveryFieldsOnSave(deliveryAvailable, v, zones, checked(fd, "deliveryZonesOnly")),
       pickupAvailable,
@@ -201,7 +209,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
     const storeId = store.id;
     inBackground(() => syncWalletStore(storeId));
   }
-  if (moved && v.address)
+  if (moved && v.address && !pin)
     after(() => ensureStoreGeo({ ...store, address: v.address, neighborhood: v.neighborhood, latitude: null, geocodedAt: null }));
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
