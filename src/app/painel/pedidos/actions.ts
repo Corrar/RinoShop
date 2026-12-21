@@ -105,6 +105,15 @@ export async function setAcceptingOrders(accepting: boolean, minutes?: number | 
 
 /* ------------------------------ avisos no celular ------------------------------ */
 
+/** Liga ou desliga o resumo de ontem por push (cron de manhã) */
+export async function setDailySummary(on: boolean): Promise<Result> {
+  const { store } = await requireMerchant();
+  if (typeof on !== "boolean") return { ok: false, message: "Valor inválido." };
+  await db.store.update({ where: { id: store.id }, data: { dailySummary: on } });
+  revalidatePath("/painel/pedidos/relatorio");
+  return { ok: true, message: on ? "Resumo de ontem ligado." : "Resumo de ontem desligado." };
+}
+
 // só serviços de push dos navegadores (evita o servidor chamar endereços arbitrários)
 const subSchema = pushSubscriptionSchema;
 

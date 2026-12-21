@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
+import { BellRing, Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { date, money, number, percent } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
@@ -10,6 +10,8 @@ import { Progress } from "@/components/painel/ui";
 import { delta } from "@/components/painel/kpi";
 import { SURFACE, SectionHead, Segmented, StatCell } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
+import { AvailabilityToggle } from "@/components/painel/availability-toggle";
+import { setDailySummary } from "../actions";
 
 export const metadata: Metadata = { title: "Relatório de pedidos" };
 
@@ -62,6 +64,17 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
       ) : (
         <Insights data={data} periodText={periodText} slug={store.slug} />
       )}
+
+      <section className={cn(SURFACE, "flex items-center gap-3 px-5 py-4")}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink">
+          <BellRing className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold text-ink">Resumo de ontem no celular</p>
+          <p className="text-[13px] leading-snug text-fg-2">De manhã, quando teve pedido: quantos, quanto vendeu e o mais pedido.</p>
+        </div>
+        <AvailabilityToggle available={store.dailySummary} action={setDailySummary} name="Resumo de ontem" onLabel="Ligado" offLabel="Desligado" compact />
+      </section>
     </div>
   );
 }
