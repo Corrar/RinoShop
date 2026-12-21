@@ -55,6 +55,8 @@ import { GoogleCalendarConnect } from "./google-calendar-connect";
 import { SERVICE_KINDS, defaultServiceKind, type ServiceKind } from "@/lib/service-kinds";
 import type { Agenda } from "@/lib/service-agenda";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
+import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
+import { StoreLocationButton, type FoundResult, type StoreLocated } from "./store-location-button";
 
 export type StoreFormData = {
   slug: string;
@@ -193,6 +195,9 @@ export function StoreForm({
   const [email, setEmail] = useState(store.email ?? "");
   const [pixKey, setPixKey] = useState(store.pixKey ?? "");
   const [address, setAddress] = useState(store.address);
+  // ponto do GPS ("Usar a localização atual"): vira o pino da loja enquanto a rua e o bairro forem os achados
+  const [gps, setGps] = useState<{ lat: number; lng: number; address: string; neighborhood: string } | null>(null);
+  const gpsPin = gps && keepsGps(gps, { address, neighborhood }) ? gps : null;
   // fotos do rascunho: troca a chave do campo para ele abrir já com elas
   const [logoSeed, setLogoSeed] = useState(store.logoUrl ?? "");
   const [coverSeed, setCoverSeed] = useState(store.coverUrl ?? "");
@@ -244,7 +249,22 @@ export function StoreForm({
 
   // alterações não salvas: compara com o último estado salvo; campos não
   // controlados (telefone, site…) marcam "mexeu" pelo evento de input
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address]);
+  /** "Usar a localização atual": preenche rua, número e bairro (só se o GPS estiver na cidade da loja) */
+  function fillFromGps(p: StoreLocated): FoundResult {
+    const here = nearestServedCity(p.lat, p.lng);
+    if (store.city && here && `${here.name} - ${here.uf}` !== store.city)
+      return { error: `Você parece estar em ${here.name}, e a loja é de ${store.city}. Para mudar a cidade da loja, fale com o suporte.` };
+    const line = p.street ? streetLine(p.street, p.number) : address;
+    const hood = p.neighborhood ? (neighborhoods.find((n) => n.localeCompare(p.neighborhood, "pt-BR", { sensitivity: "base" }) === 0) ?? p.neighborhood) : neighborhood;
+    setAddress(line);
+    setNeighborhood(hood);
+    setGps({ lat: p.lat, lng: p.lng, address: line, neighborhood: hood });
+    if (!p.street) return { note: "Achamos a loja no mapa, mas não o nome da rua. Digite rua e número." };
+    if (!p.number) return { note: "Confira o número: o mapa nem sempre sabe." };
+    return null;
+  }
+
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -582,6 +602,13 @@ export function StoreForm({
         </FormSection>
 
         <FormSection id="entrega" icon={<Bike />} title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
+          <StoreLocationButton onFound={fillFromGps} />
+          {gpsPin && (
+            <>
+              <input type="hidden" name="gpsLat" value={gpsPin.lat} />
+              <input type="hidden" name="gpsLng" value={gpsPin.lng} />
+            </>
+          )}
           <div className="grid items-start gap-4 sm:grid-cols-[1fr_220px]">
             <Field label="Endereço" htmlFor="address" error={err("address")} hint={`Rua e número, em ${store.city ?? "Rinópolis - SP"}.`}>
               <Input id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua Sete de Setembro, 101" />

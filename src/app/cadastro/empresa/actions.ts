@@ -23,6 +23,7 @@ import { findCity } from "@/lib/cities";
 import { HOME_CITY } from "@/lib/city-search";
 import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
 import { documentError } from "@/lib/document";
+import { gpsPinFor } from "@/lib/store-location";
 import { notifyAdmins } from "@/lib/push";
 import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
 import { lookStepOpen, signupVerification } from "@/lib/store-verification/when";
@@ -203,6 +204,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             neighborhood: biz.neighborhood,
             city: biz.cityId.name,
             state: biz.cityId.uf,
+            // "Usar a localização atual" na loja: o GPS já é o pino (só vale perto da cidade escolhida)
+            ...gpsPinData(raw.gpsLat, raw.gpsLng, biz.cityId.name, biz.cityId.uf),
             brandColor: category.color || "#EA1D2C",
             status,
             ...(plan
@@ -287,4 +290,9 @@ export async function saveStoreLook(_prev: ActionState, fd: FormData): Promise<A
   });
   revalidatePath("/painel", "layout");
   redirect("/painel?bem-vindo=1");
+}
+
+function gpsPinData(lat: unknown, lng: unknown, city: string, uf: string) {
+  const pin = gpsPinFor(lat, lng, city, uf);
+  return pin ? { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() } : {};
 }

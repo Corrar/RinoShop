@@ -17,6 +17,8 @@ import { ColorField, PendingButton, useActionForm, useHiddenInputValue } from ".
 import { StoreListingPreview } from "./store-preview";
 import { HoodPicker, exactHood } from "./hood-picker";
 import { CityPicker } from "./city-picker";
+import { StoreLocationButton, type FoundResult, type StoreLocated } from "./store-location-button";
+import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { HOME_CITY, type City } from "@/lib/city-search";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
@@ -239,8 +241,12 @@ export function OnboardingWizard({
   const [hoods, setHoods] = useState(neighborhoods);
   const [hoodsLoading, setHoodsLoading] = useState(false);
   const hoodReq = useRef(0);
+  // ponto do GPS ("Usar a localização atual"): vira o pino da loja enquanto a rua e o bairro forem os achados
+  const [gps, setGps] = useState<{ lat: number; lng: number; address: string; neighborhood: string } | null>(null);
+  const gpsPin = gps && keepsGps(gps, { address, neighborhood }) ? gps : null;
 
-  function chooseCity(next: City) {
+  /** `keepHood`: bairro que veio do GPS, mantido mesmo fora da lista da cidade nova */
+  function chooseCity(next: City, keepHood?: string) {
     if (next.id === city?.id) return;
     setCity(next);
     setHoodsLoading(true);
@@ -252,8 +258,8 @@ export function OnboardingWizard({
         if (req !== hoodReq.current) return;
         const list = d.neighborhoods ?? [];
         setHoods(list);
-        // o bairro digitado era da outra cidade: só fica se existir na nova
-        setNeighborhood((cur) => exactHood(list, cur) ?? "");
+        // o bairro digitado era da outra cidade: só fica se existir na nova (o do GPS fica de qualquer jeito)
+        setNeighborhood((cur) => exactHood(list, cur) ?? (keepHood && cur === keepHood ? cur : ""));
         setHoodsLoading(false);
       });
   }
@@ -276,6 +282,22 @@ export function OnboardingWizard({
   const [focusKey, setFocusKey] = useState<{ key: string } | null>(null);
 
   /** muda um campo e apaga o erro do servidor daquele campo */
+  /** "Usar a localização atual": cidade, bairro, rua e número a partir do GPS */
+  function fillFromGps(p: StoreLocated): FoundResult {
+    const here = nearestServedCity(p.lat, p.lng);
+    if (!here) return { error: "Não achamos uma cidade do Vitraa aqui. Se a loja fica em outro lugar, escolha a cidade e digite o endereço." };
+    const line = p.street ? streetLine(p.street, p.number) : address;
+    const hood = p.neighborhood ? (exactHood(hoods, p.neighborhood) ?? p.neighborhood) : neighborhood;
+    if (serverErrors.city) setServerErrors((e) => without(e, "city"));
+    chooseCity({ id: here.id, name: here.name, uf: here.uf }, hood);
+    edit("neighborhood", setNeighborhood)(hood);
+    edit("address", setAddress)(line);
+    setGps({ lat: p.lat, lng: p.lng, address: line, neighborhood: hood });
+    if (!p.street) return { note: "Achamos a loja no mapa, mas não o nome da rua. Digite rua e número." };
+    if (!p.number) return { note: "Confira o número: o mapa nem sempre sabe." };
+    return null;
+  }
+
   function edit<T>(key: string, set: (v: T) => void) {
     return (v: T) => {
       set(v);
@@ -827,6 +849,13 @@ export function OnboardingWizard({
 
             <section className={show("place")} {...stepProps("place")}>
               <Question id="q-place" title="Onde fica a loja?" text="Para os clientes da Região acharem você." />
+              <StoreLocationButton onFound={fillFromGps} />
+              {gpsPin && (
+                <>
+                  <input type="hidden" name="gpsLat" value={gpsPin.lat} />
+                  <input type="hidden" name="gpsLng" value={gpsPin.lng} />
+                </>
+              )}
               <WField label="Cidade" htmlFor="city" error={errorOf("city")}>
                 <input type="hidden" name="cityId" value={city?.id ?? ""} />
                 <CityPicker
