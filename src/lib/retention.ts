@@ -1,11 +1,13 @@
 import "server-only";
 import { db } from "./db";
+import { pruneContacts } from "./whatsapp/store";
 
 /**
  * Faxina diária (cron de /api/cron/verificacao), para guardar só o necessário (LGPD):
  * - buscas: depois de SEARCH_ACCOUNT_DAYS perdem o vínculo com a conta e o código do
  *   visitante (ficam só para as estatísticas); depois de SEARCH_KEEP_DAYS são apagadas;
- * - limite de tentativas: janelas vencidas saem.
+ * - limite de tentativas: janelas vencidas saem;
+ * - WhatsApp da loja: contato (número e nome) sem mensagem há 90 dias sai.
  */
 export const SEARCH_ACCOUNT_DAYS = 90;
 export const SEARCH_KEEP_DAYS = 365;
@@ -25,5 +27,6 @@ export async function purgeOldData(now = new Date()) {
     data: { userId: null, visitor: null },
   });
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
-  return { searchesUnlinked: unlinked.count, searchesDeleted: deleted.count, rateWindows: windows.count };
+  const whatsappContacts = await pruneContacts(now);
+  return { searchesUnlinked: unlinked.count, searchesDeleted: deleted.count, rateWindows: windows.count, whatsappContacts };
 }

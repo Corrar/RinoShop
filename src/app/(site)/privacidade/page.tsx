@@ -132,6 +132,13 @@ export default async function PrivacyPage() {
           guarda o acesso cifrado. A loja pode desconectar no painel, e quem tira o acesso do {s.platformName} nas
           configurações do Instagram ou pede a exclusão pela Meta tem o acesso e os posts copiados apagados na hora.
         </li>
+        <li id="whatsapp">
+          WhatsApp (Meta): se a loja conecta o WhatsApp Business dela ao {s.platformName}, as mensagens que você manda para o
+          número da loja passam pela Meta e pelo {s.platformName}, que responde em nome da loja com o link do cardápio e avisa
+          o andamento do seu pedido nessa conversa. Guardamos só o seu número, o nome do seu perfil no WhatsApp e o horário da
+          última mensagem (não guardamos o texto das conversas), e apagamos esses dados depois de 90 dias sem mensagem ou
+          quando a loja desconecta. Para parar de receber as respostas automáticas, é só pedir à loja na própria conversa.
+        </li>
         <li>
           Alguns desses prestadores guardam ou processam dados fora do Brasil (principalmente nos Estados Unidos e, no caso do
           OpenStreetMap, no Reino Unido e na União Europeia), com as medidas de segurança exigidas pela LGPD.

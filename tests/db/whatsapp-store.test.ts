@@ -17,6 +17,7 @@ import {
   recordInbound,
   saveConnection,
 } from "@/lib/whatsapp/store";
+import { purgeOldData } from "@/lib/retention";
 
 const TAG = `wa-vt-${randomUUID().slice(0, 8)}`;
 let storeA = "";
@@ -96,6 +97,13 @@ describe("contatos", () => {
     expect(removed).toBeGreaterThanOrEqual(1);
     expect(await db.whatsAppContact.count({ where: { storeId: storeA, waId: "5518911110000" } })).toBe(0);
     expect(await db.whatsAppContact.count({ where: { storeId: storeA, waId: "5518997123456" } })).toBe(1);
+  });
+
+  it("a faxina diária (cron) também apaga os contatos antigos", async () => {
+    await recordInbound(storeA, { waId: "5518922220000", name: "", messageId: "wamid.5", at: new Date("2026-08-02T00:00:00Z") });
+    const r = await purgeOldData(new Date("2026-12-21T00:00:00Z"));
+    expect(r.whatsappContacts).toBeGreaterThanOrEqual(1);
+    expect(await db.whatsAppContact.count({ where: { storeId: storeA, waId: "5518922220000" } })).toBe(0);
   });
 
   it("desconectar apaga a ligação e os contatos", async () => {
