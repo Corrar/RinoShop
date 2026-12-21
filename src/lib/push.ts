@@ -13,6 +13,7 @@ import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { money } from "./format";
 import { buttonEmail, sendEmail } from "./email";
+import { newOrderItemsText, orderPanelUrl } from "./order-details";
 
 /**
  * Notificação push (Web Push) para o celular do lojista, mesmo com a tela bloqueada.
@@ -287,10 +288,13 @@ export async function notifyNewOrder(orderId: string) {
     });
     if (!o) return;
     const mode = o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "Pedido";
+    const items = readOrderItems(o.items);
+    // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
+    const what = newOrderItemsText(items);
     await sendPushToUser(o.store.ownerId, {
       title: `${o.leadTimeDays ? "Encomenda nova" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
-      body: `${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items: readOrderItems(o.items) }, true)}. ${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para aceitar."}`,
-      url: "/painel/pedidos",
+      body: `${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
+      url: orderPanelUrl(orderId),
       tag: "rinoshop-order",
     });
   } catch (e) {
@@ -309,7 +313,7 @@ export async function notifyPixClaimed(orderId: string) {
     await sendPushToUser(o.store.ownerId, {
       title: `Cliente avisou que pagou · ${o.store.name}`,
       body: `Pedido ${orderNumber(o.number)}${o.customerName ? ` (${o.customerName})` : ""}: confira o Pix no app do banco e confirme no Vitraa.`,
-      url: "/painel/pedidos",
+      url: orderPanelUrl(orderId),
       tag: `rinoshop-pix-${orderId}`,
     });
   } catch (e) {
@@ -347,7 +351,7 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
     const n = orderNumber(o.number);
     const title = `Pedido ${n} esperando há ${mins} min`;
     const body = `${o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
-    const push = await sendPushToUser(o.store.ownerId, { title, body, url: "/painel/pedidos", tag: "rinoshop-order-wait" });
+    const push = await sendPushToUser(o.store.ownerId, { title, body, url: orderPanelUrl(orderId), tag: "rinoshop-order-wait" });
     if (push.sent === 0 && o.store.owner.email) {
       const mail = buttonEmail({
         eyebrow: o.store.name,

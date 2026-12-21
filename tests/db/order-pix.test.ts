@@ -135,7 +135,7 @@ describe("Já paguei e Pix recebido", () => {
       await notifyPixClaimed(o.id);
       const mine = sent.filter((x) => x.endpoint === endpoint);
       expect(mine).toHaveLength(1);
-      expect(JSON.parse(mine[0].body)).toMatchObject({ title: expect.stringContaining("Cliente avisou que pagou"), url: "/painel/pedidos" });
+      expect(JSON.parse(mine[0].body)).toMatchObject({ title: expect.stringContaining("Cliente avisou que pagou"), url: expect.stringMatching(/^\/painel\/pedidos\?pedido=\w+$/) });
     } finally {
       vi.unstubAllEnvs();
       await db.pushSubscription.deleteMany({ where: { endpoint } });

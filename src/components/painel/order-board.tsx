@@ -50,7 +50,10 @@ export function OrderBoard({
   renderedAt,
   storeCity = "Rinópolis - SP",
   service = false,
+  openId = null,
 }: {
+  /** pedido a abrir ao carregar (veio do toque no aviso) */
+  openId?: string | null;
   initial: BoardOrder[];
   acceptingOrders: boolean;
   /** pausa com hora marcada (ISO): o quadro mostra "volta às 14:40" */
@@ -71,8 +74,11 @@ export function OrderBoard({
   const [choosingPause, setChoosingPause] = useState(false);
   const [now, setNow] = useState(renderedAt);
   const [offline, setOffline] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<Column>("NEW");
+  const [selected, setSelected] = useState<string | null>(() => (openId && initial.some((o) => o.id === openId) ? openId : null));
+  const [tab, setTab] = useState<Column>(() => {
+    const o = openId ? initial.find((x) => x.id === openId) : undefined;
+    return o && (o.status === "ACCEPTED" || o.status === "READY") ? o.status : "NEW";
+  });
   const [showDone, setShowDone] = useState(false);
   const sound = useLocalStore(soundStore);
   const [blocked, setBlocked] = useState(false);
@@ -90,6 +96,16 @@ export function OrderBoard({
   }, [push]);
 
   const newOrders = orders.filter((o) => o.status === "NEW");
+
+  /** fecha o pedido e tira o ?pedido= do endereço (recarregar não abre de novo) */
+  const closeOrder = useCallback(() => {
+    setSelected(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("pedido")) {
+      url.searchParams.delete("pedido");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+  }, []);
 
   /* ------------------------------ atualização ------------------------------ */
   const refresh = useCallback(async () => {
@@ -542,7 +558,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={() => setChoosingPause(false)} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={() => setSelected(null)} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} />}
     </div>
   );
 }

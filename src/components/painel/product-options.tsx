@@ -21,6 +21,7 @@ const MINUTE_STEPS = Array.from({ length: MAX_OPTION_MINUTES / 15 + 1 }, (_, i) 
 const minuteLabel = (m: number) => (m === 0 ? "+0 min" : m < 60 ? `+${m} min` : m % 60 ? `+${Math.floor(m / 60)}h${m % 60}` : `+${m / 60}h`);
 
 const FOOD_PRESETS: Preset[] = [
+  { label: "Sabor", min: 1, max: 1, choices: ["Carne", "Queijo", "Frango"] },
   { label: "Ponto da carne", min: 1, max: 1, choices: ["Mal passado", "Ao ponto", "Bem passado"] },
   { label: "Tamanho", min: 1, max: 1, choices: ["Pequeno", "Médio", "Grande"] },
   { label: "Adicionais", min: 0, max: 3, choices: ["Bacon", "Cheddar", "Ovo"] },

@@ -11,8 +11,11 @@ import { googleCalendarStatus } from "@/lib/google-calendar-sync";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
-export default async function PainelPedidosPage() {
+export default async function PainelPedidosPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { store } = await requireMerchant();
+  // aviso de pedido novo abre o pedido direto (?pedido=<id>)
+  const sp = await props.searchParams;
+  const openId = typeof sp.pedido === "string" ? sp.pedido.slice(0, 40) : null;
   const [orders, pushKey, gcal] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id)]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
@@ -42,6 +45,7 @@ export default async function PainelPedidosPage() {
         storeOpen={store.status === "ACTIVE"}
         pushKey={pushKey}
         renderedAt={renderedAt}
+        openId={openId}
       />
     </div>
   );
