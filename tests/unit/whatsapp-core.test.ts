@@ -1,0 +1,130 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { sameWaId, waIdsForPhone } from "@/lib/whatsapp/phone";
+import { validSignature } from "@/lib/whatsapp/signature";
+import { parseWebhook } from "@/lib/whatsapp/webhook";
+import { BOT_GREETING_EVERY_MS, MERCHANT_PAUSE_MS, botDecision, greetingText, orderAckText, orderRefFromText, statusText } from "@/lib/whatsapp/bot";
+
+describe("telefone ↔ WhatsApp", () => {
+  it("celular com 9: com e sem o nono dígito, sempre com 55", () => {
+    expect(waIdsForPhone("(18) 99712-3456")).toEqual(["5518997123456", "551897123456"]);
+  });
+  it("já com 55 e fixo (sem 9)", () => {
+    expect(waIdsForPhone("+55 18 3456-7890")).toEqual(["551834567890"]);
+  });
+  it("lixo não vira número", () => {
+    expect(waIdsForPhone("123")).toEqual([]);
+    expect(waIdsForPhone(null)).toEqual([]);
+  });
+  it("wa_id antigo sem o 9 casa com o telefone com 9", () => {
+    expect(sameWaId("551897123456", "5518997123456")).toBe(true);
+    expect(sameWaId("5518997123456", "5518997123457")).toBe(false);
+  });
+});
+
+describe("assinatura da Meta", () => {
+  const secret = "segredo-de-teste";
+  const body = '{"object":"whatsapp_business_account"}';
+  const sig = "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
+  it("aceita a assinatura certa", () => expect(validSignature(body, sig, secret)).toBe(true));
+  it("recusa corpo mexido, assinatura ausente, formato errado ou sem segredo", () => {
+    expect(validSignature(body + " ", sig, secret)).toBe(false);
+    expect(validSignature(body, null, secret)).toBe(false);
+    expect(validSignature(body, sig.replace("sha256=", "sha1="), secret)).toBe(false);
+    expect(validSignature(body, sig, "")).toBe(false);
+  });
+});
+
+const hook = (field: string, value: unknown) => ({ object: "whatsapp_business_account", entry: [{ id: "WABA1", changes: [{ field, value }] }] });
+
+describe("avisos da Meta", () => {
+  it("mensagem do cliente vira inbound com nome e texto", () => {
+    const ev = parseWebhook(
+      hook("messages", {
+        messaging_product: "whatsapp",
+        metadata: { display_phone_number: "5518999990000", phone_number_id: "PN1" },
+        contacts: [{ wa_id: "5518997123456", profile: { name: "Maria" } }],
+        messages: [{ from: "5518997123456", id: "wamid.A", timestamp: "1766340000", type: "text", text: { body: "Oi, tem pastel?" } }],
+      }),
+    );
+    expect(ev).toEqual([{ kind: "inbound", phoneNumberId: "PN1", waId: "5518997123456", name: "Maria", messageId: "wamid.A", text: "Oi, tem pastel?", at: new Date(1766340000 * 1000) }]);
+  });
+  it("status de entrega e tipos sem texto não quebram (texto vazio)", () => {
+    const ev = parseWebhook(
+      hook("messages", {
+        metadata: { phone_number_id: "PN1" },
+        statuses: [{ id: "wamid.X", status: "read" }],
+        messages: [{ from: "5518997123456", id: "wamid.B", timestamp: "1766340000", type: "image", image: {} }],
+      }),
+    );
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ kind: "inbound", text: "", name: "" });
+  });
+  it("resposta do lojista pelo app vira echo para o cliente", () => {
+    const ev = parseWebhook(
+      hook("smb_message_echoes", {
+        metadata: { phone_number_id: "PN1" },
+        message_echoes: [{ from: "5518999990000", to: "5518997123456", id: "wamid.C", timestamp: "1766340100", type: "text", text: { body: "Tem sim" } }],
+      }),
+    );
+    expect(ev).toEqual([{ kind: "echo", phoneNumberId: "PN1", waId: "5518997123456", at: new Date(1766340100 * 1000) }]);
+  });
+  it("desconexão do número vira disconnected", () => {
+    const ev = parseWebhook(hook("account_update", { phone_number: "5518999990000", event: "PARTNER_REMOVED", waba_info: { waba_id: "WABA1" } }));
+    expect(ev).toEqual([{ kind: "disconnected", wabaId: "WABA1", reason: "PARTNER_REMOVED" }]);
+    const inactive = parseWebhook(
+      hook("account_update", { event: "PARTNER_REMOVED", waba_info: { waba_id: "WABA1" }, disconnection_info: { reason: "PRIMARY_INACTIVITY", initiated_by: "SYSTEM" } }),
+    );
+    expect(inactive).toEqual([{ kind: "disconnected", wabaId: "WABA1", reason: "PRIMARY_INACTIVITY" }]);
+  });
+  it("corpo estranho vira lista vazia", () => {
+    expect(parseWebhook(null)).toEqual([]);
+    expect(parseWebhook({ object: "page", entry: [] })).toEqual([]);
+    expect(parseWebhook({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messages: [{ id: 1 }] } }] }] })).toEqual([]);
+  });
+});
+
+describe("robô", () => {
+  const now = new Date("2026-12-21T20:00:00Z");
+  const fresh = { lastBotReplyAt: null, pausedUntil: null };
+  it("primeira mensagem: saudação", () => expect(botDecision({ contact: fresh, now, autoReply: true, orderRef: null })).toBe("greeting"));
+  it("não repete a saudação antes de 12 h", () => {
+    const recent = { lastBotReplyAt: new Date(now.getTime() - BOT_GREETING_EVERY_MS + 60_000), pausedUntil: null };
+    expect(botDecision({ contact: recent, now, autoReply: true, orderRef: null })).toBeNull();
+    const old = { lastBotReplyAt: new Date(now.getTime() - BOT_GREETING_EVERY_MS - 1), pausedUntil: null };
+    expect(botDecision({ contact: old, now, autoReply: true, orderRef: null })).toBe("greeting");
+  });
+  it("lojista conversando: robô quieto, inclusive no pedido", () => {
+    const paused = { lastBotReplyAt: null, pausedUntil: new Date(now.getTime() + 1000) };
+    expect(botDecision({ contact: paused, now, autoReply: true, orderRef: null })).toBeNull();
+    expect(botDecision({ contact: paused, now, autoReply: true, orderRef: 52 })).toBeNull();
+    expect(MERCHANT_PAUSE_MS).toBe(2 * 3_600_000);
+  });
+  it("mensagem do pedido: confirma sempre (mesmo com saudação recente); resposta automática desligada: nada", () => {
+    const recent = { lastBotReplyAt: new Date(now.getTime() - 1000), pausedUntil: null };
+    expect(botDecision({ contact: recent, now, autoReply: true, orderRef: 52 })).toBe("order-ack");
+    expect(botDecision({ contact: fresh, now, autoReply: false, orderRef: null })).toBeNull();
+    expect(botDecision({ contact: fresh, now, autoReply: false, orderRef: 52 })).toBe("order-ack");
+  });
+  it("acha o número do pedido na mensagem montada pelo Vitraa", () => {
+    expect(orderRefFromText("*Pedido #0052 — Pastelaria*\n2× Pastel")).toBe(52);
+    expect(orderRefFromText("pedido #7 por favor")).toBe(7);
+    expect(orderRefFromText("Oi, quero fazer um pedido")).toBeNull();
+  });
+  it("textos", () => {
+    const g = greetingText({ storeName: "Pastelaria MMS", customerName: "Maria Souza", custom: "", openLabel: "Aberta agora", open: true, link: "https://vitraa.com.br/loja/pastelaria-mms" });
+    expect(g).toContain("Maria");
+    expect(g).not.toContain("Souza");
+    expect(g).toContain("https://vitraa.com.br/loja/pastelaria-mms");
+    const closed = greetingText({ storeName: "P", customerName: "", custom: "Oi! Bem-vindo à Pastelaria.", openLabel: "Abre amanhã às 18:00", open: false, link: "L" });
+    expect(closed).toContain("Oi! Bem-vindo à Pastelaria.");
+    expect(closed).toContain("Abre amanhã às 18:00");
+    const noHours = greetingText({ storeName: "P", customerName: "", custom: "", openLabel: "", open: null, link: "L" });
+    expect(noHours).not.toMatch(/abertos|fechados/);
+    expect(noHours).toContain("Veja o cardápio");
+    expect(orderAckText({ number: 52, storeName: "P", link: "T" })).toContain("#0052");
+    expect(statusText({ title: "P aceitou seu pedido", body: "Já está sendo preparado.", number: 52, link: "T" })).toBe(
+      "*P aceitou seu pedido* (pedido #0052)\nJá está sendo preparado.\n\nAcompanhe: T",
+    );
+  });
+});

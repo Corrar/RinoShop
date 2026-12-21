@@ -203,6 +203,8 @@ model Store {
   products             Product[]
   coupons              Coupon[]
   googleCalendar       StoreGoogleCalendar?
+  whatsappApi          StoreWhatsApp?
+  whatsappContacts     WhatsAppContact[]
   reviews              Review[]
   favorites            Favorite[]
   promotions           Promotion[]
@@ -242,6 +244,57 @@ model StoreGoogleCalendar {
   updatedAt    DateTime  @default(now()) @updatedAt
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+/// WhatsApp Business da loja conectado pelo Cadastro Incorporado da Meta (coexistência:
+/// o lojista segue usando o app no celular). O Vitraa responde e avisa o status por ele.
+model StoreWhatsApp {
+  storeId       String    @id
+  wabaId        String
+  /// id do número na API (chega em todo aviso da Meta): um número só em uma loja
+  phoneNumberId String    @unique
+  displayPhone  String    @default("")
+  /// nome do perfil verificado na Meta (só para mostrar no painel)
+  verifiedName  String    @default("")
+  /// token da empresa, cifrado (AES-256-GCM, sealToken)
+  accessToken   String
+  /// CONNECTED | DISCONNECTED
+  status        String    @default("CONNECTED")
+  /// último problema (ex.: token recusado, número desconectado); null = funcionando
+  lastError     String?
+  /// resposta automática com o link da loja
+  autoReply     Boolean   @default(true)
+  /// avisos de status do pedido pelo WhatsApp
+  statusUpdates Boolean   @default(true)
+  /// saudação escrita pelo lojista (vazio = a do Vitraa)
+  greeting      String    @default("")
+  connectedAt   DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([wabaId])
+}
+
+/// Cliente que escreveu no WhatsApp da loja. Só número, nome do perfil e horários (sem o texto das
+/// mensagens); some depois de 90 dias sem mensagem.
+model WhatsAppContact {
+  id             String    @id @default(cuid())
+  storeId        String
+  waId           String
+  name           String    @default("")
+  lastInboundAt  DateTime
+  /// id da última mensagem tratada (a Meta pode entregar o mesmo aviso de novo)
+  lastInboundId  String    @default("")
+  lastBotReplyAt DateTime?
+  /// o lojista respondeu pelo celular: o robô fica quieto até aqui
+  pausedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, waId])
+  @@index([lastInboundAt])
 }
 
 model Product {
@@ -681,6 +734,9 @@ model Order {
   cancelReason     String?
   /// quando a loja foi lembrada de um pedido parado sem aceite (um lembrete por pedido)
   storeRemindedAt  DateTime?
+  /// WhatsApp (wa_id) de quem mandou a mensagem deste pedido no WhatsApp da loja conectada:
+  /// os avisos de status vão para ele (pode ser outro número que o digitado)
+  whatsappTo       String?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @default(now()) @updatedAt
 

@@ -14,6 +14,7 @@ import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { money } from "./format";
 import { buttonEmail, sendEmail } from "./email";
 import { newOrderItemsText, orderPanelUrl } from "./order-details";
+import { sendOrderStatusWhatsApp } from "./whatsapp/status";
 
 /**
  * Notificação push (Web Push) para o celular do lojista, mesmo com a tela bloqueada.
@@ -216,7 +217,7 @@ export async function notifyOrderStatus(orderId: string) {
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
     });
-    if (!o || !o.watches.length) return;
+    if (!o) return;
     // o selo deste pedido grava lastStampAt = completedAt: assim sabemos que ele contou
     let loyalty: string | null = null;
     if (o.status === "COMPLETED" && o.loyaltyStamped && o.userId && o.completedAt) {
@@ -231,7 +232,9 @@ export async function notifyOrderStatus(orderId: string) {
       }
     }
     const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty });
-    if (msg) {
+    // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
+    if (msg) await sendOrderStatusWhatsApp(o.id, msg);
+    if (msg && o.watches.length) {
       const token = o.idemKey ? orderToken(o.idemKey) : null;
       const { dead } = await deliverPush(o.watches, {
         ...msg,
