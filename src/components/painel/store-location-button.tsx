@@ -83,7 +83,7 @@ export function StoreLocationButton({ onFound, className }: { onFound: (place: S
         aria-describedby={message ? "local-atual-aviso" : undefined}
         className="flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-line-2 bg-card px-3.5 py-3 text-left transition-colors hover:border-ink disabled:opacity-70"
       >
-        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", state === "done" ? "bg-ink text-white" : "bg-brand/10 text-brand")}>
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", state === "done" ? "bg-ink text-on-ink" : "bg-brand/10 text-brand")}>
           {busy ? <Loader2 className="size-5 animate-spin" /> : state === "done" ? <Check className="size-5" /> : <LocateFixed className="size-5" />}
         </span>
         <span className="grid min-w-0 flex-1 gap-0.5">

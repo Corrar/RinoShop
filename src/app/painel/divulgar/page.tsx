@@ -77,7 +77,7 @@ export default async function DivulgarPage() {
             <a
               href={`/api/painel/kit/${p.id}?baixar=1`}
               download
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-semibold text-white"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-semibold text-on-ink"
             >
               <Download className="size-4" /> Baixar {p.id === "cartaz" ? "cartaz" : "imagem"}
             </a>

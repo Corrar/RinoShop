@@ -142,7 +142,7 @@ export function ClosedNotice({ className }: { className?: string }) {
       onClick={openInfo}
       className={cn("flex w-full items-center gap-3 rounded-[14px] bg-sunken px-3.5 py-3 text-left md:max-w-[460px]", className)}
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-fg-2 shadow-[0_1px_3px_rgb(0_0_0/.08)]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-fg-2 shadow-[0_1px_3px_rgb(0_0_0/.08)]">
         <MoonStar className="size-[18px]" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
@@ -195,7 +195,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
                 onClick={() => setMode(m)}
                 className={cn(
                   "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200",
-                  on ? "bg-white text-ink shadow-[0_1px_4px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
+                  on ? "bg-card text-ink shadow-[0_1px_4px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
                 )}
               >
                 {m === "DELIVERY" ? <Bike className="size-4" strokeWidth={1.9} /> : <StoreIcon className="size-4" strokeWidth={1.9} />}

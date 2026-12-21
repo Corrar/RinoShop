@@ -8,5 +8,5 @@ import type { Viewport } from "next";
 export const viewport: Viewport = { themeColor: "#EB3B25" };
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-dvh bg-brand">{children}</div>;
+  return <div className="theme-light min-h-dvh bg-brand">{children}</div>;
 }

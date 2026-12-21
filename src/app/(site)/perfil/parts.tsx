@@ -223,7 +223,7 @@ export function MascotHero({
       <div className={cn("relative mx-auto mt-6 grid gap-2.5", secondary ? "max-w-[440px] sm:grid-cols-2" : "max-w-[260px]")}>
         <Link
           href={primary.href}
-          className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white transition-transform active:scale-[.97]"
+          className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.97]"
         >
           {primary.label}
         </Link>

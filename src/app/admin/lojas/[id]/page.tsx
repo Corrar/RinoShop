@@ -144,7 +144,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               </p>
             </div>
             {s.owner.id === admin.id && (
-              <a href="/painel" className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-white">
+              <a href="/painel" className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-on-ink">
                 Abrir o painel <ArrowUpRight className="size-4" />
               </a>
             )}

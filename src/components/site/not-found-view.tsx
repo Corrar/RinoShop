@@ -62,7 +62,7 @@ export async function NotFoundView({
           />
           <button
             type="submit"
-            className="h-9 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-transform active:scale-[.96]"
+            className="h-9 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-[.96]"
           >
             Buscar
           </button>
@@ -92,7 +92,7 @@ export async function NotFoundView({
             {categories.map((c) => (
               <li key={c.slug}>
                 <Link href={`/categoria/${c.slug}`} className="group inline-flex rounded-full outline-offset-2">
-                  <TagPill size="lg" className="transition-colors group-hover:bg-ink group-hover:text-white">
+                  <TagPill size="lg" className="transition-colors group-hover:bg-ink group-hover:text-on-ink">
                     {c.name}
                   </TagPill>
                 </Link>

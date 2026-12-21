@@ -54,7 +54,7 @@ export function ReplyForm({
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
         >
           <MessageSquareReply className="size-4" /> Responder
         </button>
@@ -115,7 +115,7 @@ export function ReplyForm({
         <button
           type="submit"
           disabled={pending || (!text.trim() && !saved)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40"
         >
           {pending ? <Loader2 className="size-4 animate-spin" /> : <MessageSquareReply className="size-4" />}
           {text.trim() || !saved ? "Publicar resposta" : "Remover resposta"}

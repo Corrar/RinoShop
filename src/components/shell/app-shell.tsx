@@ -161,7 +161,7 @@ export function AppShell({
                     <span
                       className={cn(
                         "grid size-11 shrink-0 place-items-center rounded-full",
-                        active ? "bg-ink text-white" : alert ? "bg-brand/10 text-brand" : "bg-sunken text-ink",
+                        active ? "bg-ink text-on-ink" : alert ? "bg-brand/10 text-brand" : "bg-sunken text-ink",
                       )}
                     >
                       {it.icon}
@@ -214,7 +214,7 @@ export function AppShell({
     <div className="min-h-dvh bg-bg">
       <a
         href="#conteudo"
-        className="sr-only z-[60] rounded-full bg-ink px-4 py-2 text-[14px] font-semibold text-white focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        className="sr-only z-[60] rounded-full bg-ink px-4 py-2 text-[14px] font-semibold text-on-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Pular para o conteúdo
       </a>
@@ -378,8 +378,8 @@ export function AppShell({
                   aria-label={creating ? "Fechar atalhos" : `${create.label}: ${create.title}`}
                   title={create.label}
                   className={cn(
-                    "grid size-[50px] place-items-center rounded-[18px] text-white transition-[transform,background-color] duration-200 active:scale-95",
-                    creating ? "bg-ink" : "bg-brand shadow-[0_8px_16px_-6px_rgb(235_59_37/.55)]",
+                    "grid size-[50px] place-items-center rounded-[18px] transition-[transform,background-color] duration-200 active:scale-95",
+                    creating ? "bg-ink text-on-ink" : "bg-brand text-white shadow-[0_8px_16px_-6px_rgb(235_59_37/.55)]",
                   )}
                 >
                   <Plus className={cn("size-6 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.5} />
@@ -415,7 +415,7 @@ function TabIcon({ active, badge, dot, children }: { active: boolean; badge?: st
     <span
       className={cn(
         "relative grid h-[30px] w-[46px] place-items-center rounded-full transition-colors duration-200",
-        active ? "bg-ink text-white" : "",
+        active ? "bg-ink text-on-ink" : "",
       )}
     >
       {children}
@@ -443,7 +443,7 @@ export function ShellUser({
 }) {
   const content = (
     <>
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-semibold text-white">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-semibold text-on-ink">
         {name.slice(0, 1).toUpperCase()}
       </span>
       <span className="grid min-w-0 leading-tight">

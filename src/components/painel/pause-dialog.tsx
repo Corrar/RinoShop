@@ -16,7 +16,7 @@ export function PauseDialog({ onClose, onPick }: { onClose: () => void; onPick: 
   // no corpo da página: o conteúdo do painel cria camadas próprias e a barra de abas ficaria por cima
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
-      <button type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" />
+      <button type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
       <div
         ref={box}
         role="dialog"

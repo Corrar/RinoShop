@@ -12,10 +12,10 @@ export default function StoreLoading() {
       {/* capa */}
       <div className="relative -mx-4 h-[148px] animate-pulse bg-raised sm:-mx-6 sm:h-[200px] md:mx-0 md:mt-5 md:rounded-[12px] lg:h-[220px]">
         <div className="absolute inset-x-0 top-0 flex justify-between p-3 sm:p-4">
-          <span className="size-10 rounded-full bg-white/80" />
+          <span className="size-10 rounded-full bg-card/80" />
           <span className="flex gap-2">
-            <span className="size-10 rounded-full bg-white/80" />
-            <span className="size-10 rounded-full bg-white/80" />
+            <span className="size-10 rounded-full bg-card/80" />
+            <span className="size-10 rounded-full bg-card/80" />
           </span>
         </div>
       </div>

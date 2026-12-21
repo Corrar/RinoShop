@@ -51,7 +51,7 @@ export function AppIntro() {
       timers.push(
         window.setTimeout(() => {
           html.setAttribute("data-splash-out", "");
-          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR);
+          document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", m.getAttribute("data-c") || THEME_COLOR));
           timers.push(
             window.setTimeout(
               () => {

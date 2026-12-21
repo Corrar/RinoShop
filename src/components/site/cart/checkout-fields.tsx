@@ -77,7 +77,7 @@ export function ModeCard({
         active ? "border-ink bg-card shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-line-2 bg-card hover:border-fg-3/60",
       )}
     >
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", active ? "bg-ink text-white" : "bg-sunken text-fg-2")}>
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", active ? "bg-ink text-on-ink" : "bg-sunken text-fg-2")}>
         <Icon className="size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
@@ -100,7 +100,7 @@ export function ModeCard({
           active ? "border-ink bg-ink" : "border-line-2",
         )}
       >
-        {active && <Check className="size-2.5 text-white" strokeWidth={4} />}
+        {active && <Check className="size-2.5 text-on-ink" strokeWidth={4} />}
       </i>
     </button>
   );
@@ -198,7 +198,7 @@ export function CouponBlock() {
             <button
               type="submit"
               disabled={!code.trim()}
-              className="h-11 shrink-0 rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-[background-color,color,transform] hover:bg-ink/90 active:scale-[.97] disabled:bg-sunken disabled:text-fg-3 disabled:active:scale-100"
+              className="h-11 shrink-0 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-[background-color,color,transform] hover:bg-ink/90 active:scale-[.97] disabled:bg-sunken disabled:text-fg-3 disabled:active:scale-100"
             >
               Aplicar
             </button>
@@ -403,7 +403,7 @@ export function LoyaltyBlock() {
         <button
           type="button"
           onClick={useIt}
-          className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-transform active:scale-95"
+          className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-95"
         >
           Adicionar e usar
         </button>
@@ -422,7 +422,7 @@ export function LoyaltyBlock() {
           onClick={() => reward.setOn(!reward.on)}
           className={cn(
             "flex w-full items-center gap-3 rounded-[18px] p-3.5 text-left transition-colors",
-            reward.on ? "bg-ink text-white" : "bg-card text-ink shadow-float",
+            reward.on ? "bg-ink text-on-ink" : "bg-card text-ink shadow-float",
           )}
         >
           <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", reward.on ? "bg-brand text-white" : "bg-coral-soft text-coral")}>
@@ -430,7 +430,7 @@ export function LoyaltyBlock() {
           </span>
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
-            <span className={cn("mt-0.5 block text-[12.5px]", reward.on ? "text-white/70" : "text-fg-2")}>
+            <span className={cn("mt-0.5 block text-[12.5px]", reward.on ? "text-on-ink/70" : "text-fg-2")}>
               {reward.on ? `Você economiza ${money(saves)} nos itens` : `Economize ${money(saves)} neste pedido`}
               {coupon ? " · não soma com cupom" : ""}
             </span>

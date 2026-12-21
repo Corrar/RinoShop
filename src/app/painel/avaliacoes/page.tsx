@@ -82,7 +82,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
           <Link
             href={`/loja/${store.slug}`}
             target="_blank"
-            className="mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98]"
+            className="mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98]"
           >
             <Share2 className="size-[18px]" />
             Abrir minha página
@@ -146,7 +146,7 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
             {unanswered > 0 && filterKey !== "sem-resposta" && (
               <Link
                 href={href("sem-resposta")}
-                className="hidden h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90 sm:inline-flex"
+                className="hidden h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-opacity hover:opacity-90 sm:inline-flex"
               >
                 Responder agora
               </Link>
@@ -165,11 +165,11 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors",
-                    active ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
+                    active ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
                   )}
                 >
                   {f.label}
-                  <span className={cn("text-[12.5px] tabular-nums", active ? "text-white/60" : "text-fg-3")}>{count}</span>
+                  <span className={cn("text-[12.5px] tabular-nums", active ? "text-on-ink/60" : "text-fg-3")}>{count}</span>
                 </Link>
               );
             })}

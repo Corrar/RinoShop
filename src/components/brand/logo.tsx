@@ -51,7 +51,7 @@ export function Wordmark({ className, title, plain = false }: { className?: stri
 
 /** Etiqueta "Beta" ao lado da marca (só visual: fica dentro do link do logo) */
 export const betaPill =
-  "inline-flex h-[17px] shrink-0 items-center rounded-full bg-ink px-[7px] text-[9.5px] font-bold uppercase leading-none tracking-[.09em] text-white";
+  "inline-flex h-[17px] shrink-0 items-center rounded-full bg-ink px-[7px] text-[9.5px] font-bold uppercase leading-none tracking-[.09em] text-on-ink";
 
 /**
  * Logotipo com link para o início. `compact`: versão discreta das barras laterais

@@ -190,7 +190,7 @@ export function StoreMap({
             target="_blank"
             rel="noopener noreferrer"
             onClick={go}
-            className="absolute bottom-3 left-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink pl-3.5 pr-4 text-[13.5px] font-medium text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/.45)] transition-transform active:scale-[.96]"
+            className="absolute bottom-3 left-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink pl-3.5 pr-4 text-[13.5px] font-medium text-on-ink shadow-[0_8px_20px_-6px_rgb(0_0_0/.45)] transition-transform active:scale-[.96]"
           >
             <Navigation className="size-4" />
             Como chegar

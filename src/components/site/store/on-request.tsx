@@ -56,7 +56,7 @@ export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null
             <a
               href={phone}
               onClick={() => track({ storeId: store.id, type: "PHONE_CLICK", source: store.source })}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-transform active:scale-[.97]"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-transform active:scale-[.97]"
             >
               <Phone className="size-[18px]" /> Ligar para a loja
             </a>
@@ -99,14 +99,14 @@ export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => ping("list")}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[background-color,transform] hover:bg-black active:scale-[.97]"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[background-color,transform] hover:bg-black active:scale-[.97]"
                 >
                   <WhatsAppIcon className="size-[18px]" /> Enviar lista pelo WhatsApp
                 </a>
               ) : (
                 <span
                   aria-disabled
-                  className="inline-flex h-12 cursor-not-allowed items-center justify-center gap-2 rounded-full bg-ink/40 px-6 text-[15px] font-semibold text-white"
+                  className="inline-flex h-12 cursor-not-allowed items-center justify-center gap-2 rounded-full bg-raised px-6 text-[15px] font-semibold text-fg-2"
                 >
                   <WhatsAppIcon className="size-[18px]" /> Enviar lista pelo WhatsApp
                 </span>

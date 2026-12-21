@@ -96,7 +96,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       aria-label="Boas-vindas ao Vitraa"
       onKeyDown={onKeyDown}
       className={cn(
-        "onboard fixed inset-0 z-[120] bg-bg outline-none roomy:grid roomy:place-items-center roomy:bg-ink/40 roomy:backdrop-blur-sm",
+        "theme-light onboard fixed inset-0 z-[120] bg-bg outline-none roomy:grid roomy:place-items-center roomy:bg-black/40 roomy:backdrop-blur-sm",
         leaving && "onboard-out",
       )}
     >
@@ -160,7 +160,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <button
             type="button"
             onClick={() => (last ? close() : go(index + 1))}
-            className="group flex h-[56px] w-full items-center flat:h-12 flat:w-[calc((100%-24px)/2.15)] flat:text-[15px] justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-white transition-[transform,background-color] duration-150 hover:bg-black active:scale-[.985]"
+            className="group flex h-[56px] w-full items-center flat:h-12 flat:w-[calc((100%-24px)/2.15)] flat:text-[15px] justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-[transform,background-color] duration-150 hover:bg-black active:scale-[.985]"
           >
             {last ? "Começar a explorar" : "Continuar"}
             <ArrowRight className="size-[18px] transition-transform duration-200 group-hover:translate-x-0.5" strokeWidth={2.4} />
@@ -329,7 +329,7 @@ export function OrderArt() {
           <Pill>#0428</Pill>
         </div>
         <div className="mt-3 space-y-1.5 text-[12px] leading-snug">
-          <div className="ob-item ml-auto w-fit max-w-[90%] rounded-[14px] rounded-br-[5px] bg-ink px-3 py-2 text-white" style={d(200)}>
+          <div className="ob-item ml-auto w-fit max-w-[90%] rounded-[14px] rounded-br-[5px] bg-ink px-3 py-2 text-on-ink" style={d(200)}>
             1× Pizza grande · R$ 49,90
             <span className="block text-white/60">Entrega · Rua Tiradentes, 88</span>
           </div>

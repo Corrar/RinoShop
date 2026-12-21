@@ -424,7 +424,7 @@ export function StoreForm({
                 onClick={() => setPreviewTab(k)}
                 className={cn(
                   "h-8 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors",
-                  previewTab === k ? "bg-ink text-white" : "text-fg-2 hover:text-ink",
+                  previewTab === k ? "bg-ink text-on-ink" : "text-fg-2 hover:text-ink",
                 )}
               >
                 {label}
@@ -441,7 +441,7 @@ export function StoreForm({
         <Link
           href={`/loja/${store.slug}`}
           target="_blank"
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white lg:hidden"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-ink text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink lg:hidden"
         >
           Ver minha loja <ExternalLink className="size-3.5" />
         </Link>
@@ -460,7 +460,7 @@ export function StoreForm({
               aria-current={section === id ? "true" : undefined}
               className={cn(
                 "inline-flex h-10 shrink-0 items-center gap-2 rounded-full pl-3.5 pr-4 text-[13.5px] font-semibold transition-colors",
-                section === id ? "bg-ink text-white" : "bg-card text-fg-2 shadow-float hover:text-ink",
+                section === id ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
               )}
             >
               <Icon className="size-4" />
@@ -800,7 +800,7 @@ export function StoreForm({
           <button
             type="submit"
             disabled={pending || !dirty}
-            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
           >
             {pending ? (
               <>

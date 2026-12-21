@@ -149,7 +149,7 @@ export function LoyaltyForm({
         <label
           className={cn(
             "flex cursor-pointer items-center gap-4 rounded-[28px] p-5 shadow-float transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-ink/10 sm:p-6",
-            enabled ? "bg-ink text-white" : "bg-card text-ink",
+            enabled ? "bg-ink text-on-ink" : "bg-card text-ink",
           )}
         >
           <span
@@ -164,7 +164,7 @@ export function LoyaltyForm({
             <b className="block text-[17px] font-semibold tracking-[-0.01em]">
               {enabled ? "Cartão fidelidade ligado" : "Cartão fidelidade desligado"}
             </b>
-            <span className={cn("mt-0.5 block text-[13px] leading-snug", enabled ? "text-white/70" : "text-fg-2")}>
+            <span className={cn("mt-0.5 block text-[13px] leading-snug", enabled ? "text-on-ink/70" : "text-fg-2")}>
               {enabled
                 ? "Clientes com conta ganham selos a cada pedido concluído pelo app."
                 : "Ligue para premiar quem volta. Selos e prêmios ficam guardados se você pausar."}
@@ -243,7 +243,7 @@ export function LoyaltyForm({
                     onClick={() => setIcon(o.value)}
                     className={cn(
                       "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors [&_svg]:size-4",
-                      icon === o.value ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3",
+                      icon === o.value ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3",
                     )}
                   >
                     {Icon ? (
@@ -333,7 +333,7 @@ export function LoyaltyForm({
                           aria-hidden
                           className={cn(
                             "grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]",
-                            productId === p.id ? "border-ink bg-ink text-white" : "border-line-2",
+                            productId === p.id ? "border-ink bg-ink text-on-ink" : "border-line-2",
                           )}
                         >
                           {productId === p.id && <Check className="size-3" strokeWidth={3.5} />}
@@ -479,7 +479,7 @@ export function LoyaltyForm({
         <button
           type="submit"
           disabled={pending || !dirty}
-          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
+          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
         >
           {pending ? (
             <>
@@ -543,7 +543,7 @@ function NumberPicker({
             onClick={() => set(p)}
             className={cn(
               "inline-flex h-9 items-center rounded-full border px-3.5 text-[13px] font-medium tabular-nums transition-colors",
-              p === value ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3",
+              p === value ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3",
             )}
           >
             {p}

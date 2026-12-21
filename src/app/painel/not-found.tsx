@@ -12,7 +12,7 @@ export default function PanelNotFound() {
       </p>
       <Link
         href="/painel"
-        className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90"
+        className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-opacity hover:opacity-90"
       >
         <ArrowLeft className="size-4" /> Voltar ao painel
       </Link>

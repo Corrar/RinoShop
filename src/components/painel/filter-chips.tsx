@@ -29,7 +29,7 @@ export function FilterChips({ items, label }: { items: FilterChip[]; label: stri
             <span
               className={cn(
                 "min-w-5 rounded-full px-1.5 text-center text-[11.5px] tabular-nums",
-                f.active ? "bg-ink text-white" : "bg-sunken text-fg-2",
+                f.active ? "bg-ink text-on-ink" : "bg-sunken text-fg-2",
               )}
             >
               {f.count}

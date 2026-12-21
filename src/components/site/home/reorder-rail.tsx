@@ -23,7 +23,7 @@ export function ReorderRail({ items }: { items: HomeReorder[] }) {
           <p className="mt-2.5 line-clamp-2 min-h-[2.6em] text-[12.5px] leading-[1.3] text-fg-2">{line}</p>
           <Link
             href={`/loja/${s.slug}?pedido=${orderId}&from=HOME`}
-            className="mt-3 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-ink text-[13px] font-semibold text-white transition-transform active:scale-[.97]"
+            className="mt-3 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-ink text-[13px] font-semibold text-on-ink transition-transform active:scale-[.97]"
             aria-label={`Pedir de novo em ${s.name}`}
           >
             <RotateCcw className="size-3.5" strokeWidth={2.6} />

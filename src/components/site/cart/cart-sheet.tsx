@@ -359,7 +359,7 @@ function CartBody({ titleId }: { titleId: string }) {
           <button
             type="button"
             onClick={closeCart}
-            className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-ink text-white transition-colors hover:bg-ink/90"
+            className="mt-4 h-11 rounded-[8px] px-6 text-[14px] font-semibold bg-ink text-on-ink transition-colors hover:bg-ink/90"
           >
             Ver {catalogWord(store.kind)}
           </button>
@@ -601,7 +601,7 @@ function CartBody({ titleId }: { titleId: string }) {
                     }}
                     className={cn(
                       "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                      active ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                      active ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                       off && "cursor-not-allowed border-line bg-sunken text-fg-3 line-through hover:border-line",
                     )}
                   >
@@ -625,7 +625,7 @@ function CartBody({ titleId }: { titleId: string }) {
                       onClick={() => setSlotPeriod(p.id)}
                       className={cn(
                         "min-h-10 rounded-[8px] border px-2 py-1 text-[13.5px] font-medium leading-tight transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
-                        active && state === "free" ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
+                        active && state === "free" ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                         state !== "free" && "cursor-not-allowed border-line bg-sunken text-fg-3 hover:border-line",
                       )}
                     >
@@ -661,7 +661,7 @@ function CartBody({ titleId }: { titleId: string }) {
                 >
                   {active && (
                     <i className="absolute right-2 top-2 grid size-4 place-items-center rounded-full bg-ink" aria-hidden>
-                      <Check className="size-2.5 text-white" strokeWidth={4} />
+                      <Check className="size-2.5 text-on-ink" strokeWidth={4} />
                     </i>
                   )}
                   <p.icon className={cn("mb-1.5 size-5", active ? "text-ink" : "text-fg-2")} strokeWidth={2} />
@@ -760,14 +760,14 @@ function CartBody({ titleId }: { titleId: string }) {
             "flex h-[56px] w-full items-center justify-between gap-3 rounded-full pl-5 pr-2 text-[15.5px] font-semibold transition-[background-color,transform] duration-200 active:scale-[.99]",
             sending && "cursor-wait",
             closed && "cursor-not-allowed active:scale-100",
-            paused || closed ? "bg-raised text-fg-2" : "bg-ink text-white hover:bg-ink/90",
+            paused || closed ? "bg-raised text-fg-2" : "bg-ink text-on-ink hover:bg-ink/90",
           )}
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
             {sending ? <Loader2 className="size-5 shrink-0 animate-spin" /> : <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />}
             <span className="truncate">{sending ? "Enviando pedido…" : paused ? "Pedidos pausados" : closed ? store.openLabel : onlyQuote ? "Pedir orçamento" : "Fazer pedido"}</span>
           </span>
-          <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-white/15")}>
+          <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-on-ink/15")}>
             {estimateText(totals.total, totals.estimate, true)}
           </span>
         </button>

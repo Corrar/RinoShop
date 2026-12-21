@@ -148,7 +148,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => track({ storeId: store.id, type: "MAP_CLICK", source: store.source })}
-                      className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-white"
+                      className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-on-ink"
                     >
                       <Navigation className="size-3.5" /> Como chegar
                     </a>

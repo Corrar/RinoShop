@@ -34,7 +34,7 @@ export function StoreInstagram({ posts, username, profileUrl }: Props) {
             href={profileUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13.5px] font-semibold text-white transition-transform active:scale-95"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-95"
           >
             <InstagramIcon className="size-4" />
             Seguir

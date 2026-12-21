@@ -65,7 +65,7 @@ export function CartWaitingCard({ className }: { className?: string }) {
           {p ? (
             <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={44} />
           ) : (
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white" aria-hidden>
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink" aria-hidden>
               <ShoppingBag className="size-5" strokeWidth={2.2} />
             </span>
           )}
@@ -134,7 +134,7 @@ export function CartWaitingCard({ className }: { className?: string }) {
 
         <Link
           href={empty ? `/loja/${w.storeSlug}` : continueCartHref(w.storeSlug)}
-          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink text-[14.5px] font-semibold text-white transition-transform hover:bg-ink/90 active:scale-[.99]"
+          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink text-[14.5px] font-semibold text-on-ink transition-transform hover:bg-ink/90 active:scale-[.99]"
         >
           {empty ? "Ver a loja" : "Continuar pedido"}
           <ArrowRight className="size-4" strokeWidth={2.4} aria-hidden />
@@ -161,7 +161,7 @@ function Thumbs({ items }: { items: CartPreview["items"] }) {
         />
       ))}
       {extra > 0 && (
-        <span className="-ml-3 grid size-11 place-items-center rounded-[12px] bg-ink text-[13px] font-semibold text-white ring-2 ring-[#f1f0ee]">
+        <span className="-ml-3 grid size-11 place-items-center rounded-[12px] bg-ink text-[13px] font-semibold text-on-ink ring-2 ring-[#f1f0ee]">
           +{extra}
         </span>
       )}

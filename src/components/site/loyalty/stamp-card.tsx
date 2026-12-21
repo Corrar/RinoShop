@@ -370,7 +370,7 @@ export function StoreLoyaltyCard({
         {!loggedIn && rules.enabled && (
           <Link
             href={loginHref}
-            className="inline-flex h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-transform active:scale-[.97]"
+            className="inline-flex h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-[.97]"
           >
             Entrar e juntar selos
           </Link>

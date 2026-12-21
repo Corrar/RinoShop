@@ -284,7 +284,7 @@ export function ImageCropDialog({
             onClick={confirm}
             disabled={!img || busy}
             className={cn(
-              "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white transition-opacity hover:opacity-90",
+              "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90",
               (!img || busy) && "opacity-60",
             )}
           >

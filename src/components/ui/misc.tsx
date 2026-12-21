@@ -24,7 +24,7 @@ export function PageHeader({
         {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
         <h1 className="flex items-center gap-3 text-[24px] font-bold tracking-[-0.02em] text-ink sm:text-[28px]">
           {emoji && (
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white shadow-[0_1px_0_rgb(0_0_0/.04)] ring-1 ring-line sm:size-12">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-card shadow-[0_1px_0_rgb(0_0_0/.04)] ring-1 ring-line sm:size-12">
               <Emoji char={emoji} className="text-[24px] sm:text-[26px]" />
             </span>
           )}

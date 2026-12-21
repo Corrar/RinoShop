@@ -73,7 +73,7 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
       <Link
         href={storeHref(p.store.slug, from, `add-${p.id}`)}
         aria-label={`Adicionar ${p.name}`}
-        className="hit press absolute right-1.5 top-[84px] grid size-8 place-items-center rounded-full bg-white text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-colors hover:bg-coral hover:text-white sm:top-[92px]"
+        className="hit press absolute right-1.5 top-[84px] grid size-8 place-items-center rounded-full bg-card text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-colors hover:bg-coral hover:text-white sm:top-[92px]"
       >
         <Plus className="size-[18px]" strokeWidth={2.6} />
       </Link>

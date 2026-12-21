@@ -350,7 +350,7 @@ export function ProductPhoto({
                     onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}
                     className="absolute right-0 top-0 grid size-11 place-items-center"
                   >
-                    <span className="grid size-7 place-items-center rounded-full bg-ink/80 text-white">
+                    <span className="grid size-7 place-items-center rounded-full bg-black/80 text-white">
                       <X className="size-4" />
                     </span>
                   </button>
@@ -384,7 +384,7 @@ export function ProductPhoto({
               ["Salve", "Os produtos entram no cardápio. As fotos de cada um você coloca depois."],
             ].map(([t, d], i) => (
               <li key={t} className="flex gap-3">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-white">{i + 1}</span>
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
                 <span>
                   <b className="font-semibold text-ink">{t}.</b> {d}
                 </span>

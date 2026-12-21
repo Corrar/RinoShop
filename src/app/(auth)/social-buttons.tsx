@@ -18,7 +18,7 @@ export function SocialError({ code, dark = false }: { code?: string | string[]; 
   if (!message) return null;
   if (dark) {
     return (
-      <p role="alert" className="mb-5 flex gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-[14px] leading-snug text-white">
+      <p role="alert" className="mb-5 flex gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-[14px] leading-snug text-on-ink">
         <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-white" />
         {message}
       </p>

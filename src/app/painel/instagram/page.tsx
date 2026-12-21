@@ -139,7 +139,7 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
               <li key={st.text} className="grid justify-items-center gap-2 rounded-[18px] bg-bg px-2 pb-3 pt-3.5 text-center">
                 <span className="relative grid size-11 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(30_28_24/.08)]">
                   {st.icon}
-                  <b className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-white">{i + 1}</b>
+                  <b className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-on-ink">{i + 1}</b>
                 </span>
                 <span className="text-[12.5px] font-medium leading-tight text-fg sm:text-[13.5px]">{st.text}</span>
               </li>
@@ -184,7 +184,7 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
                     title="Abrir no Instagram"
                     className="grid min-h-0 place-items-center content-center gap-1 overflow-hidden pt-5 text-ink sm:gap-1.5 sm:pt-6"
                   >
-                    <span className="grid size-8 place-items-center rounded-full bg-white/70 sm:size-11">
+                    <span className="grid size-8 place-items-center rounded-full bg-card/70 sm:size-11">
                       {kind === "reel" ? <Clapperboard className="size-[18px] sm:size-5" /> : <ImageIcon className="size-[18px] sm:size-5" />}
                     </span>
                     <span className="text-[12.5px] font-semibold sm:text-[13.5px]">{label}</span>
@@ -195,11 +195,11 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
                     confirm="Tirar este post da sua página? Ele continua no seu Instagram."
                     title={`Tirar ${name}`}
                     size="xs"
-                    className={cn(TILE_BTN, "absolute right-1 top-1 rounded-full bg-white/70 hover:bg-white")}
+                    className={cn(TILE_BTN, "absolute right-1 top-1 rounded-full bg-card/70 hover:bg-card")}
                   >
                     <Trash2 />
                   </ActionButton>
-                  <div className="flex items-center justify-between bg-white/60 px-0.5 py-0.5 backdrop-blur-sm sm:px-1 sm:py-1">
+                  <div className="flex items-center justify-between bg-card/60 px-0.5 py-0.5 backdrop-blur-sm sm:px-1 sm:py-1">
                     <ActionButton action={moveInstagramLink.bind(null, p.id, "up")} title={`Mover ${name} para antes`} size="xs" className={cn(TILE_BTN, i === 0 && "invisible")}>
                       <ArrowLeft />
                     </ActionButton>

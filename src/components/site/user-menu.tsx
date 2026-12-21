@@ -99,7 +99,7 @@ export function UserMenu({ user }: { user: SiteUser }) {
         </Link>
         <Link
           href="/cadastro"
-          className="hidden h-10 items-center rounded-full bg-ink px-4 text-[14px] font-medium text-white transition-opacity hover:opacity-85 lg:inline-flex"
+          className="hidden h-10 items-center rounded-full bg-ink px-4 text-[14px] font-medium text-on-ink transition-opacity hover:opacity-85 lg:inline-flex"
         >
           Cadastrar
         </Link>

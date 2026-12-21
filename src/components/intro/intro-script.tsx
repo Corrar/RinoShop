@@ -18,7 +18,7 @@ first=location.pathname==="/"&&!localStorage.getItem("${ONBOARD_KEY}");
 if(f||first)d.setAttribute("data-onboard","");
 if(f||first||(app&&!sessionStorage.getItem("${SPLASH_KEY}"))){
 d.setAttribute("data-splash","");sessionStorage.setItem("${SPLASH_KEY}","1");
-var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#EB3B25");}
+document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("data-c",m.getAttribute("content")||"");m.setAttribute("content","#EB3B25")});}
 }catch(e){}})();`;
 
 export async function IntroScript() {

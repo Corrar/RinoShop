@@ -149,7 +149,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                       <span className="min-w-0 truncate">{s.name}</span>
                       {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
                       {s.pilotNumber ? (
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white" title="Empresa do projeto piloto">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-on-ink" title="Empresa do projeto piloto">
                           piloto {s.pilotNumber}
                         </span>
                       ) : null}
@@ -210,7 +210,7 @@ export default async function StoresPage({ searchParams }: PageProps<"/admin/loj
                           <span className="truncate">{s.name}</span>
                           {s.verified && <BadgeCheck className="size-3.5 shrink-0 text-[#2F80ED]" aria-label="Verificada" />}
                       {s.pilotNumber ? (
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white" title="Empresa do projeto piloto">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-on-ink" title="Empresa do projeto piloto">
                           piloto {s.pilotNumber}
                         </span>
                       ) : null}

@@ -256,7 +256,7 @@ export function CouponForm({
                     <span
                       className={cn(
                         "grid size-9 shrink-0 place-items-center rounded-full border-[1.5px]",
-                        on ? "border-ink bg-ink text-white" : "border-line-2 text-ink",
+                        on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink",
                       )}
                     >
                       <Icon className="size-4" />
@@ -422,7 +422,7 @@ export function CouponForm({
                   aria-pressed={on}
                   className={cn(
                     "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
-                    on ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
+                    on ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                   )}
                 >
                   {d.label}

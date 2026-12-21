@@ -37,7 +37,7 @@ export function CartBar() {
         type="button"
         onClick={openCart}
         aria-label={`${quoteOnly(lines) ? "Ver pedido de orçamento" : "Ver sacola"}: ${items}, total ${estimateText(totals.total, totals.estimate)}`}
-        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full bg-ink px-4 text-white transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.99] md:shadow-pop"
+        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full theme-ink bg-ink px-4 text-on-ink transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.99] md:shadow-pop"
       >
         <span ref={bag} data-cart-target className="relative grid size-7 shrink-0 place-items-center">
           <ShoppingBag className="size-[22px]" strokeWidth={2} />

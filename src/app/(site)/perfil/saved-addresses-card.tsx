@@ -60,7 +60,7 @@ function Row({ a }: { a: SavedAddressView }) {
             aria-label="Nome do endereço"
             className="h-10 min-w-0 flex-1 rounded-[12px] border border-line-2 bg-card px-3 text-[14.5px] text-ink outline-none focus:border-ink"
           />
-          <button type="submit" disabled={pending} className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white disabled:opacity-60">
+          <button type="submit" disabled={pending} className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink disabled:opacity-60">
             Salvar
           </button>
         </form>

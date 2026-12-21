@@ -128,7 +128,7 @@ export default async function HelpPage() {
       </div>
 
       {/* NÃO ACHOU */}
-      <section className="mt-10 rounded-[18px] bg-ink px-5 py-6 text-white sm:px-7">
+      <section className="mt-10 rounded-[18px] theme-ink bg-ink px-5 py-6 text-on-ink sm:px-7">
         <h2 className="text-[19px] font-semibold">Não achou sua resposta?</h2>
         <p className="mt-1 text-[14.5px] leading-relaxed text-white/75">Conte o que aconteceu que o atendimento do {app} responde.</p>
         <div className="mt-4 flex flex-wrap gap-2.5">

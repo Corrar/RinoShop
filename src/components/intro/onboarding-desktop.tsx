@@ -103,7 +103,7 @@ export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
       aria-modal="true"
       aria-label="Boas-vindas ao Vitraa"
       onKeyDown={onKeyDown}
-      className={cn("onboard obd fixed inset-0 z-[120] grid place-items-center p-6 outline-none short:p-4", leaving && "onboard-out")}
+      className={cn("theme-light onboard obd fixed inset-0 z-[120] grid place-items-center p-6 outline-none short:p-4", leaving && "onboard-out")}
     >
       <div className="obd-sheet relative grid h-[min(660px,calc(100dvh-48px))] w-[min(1100px,100%)] short:h-[calc(100dvh-32px)] short:rounded-[28px] huge:h-[min(760px,calc(100dvh-96px))] huge:w-[1260px] grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] overflow-hidden rounded-[34px] bg-white">
         {/* texto */}
@@ -191,7 +191,7 @@ export function OnboardingDesktop({ onDone }: { onDone: () => void }) {
               <button
                 type="button"
                 onClick={() => (last ? close() : go(step + 1))}
-                className="group inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-ink pl-6 pr-5 text-[15px] font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[.98]"
+                className="group inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-ink pl-6 pr-5 text-[15px] font-semibold text-on-ink transition-[background-color,transform] duration-150 hover:bg-black active:scale-[.98]"
               >
                 {last ? "Começar a explorar" : "Continuar"}
                 <ArrowRight className="size-[17px] transition-transform duration-200 group-hover:translate-x-0.5" strokeWidth={2.4} />

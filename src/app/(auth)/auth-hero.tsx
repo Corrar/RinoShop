@@ -68,7 +68,7 @@ export function BusinessCard({ text }: { text: string }) {
         <b className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">Tem uma loja ou empresa?</b>
         <span className="text-[13.5px] leading-snug text-fg-2">{text}</span>
       </span>
-      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white transition-transform group-hover:translate-x-0.5">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
         <ArrowRight className="size-[18px]" strokeWidth={2.2} />
       </span>
     </Link>

@@ -54,7 +54,7 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
             <span
               className={cn(
                 "grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]",
-                o.active ? "border-ink bg-ink text-white" : "border-line-2",
+                o.active ? "border-ink bg-ink text-on-ink" : "border-line-2",
               )}
             >
               {o.active && <Check className="size-3" strokeWidth={3} />}

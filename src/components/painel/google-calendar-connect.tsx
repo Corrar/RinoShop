@@ -43,7 +43,7 @@ export function GoogleCalendarConnect({
   const [pending, start] = useTransition();
   const back = result && Object.hasOwn(RESULT, result) ? RESULT[result] : undefined;
   const button =
-    "inline-flex h-12 items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line-2 bg-white px-5 text-[14.5px] font-semibold text-ink transition-colors hover:border-ink";
+    "inline-flex h-12 items-center justify-center gap-2.5 rounded-full border-[1.5px] border-line-2 bg-card px-5 text-[14.5px] font-semibold text-ink transition-colors hover:border-ink";
 
   return (
     <div className="grid gap-3 rounded-[20px] border-[1.5px] border-line-2 p-4">

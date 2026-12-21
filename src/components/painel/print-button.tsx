@@ -13,7 +13,7 @@ export function PrintButton() {
     <button
       type="button"
       onClick={() => window.print()}
-      className="print:hidden inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-white"
+      className="print:hidden inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink"
     >
       <Printer className="size-4" /> Imprimir comanda
     </button>

@@ -71,7 +71,7 @@ export default async function ForgotPasswordPage() {
             <b className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">Sem acesso a esse e-mail?</b>
             <span className="text-[13.5px] leading-snug text-fg-2">O suporte te ajuda pelo WhatsApp a recuperar a conta.</span>
           </span>
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white transition-transform group-hover:translate-x-0.5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
             <WhatsAppIcon className="size-[18px]" />
           </span>
         </a>

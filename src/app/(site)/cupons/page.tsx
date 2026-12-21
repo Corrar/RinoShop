@@ -124,7 +124,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
                 <li key={title} className="flex items-center gap-3.5 rounded-[22px] bg-card/70 p-3 pr-4">
                   <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-card shadow-float">
                     <StepIcon aria-hidden className="size-[22px] text-ink" strokeWidth={1.75} />
-                    <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-white">{i + 1}</span>
+                    <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-on-ink">{i + 1}</span>
                   </span>
                   <span className="grid min-w-0 leading-tight">
                     <b className="text-[15px] font-semibold text-ink">{title}</b>
@@ -191,7 +191,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
             <li key={title} className="flex items-center gap-3 rounded-[20px] p-2">
               <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-card">
                 <StepIcon aria-hidden className="size-5 text-ink" strokeWidth={1.75} />
-                <span className="absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full bg-ink text-[10px] font-bold text-white">{i + 1}</span>
+                <span className="absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full bg-ink text-[10px] font-bold text-on-ink">{i + 1}</span>
               </span>
               <span className="grid min-w-0 leading-tight">
                 <b className="text-[14px] font-semibold text-ink">{title}</b>

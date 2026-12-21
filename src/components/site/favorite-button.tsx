@@ -134,7 +134,7 @@ export function FavoriteButton({
       aria-label={label}
       title={label}
       className={cn(
-        "grid size-10 place-items-center rounded-full bg-white text-ink shadow-[0_1px_4px_rgb(0_0_0/.16)] transition-transform duration-200 ease-spring hover:scale-105 active:scale-90",
+        "grid size-10 place-items-center rounded-full bg-card text-ink shadow-[0_1px_4px_rgb(0_0_0/.16)] transition-transform duration-200 ease-spring hover:scale-105 active:scale-90",
         className,
       )}
     >

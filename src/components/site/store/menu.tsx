@@ -618,7 +618,7 @@ function FeaturedCard({
       <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={p.emoji} scale={0.58} className="zoom-media aspect-square w-full" rounded={fluid ? "rounded-[16px]" : "rounded-[12px]"}>
         {/* posição no ranking: só no trilho "Mais pedidos" (na grade de destaques confundiria) */}
         {p.topRank != null && !fluid && (
-          <span className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-white">
+          <span className="absolute left-0 top-0 grid h-7 min-w-8 place-items-center rounded-br-[12px] bg-ink px-2 text-[13px] font-extrabold tabular-nums leading-none text-on-ink">
             {p.topRank}º
           </span>
         )}

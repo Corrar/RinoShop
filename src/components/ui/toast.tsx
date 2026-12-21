@@ -61,7 +61,7 @@ export function Toaster() {
             role={t.tone === "error" || t.tone === "offline" ? "alert" : "status"}
             className={cn(
               "toast-in pointer-events-auto flex w-full max-w-[440px] items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] leading-snug text-white shadow-pop",
-              t.tone === "success" ? "bg-[#1f7a4a]" : t.tone === "info" ? "bg-ink" : "bg-[#C4161F]",
+              t.tone === "success" ? "bg-[#1f7a4a]" : t.tone === "info" ? "theme-ink bg-ink" : "bg-[#C4161F]",
             )}
           >
             <Icon className="mt-px size-[18px] shrink-0" />

@@ -496,7 +496,7 @@ export function LaunchFlow({
 
             {step === "done" && (
               <div className="grid justify-items-center pt-10 text-center">
-                <span className="flow-pop grid size-20 place-items-center rounded-full bg-ink text-white">
+                <span className="flow-pop grid size-20 place-items-center rounded-full bg-ink text-on-ink">
                   <Check className="size-9" strokeWidth={2.6} />
                 </span>
                 <h2 id="flow-title" ref={titleRef} tabIndex={-1} className="mt-6 text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink outline-none">
@@ -518,7 +518,7 @@ export function LaunchFlow({
                 key="submit"
                 type="submit"
                 disabled={pending || !valid.review}
-                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-white transition-[background-color,opacity,transform] hover:bg-black active:scale-[.99] disabled:opacity-40"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-[background-color,opacity,transform] hover:bg-black active:scale-[.99] disabled:opacity-40"
               >
                 {pending && <Loader2 className="size-4 animate-spin" />}
                 {pending ? "Lançando…" : editing ? "Salvar alterações" : `Lançar ${noun}`}
@@ -527,7 +527,7 @@ export function LaunchFlow({
               <div key="done" className="grid w-full gap-2">
                 <Link
                   href={backHref}
-                  className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[16px] font-semibold text-white transition-colors hover:bg-black"
+                  className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-colors hover:bg-black"
                 >
                   Voltar ao financeiro
                 </Link>
@@ -546,7 +546,7 @@ export function LaunchFlow({
                 onClick={next}
                 disabled={!valid[step]}
                 aria-label={fromReview ? "Voltar para a revisão" : "Continuar"}
-                className="grid size-14 place-items-center rounded-full bg-ink text-white transition-[background-color,opacity,transform] hover:bg-black active:scale-95 disabled:opacity-25"
+                className="grid size-14 place-items-center rounded-full bg-ink text-on-ink transition-[background-color,opacity,transform] hover:bg-black active:scale-95 disabled:opacity-25"
               >
                 <ArrowRight className="size-6" />
               </button>
@@ -619,7 +619,7 @@ function Option({
         </span>
         <span
           aria-hidden
-          className={cn("grid size-6 shrink-0 place-items-center rounded-[7px] transition-colors", selected ? "bg-ink text-white" : "bg-card shadow-[inset_0_0_0_1px_var(--color-line-2)]")}
+          className={cn("grid size-6 shrink-0 place-items-center rounded-[7px] transition-colors", selected ? "bg-ink text-on-ink" : "bg-card shadow-[inset_0_0_0_1px_var(--color-line-2)]")}
         >
           {selected && <Check className="size-4" strokeWidth={2.8} />}
         </span>
@@ -672,7 +672,7 @@ function MoneyInput({ cents, onChange, onEnter }: { cents: number; onChange: (c:
             onClick={() => onChange(v)}
             className={cn(
               "h-9 rounded-full px-4 text-[13.5px] font-semibold tabular-nums transition-colors",
-              cents === v ? "bg-ink text-white" : "bg-sunken text-ink hover:bg-raised",
+              cents === v ? "bg-ink text-on-ink" : "bg-sunken text-ink hover:bg-raised",
             )}
           >
             {money(v).replace(",00", "")}
@@ -696,7 +696,7 @@ function Suggestions({ items, current, onPick }: { items: string[]; current: str
             onClick={() => onPick(s)}
             className={cn(
               "h-9 max-w-full truncate rounded-full px-4 text-[13.5px] font-medium transition-colors",
-              current.trim() === s ? "bg-ink text-white" : "bg-sunken text-ink hover:bg-raised",
+              current.trim() === s ? "bg-ink text-on-ink" : "bg-sunken text-ink hover:bg-raised",
             )}
           >
             {s}

@@ -411,7 +411,7 @@ function OptionGroupBlock({
           <span
             className={cn(
               "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-[.04em]",
-              selected.length >= g.min ? "bg-mint-soft text-mint" : error ? "bg-coral text-white" : "bg-ink text-white",
+              selected.length >= g.min ? "bg-mint-soft text-mint" : error ? "bg-coral text-white" : "bg-ink text-on-ink",
             )}
           >
             {selected.length >= g.min ? <Check className="size-3.5" strokeWidth={3} /> : "Obrigatório"}
@@ -481,7 +481,7 @@ function QuestionBlock({
           <span
             className={cn(
               "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-[.04em]",
-              value.trim() ? "bg-mint-soft text-mint" : error ? "bg-coral text-white" : "bg-ink text-white",
+              value.trim() ? "bg-mint-soft text-mint" : error ? "bg-coral text-white" : "bg-ink text-on-ink",
             )}
           >
             {value.trim() ? <Check className="size-3.5" strokeWidth={3} /> : "Obrigatório"}
@@ -518,7 +518,7 @@ function QuestionBlock({
                 onClick={() => onChange(on && !q.required ? "" : c)}
                 className={cn(
                   "min-h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors disabled:opacity-50",
-                  on ? "border-ink bg-ink text-white" : "border-line-2 text-ink hover:border-ink",
+                  on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink",
                 )}
               >
                 {c}

@@ -152,7 +152,7 @@ function Steps() {
           <span
             className={cn(
               "grid size-7 place-items-center rounded-full text-[12.5px] font-semibold tabular-nums",
-              i === 0 ? "bg-ink text-white" : "border-[1.5px] border-ink/25 text-ink",
+              i === 0 ? "bg-ink text-on-ink" : "border-[1.5px] border-ink/25 text-ink",
             )}
           >
             {i + 1}

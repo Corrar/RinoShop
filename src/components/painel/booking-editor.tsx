@@ -165,7 +165,7 @@ export function BookingEditor({
                         onClick={() => setPro(i, { days: on ? p.days.filter((x) => x !== d.id) : [...p.days, d.id].sort() })}
                         className={cn(
                           "h-9 rounded-full border px-3 text-[13px] font-medium transition-colors",
-                          on ? "border-ink bg-ink text-white" : "border-line-2 bg-card text-fg hover:border-fg-3",
+                          on ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3",
                         )}
                       >
                         {d.label}

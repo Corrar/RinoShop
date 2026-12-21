@@ -82,7 +82,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
 function btn(kind: "dark" | "line") {
   return cn(
     "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 text-[15px] font-semibold transition-[opacity,background-color,transform] active:scale-[.98]",
-    kind === "dark" ? "bg-ink text-white hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
+    kind === "dark" ? "bg-ink text-on-ink hover:opacity-90" : "border-[1.5px] border-ink text-ink hover:bg-sunken/60",
   );
 }
 
@@ -153,7 +153,7 @@ function TopProducts({ data }: { data: OrderInsights }) {
                   <span
                     className={cn(
                       "row-span-2 grid size-7 place-items-center rounded-full text-[12.5px] font-bold tabular-nums",
-                      i < 3 ? "bg-ink text-white" : "border-[1.5px] border-line-2 text-fg-2",
+                      i < 3 ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2",
                     )}
                   >
                     {i + 1}
@@ -284,7 +284,7 @@ function Fulfillment({ data }: { data: OrderInsights }) {
           </p>
           <Link
             href="/painel/cupons"
-            className="inline-flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+            className="inline-flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
           >
             Cupons
           </Link>

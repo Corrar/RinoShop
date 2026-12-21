@@ -78,7 +78,7 @@ export function StoreList<T extends Listed>({
           <Link
             href={moreHref(limit + Math.min(hidden, LIST_STEP))}
             scroll={false}
-            className="inline-flex h-11 items-center rounded-full border-[1.5px] border-ink px-5 text-[14.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+            className="inline-flex h-11 items-center rounded-full border-[1.5px] border-ink px-5 text-[14.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
           >
             Ver mais lojas ({hidden})
           </Link>

@@ -74,7 +74,7 @@ export function CalendarLink({
               onFocus={(e) => e.currentTarget.select()}
               className="h-11 min-w-0 rounded-[14px] bg-sunken px-3 text-[13px] text-ink outline-none focus:ring-[1.5px] focus:ring-ink"
             />
-            <button type="button" onClick={copy} className={cn(pill, "justify-center bg-ink text-white")}>
+            <button type="button" onClick={copy} className={cn(pill, "justify-center bg-ink text-on-ink")}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
               {copied ? "Copiado" : "Copiar link"}
             </button>
@@ -105,7 +105,7 @@ export function CalendarLink({
           </div>
         </>
       ) : (
-        <button type="button" disabled={pending} onClick={() => run("create")} className={cn(pill, "justify-self-start border-[1.5px] border-ink text-ink hover:bg-ink hover:text-white")}>
+        <button type="button" disabled={pending} onClick={() => run("create")} className={cn(pill, "justify-self-start border-[1.5px] border-ink text-ink hover:bg-ink hover:text-on-ink")}>
           <CalendarDays className="size-4" /> {pending ? "Criando…" : "Criar link da agenda"}
         </button>
       )}

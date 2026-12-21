@@ -88,7 +88,7 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
         aria-pressed={on}
         className={cn(
           "press flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-colors disabled:opacity-60",
-          on ? "bg-mint-soft text-[#2e7d4f] hover:bg-mint-soft/80" : "bg-ink text-white hover:brightness-110",
+          on ? "bg-mint-soft text-[#2e7d4f] hover:bg-mint-soft/80" : "bg-ink text-on-ink hover:brightness-110",
         )}
       >
         {on ? <BellRing className="size-5" aria-hidden /> : <Bell className="size-5" aria-hidden />}

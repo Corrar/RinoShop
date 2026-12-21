@@ -236,14 +236,14 @@ function CityPanel({
                   <small className="text-[12px] text-fg-2">{c.uf}</small>
                 </span>
                 {available && !current ? (
-                  <span className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">
+                  <span className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-[12px] font-semibold text-on-ink">
                     {switching ? "Trocando…" : "Ver lojas"}
                   </span>
                 ) : available ? (
                   <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium text-ink">
                     <span className="live-pulse" aria-hidden />
                     Você está aqui
-                    <span className="grid size-5 place-items-center rounded-full bg-ink text-white">
+                    <span className="grid size-5 place-items-center rounded-full bg-ink text-on-ink">
                       <Check className="size-3" strokeWidth={3} />
                     </span>
                   </span>

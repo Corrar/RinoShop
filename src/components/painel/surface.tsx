@@ -65,7 +65,7 @@ export function Segmented({
           className={cn(
             "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13.5px] font-semibold transition-colors",
             fill && "flex-1 px-2",
-            it.active ? "bg-ink text-white" : "text-fg-2 hover:text-ink",
+            it.active ? "bg-ink text-on-ink" : "text-fg-2 hover:text-ink",
           )}
         >
           {it.label}
@@ -139,7 +139,7 @@ export function SectionHead({
         <Link
           href={more.href}
           target={more.external ? "_blank" : undefined}
-          className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-ink pl-3 pr-2 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+          className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-ink pl-3 pr-2 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
         >
           {more.label}
           <ChevronRight className="size-3.5" />

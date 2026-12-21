@@ -282,7 +282,7 @@ export function PromotionWizard({
             <button
               type="button"
               onClick={resumeDraft}
-              className="h-10 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90 max-sm:flex-1"
+              className="h-10 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-opacity hover:opacity-90 max-sm:flex-1"
             >
               Continuar
             </button>
@@ -312,7 +312,7 @@ export function PromotionWizard({
                 <span
                   className={cn(
                     "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
-                    i < step ? "bg-ink text-white" : i === step ? "border-[1.5px] border-ink text-ink" : "border-[1.5px] border-line-2 text-fg-3",
+                    i < step ? "bg-ink text-on-ink" : i === step ? "border-[1.5px] border-ink text-ink" : "border-[1.5px] border-line-2 text-fg-3",
                   )}
                 >
                   {i < step ? <Check className="size-3" /> : i + 1}
@@ -351,11 +351,11 @@ export function PromotionWizard({
                     )}
                   >
                     <div className="flex items-center justify-between">
-                      <span className={cn("grid size-11 place-items-center rounded-full border-[1.5px]", active ? "border-ink bg-ink text-white" : "border-ink text-ink")}>
+                      <span className={cn("grid size-11 place-items-center rounded-full border-[1.5px]", active ? "border-ink bg-ink text-on-ink" : "border-ink text-ink")}>
                         <Icon className="size-[18px]" />
                       </span>
                       {active && (
-                        <span className="grid size-6 place-items-center rounded-full bg-ink text-white">
+                        <span className="grid size-6 place-items-center rounded-full bg-ink text-on-ink">
                           <Check className="size-3.5" />
                         </span>
                       )}
@@ -496,7 +496,7 @@ export function PromotionWizard({
                       onClick={() => edit(setDays)(d)}
                       className={cn(
                         "h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors",
-                        days === d ? "border-ink bg-ink text-white" : "border-line-2 text-fg-2 hover:border-ink hover:text-ink",
+                        days === d ? "border-ink bg-ink text-on-ink" : "border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                       )}
                     >
                       {d} dias
@@ -556,7 +556,7 @@ export function PromotionWizard({
                         <button
                           type="button"
                           onClick={() => edit(setStartDay)(suggestion.day!)}
-                          className="inline-flex h-10 w-fit items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-white transition-opacity hover:opacity-90"
+                          className="inline-flex h-10 w-fit items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-opacity hover:opacity-90"
                         >
                           <CalendarDays className="size-4" />
                           Começar em {date(`${suggestion.day}T12:00:00`, { day: "2-digit", month: "short" })}, que tem vaga
@@ -618,11 +618,11 @@ export function PromotionWizard({
               <span />
             )}
             {step < 3 ? (
-              <button key="next" type="button" onClick={() => go(step + 1)} className="max-sm:flex-1 inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40">
+              <button key="next" type="button" onClick={() => go(step + 1)} className="max-sm:flex-1 inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40">
                 Continuar <ArrowRight className="size-[18px]" />
               </button>
             ) : (
-              <button key="pay" type="submit" disabled={pending || !availability?.ok} className="max-sm:flex-1 inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40">
+              <button key="pay" type="submit" disabled={pending || !availability?.ok} className="max-sm:flex-1 inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-40">
                 {pending ? <Loader2 className="size-[18px] animate-spin" /> : <QrCode className="size-[18px]" />}
                 {pending ? "Gerando PIX…" : <>Pagar {money(total)}<span className="max-[400px]:hidden"> com PIX</span></>}
               </button>
