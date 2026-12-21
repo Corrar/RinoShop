@@ -53,6 +53,8 @@ export type StoreBasics = {
   whatsapp: string | null;
   /** false = loja pausou os pedidos pelo app */
   acceptingOrders: boolean;
+  /** pausa com hora marcada: "volta às 14:40" (null = sem hora ou não pausada) */
+  pausedLabel: string | null;
   address: string | null;
   neighborhood: string;
   open: boolean;

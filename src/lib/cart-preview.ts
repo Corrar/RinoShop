@@ -1,4 +1,5 @@
 import "server-only";
+import { acceptingNow } from "./order-pause";
 import { db } from "@/lib/db";
 import { getStoreLimits, visibleStoreWhere } from "@/lib/billing";
 import { priceEstimate } from "@/lib/price-type";
@@ -44,6 +45,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       brandColor: true,
       openingHours: true,
       acceptingOrders: true,
+      pausedUntil: true,
       serviceKind: true,
       category: { select: { slug: true, icon: true } },
       extraCategory: { select: { slug: true } },
@@ -112,7 +114,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       logoUrl: store.logoUrl,
       brandColor: store.brandColor,
       openingHours: store.openingHours,
-      acceptingOrders: store.acceptingOrders,
+      acceptingOrders: acceptingNow(store),
     },
     discreet,
     items: [...byProduct.values()],

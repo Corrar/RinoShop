@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
 import { OrderError, advanceOrder, cancelOrderByStore, setOrderPixPaid } from "@/lib/orders";
 import { after } from "next/server";
+import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
 import { notifyOrderStatus, sendPushToUser } from "@/lib/push";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
@@ -79,16 +80,26 @@ export async function setPixPaidAction(raw: unknown): Promise<Result> {
   }
 }
 
-/** Pausa ou retoma os pedidos pelo app */
-export async function setAcceptingOrders(accepting: boolean): Promise<Result> {
+/**
+ * Pausa ou retoma os pedidos pelo app. `minutes` (30, 60 ou 120) marca a hora de voltar
+ * sozinha; sem ele, a pausa fica até o lojista retomar.
+ */
+export async function setAcceptingOrders(accepting: boolean, minutes?: number | null): Promise<Result & { pausedUntil?: string | null }> {
   const { store } = await requireMerchant();
   if (typeof accepting !== "boolean") return { ok: false, message: "Valor inválido." };
-  await db.store.update({ where: { id: store.id }, data: { acceptingOrders: accepting } });
+  const until = accepting ? null : pauseUntil(cleanPauseMinutes(minutes));
+  await db.store.update({ where: { id: store.id }, data: { acceptingOrders: accepting, pausedUntil: until } });
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
+  const back = until ? resumeText({ acceptingOrders: false, pausedUntil: until }) : null;
   return {
     ok: true,
-    message: accepting ? "Pedidos retomados: sua loja já recebe pedidos pelo app." : "Pedidos pausados. Os clientes veem o aviso na sua loja.",
+    pausedUntil: until?.toISOString() ?? null,
+    message: accepting
+      ? "Pedidos retomados: sua loja já recebe pedidos pelo app."
+      : back
+        ? `Pedidos pausados. A loja ${back} sozinha.`
+        : "Pedidos pausados. Os clientes veem o aviso na sua loja.",
   };
 }
 

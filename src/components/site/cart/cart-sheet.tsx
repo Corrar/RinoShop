@@ -409,8 +409,8 @@ function CartBody({ titleId }: { titleId: string }) {
           <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg">
             <PauseCircle className="mt-px size-4 shrink-0 text-[#b7791f]" />
             <span>
-              <b className="font-semibold text-ink">Pedidos pausados</b> — a {store.name} pausou os pedidos pelo app por agora.
-              Você pode montar a sacola e enviar quando voltar.
+              <b className="font-semibold text-ink">Pedidos pausados</b> — a {store.name} pausou os pedidos pelo app por agora
+              {store.pausedLabel ? ` (${store.pausedLabel})` : ""}. Você pode montar a sacola e enviar quando voltar.
             </span>
           </p>
         )}

@@ -36,6 +36,7 @@ import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
 import { CATALOG_ANCHOR, type MenuProduct, type StoreBasics, type StoreContacts, type StoreCoupon, type StoreInfoData } from "@/components/site/store/types";
 import { ipFromHeaders } from "@/lib/rate-limit";
+import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
 import { socialLabel, socialUrl, storeSocialLinks } from "@/lib/socials";
@@ -227,7 +228,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     brandColor: store.brandColor,
     source,
     whatsapp: waPhone,
-    acceptingOrders: store.acceptingOrders,
+    acceptingOrders: acceptingNow(store),
+    pausedLabel: resumeText(store),
     address: store.address || null,
     neighborhood: store.neighborhood,
     open: state.open,
@@ -268,7 +270,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       isService: isServiceStore,
       serviceKind: store.serviceKind,
       catalogOnRequest: store.catalogOnRequest,
-      acceptingOrders: store.acceptingOrders,
+      acceptingOrders: acceptingNow(store),
       priceTypes: menu.filter((p) => p.available).map((p) => p.priceType),
     })
       ? `#${CATALOG_ANCHOR}`
