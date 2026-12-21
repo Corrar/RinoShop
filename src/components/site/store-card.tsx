@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Tag } from "lucide-react";
+import { StoreDistance } from "./store-distance";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
 import type { StoreCardData } from "@/lib/queries/public";
@@ -71,7 +72,7 @@ export function VerifiedMark({ className }: { className?: string }) {
   return <VerifiedBadge className={className} />;
 }
 
-/** "★ 4,8 • Pizza • Centro" */
+/** "★ 4,8 • Pizza • 750 m • Centro" (distância só quando o aparelho sabe onde está) */
 export function MetaLine({ store, className }: { store: StoreCardData; className?: string }) {
   return (
     <p className={cn("flex min-w-0 items-center text-[13px] leading-[1.35] text-fg-2", className)}>
@@ -79,6 +80,8 @@ export function MetaLine({ store, className }: { store: StoreCardData; className
       <Dot />
       {/* a categoria diz o que a loja é: fica inteira; o bairro é que encurta */}
       <span className="shrink-0">{store.category.name}</span>
+      {/* "750 m" antes do bairro: a distância fica inteira, o bairro encurta */}
+      <StoreDistance geo={store.geo} />
       <Dot />
       <span className="min-w-0 truncate">{store.neighborhood}</span>
     </p>
