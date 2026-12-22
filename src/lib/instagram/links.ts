@@ -53,3 +53,16 @@ export const instagramPostUrl = (kind: InstagramKind, shortcode: string) => `htt
 
 /** quadro oficial do Instagram para o post (o que o "Incorporar" do próprio Instagram usa) */
 export const instagramEmbedUrl = (kind: InstagramKind, shortcode: string) => `${instagramPostUrl(kind, shortcode)}embed/`;
+
+/** cabeçalho do quadro (conta e "Ver perfil") e rodapé (curtidas, comentário), medidos no quadro oficial */
+export const EMBED_HEADER = 54;
+export const EMBED_FOOTER = 154;
+
+/**
+ * Quanto do quadro aparece na página da loja: cabeçalho e foto, sem o rodapé. O Instagram avisa a
+ * altura total; se tirando o rodapé não sobra uma foto (post apagado ou fora do ar), mostra tudo.
+ */
+export function embedVisibleHeight(total: number, width: number): number {
+  const visible = total - EMBED_FOOTER;
+  return visible >= EMBED_HEADER + width * 0.5 ? visible : total;
+}
