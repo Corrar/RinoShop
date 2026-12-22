@@ -17,6 +17,7 @@ let storeId = "";
 let otherStoreId = "";
 let calls: { url: string; method: string; body?: string }[] = [];
 let tokenOk = true;
+let secretOk = true;
 
 beforeAll(async () => {
   const category = await db.category.findUniqueOrThrow({ where: { slug: "lanches" }, select: { id: true } });
@@ -29,6 +30,7 @@ beforeAll(async () => {
 beforeEach(() => {
   calls = [];
   tokenOk = true;
+  secretOk = true;
   vi.stubEnv("WHATSAPP_APP_ID", "APP1");
   vi.stubEnv("WHATSAPP_APP_SECRET", "SECRET1");
   vi.stubEnv("WHATSAPP_CONFIG_ID", "CFG1");
@@ -36,6 +38,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const u = String(url);
     calls.push({ url: u, method: init.method ?? "GET", body: init.body ? String(init.body) : undefined });
+    if (u.includes("appsecret_proof="))
+      return secretOk ? new Response(JSON.stringify({ id: PN }), { status: 200 }) : new Response(JSON.stringify({ error: { message: "Invalid appsecret_proof provided in the API argument", code: 100 } }), { status: 400 });
     if (u.includes("/oauth/access_token"))
       return tokenOk
         ? new Response(JSON.stringify({ access_token: "BIZTOKEN" }), { status: 200 })
@@ -125,6 +129,19 @@ describe("connectStoreWhatsApp", () => {
     expect(calls.some((c) => c.url.includes("/oauth/access_token") || c.url.includes("/smb_app_data"))).toBe(false);
     expect(calls.some((c) => c.url.includes(`/${WABA}/subscribed_apps`) && c.method === "POST")).toBe(true);
     await db.storeWhatsApp.deleteMany({ where: { phoneNumberId: PN } });
+  });
+
+  it("número de teste com a chave secreta errada: explica e não conecta", async () => {
+    await db.storeWhatsApp.deleteMany({ where: { phoneNumberId: PN } });
+    vi.stubEnv("WHATSAPP_TEST_TOKEN", "TESTTOKEN");
+    vi.stubEnv("WHATSAPP_TEST_WABA_ID", WABA);
+    vi.stubEnv("WHATSAPP_TEST_PHONE_ID", PN);
+    vi.stubEnv("WHATSAPP_STORES", TAG);
+    secretOk = false;
+    const r = await connectTestNumber(storeId);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/WHATSAPP_APP_SECRET/);
+    expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
   });
 
   it("loja fora da lista da fase de teste: não conecta e não chama a Meta", async () => {

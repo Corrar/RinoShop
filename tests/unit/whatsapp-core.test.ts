@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { signupEnabled, testNumberFor, whatsappEnabled, whatsappOpenFor } from "@/lib/whatsapp/config";
 import { sameWaId, waIdsForPhone } from "@/lib/whatsapp/phone";
 import { validSignature } from "@/lib/whatsapp/signature";
-import { parseWebhook } from "@/lib/whatsapp/webhook";
+import { describeIgnored, parseWebhook } from "@/lib/whatsapp/webhook";
 import { BOT_GREETING_EVERY_MS, GREETING_MAX, MERCHANT_PAUSE_MS, botDecision, cleanGreeting, greetingText, orderAckText, orderRefFromText, statusText } from "@/lib/whatsapp/bot";
 
 describe("telefone ↔ WhatsApp", () => {
@@ -199,5 +199,24 @@ describe("número de teste da Meta (sem CNPJ)", () => {
     testOn();
     vi.stubEnv("WHATSAPP_APP_SECRET", "");
     expect(testNumberFor("loja-teste")).toBeNull();
+  });
+});
+
+describe("mensagem de quem tem nome de usuário", () => {
+  const body = {
+    object: "whatsapp_business_account",
+    entry: [{ id: "W", changes: [{ field: "messages", value: { metadata: { phone_number_id: "PN" }, contacts: [{ profile: { name: "Ana", username: "ana" }, user_id: "BR.5518997123456" }], messages: [{ from_user_id: "BR.5518997123456", id: "wamid.9", timestamp: "1798000000", type: "text", text: { body: "Oi" } }] } }] }],
+  };
+  it("usa o identificador no lugar do telefone, com o nome", () => {
+    expect(parseWebhook(body)).toMatchObject([{ kind: "inbound", waId: "BR.5518997123456", name: "Ana", text: "Oi" }]);
+  });
+  it("o identificador nunca passa por telefone (não confirma pedido de outra pessoa)", () => {
+    expect(waIdsForPhone("BR.5518997123456")).toEqual([]);
+    expect(sameWaId("BR.5518997123456", "(18) 99712-3456")).toBe(false);
+  });
+  it("aviso sem uso: descreve só o tipo, sem dados do cliente", () => {
+    const d = describeIgnored({ object: "whatsapp_business_account", entry: [{ id: "W", changes: [{ field: "messages", value: { metadata: { phone_number_id: "PN" }, statuses: [{ status: "failed", recipient_id: "5518997123456", errors: [{ code: 131030, title: "x" }] }] } }] }] });
+    expect(d).toEqual({ fields: ["messages"], statuses: ["failed:131030"], messages: 0 });
+    expect(JSON.stringify(d)).not.toContain("5518997123456");
   });
 });

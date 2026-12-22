@@ -6,6 +6,8 @@ import { onlyDigits } from "@/lib/utils";
  * sem ele: por isso vale também a forma sem o nono dígito.
  */
 export function waIdsForPhone(phone: string | null | undefined): string[] {
+  // identificador de quem tem nome de usuário ("BR.1349…") não é telefone, mesmo com 13 dígitos
+  if (/[a-z]/i.test(phone ?? "")) return [];
   let d = onlyDigits(phone);
   if (d.length === 10 || d.length === 11) d = `55${d}`;
   if (!d.startsWith("55") || (d.length !== 12 && d.length !== 13)) return [];

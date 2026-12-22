@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-import { WhatsAppApiError, WhatsAppAuthError, checkAssets, exchangeCode, requestSync, sendText, subscribeApp } from "@/lib/whatsapp/api";
+import { createHmac } from "node:crypto";
+import { WhatsAppApiError, WhatsAppAuthError, checkAppSecret, checkAssets, exchangeCode, requestSync, sendText, subscribeApp } from "@/lib/whatsapp/api";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 let calls: Call[] = [];
@@ -72,5 +73,33 @@ describe("Graph API do WhatsApp", () => {
     expect(await sendText({ phoneNumberId: "PN1", token: "T" }, "55", "x")).toEqual({ ok: false, code: 131047 });
     replies.push({ status: 401, body: { error: { message: "expired", code: 190 } } });
     await expect(sendText({ phoneNumberId: "PN1", token: "T" }, "55", "x")).rejects.toBeInstanceOf(WhatsAppAuthError);
+  });
+});
+
+describe("chave secreta do app", () => {
+  it("confere com a Meta usando a prova assinada, sem mandar a chave", async () => {
+    replies.push({ status: 200, body: { id: "222" } });
+    expect(await checkAppSecret("TOK", "222")).toBe(true);
+    const u = new URL(calls[0].url);
+    expect(u.pathname).toBe("/v27.0/222");
+    expect(u.searchParams.get("appsecret_proof")).toBe(createHmac("sha256", "SECRET1").update("TOK").digest("hex"));
+    expect(calls[0].url).not.toContain("SECRET1");
+  });
+  it("chave de outro app: a Meta recusa a prova", async () => {
+    replies.push({ status: 400, body: { error: { message: "Invalid appsecret_proof provided in the API argument", code: 100 } } });
+    expect(await checkAppSecret("TOK", "222")).toBe(false);
+  });
+  it("outro erro da Meta não vira chave errada", async () => {
+    replies.push({ status: 500, body: { error: { message: "Service unavailable", code: 2 } } });
+    await expect(checkAppSecret("TOK", "222")).rejects.toBeInstanceOf(WhatsAppApiError);
+  });
+});
+
+describe("cliente com nome de usuário (sem telefone)", () => {
+  it("responde pelo identificador, no campo recipient", async () => {
+    replies.push({ status: 200, body: { messages: [{ id: "wamid.1" }] } });
+    await sendText({ phoneNumberId: "222", token: "TOK" }, "BR.13491208655302741918", "Oi");
+    expect(calls[0].body).toMatchObject({ recipient: "BR.13491208655302741918" });
+    expect(calls[0].body).not.toHaveProperty("to");
   });
 });

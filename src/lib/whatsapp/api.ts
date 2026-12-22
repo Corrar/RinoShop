@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { graphBase } from "./config";
 
 /* ==========================================================================
@@ -74,6 +75,21 @@ export async function checkAssets(token: string, wabaId: string, phoneNumberId: 
   return { displayPhone: pn.display_phone_number ?? "", verifiedName: pn.verified_name ?? "" };
 }
 
+/**
+ * A chave secreta do servidor é mesmo a do app que gerou o token? Manda só a prova (HMAC do token);
+ * a Meta recusa se a chave for outra. Com a chave errada, todo aviso do webhook seria recusado.
+ */
+export async function checkAppSecret(token: string, phoneNumberId: string): Promise<boolean> {
+  const proof = createHmac("sha256", env("WHATSAPP_APP_SECRET")).update(token).digest("hex");
+  try {
+    await graph(encodeURIComponent(phoneNumberId), { token, query: { fields: "id", appsecret_proof: proof } });
+    return true;
+  } catch (e) {
+    if (e instanceof WhatsAppApiError && /appsecret_proof/i.test(e.message)) return false;
+    throw e;
+  }
+}
+
 /** Faz a Meta mandar os avisos (mensagens, respostas do lojista, desconexão) deste WABA para o Vitraa */
 export async function subscribeApp(token: string, wabaId: string) {
   await graph(`${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "POST", token });
@@ -103,7 +119,7 @@ export async function requestSync(token: string, phoneNumberId: string) {
 }
 
 /**
- * Manda texto pelo número da loja. Recusa comum (ex.: 131047, fora da janela de 24 h) volta como
+ * Manda texto pelo número da loja (para o telefone ou, sem ele, para o identificador do cliente). Recusa comum (ex.: 131047, fora da janela de 24 h) volta como
  * { ok: false, code }; token recusado lança WhatsAppAuthError.
  */
 export async function sendText(conn: { phoneNumberId: string; token: string }, to: string, body: string): Promise<{ ok: true; id: string } | { ok: false; code?: number }> {
@@ -111,7 +127,7 @@ export async function sendText(conn: { phoneNumberId: string; token: string }, t
     const r = await graph<{ messages?: { id?: string }[] }>(`${encodeURIComponent(conn.phoneNumberId)}/messages`, {
       method: "POST",
       token: conn.token,
-      body: { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: true, body: body.slice(0, 4096) } },
+      body: { messaging_product: "whatsapp", recipient_type: "individual", ...(/^\d+$/.test(to) ? { to } : { recipient: to }), type: "text", text: { preview_url: true, body: body.slice(0, 4096) } },
     });
     return { ok: true, id: r.messages?.[0]?.id ?? "" };
   } catch (e) {

@@ -13,7 +13,8 @@ const when = (ts: unknown) => {
   const n = Number(ts);
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000) : new Date();
 };
-const isWaId = (v: string) => /^\d{8,15}$/.test(v);
+/** telefone (wa_id) ou, para quem tem nome de usuário e não mostra o telefone, o identificador "BR.1349…" */
+const isWaId = (v: string) => /^\d{8,15}$/.test(v) || /^[A-Z]{2}\.[A-Za-z0-9]{1,128}$/.test(v);
 
 /** desligamentos do número (o lojista tirou o Vitraa, o celular ficou parado, a conta foi banida…) */
 const DISCONNECT = /REMOVED|DISCONNECT|INACTIV|BANNED|DELETED|ACCOUNT_RESTRICTION|OFFBOARD/i;
@@ -33,11 +34,12 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
         const names = new Map<string, string>();
         for (const ct of arr(value.contacts)) {
           const x = obj(ct);
-          if (x) names.set(str(x.wa_id), str(obj(x.profile)?.name).slice(0, 60));
+          if (!x) continue;
+          for (const id of [str(x.wa_id), str(x.user_id)]) if (id) names.set(id, str(obj(x.profile)?.name).slice(0, 60));
         }
         for (const m of arr(value.messages)) {
           const x = obj(m);
-          const waId = str(x?.from);
+          const waId = str(x?.from) || str(x?.from_user_id);
           const messageId = str(x?.id);
           if (!x || !isWaId(waId) || !messageId) continue;
           out.push({
@@ -53,7 +55,7 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
       } else if (c.field === "smb_message_echoes" && phoneNumberId) {
         for (const m of arr(value.message_echoes)) {
           const x = obj(m);
-          const waId = str(x?.to);
+          const waId = str(x?.to) || str(x?.to_user_id);
           if (x && isWaId(waId)) out.push({ kind: "echo", phoneNumberId, waId, at: when(x.timestamp) });
         }
       } else if (c.field === "account_update") {
@@ -66,4 +68,25 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
     }
   }
   return out;
+}
+
+/** Resumo de um aviso sem uso, para o registro: só tipos e códigos de erro, nunca dados do cliente */
+export function describeIgnored(body: unknown) {
+  const fields = new Set<string>();
+  const statuses = new Set<string>();
+  let messages = 0;
+  for (const entry of arr(obj(body)?.entry)) {
+    for (const change of arr(obj(entry)?.changes)) {
+      const c = obj(change);
+      fields.add(str(c?.field).slice(0, 40));
+      const value = obj(c?.value);
+      messages += arr(value?.messages).length;
+      for (const st of arr(value?.statuses)) {
+        const x = obj(st);
+        const code = Number(obj(arr(x?.errors)[0])?.code);
+        statuses.add(`${str(x?.status).slice(0, 20)}${Number.isFinite(code) ? `:${code}` : ""}`);
+      }
+    }
+  }
+  return { fields: [...fields], statuses: [...statuses], messages };
 }
