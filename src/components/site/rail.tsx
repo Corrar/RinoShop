@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -9,8 +9,20 @@ import { cn } from "@/lib/utils";
  * o último cartão ficava cortado sem jeito de rolar com o mouse, então ganha
  * setas e um esmaecimento na borda que ainda tem conteúdo.
  */
-export function Rail({ children, className }: { children: ReactNode; className?: string }) {
+export function Rail({
+  children,
+  className,
+  style,
+  scrollerRef,
+}: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  /** o elemento que rola, para quem precisa saber qual cartão está na tela */
+  scrollerRef?: RefObject<HTMLDivElement | null>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  useImperativeHandle(scrollerRef, () => ref.current as HTMLDivElement);
   const [edge, setEdge] = useState({ start: true, end: true });
 
   const measure = useCallback(() => {
@@ -46,6 +58,7 @@ export function Rail({ children, className }: { children: ReactNode; className?:
     <div className="group/rail relative">
       <div
         ref={ref}
+        style={style}
         className={cn(
           "stagger no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0",
           // esmaece só a borda que ainda tem cartões escondidos (desktop)
