@@ -135,3 +135,17 @@ export async function sendText(conn: { phoneNumberId: string; token: string }, t
     return { ok: false, code: e instanceof WhatsAppApiError ? e.code : undefined };
   }
 }
+
+type HealthEntity = { entity_type?: string; can_send_message?: string; errors?: { error_code?: number; error_description?: string; possible_solution?: string }[] };
+
+/** Por que a Meta não deixa enviar: quem está bloqueado (empresa, conta, número, app) e a explicação dela */
+export async function sendHealth(token: string, phoneNumberId: string) {
+  const r = await graph<{ health_status?: { can_send_message?: string; entities?: HealthEntity[] } }>(encodeURIComponent(phoneNumberId), { token, query: { fields: "health_status" } });
+  return (r.health_status?.entities ?? [])
+    .filter((e) => e.can_send_message !== "AVAILABLE")
+    .map((e) => ({
+      entity: e.entity_type,
+      status: e.can_send_message,
+      errors: (e.errors ?? []).slice(0, 3).map((x) => ({ code: x.error_code, why: x.error_description?.slice(0, 200), fix: x.possible_solution?.slice(0, 200) })),
+    }));
+}

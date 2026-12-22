@@ -220,3 +220,12 @@ describe("mensagem de quem tem nome de usuário", () => {
     expect(JSON.stringify(d)).not.toContain("5518997123456");
   });
 });
+
+describe("avisos de entrega", () => {
+  const status = (st: object) => ({ object: "whatsapp_business_account", entry: [{ id: "W", changes: [{ field: "messages", value: { metadata: { phone_number_id: "PN" }, statuses: [st] } }] }] });
+  it("não entregue vira evento com o código; entregue também; lido e enviado não", () => {
+    expect(parseWebhook(status({ status: "failed", recipient_id: "551897123456", errors: [{ code: 131031 }] }))).toEqual([{ kind: "failed", phoneNumberId: "PN", waId: "551897123456", code: 131031 }]);
+    expect(parseWebhook(status({ status: "delivered", recipient_id: "551897123456" }))).toEqual([{ kind: "delivered", phoneNumberId: "PN" }]);
+    expect(parseWebhook(status({ status: "sent", recipient_id: "551897123456" }))).toEqual([]);
+  });
+});

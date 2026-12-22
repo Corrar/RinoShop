@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { openToken, sealToken } from "@/lib/oauth";
-import { MERCHANT_PAUSE_MS } from "./bot";
+import { MERCHANT_PAUSE_MS, SEND_BLOCKED } from "./bot";
 import { CONTACT_RETENTION_MS, SERVICE_WINDOW_MS } from "./config";
 import { waIdsForPhone } from "./phone";
 
@@ -130,6 +130,21 @@ export async function recordInbound(
 
 export async function markBotReplied(contactId: string, at = new Date()) {
   await db.whatsAppContact.updateMany({ where: { id: contactId }, data: { lastBotReplyAt: at } });
+}
+
+/** a resposta não chegou: o cliente volta a contar como não respondido */
+export async function clearBotReply(storeId: string, waId: string) {
+  const ids = waIdsForPhone(waId);
+  await db.whatsAppContact.updateMany({ where: { storeId, waId: { in: ids.length ? [...ids, ...withNinth(waId)] : [waId] } }, data: { lastBotReplyAt: null } });
+}
+/** 55 + DDD + 8 dígitos: a mesma linha com o nono dígito */
+const withNinth = (waId: string) => (/^55\d{10}$/.test(waId) ? [`${waId.slice(0, 4)}9${waId.slice(4)}`] : []);
+
+export async function markSendBlocked(storeId: string, code: number) {
+  await db.storeWhatsApp.updateMany({ where: { storeId, status: "CONNECTED" }, data: { lastError: `${SEND_BLOCKED}:${code}` } });
+}
+export async function clearSendBlocked(phoneNumberId: string) {
+  await db.storeWhatsApp.updateMany({ where: { phoneNumberId, lastError: { startsWith: SEND_BLOCKED } }, data: { lastError: null } });
 }
 
 /** horário "nunca escreveu": contato criado pelo lojista, fora da janela de 24 h (e a faxina leva) */

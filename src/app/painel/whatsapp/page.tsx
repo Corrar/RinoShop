@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BellRing, MessageCircle, Smartphone, Unplug } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
+import { sendBlocked } from "@/lib/whatsapp/bot";
 import { graphVersion, testNumberFor, whatsappOpenFor } from "@/lib/whatsapp/config";
 import { storeWhatsAppView } from "@/lib/whatsapp/store";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
@@ -9,6 +10,7 @@ import { ActionButton } from "@/components/painel/confirm-button";
 import { WhatsAppConnect } from "@/components/painel/whatsapp-connect";
 import { WhatsAppTestConnect } from "@/components/painel/whatsapp-test-connect";
 import { WhatsAppSettingsForm } from "@/components/painel/whatsapp-settings-form";
+import { buttonClass } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { cn } from "@/lib/utils";
 import { disconnectWhatsAppAction } from "./actions";
@@ -30,7 +32,8 @@ export default async function WhatsAppPage() {
   const testing = testNumberFor(store.slug) !== null;
   const conn = enabled ? await storeWhatsAppView(store.id) : null;
   const connectProps = { appId: process.env.WHATSAPP_APP_ID?.trim() ?? "", configId: process.env.WHATSAPP_CONFIG_ID?.trim() ?? "", graphVersion: graphVersion() };
-  const broken = conn && (conn.status !== "CONNECTED" || conn.lastError);
+  const blocked = conn?.status === "CONNECTED" && sendBlocked(conn.lastError);
+  const broken = conn && !blocked && (conn.status !== "CONNECTED" || conn.lastError);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -93,15 +96,17 @@ export default async function WhatsAppPage() {
         <>
           <section className={cn(SURFACE, "grid grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:p-6")} aria-labelledby="wa-conta">
             <div className="flex items-start gap-3">
-              <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px] text-white", broken ? "bg-fg-3" : "bg-[#25d366]")}>
+              <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px] text-white", broken || blocked ? "bg-fg-3" : "bg-[#25d366]")}>
                 <WhatsAppIcon className="size-6" />
               </span>
               <div className="min-w-0">
                 <h2 id="wa-conta" className="text-[17px] font-semibold text-ink">
-                  {broken ? "WhatsApp desconectado" : `Conectado: ${conn.displayPhone || "número da loja"}`}
+                  {blocked ? "A Meta bloqueou os envios" : broken ? "WhatsApp desconectado" : `Conectado: ${conn.displayPhone || "número da loja"}`}
                 </h2>
                 <p className="mt-0.5 text-[14px] leading-snug text-fg-2">
-                  {testing
+                  {blocked
+                    ? "As mensagens dos clientes chegam, mas a Meta não está deixando esta conta responder. Veja o motivo e peça a análise no Suporte para Empresas da Meta. Conectar de novo não resolve."
+                    : testing
                     ? broken
                       ? "A chave do número de teste venceu ou foi recusada. Gere outra na Meta, troque na Vercel e conecte de novo."
                       : "Número de teste da Meta. Mande uma mensagem de um celular cadastrado como destinatário de teste para ver o robô responder."
@@ -112,6 +117,11 @@ export default async function WhatsAppPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-start gap-2">
+              {blocked && (
+                <a href="https://business.facebook.com/business-support-home" target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "md")}>
+                  Ver o motivo na Meta
+                </a>
+              )}
               {broken && enabled && (testing ? <WhatsAppTestConnect label="Conectar de novo" /> : <WhatsAppConnect {...connectProps} label="Conectar de novo" />)}
               <ActionButton
                 action={disconnectWhatsAppAction}

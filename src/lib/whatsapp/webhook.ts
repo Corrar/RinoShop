@@ -1,8 +1,11 @@
-/* Avisos da Meta (webhook) → eventos que o Vitraa usa. Ignora o resto (status de entrega etc.). */
+/* Avisos da Meta (webhook) → eventos que o Vitraa usa. Ignora o resto (enviado, lido etc.). */
 
 export type WebhookEvent =
   | { kind: "inbound"; phoneNumberId: string; waId: string; name: string; messageId: string; text: string; at: Date }
   | { kind: "echo"; phoneNumberId: string; waId: string; at: Date }
+  /** a Meta aceitou a resposta, mas não entregou (o motivo vem depois, em separado) */
+  | { kind: "failed"; phoneNumberId: string; waId: string; code: number | null }
+  | { kind: "delivered"; phoneNumberId: string }
   | { kind: "disconnected"; wabaId: string; reason: string };
 
 type Obj = Record<string, unknown>;
@@ -51,6 +54,13 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
             text: x.type === "text" ? str(obj(x.text)?.body).slice(0, 2000) : "",
             at: when(x.timestamp),
           });
+        }
+        for (const st of arr(value.statuses)) {
+          const x = obj(st);
+          if (x?.status === "delivered") out.push({ kind: "delivered", phoneNumberId });
+          if (x?.status !== "failed") continue;
+          const code = Number(obj(arr(x.errors)[0])?.code);
+          out.push({ kind: "failed", phoneNumberId, waId: str(x.recipient_id) || str(x.recipient_user_id), code: Number.isFinite(code) ? code : null });
         }
       } else if (c.field === "smb_message_echoes" && phoneNumberId) {
         for (const m of arr(value.message_echoes)) {
