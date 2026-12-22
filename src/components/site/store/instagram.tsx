@@ -108,7 +108,8 @@ function Embed({ post, title }: { post: PublicInstagramPost; title: string }) {
   }, []);
 
   return (
-    <div className="relative w-[min(84vw,340px)] shrink-0 snap-start overflow-hidden rounded-[18px] bg-card ring-1 ring-line">
+    // self-start: na fileira (flex) o cartão não estica até a altura do post mais alto (sobrava branco embaixo)
+    <div className="relative w-[min(84vw,340px)] shrink-0 snap-start self-start overflow-hidden rounded-[18px] bg-card ring-1 ring-line">
       {!loaded && (
         <a
           href={instagramPostUrl(post.kind, post.shortcode)}
