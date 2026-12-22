@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock("server-only", () => ({}));
 
 import { db } from "@/lib/db";
-import { connectStoreWhatsApp } from "@/lib/whatsapp/connect";
+import { connectStoreWhatsApp, connectTestNumber } from "@/lib/whatsapp/connect";
 import { connByStore } from "@/lib/whatsapp/store";
 
 const TAG = `wac-vt-${randomUUID().slice(0, 8)}`;
@@ -109,6 +109,22 @@ describe("connectStoreWhatsApp", () => {
     expect(r.ok).toBe(true);
     expect((await db.storeWhatsApp.findUniqueOrThrow({ where: { phoneNumberId: PN } })).storeId).toBe(otherStoreId);
     expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
+  });
+
+  it("número de teste: conecta com a chave do servidor, sem código e sem sincronizar o app do celular", async () => {
+    await db.storeWhatsApp.deleteMany({ where: { phoneNumberId: PN } });
+    vi.stubEnv("WHATSAPP_TEST_TOKEN", "TESTTOKEN");
+    vi.stubEnv("WHATSAPP_TEST_WABA_ID", WABA);
+    vi.stubEnv("WHATSAPP_TEST_PHONE_ID", PN);
+    vi.stubEnv("WHATSAPP_STORES", TAG);
+    expect((await connectTestNumber(otherStoreId)).ok).toBe(false);
+    expect(calls).toHaveLength(0);
+    const r = await connectTestNumber(storeId);
+    expect(r.ok).toBe(true);
+    expect((await connByStore(storeId))?.token).toBe("TESTTOKEN");
+    expect(calls.some((c) => c.url.includes("/oauth/access_token") || c.url.includes("/smb_app_data"))).toBe(false);
+    expect(calls.some((c) => c.url.includes(`/${WABA}/subscribed_apps`) && c.method === "POST")).toBe(true);
+    await db.storeWhatsApp.deleteMany({ where: { phoneNumberId: PN } });
   });
 
   it("loja fora da lista da fase de teste: não conecta e não chama a Meta", async () => {

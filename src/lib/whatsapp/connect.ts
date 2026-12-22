@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { checkAssets, exchangeCode, requestSync, subscribeApp, WhatsAppApiError } from "./api";
-import { whatsappOpenFor } from "./config";
+import { signupEnabled, testNumberFor, whatsappOpenFor } from "./config";
 import { saveConnection, WhatsAppError } from "./store";
 
 /* ==========================================================================
@@ -32,7 +32,7 @@ const fail = (message: string): ConnectResult => ({ ok: false, message });
 
 export async function connectStoreWhatsApp(storeId: string, input: Partial<ConnectInput>): Promise<ConnectResult> {
   const store = await db.store.findUnique({ where: { id: storeId }, select: { slug: true } });
-  if (!store || !whatsappOpenFor(store.slug)) return fail("A conexão com o WhatsApp ainda não está disponível.");
+  if (!store || !signupEnabled() || !whatsappOpenFor(store.slug)) return fail("A conexão com o WhatsApp ainda não está disponível.");
   if (!validConnectInput(input)) return fail("Os dados do cadastro vieram incompletos. Toque em Conectar de novo.");
 
   const owner = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { storeId: true, status: true } });
@@ -59,6 +59,23 @@ export async function connectStoreWhatsApp(storeId: string, input: Partial<Conne
   // coexistência: a Meta pede a sincronização logo depois do cadastro (falha aqui só vai para o log)
   await requestSync(token, input.phoneNumberId);
   return { ok: true, message: "WhatsApp conectado. A partir de agora o Vitraa responde e avisa seus clientes por ele." };
+}
+
+/** Fase de teste: liga o número de teste da Meta (chave no servidor) à loja citada em WHATSAPP_STORES */
+export async function connectTestNumber(storeId: string): Promise<ConnectResult> {
+  const store = await db.store.findUnique({ where: { id: storeId }, select: { slug: true } });
+  const test = store && testNumberFor(store.slug);
+  if (!test) return fail("O número de teste não está liberado para esta loja.");
+  try {
+    const assets = await checkAssets(test.token, test.wabaId, test.phoneNumberId);
+    await subscribeApp(test.token, test.wabaId);
+    await saveConnection(storeId, { ...test, ...assets });
+  } catch (e) {
+    if (e instanceof WhatsAppError) return fail(e.message);
+    logFail("test", e);
+    return fail("A Meta não aceitou a chave ou os números de identificação do teste. Confira as variáveis WHATSAPP_TEST_ na Vercel.");
+  }
+  return { ok: true, message: "Número de teste conectado." };
 }
 
 function logFail(step: string, e: unknown) {

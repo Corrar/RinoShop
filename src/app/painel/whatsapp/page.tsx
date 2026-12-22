@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { BellRing, MessageCircle, Smartphone, Unplug } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
-import { graphVersion, whatsappOpenFor } from "@/lib/whatsapp/config";
+import { graphVersion, testNumberFor, whatsappOpenFor } from "@/lib/whatsapp/config";
 import { storeWhatsAppView } from "@/lib/whatsapp/store";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { WhatsAppConnect } from "@/components/painel/whatsapp-connect";
+import { WhatsAppTestConnect } from "@/components/painel/whatsapp-test-connect";
 import { WhatsAppSettingsForm } from "@/components/painel/whatsapp-settings-form";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,8 @@ const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_
 export default async function WhatsAppPage() {
   const { store } = await requireMerchant();
   const enabled = whatsappOpenFor(store.slug);
+  // só um sim/não: a chave do número de teste nunca sai do servidor
+  const testing = testNumberFor(store.slug) !== null;
   const conn = enabled ? await storeWhatsAppView(store.id) : null;
   const connectProps = { appId: process.env.WHATSAPP_APP_ID?.trim() ?? "", configId: process.env.WHATSAPP_CONFIG_ID?.trim() ?? "", graphVersion: graphVersion() };
   const broken = conn && (conn.status !== "CONNECTED" || conn.lastError);
@@ -52,7 +55,17 @@ export default async function WhatsAppPage() {
             ))}
           </ul>
 
-          {enabled ? (
+          {testing ? (
+            <div className="grid gap-4 rounded-[20px] border border-line p-4 sm:p-5">
+              <div>
+                <h3 className="text-[16px] font-semibold text-ink">Fase de teste</h3>
+                <p className="mt-1 text-[14px] leading-snug text-fg-2">
+                  Liga esta loja ao número de teste da Meta. Só os celulares cadastrados como destinatários de teste no app da Meta recebem as respostas. O WhatsApp da loja não muda.
+                </p>
+              </div>
+              <WhatsAppTestConnect />
+            </div>
+          ) : enabled ? (
             <div className="grid gap-4 rounded-[20px] border border-line p-4 sm:p-5">
               <div>
                 <h3 className="text-[16px] font-semibold text-ink">Antes de conectar</h3>
@@ -88,14 +101,18 @@ export default async function WhatsAppPage() {
                   {broken ? "WhatsApp desconectado" : `Conectado: ${conn.displayPhone || "número da loja"}`}
                 </h2>
                 <p className="mt-0.5 text-[14px] leading-snug text-fg-2">
-                  {broken
+                  {testing
+                    ? broken
+                      ? "A chave do número de teste venceu ou foi recusada. Gere outra na Meta, troque na Vercel e conecte de novo."
+                      : "Número de teste da Meta. Mande uma mensagem de um celular cadastrado como destinatário de teste para ver o robô responder."
+                    : broken
                     ? "A Meta avisou que a ligação caiu (o WhatsApp Business ficou muito tempo sem abrir no celular, ou o acesso foi retirado). Abra o app no celular e conecte de novo."
                     : `${conn.verifiedName ? `${conn.verifiedName}. ` : ""}Ligado desde ${fmt(conn.connectedAt)}. Abra o WhatsApp Business no celular pelo menos uma vez a cada 14 dias para a ligação não cair.`}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-start gap-2">
-              {broken && enabled && <WhatsAppConnect {...connectProps} label="Conectar de novo" />}
+              {broken && enabled && (testing ? <WhatsAppTestConnect label="Conectar de novo" /> : <WhatsAppConnect {...connectProps} label="Conectar de novo" />)}
               <ActionButton
                 action={disconnectWhatsAppAction}
                 confirm="Desconectar o WhatsApp? O Vitraa para de responder e de avisar os pedidos por ele. Seu app no celular continua igual."
