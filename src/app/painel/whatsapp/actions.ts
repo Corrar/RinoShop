@@ -4,7 +4,7 @@ import { revalidatePath } from "@/lib/public-cache";
 import { requireMerchant } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { cleanGreeting } from "@/lib/whatsapp/bot";
-import { connectStoreWhatsApp, type ConnectResult } from "@/lib/whatsapp/connect";
+import { connectStoreWhatsApp, connectTestNumber, type ConnectResult } from "@/lib/whatsapp/connect";
 import { unsubscribeApp } from "@/lib/whatsapp/api";
 import { connByStore, disconnectStore, saveWhatsAppSettings } from "@/lib/whatsapp/store";
 
@@ -15,6 +15,16 @@ export async function connectWhatsApp(input: { code?: unknown; wabaId?: unknown;
   if (!limit.ok) return { ok: false, message: `Muitas tentativas seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const r = await connectStoreWhatsApp(store.id, { code: str(input.code), wabaId: str(input.wabaId), phoneNumberId: str(input.phoneNumberId) });
+  if (r.ok) revalidatePath("/painel/whatsapp");
+  return r;
+}
+
+/** Fase de teste: liga o número de teste da Meta (nada vem do navegador) */
+export async function connectTestWhatsApp(): Promise<ConnectResult> {
+  const { store } = await requireMerchant();
+  const limit = await rateLimit(`wa-connect:${store.id}`, 8, 60 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitas tentativas seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
+  const r = await connectTestNumber(store.id);
   if (r.ok) revalidatePath("/painel/whatsapp");
   return r;
 }

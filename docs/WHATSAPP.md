@@ -97,7 +97,7 @@ colada em conversa:** elas vão direto nas variáveis da Vercel.
    - `WHATSAPP_VERIFY_TOKEN`: o texto inventado no passo 5;
    - opcional: `WHATSAPP_GRAPH_VERSION` (ex.: `v27.0`);
    - **fase de teste:** `WHATSAPP_STORES` com o endereço (slug) das lojas que podem ver e conectar, separados
-     por vírgula (ex.: `loja-teste`). Enquanto a empresa não é verificada e o app não está **Ao vivo**, só quem
+     por vírgula (ex.: `loja-de-teste`). Enquanto a empresa não é verificada e o app não está **Ao vivo**, só quem
      administra o app na Meta consegue terminar o cadastro, então as outras lojas nem veem o item. Apague a
      variável (ou deixe vazia) quando o app estiver Ao vivo: aí todas as lojas veem.
 10. Faça um novo deploy. Volte ao passo 5 e toque em **Verificar e salvar**. O item **WhatsApp** aparece no
@@ -105,9 +105,9 @@ colada em conversa:** elas vão direto nas variáveis da Vercel.
 
 ### 5. Testar e pedir a aprovação
 
-11. Antes da aprovação, só números de empresas ligadas ao próprio app conseguem conectar. Teste com um
-    número de WhatsApp Business seu (não o pessoal): conecte pelo painel de uma loja de teste, mande "Oi"
-    de outro celular, confira a resposta, mude o status de um pedido e confira o aviso.
+11. Com a empresa verificada, e antes da aprovação, só quem é administrador, desenvolvedor ou testador do app
+    consegue terminar o cadastro. Teste com um número de WhatsApp Business seu (não o pessoal): conecte pelo
+    painel da loja de teste, mande "Oi" de outro celular, mude o status de um pedido e confira o aviso.
 12. Peça a **Análise do app** com **acesso avançado** para `whatsapp_business_management` e
     `whatsapp_business_messaging`:
     - uso: "A loja do marketplace Vitraa conecta o próprio WhatsApp Business. O Vitraa responde, em nome da
@@ -116,11 +116,31 @@ colada em conversa:** elas vão direto nas variáveis da Vercel.
       "Conectado"; (b) uma mensagem chegando no número e a resposta automática, e um aviso de status do pedido.
 13. Aprovado, coloque o app em modo **Ao vivo**. Pronto: qualquer loja com WhatsApp Business conecta sozinha.
 
-## Sem CNPJ (só a fase de teste)
+## Sem CNPJ: testar com o número de teste da Meta
 
-A verificação da empresa na Meta pede documento de empresa (no Brasil: CNPJ, certificado de MEI, contrato
-social). Sem ela, dá para fazer os passos 1 (menos a verificação), 2 a 7 e 9 a 11: o app fica em modo de desenvolvimento e só quem
-administra o app conecta um número. Use `WHATSAPP_STORES` para liberar só a loja de teste. Os passos 8, 12 e 13
-(Análise do app e modo Ao vivo) esperam a verificação.
+O botão **Conectar WhatsApp** (Cadastro Incorporado) só funciona para app de **Provedor de Tecnologia**, e isso
+exige empresa verificada (CNPJ, MEI ou contrato social). Sem CNPJ, nem o número do dono do app conecta por ele.
+O que dá para fazer é usar o **número de teste** que a Meta cria de graça: o robô e os avisos funcionam de verdade,
+mas só para até 5 celulares cadastrados como destinatários de teste.
 
-Sem as quatro variáveis, o item do menu não aparece, a página mostra "Em breve" e o webhook responde 404.
+1. Em <https://developers.facebook.com/apps>, **Criar app** e escolha o caso de uso **Conectar-se com clientes pelo
+   WhatsApp**. Selecione ou crie o portfólio empresarial "Vitraa" (sem fazer a verificação).
+2. Em **Casos de uso > Personalizar > Configuração da API**: copie o **ID do número de telefone** de teste e o **ID
+   da conta** (WABA), e em **Para** cadastre os celulares que vão testar.
+3. Em <https://business.facebook.com/settings> **> Usuários do sistema**: crie um usuário **Administrador**, atribua
+   o app (controle total) e as contas do WhatsApp, e **gere um token** para o app com `whatsapp_business_messaging`
+   e `whatsapp_business_management`. O token da tela de Configuração da API vence rápido; este dura mais.
+4. Na Vercel (Produção, tipo *Sensitive*): `WHATSAPP_APP_SECRET` (chave secreta do app), `WHATSAPP_VERIFY_TOKEN`
+   (texto inventado), `WHATSAPP_TEST_TOKEN`, `WHATSAPP_TEST_WABA_ID`, `WHATSAPP_TEST_PHONE_ID` e
+   `WHATSAPP_STORES` = `loja-de-teste`. Faça um novo deploy.
+5. Em **Casos de uso > Personalizar > Configuração > Webhook**: URL `https://vitraa.com.br/api/whatsapp/webhook`, o
+   mesmo texto de verificação, e assine o campo `messages`.
+6. No painel da loja de teste: **WhatsApp > Conectar número de teste**. Mande "Oi" de um celular cadastrado.
+
+Se a mensagem não gerar resposta, coloque o app em modo **Ao vivo** (pede política de privacidade, ícone e
+categoria): com o app em desenvolvimento, a Meta não manda alguns avisos.
+
+`WHATSAPP_STORES` é obrigatória aqui: com ela vazia, o número de teste não abre para loja nenhuma. Quando o CNPJ
+sair, apague as variáveis `WHATSAPP_TEST_*`, siga a seção "Ligar" e libere as lojas.
+
+Sem as variáveis de um dos dois caminhos, o item do menu não aparece, a página mostra "Em breve" e o webhook responde 404.

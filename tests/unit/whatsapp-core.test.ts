@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { whatsappOpenFor } from "@/lib/whatsapp/config";
+import { signupEnabled, testNumberFor, whatsappEnabled, whatsappOpenFor } from "@/lib/whatsapp/config";
 import { sameWaId, waIdsForPhone } from "@/lib/whatsapp/phone";
 import { validSignature } from "@/lib/whatsapp/signature";
 import { parseWebhook } from "@/lib/whatsapp/webhook";
@@ -161,5 +161,43 @@ describe("lojas liberadas (fase de teste)", () => {
     vi.stubEnv("WHATSAPP_APP_ID", "");
     vi.stubEnv("WHATSAPP_STORES", "loja-teste");
     expect(whatsappOpenFor("loja-teste")).toBe(false);
+  });
+});
+
+describe("número de teste da Meta (sem CNPJ)", () => {
+  const testOn = () => {
+    for (const k of ["WHATSAPP_APP_ID", "WHATSAPP_CONFIG_ID"]) vi.stubEnv(k, "");
+    vi.stubEnv("WHATSAPP_APP_SECRET", "S");
+    vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "V");
+    vi.stubEnv("WHATSAPP_TEST_TOKEN", "TOK");
+    vi.stubEnv("WHATSAPP_TEST_WABA_ID", "111222333");
+    vi.stubEnv("WHATSAPP_TEST_PHONE_ID", "444555666");
+    vi.stubEnv("WHATSAPP_STORES", "loja-teste");
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("liga só para a loja da lista, sem precisar do Cadastro Incorporado", () => {
+    testOn();
+    expect(whatsappEnabled()).toBe(true);
+    expect(signupEnabled()).toBe(false);
+    expect(whatsappOpenFor("loja-teste")).toBe(true);
+    expect(testNumberFor("Loja-Teste")).toEqual({ token: "TOK", wabaId: "111222333", phoneNumberId: "444555666" });
+    expect(testNumberFor("outra")).toBeNull();
+  });
+
+  it("lista vazia: o número de teste não abre para loja nenhuma", () => {
+    testOn();
+    vi.stubEnv("WHATSAPP_STORES", "");
+    expect(testNumberFor("loja-teste")).toBeNull();
+    expect(whatsappOpenFor("loja-teste")).toBe(false);
+  });
+
+  it("falta uma das três variáveis ou o segredo do app: desligado", () => {
+    testOn();
+    vi.stubEnv("WHATSAPP_TEST_PHONE_ID", "");
+    expect(whatsappEnabled()).toBe(false);
+    testOn();
+    vi.stubEnv("WHATSAPP_APP_SECRET", "");
+    expect(testNumberFor("loja-teste")).toBeNull();
   });
 });
