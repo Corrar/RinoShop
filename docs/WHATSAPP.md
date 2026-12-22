@@ -95,7 +95,11 @@ colada em conversa:** elas vão direto nas variáveis da Vercel.
    - `WHATSAPP_APP_SECRET`: a **Chave secreta do app** (mesma tela);
    - `WHATSAPP_CONFIG_ID`: o ID da configuração do passo 7;
    - `WHATSAPP_VERIFY_TOKEN`: o texto inventado no passo 5;
-   - opcional: `WHATSAPP_GRAPH_VERSION` (ex.: `v27.0`).
+   - opcional: `WHATSAPP_GRAPH_VERSION` (ex.: `v27.0`);
+   - **fase de teste:** `WHATSAPP_STORES` com o endereço (slug) das lojas que podem ver e conectar, separados
+     por vírgula (ex.: `loja-teste`). Enquanto a empresa não é verificada e o app não está **Ao vivo**, só quem
+     administra o app na Meta consegue terminar o cadastro, então as outras lojas nem veem o item. Apague a
+     variável (ou deixe vazia) quando o app estiver Ao vivo: aí todas as lojas veem.
 10. Faça um novo deploy. Volte ao passo 5 e toque em **Verificar e salvar**. O item **WhatsApp** aparece no
     menu do painel.
 
@@ -111,5 +115,12 @@ colada em conversa:** elas vão direto nas variáveis da Vercel.
     - grave dois vídeos de tela: (a) painel > WhatsApp > Conectar, janela da Meta até o fim, painel mostrando
       "Conectado"; (b) uma mensagem chegando no número e a resposta automática, e um aviso de status do pedido.
 13. Aprovado, coloque o app em modo **Ao vivo**. Pronto: qualquer loja com WhatsApp Business conecta sozinha.
+
+## Sem CNPJ (só a fase de teste)
+
+A verificação da empresa na Meta pede documento de empresa (no Brasil: CNPJ, certificado de MEI, contrato
+social). Sem ela, dá para fazer os passos 1 (menos a verificação), 2 a 7 e 9 a 11: o app fica em modo de desenvolvimento e só quem
+administra o app conecta um número. Use `WHATSAPP_STORES` para liberar só a loja de teste. Os passos 8, 12 e 13
+(Análise do app e modo Ao vivo) esperam a verificação.
 
 Sem as quatro variáveis, o item do menu não aparece, a página mostra "Em breve" e o webhook responde 404.

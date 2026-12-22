@@ -23,3 +23,16 @@ export const graphBase = () => `https://graph.facebook.com/${graphVersion()}`;
 export const SERVICE_WINDOW_MS = 24 * 3_600_000 - 10 * 60_000;
 /** contato sem mensagem há mais que isto é apagado (só guardamos número, nome e horários) */
 export const CONTACT_RETENTION_MS = 90 * 24 * 3_600_000;
+
+/**
+ * Fase de teste (antes da verificação da empresa na Meta, só quem administra o app consegue
+ * terminar o cadastro): WHATSAPP_STORES = slugs separados por vírgula. Vazio = todas as lojas.
+ */
+export function whatsappOpenFor(slug: string): boolean {
+  if (!whatsappEnabled()) return false;
+  const list = (process.env.WHATSAPP_STORES ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.length === 0 || list.includes(slug.toLowerCase());
+}
