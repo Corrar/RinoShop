@@ -135,7 +135,7 @@ export default async function PrivacyPage() {
         <li id="whatsapp">
           WhatsApp (Meta): se a loja conecta o WhatsApp Business dela ao {s.platformName}, as mensagens que você manda para o
           número da loja passam pela Meta e pelo {s.platformName}, que responde em nome da loja com o link do cardápio e avisa
-          o andamento do seu pedido nessa conversa. Guardamos só o seu número, o nome do seu perfil no WhatsApp e o horário da
+          o andamento do seu pedido nessa conversa. Guardamos só o seu número (ou o identificador do WhatsApp, se você usa nome de usuário), o nome do seu perfil e o horário da
           última mensagem (não guardamos o texto das conversas), e apagamos esses dados depois de 90 dias sem mensagem ou
           quando a loja desconecta. Para parar de receber as respostas automáticas, é só pedir à loja na própria conversa.
         </li>

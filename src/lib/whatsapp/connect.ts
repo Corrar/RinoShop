@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { checkAssets, exchangeCode, requestSync, subscribeApp, WhatsAppApiError } from "./api";
+import { checkAppSecret, checkAssets, exchangeCode, requestSync, subscribeApp, WhatsAppApiError } from "./api";
 import { signupEnabled, testNumberFor, whatsappOpenFor } from "./config";
 import { saveConnection, WhatsAppError } from "./store";
 
@@ -67,6 +67,8 @@ export async function connectTestNumber(storeId: string): Promise<ConnectResult>
   const test = store && testNumberFor(store.slug);
   if (!test) return fail("O número de teste não está liberado para esta loja.");
   try {
+    if (!(await checkAppSecret(test.token, test.phoneNumberId)))
+      return fail("A chave secreta (WHATSAPP_APP_SECRET na Vercel) não é a deste app da Meta. Copie de novo em Configurações do app > Básico, troque na Vercel e publique.");
     const assets = await checkAssets(test.token, test.wabaId, test.phoneNumberId);
     await subscribeApp(test.token, test.wabaId);
     await saveConnection(storeId, { ...test, ...assets });

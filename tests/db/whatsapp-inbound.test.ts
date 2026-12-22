@@ -161,12 +161,17 @@ describe("rota do webhook", () => {
   });
 
   it("sem assinatura válida: 401 e nada acontece; com assinatura: responde", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const body = JSON.stringify({
       object: "whatsapp_business_account",
       entry: [{ id: WABA, changes: [{ field: "messages", value: { metadata: { phone_number_id: PN }, contacts: [{ wa_id: "5518990000008", profile: { name: "Ana" } }], messages: [{ from: "5518990000008", id: "m10", timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: "Oi" } }] } }] }],
     });
     const forged = await POST(new Request("http://x/api/whatsapp/webhook", { method: "POST", body, headers: { "x-hub-signature-256": sign(body + "x") } }));
     expect(forged.status).toBe(401);
+    // a recusa fica no registro, sem dados do cliente (senão a chave errada passa despercebida)
+    const line = warn.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(line).toContain("bad_signature");
+    expect(line).not.toContain("5518990000008");
     expect(sent).toHaveLength(0);
     const real = await POST(new Request("http://x/api/whatsapp/webhook", { method: "POST", body, headers: { "x-hub-signature-256": sign(body) } }));
     expect(real.status).toBe(200);
