@@ -111,6 +111,13 @@ describe("connectStoreWhatsApp", () => {
     expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
   });
 
+  it("loja fora da lista da fase de teste: não conecta e não chama a Meta", async () => {
+    vi.stubEnv("WHATSAPP_STORES", "outra-loja");
+    const r = await connectStoreWhatsApp(storeId, { ...input, phoneNumberId: "9876543210" });
+    expect(r.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
   it("sem as variáveis da Meta: indisponível", async () => {
     vi.stubEnv("WHATSAPP_CONFIG_ID", "");
     const r = await connectStoreWhatsApp(storeId, input);

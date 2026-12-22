@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { checkAssets, exchangeCode, requestSync, subscribeApp, WhatsAppApiError } from "./api";
-import { whatsappEnabled } from "./config";
+import { whatsappOpenFor } from "./config";
 import { saveConnection, WhatsAppError } from "./store";
 
 /* ==========================================================================
@@ -31,7 +31,8 @@ export function validConnectInput(i: Partial<ConnectInput>): i is ConnectInput {
 const fail = (message: string): ConnectResult => ({ ok: false, message });
 
 export async function connectStoreWhatsApp(storeId: string, input: Partial<ConnectInput>): Promise<ConnectResult> {
-  if (!whatsappEnabled()) return fail("A conexão com o WhatsApp ainda não está disponível.");
+  const store = await db.store.findUnique({ where: { id: storeId }, select: { slug: true } });
+  if (!store || !whatsappOpenFor(store.slug)) return fail("A conexão com o WhatsApp ainda não está disponível.");
   if (!validConnectInput(input)) return fail("Os dados do cadastro vieram incompletos. Toque em Conectar de novo.");
 
   const owner = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { storeId: true, status: true } });

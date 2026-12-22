@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { sameWaId, waIdsForPhone } from "@/lib/whatsapp/phone";
 import { validSignature } from "@/lib/whatsapp/signature";
 import { parseWebhook } from "@/lib/whatsapp/webhook";
@@ -134,5 +135,31 @@ describe("saudação do lojista", () => {
     expect(cleanGreeting("  Oi\u0007 tudo bem?\r\n\r\n\r\n\r\nBem-vindo ")).toBe("Oi tudo bem?\n\nBem-vindo");
     expect(cleanGreeting("x".repeat(GREETING_MAX + 50))).toHaveLength(GREETING_MAX);
     expect(cleanGreeting(null)).toBe("");
+  });
+});
+
+describe("lojas liberadas (fase de teste)", () => {
+  const on = () => {
+    vi.stubEnv("WHATSAPP_APP_ID", "A");
+    vi.stubEnv("WHATSAPP_APP_SECRET", "S");
+    vi.stubEnv("WHATSAPP_CONFIG_ID", "C");
+    vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "V");
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("sem lista: todas as lojas; com lista: só as citadas (sem diferenciar maiúsculas e espaços)", () => {
+    on();
+    vi.stubEnv("WHATSAPP_STORES", "");
+    expect(whatsappOpenFor("qualquer")).toBe(true);
+    vi.stubEnv("WHATSAPP_STORES", " loja-teste , Pastelaria ");
+    expect(whatsappOpenFor("loja-teste")).toBe(true);
+    expect(whatsappOpenFor("pastelaria")).toBe(true);
+    expect(whatsappOpenFor("burguer-do-ze")).toBe(false);
+  });
+
+  it("sem as chaves da Meta: fechado para todas", () => {
+    vi.stubEnv("WHATSAPP_APP_ID", "");
+    vi.stubEnv("WHATSAPP_STORES", "loja-teste");
+    expect(whatsappOpenFor("loja-teste")).toBe(false);
   });
 });

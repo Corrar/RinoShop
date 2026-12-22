@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BellRing, MessageCircle, Smartphone, Unplug } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
-import { graphVersion, whatsappEnabled } from "@/lib/whatsapp/config";
+import { graphVersion, whatsappOpenFor } from "@/lib/whatsapp/config";
 import { storeWhatsAppView } from "@/lib/whatsapp/store";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
@@ -24,7 +24,7 @@ const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_
 
 export default async function WhatsAppPage() {
   const { store } = await requireMerchant();
-  const enabled = whatsappEnabled();
+  const enabled = whatsappOpenFor(store.slug);
   const conn = enabled ? await storeWhatsAppView(store.id) : null;
   const connectProps = { appId: process.env.WHATSAPP_APP_ID?.trim() ?? "", configId: process.env.WHATSAPP_CONFIG_ID?.trim() ?? "", graphVersion: graphVersion() };
   const broken = conn && (conn.status !== "CONNECTED" || conn.lastError);
