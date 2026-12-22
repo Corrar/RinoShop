@@ -52,3 +52,7 @@ export function cleanGreeting(raw: unknown) {
     .trim()
     .slice(0, GREETING_MAX);
 }
+
+/** lastError da loja quando a Meta bloqueou os envios da conta (a ligação continua de pé) */
+export const SEND_BLOCKED = "SEND_BLOCKED";
+export const sendBlocked = (lastError: string | null | undefined) => Boolean(lastError?.startsWith(SEND_BLOCKED));

@@ -8,6 +8,7 @@ vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/ser
 
 import { db } from "@/lib/db";
 import { processEvents } from "@/lib/whatsapp/inbound";
+import { sendBlocked } from "@/lib/whatsapp/bot";
 import { saveConnection } from "@/lib/whatsapp/store";
 import { GET, POST } from "@/app/api/whatsapp/webhook/route";
 
@@ -36,6 +37,11 @@ beforeEach(() => {
       sent.push({ to: b.to, body: b.text.body });
       return new Response(JSON.stringify({ messages: [{ id: `wamid.out${sent.length}` }] }), { status: 200 });
     }
+    if (String(url).includes("fields=health_status"))
+      return new Response(
+        JSON.stringify({ health_status: { can_send_message: "BLOCKED", entities: [{ entity_type: "BUSINESS", id: "9", can_send_message: "BLOCKED", errors: [{ error_code: 141010, error_description: "Restricted", possible_solution: "Appeal" }] }, { entity_type: "APP", id: "8", can_send_message: "AVAILABLE" }] } }),
+        { status: 200 },
+      );
     return new Response("{}", { status: 404 });
   });
 });
@@ -184,5 +190,37 @@ describe("rota do webhook", () => {
     expect((await db.storeWhatsApp.findUniqueOrThrow({ where: { storeId } })).status).toBe("DISCONNECTED");
     await processEvents([inbound("5518990000009", "m11", "Oi")]);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("resposta que a Meta não entregou", () => {
+  const conn = () => db.storeWhatsApp.findUniqueOrThrow({ where: { storeId } });
+  // os testes de cima deixam a loja desconectada
+  beforeEach(() => saveConnection(storeId, { wabaId: WABA, phoneNumberId: PN, displayPhone: "", verifiedName: "", token: "TOKEN" }));
+
+  it("conta bloqueada: avisa no painel com o motivo no registro, e o cliente não conta como respondido", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const t = Date.now();
+    await processEvents([inbound("5518990000030", "m30", "Oi", new Date(t))]);
+    // o aviso da Meta pode trazer o número sem o nono dígito
+    await processEvents([{ kind: "failed", phoneNumberId: PN, waId: "551890000030", code: 131031 }]);
+    expect(sendBlocked((await conn()).lastError)).toBe(true);
+    const log = err.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(log).toContain("141010");
+    expect(log).not.toContain("90000030");
+    err.mockRestore();
+    // próxima mensagem: tenta de novo em vez de ficar 12 h quieto
+    await processEvents([inbound("5518990000030", "m31", "Oi?", new Date(t + 1000))]);
+    expect(sent).toHaveLength(2);
+    // voltou a entregar: o painel volta ao normal
+    await processEvents([{ kind: "delivered", phoneNumberId: PN }]);
+    expect((await conn()).lastError).toBeNull();
+  });
+
+  it("falha só daquele cliente: não marca a loja como bloqueada", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await processEvents([{ kind: "failed", phoneNumberId: PN, waId: "5518990000031", code: 131026 }]);
+    err.mockRestore();
+    expect((await conn()).lastError).toBeNull();
   });
 });

@@ -3,11 +3,11 @@ import { db } from "@/lib/db";
 import { NO_HOURS_LABEL, openState } from "@/lib/hours";
 import { orderToken } from "@/lib/orders";
 import { siteUrl } from "@/lib/site";
-import { WhatsAppAuthError, sendText } from "./api";
+import { WhatsAppAuthError, sendHealth, sendText } from "./api";
 import { botDecision, greetingText, orderAckText, orderRefFromText } from "./bot";
 import { sameWaId } from "./phone";
 import type { WebhookEvent } from "./webhook";
-import { type Connection, connByPhoneNumberId, markBotReplied, markDisconnected, markTokenError, recordEcho, recordInbound } from "./store";
+import { type Connection, clearBotReply, clearSendBlocked, connByPhoneNumberId, markBotReplied, markDisconnected, markSendBlocked, markTokenError, recordEcho, recordInbound } from "./store";
 
 /* O que o Vitraa faz com cada aviso da Meta (roda depois de responder 200). Nunca lança. */
 
@@ -22,6 +22,8 @@ export async function processEvents(events: WebhookEvent[]) {
     try {
       if (ev.kind === "inbound") await onInbound(ev);
       else if (ev.kind === "echo") await onEcho(ev);
+      else if (ev.kind === "failed") await onFailed(ev);
+      else if (ev.kind === "delivered") await clearSendBlocked(ev.phoneNumberId);
       else await onDisconnected(ev);
     } catch (e) {
       console.error(JSON.stringify({ event: "wa_event_failed", kind: ev.kind, error: e instanceof Error ? e.message.slice(0, 160) : "erro" }));
@@ -73,6 +75,20 @@ async function onInbound(ev: Extract<WebhookEvent, { kind: "inbound" }>) {
 async function onEcho(ev: Extract<WebhookEvent, { kind: "echo" }>) {
   const conn = await connByPhoneNumberId(ev.phoneNumberId);
   if (conn) await recordEcho(conn.storeId, ev.waId, ev.at);
+}
+
+/** a conta inteira não pode enviar: 131031 conta bloqueada, 368 suspensa por um tempo */
+const ACCOUNT_BLOCKED = new Set([131031, 368]);
+
+async function onFailed(ev: Extract<WebhookEvent, { kind: "failed" }>) {
+  const conn = await connByPhoneNumberId(ev.phoneNumberId);
+  if (!conn) return;
+  if (ev.waId) await clearBotReply(conn.storeId, ev.waId);
+  const blocked = ev.code !== null && ACCOUNT_BLOCKED.has(ev.code);
+  if (blocked && ev.code !== null) await markSendBlocked(conn.storeId, ev.code);
+  // o motivo vem da Meta e fala da conta, não do cliente
+  const health = blocked ? await sendHealth(conn.token, conn.phoneNumberId).catch((e) => (e instanceof Error ? e.message : "erro")) : undefined;
+  console.error(JSON.stringify({ event: "wa_not_delivered", storeId: conn.storeId, code: ev.code, health }));
 }
 
 async function onDisconnected(ev: Extract<WebhookEvent, { kind: "disconnected" }>) {
