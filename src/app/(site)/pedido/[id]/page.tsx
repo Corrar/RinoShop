@@ -8,6 +8,8 @@ import { OrderTracker } from "@/components/site/order-tracker";
 import { pushPublicKey, remindStoreLater } from "@/lib/push";
 import { storeKindOf } from "@/lib/verticals";
 import { canAskReview } from "@/lib/ratings";
+import { guestStampOffer } from "@/lib/claim-order";
+import { getLoyaltyCard } from "@/lib/loyalty-server";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
 
@@ -23,6 +25,9 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   // pode avaliar por este pedido (sem conta ou seu): pedido de outra conta não oferece as estrelas
   const askReview = order.status !== "CANCELLED" && order.claimable && (await canAskReview(order.store.id, user?.id ?? null));
   const reviewUnavailable = sp.avaliar === "indisponivel";
+  // pedido sem conta numa loja com cartão fidelidade: convida a guardar e ganhar o selo
+  const stampOffer = await guestStampOffer(order.id, user?.id ?? null);
+  const saved = sp.guardado === "sim" && user ? { card: await getLoyaltyCard(order.store.id, user.id) } : null;
   // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
   const renderedAt = new Date().getTime();
 
@@ -33,7 +38,19 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           Não deu para avaliar por este pedido: ele está em outra conta ou a loja não recebe avaliações agora.
         </p>
       )}
+      {sp.guardado === "nao" && (
+        <p role="status" className="mb-4 rounded-[14px] bg-sunken/70 px-3.5 py-2.5 text-[13.5px] leading-snug text-fg-2">
+          Não deu para guardar este pedido na sua conta: ele pode já estar em outra conta.
+        </p>
+      )}
+      {saved && (
+        <p role="status" className="mb-4 rounded-[14px] bg-mint-soft px-3.5 py-2.5 text-[13.5px] font-medium leading-snug text-mint">
+          Pedido guardado na sua conta.
+          {saved.card && saved.card.stamps > 0 && ` Você tem ${saved.card.stamps} ${saved.card.stamps === 1 ? "selo" : "selos"} nesta loja.`}
+        </p>
+      )}
       <OrderTracker
+        stampOffer={stampOffer}
         token={token}
         pushKey={pushKey}
         renderedAt={renderedAt}

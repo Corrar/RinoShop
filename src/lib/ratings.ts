@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
+import { claimOrder } from "./claim-order";
 import { tokenMatches } from "./orders";
 
 /**
@@ -107,7 +108,6 @@ export async function reviewTarget(orderId: string, token: string | null, userId
   const kind = judge(o, token, userId);
   if (!o || kind === "no") return { ok: false };
   if (kind === "owned") return { ok: true, slug: o.store.slug };
-  // só liga se continuar sem dono (duas contas com o mesmo link: a primeira fica)
-  const claimed = await db.order.updateMany({ where: { id: o.id, userId: null }, data: { userId } });
-  return claimed.count ? { ok: true, slug: o.store.slug } : { ok: false };
+  // só liga se continuar sem dono (duas contas com o mesmo link: a primeira fica) e dá o selo do cartão
+  return claimOrder(o.id, token, userId);
 }

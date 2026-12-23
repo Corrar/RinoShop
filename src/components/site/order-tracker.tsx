@@ -5,7 +5,7 @@ import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Star, Store as StoreIcon, X } from "lucide-react";
+import { Bell, BellRing, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
 import { amIWatching, cancelMyOrder, unwatchMyOrder, watchMyOrder } from "@/app/(site)/pedido/[id]/actions";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
@@ -19,6 +19,7 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { toast } from "@/components/ui/toast";
 import { runAction } from "@/lib/safe-action";
 import type { OrderPixView } from "@/lib/order-pix";
+import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
 import { OrderPixCard } from "@/components/site/order-pix-card";
 
 /* ==========================================================================
@@ -102,6 +103,7 @@ export function OrderTracker({
   renderedAt,
   askReview = false,
   reviewNeedsLogin = false,
+  stampOffer = null,
 }: {
   order: OrderView;
   initial: Snapshot;
@@ -113,6 +115,8 @@ export function OrderTracker({
   askReview?: boolean;
   /** sem login: a estrela leva para entrar antes de avaliar */
   reviewNeedsLogin?: boolean;
+  /** pedido sem conta que vale selo no cartão fidelidade da loja */
+  stampOffer?: { goal: number; label: string } | null;
 }) {
   const [snap, setSnap] = useState(initial);
   const [pending, start] = useTransition();
@@ -304,6 +308,7 @@ export function OrderTracker({
                 );
               })}
             </ol>
+            {stampOffer && <StampOffer href={saveHref(order.id, token)} offer={stampOffer} />}
             {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
           </>
         )}
@@ -545,6 +550,23 @@ function PushToggle({ orderId, token, pushKey }: { orderId: string; token: strin
       {on ? <BellRing className="size-4" /> : <Bell className="size-4" />}
       {on ? "Avisos ligados" : "Avisar no celular"}
     </button>
+  );
+}
+
+/**
+ * Pedido feito sem conta numa loja com cartão fidelidade: entrar guarda o pedido e vale o selo.
+ * Link comum (<a>), sem pré-carregamento: o destino depende do login.
+ */
+function StampOffer({ href, offer }: { href: string; offer: { goal: number; label: string } }) {
+  return (
+    <a href={href} className="press mt-5 flex items-center gap-3 rounded-[14px] bg-coral-soft py-3 pl-3.5 pr-3">
+      <Stamp className="size-5 shrink-0 text-coral" />
+      <span className="min-w-0 flex-1 text-[13.5px] leading-snug text-fg-2">
+        <b className="block font-semibold text-ink">Este pedido vale 1 selo</b>
+        Junte {offer.goal} e ganhe {offer.label}.
+      </span>
+      <span className="shrink-0 rounded-full bg-ink px-3.5 py-2 text-[13px] font-semibold text-on-ink">Guardar</span>
+    </a>
   );
 }
 
