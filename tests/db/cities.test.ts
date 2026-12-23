@@ -58,9 +58,11 @@ afterAll(async () => {
 });
 
 describe("cidades atendidas", () => {
-  it("Rinópolis, Piacatu, Parapuã e Martinópolis, com nome sem acento e caixa diferente", () => {
-    expect(SERVED_CITIES.map((c) => c.name)).toEqual(["Rinópolis", "Piacatu", "Parapuã", "Martinópolis"]);
-    expect(SERVED_CITIES_TEXT).toBe("Rinópolis, Piacatu, Parapuã e Martinópolis");
+  it("Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão, com nome sem acento e caixa diferente", () => {
+    expect(SERVED_CITIES.map((c) => c.name)).toEqual(["Rinópolis", "Piacatu", "Parapuã", "Martinópolis", "Salmourão"]);
+    expect(SERVED_CITIES_TEXT).toBe("Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão");
+    expect(servedCityByName("SALMOURAO", "sp")?.id).toBe(3545100);
+    expect(servedCityBySlug("salmourao")?.name).toBe("Salmourão");
     expect(servedCityByName("MARTINOPOLIS", "sp")?.id).toBe(3529203);
     expect(servedCityBySlug("martinopolis")?.name).toBe("Martinópolis");
     expect(servedCityByName("parapua", "SP")?.id).toBe(3536000);
