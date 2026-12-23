@@ -20,6 +20,7 @@ import { progressText, rewardLabel } from "@/lib/loyalty";
 import { resolveLook } from "@/lib/loyalty-look";
 import { LoyaltyCardFace } from "@/components/site/loyalty/stamp-card";
 import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
+import { NearbyHint } from "@/components/site/loyalty/nearby-hint";
 import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
@@ -275,6 +276,7 @@ function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; user
           );
         })}
       </ul>
+      {wallet && <NearbyHint className="mt-4" />}
     </Card>
   );
 }

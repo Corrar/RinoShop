@@ -8,6 +8,9 @@ import { SERVED_CITIES, servedCityByName, type ServedCity } from "@/lib/served-c
 /** mais longe que isso do centro não é a cidade (mesma régua do mapa, lib/geo.ts) */
 export const STORE_GPS_MAX_KM = 12;
 
+/** "Estou na loja": com erro maior que isto (metros) o aviso cairia na quadra errada */
+export const STORE_SPOT_MAX_M = 60;
+
 export type Pin = { lat: number; lng: number };
 
 function km(a: Pin, b: Pin) {

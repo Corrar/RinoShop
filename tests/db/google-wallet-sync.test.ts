@@ -207,6 +207,23 @@ describe("loja e conta", () => {
     await db.store.update({ where: { id: store.id }, data: { loyaltyEnabled: true } });
   });
 
+  it("aviso perto da loja: o ponto vai na classe só com endereço público", async () => {
+    const classBody = () => JSON.parse(google().find((x) => x.method === "POST" && x.url.endsWith("/loyaltyClass"))!.body);
+    const keep = { address: store.address as string, latitude: store.latitude as number | null, longitude: store.longitude as number | null };
+    try {
+      await db.store.update({ where: { id: store.id }, data: { address: "Rua das Flores, 10", latitude: -21.7241, longitude: -50.71986 } });
+      await addCardToGoogleWallet(user.id, store.id);
+      expect(classBody().merchantLocations).toEqual([{ latitude: -21.7241, longitude: -50.71986 }]);
+      calls = [];
+      // atende em casa e não mostra o endereço: o ponto não sai do Vitraa
+      await db.store.update({ where: { id: store.id }, data: { address: "" } });
+      await addCardToGoogleWallet(user.id, store.id);
+      expect(classBody().merchantLocations).toEqual([]);
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: keep });
+    }
+  });
+
   it("excluir a conta: os cartões do cliente ficam inativos no Google", async () => {
     await addCardToGoogleWallet(user.id, store.id);
     calls = [];

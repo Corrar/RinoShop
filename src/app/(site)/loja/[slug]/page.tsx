@@ -47,6 +47,7 @@ import { localDayKey } from "@/lib/dates";
 import { getLoyaltyCard, getRewardProduct } from "@/lib/loyalty-server";
 import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
 import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
+import { NearbyHint } from "@/components/site/loyalty/nearby-hint";
 import { walletOpenTo } from "@/lib/google-wallet";
 
 
@@ -412,7 +413,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                 loginHref={loginHref}
                 walletSlot={
                   // Carteira do Google: só para cliente logado, com o programa ligado
-                  user && walletOpenTo(user.role) && !isOwner && loyaltyOn.enabled ? <GoogleWalletButton storeId={store.id} className="mt-4" /> : null
+                  user && walletOpenTo(user.role) && !isOwner && loyaltyOn.enabled ? (
+                    <>
+                      <GoogleWalletButton storeId={store.id} className="mt-4" />
+                      {store.latitude != null && store.address.trim() && <NearbyHint className="mt-3" />}
+                    </>
+                  ) : null
                 }
                 className="mt-5"
               />

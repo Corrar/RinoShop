@@ -85,6 +85,10 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
                 q: "Posso guardar o cartão fidelidade na Carteira do Google?",
                 a: "Pode, no Android: toque em “Adicionar à Carteira do Google” na página da loja ou no seu Perfil. O cartão se atualiza sozinho a cada selo e avisa quando o prêmio for liberado.",
               },
+              {
+                q: "O cartão aparece sozinho quando passo perto da loja?",
+                a: "Pode aparecer, no Android, para quem guardou o cartão na Carteira do Google. No celular, abra Configurações › Apps › Carteira do Google › Permissões › Localização, escolha “Permitir o tempo todo” com “Local exato” ligado e deixe as notificações da Carteira ligadas. Quem confere se você está perto é o Google: o Vitraa e a loja não recebem sua localização.",
+              },
             ]
           : []),
       ],
