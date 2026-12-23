@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isKitPiece, kitFilename } from "@/lib/promo-kit";
+import { getKitCard } from "@/lib/queries/kit-card";
 import { kitImage } from "@/lib/promo-kit-image";
+import { loyaltyStoreSelect } from "@/lib/loyalty-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { siteUrl } from "@/lib/site";
 import { storeKindOf } from "@/lib/verticals";
@@ -10,7 +12,7 @@ import { recordKitShare } from "@/lib/queries/readiness";
 
 /**
  * Peças do kit de divulgação da loja de quem está logado: /api/painel/kit/cartaz e
- * /api/painel/kit/status (PNG). `?baixar=1` devolve como arquivo para salvar.
+ * /api/painel/kit/status e /api/painel/kit/fidelidade (PNG; este só com o cartão ligado). `?baixar=1` devolve como arquivo para salvar.
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[piece]">) {
   const { piece } = await ctx.params;
@@ -20,15 +22,18 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
   const store = await db.store.findFirst({
     where: { ownerId: user.id, deletedAt: null },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, category: { select: { slug: true } } },
+    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, loyaltyCardColor: true, ...loyaltyStoreSelect, category: { select: { slug: true } } },
   });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
   // gerar imagem custa processamento: um limite folgado por loja evita abuso
   if (!(await rateLimit(`kit:${store.id}`, 60, 10 * 60)).ok) return NextResponse.json({ error: "too_many" }, { status: 429 });
 
+  const card = piece === "fidelidade" ? await getKitCard(store) : null;
+  if (piece === "fidelidade" && !card) return NextResponse.json({ error: "loyalty_off" }, { status: 409 });
+
   const res = await kitImage(
     piece,
-    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) },
+    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), ...(card ? { card } : {}) },
     siteUrl(),
   );
   if (new URL(request.url).searchParams.get("baixar") === "1") {

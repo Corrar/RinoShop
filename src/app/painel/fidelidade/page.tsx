@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Gift } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Gift, QrCode } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { money, number } from "@/lib/format";
 import { loyaltyRules, loyaltyStarters } from "@/lib/loyalty";
@@ -76,6 +77,19 @@ export default async function FidelidadePage() {
         logoUrl={store.logoUrl}
         coverUrl={store.coverUrl}
       />
+
+      {store.loyaltyEnabled && (
+        <Link href="/painel/divulgar#fidelidade" className={`${SURFACE} flex items-center gap-4 p-5 sm:p-6`}>
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
+            <QrCode className="size-6" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <b className="block text-[16px] font-semibold text-ink">Cartaz com QR code</b>
+            <span className="mt-0.5 block text-[13px] leading-snug text-fg-2">Imprima para o balcão: o cliente aponta a câmera e pega o cartão.</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-fg-3" />
+        </Link>
+      )}
 
       {walletOpenTo(user.role) && (
         <section className={`${SURFACE} p-5 sm:p-6`}>

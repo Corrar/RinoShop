@@ -1,9 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Download, QrCode } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { KIT_PIECES, kitCopy, kitDisplayUrl, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { KIT_PIECES, cardDisplayUrl, cardShareText, cardUrl, kitCopy, kitDisplayUrl, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { getKitCard } from "@/lib/queries/kit-card";
 import { siteUrl } from "@/lib/site";
 import { storeKindOf } from "@/lib/verticals";
 import { BigHeader } from "@/components/painel/surface";
@@ -22,6 +24,9 @@ export default async function DivulgarPage() {
   since.setDate(since.getDate() - DAYS);
   const visits = await db.storeEvent.count({ where: { storeId: store.id, type: "VIEW", source: "QR", createdAt: { gte: since } } });
   const copy = kitCopy(kind);
+  const card = await getKitCard(store);
+  const pieces = KIT_PIECES.filter((p) => p.id !== "fidelidade");
+  const cardPiece = KIT_PIECES.find((p) => p.id === "fidelidade")!;
   const active = store.status === "ACTIVE";
 
   return (
@@ -58,7 +63,7 @@ export default async function DivulgarPage() {
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        {KIT_PIECES.map((p) => (
+        {pieces.map((p) => (
           <section key={p.id} className="grid content-start gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
             <div>
               <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">{p.label}</h2>
@@ -84,6 +89,45 @@ export default async function DivulgarPage() {
           </section>
         ))}
       </div>
+
+      <section id="fidelidade" className="grid scroll-mt-24 gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+        <div>
+          <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">{cardPiece.label}</h2>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{cardPiece.hint}</p>
+        </div>
+        {card ? (
+          <>
+            <div className="grid place-items-center rounded-[20px] bg-sunken p-4">
+              <img
+                src={`/api/painel/kit/${cardPiece.id}`}
+                width={cardPiece.width}
+                height={cardPiece.height}
+                alt={`${cardPiece.label} de ${store.name}: ${card.every}, ganhe ${card.prize}`}
+                loading="lazy"
+                className="h-auto max-h-[460px] w-auto max-w-full rounded-[10px] shadow-pop"
+              />
+            </div>
+            <a
+              href={`/api/painel/kit/${cardPiece.id}?baixar=1`}
+              download
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-semibold text-on-ink"
+            >
+              <Download className="size-4" /> Baixar cartaz do cartão
+            </a>
+            <p className="text-[13px] leading-snug text-fg-2">Mudou o prêmio ou a quantidade de selos? Baixe e imprima de novo: o cartaz mostra a regra de hoje.</p>
+            <PromoKitShare label="Link do cartão fidelidade" url={cardUrl(base, store.slug)} display={cardDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(cardShareText(store.name, card, cardUrl(base, store.slug)))} />
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[20px] bg-sunken p-4">
+            <p className="min-w-0 flex-1 basis-[220px] text-[14px] leading-snug text-fg">
+              {store.loyaltyEnabled ? "O produto do prêmio está fora do ar. Escolha outro para gerar o cartaz." : "Ligue o cartão fidelidade e o cartaz aparece aqui, já com o seu prêmio."}
+            </p>
+            <Link href="/painel/fidelidade" className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink">
+              {store.loyaltyEnabled ? "Escolher o prêmio" : "Ligar o cartão"}
+            </Link>
+          </div>
+        )}
+      </section>
 
       <section className="grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
         <div>

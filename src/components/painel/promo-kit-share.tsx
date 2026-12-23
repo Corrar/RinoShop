@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { markKitShared } from "@/app/painel/divulgar/actions";
 
 /** Link da loja para divulgar: copiar e mandar no WhatsApp com um texto pronto */
-export function PromoKitShare({ url, display, whatsappHref }: { url: string; display: string; whatsappHref: string }) {
+export function PromoKitShare({ url, display, whatsappHref, label = "Link da sua loja" }: { url: string; display: string; whatsappHref: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   async function copy() {
@@ -28,7 +28,7 @@ export function PromoKitShare({ url, display, whatsappHref }: { url: string; dis
       <input
         readOnly
         value={url}
-        aria-label="Link da sua loja"
+        aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
         className="h-12 min-w-0 rounded-[16px] bg-sunken px-4 text-[14px] text-ink outline-none focus:ring-[1.5px] focus:ring-ink"
       />

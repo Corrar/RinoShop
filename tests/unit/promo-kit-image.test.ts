@@ -40,6 +40,16 @@ describe("imagens do kit", () => {
     expect(Math.min(...data)).toBeGreaterThan(240);
   }, 30_000);
 
+  it("cartaz do cartão fidelidade sai em A4, com nome e prêmio longos e até 20 selos, sem desmontar", async () => {
+    const card = { prize: "1 Combo família com batata grande, refrigerante de 2 litros e sobremesa", every: "A cada 20 compras", note: "1 selo por dia, em pedidos a partir de R$ 20,00 concluídos pelo app. Desconto de até R$ 9,00.", goal: 20, color: "#1D4ED8" };
+    const res = await kitImage("fidelidade", { ...store, name: "Panificadora e Confeitaria Pão Nosso de Cada Dia", card }, "https://vitraa.com.br");
+    const buf = Buffer.from(await res.arrayBuffer());
+    const meta = await sharp(buf).metadata();
+    expect([meta.width, meta.height]).toEqual([1240, 1754]);
+    const { data } = await sharp(buf).extract({ left: 0, top: 1700, width: 60, height: 40 }).raw().toBuffer({ resolveWithObject: true });
+    expect(Math.min(...data)).toBeGreaterThan(240);
+  }, 30_000);
+
   it("nome longo, cor inválida e loja sem logo não quebram a imagem", async () => {
     const { meta } = await png("cartaz", { name: "Instalações e Manutenção de Ar-Condicionado São José dos Campos Ltda".repeat(2), brandColor: "azul", kind: "service" });
     expect(meta.width).toBe(1240);
