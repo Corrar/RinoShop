@@ -186,6 +186,8 @@ model Store {
   loyaltyStampIcon       String?
   /// nome do cartão (até 30 caracteres); null = "Cartão fidelidade"
   loyaltyCardName        String?
+  /// avaliar um pedido vale 1 selo (qualquer nota, no máximo 1 a cada 30 dias por cliente)
+  loyaltyReviewStamp     Boolean     @default(true)
   /// exclusão lógica (status DELETED): a loja sai de tudo, mas pedidos e caixa ficam
   deletedAt              DateTime?
   /// último lembrete semanal por push (segunda de manhã); evita mandar duas vezes na mesma semana
@@ -251,27 +253,27 @@ model StoreGoogleCalendar {
 /// WhatsApp Business da loja conectado pelo Cadastro Incorporado da Meta (coexistência:
 /// o lojista segue usando o app no celular). O Vitraa responde e avisa o status por ele.
 model StoreWhatsApp {
-  storeId       String    @id
+  storeId       String   @id
   wabaId        String
   /// id do número na API (chega em todo aviso da Meta): um número só em uma loja
-  phoneNumberId String    @unique
-  displayPhone  String    @default("")
+  phoneNumberId String   @unique
+  displayPhone  String   @default("")
   /// nome do perfil verificado na Meta (só para mostrar no painel)
-  verifiedName  String    @default("")
+  verifiedName  String   @default("")
   /// token da empresa, cifrado (AES-256-GCM, sealToken)
   accessToken   String
   /// CONNECTED | DISCONNECTED
-  status        String    @default("CONNECTED")
+  status        String   @default("CONNECTED")
   /// último problema (ex.: token recusado, número desconectado); null = funcionando
   lastError     String?
   /// resposta automática com o link da loja
-  autoReply     Boolean   @default(true)
+  autoReply     Boolean  @default(true)
   /// avisos de status do pedido pelo WhatsApp
-  statusUpdates Boolean   @default(true)
+  statusUpdates Boolean  @default(true)
   /// saudação escrita pelo lojista (vazio = a do Vitraa)
-  greeting      String    @default("")
-  connectedAt   DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
+  greeting      String   @default("")
+  connectedAt   DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
@@ -372,22 +374,31 @@ model Coupon {
 }
 
 model Review {
-  id        String    @id @default(cuid())
-  storeId   String
-  userId    String
-  rating    Int // 1..5
-  comment   String    @default("")
-  reply     String?
-  createdAt DateTime  @default(now())
-  editedAt  DateTime?
+  id          String    @id @default(cuid())
+  storeId     String
+  userId      String
+  rating      Int // 1..5
+  comment     String    @default("")
+  reply       String?
+  createdAt   DateTime  @default(now())
+  editedAt    DateTime?
   /// oculta pela moderação (denúncia aceita no admin): some da loja e da nota média
-  hiddenAt  DateTime?
+  hiddenAt    DateTime?
+  /// pedido avaliado (uma avaliação por pedido); null = avaliação antiga, da loja, ou pedido apagado
+  orderId     String?   @unique
+  /// foto enviada pelo cliente; só aparece para os outros com photoStatus OK
+  photoUrl    String?
+  photoStatus String? // PENDING | OK
 
   store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // SetNull: a loja apagar o pedido não apaga a avaliação
+  order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
   reports Report[]
 
-  @@unique([storeId, userId])
+  @@index([storeId, userId])
+  @@index([userId])
+  @@index([photoStatus])
 }
 
 /// Denúncia de conteúdo (avaliação ou loja) feita por cliente, visitante ou lojista.
@@ -747,6 +758,7 @@ model Order {
   store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
   coupon  Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
   lines   OrderItem[]
+  review  Review?
   /// aparelhos do cliente que pediram aviso de mudança de status
   watches OrderWatch[]
 
@@ -759,21 +771,23 @@ model Order {
 
 /// Cartão fidelidade de um cliente (com conta) numa loja
 model LoyaltyCard {
-  id             String    @id @default(cuid())
-  storeId        String
-  userId         String
+  id                String    @id @default(cuid())
+  storeId           String
+  userId            String
   /// selos rumo ao próximo prêmio
-  stamps         Int       @default(0)
+  stamps            Int       @default(0)
   /// prêmios ganhos e ainda não usados
-  rewards        Int       @default(0)
+  rewards           Int       @default(0)
   /// histórico (para o painel)
-  totalStamps    Int       @default(0)
-  redeemed       Int       @default(0)
-  lastStampAt    DateTime?
+  totalStamps       Int       @default(0)
+  redeemed          Int       @default(0)
+  lastStampAt       DateTime?
+  /// último selo ganho por avaliar um pedido (no máximo 1 a cada 30 dias)
+  lastReviewStampAt DateTime?
   /// quando o cliente pôs o cartão na Carteira do Google (null = nunca)
-  walletGoogleAt DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  walletGoogleAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)

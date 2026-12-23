@@ -17,6 +17,7 @@ import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
 import { LocalOrders } from "@/components/site/local-orders";
 import { OrderSteps } from "@/components/site/home/live-order-card";
+import { storeReviewHref } from "@/app/(site)/pedido/[id]/avaliar/links";
 import { Card, Insight, MascotHero, RowLink, TagPill } from "@/app/(site)/perfil/parts";
 
 export const metadata: Metadata = { title: "Meus pedidos", robots: { index: false } };
@@ -47,22 +48,21 @@ export default async function OrdersPage() {
   if (!user) return <GuestOrders />;
   const orders = await getUserOrders(user.id);
 
-  // "Avalie": no pedido concluído mais recente de cada loja (ativa) que a pessoa ainda não
-  // avaliou — só quem comprou avalia, então pedido cancelado ou só pelo WhatsApp não pede nota
+  // "Avalie": no pedido concluído mais recente de cada loja (ativa), se ele ainda não tem nota —
+  // só quem comprou avalia, então pedido cancelado ou só pelo WhatsApp não pede nota
   const storeIds = [...new Set(orders.map((o) => o.storeId))];
-  const reviewed = storeIds.length
-    ? new Set(
-        (
-          await db.review.findMany({ where: { userId: user.id, storeId: { in: storeIds } }, select: { storeId: true } })
-        ).map((r) => r.storeId),
-      )
-    : new Set<string>();
+  const reviews = storeIds.length
+    ? await db.review.findMany({ where: { userId: user.id, storeId: { in: storeIds } }, select: { storeId: true, orderId: true, createdAt: true } })
+    : [];
+  const rated = new Set(reviews.map((r) => r.orderId));
   const askReview = new Set<string>();
   const seen = new Set<string>();
   for (const o of orders) {
     if (seen.has(o.storeId) || o.channel !== "APP" || o.status !== "COMPLETED") continue;
     seen.add(o.storeId);
-    if (!reviewed.has(o.storeId) && o.store.status === "ACTIVE") askReview.add(o.id);
+    // avaliação antiga (da loja, sem pedido) vale para o que foi comprado antes dela
+    const covered = reviews.some((r) => !r.orderId && r.storeId === o.storeId && r.createdAt >= (o.completedAt ?? o.createdAt));
+    if (!rated.has(o.id) && !covered && o.store.status === "ACTIVE") askReview.add(o.id);
   }
 
   const live = orders.filter(isOpen);
@@ -326,7 +326,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
             <DeleteOrderButton orderId={o.id} className="pointer-events-auto relative -my-1 -mr-2 shrink-0" />
           </div>
 
-          {askReview && <RateStrip slug={o.store.slug} name={o.store.name} />}
+          {askReview && <RateStrip orderId={o.id} slug={o.store.slug} name={o.store.name} />}
         </div>
       </div>
     </li>
@@ -334,17 +334,17 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
 }
 
 /** "Como foi?": cada estrela abre a avaliação da loja com a nota já marcada */
-function RateStrip({ slug, name }: { slug: string; name: string }) {
+function RateStrip({ orderId, slug, name }: { orderId: string; slug: string; name: string }) {
   return (
     <div className="pointer-events-auto relative mt-3 flex items-center justify-between gap-3 rounded-[14px] bg-sunken/70 py-1.5 pl-3 pr-1.5">
       <span className="min-w-0 truncate text-[13px] text-fg-2">
-        <b className="font-semibold text-ink">Como foi?</b> Avalie a loja
+        <b className="font-semibold text-ink">Como foi?</b>
       </span>
       <span className="flex shrink-0" role="group" aria-label={`Avaliar ${name}`}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Link
             key={n}
-            href={`/loja/${slug}?nota=${n}#avaliacoes`}
+            href={storeReviewHref(slug, orderId, n)}
             aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
             className="group/star grid size-8 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
           >

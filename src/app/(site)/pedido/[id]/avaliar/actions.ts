@@ -15,5 +15,5 @@ export async function claimAndReview(form: FormData) {
   const user = await getCurrentUser();
   if (!user) redirect(loginHref(id, token, nota));
   const target = await reviewTarget(id, token, user.id);
-  redirect(target.ok ? storeReviewHref(target.slug, nota) : unavailableHref(id, token));
+  redirect(target.ok ? storeReviewHref(target.slug, id, nota) : unavailableHref(id, token));
 }

@@ -23,7 +23,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const pushKey = ["NEW", "ACCEPTED", "READY"].includes(order.status) ? await pushPublicKey() : null;
   // "Como foi?": também para pedido em andamento, que pode terminar com a tela aberta. Só para quem
   // pode avaliar por este pedido (sem conta ou seu): pedido de outra conta não oferece as estrelas
-  const askReview = order.status !== "CANCELLED" && order.claimable && (await canAskReview(order.store.id, user?.id ?? null));
+  const askReview = order.status !== "CANCELLED" && order.claimable && (await canAskReview(order.store.id, order.id, user?.id ?? null));
   const reviewUnavailable = sp.avaliar === "indisponivel";
   // pedido sem conta numa loja com cartão fidelidade: convida a guardar e ganhar o selo
   const stampOffer = await guestStampOffer(order.id, user?.id ?? null);

@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
 import { ActionButton } from "@/components/admin/action-form";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
-import { dismissReport, hideReportedReview, restoreReportedReview, suspendReportedStore } from "./actions";
+import { listPendingPhotos } from "@/lib/review-photo/server";
+import { UploadedImage } from "@/components/ui/uploaded-image";
+import { dismissReport, hideReportedReview, publishReviewPhoto, removeReviewPhoto, restoreReportedReview, suspendReportedStore } from "./actions";
 
 export const metadata: Metadata = { title: "Denúncias" };
 
@@ -28,7 +30,7 @@ function who(r: ReportRow) {
 export default async function ReportsPage() {
   // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
   await requireAdmin();
-  const { open, resolved } = await listReports();
+  const [{ open, resolved }, photos] = await Promise.all([listReports(), listPendingPhotos()]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
@@ -38,6 +40,39 @@ export default async function ReportsPage() {
         title="Denúncias"
         description="Avaliações e lojas que clientes, visitantes e lojistas denunciaram pelo app. Oculte a avaliação ou suspenda a loja quando quebrar as regras; se não houver problema, marque como resolvida."
       />
+
+      {photos.length > 0 && (
+        <section className="grid gap-3" aria-labelledby="fotos">
+          <h2 id="fotos" className="flex items-center gap-2 text-[17px] font-semibold text-ink">
+            Fotos para conferir <Badge tone="coral">{photos.length}</Badge>
+          </h2>
+          <ul className="grid gap-3">
+            {photos.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start gap-4 rounded-[22px] bg-card p-5 shadow-float">
+                <ReviewPhoto url={r.photoUrl!} />
+                <div className="grid min-w-0 flex-1 basis-56 gap-2">
+                  <p className="text-[13px] text-fg-2">
+                    <b className="font-semibold text-ink">{r.user.name}</b> em{" "}
+                    <Link href={`/admin/lojas/${r.store.id}`} className="font-medium text-ink underline underline-offset-2">
+                      {r.store.name}
+                    </Link>{" "}
+                    · {r.rating} de 5 · {relative(r.createdAt)}
+                  </p>
+                  <p className="text-[14px] leading-relaxed text-fg">{r.comment || "Avaliou sem comentar."}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <ActionButton action={publishReviewPhoto} fields={{ id: r.id }} variant="ink" className="rounded-full">
+                      Publicar foto
+                    </ActionButton>
+                    <ActionButton action={removeReviewPhoto} fields={{ id: r.id }} variant="outline" confirm="Apagar esta foto?" confirmLabel="Apagar" className="rounded-full">
+                      Apagar foto
+                    </ActionButton>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="grid gap-3" aria-labelledby="abertas">
         <h2 id="abertas" className="flex items-center gap-2 text-[17px] font-semibold text-ink">
@@ -70,6 +105,14 @@ export default async function ReportsPage() {
   );
 }
 
+function ReviewPhoto({ url }: { url: string }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Abrir a foto" className="relative block size-32 shrink-0 overflow-hidden rounded-2xl bg-sunken">
+      <UploadedImage src={url} alt="Foto enviada na avaliação" sizes="128px" className="object-cover" />
+    </a>
+  );
+}
+
 function ReportCard({ r }: { r: ReportRow }) {
   const isOpen = r.status === "OPEN";
   const review = r.review;
@@ -98,6 +141,11 @@ function ReportCard({ r }: { r: ReportRow }) {
             {review.hiddenAt && <Badge tone="danger">Oculta</Badge>}
           </div>
           <p className="mt-1.5 text-[14px] leading-relaxed text-fg">{review.comment || "Avaliou sem comentar."}</p>
+          {review.photoUrl && (
+            <div className="mt-2.5">
+              <ReviewPhoto url={review.photoUrl} />
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line p-4 text-[14px]">

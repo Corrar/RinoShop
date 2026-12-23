@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
-import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
+import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, reviewStampOk, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
 /* ==========================================================================
    Cartão fidelidade no banco: selo ao concluir o pedido, prêmio gasto no
@@ -19,6 +19,7 @@ export const loyaltyStoreSelect = {
   loyaltyRewardType: true,
   loyaltyRewardAmount: true,
   loyaltyRewardProductId: true,
+  loyaltyReviewStamp: true,
 } satisfies Prisma.StoreSelect;
 
 /** Campos do visual do cartão (LookInput de lib/loyalty-look.ts) + nome da loja */
@@ -168,6 +169,59 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
     await tx.loyaltyCard.update({
       where: { id: card.id },
       data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastStampAt: lastStampAt && lastStampAt > completedAt ? lastStampAt : completedAt },
+    });
+    return { cardId: card.id, stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
+  });
+}
+
+const reviewStampOrder = {
+  userId: true,
+  storeId: true,
+  subtotal: true,
+  loyaltyDiscount: true,
+  store: { select: loyaltyStoreSelect },
+} satisfies Prisma.OrderSelect;
+
+/** Avaliar este pedido vale um selo agora? (para mostrar no formulário antes de a pessoa avaliar) */
+export async function reviewStampOffer(orderId: string, userId: string, now = new Date()): Promise<boolean> {
+  const o = await db.order.findUnique({ where: { id: orderId }, select: reviewStampOrder });
+  if (!o || o.userId !== userId) return false;
+  const card = await db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: o.storeId, userId } }, select: { lastReviewStampAt: true } });
+  return reviewStampOk(
+    loyaltyRules(o.store),
+    { userId, ownerId: o.store.ownerId, subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0 },
+    card?.lastReviewStampAt ?? null,
+    now,
+  );
+}
+
+/**
+ * Selo por avaliar. Chamar só quando a avaliação do pedido acabou de ser criada (editar não dá outro).
+ * O cartão é travado e o prazo conferido de novo: duas avaliações juntas dão um selo só.
+ */
+export async function awardReviewStamp(orderId: string, now = new Date()): Promise<StampResult> {
+  return db.$transaction(async (tx) => {
+    const o = await tx.order.findUnique({ where: { id: orderId }, select: reviewStampOrder });
+    if (!o?.userId) return null;
+    const rules = loyaltyRules(o.store);
+    if (!rules.enabled || !rules.reviewStamp) return null;
+    const card = await tx.loyaltyCard.upsert({
+      where: { storeId_userId: { storeId: o.storeId, userId: o.userId } },
+      update: {},
+      create: { storeId: o.storeId, userId: o.userId },
+      select: { id: true },
+    });
+    const [locked] = await tx.$queryRaw<{ stamps: number; rewards: number; lastReviewStampAt: Date | null }[]>`
+      SELECT "stamps", "rewards", "lastReviewStampAt" FROM "LoyaltyCard" WHERE "id" = ${card.id} FOR UPDATE`;
+    const state = { stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0 };
+    const order = { userId: o.userId, ownerId: o.store.ownerId, subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0 };
+    if (!reviewStampOk(rules, order, locked?.lastReviewStampAt ?? null, now))
+      return { cardId: card.id, stamped: false, earned: false, ...state, goal: rules.goal };
+    const next = addStamp(state, rules.goal);
+    // lastStampAt não muda: o selo da avaliação não tira o selo de uma compra feita no mesmo dia
+    await tx.loyaltyCard.update({
+      where: { id: card.id },
+      data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastReviewStampAt: now },
     });
     return { cardId: card.id, stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
   });

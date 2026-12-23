@@ -47,6 +47,8 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
         loyaltyCardColor: v.cardColor && v.cardColor !== store.brandColor.toUpperCase() ? v.cardColor : null,
         loyaltyStampIcon: v.stampIcon,
         loyaltyCardName: v.cardName,
+        // tela antiga aberta não manda este campo: fica como está
+        ...(raw.reviewStampShown && { loyaltyReviewStamp: checked(fd, "reviewStamp") }),
       },
     });
     if (v.goal < store.loyaltyGoal) await applyLowerGoal(tx, store.id, v.goal);

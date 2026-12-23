@@ -803,23 +803,24 @@ describe("avaliação só de quem comprou", () => {
   });
 
   it("libera só com pedido pelo app concluído nesta loja", async () => {
-    const { hasBoughtAt } = await import("@/lib/ratings");
+    const { reviewableOrder } = await import("@/lib/ratings");
+    const canReview = async (u: string, s: string) => Boolean(await reviewableOrder(u, s));
     const u = await db.user.create({
       data: { name: NAME, email: `vitest-${randomUUID().slice(0, 8)}@exemplo.test`, passwordHash: "x" },
       select: { id: true },
     });
     users.push(u.id);
-    expect(await hasBoughtAt(u.id, store.id)).toBe(false);
+    expect(await canReview(u.id, store.id)).toBe(false);
 
     const o = await place("18990000077", null, u.id);
     // pedido em andamento ainda não conta
-    expect(await hasBoughtAt(u.id, store.id)).toBe(false);
+    expect(await canReview(u.id, store.id)).toBe(false);
     await db.order.update({ where: { id: o.id }, data: { status: "CANCELLED" } });
-    expect(await hasBoughtAt(u.id, store.id)).toBe(false);
+    expect(await canReview(u.id, store.id)).toBe(false);
     await db.order.update({ where: { id: o.id }, data: { status: "COMPLETED" } });
-    expect(await hasBoughtAt(u.id, store.id)).toBe(true);
+    expect(await canReview(u.id, store.id)).toBe(true);
     // comprar numa loja não libera avaliar outra
-    expect(await hasBoughtAt(u.id, other.id)).toBe(false);
+    expect(await canReview(u.id, other.id)).toBe(false);
   });
 });
 

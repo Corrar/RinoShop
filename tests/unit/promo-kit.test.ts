@@ -82,7 +82,7 @@ describe("texto de compartilhar sem artigo fixo", () => {
 
 describe("cartaz do cartão fidelidade", () => {
   const money = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
-  const base = { enabled: true, goal: 10, rewardPercent: 20, maxDiscount: null, minOrder: null, rewardType: "PERCENT" as const, rewardAmount: null, rewardProductId: null };
+  const base = { enabled: true, goal: 10, rewardPercent: 20, maxDiscount: null, minOrder: null, rewardType: "PERCENT" as const, rewardAmount: null, rewardProductId: null, reviewStamp: true };
 
   it("o código abre direto o cartão da loja, contando como visita do QR", () => {
     expect(cardUrl("https://vitraa.com.br/", "lava-rapido")).toBe("https://vitraa.com.br/loja/lava-rapido/cartao?from=qr");

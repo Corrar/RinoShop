@@ -35,6 +35,7 @@ const loyalty = (over: Partial<LoyaltyRules> = {}): LoyaltyRules => ({
   rewardType: "PERCENT",
   rewardAmount: null,
   rewardProductId: null,
+  reviewStamp: true,
   ...over,
 });
 const smashPrize: RewardProduct = { id: "smash", name: "Smash Duplo", price: 2490, usable: true };

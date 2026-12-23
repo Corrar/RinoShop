@@ -1,8 +1,8 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 import sharp from "sharp";
 import { db } from "./db";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT } from "./upload-limits";
@@ -107,6 +107,19 @@ export async function saveImageBytes(raw: Uint8Array): Promise<string> {
   await mkdir(UPLOAD_DIR, { recursive: true });
   await writeFile(path.join(UPLOAD_DIR, name), bytes);
   return `/api/uploads/${name}`;
+}
+
+/** Apaga um arquivo enviado (foto recusada, trocada ou de conta excluída). Falha não atrapalha quem chamou. */
+export async function deleteUpload(url: string): Promise<void> {
+  try {
+    const local = /^\/api\/uploads\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))$/.exec(url)?.[1];
+    if (!local) {
+      if (driver() === "blob") await del(url);
+    } else if (driver() === "disk") await unlink(path.join(UPLOAD_DIR, local));
+    else await db.upload.deleteMany({ where: { id: local } });
+  } catch (e) {
+    console.error("[storage] arquivo não apagado", e instanceof Error ? e.message : e);
+  }
 }
 
 export async function readUpload(name: string) {

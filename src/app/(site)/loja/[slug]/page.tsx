@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { FlaskConical, MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { hasBoughtAt } from "@/lib/ratings";
+import { reviewFormTarget } from "@/lib/ratings";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
 import { db } from "@/lib/db";
@@ -44,7 +44,7 @@ import { socialLabel, socialUrl, storeSocialLinks } from "@/lib/socials";
 import { loyaltyRules, rewardLabel } from "@/lib/loyalty";
 import { resolveLook } from "@/lib/loyalty-look";
 import { localDayKey } from "@/lib/dates";
-import { getLoyaltyCard, getRewardProduct } from "@/lib/loyalty-server";
+import { getLoyaltyCard, getRewardProduct, reviewStampOffer } from "@/lib/loyalty-server";
 import { StoreLoyaltyCard } from "@/components/site/loyalty/stamp-card";
 import { GoogleWalletButton } from "@/components/site/loyalty/google-wallet-button";
 import { NearbyHint } from "@/components/site/loyalty/nearby-hint";
@@ -134,10 +134,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore, store.serviceKind)} service={isServiceStore} storeId={store.id} slug={store.slug} /> : null;
   const nota = typeof sp.nota === "string" && /^[1-5]$/.test(sp.nota) ? Number(sp.nota) : 0;
   const pedidoId = typeof sp.pedido === "string" && sp.pedido.length <= 40 ? sp.pedido : null;
+  // veio das estrelas de um pedido: o formulário abre para ele
+  const rateOrderId = typeof sp.avaliar === "string" && sp.avaliar.length <= 40 ? sp.avaliar : null;
+  // "Mudar" na própria avaliação
+  const editReviewId = typeof sp.mudar === "string" && sp.mudar.length <= 40 ? sp.mudar : null;
   const loyaltyOn = loyaltyRules(store);
   const hasWelcome = store.coupons.some((c) => c.firstOrderOnly);
   const onceIds = store.coupons.filter((c) => c.oncePerCustomer).map((c) => c.id);
-  const [favorites, ownOld, pastOrder, loyaltyCard, bought, priorOrders, usedOnce, prize] = await Promise.all([
+  const [favorites, ownOld, pastOrder, loyaltyCard, reviewTarget, priorOrders, usedOnce, prize] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -152,7 +156,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       : null,
     getLoyaltyCard(store.id, user?.id),
     // só quem comprou avalia: libera o formulário de avaliação
-    user && user.id !== store.ownerId ? hasBoughtAt(user.id, store.id) : false,
+    user && user.id !== store.ownerId ? reviewFormTarget(user.id, store.id, rateOrderId, editReviewId) : null,
     // cupom de boas-vindas: já tem pedido (não cancelado) nesta loja? Só consulta se a loja tem um
     user && hasWelcome
       ? db.order.count({ where: { storeId: store.id, userId: user.id, status: { not: "CANCELLED" } }, take: 1 })
@@ -167,6 +171,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       : [],
     loyaltyOn.rewardType === "PRODUCT" ? getRewardProduct(store.id, loyaltyOn.rewardProductId) : null,
   ]);
+  const reviewStamp = Boolean(user && reviewTarget?.kind === "new" && (await reviewStampOffer(reviewTarget.orderId, user.id)));
   const usedCouponIds = new Set(usedOnce.map((o) => o.couponId));
   const usedCoupons = store.coupons.filter((c) => usedCouponIds.has(c.id)).map((c) => c.code);
   const returning = priorOrders > 0;
@@ -465,7 +470,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               reviews={reviews}
               userId={user?.id ?? null}
               isOwner={user?.id === store.ownerId}
-              bought={bought}
+              target={reviewTarget}
+              editing={Boolean(editReviewId)}
+              stampOffer={reviewStamp}
               loginHref={loginHref}
               initialRating={nota}
             />

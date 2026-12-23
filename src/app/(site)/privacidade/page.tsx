@@ -34,8 +34,8 @@ export default async function PrivacyPage() {
           posição não fica guardada.
         </li>
         <li>
-          <b>Avaliações:</b> a nota e o comentário que você escreve sobre uma loja aparecem na página dela, com o seu primeiro
-          nome.
+          <b>Avaliações:</b> a nota, o comentário e a foto (se você enviar uma) aparecem na página da loja, com o seu primeiro
+          nome. A foto passa por uma conferência antes de aparecer, e a localização gravada nela pelo celular é apagada.
         </li>
         <li>
           <b>Lojistas:</b> dados da loja (nome, razão social, endereço, telefone, WhatsApp, e-mail, redes sociais, fotos, CPF ou
@@ -117,6 +117,10 @@ export default async function PrivacyPage() {
               Verificação de lojas (no cadastro e quando a loja no ar troca nome, descrição, logo ou capa): o CNPJ é consultado em bases públicas da Receita Federal (BrasilAPI ou Minha Receita) e
               os dados e fotos da loja, junto com o que a própria loja publica na internet (site, Instagram), são analisados por
               IA.
+            </li>
+            <li>
+              Fotos de avaliações: antes de aparecer na página da loja, a foto é conferida por IA. Se houver dúvida, uma pessoa
+              da equipe decide.
             </li>
             <li>
               Ferramentas do painel do lojista: a leitura de fotos de cardápio ou produtos para cadastrar itens, o enquadramento

@@ -4,6 +4,7 @@ import { revalidatePath } from "@/lib/public-cache";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hideReview, resolveReports, restoreReview } from "@/lib/reports";
+import { decideReviewPhoto } from "@/lib/review-photo/server";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { setStoreStatus } from "../lojas/actions";
@@ -61,6 +62,26 @@ export async function suspendReportedStore(_: ActionState, fd: FormData): Promis
   if (report.target === "STORE") await resolveReports(report.id, "SUSPEND_STORE");
   revalidateModeration(report.store.slug);
   return ok(`${report.store.name} suspensa: saiu do app.`);
+}
+
+async function decidePhoto(fd: FormData, publish: boolean): Promise<ActionState> {
+  await requireAdmin();
+  const p = idSchema.safeParse(formObject(fd));
+  if (!p.success) return invalid(p.error);
+  const done = await decideReviewPhoto(p.data.id, publish);
+  if (!done) return fail("Esta foto já foi trocada ou tirada pelo cliente.");
+  revalidateModeration(done.slug);
+  return ok(publish ? "Foto publicada na avaliação." : "Foto apagada. A nota e o comentário continuam na loja.");
+}
+
+/** Foto de avaliação que esperava conferência: publica */
+export async function publishReviewPhoto(_: ActionState, fd: FormData): Promise<ActionState> {
+  return decidePhoto(fd, true);
+}
+
+/** Foto de avaliação que não segue as regras: apaga só a foto */
+export async function removeReviewPhoto(_: ActionState, fd: FormData): Promise<ActionState> {
+  return decidePhoto(fd, false);
 }
 
 /** Analisou e não viu problema: fecha as denúncias abertas do mesmo conteúdo */

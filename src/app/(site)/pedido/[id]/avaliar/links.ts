@@ -15,4 +15,6 @@ export const loginHref = (id: string, token: string | null, nota: number | null)
 export const unavailableHref = (id: string, token: string | null) =>
   `/pedido/${id}?${new URLSearchParams({ ...(token ? { t: token } : {}), avaliar: "indisponivel" })}`;
 
-export const storeReviewHref = (slug: string, nota: number | null) => `/loja/${slug}${nota ? `?nota=${nota}` : ""}#avaliacoes`;
+/** formulário na página da loja, já para este pedido e com a nota marcada */
+export const storeReviewHref = (slug: string, orderId: string, nota: number | null) =>
+  `/loja/${slug}?${new URLSearchParams({ avaliar: orderId, ...(nota ? { nota: String(nota) } : {}) })}#avaliacoes`;

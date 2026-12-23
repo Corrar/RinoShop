@@ -1,39 +1,56 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { ShoppingBag, Star } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Camera, Loader2, ShoppingBag, Stamp, Star, X } from "lucide-react";
 import { submitReview, type ReviewState } from "@/app/(site)/loja/[slug]/actions";
 import { Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/utils";
+import { date } from "@/lib/format";
+import { shrinkForUpload } from "@/lib/image-render";
+import { uploadPlan } from "@/lib/upload-limits";
 import { safeAction } from "@/lib/safe-action";
+import { toast } from "@/components/ui/toast";
 
-const safeSubmitReview = safeAction(submitReview);
+const safeSubmitReview = safeAction(async (prev: ReviewState, fd: FormData) => {
+  const r = await submitReview(prev, fd);
+  // publicada, o formulário já troca de assunto: a mensagem sai no aviso
+  if (r?.ok && r.message) toast.success(r.message);
+  return r;
+});
+
+export type ReviewFormTarget =
+  | { kind: "new"; orderId: string; number: number | null; doneAt: Date }
+  | { kind: "edit"; reviewId: string; number: number | null; rating: number; comment: string; photoUrl: string | null; photoStatus: string | null };
 
 const LABELS = ["", "Ruim", "Poderia melhorar", "Bom", "Muito bom", "Excelente!"];
 
 export function ReviewForm({
   storeId,
-  existing,
+  target,
+  stampOffer = false,
   loggedIn,
   isOwner,
-  canReview,
   loginHref,
   initialRating = 0,
 }: {
   storeId: string;
-  existing: { rating: number; comment: string } | null;
+  /** pedido a avaliar ou avaliação a mudar; null = ainda não comprou aqui */
+  target: ReviewFormTarget | null;
+  /** avaliar este pedido vale 1 selo no cartão fidelidade */
+  stampOffer?: boolean;
   loggedIn: boolean;
   isOwner: boolean;
-  /** já comprou aqui (pedido concluído) ou já tem avaliação para atualizar */
-  canReview: boolean;
   loginHref: string;
   /** nota já escolhida em "Meus pedidos" (?nota=) */
   initialRating?: number;
 }) {
+  const existing = target?.kind === "edit" ? target : null;
   const [state, action] = useActionState<ReviewState, FormData>(safeSubmitReview, null);
+  const [comment, setComment] = useState(existing?.comment ?? "");
+  const photo = usePhoto(existing?.photoUrl ?? null);
   const [rating, setRating] = useState(existing?.rating ?? initialRating);
   const [hover, setHover] = useState(0);
   const shown = hover || rating;
@@ -62,7 +79,7 @@ export function ReviewForm({
     );
   }
 
-  if (!canReview) {
+  if (!target) {
     return (
       <div className="flex items-center gap-3 rounded-[18px] bg-card p-4 shadow-float">
         <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken" aria-hidden>
@@ -78,18 +95,33 @@ export function ReviewForm({
 
   return (
     <form
-      action={action}
+      action={(fd) => {
+        photo.fill(fd);
+        action(fd);
+      }}
       data-flash={!existing && initialRating > 0 ? "true" : undefined}
       className="grid gap-3 rounded-[18px] bg-card shadow-float p-4"
     >
       <input type="hidden" name="storeId" value={storeId} />
+      {target.kind === "new" ? <input type="hidden" name="orderId" value={target.orderId} /> : <input type="hidden" name="reviewId" value={target.reviewId} />}
       <input type="hidden" name="rating" value={rating || ""} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[16px] font-semibold text-ink">
-          {existing ? "Atualize sua avaliação" : "Avalie esta loja"}
+          {existing ? "Mude sua avaliação" : "Como foi seu pedido?"}
+          {(target.number || target.kind === "new") && (
+            <span className="block text-[13px] font-normal text-fg-2">
+              {target.number ? `Pedido #${target.number}` : "Pedido"}
+              {target.kind === "new" && ` · ${date(target.doneAt, { day: "numeric", month: "long" })}`}
+            </span>
+          )}
         </p>
         <span className="text-[13px] font-medium text-[#865C00]">{LABELS[shown]}</span>
       </div>
+      {stampOffer && (
+        <p className="flex items-center gap-2 rounded-[14px] bg-coral-soft px-3 py-2 text-[13.5px] font-medium leading-snug text-coral">
+          <Stamp className="size-4 shrink-0" aria-hidden /> Avalie e ganhe 1 selo no cartão fidelidade. Vale qualquer nota.
+        </p>
+      )}
       <div className="flex gap-1" role="radiogroup" aria-label="Nota" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
@@ -109,15 +141,117 @@ export function ReviewForm({
       {state?.errors?.rating && <p className="text-xs text-danger">{state.errors.rating[0]}</p>}
       <Textarea
         name="comment"
-        defaultValue={existing?.comment ?? ""}
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
         maxLength={600}
         placeholder="Conte como foi o atendimento, o produto, a entrega… (opcional)"
         className="min-h-20"
       />
-      <FormMessage state={state} />
-      <SubmitButton className="justify-self-start" pendingText="Enviando…" disabled={!rating}>
+      <PhotoField photo={photo} pending={existing?.photoStatus === "PENDING"} />
+      <FormMessage state={state?.ok ? null : state} />
+      <SubmitButton className="justify-self-start" pendingText="Enviando…" disabled={!rating || photo.busy}>
         {existing ? "Atualizar avaliação" : "Publicar avaliação"}
       </SubmitButton>
     </form>
+  );
+}
+
+type Photo = ReturnType<typeof usePhoto>;
+
+/** Foto da avaliação: reduzida no aparelho antes de subir (o servidor também tira a localização) */
+function usePhoto(saved: string | null) {
+  const [file, setFile] = useState<{ blob: Blob; url: string } | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const url = file?.url;
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+
+  return {
+    busy,
+    error,
+    preview: file?.url ?? (removed ? null : saved),
+    /** foto já publicada antes (sem troca) */
+    isSaved: !file && !removed && Boolean(saved),
+    async pick(f: File) {
+      setError(null);
+      const plan = uploadPlan(f, false);
+      if (plan.kind === "error") return setError(plan.message);
+      setBusy(true);
+      try {
+        // GIF sobe como está; o resto fica leve para a internet do celular
+        const blob = f.type === "image/gif" ? f : await shrinkForUpload(f);
+        setFile({ blob, url: URL.createObjectURL(blob) });
+      } catch {
+        setError("Não conseguimos abrir esta imagem. Tente outra foto.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    clear() {
+      setFile(null);
+      setRemoved(true);
+      setError(null);
+    },
+    fill(fd: FormData) {
+      if (file) fd.set("photo", file.blob, "foto");
+      else if (removed && saved) fd.set("removePhoto", "1");
+    },
+  };
+}
+
+function PhotoField({ photo, pending }: { photo: Photo; pending: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="grid gap-1.5">
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void photo.pick(f);
+        }}
+      />
+      {photo.preview ? (
+        <div className="flex items-end gap-3">
+          <span className="relative block size-24 overflow-hidden rounded-[16px] bg-sunken">
+            {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) */}
+            <img src={photo.preview} alt="Sua foto" className="size-full object-cover" />
+            <button
+              type="button"
+              onClick={photo.clear}
+              aria-label="Tirar a foto"
+              className="absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-black/60 text-white"
+            >
+              <X className="size-4" />
+            </button>
+          </span>
+          <button type="button" onClick={() => input.current?.click()} className="min-h-10 text-[13.5px] font-medium text-ink underline underline-offset-2">
+            Trocar foto
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          disabled={photo.busy}
+          className="press inline-flex h-11 w-fit items-center gap-2 rounded-full bg-sunken px-4 text-[14px] font-semibold text-ink hover:bg-raised disabled:opacity-60"
+        >
+          {photo.busy ? <Loader2 className="size-[18px] animate-spin" /> : <Camera className="size-[18px]" />}
+          {photo.busy ? "Abrindo a foto…" : "Pôr uma foto"}
+        </button>
+      )}
+      {photo.error && <p className="text-xs text-danger">{photo.error}</p>}
+      {photo.preview && (
+        <p className="text-[12px] leading-snug text-fg-3">
+          {photo.isSaved && !pending ? "Sua foto aparece na página da loja." : "A foto passa por uma conferência rápida antes de aparecer para todos."}
+        </p>
+      )}
+    </div>
   );
 }

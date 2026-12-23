@@ -138,12 +138,15 @@ describe("reviewTarget", () => {
 });
 
 describe("canAskReview", () => {
-  it("pede quando a loja está ativa e a pessoa ainda não avaliou", async () => {
-    expect(await canAskReview(store, null)).toBe(true);
-    expect(await canAskReview(store, ana)).toBe(true);
-    expect(await canAskReview(store, owner)).toBe(false);
-    await db.review.create({ data: { storeId: store, userId: bia, rating: 5 } });
-    expect(await canAskReview(store, bia)).toBe(false);
+  it("pede quando a loja está ativa e o pedido ainda não foi avaliado", async () => {
+    const o = await order({ userId: bia });
+    expect(await canAskReview(store, o.id, null)).toBe(true);
+    expect(await canAskReview(store, o.id, bia)).toBe(true);
+    expect(await canAskReview(store, o.id, owner)).toBe(false);
+    await db.review.create({ data: { storeId: store, userId: bia, rating: 5, orderId: o.id } });
+    expect(await canAskReview(store, o.id, bia)).toBe(false);
+    // o próximo pedido pede de novo
+    expect(await canAskReview(store, (await order({ userId: bia })).id, bia)).toBe(true);
   });
 });
 
@@ -168,13 +171,13 @@ describe("página /pedido/[id]/avaliar", () => {
   it("pedido já da conta: abre a avaliação direto com a nota marcada", async () => {
     current = { id: ana, role: "CUSTOMER" };
     const o = await order({ userId: ana });
-    expect(await call(o.id, `nota=4`)).toBe(`/loja/${slug}?nota=4#avaliacoes`);
+    expect(await call(o.id, `nota=4`)).toBe(`/loja/${slug}?avaliar=${o.id}&nota=4#avaliacoes`);
   });
 
   it("nota inválida abre a avaliação sem nota", async () => {
     current = { id: ana, role: "CUSTOMER" };
     const o = await order({ userId: ana });
-    expect(await call(o.id, `nota=9`)).toBe(`/loja/${slug}#avaliacoes`);
+    expect(await call(o.id, `nota=9`)).toBe(`/loja/${slug}?avaliar=${o.id}#avaliacoes`);
   });
 
   it("sem permissão: volta para a tela do pedido com o mesmo código e o aviso", async () => {
@@ -193,7 +196,7 @@ describe("confirmação (claimAndReview)", () => {
   it("confirmado: liga o pedido e abre a avaliação com a nota marcada", async () => {
     current = { id: ana, role: "CUSTOMER" };
     const o = await order({});
-    expect(await confirm({ id: o.id, t: TOKEN, nota: "4" })).toBe(`/loja/${slug}?nota=4#avaliacoes`);
+    expect(await confirm({ id: o.id, t: TOKEN, nota: "4" })).toBe(`/loja/${slug}?avaliar=${o.id}&nota=4#avaliacoes`);
     expect(await ownerOf(o.id)).toBe(ana);
   });
 

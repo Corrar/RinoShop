@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, loyaltyStarters, progressText, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck } from "@/lib/loyalty";
+import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, loyaltyStarters, progressText, reviewStampOk, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck } from "@/lib/loyalty";
 
 const rules = loyaltyRules({
   loyaltyEnabled: true,
@@ -10,6 +10,7 @@ const rules = loyaltyRules({
   loyaltyRewardType: "PERCENT",
   loyaltyRewardAmount: null,
   loyaltyRewardProductId: null,
+  loyaltyReviewStamp: true,
 });
 
 const order = (over: Partial<Parameters<typeof stampCheck>[1]> = {}) => ({
@@ -21,10 +22,28 @@ const order = (over: Partial<Parameters<typeof stampCheck>[1]> = {}) => ({
   ...over,
 });
 
+describe("selo por avaliar", () => {
+  const now = new Date("2026-12-20T15:00:00Z");
+  const o = { userId: "user_1", ownerId: "owner_1", subtotal: 30_00, usedReward: false };
+  const days = (n: number) => new Date(now.getTime() - n * 86_400_000);
+  it("vale no máximo 1 a cada 30 dias", () => {
+    expect(reviewStampOk(rules, o, null, now)).toBe(true);
+    expect(reviewStampOk(rules, o, days(29), now)).toBe(false);
+    expect(reviewStampOk(rules, o, days(30), now)).toBe(true);
+  });
+  it("segue as regras do cartão: ligado, mínimo, sem prêmio, não é a dona", () => {
+    expect(reviewStampOk({ ...rules, reviewStamp: false }, o, null, now)).toBe(false);
+    expect(reviewStampOk({ ...rules, enabled: false }, o, null, now)).toBe(false);
+    expect(reviewStampOk(rules, { ...o, subtotal: 19_99 }, null, now)).toBe(false);
+    expect(reviewStampOk(rules, { ...o, usedReward: true }, null, now)).toBe(false);
+    expect(reviewStampOk(rules, { ...o, userId: "owner_1" }, null, now)).toBe(false);
+  });
+});
+
 describe("loyaltyRules", () => {
   it("traz valores fora da faixa para dentro", () => {
-    const r = loyaltyRules({ loyaltyEnabled: true, loyaltyGoal: 1, loyaltyRewardPercent: 250, loyaltyMaxDiscount: 0, loyaltyMinOrder: -5, loyaltyRewardType: "PERCENT", loyaltyRewardAmount: null, loyaltyRewardProductId: null });
-    expect(r).toEqual({ enabled: true, goal: 3, rewardPercent: 100, maxDiscount: null, minOrder: null, rewardType: "PERCENT", rewardAmount: null, rewardProductId: null });
+    const r = loyaltyRules({ loyaltyEnabled: true, loyaltyGoal: 1, loyaltyRewardPercent: 250, loyaltyMaxDiscount: 0, loyaltyMinOrder: -5, loyaltyRewardType: "PERCENT", loyaltyRewardAmount: null, loyaltyRewardProductId: null, loyaltyReviewStamp: false });
+    expect(r).toEqual({ enabled: true, goal: 3, rewardPercent: 100, maxDiscount: null, minOrder: null, rewardType: "PERCENT", rewardAmount: null, rewardProductId: null, reviewStamp: false });
   });
 });
 
@@ -108,6 +127,7 @@ const base = {
   loyaltyRewardType: "PERCENT",
   loyaltyRewardAmount: null,
   loyaltyRewardProductId: null,
+  loyaltyReviewStamp: true,
 } as const;
 type Base = Parameters<typeof loyaltyRules>[0];
 const bolo = { id: "p1", name: "Bolo de pote de ninho", price: 1400, usable: true };
