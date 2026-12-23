@@ -43,6 +43,9 @@ model User {
   loyaltyCards      LoyaltyCard[]
   savedAddresses    SavedAddress[]
   reports           Report[]
+  coupons       Coupon[]
+  referralLinks ReferralLink[]
+  referredBy    Referral[]
   staffOf           StoreStaff[]
 }
 
@@ -217,6 +220,13 @@ model Store {
   transactions         Transaction[]
   events               StoreEvent[]
   staff                StoreStaff[]
+  referralLinks ReferralLink[]
+  referrals     Referral[]
+  /// "Indique um amigo": desconto para quem indica e para o amigo (a loja paga); desligado por padrão
+  referralEnabled  Boolean @default(false)
+  referralType     String  @default("PERCENT") // PERCENT | FIXED
+  referralValue    Int     @default(10) // % ou centavos
+  referralMinOrder Int? // centavos
   orders               Order[]
   loyaltyCards         LoyaltyCard[]
   reports              Report[]
@@ -370,13 +380,55 @@ model Coupon {
   firstOrderOnly  Boolean   @default(false)
   active          Boolean   @default(true)
   createdAt       DateTime  @default(now())
+  /// cupom pessoal (indicação): só esta conta vê e usa; null = cupom público da loja
+  userId          String?
 
   store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
   promotions Promotion[]
   orders     Order[]
 
   @@unique([storeId, code])
   @@index([storeId])
+  @@index([userId])
+}
+
+/// "Indique um amigo": o link de um cliente em uma loja
+model ReferralLink {
+  id        String   @id @default(cuid())
+  storeId   String
+  userId    String
+  code      String   @unique
+  createdAt DateTime @default(now())
+
+  store     Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referrals Referral[]
+
+  @@unique([storeId, userId])
+  @@index([userId])
+}
+
+/// Amigo que aceitou uma indicação. As regras do desconto ficam gravadas como eram no aceite.
+model Referral {
+  id            String    @id @default(cuid())
+  storeId       String
+  linkId        String
+  friendId      String
+  discountType  String
+  discountValue Int
+  minOrder      Int?
+  createdAt     DateTime  @default(now())
+  /// quando o primeiro pedido do amigo foi concluído e quem indicou ganhou o cupom
+  rewardedAt    DateTime?
+
+  store  Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  link   ReferralLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  friend User         @relation(fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, friendId])
+  @@index([linkId])
+  @@index([friendId])
 }
 
 model Review {

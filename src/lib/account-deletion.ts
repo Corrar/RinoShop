@@ -117,6 +117,11 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
     }
 
+    // indicação: cupons pessoais e o link dela somem (a conta de lojista só fica sem dados, não é apagada)
+    await tx.coupon.deleteMany({ where: { userId } });
+    await tx.referral.deleteMany({ where: { friendId: userId } });
+    await tx.referralLink.deleteMany({ where: { userId } });
+
     // equipe de loja: perde o acesso e o nome sai do histórico das entregas
     await tx.order.updateMany({ where: { courier: { userId }, status: { in: ["NEW", "ACCEPTED", "READY"] } }, data: { courierId: null } });
     await tx.storeStaff.updateMany({ where: { userId }, data: { userId: null, name: "Pessoa da equipe", removedAt: new Date() } });

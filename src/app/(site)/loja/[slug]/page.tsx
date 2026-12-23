@@ -5,6 +5,8 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { FlaskConical, MessageCircle, Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { referralOffer } from "@/lib/referral";
+import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, TIMEZONE } from "@/lib/hours";
@@ -16,7 +18,7 @@ import { hoodKey, parseZones } from "@/lib/cart";
 import { saleView } from "@/lib/combo";
 import { onSaleAt } from "@/lib/sale-hours";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
-import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
+import { activeCouponWhere, getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreInstagramSection, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
 import { isHealthStore, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
 import { StorePortfolio } from "@/components/site/store/portfolio";
@@ -143,9 +145,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   // "Mudar" na própria avaliação
   const editReviewId = typeof sp.mudar === "string" && sp.mudar.length <= 40 ? sp.mudar : null;
   const loyaltyOn = loyaltyRules(store);
-  const hasWelcome = store.coupons.some((c) => c.firstOrderOnly);
-  const onceIds = store.coupons.filter((c) => c.oncePerCustomer).map((c) => c.id);
-  const [favorites, ownOld, pastOrder, loyaltyCard, reviewTarget, priorOrders, usedOnce, prize] = await Promise.all([
+  // cupons pessoais (indicação) vêm primeiro; só a própria pessoa recebe
+  const mine = user ? await db.coupon.findMany({ where: { AND: [activeCouponWhere(new Date(), user.id), { storeId: store.id, userId: user.id }] }, orderBy: { endsAt: "asc" } }) : [];
+  const allCoupons = [...mine, ...store.coupons];
+  const hasWelcome = allCoupons.some((c) => c.firstOrderOnly);
+  const onceIds = allCoupons.filter((c) => c.oncePerCustomer).map((c) => c.id);
+  const [favorites, ownOld, pastOrder, loyaltyCard, reviewTarget, priorOrders, usedOnce, prize, invite] = await Promise.all([
     getFavoriteIds(user?.id),
     // a avaliação da própria pessoa pode ser antiga (fora das 30 mais recentes): busca à parte
     user && !store.reviews.some((r) => r.userId === user.id)
@@ -174,10 +179,11 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
         })
       : [],
     loyaltyOn.rewardType === "PRODUCT" ? getRewardProduct(store.id, loyaltyOn.rewardProductId) : null,
+    store.referralEnabled ? referralOffer(store.id, user?.id) : null,
   ]);
   const reviewStamp = Boolean(user && reviewTarget?.kind === "new" && (await reviewStampOffer(reviewTarget.orderId, user.id)));
   const usedCouponIds = new Set(usedOnce.map((o) => o.couponId));
-  const usedCoupons = store.coupons.filter((c) => usedCouponIds.has(c.id)).map((c) => c.code);
+  const usedCoupons = allCoupons.filter((c) => usedCouponIds.has(c.id)).map((c) => c.code);
   const returning = priorOrders > 0;
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
@@ -347,8 +353,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     };
   });
 
-  const coupons: StoreCoupon[] = store.coupons.map((c) => ({
+  const coupons: StoreCoupon[] = allCoupons.map((c) => ({
     id: c.id,
+    mine: c.userId !== null,
     code: c.code,
     title: c.title,
     description: c.description,
@@ -442,7 +449,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               />
             )}
 
+            {sp.ganhou === "1" && mine.some((c) => c.firstOrderOnly) && (
+              <p role="status" className="mt-5 rounded-[14px] bg-mint-soft px-3.5 py-2.5 text-[13.5px] font-medium leading-snug text-mint">
+                Seu desconto está guardado aqui embaixo. Toque em Aplicar e monte seu pedido.
+              </p>
+            )}
             <CouponStrip />
+            {invite && <ReferralCard offer={invite} className="mt-5" />}
 
             {/* serviço: o resultado vem antes da lista de preços */}
             {isServiceStore && portfolioSection}

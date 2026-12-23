@@ -47,7 +47,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
       return city ? (await neighborhoodsFor(city)).neighborhoods : getCityNeighborhoods();
     })(),
     db.coupon.findFirst({
-      where: { storeId: store.id, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+      where: { storeId: store.id, userId: null, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       orderBy: { createdAt: "desc" },
       select: { discountType: true, discountValue: true },
     }),

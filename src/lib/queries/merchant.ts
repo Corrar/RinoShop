@@ -168,7 +168,7 @@ export async function getCouponCopies(storeId: string, since?: Date | null) {
 export async function getRefBreakdown(storeId: string, days: number | null) {
   const since = periodStart(days);
   const [coupons, copies, promotions, untagged] = await Promise.all([
-    db.coupon.findMany({ where: { storeId }, orderBy: { createdAt: "desc" } }),
+    db.coupon.findMany({ where: { storeId, userId: null }, orderBy: { createdAt: "desc" } }),
     getCouponCopies(storeId, since),
     db.promotion.findMany({
       where: { storeId, status: { in: ["ACTIVE", "EXPIRED"] }, ...(since ? { endsAt: { gte: since } } : {}) },

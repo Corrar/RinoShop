@@ -52,6 +52,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-semibold text-mint">
             {couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1).replace(" disponível", "")}
+            {c.mine && <span className="ml-1.5 rounded-full bg-mint-soft px-2 py-0.5 text-[11.5px]">Só seu</span>}
           </p>
           <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">

@@ -410,7 +410,7 @@ export async function getStoreDetail(id: string, now: Date = new Date()) {
       subscription: { include: { plan: true } },
       promotions: { orderBy: { createdAt: "desc" }, include: { adProduct: { select: { name: true, type: true } } } },
       transactions: { orderBy: { createdAt: "desc" }, take: 12 },
-      _count: { select: { products: true, coupons: true, reviews: true, favorites: true } },
+      _count: { select: { products: true, coupons: { where: { userId: null } }, reviews: true, favorites: true } },
     },
   });
   if (!store) return null;

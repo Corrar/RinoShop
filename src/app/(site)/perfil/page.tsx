@@ -26,6 +26,9 @@ import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 import { SavedAddressesList } from "./saved-addresses-card";
 import { membershipsOf } from "@/lib/staff";
+import { couponHeadline } from "@/lib/cart";
+import { myCoupons } from "@/lib/referral";
+import { expiresLabel } from "@/components/site/coupon-stub";
 import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
 import { ThemePicker } from "@/components/theme/theme-picker";
 
@@ -70,13 +73,14 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
 
-  const [favorites, reviewCount, orderCount, cards, addresses, teams] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards, addresses, teams, gifts] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
     tab === "voce" ? listSavedAddresses(user.id) : Promise.resolve([]),
     tab === "voce" || tab === "app" ? membershipsOf(user.id) : Promise.resolve([]),
+    tab === "voce" ? myCoupons(user.id) : Promise.resolve([]),
   ]);
   // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
   const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && tab === "app" ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
@@ -124,7 +128,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-5 grid gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} teams={teams} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} teams={teams} gifts={gifts} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} />}
             {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} />}
@@ -141,10 +145,11 @@ type Counts = { favorites: number; reviewCount: number; orderCount: number };
 
 /* ----------------------------------- você ---------------------------------- */
 
+type Gifts = Awaited<ReturnType<typeof myCoupons>>;
 type Teams = Awaited<ReturnType<typeof membershipsOf>>;
 type LoyaltyCards = Awaited<ReturnType<typeof getUserLoyaltyCards>>;
 
-function YouTab({ user, counts, cards, addresses, teams }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; addresses: SavedAddressView[]; teams: Teams }) {
+function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; addresses: SavedAddressView[]; teams: Teams; gifts: Gifts }) {
   const role = ROLE[user.role];
   const stats = [
     { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
@@ -216,6 +221,27 @@ function YouTab({ user, counts, cards, addresses, teams }: { user: CurrentUser; 
           caption={missing.length ? `Falta ${missing.slice(0, 2).join(" e ")}.` : "Tudo certo por aqui. 🎉"}
         />
       </Card>
+
+      {gifts.length > 0 && (
+        <Card className="rise" title="Seus cupons" caption="Ganhos por indicação. Só a sua conta usa.">
+          <ul className="grid gap-1">
+            {gifts.map((c) => (
+              <li key={c.id}>
+                <Link href={`/loja/${c.store.slug}`} className="-mx-2 flex items-center gap-3 rounded-[16px] px-2 py-2 transition-colors hover:bg-sunken/60">
+                  <StoreLogo name={c.store.name} logoUrl={c.store.logoUrl} color={c.store.brandColor} size={40} />
+                  <span className="grid min-w-0 flex-1 leading-tight">
+                    <b className="truncate text-[15px] font-semibold text-ink">{c.store.name}</b>
+                    <span className="text-[13px] leading-snug text-fg-2">
+                      {c.title} · <span className="whitespace-nowrap">{expiresLabel(c.endsAt).toLowerCase()}</span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-mint-soft px-3 py-1.5 text-[13.5px] font-bold text-mint">{couponHeadline(c)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {cards.length > 0 && <LoyaltyCardsCard cards={cards} userId={user.id} wallet={walletOpenTo(user.role)} />}
 

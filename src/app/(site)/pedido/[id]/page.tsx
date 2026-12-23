@@ -7,6 +7,7 @@ import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
 import { pushPublicKey, remindStoreLater } from "@/lib/push";
 import { storeKindOf } from "@/lib/verticals";
+import { referralOffer } from "@/lib/referral";
 import { canAskReview } from "@/lib/ratings";
 import { guestStampOffer } from "@/lib/claim-order";
 import { getLoyaltyCard } from "@/lib/loyalty-server";
@@ -28,6 +29,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   // pedido sem conta numa loja com cartão fidelidade: convida a guardar e ganhar o selo
   const stampOffer = await guestStampOffer(order.id, user?.id ?? null);
   const saved = sp.guardado === "sim" && user ? { card: await getLoyaltyCard(order.store.id, user.id) } : null;
+  // pedido da própria conta: convida a indicar um amigo quando ele terminar
+  const invite = user && order.status !== "CANCELLED" ? await referralOffer(order.store.id, user.id, true) : null;
   // hora do servidor: a primeira renderização do relógio da tela é igual no servidor e no navegador
   const renderedAt = new Date().getTime();
 
@@ -51,6 +54,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
       )}
       <OrderTracker
         stampOffer={stampOffer}
+        invite={invite}
         token={token}
         pushKey={pushKey}
         renderedAt={renderedAt}

@@ -33,6 +33,7 @@ import {
 import { busyBlocks } from "@/lib/booking-server";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 import { acceptingNow } from "@/lib/order-pause";
+import { rewardReferral } from "@/lib/referral";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
@@ -265,7 +266,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   // com o prêmio valendo, o cupom não entra (não acumulam); computeTotals decide
   if (input.coupon) {
     const coupons = await db.coupon.findMany({
-      where: { storeId: store.id, ...activeCouponWhere() },
+      where: { storeId: store.id, ...activeCouponWhere(new Date(), userId) },
       select: { id: true, code: true, title: true, discountType: true, discountValue: true, minOrder: true, oncePerCustomer: true, firstOrderOnly: true },
     });
     coupon = findCoupon(coupons, input.coupon);
@@ -787,8 +788,9 @@ async function consumeCoupon(tx: Prisma.TransactionClient, couponId: string, sto
   // de cada cupom deixaria dois "primeiros pedidos" (um com cada) passarem juntos.
   // Trava a linha do cupom: dois pedidos ao mesmo tempo com cupom de uso único não passam juntos.
   await tx.$queryRaw`SELECT 1 FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`;
-  const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true, firstOrderOnly: true } });
-  if (!coupon) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
+  const coupon = await tx.coupon.findUnique({ where: { id: couponId }, select: { oncePerCustomer: true, firstOrderOnly: true, userId: true } });
+  // cupom pessoal (indicação): só a conta que ganhou
+  if (!coupon || (coupon.userId && coupon.userId !== userId)) throw new OrderError("Este cupom não está mais disponível. Tire o cupom e envie de novo.");
   // sem conta o limite seria só o WhatsApp digitado, fácil de trocar a cada pedido
   if (coupon.firstOrderOnly && !userId)
     throw new OrderError("Este cupom é para o primeiro pedido na loja. Entre na sua conta para usar.");
@@ -1123,6 +1125,8 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
     });
     // cartão na Carteira do Google: atualiza (e avisa) depois da resposta, fora da transação
     if (r) inBackground(() => syncWalletCard(r.cardId, r.earned ? "REWARD" : r.stamped ? "STAMP" : undefined));
+    // primeiro pedido de um amigo indicado: quem indicou ganha o cupom
+    await rewardReferral(orderId).catch((e) => console.error(JSON.stringify({ level: "error", event: "referral", orderId, message: String(e) })));
   }
   return to;
 }

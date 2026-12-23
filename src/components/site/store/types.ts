@@ -52,7 +52,12 @@ export type MenuProduct = {
 
 export type MenuSection = { id: string; label: string; items: MenuProduct[] };
 
-export type StoreCoupon = CartCoupon & { description: string; endsAt: string | null };
+export type StoreCoupon = CartCoupon & {
+  description: string;
+  endsAt: string | null;
+  /** cupom pessoal, ganho por indicação */
+  mine?: boolean;
+};
 
 export type StoreBasics = {
   id: string;

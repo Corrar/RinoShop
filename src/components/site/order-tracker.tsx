@@ -1,5 +1,7 @@
 "use client";
 
+import { ReferralCard } from "@/components/site/referral/referral-card";
+import type { ReferralOffer } from "@/lib/referral";
 import { slotText } from "@/lib/preferred-slot";
 import { scheduleDue } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
@@ -108,6 +110,7 @@ export function OrderTracker({
   askReview = false,
   reviewNeedsLogin = false,
   stampOffer = null,
+  invite = null,
 }: {
   order: OrderView;
   initial: Snapshot;
@@ -121,6 +124,8 @@ export function OrderTracker({
   reviewNeedsLogin?: boolean;
   /** pedido sem conta que vale selo no cartão fidelidade da loja */
   stampOffer?: { goal: number; label: string } | null;
+  /** "Indique um amigo": aparece quando o pedido termina */
+  invite?: ReferralOffer | null;
 }) {
   const [snap, setSnap] = useState(initial);
   const [pending, start] = useTransition();
@@ -320,6 +325,7 @@ export function OrderTracker({
             </ol>
             {stampOffer && <StampOffer href={saveHref(order.id, token)} offer={stampOffer} />}
             {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
+            {snap.status === "COMPLETED" && invite && <ReferralCard offer={invite} className="mt-4 bg-sunken/70 shadow-none" />}
           </>
         )}
 
