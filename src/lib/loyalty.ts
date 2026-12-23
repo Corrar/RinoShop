@@ -9,6 +9,8 @@ import { localDayKey } from "@/lib/dates";
    - no máximo 1 selo por dia na mesma loja e só pedidos a partir do valor
      mínimo: dividir uma compra em várias não enche o cartão;
    - o dono da loja não junta selo na própria loja;
+   - se a loja quiser, avaliar um pedido vale 1 selo (qualquer nota), no máximo
+     1 a cada 30 dias por cliente;
    - completou a meta, ganha 1 prêmio, que a loja escolhe: desconto % nos itens
      (com teto opcional), desconto em R$ ou 1 produto do cardápio grátis (vale
      quando o produto está na sacola). Usado num próximo pedido. O pedido com prêmio não conta selo e não soma
@@ -41,6 +43,8 @@ export type LoyaltyRules = {
   rewardAmount: number | null;
   /** PRODUCT: produto grátis (null = apagado: prêmio indisponível) */
   rewardProductId: string | null;
+  /** avaliar um pedido vale 1 selo */
+  reviewStamp: boolean;
 };
 
 type StoreLoyaltyFields = {
@@ -52,6 +56,7 @@ type StoreLoyaltyFields = {
   loyaltyRewardType: string;
   loyaltyRewardAmount: number | null;
   loyaltyRewardProductId: string | null;
+  loyaltyReviewStamp: boolean;
 };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
@@ -69,6 +74,7 @@ export function loyaltyRules(s: StoreLoyaltyFields): LoyaltyRules {
     maxDiscount: s.loyaltyMaxDiscount && s.loyaltyMaxDiscount > 0 ? s.loyaltyMaxDiscount : null,
     minOrder: s.loyaltyMinOrder && s.loyaltyMinOrder > 0 ? s.loyaltyMinOrder : null,
     ...rewardOf(s),
+    reviewStamp: s.loyaltyReviewStamp,
   };
 }
 
@@ -133,6 +139,21 @@ export function stampCheck(
   if (rules.minOrder && o.subtotal < rules.minOrder) return { ok: false, reason: "MIN_ORDER" };
   if (lastStampAt && localDayKey(lastStampAt) === localDayKey(o.completedAt)) return { ok: false, reason: "SAME_DAY" };
   return { ok: true };
+}
+
+/** um selo por avaliação a cada tantos dias: anima a avaliar sem encher o cartão sozinho */
+export const REVIEW_STAMP_DAYS = 30;
+
+/** Avaliar este pedido vale selo? A nota não entra na conta: qualquer uma vale. */
+export function reviewStampOk(
+  rules: LoyaltyRules,
+  o: { userId: string; ownerId: string; subtotal: number; usedReward: boolean },
+  lastReviewStampAt: Date | null,
+  now: Date,
+): boolean {
+  if (!rules.reviewStamp) return false;
+  if (!stampCheck(rules, { ...o, completedAt: now }, null).ok) return false;
+  return !lastReviewStampAt || now.getTime() - lastReviewStampAt.getTime() >= REVIEW_STAMP_DAYS * 86_400_000;
 }
 
 export type CardState = { stamps: number; rewards: number };

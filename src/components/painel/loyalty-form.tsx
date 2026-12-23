@@ -3,16 +3,16 @@
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
-import { BadgeDollarSign, Check, Gift, Loader2, Minus, Package, Palette, Percent, Plus, Scale, Stamp, TriangleAlert } from "lucide-react";
+import { BadgeDollarSign, Check, Gift, Loader2, Minus, Package, Palette, Percent, Plus, Scale, Stamp, Star, TriangleAlert } from "lucide-react";
 import { centsToInput, money, parseMoney } from "@/lib/format";
-import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount, rewardLabel, rulesText, type LoyaltyStarter, type RewardProduct, type RewardType } from "@/lib/loyalty";
+import { LOYALTY_GOAL, LOYALTY_PERCENT, REVIEW_STAMP_DAYS, loyaltyRules, rewardDiscount, rewardLabel, rulesText, type LoyaltyStarter, type RewardProduct, type RewardType } from "@/lib/loyalty";
 import { CARD_NAME_MAX, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
 import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { LoyaltyCardFace, STAMP_ICON_COMPONENT } from "@/components/site/loyalty/stamp-card";
-import { FormSection, MoneyInput, useActionForm } from "@/components/painel/fields";
+import { FormSection, MoneyInput, OptionCard, useActionForm } from "@/components/painel/fields";
 import { saveLoyalty } from "@/app/painel/fidelidade/actions";
 
 export type LoyaltyFormData = {
@@ -28,6 +28,7 @@ export type LoyaltyFormData = {
   cardColor: string | null;
   stampIcon: StampIcon | null;
   cardName: string | null;
+  reviewStamp: boolean;
 };
 
 export type RewardChoice = RewardProduct & { imageUrl: string | null };
@@ -92,8 +93,9 @@ export function LoyaltyForm({
   const [color, setColor] = useState(initial.cardColor ?? "");
   const [icon, setIcon] = useState<StampIcon>(initial.stampIcon ?? (logoUrl ? "logo" : "check"));
   const [name, setName] = useState(initial.cardName ?? "");
+  const [reviewStamp, setReviewStamp] = useState(initial.reviewStamp);
 
-  const snapshot = JSON.stringify([enabled, goal, pct, maxDiscount, minOrder, rewardType, amount, productId, style, color, icon, name]);
+  const snapshot = JSON.stringify([enabled, goal, pct, maxDiscount, minOrder, rewardType, amount, productId, style, color, icon, name, reviewStamp]);
   const [saved, setSaved] = useState(snapshot);
   const [lastState, setLastState] = useState(state);
   // salvou com sucesso: o que está na tela vira o "salvo"
@@ -134,6 +136,7 @@ export function LoyaltyForm({
     loyaltyRewardType: rewardType,
     loyaltyRewardAmount: cents(amount),
     loyaltyRewardProductId: productId || null,
+    loyaltyReviewStamp: reviewStamp,
   });
   const look = resolveLook({
     loyaltyCardStyle: style,
@@ -462,6 +465,18 @@ export function LoyaltyForm({
               </p>
             </div>
           )}
+        </FormSection>
+
+        <FormSection icon={<Star />} title="Avaliações" description="Nota e foto de cliente ajudam quem ainda não comprou a decidir.">
+          <input type="hidden" name="reviewStampShown" value="1" />
+          <OptionCard
+            name="reviewStamp"
+            checked={reviewStamp}
+            onChange={setReviewStamp}
+            icon={<Stamp />}
+            title="Dar 1 selo a quem avaliar"
+            text={`Vale qualquer nota, e no máximo 1 selo a cada ${REVIEW_STAMP_DAYS} dias por cliente. Segue o pedido mínimo do cartão.`}
+          />
         </FormSection>
 
         <FormSection icon={<Check />} title="Proteções" description="Opcional. Deixe em branco para não limitar.">

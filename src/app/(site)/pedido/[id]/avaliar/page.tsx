@@ -28,7 +28,7 @@ export default async function RateOrderPage({ params, searchParams }: PageProps<
   if (!user) redirect(loginHref(id, token, nota));
   const check = await reviewCheck(id, token, user.id);
   if (check.kind === "no") redirect(unavailableHref(id, token));
-  if (check.kind === "owned") redirect(storeReviewHref(check.slug, nota));
+  if (check.kind === "owned") redirect(storeReviewHref(check.slug, id, nota));
 
   return (
     <div className="mx-auto max-w-[440px] px-5 pb-12 pt-10 md:pt-16">

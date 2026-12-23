@@ -25,28 +25,94 @@ export async function recalcStoreRating(client: Prisma.TransactionClient | typeo
     WHERE s."id" = ${storeId}`;
 }
 
+type Client = Prisma.TransactionClient | typeof db;
+
+const doneOrder = { channel: "APP", status: "COMPLETED" } satisfies Prisma.OrderWhereInput;
+
 /**
- * Só avalia quem comprou: um pedido pelo app nesta loja que chegou até o fim (COMPLETED).
- * Pedido cancelado, em andamento ou só um clique no WhatsApp não contam — assim a nota
- * da loja vem de clientes de verdade, não de concorrente ou de conta criada para inflar.
+ * Só avalia quem comprou: pedido pelo app que chegou até o fim (COMPLETED). Pedido cancelado, em
+ * andamento ou só um clique no WhatsApp não contam — assim a nota da loja vem de clientes de
+ * verdade, não de concorrente ou de conta criada para inflar.
+ *
+ * Pedido que esta pessoa pode avaliar agora nesta loja (cada pedido concluído vale uma avaliação).
+ * Sem `orderId`, olha só o último pedido concluído: compra antiga sem nota não fica cobrando.
+ * Avaliação sem pedido (feita antes de ser por pedido) cobre o que a pessoa já tinha comprado até ali.
  */
-export async function hasBoughtAt(userId: string, storeId: string, client: Prisma.TransactionClient | typeof db = db) {
-  const order = await client.order.findFirst({
-    where: { userId, storeId, channel: "APP", status: "COMPLETED" },
-    select: { id: true },
-  });
-  return Boolean(order);
+export async function reviewableOrder(
+  userId: string,
+  storeId: string,
+  orderId: string | null = null,
+  client: Client = db,
+): Promise<{ id: string; number: number | null; doneAt: Date } | null> {
+  const [order, old] = await Promise.all([
+    client.order.findFirst({
+      where: { userId, storeId, ...doneOrder, ...(orderId ? { id: orderId } : {}) },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, number: true, createdAt: true, completedAt: true, review: { select: { id: true } } },
+    }),
+    client.review.findFirst({ where: { userId, storeId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+  ]);
+  if (!order || order.review) return null;
+  const doneAt = order.completedAt ?? order.createdAt;
+  return old && old.createdAt >= doneAt ? null : { id: order.id, number: order.number, doneAt };
 }
 
 /**
  * "Como foi?" na tela do pedido: só pede avaliação se a loja está ativa, a pessoa não é a dona
- * e ainda não avaliou a loja. Sem login (`userId` null) pede: a pessoa entra ao tocar na estrela.
+ * e o pedido ainda não foi avaliado. Sem login (`userId` null) pede: a pessoa entra ao tocar na estrela.
  */
-export async function canAskReview(storeId: string, userId: string | null): Promise<boolean> {
-  const store = await db.store.findUnique({ where: { id: storeId }, select: { status: true, deletedAt: true, ownerId: true } });
+export async function canAskReview(storeId: string, orderId: string, userId: string | null): Promise<boolean> {
+  const [store, order] = await Promise.all([
+    db.store.findUnique({ where: { id: storeId }, select: { status: true, deletedAt: true, ownerId: true } }),
+    db.order.findUnique({ where: { id: orderId }, select: { createdAt: true, completedAt: true, review: { select: { id: true } } } }),
+  ]);
   if (!store || store.status !== "ACTIVE" || store.deletedAt || store.ownerId === userId) return false;
+  if (!order || order.review) return false;
   if (!userId) return true;
-  return !(await db.review.findUnique({ where: { storeId_userId: { storeId, userId } }, select: { id: true } }));
+  const old = await db.review.findFirst({ where: { storeId, userId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  return !old || old.createdAt < (order.completedAt ?? order.createdAt);
+}
+
+/**
+ * O que o formulário da página da loja mostra: avaliar um pedido, mudar uma avaliação (a do pedido, a
+ * escolhida em "Mudar" ou a última) ou nada (null: ainda não comprou aqui)
+ */
+export type ReviewTarget =
+  | { kind: "new"; orderId: string; number: number | null; doneAt: Date }
+  | { kind: "edit"; reviewId: string; number: number | null; rating: number; comment: string; photoUrl: string | null; photoStatus: string | null };
+
+export async function reviewFormTarget(
+  userId: string,
+  storeId: string,
+  orderId: string | null,
+  reviewId: string | null = null,
+): Promise<ReviewTarget | null> {
+  const select = {
+    id: true,
+    rating: true,
+    comment: true,
+    photoUrl: true,
+    photoStatus: true,
+    order: { select: { number: true } },
+  } satisfies Prisma.ReviewSelect;
+  const mine = { userId, storeId, hiddenAt: null };
+  const edit = (r: Prisma.ReviewGetPayload<{ select: typeof select }>): ReviewTarget => {
+    const { id, order, ...rest } = r;
+    return { kind: "edit", reviewId: id, number: order?.number ?? null, ...rest };
+  };
+  // veio de um pedido: é dele que se trata, já avaliado ou não
+  if (reviewId) {
+    const chosen = await db.review.findFirst({ where: { ...mine, id: reviewId }, select });
+    if (chosen) return edit(chosen);
+  }
+  if (orderId) {
+    const done = await db.review.findFirst({ where: { ...mine, orderId }, select });
+    if (done) return edit(done);
+  }
+  const order = (orderId ? await reviewableOrder(userId, storeId, orderId) : null) ?? (await reviewableOrder(userId, storeId));
+  if (order) return { kind: "new", orderId: order.id, number: order.number, doneAt: order.doneAt };
+  const last = await db.review.findFirst({ where: mine, orderBy: { createdAt: "desc" }, select });
+  return last ? edit(last) : null;
 }
 
 type ReviewOrder = {

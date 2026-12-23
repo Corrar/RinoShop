@@ -9,7 +9,12 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
-import { hasBoughtAt, recalcStoreRating } from "@/lib/ratings";
+import { recalcStoreRating, reviewableOrder } from "@/lib/ratings";
+import { awardReviewStamp } from "@/lib/loyalty-server";
+import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
+import { reviewPhotoCheck } from "@/lib/review-photo/server";
+import { deleteUpload, saveImageBytes, UploadError } from "@/lib/storage";
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_BIG } from "@/lib/upload-limits";
 import { OrderError, checkoutSchema, createAppOrder } from "@/lib/orders";
 import { rememberOrderAddress } from "@/lib/saved-addresses";
 import { notifyNewOrder } from "@/lib/push";
@@ -53,9 +58,16 @@ export type ReviewState = { ok: boolean; message?: string; errors?: Record<strin
 
 const reviewSchema = z.object({
   storeId: z.string().min(8).max(40),
+  /** pedido avaliado (avaliação nova) */
+  orderId: z.string().max(40).default(""),
+  /** avaliação que a pessoa está mudando */
+  reviewId: z.string().max(40).default(""),
   rating: z.coerce.number().int().min(1, "Escolha de 1 a 5 estrelas").max(5, "Escolha de 1 a 5 estrelas"),
   comment: z.string().trim().max(600, "Máximo de 600 caracteres").default(""),
 });
+
+const NOT_BUYER = "Só quem já comprou nesta loja pelo Vitraa pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
+const REMOVED = "Esta avaliação foi removida por não seguir as regras do Vitraa.";
 
 export async function submitReview(_prev: ReviewState, formData: FormData): Promise<ReviewState> {
   const user = await getCurrentUser();
@@ -63,6 +75,8 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 
   const parsed = reviewSchema.safeParse({
     storeId: formData.get("storeId"),
+    orderId: formData.get("orderId") ?? "",
+    reviewId: formData.get("reviewId") ?? "",
     rating: formData.get("rating") ?? 0,
     comment: formData.get("comment") ?? "",
   });
@@ -77,27 +91,89 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   const limit = await rateLimit(`review:${user.id}`, 10, 60 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas avaliações seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
 
-  const notBuyer = "Só quem já comprou nesta loja pelo Vitraa pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
-  const outcome = await db.$transaction(async (tx) => {
-    const prev = await tx.review.findUnique({ where: { storeId_userId: { storeId, userId: user.id } } });
-    // avaliação nova exige compra concluída; quem já avaliou pode só atualizar a sua
-    if (!prev && !(await hasBoughtAt(user.id, storeId, tx))) return "not-buyer" as const;
-    // avaliação tirada do ar pela moderação não volta editando
-    if (prev?.hiddenAt) return "hidden" as const;
-    if (!prev) {
-      await tx.review.createMany({ data: [{ storeId, userId: user.id, rating, comment }], skipDuplicates: true });
-    } else if (prev.rating !== rating || prev.comment !== comment) {
-      // mudou a avaliação: a resposta da loja era sobre o texto antigo, então sai
-      await tx.review.update({ where: { id: prev.id }, data: { rating, comment, editedAt: new Date(), reply: null } });
+  const own = { userId: user.id, storeId };
+  // avaliação a mudar: a informada ou, se o pedido já foi avaliado (envio repetido), a dele
+  const which = parsed.data.reviewId ? { id: parsed.data.reviewId } : parsed.data.orderId ? { orderId: parsed.data.orderId } : null;
+  const prev = which ? await db.review.findFirst({ where: { ...own, ...which } }) : null;
+  // avaliação tirada do ar pela moderação não volta editando
+  if (prev?.hiddenAt) return { ok: false, message: REMOVED };
+  // avaliação nova exige um pedido concluído ainda sem nota
+  const order = prev || parsed.data.reviewId ? null : await reviewableOrder(user.id, storeId, parsed.data.orderId || null);
+  if (!prev && !order) return { ok: false, message: NOT_BUYER };
+
+  // foto: guardada só depois de saber que a pessoa pode avaliar
+  const file = formData.get("photo");
+  const dropPhoto = formData.get("removePhoto") === "1";
+  let photo: { url: string; raw: Uint8Array } | null = null;
+  if (file instanceof File && file.size > 0) {
+    if (file.size > MAX_UPLOAD_BYTES) return { ok: false, message: UPLOAD_TOO_BIG };
+    try {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      photo = { url: await saveImageBytes(raw), raw };
+    } catch (e) {
+      if (e instanceof UploadError) return { ok: false, message: e.message };
+      throw e;
     }
-    await recalcStoreRating(tx, storeId);
-    return "ok" as const;
+  }
+  const photoData = photo ? { photoUrl: photo.url, photoStatus: "PENDING" } : dropPhoto ? { photoUrl: null, photoStatus: null } : {};
+
+  const saved = await db.$transaction(async (tx) => {
+    let id: string | null = null;
+    if (prev) {
+      const changed = prev.rating !== rating || prev.comment !== comment;
+      const { count } = await tx.review.updateMany({
+        where: { id: prev.id, hiddenAt: null },
+        data: {
+          ...photoData,
+          // mudou a avaliação: a resposta da loja era sobre o texto antigo, então sai
+          ...(changed ? { rating, comment, editedAt: new Date(), reply: null } : {}),
+        },
+      });
+      if (count) id = prev.id;
+    } else {
+      // orderId é único: dois toques ao mesmo tempo gravam uma avaliação só
+      const [row] = await tx.review.createManyAndReturn({
+        data: [{ ...own, orderId: order!.id, rating, comment, ...photoData }],
+        skipDuplicates: true,
+        select: { id: true },
+      });
+      id = row?.id ?? null;
+    }
+    if (id) await recalcStoreRating(tx, storeId);
+    return id;
   });
-  if (outcome === "not-buyer") return { ok: false, message: notBuyer };
-  if (outcome === "hidden") return { ok: false, message: "Sua avaliação desta loja foi removida por não seguir as regras do Vitraa." };
+  if (!saved) {
+    if (photo) await deleteUpload(photo.url);
+    return prev ? { ok: false, message: REMOVED } : { ok: true, message: "Avaliação publicada." };
+  }
+  const oldPhoto = prev?.photoUrl;
+  if (oldPhoto && (photo || dropPhoto)) after(() => deleteUpload(oldPhoto));
+  if (photo) {
+    const { url, raw } = photo;
+    after(async () => {
+      if ((await reviewPhotoCheck(saved, url, raw)) === "OK") revalidatePath(`/loja/${store.slug}`);
+    });
+  }
+
+  // selo do cartão por avaliar (qualquer nota); erro aqui não desfaz a avaliação
+  const stamp = prev
+    ? null
+    : await awardReviewStamp(order!.id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", event: "loyalty_review_stamp", orderId: order!.id, message: String(e) }));
+        return null;
+      });
+  if (stamp?.stamped) inBackground(() => syncWalletCard(stamp.cardId, stamp.earned ? "REWARD" : "STAMP"));
 
   revalidatePath(`/loja/${store.slug}`);
-  return { ok: true, message: "Avaliação publicada. Obrigado por ajudar o comércio da Região!" };
+  revalidatePath("/pedidos");
+  const extra = stamp?.stamped
+    ? stamp.earned
+      ? " Você completou o cartão fidelidade e ganhou um prêmio!"
+      : " Você ganhou 1 selo no cartão fidelidade!"
+    : photo
+      ? " A foto aparece depois de uma conferência rápida."
+      : " Obrigado por ajudar o comércio da Região!";
+  return { ok: true, message: `${prev ? "Avaliação atualizada." : "Avaliação publicada."}${extra}` };
 }
 
 /* --------------------------------- pedidos -------------------------------- */

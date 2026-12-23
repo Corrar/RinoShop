@@ -92,13 +92,15 @@ export async function getAdminSettings() {
 // ---------------------------------------------------------------------------
 
 export async function getAdminBadges() {
-  const [pendingStores, pendingPromos, recentErrors, openReports] = await Promise.all([
+  const [pendingStores, pendingPromos, recentErrors, reports, photos] = await Promise.all([
     db.store.count({ where: { status: "PENDING" } }),
     db.promotion.count({ where: { status: "PENDING_REVIEW" } }),
     db.errorLog.count({ where: { lastAt: { gte: new Date(Date.now() - 86_400_000) } } }),
     db.report.count({ where: { status: "OPEN" } }),
+    // fotos de avaliação para conferir ficam na mesma tela
+    db.review.count({ where: { photoStatus: "PENDING", hiddenAt: null } }),
   ]);
-  return { pendingStores, pendingPromos, recentErrors, openReports };
+  return { pendingStores, pendingPromos, recentErrors, openReports: reports + photos };
 }
 
 // ---------------------------------------------------------------------------

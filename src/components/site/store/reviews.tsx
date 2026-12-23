@@ -2,7 +2,9 @@ import { ChevronDown, Star, Store as StoreIcon } from "lucide-react";
 import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ratingText } from "@/components/site/bits";
-import { ReviewForm } from "@/components/site/review-form";
+import { ReviewForm, type ReviewFormTarget } from "@/components/site/review-form";
+import { UploadedImage } from "@/components/ui/uploaded-image";
+import Link from "next/link";
 import { ReportButton } from "@/components/site/report-button";
 
 type Review = {
@@ -12,6 +14,8 @@ type Review = {
   comment: string;
   reply: string | null;
   createdAt: Date;
+  photoUrl: string | null;
+  photoStatus: string | null;
   user: { name: string };
 };
 
@@ -46,7 +50,9 @@ export function StoreReviews({
   reviews,
   userId,
   isOwner,
-  bought,
+  target,
+  editing = false,
+  stampOffer = false,
   loginHref,
   initialRating = 0,
 }: {
@@ -58,12 +64,15 @@ export function StoreReviews({
   reviews: Review[];
   userId: string | null;
   isOwner: boolean;
-  /** tem pedido concluído nesta loja (só quem comprou avalia) */
-  bought: boolean;
+  /** pedido a avaliar ou avaliação a mudar (só quem comprou avalia); null = nada */
+  target: ReviewFormTarget | null;
+  /** tocou em "Mudar"; sem isso, quem já avaliou não vê o formulário aberto */
+  editing?: boolean;
+  /** avaliar agora vale 1 selo no cartão fidelidade */
+  stampOffer?: boolean;
   loginHref: string;
 }) {
   const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
-  const myReview = userId ? reviews.find((r) => r.userId === userId) : undefined;
   const first = reviews.slice(0, VISIBLE);
   const rest = reviews.slice(VISIBLE);
   const positive = Math.round(((dist[5] + dist[4]) / total) * 100);
@@ -132,18 +141,20 @@ export function StoreReviews({
         </div>
       )}
 
-      <div className="mt-4">
-        <ReviewForm
-          key={myReview ? `${myReview.rating}-${myReview.comment}` : "new"}
-          storeId={storeId}
-          existing={myReview ? { rating: myReview.rating, comment: myReview.comment } : null}
-          loggedIn={Boolean(userId)}
-          isOwner={isOwner}
-          canReview={bought || Boolean(myReview)}
-          loginHref={loginHref}
-          initialRating={initialRating}
-        />
-      </div>
+      {(target?.kind !== "edit" || editing) && (
+        <div className="mt-4">
+          <ReviewForm
+            key={target ? (target.kind === "new" ? target.orderId : JSON.stringify(target)) : "none"}
+            storeId={storeId}
+            target={target}
+            stampOffer={stampOffer}
+            loggedIn={Boolean(userId)}
+            isOwner={isOwner}
+            loginHref={loginHref}
+            initialRating={initialRating}
+          />
+        </div>
+      )}
 
       {reviews.length > 0 && (
         <>
@@ -190,6 +201,11 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
           </b>
           <Stars value={r.rating} size="size-3" />
           <span className="text-fg-3">{relative(r.createdAt)}</span>
+          {mine && (
+            <Link href={`?mudar=${r.id}#avaliacoes`} className="ml-auto min-h-6 text-[12px] font-medium text-fg-2 underline underline-offset-2">
+              Mudar
+            </Link>
+          )}
           {!mine && <ReportButton target="REVIEW" id={r.id} className="ml-auto min-h-6 text-[12px]" />}
         </div>
         {/* comentário num balão cinza, como as mensagens do chat */}
@@ -201,6 +217,20 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
         >
           {r.comment || "Avaliou sem comentar."}
         </p>
+        {r.photoUrl && (r.photoStatus === "OK" || mine) && (
+          <div className="mt-2 flex items-end gap-2 pl-1">
+            <a
+              href={r.photoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Abrir a foto de ${first}`}
+              className="relative block size-28 shrink-0 overflow-hidden rounded-[18px] bg-sunken"
+            >
+              <UploadedImage src={r.photoUrl} alt={`Foto enviada por ${first}`} sizes="112px" className="object-cover" />
+            </a>
+            {r.photoStatus !== "OK" && <span className="text-[12px] leading-snug text-fg-3">Foto em conferência: por enquanto só você vê.</span>}
+          </div>
+        )}
         {r.reply && (
           <div className="mt-2 pl-4">
             <div className="mb-1 flex items-center gap-1.5 pl-1 text-[12.5px] font-semibold text-coral">

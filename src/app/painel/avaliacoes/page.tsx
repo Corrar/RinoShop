@@ -5,6 +5,7 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { percent, relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { UploadedImage } from "@/components/ui/uploaded-image";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ReplyForm } from "@/components/painel/reply-form";
@@ -19,7 +20,7 @@ function loadReviews(storeId: string) {
   return db.review.findMany({
     // oculta pela moderação já saiu do ar
     where: { storeId, hiddenAt: null },
-    include: { user: { select: { name: true } } },
+    include: { user: { select: { name: true } }, order: { select: { number: true } } },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -225,6 +226,7 @@ function ReviewCard({ review: r, storeName }: { review: Review; storeName: strin
             <Stars value={r.rating} />
             <span className="text-[13px] text-fg-3">
               {relative(r.createdAt)}
+              {r.order?.number && ` · pedido #${r.order.number}`}
               {r.editedAt && " · editada"}
             </span>
           </div>
@@ -236,6 +238,18 @@ function ReviewCard({ review: r, storeName }: { review: Review; storeName: strin
         <p className="text-[15px] leading-relaxed text-fg">{r.comment}</p>
       ) : (
         <p className="text-[13.5px] text-fg-3">Avaliou sem deixar comentário.</p>
+      )}
+      {/* foto só aparece depois de conferida (igual à página da loja) */}
+      {r.photoUrl && r.photoStatus === "OK" && (
+        <a
+          href={r.photoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Abrir a foto de ${first}`}
+          className="relative block size-28 overflow-hidden rounded-[18px] bg-sunken"
+        >
+          <UploadedImage src={r.photoUrl} alt={`Foto enviada por ${first}`} sizes="112px" className="object-cover" />
+        </a>
       )}
       <ReplyForm reply={r.reply} storeName={storeName} action={replyReview.bind(null, r.id)} />
     </li>

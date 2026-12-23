@@ -136,7 +136,7 @@ export async function listReports() {
     createdAt: true,
     reporter: { select: { name: true, email: true, role: true } },
     store: { select: { id: true, name: true, slug: true, status: true, ownerId: true } },
-    review: { select: { id: true, rating: true, comment: true, hiddenAt: true, createdAt: true, user: { select: { name: true, email: true } } } },
+    review: { select: { id: true, rating: true, comment: true, photoUrl: true, hiddenAt: true, createdAt: true, user: { select: { name: true, email: true } } } },
   } as const;
   const [open, resolved] = await Promise.all([
     db.report.findMany({ where: { status: "OPEN" }, select, orderBy: { createdAt: "asc" }, take: 200 }),

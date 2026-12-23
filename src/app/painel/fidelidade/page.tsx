@@ -67,6 +67,7 @@ export default async function FidelidadePage() {
           cardColor: store.loyaltyCardColor,
           stampIcon: (STAMP_ICONS as readonly string[]).includes(store.loyaltyStampIcon ?? "") ? (store.loyaltyStampIcon as StampIcon) : null,
           cardName: store.loyaltyCardName,
+          reviewStamp: store.loyaltyReviewStamp,
         }}
         avgTicket={avgTicket}
         // nunca usou o cartão: sugestões para ligar em 1 toque

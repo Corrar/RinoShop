@@ -5,6 +5,7 @@ import { hashPassword } from "./auth";
 import { OPEN_ORDER_STATUS } from "./constants";
 import { deactivateWalletCards } from "./google-wallet-sync";
 import { recalcStoreRating } from "./ratings";
+import { deleteUpload } from "./storage";
 import { closeStore } from "./store-removal";
 
 /** nome que fica no histórico da loja depois que o cliente apaga a conta */
@@ -85,7 +86,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   for (const s of live) cancelledOrders.push(...(await closeStore(s)));
 
   const storeIds = row.stores.map((s) => s.id);
-  const reviewed = await db.review.findMany({ where: { userId }, select: { storeId: true } });
+  const reviewed = await db.review.findMany({ where: { userId }, select: { storeId: true, photoUrl: true } });
   // conta sem loja some de vez; com loja, a linha fica sem nenhum dado pessoal
   const unusable = storeIds.length ? await hashPassword(randomUUID()) : "";
 
@@ -166,6 +167,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
     for (const storeId of new Set(reviewed.map((r) => r.storeId))) await recalcStoreRating(tx, storeId);
     return ids;
   });
+  // fotos das avaliações: os arquivos saem junto com elas
+  for (const r of reviewed) if (r.photoUrl) await deleteUpload(r.photoUrl);
 
   return {
     ok: true,
