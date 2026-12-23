@@ -20,7 +20,8 @@ import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, TagInput, useActionForm, useHiddenInputValue } from "./fields";
 import { ActionButton } from "./confirm-button";
 import { ProductOptionsEditor } from "./product-options";
-import { flavorAsk } from "@/lib/order-details";
+import { choiceAsks } from "@/lib/choice-ask";
+import { storeKindOf } from "@/lib/verticals";
 import type { OptionGroup } from "@/lib/cart";
 import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
 import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
@@ -98,6 +99,11 @@ export function ProductForm({
   const [optionsPreview, setOptionsPreview] = useState<{ name: string; min: number; max: number; choices: { minutes?: number }[] }[]>(product.options);
   const [questionsPreview, setQuestionsPreview] = useState<{ label: string; required: boolean }[]>(product.questions ?? []);
   const kind: ServiceKind = serviceKind ?? "other";
+  // o que o app vai perguntar ao cliente porque ainda não há opção cadastrada
+  const asks = choiceAsks(
+    { name, description, options: optionsPreview, requiresPrescription: rx },
+    storeKindOf({ categorySlug: category.slug, offersServices: services }),
+  );
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
   // foto do rascunho: troca a chave do campo de foto para ele abrir já com ela
   const [imageSeed, setImageSeed] = useState(product.imageUrl ?? "");
@@ -457,16 +463,24 @@ export function ProductForm({
               : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
           }
         >
-          {!services && flavorAsk({ description, options: optionsPreview }) && (
-            <p role="status" className="mb-3 rounded-[14px] bg-[#FFF4DB] p-3 text-[13px] leading-snug text-fg">
-              <b className="font-semibold text-ink">O cliente precisa dizer o sabor.</b> A descrição fala em sabores, mas não há
-              onde escolher. Por enquanto o app pergunta “Qual sabor?” no pedido. Fica mais fácil com o grupo <b>Sabor</b> abaixo,
-              com os sabores que você tem.
+          {asks.map((a) => (
+            <p key={a.key} role="status" className="mb-3 rounded-[14px] bg-[#FFF4DB] p-3 text-[13px] leading-snug text-fg">
+              <b className="font-semibold text-ink">O app já pergunta “{a.label}” ao cliente</b>, porque{" "}
+              {description.trim() ? "o nome ou a descrição deixa" : "o nome deixa"} a escolha para ele.{" "}
+              {a.choices.length ? (
+                <>
+                  Ele vê estes botões: <b className="font-semibold text-ink">{a.choices.join(", ")}</b> e “Outro”. Confira e toque em “Usar estas opções” para
+                  a lista ficar certa e você poder pôr preço em cada uma.
+                </>
+              ) : (
+                "Ele escreve a resposta. Fica mais fácil com um grupo de opções abaixo, com o que você tem."
+              )}
             </p>
-          )}
+          ))}
           <ProductOptionsEditor
             initial={product.options}
             onChange={setOptionsPreview}
+            suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
             {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})}
           />
         </FormSection>

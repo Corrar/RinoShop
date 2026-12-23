@@ -11,6 +11,7 @@ describe("adicionar direto pelo +", () => {
   it("com adicionais, perguntas, receita ou serviço: abre a ficha para escolher", () => {
     expect(quickAdd({ ...simple, options: [{ id: "g" }] }, { storeKind: "food", inCart: 0 })).toBe("open");
     expect(quickAdd({ ...simple, questions: [{ id: "q" }] }, { storeKind: "food", inCart: 0 })).toBe("open");
+    expect(quickAdd({ ...simple, asks: [{ key: "Sabor" }] }, { storeKind: "food", inCart: 0 })).toBe("open");
     expect(quickAdd({ ...simple, requiresPrescription: true }, { storeKind: "retail", inCart: 0 })).toBe("open");
     expect(quickAdd(simple, { storeKind: "service", inCart: 0 })).toBe("open");
   });

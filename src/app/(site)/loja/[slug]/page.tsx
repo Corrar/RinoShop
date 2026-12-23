@@ -22,6 +22,7 @@ import { StoreInstagram } from "@/components/site/store/instagram";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
 import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
+import { choiceAsks } from "@/lib/choice-ask";
 import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
@@ -122,7 +123,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
     getStoreInstagramSection(store.id),
   ]);
-  const isServiceStore = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const isServiceStore = kind === "service";
   // trabalhos realizados: saúde não mostra antes e depois; o botão só liga a serviço disponível
   const portfolio = visiblePortfolio(portfolioRows, {
     health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null }),
@@ -172,7 +174,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   // prêmio de produto sem escolha obrigatória: "Adicionar e usar" põe 1 direto na sacola
   const quickAddable = (id: string) => {
     const p = menu.find((m) => m.id === id);
-    return Boolean(p) && !parseOptionGroups(p?.options).some((g) => g.min > 0) && !parseQuestions(p?.questions).some((q) => q.required);
+    if (!p) return false;
+    const options = parseOptionGroups(p.options);
+    return !options.some((g) => g.min > 0) && !parseQuestions(p.questions).some((q) => q.required) && !choiceAsks({ ...p, options }, kind).length;
   };
   const loyalty =
     loyaltyOn.enabled || (loyaltyCard?.rewards ?? 0) > 0
@@ -320,6 +324,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     options: parseOptionGroups(p.options),
     durationMin: cleanDuration(p.durationMin),
     questions: parseQuestions(p.questions),
+    asks: choiceAsks({ ...p, options: parseOptionGroups(p.options) }, kind),
     requiresPrescription: p.requiresPrescription,
   }));
 

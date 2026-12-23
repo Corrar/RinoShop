@@ -1,13 +1,15 @@
 "use client";
 
 import { answerLabel } from "@/lib/service-questions";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { Gift, Pencil, Trash2 } from "lucide-react";
-import { NOTE_MAX, optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
+import { optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
+import { choiceNote, missingChoice, noteRoom, splitChoiceNote, type ChoiceAsk } from "@/lib/choice-ask";
+import { ChoiceField } from "@/components/site/store/choice-field";
 import { ItemArt } from "@/components/site/item-art";
 import { QtyStepper } from "@/components/site/store/product-bits";
 import type { MenuProduct, StoreBasics } from "@/components/site/store/types";
@@ -149,7 +151,11 @@ export function CartLineRow({
   single?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(line.note);
+  // o que o cliente escolheu (sabor, cor…) fica à parte: editar a observação não apaga a escolha
+  const said = splitChoiceNote(line.note);
+  const [draft, setDraft] = useState(said.rest);
+  const room = noteRoom(said.choices);
+  const undecided = missingChoice(product?.asks, line.note);
   return (
     <li className={cn("flex gap-3", compact ? "py-2.5" : "py-3.5")}>
       {!compact && product && (
@@ -190,6 +196,22 @@ export function CartLineRow({
             )}
           </p>
         )}
+        {said.choices.map((c) => (
+          <p key={c.key} className="mt-0.5 text-[13px] leading-snug text-fg-2">
+            {c.key}: <b className="font-semibold text-ink">{c.value}</b>
+          </p>
+        ))}
+        {undecided &&
+          (onNote ? (
+            <MissingChoice
+              key={undecided.key}
+              ask={undecided}
+              asks={product?.asks.length ?? 1}
+              onSave={(value) => onNote(choiceNote([...said.choices, { key: undecided.key, value }], said.rest))}
+            />
+          ) : (
+            <p className="mt-1.5 rounded-[12px] bg-coral-soft px-3 py-2 text-[13px] leading-snug text-coral">Falta escolher: {undecided.label}</p>
+          ))}
         {line.unitPrice < line.listPrice && !compact && (
           <p className="text-[12.5px] text-fg-2 tabular-nums">
             {line.qty} × <span className="text-mint">{money(line.unitPrice)}</span>
@@ -200,14 +222,14 @@ export function CartLineRow({
             className="mt-2 flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              onNote(draft);
+              onNote(choiceNote(said.choices, draft));
               setEditing(false);
             }}
           >
             <input
               autoFocus
               value={draft}
-              maxLength={NOTE_MAX}
+              maxLength={room}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={notePlaceholder}
               aria-label={`Observação de ${line.name}`}
@@ -217,8 +239,8 @@ export function CartLineRow({
               Salvar
             </button>
           </form>
-        ) : line.note ? (
-          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-fg-2">“{line.note}”</p>
+        ) : said.rest ? (
+          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-fg-2">“{said.rest}”</p>
         ) : null}
         <div className={cn("flex items-center justify-between gap-2", compact ? "mt-1.5" : "mt-2")}>
           {single && line.qty === 1 ? (
@@ -245,17 +267,39 @@ export function CartLineRow({
             <button
               type="button"
               onClick={() => {
-                setDraft(line.note);
+                setDraft(said.rest);
                 setEditing(true);
               }}
               className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium text-coral transition-colors hover:bg-coral-soft"
             >
               <Pencil className="size-3.5" />
-              {line.note ? "Editar obs." : "Observação"}
+              {said.rest ? "Editar obs." : "Observação"}
             </button>
           )}
         </div>
       </div>
     </li>
+  );
+}
+
+/** Item que entrou sem o sabor (sacola antiga, "pedir de novo"): escolhe aqui mesmo, sem perder a quantidade */
+function MissingChoice({ ask, asks, onSave }: { ask: ChoiceAsk; asks: number; onSave: (value: string) => void }) {
+  const [value, setValue] = useState("");
+  const id = useId();
+  return (
+    <div data-choice className="mt-2 rounded-[16px] bg-coral-soft p-3">
+      <p id={id} className="mb-2 text-[13.5px] font-semibold text-ink">
+        {ask.label} <span className="font-medium text-coral">Falta escolher</span>
+      </p>
+      <ChoiceField ask={ask} asks={asks} labelledBy={id} onChange={setValue} />
+      <button
+        type="button"
+        disabled={!value}
+        onClick={() => onSave(value)}
+        className="mt-2.5 h-10 rounded-full bg-ink px-5 text-[13.5px] font-semibold text-on-ink transition-opacity disabled:opacity-40"
+      >
+        Confirmar
+      </button>
+    </div>
   );
 }

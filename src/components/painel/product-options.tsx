@@ -67,11 +67,14 @@ function rule(g: DraftGroup) {
 export function ProductOptionsEditor({
   initial,
   presets = FOOD_PRESETS,
+  suggestions = [],
   withMinutes = false,
   onChange,
 }: {
   initial: OptionGroup[];
   presets?: readonly Preset[];
+  /** lidas no nome ou na descrição do produto: um toque cria o grupo com as opções da loja */
+  suggestions?: readonly Preset[];
   withMinutes?: boolean;
   /** a prévia do formulário acompanha (faixa de duração) */
   onChange?: (groups: ReturnType<typeof serialize>) => void;
@@ -120,9 +123,24 @@ export function ProductOptionsEditor({
       return next;
     });
 
+  const missing = suggestions.filter((p) => !groups.some((g) => g.name.trim().toLowerCase() === p.label.toLowerCase()));
+
   return (
     <div className="grid gap-4">
       <input type="hidden" name="options" value={JSON.stringify(serialize(groups))} />
+
+      {groups.length < MAX_OPTION_GROUPS &&
+        missing.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => addGroup(p)}
+            className="inline-flex h-11 items-center gap-1.5 justify-self-start rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-colors hover:bg-ink/90"
+          >
+            <ListPlus className="size-4" /> Usar estas opções
+            {missing.length > 1 && ` de ${p.label.toLowerCase()}`}
+          </button>
+        ))}
 
       {groups.map((g, i) => {
         const required = g.min > 0;
@@ -255,7 +273,7 @@ export function ProductOptionsEditor({
           >
             <ListPlus className="size-4" /> Novo grupo
           </button>
-          {presets.filter((p) => !groups.some((g) => g.name.trim().toLowerCase() === p.label.toLowerCase())).map((p) => (
+          {presets.filter((p) => ![...groups.map((g) => g.name), ...missing.map((m) => m.label)].some((n) => n.trim().toLowerCase() === p.label.toLowerCase())).map((p) => (
             <button
               key={p.label}
               type="button"

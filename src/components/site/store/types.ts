@@ -6,6 +6,7 @@ import type { DeliveryZone, OptionGroup } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
 import type { ServiceQuestion } from "@/lib/service-questions";
+import type { ChoiceAsk } from "@/lib/choice-ask";
 
 /* Tipos serializáveis passados do servidor para os componentes da página da loja */
 
@@ -35,6 +36,8 @@ export type MenuProduct = {
   durationMin: number | null;
   /** serviço: perguntas que o cliente responde antes de pôr na sacola */
   questions: ServiceQuestion[];
+  /** sabor, cor… que a loja descreveu sem cadastrar: o cliente diz antes de pôr na sacola */
+  asks: ChoiceAsk[];
   /** remédio de venda sob prescrição: o cliente precisa apresentar a receita */
   requiresPrescription: boolean;
 };

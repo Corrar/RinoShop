@@ -3,7 +3,7 @@
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
 import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
-import { NOTE_MAX, resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
+import { resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
 import { priceText } from "@/lib/price-type";
 import { ANSWER_MAX, NO, YES, cleanAnswers, durationRangeText, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
@@ -13,12 +13,13 @@ import { rxContactText, rxOrderable } from "@/lib/rx";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
-import { flavorAsk, flavorNote } from "@/lib/order-details";
+import { choiceNote, noteRoom } from "@/lib/choice-ask";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { StockAlertButton } from "./stock-alert-button";
+import { ChoiceField } from "./choice-field";
 import type { MenuProduct } from "./types";
 
 /** Sheet do produto: arte grande, descrição, observação, quantidade e "Adicionar · R$" */
@@ -42,11 +43,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   // remédio com receita: só consulta (fala com a farmácia), nunca vai para a sacola
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
-  // loja escreveu "consultar sabores" sem cadastrar a opção: o cliente diz o sabor aqui
-  const ask = flavorAsk(p);
-  const [flavor, setFlavor] = useState("");
-  const flavorRef = useRef<HTMLInputElement>(null);
-  const flavorId = useId();
+  // sabor, cor… que a loja descreveu sem cadastrar: o cliente diz aqui (pergunta → resposta)
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const asksRef = useRef<HTMLDivElement>(null);
+  const choiceId = useId();
+  const chosen = p.asks.map((a) => ({ key: a.key, value: choices[a.key] ?? "" }));
+  const undecided = p.asks.find((a) => !choices[a.key]);
+  const noteMax = noteRoom(chosen);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [tried, setTried] = useState(false);
   // serviço: respostas às perguntas da loja (id da pergunta → resposta)
@@ -56,6 +59,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const groupsRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const opts = resolveOptions(p.options, Object.values(picked).flat());
   const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
   // porte e pelo mudam o tempo: faixa até escolher o obrigatório, depois o tempo exato
@@ -107,13 +111,19 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       groupsRef.current?.querySelector(`[data-question="${unanswered.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (ask && !flavor.trim()) {
+    if (undecided) {
       setTried(true);
-      flavorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      flavorRef.current?.focus({ preventScroll: true });
+      const el = asksRef.current?.querySelector(`[data-ask="${undecided.key}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.querySelector<HTMLElement>("[data-choice-input]")?.focus({ preventScroll: true });
       return;
     }
-    const fullNote = ask ? flavorNote(flavor, note) : note;
+    if (note.length > noteMax) {
+      noteRef.current?.focus();
+      toast(`Sua observação passou do limite. Deixe com até ${noteMax} letras.`, "info");
+      return;
+    }
+    const fullNote = choiceNote(chosen, note);
     if (perAnswer && serviceInCart(cart?.lines ?? [], p.id, fullNote, opts.ids, answers)) {
       toast(`${p.name} com essas respostas já está na sua sacola.`, "info");
       return;
@@ -239,32 +249,49 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           )}
 
-          {orderable && p.available && ask && (
-            <div className="-mx-5 mt-6 sm:-mx-7">
-              <div className="flex items-baseline justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
-                <label htmlFor={flavorId} className="text-[15px] font-semibold text-ink">
-                  {ask.label}
-                </label>
-                <span className={cn("text-[12px] font-semibold", tried && !flavor.trim() ? "text-coral" : "text-fg-2")}>Obrigatório</span>
-              </div>
-              <input
-                ref={flavorRef}
-                id={flavorId}
-                value={flavor}
-                onChange={(e) => setFlavor(e.target.value.slice(0, 80))}
-                maxLength={80}
-                required
-                aria-invalid={tried && !flavor.trim()}
-                aria-describedby={`${flavorId}-hint`}
-                placeholder={ask.placeholder}
-                className={cn(
-                  "mx-5 mt-3 block h-12 w-[calc(100%-2.5rem)] rounded-[18px] bg-card px-3.5 text-[14px] text-ink shadow-float outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]",
-                  tried && !flavor.trim() && "ring-[1.5px] ring-coral",
-                )}
-              />
-              <p id={`${flavorId}-hint`} className="mx-5 mt-1.5 text-[12.5px] text-fg-2 sm:mx-7">
-                {tried && !flavor.trim() ? "Diga o sabor para a loja saber o que preparar." : "A loja vê isso junto com o pedido."}
-              </p>
+          {orderable && p.available && p.asks.length > 0 && (
+            <div ref={asksRef} className="-mx-5 mt-6 grid gap-5 sm:-mx-7">
+              {p.asks.map((a) => {
+                const empty = !choices[a.key];
+                const id = `${choiceId}-${a.key}`;
+                return (
+                  <div key={a.key} data-ask={a.key}>
+                    <div className="flex items-center justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+                      <span className="min-w-0">
+                        <span id={id} className="block text-[15px] font-semibold text-ink">
+                          {a.label}
+                        </span>
+                        <span id={`${id}-hint`} className="block text-[12.5px] text-fg-2">
+                          {tried && empty ? "Escolha para continuar" : a.choices.length ? (a.max > 1 ? `Escolha até ${a.max}` : "Escolha 1") : "A loja vê isso junto com o pedido"}
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-[.04em]",
+                          !empty ? "bg-mint-soft text-mint" : tried ? "bg-coral text-white" : "bg-ink text-on-ink",
+                        )}
+                      >
+                        {empty ? "Obrigatório" : <Check className="size-3.5" strokeWidth={3} aria-label="Escolhido" />}
+                      </span>
+                    </div>
+                    <div className="px-5 pt-3 sm:px-7">
+                      <ChoiceField
+                        ask={a}
+                        asks={p.asks.length}
+                        labelledBy={id}
+                        describedBy={`${id}-hint`}
+                        error={tried && empty}
+                        onChange={(v) => setChoices((c) => ({ ...c, [a.key]: v }))}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+              {qty > 1 && (
+                <p className="-mt-2 px-5 text-[12.5px] leading-snug text-fg-2 sm:px-7">
+                  As {qty} unidades vão iguais. Para escolhas diferentes, adicione uma de cada vez.
+                </p>
+              )}
             </div>
           )}
 
@@ -275,16 +302,17 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 <label htmlFor={noteId} className="text-[15px] font-semibold text-ink">
                   Alguma observação?
                 </label>
-                <span className="text-[12px] text-fg-2 tabular-nums">
-                  {note.length}/{NOTE_MAX}
+                <span className={cn("text-[12px] tabular-nums", note.length > noteMax ? "font-semibold text-coral" : "text-fg-2")}>
+                  {note.length}/{noteMax}
                 </span>
               </div>
               </div>
               <textarea
+                ref={noteRef}
                 id={noteId}
                 value={note}
-                onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))}
-                maxLength={NOTE_MAX}
+                onChange={(e) => setNote(e.target.value.slice(0, Math.max(noteMax, note.length)))}
+                maxLength={noteMax}
                 rows={2}
                 placeholder={notePlaceholder(store.kind)}
                 className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]"
@@ -371,6 +399,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     `Escolha: ${missing.name}`
                   ) : unanswered && tried ? (
                     `Responda: ${unanswered.label}`
+                  ) : undecided && tried ? (
+                    undecided.label
                   ) : single && left === 0 ? (
                     "Já está na sacola"
                   ) : closedByHours(store) && !quote && !p.leadTimeDays && !(store.timeBooking && p.durationMin) ? (

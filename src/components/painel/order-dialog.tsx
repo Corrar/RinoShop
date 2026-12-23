@@ -1,5 +1,6 @@
 "use client";
 
+import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerLabel, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
@@ -203,7 +204,12 @@ export function OrderDialog({
                       </span>
                     ))}
                     {it.durationMin && <span className="block text-[12.5px] text-fg-2">Duração: {durationText(lineMinutes(it)).replace("≈ ", "")}</span>}
-                    {it.note && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {it.note}</span>}
+                    {splitChoiceNote(it.note).choices.map((c) => (
+                      <span key={c.key} className="block text-[12.5px] text-fg-2">
+                        {c.key}: <b className="font-semibold text-ink">{c.value}</b>
+                      </span>
+                    ))}
+                    {splitChoiceNote(it.note).rest && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {splitChoiceNote(it.note).rest}</span>}
                     {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)} — peça ao fornecedor</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
