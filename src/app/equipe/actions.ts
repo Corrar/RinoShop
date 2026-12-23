@@ -1,0 +1,74 @@
+"use server";
+
+import { after } from "next/server";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import { ORDER_STATUS } from "@/lib/constants";
+import { syncOrderToGoogle } from "@/lib/google-calendar-sync";
+import { OrderError } from "@/lib/orders";
+import { setProductAvailable } from "@/lib/product-availability";
+import { revalidatePath } from "@/lib/public-cache";
+import { notifyOrderStatus } from "@/lib/push";
+import { rateLimit, waitText } from "@/lib/rate-limit";
+import { StaffError, acceptInvite, advanceDelivery, memberOf, removeStaff } from "@/lib/staff";
+
+/* Página da equipe. Cada ação confere no banco quem está logado e o papel da pessoa na loja. */
+
+type Result = { ok: boolean; message: string };
+const NO_ACCESS: Result = { ok: false, message: "Você não tem mais acesso a esta loja." };
+
+/** Botão "Entrar na equipe" do convite (nunca ao abrir o link) */
+export async function acceptInviteAction(token: string): Promise<Result> {
+  const user = await requireUser(undefined, `/equipe/entrar/${encodeURIComponent(String(token).slice(0, 64))}`);
+  const limit = await rateLimit(`staff-join:${user.id}`, 20, 60 * 60);
+  if (!limit.ok) return { ok: false, message: `Muitas tentativas. Tente de novo ${waitText(limit.retryAfterSec)}.` };
+  let slug: string;
+  try {
+    slug = await acceptInvite(String(token), user.id);
+  } catch (e) {
+    if (e instanceof StaffError) return { ok: false, message: e.message };
+    throw e;
+  }
+  revalidatePath("/painel/equipe");
+  redirect(`/equipe/${slug}`);
+}
+
+/** A própria pessoa sai da equipe */
+export async function leaveTeamAction(slug: string): Promise<Result> {
+  const user = await getCurrentUser();
+  const m = user && (await memberOf(user.id, String(slug)));
+  if (!m) return NO_ACCESS;
+  await removeStaff(m.store.id, m.id);
+  revalidatePath("/painel/equipe");
+  revalidatePath("/equipe", "layout");
+  return { ok: true, message: `Você saiu da equipe da ${m.store.name}.` };
+}
+
+/** Atendente: "acabou" e "voltou" */
+export async function toggleStaffProduct(slug: string, productId: string, next: boolean) {
+  const user = await getCurrentUser();
+  const m = user && (await memberOf(user.id, String(slug), "ATTENDANT"));
+  if (!m) return NO_ACCESS;
+  return setProductAvailable(m.store, productId, next === true);
+}
+
+const deliverySchema = z.object({ orderId: z.string().min(8).max(40), from: z.enum(ORDER_STATUS) });
+
+/** Entregador: saiu para entrega → entregue, só nos pedidos dele */
+export async function advanceDeliveryAction(raw: unknown): Promise<Result> {
+  const user = await getCurrentUser();
+  const p = deliverySchema.safeParse(raw);
+  if (!user || !p.success) return NO_ACCESS;
+  try {
+    const status = await advanceDelivery(user.id, p.data.orderId, p.data.from);
+    after(() => notifyOrderStatus(p.data.orderId));
+    after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
+    revalidatePath("/painel", "layout");
+    revalidatePath("/equipe", "layout");
+    return { ok: true, message: status === "COMPLETED" ? "Entrega concluída." : "Pronto: o cliente vê que o pedido está a caminho." };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}

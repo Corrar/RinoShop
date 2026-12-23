@@ -117,6 +117,10 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
     }
 
+    // equipe de loja: perde o acesso e o nome sai do histórico das entregas
+    await tx.order.updateMany({ where: { courier: { userId }, status: { in: ["NEW", "ACCEPTED", "READY"] } }, data: { courierId: null } });
+    await tx.storeStaff.updateMany({ where: { userId }, data: { userId: null, name: "Pessoa da equipe", removedAt: new Date() } });
+
     if (!storeIds.length) {
       // favoritos, avaliações, sessões de recuperação e aparelhos de aviso caem em cascata
       await tx.user.delete({ where: { id: userId } });
@@ -143,6 +147,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
       // o parecer da verificação cita nome, documento e contatos do dono
       await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
+      // a equipe da loja (nomes e convites) sai junto
+      await tx.storeStaff.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });
       await tx.savedAddress.deleteMany({ where: { userId } });
       await tx.review.deleteMany({ where: { userId } });

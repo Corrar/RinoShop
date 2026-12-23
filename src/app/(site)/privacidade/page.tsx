@@ -87,7 +87,8 @@ export default async function PrivacyPage() {
       <ul>
         <li>
           Com a loja do pedido: ela vê nome, WhatsApp, endereço, itens, suas respostas e observações para preparar e entregar.
-          Não vendemos seus dados.
+          A loja pode dar acesso à equipe dela: o atendente vê os pedidos, e o entregador vê só o nome, o telefone, o endereço e
+          os itens das entregas passadas para ele, até concluir. Não vendemos seus dados.
         </li>
         <li>
           Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela

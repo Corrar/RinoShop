@@ -16,6 +16,7 @@ import {
   Store,
   TicketPercent,
   Images,
+  UsersRound,
 } from "lucide-react";
 import { storeKindOf } from "@/lib/verticals";
 import type { ReactNode } from "react";
@@ -89,6 +90,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           icon: <Images />,
           hint: isService ? "Fotos de antes e depois" : "Fotos do ambiente e do dia a dia",
         },
+        { href: "/painel/equipe", label: "Equipe", icon: <UsersRound />, hint: "Acesso para atendente e entregador" },
         { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
         ...(whatsappOpenFor(store.slug) ? [{ href: "/painel/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon />, hint: "Respostas e avisos automáticos" }] : []),
         {

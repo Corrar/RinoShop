@@ -43,6 +43,7 @@ model User {
   loyaltyCards      LoyaltyCard[]
   savedAddresses    SavedAddress[]
   reports           Report[]
+  staffOf           StoreStaff[]
 }
 
 /// Entrar com Google / Apple: uma linha por conta externa ligada ao usuário
@@ -215,6 +216,7 @@ model Store {
   subscription         Subscription?
   transactions         Transaction[]
   events               StoreEvent[]
+  staff                StoreStaff[]
   orders               Order[]
   loyaltyCards         LoyaltyCard[]
   reports              Report[]
@@ -754,6 +756,8 @@ model Order {
   /// WhatsApp (wa_id) de quem mandou a mensagem deste pedido no WhatsApp da loja conectada:
   /// os avisos de status vão para ele (pode ser outro número que o digitado)
   whatsappTo       String?
+  /// entregador da equipe que leva este pedido
+  courierId        String?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @default(now()) @updatedAt
 
@@ -761,12 +765,14 @@ model Order {
   // Restrict: apagar a loja de vez não leva os pedidos junto (use a exclusão lógica)
   store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
   coupon  Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  courier StoreStaff?  @relation(fields: [courierId], references: [id], onDelete: SetNull)
   lines   OrderItem[]
   review  Review?
   /// aparelhos do cliente que pediram aviso de mudança de status
   watches OrderWatch[]
 
   @@unique([storeId, number])
+  @@index([courierId, status])
   @@index([couponId, customerPhone])
   @@index([userId, createdAt])
   @@index([storeId, createdAt])
@@ -936,6 +942,37 @@ model AppSecret {
   id        String   @id
   value     String
   createdAt DateTime @default(now())
+}
+
+/// ATTENDANT: quadro de pedidos e "acabou" nos produtos. COURIER: só as entregas dele.
+enum StaffRole {
+  ATTENDANT
+  COURIER
+}
+
+/// Pessoa da equipe da loja. Entra com a conta dela, por um convite; o dono não divide a senha.
+model StoreStaff {
+  id              String    @id @default(cuid())
+  storeId         String
+  /// null = convite ainda não aceito, pessoa retirada ou conta excluída
+  userId          String?
+  role            StaffRole
+  /// nome que o dono deu ("João da moto")
+  name            String
+  /// SHA-256 do segredo do convite; o link só serve uma vez e vence
+  inviteHash      String?   @unique
+  inviteExpiresAt DateTime?
+  joinedAt        DateTime?
+  /// retirada da equipe: perde o acesso na hora; a linha fica para o histórico das entregas
+  removedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  store  Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders Order[]
+
+  @@unique([storeId, userId])
+  @@index([userId])
 }
 
 enum Role {

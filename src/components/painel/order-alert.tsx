@@ -11,11 +11,12 @@ import { notify, playChime, unlockSound } from "./order-sound";
  * tem o seu próprio). Consulta a contagem a cada 15 s; quando sobe, toca o som,
  * mostra um aviso e atualiza o contador do menu.
  */
-export function OrderAlert({ initialCount }: { initialCount: number }) {
+export function OrderAlert({ initialCount, team }: { initialCount: number; /** página da equipe: endereço da loja */ team?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const last = useRef(initialCount);
-  const onBoard = pathname === "/painel/pedidos";
+  const home = team ? `/equipe/${team}` : "/painel/pedidos";
+  const onBoard = pathname === home;
 
   useEffect(() => {
     const unlock = () => unlockSound();
@@ -29,14 +30,14 @@ export function OrderAlert({ initialCount }: { initialCount: number }) {
     let stop = false;
     const tick = async () => {
       try {
-        const r = await fetch("/api/painel/pedidos?count=1", { cache: "no-store" });
+        const r = await fetch(`/api/painel/pedidos?count=1${team ? `&equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
         if (r.ok) {
           const data = (await r.json()) as { newCount: number; newest: { id: string; number: number | null } | null };
           if (data.newCount > last.current) {
             playChime();
             const label = data.newest ? `Novo pedido ${orderNumber(data.newest.number)}` : "Novo pedido";
             toast.success(`${label}! Abra Pedidos para aceitar.`);
-            if (document.visibilityState !== "visible") void notify(label, "Toque para abrir o quadro de pedidos.");
+            if (document.visibilityState !== "visible") void notify(label, "Toque para abrir o quadro de pedidos.", home);
           }
           if (data.newCount !== last.current) router.refresh();
           last.current = data.newCount;
@@ -51,7 +52,7 @@ export function OrderAlert({ initialCount }: { initialCount: number }) {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [onBoard, router]);
+  }, [onBoard, router, team, home]);
 
   return null;
 }

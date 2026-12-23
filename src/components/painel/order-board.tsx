@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX, X } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
-import { advanceOrderAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
+import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
@@ -53,7 +53,13 @@ export function OrderBoard({
   storeCity = "Rinópolis - SP",
   service = false,
   openId = null,
+  couriers = [],
+  team,
 }: {
+  /** entregadores da equipe (com acesso aceito): escolhidos no pedido de entrega */
+  couriers?: { id: string; name: string }[];
+  /** página da equipe (/equipe/<loja>): o atendente usa o mesmo quadro, sem apagar pedido nem ver o histórico */
+  team?: string;
   /** pedido a abrir ao carregar (veio do toque no aviso) */
   openId?: string | null;
   initial: BoardOrder[];
@@ -97,6 +103,7 @@ export function OrderBoard({
     pushOn.current = push === "on";
   }, [push]);
 
+  const home = team ? `/equipe/${team}` : "/painel/pedidos";
   const newOrders = orders.filter((o) => o.status === "NEW");
 
   /** fecha o pedido e tira o ?pedido= do endereço (recarregar não abre de novo) */
@@ -115,8 +122,10 @@ export function OrderBoard({
   /* ------------------------------ atualização ------------------------------ */
   const refresh = useCallback(async () => {
     try {
-      const q = version.current ? `?v=${encodeURIComponent(version.current)}` : "";
-      const r = await fetch(`/api/painel/pedidos${q}`, { cache: "no-store" });
+      const q = new URLSearchParams();
+      if (team) q.set("equipe", team);
+      if (version.current) q.set("v", version.current);
+      const r = await fetch(`/api/painel/pedidos?${q}`, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
       const data = (await r.json()) as { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
       setOffline(false);
@@ -134,13 +143,13 @@ export function OrderBoard({
         const title = fresh.length > 1 ? `${fresh.length} pedidos novos` : `Novo pedido ${orderNumber(first.number)}`;
         toast.success(`${title} — ${first.customerName}, ${orderTotalText(first, true)}`);
         if (document.visibilityState !== "visible")
-          void notify(title, `${first.customerName} · ${orderTotalText(first, true)} · ${first.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : service ? "No local" : "Retirada"}`);
+          void notify(title, `${first.customerName} · ${orderTotalText(first, true)} · ${first.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : service ? "No local" : "Retirada"}`, home);
         router.refresh(); // contador do menu
       }
     } catch {
       setOffline(true);
     }
-  }, [router, service]);
+  }, [router, service, team, home]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -176,9 +185,9 @@ export function OrderBoard({
       playChime();
       const text = `Hora de preparar o pedido ${orderNumber(o.number)} (${orderSlotText(o)})`;
       toast.success(text);
-      if (document.visibilityState !== "visible") void notify(text, o.customerName ?? "");
+      if (document.visibilityState !== "visible") void notify(text, o.customerName ?? "", home);
     }
-  }, [orders, now]);
+  }, [orders, now, home]);
 
   // relógio (tempo de espera nos cartões) + alarme repetido enquanto houver pedido novo
   const hasNew = newOrders.length > 0;
@@ -300,6 +309,14 @@ export function OrderBoard({
     return Boolean(res?.ok);
   }
 
+  // quem leva a entrega (null = ninguém)
+  async function pickCourier(o: BoardOrder, courierId: string | null) {
+    const res = await runAction(() => assignCourierAction({ orderId: o.id, courierId }));
+    if (res?.ok) patch(o.id, { courierId, courier: couriers.find((c) => c.id === courierId) ?? null });
+    version.current = null;
+    void refresh();
+  }
+
   const [toggling, startToggle] = useTransition();
   function toggleAccepting() {
     // pausar: escolhe por quanto tempo antes (a pausa com hora volta sozinha)
@@ -310,7 +327,7 @@ export function OrderBoard({
     setChoosingPause(false);
     startToggle(async () => {
       // runAction mostra o aviso de sucesso ou de erro e nunca derruba o quadro
-      const res = await runAction(() => setAcceptingOrders(next, minutes));
+      const res = await runAction(() => setAcceptingOrders(next, minutes, team));
       if (res?.ok) {
         setAccepting(next);
         setUntil(res.pausedUntil ?? null);
@@ -352,7 +369,7 @@ export function OrderBoard({
   const [testing, startTest] = useTransition();
   function testPush() {
     startTest(async () => {
-      await runAction(() => sendTestPush());
+      await runAction(() => sendTestPush(team));
     });
   }
 
@@ -587,15 +604,21 @@ export function OrderBoard({
       )}
 
       <p className="px-1 text-[13px] leading-relaxed text-fg-3">
-        Deixe esta tela aberta no computador ou celular do balcão. Pedidos mais antigos ficam no{" "}
-        <Link href="/painel/pedidos/historico" className="font-semibold text-ink underline-offset-2 hover:underline">
-          Histórico
-        </Link>
-        .
+        Deixe esta tela aberta no computador ou celular do balcão.
+        {!team && (
+          <>
+            {" "}
+            Pedidos mais antigos ficam no{" "}
+            <Link href="/painel/pedidos/historico" className="font-semibold text-ink underline-offset-2 hover:underline">
+              Histórico
+            </Link>
+            .
+          </>
+        )}
       </p>
 
       {choosingPause && <PauseDialog onClose={() => setChoosingPause(false)} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={remove} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
     </div>
   );
 }
@@ -669,6 +692,11 @@ function OrderCard({
           )}
         </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
+        {o.courier && (
+          <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
+            <Bike className="size-3.5 shrink-0" /> Com {o.courier.name}
+          </p>
+        )}
         {orderSlotText(o) && (
           <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
             <Clock className="size-3.5 shrink-0" /> {scheduled ? "Agendado para" : isTimedSlot(o.preferredSlot) ? "Marcado para" : "Prefere"} {orderSlotText(o)}

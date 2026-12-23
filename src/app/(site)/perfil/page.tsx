@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound } from "lucide-react";
+import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound, UsersRound } from "lucide-react";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { showsStoreLink } from "@/lib/account-links";
 import { ownsActiveStore } from "@/lib/stores";
@@ -25,6 +25,7 @@ import { walletOpenTo } from "@/lib/google-wallet";
 import { AccountForm, CreatePasswordForm, DeleteAccountForm, PasswordForm } from "./profile-forms";
 import { Card, Insight, Meter, NavItem, Peek, RowLink, TagPill, UsageRow } from "./parts";
 import { SavedAddressesList } from "./saved-addresses-card";
+import { membershipsOf } from "@/lib/staff";
 import { listSavedAddresses, type SavedAddressView } from "@/lib/saved-addresses";
 import { ThemePicker } from "@/components/theme/theme-picker";
 
@@ -69,12 +70,13 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
 
-  const [favorites, reviewCount, orderCount, cards, addresses] = await Promise.all([
+  const [favorites, reviewCount, orderCount, cards, addresses, teams] = await Promise.all([
     db.favorite.count({ where: { userId: user.id } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
     tab === "voce" ? listSavedAddresses(user.id) : Promise.resolve([]),
+    tab === "voce" || tab === "app" ? membershipsOf(user.id) : Promise.resolve([]),
   ]);
   // admin dono de loja (ex.: a loja de teste) também ganha o atalho para o painel do lojista
   const storeLink = showsStoreLink(user.role, user.role === "ADMIN" && tab === "app" ? await ownsActiveStore(user.id) : user.role === "MERCHANT");
@@ -122,10 +124,10 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           )}
 
           <div key={tab} className="mt-5 grid gap-4 md:mt-6">
-            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} />}
+            {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} teams={teams} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} />}
-            {tab === "app" && <AppTab user={user} storeLink={storeLink} />}
+            {tab === "app" && <AppTab user={user} storeLink={storeLink} teamLink={teams.length > 0} />}
           </div>
 
           <Footer logout={tab !== "seguranca"} />
@@ -139,9 +141,10 @@ type Counts = { favorites: number; reviewCount: number; orderCount: number };
 
 /* ----------------------------------- você ---------------------------------- */
 
+type Teams = Awaited<ReturnType<typeof membershipsOf>>;
 type LoyaltyCards = Awaited<ReturnType<typeof getUserLoyaltyCards>>;
 
-function YouTab({ user, counts, cards, addresses }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; addresses: SavedAddressView[] }) {
+function YouTab({ user, counts, cards, addresses, teams }: { user: CurrentUser; counts: Counts; cards: LoyaltyCards; addresses: SavedAddressView[]; teams: Teams }) {
   const role = ROLE[user.role];
   const stats = [
     { n: counts.favorites, label: counts.favorites === 1 ? "favorita" : "favoritas", href: "/favoritos" },
@@ -198,6 +201,12 @@ function YouTab({ user, counts, cards, addresses }: { user: CurrentUser; counts:
           ))}
         </ul>
       </section>
+
+      {teams.length > 0 && (
+        <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float">
+          <RowLink href="/equipe" icon={<UsersRound />} title="Meu trabalho" hint={teams.map((t) => t.store.name).join(", ")} />
+        </div>
+      )}
 
       <Card className="rise" title="Seu perfil" caption="Um perfil completo ajuda as lojas a te atender melhor.">
         <Meter
@@ -576,7 +585,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
 
 /* ------------------------------------ app ----------------------------------- */
 
-function AppTab({ user, storeLink }: { user: CurrentUser; storeLink: boolean }) {
+function AppTab({ user, storeLink, teamLink }: { user: CurrentUser; storeLink: boolean; teamLink: boolean }) {
   return (
     <>
       <InstallCard dismissible={false} />
@@ -585,6 +594,7 @@ function AppTab({ user, storeLink }: { user: CurrentUser; storeLink: boolean }) 
           <ThemePicker />
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
           {storeLink && <RowLink href="/painel" icon={<Store />} title="Minha loja" hint="Vitrine, cupons, destaques e resultados" />}
+          {teamLink && <RowLink href="/equipe" icon={<UsersRound />} title="Meu trabalho" hint="Pedidos e entregas da loja em que você trabalha" />}
           {user.role === "ADMIN" && <RowLink href="/admin" icon={<Shield />} title="Painel admin" hint="Caixa, lojas, planos e destaques" />}
           {user.role === "CUSTOMER" && (
             <RowLink href="/cadastro/empresa" icon={<Store />} title="Tem uma loja ou empresa?" hint="Cadastre e apareça pra toda a Região" />
