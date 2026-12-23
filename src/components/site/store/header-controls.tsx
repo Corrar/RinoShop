@@ -136,7 +136,7 @@ function VerifiedButton() {
 export function ClosedNotice({ className }: { className?: string }) {
   const { store, openInfo } = useStorePage();
   if (store.open || store.openLabel === "Horário não informado") return null;
-  const agendable = store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
+  const agendable = !store.garage && store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
   const when = store.openLabel.replace(/^Abre hoje/, "Abre hoje").replace(/^abre/, "Abre");
   return (
     <button
@@ -150,7 +150,7 @@ export function ClosedNotice({ className }: { className?: string }) {
       <span className="min-w-0 flex-1">
         <b className="block text-[14px] font-semibold text-ink">{agendable ? "Fechada, mas dá para agendar" : "Loja fechada no momento"}</b>
         <span className="block truncate text-[13px] text-fg-2">{when}
-          {!agendable && ` · veja o ${catalogWord(store.kind)}`}
+          {!agendable && ` · veja ${store.garage ? "os veículos" : `o ${catalogWord(store.kind)}`}`}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-fg-3" />
@@ -186,7 +186,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
 
   return (
     <div className={className}>
-      {modes.length > 1 && (
+      {!store.garage && modes.length > 1 && (
         <div role="radiogroup" aria-label="Como você quer receber" className="mb-2.5 inline-flex rounded-full bg-sunken p-1">
           {modes.map((m) => {
             const on = m === mode;
@@ -216,14 +216,19 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
         )}
       >
         <button type="button" onClick={openInfo} className={row}>
-          {pickup ? (
+          {pickup || store.garage ? (
             <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           ) : (
             <Bike className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           )}
           {/* duas linhas no máximo: a taxa é o que o cliente procura e não pode sumir no "…" */}
           <span className="line-clamp-2 min-w-0 flex-1 leading-snug text-fg">
-            {pickup ? (
+            {store.garage ? (
+              <>
+                <span className="font-medium text-ink">Visite a loja</span>
+                <span className="text-fg-2"> • {store.neighborhood}</span>
+              </>
+            ) : pickup ? (
               <>
                 <span className="font-medium text-ink">{pickupLabel(store.kind)}</span>
                 <span className="text-fg-2"> • {store.neighborhood}</span>
@@ -252,7 +257,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
         <button type="button" onClick={openInfo} className={row}>
           <Clock className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
           <span className="min-w-0 flex-1 truncate">
-            {store.open && !store.acceptingOrders ? (
+            {store.open && !store.acceptingOrders && !store.garage ? (
               <>
                 <span className="font-medium text-[#b7791f]">Pedidos pausados</span>
                 <span className="text-fg-2"> • {store.pausedLabel ?? "a loja volta a aceitar em breve"}</span>

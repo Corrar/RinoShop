@@ -102,6 +102,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           acceptsScheduled: store.acceptsScheduled,
           offersServices: store.offersServices,
           catalogOnRequest: store.catalogOnRequest,
+          sellsVehicles: store.sellsVehicles,
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
           booking: parseBooking(store.booking),

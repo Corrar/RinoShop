@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, CircleHelp, ClipboardList, Eye, EyeOff, Loader2, PenLine, Pencil, Wrench, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Car, Check, CircleAlert, CircleHelp, ClipboardList, Eye, EyeOff, Loader2, PenLine, Pencil, Wrench, X } from "lucide-react";
 import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
 import { ON_REQUEST_SUGGESTED } from "@/lib/catalog-mode";
 import { Logo } from "@/components/brand/logo";
@@ -22,6 +22,7 @@ import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { HOME_CITY, type City } from "@/lib/city-search";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
+import { isGarageNiche } from "@/lib/niche-search";
 import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
@@ -231,6 +232,8 @@ export function OnboardingWizard({
   const [services, setServices] = useState(false);
   // produtos sob consulta: null = segue a sugestão do ramo (mercado, farmácia…); o lojista pode trocar
   const [onRequestChoice, setOnRequestChoice] = useState<boolean | null>(null);
+  // garagem: null = ainda não respondeu; quem pesquisa "garagem" ou "seminovos" já vem com a chave ligada
+  const [garageChoice, setGarageChoice] = useState<boolean | null>(null);
   const [document, setDocument] = useState("");
   const [sameNumber, setSameNumber] = useState(true);
   const [whatsappOwn, setWhatsappOwn] = useState("");
@@ -371,7 +374,7 @@ export function OnboardingWizard({
   // (a senha nunca entra no rascunho; quem volta digita de novo)
   const draft = useFormDraft(
     "cadastro-empresa",
-    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, services, onRequestChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, services, onRequestChoice, garageChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
     {
       ownerName: "",
       email: "",
@@ -382,6 +385,7 @@ export function OnboardingWizard({
       categoryOther: "",
       services: false,
       onRequestChoice: null as boolean | null,
+      garageChoice: null as boolean | null,
       document: "",
       sameNumber: true,
       whatsappOwn: "",
@@ -399,6 +403,7 @@ export function OnboardingWizard({
       categoryOther: setCategoryOther,
       services: setServices,
       onRequestChoice: setOnRequestChoice,
+      garageChoice: setGarageChoice,
       document: setDocument,
       sameNumber: setSameNumber,
       whatsappOwn: setWhatsappOwn,
@@ -417,6 +422,9 @@ export function OnboardingWizard({
   const serviceCategory = chosen.some((c) => c.slug && SERVICE_CATEGORY_SLUGS.has(c.slug));
   const bigCatalog = chosen.some((c) => c.slug && ON_REQUEST_SUGGESTED.has(c.slug));
   const onRequest = bigCatalog && (onRequestChoice ?? true);
+  // só o ramo automotivo vê a pergunta
+  const automotive = chosen.some((c) => c.slug === "automotivo");
+  const garage = automotive && garageChoice === true;
   const nicheView = useNicheSearch(nicheQuery, categories);
   const shownCategories = nicheView.ids
     ? nicheView.ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c))
@@ -684,7 +692,10 @@ export function OnboardingWizard({
                       <button
                         key={c.id}
                         type="button"
-                        onClick={() => edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn))}
+                        onClick={() => {
+                          edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn));
+                          if (c.slug === "automotivo" && garageChoice === null && isGarageNiche(nicheQuery)) setGarageChoice(true);
+                        }}
                         aria-pressed={on}
                         aria-disabled={off || undefined}
                         className={cn(
@@ -770,6 +781,30 @@ export function OnboardingWizard({
                   </span>
                   <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", onRequest ? "bg-ink" : "bg-raised")}>
                     <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", onRequest ? "left-6" : "left-1")} />
+                  </span>
+                </button>
+              )}
+              <input type="hidden" name="sellsVehicles" value={garage ? "1" : ""} />
+              {automotive && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={garage}
+                  onClick={() => setGarageChoice(!garage)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-[18px] border-[1.5px] p-3.5 text-left transition-colors",
+                    garage ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",
+                  )}
+                >
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", garage ? "bg-ink text-on-ink" : "bg-sunken text-ink")}>
+                    <Car className="size-[18px]" strokeWidth={2.2} />
+                  </span>
+                  <span className="grid min-w-0 flex-1">
+                    <b className="text-[15px] font-semibold text-ink">Vendo carros, motos ou caminhões</b>
+                    <span className="text-[13px] leading-snug text-fg-2">Cada veículo com várias fotos, preço, pagamento e se aceita troca.</span>
+                  </span>
+                  <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", garage ? "bg-ink" : "bg-raised")}>
+                    <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", garage ? "left-6" : "left-1")} />
                   </span>
                 </button>
               )}
@@ -924,7 +959,7 @@ export function OnboardingWizard({
               <div className="grid overflow-hidden rounded-[20px] border border-line">
                 <ReviewGroup title="Sua loja" onEdit={() => goTo(keys.indexOf("store"))}>
                   <ReviewRow label="Loja" value={storeName.trim()} />
-                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (services && !serviceCategory ? " · presta serviços" : "") + (onRequest ? " · produtos sob consulta" : "")} />
+                  <ReviewRow label={picked > 1 ? "Categorias" : "Categoria"} value={categoryLabel + (services && !serviceCategory ? " · presta serviços" : "") + (onRequest ? " · produtos sob consulta" : "") + (garage ? " · vende veículos" : "")} />
                   <ReviewRow label="WhatsApp" value={whatsapp} />
                   <ReviewRow label="Endereço" value={[address.trim(), neighborhood.trim()].filter(Boolean).join(" · ")} />
                   <ReviewRow label="Cidade" value={city ? `${city.name} - ${city.uf}` : ""} />

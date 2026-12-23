@@ -14,9 +14,9 @@ import { Dot, Highlight, Price, Rating, SponsoredTag, couponPillText, couponShor
 import { AdTracker } from "./ad-tracker";
 import { FavoriteButton } from "./favorite-button";
 import { ItemArt } from "./item-art";
+import { itemHref, storeHref } from "./item-href";
 
-export const storeHref = (slug: string, from: EventSource, hash?: string) =>
-  `/loja/${slug}?from=${from}${hash ? `#${hash}` : ""}`;
+export { itemHref, storeHref };
 
 /** Envolve com AdTracker quando é patrocinado (impressão + clique) */
 function Tracked({
@@ -88,6 +88,9 @@ export function MetaLine({ store, className }: { store: StoreCardData; className
   );
 }
 
+/** loja sem entrega: retirada no balcão; garagem não tem "retirar" */
+const noDeliveryText = (store: StoreCardData) => (store.sellsVehicles ? "Vende veículos" : "Pra retirar");
+
 /** "40-50 min • R$ 4,00" | "• Grátis" (verde) | retirada | fechada */
 export function DeliveryLine({ store, className }: { store: StoreCardData; className?: string }) {
   const base = cn("flex min-w-0 items-center text-[13px] leading-[1.35] text-fg-2", className);
@@ -105,7 +108,7 @@ export function DeliveryLine({ store, className }: { store: StoreCardData; class
   if (unknownHours(store)) {
     return (
       <p className={base}>
-        <span className="shrink-0">{store.deliveryAvailable ? (d.time ?? "Faz entrega") : "Pra retirar"}</span>
+        <span className="shrink-0">{store.deliveryAvailable ? (d.time ?? "Faz entrega") : noDeliveryText(store)}</span>
         <Dot />
         <span className="truncate">horário não informado</span>
       </p>
@@ -114,7 +117,7 @@ export function DeliveryLine({ store, className }: { store: StoreCardData; class
   if (!store.deliveryAvailable) {
     return (
       <p className={base}>
-        <span className="shrink-0">Pra retirar</span>
+        <span className="shrink-0">{noDeliveryText(store)}</span>
         <Dot />
         <span className="truncate">{store.openLabel.replace("Aberto ", "aberta ")}</span>
       </p>
@@ -202,7 +205,7 @@ export function StoreCard({
               )}
             </>
           ) : (
-            <span className="truncate">Pra retirar</span>
+            <span className="truncate">{noDeliveryText(store)}</span>
           )}
         </p>
         <p className="mt-0.5 flex max-w-full items-center justify-center text-[12px] leading-snug text-fg-3">
@@ -313,12 +316,13 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
             return (
               <Link
                 key={p.id}
-                href={storeHref(hit.slug, hit.sponsored ? "AD" : from, `p-${p.id}`)}
+                href={itemHref(hit.slug, hit.sponsored ? "AD" : from, p)}
                 className="press group grid w-[108px] shrink-0 content-start gap-1 sm:w-[116px]"
               >
                 <ItemArt
                   name={p.name}
-                  emoji={productEmoji(p, hit.category)}
+                  imageUrl={p.imageUrl}
+                  emoji={p.emoji ?? productEmoji(p, hit.category)}
                   className="zoom-media aspect-square w-full"
                   rounded="rounded-[10px]"
                   scale={0.58}

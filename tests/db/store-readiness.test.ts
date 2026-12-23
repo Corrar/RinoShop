@@ -48,9 +48,9 @@ afterAll(async () => {
 describe("contagens do checklist", () => {
   it("conta só produtos disponíveis, com foto, cupom e divulgação", async () => {
     const m = await readinessCounts([bare, full]);
-    expect(m.get(full)).toEqual({ products: 6, withPhoto: 5, coupons: 1, shared: true });
+    expect(m.get(full)).toEqual({ products: 6, withPhoto: 5, coupons: 1, vehicles: 0, shared: true });
     // visita comum não é divulgação
-    expect(m.get(bare)).toEqual({ products: 1, withPhoto: 1, coupons: 0, shared: false });
+    expect(m.get(bare)).toEqual({ products: 1, withPhoto: 1, coupons: 0, vehicles: 0, shared: false });
   });
 
   it("cupom vencido ou desligado não conta: só cupom que o cliente pode usar", async () => {

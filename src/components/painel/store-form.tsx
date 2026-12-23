@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarClock,
   AtSign,
   Bike,
+  Car,
   Check,
   ClipboardList,
   Clock,
@@ -90,6 +91,8 @@ export type StoreFormData = {
   offersServices: boolean;
   /** produtos sob consulta: loja com muitos itens não precisa cadastrar o estoque */
   catalogOnRequest: boolean;
+  /** garagem: vende carros, motos e caminhões */
+  sellsVehicles: boolean;
   /** com a loja fechada, o cliente agenda o pedido para quando ela abrir */
   acceptsScheduled: boolean;
   /** ramo do serviço (null = ainda não escolheu) */
@@ -173,6 +176,7 @@ export function StoreForm({
   const [pickup, setPickup] = useState(store.pickupAvailable);
   const [services, setServices] = useState(store.offersServices);
   const [onRequest, setOnRequest] = useState(store.catalogOnRequest);
+  const [garage, setGarage] = useState(store.sellsVehicles);
   const [scheduled, setScheduled] = useState(store.acceptsScheduled);
   const [serviceKind, setServiceKind] = useState<ServiceKind | null>(store.serviceKind);
   const [agenda, setAgenda] = useState<Agenda>(store.serviceAgenda);
@@ -267,7 +271,7 @@ export function StoreForm({
     return null;
   }
 
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -283,7 +287,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, scheduled, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -296,6 +300,7 @@ export function StoreForm({
       pickup: store.pickupAvailable,
       services: store.offersServices,
       onRequest: store.catalogOnRequest,
+      garage: store.sellsVehicles,
       scheduled: store.acceptsScheduled,
       fee: centsToInput(store.deliveryFee),
       zones: store.deliveryZones,
@@ -330,6 +335,7 @@ export function StoreForm({
       pickup: setPickup,
       services: setServices,
       onRequest: setOnRequest,
+      garage: setGarage,
       scheduled: setScheduled,
       fee: setFee,
       zones: setZones,
@@ -649,6 +655,16 @@ export function StoreForm({
               icon={<ClipboardList />}
               title="Produtos sob consulta"
               text="Para quem tem muitos itens, como mercado e farmácia. Você não precisa cadastrar o estoque: o cliente pergunta pelo WhatsApp ou manda a lista de compras. Pode destacar algumas ofertas se quiser."
+            />
+            {/* formulário aberto antes desta opção existir não desliga a garagem */}
+            <input type="hidden" name="sellsVehiclesShown" value="1" />
+            <OptionCard
+              name="sellsVehicles"
+              checked={garage}
+              onChange={setGarage}
+              icon={<Car />}
+              title="Vendo carros, motos ou caminhões"
+              text="Liga a garagem: você cadastra cada veículo em Veículos, com várias fotos, preço, pagamento e troca. O cliente negocia direto no WhatsApp."
             />
             <p className="text-[13px] font-medium text-fg">{services ? "Onde você atende" : "Como o cliente recebe"}</p>
             <div className="grid grid-cols-2 gap-3">

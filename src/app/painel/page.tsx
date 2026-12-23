@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BadgeCheck,
+  Car,
   Check,
   ChevronRight,
   Gift,
@@ -100,7 +101,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const welcome = sp["bem-vindo"] === "1";
 
   const now = new Date();
-  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders, waiting] = await Promise.all([
+  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders, waiting, vehicleCount] = await Promise.all([
     getChannelSummary(store.id, period.days),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
@@ -114,6 +115,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       where: { storeId: store.id, channel: "APP", status: { not: "CANCELLED" }, createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
     }),
     db.order.count({ where: { storeId: store.id, channel: "APP", status: "NEW" } }),
+    store.sellsVehicles ? db.vehicle.count({ where: { storeId: store.id, status: { not: "SOLD" } } }) : 0,
   ]);
   const [series, refs] = await Promise.all([
     view === "dia" ? getDailySeries(store.id, period.days) : Promise.resolve(null),
@@ -132,7 +134,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const promo = promoShortcut(inApp, pendingPromos, activePromos);
   const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
-    { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : store.catalogOnRequest ? "Sob consulta" : "Cadastrar" },
+    store.sellsVehicles
+      ? { href: "/painel/veiculos", icon: <Car />, label: "Veículos", caption: vehicleCount ? `${number(vehicleCount)} à venda` : "Cadastrar" }
+      : { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : store.catalogOnRequest ? "Sob consulta" : "Cadastrar" },
     { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
     // app da Play Store: sem "a pagar" nem convite para anunciar; no lugar, o kit de divulgação
     promo

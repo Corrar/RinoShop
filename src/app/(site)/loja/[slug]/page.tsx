@@ -22,6 +22,9 @@ import { activeCouponWhere, getFavoriteIds, getSimilarStores, getStorePage, pars
 import { getProductOrderCounts, getRatingDistribution, getStoreInstagramSection, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
 import { isHealthStore, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
 import { StorePortfolio } from "@/components/site/store/portfolio";
+import { StoreVehicles } from "@/components/site/store/vehicles";
+import { getStoreVehicles } from "@/lib/queries/vehicles";
+import { vehiclePriceText, visibleVehicles } from "@/lib/vehicles";
 import { StoreInstagram } from "@/components/site/store/instagram";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
@@ -83,6 +86,24 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
     };
   }
 
+  // link de um veículo (?veiculo=<id>): prévia com a foto, o ano e o preço dele
+  const vid = typeof sp.veiculo === "string" && store.sellsVehicles ? sp.veiculo : null;
+  const vehicle = vid ? visibleVehicles(await getStoreVehicles(store.id), store, new Date()).find((v) => v.id === vid) : undefined;
+  if (vehicle) {
+    const name = [vehicle.title, vehicle.year].filter(Boolean).join(" ");
+    const title = `${name} · ${vehicle.status === "SOLD" ? "Vendido" : vehiclePriceText(vehicle.price)} — ${store.name}`;
+    const text = (vehicle.description || `${name} na ${store.name}, em ${store.city}.`).slice(0, 160);
+    const image = { url: `/og/veiculo/${vehicle.id}`, width: 1200, height: 630, alt: `${name} — ${store.name}` };
+    return {
+      title,
+      description: text,
+      alternates: { canonical: `/loja/${store.slug}` },
+      ...robots,
+      openGraph: { title, description: text, images: [image] },
+      twitter: { title, description: text, images: [image] },
+    };
+  }
+
   return {
     title: `${store.name} — ${store.category.name} em ${store.city}`,
     description: description.slice(0, 160),
@@ -116,7 +137,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   if (!store) notFound();
 
   const source = parseSource(Array.isArray(sp.from) ? sp.from[0] : sp.from);
-  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory, instagram] = await Promise.all([
+  const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory, instagram, vehicleRows] = await Promise.all([
     getCurrentUser(),
     headers(),
     getSimilarStores(store.id, store.category.slug),
@@ -126,9 +147,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     getStorePortfolio(store.id),
     store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
     getStoreInstagramSection(store.id),
+    store.sellsVehicles ? getStoreVehicles(store.id) : [],
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const isServiceStore = kind === "service";
+  const vehicles = visibleVehicles(vehicleRows, store, new Date());
+  // garagem sem produtos: nada de sacola, entrega ou "catálogo em breve"; é tudo por conversa
+  const garage = store.sellsVehicles && menu.length === 0;
   // combo: opções, estoque e horário vêm dos produtos dele (plano com limite: item cortado do cardápio também sai do combo)
   const menuById = new Map(menu.map((p) => [p.id, p]));
   const views = new Map(menu.map((p) => [p.id, saleView(p, menuById, kind)]));
@@ -267,6 +292,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMin: store.deliveryTimeMin,
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
+    garage,
     timeBooking:
       storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" &&
       timeBookingOn(parseBooking(store.booking), store.openingHours),
@@ -378,11 +404,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       <span className="grid size-11 place-items-center rounded-full bg-coral-soft text-coral">
         <MessageCircle className="size-5" />
       </span>
-      <h2 className="mt-3 text-[17px] font-semibold text-ink">Pedidos direto com a loja</h2>
-      <p className="mt-1 text-[14px] text-fg-2">Esta loja ainda não recebe pedidos pela sacola. Fale com ela por aqui:</p>
+      <h2 className="mt-3 text-[17px] font-semibold text-ink">{garage ? "Fale com a loja" : "Pedidos direto com a loja"}</h2>
+      <p className="mt-1 text-[14px] text-fg-2">
+        {garage ? "Tire dúvidas, marque uma visita ou diga qual veículo você procura:" : "Esta loja ainda não recebe pedidos pela sacola. Fale com ela por aqui:"}
+      </p>
       <StoreActions
         storeId={store.id}
         source={source}
+        whatsapp={garage ? contacts.whatsapp : null}
         phone={contacts.phone}
         maps={contacts.maps}
         socials={contacts.socials}
@@ -424,7 +453,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
 
         <div className={cn("xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10")}>
           <div className="min-w-0">
-            {!waPhone && (
+            {!waPhone && !garage && (
               <p className="mt-5 rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
                 Esta loja ainda não tem WhatsApp no Vitraa. Faça o pedido pela sacola e acompanhe por aqui, ou use os contatos acima.
               </p>
@@ -457,6 +486,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             <CouponStrip />
             {invite && <ReferralCard offer={invite} className="mt-5" />}
 
+            {store.sellsVehicles && <StoreVehicles vehicles={vehicles} siteUrl={siteUrl()} />}
+
             {/* serviço: o resultado vem antes da lista de preços */}
             {isServiceStore && portfolioSection}
 
@@ -466,7 +497,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                 {/* o lojista pode destacar algumas ofertas mesmo sem cadastrar o estoque */}
                 {products.length > 0 && <StoreMenu title="Ofertas" />}
               </>
-            ) : products.length === 0 ? (
+            ) : garage ? null : products.length === 0 ? (
               <section className="mt-8">
                 <h2 className="mb-3 text-[20px] font-semibold text-ink">{menuTitle}</h2>
                 <div className="grid justify-items-center gap-2 rounded-[14px] bg-sunken px-6 py-12 text-center">
@@ -511,8 +542,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             )}
           </div>
 
-          <aside className="hidden pt-6 xl:block" aria-label="Sua sacola">
-            <CartPanel fallback={contactCard} />
+          <aside className="hidden pt-6 xl:block" aria-label={garage ? "Contato" : "Sua sacola"}>
+            {garage ? contactCard : <CartPanel fallback={contactCard} />}
           </aside>
         </div>
 

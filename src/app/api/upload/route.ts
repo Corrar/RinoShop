@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 
 /** fotos que uma loja em análise pode enviar antes da aprovação */
 const PENDING_UPLOADS = 8;
+/** envios por hora de quem vende veículos (as outras lojas têm 60) */
+const GARAGE_UPLOADS = 240;
 
 export async function POST(request: Request) {
   // confere no banco (conta ativa, papel atual, sessão não revogada) — o token sozinho não basta
@@ -19,7 +21,9 @@ export async function POST(request: Request) {
   if (length > MAX_UPLOAD_BYTES + 64 * 1024)
     return NextResponse.json({ error: `Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).` }, { status: 413 });
 
-  const limit = await rateLimit(`upload:${user.id}`, 60, 60 * 60);
+  // garagem: 20 fotos por veículo, vários no mesmo dia
+  const garage = user.role === "MERCHANT" && (await db.store.count({ where: { ownerId: user.id, deletedAt: null, sellsVehicles: true, status: "ACTIVE" } })) > 0;
+  const limit = await rateLimit(`upload:${user.id}`, garage ? GARAGE_UPLOADS : 60, 60 * 60);
   if (!limit.ok)
     return NextResponse.json({ error: `Muitos envios seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.` }, { status: 429 });
 

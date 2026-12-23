@@ -1,3 +1,4 @@
+import { cleanKind, KIND_LABEL, vehicleImages, vehiclePriceText, vehicleTitle } from "@/lib/vehicles";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -233,7 +234,9 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
         orderBy: [{ featured: "desc" }, { createdAt: "asc" }],
         take: 12,
       },
-      _count: { select: { products: true } },
+      // garagem: os veículos são o catálogo
+      vehicles: { select: { kind: true, brand: true, model: true, version: true, price: true, images: true, description: true }, orderBy: { createdAt: "asc" }, take: 12 },
+      _count: { select: { products: true, vehicles: true } },
     },
   });
   if (!s) return null;
@@ -354,7 +357,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   }
 
   // texto dando ordens ao verificador
-  const typed = [s.owner.name, s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name)];
+  const typed = [s.owner.name, s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name), ...s.vehicles.flatMap((v) => [vehicleTitle(v), v.description])];
   if (typed.some((t) => INJECTION.test(t))) {
     checks.push({ label: "Texto do cadastro", state: "problema", detail: "Tem frases tentando dar ordens à verificação automática." });
     hardFlags.push("Texto do cadastro tenta dar ordens ao verificador.");
@@ -407,13 +410,16 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
       otherStores: Math.max(0, s.owner._count.stores - 1),
     },
     products: {
-      count: s._count.products,
-      sample: s.products.map((p) => ({
-        name: p.name,
-        price: money(p.promoPrice ?? p.price),
-        section: p.section,
-        imageUrl: p.imageUrl,
-      })),
+      count: s._count.products + s._count.vehicles,
+      sample: [
+        ...s.vehicles.map((v) => ({ name: vehicleTitle(v), price: vehiclePriceText(v.price), section: KIND_LABEL[cleanKind(v.kind)], imageUrl: vehicleImages(v.images)[0] ?? null })),
+        ...s.products.map((p) => ({
+          name: p.name,
+          price: money(p.promoPrice ?? p.price),
+          section: p.section,
+          imageUrl: p.imageUrl,
+        })),
+      ].slice(0, 12),
     },
     links,
     cnpj,

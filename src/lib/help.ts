@@ -136,6 +136,11 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
           link: { href: "/painel", label: "Abrir o painel" },
         },
+        {
+          q: "Tenho uma garagem. Como anuncio meus carros e motos?",
+          a: "No painel, abra Veículos e ligue a garagem. Depois toque em Novo veículo: até 20 fotos, ano, quilometragem, preço, formas de pagamento e se aceita troca. O cliente chama no WhatsApp para negociar, e você marca Reservado ou Vendido com um toque.",
+          link: { href: "/painel/veiculos", label: "Abrir Veículos" },
+        },
       ],
     },
   ];

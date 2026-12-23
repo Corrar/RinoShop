@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, X } from "lucide-react";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { failureMessage } from "@/lib/safe-action";
@@ -39,17 +39,33 @@ async function uploadOne(file: File): Promise<string> {
 }
 
 /**
- * Várias fotos de um trabalho: escolhe de uma vez, sobem uma por uma com progresso.
+ * Várias fotos de um trabalho ou veículo: escolhe de uma vez, sobem uma por uma com progresso.
  * Num erro (limite de envios por hora, foto inválida), para e mantém as que já subiram.
  * Grava a lista (JSON) num campo escondido `name`.
  */
-export function PhotoListInput({ name, defaultValue, max }: { name: string; defaultValue: string[]; max: number }) {
+export function PhotoListInput({
+  name,
+  defaultValue,
+  max,
+  noun = "trabalho",
+  onBusy,
+}: {
+  name: string;
+  defaultValue: string[];
+  max: number;
+  /** de que são as fotos, nos textos: "trabalho", "veículo" */
+  noun?: string;
+  /** avisa enquanto as fotos sobem (salvar no meio deixaria foto de fora) */
+  onBusy?: (busy: boolean) => void;
+}) {
   const [urls, setUrls] = useState<string[]>(defaultValue);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const hiddenRef = useRef<HTMLInputElement>(null);
   const room = max - urls.length;
+  const busy = progress != null;
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
 
   /** o formulário percebe a mudança (aviso de "alterações não salvas") */
   function announce() {
@@ -61,7 +77,7 @@ export function PhotoListInput({ name, defaultValue, max }: { name: string; defa
     setError(null);
     const list = Array.from(files);
     const take = list.slice(0, Math.max(0, room));
-    if (list.length > take.length) setError(`Cada trabalho tem até ${max} fotos: ${list.length - take.length} ficaram de fora.`);
+    if (list.length > take.length) setError(`Cada ${noun} tem até ${max} fotos: ${list.length - take.length} ficaram de fora.`);
     setProgress({ done: 0, total: take.length });
     for (const [i, file] of take.entries()) {
       try {
@@ -94,11 +110,10 @@ export function PhotoListInput({ name, defaultValue, max }: { name: string; defa
     announce();
   }
 
-  const busy = progress != null;
   return (
     <div className="grid gap-3">
       <input ref={hiddenRef} type="hidden" name={name} value={JSON.stringify(urls)} data-touch="1" />
-      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="Fotos do trabalho">
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label={`Fotos do ${noun}`}>
         {urls.map((u, i) => (
           <li key={u} className="group relative aspect-square overflow-hidden rounded-[14px] bg-sunken">
             <UploadedImage src={u} alt={`Foto ${i + 1}`} className="size-full object-cover" sizes="160px" />

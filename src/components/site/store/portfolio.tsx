@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Images, Share2 } from "lucide-react";
 import type { PublicPortfolioItem } from "@/lib/portfolio";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { Rail } from "@/components/site/rail";
+import { PhotoGallery } from "@/components/site/store/photo-gallery";
 import { Sheet, SheetClose } from "@/components/site/store/sheet";
 import { shareLink } from "@/components/site/share";
 import { toast } from "@/components/ui/toast";
@@ -196,51 +197,13 @@ function Viewer({
   onProduct: (productId: string) => void;
   onShare: () => void;
 }) {
-  const [index, setIndex] = useState(0);
-  const start = useRef<number | null>(null);
-  const many = item.kind === "GALLERY" && item.images.length > 1;
-  const go = (step: number) => setIndex((i) => (i + step + item.images.length) % item.images.length);
-
-  function onDown(e: ReactPointerEvent) {
-    start.current = e.clientX;
-  }
-  function onUp(e: ReactPointerEvent) {
-    if (start.current === null) return;
-    const dx = e.clientX - start.current;
-    start.current = null;
-    if (many && Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-  }
-
   return (
     <div className="overflow-y-auto overscroll-contain">
       <div className="relative bg-black">
         {item.kind === "BEFORE_AFTER" ? (
           <BeforeAfter before={item.images[0]} after={item.images[1]} />
         ) : (
-          <div
-            className="relative aspect-[4/5] touch-pan-y select-none"
-            onPointerDown={onDown}
-            onPointerUp={onUp}
-            onPointerCancel={() => (start.current = null)}
-          >
-            <UploadedImage
-              key={item.images[index]}
-              src={item.images[index]}
-              alt={`${item.title}, foto ${index + 1} de ${item.images.length}`}
-              sizes="(max-width: 560px) 100vw, 520px"
-              className="size-full object-contain"
-              priority
-            />
-            {many && (
-              <>
-                <span className="absolute left-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[12.5px] font-semibold text-white" aria-live="polite">
-                  {index + 1} de {item.images.length}
-                </span>
-                <ArrowButton side="left" onClick={() => go(-1)} />
-                <ArrowButton side="right" onClick={() => go(1)} />
-              </>
-            )}
-          </div>
+          <PhotoGallery images={item.images} title={item.title} className="aspect-[4/5]" />
         )}
         <div className="absolute right-3 top-3 flex gap-2">
           <button
@@ -270,23 +233,6 @@ function Viewer({
         )}
       </div>
     </div>
-  );
-}
-
-function ArrowButton({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
-  const Icon = side === "left" ? ChevronLeft : ChevronRight;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={side === "left" ? "Foto anterior" : "Próxima foto"}
-      className={cn(
-        "absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-card/90 text-ink shadow-float hover:bg-card",
-        side === "left" ? "left-3" : "right-3",
-      )}
-    >
-      <Icon className="size-5" />
-    </button>
   );
 }
 

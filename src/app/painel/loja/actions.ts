@@ -169,6 +169,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       ...(fd.has("scheduledShown") ? { acceptsScheduled: checked(fd, "acceptsScheduled") } : {}),
       offersServices: checked(fd, "offersServices"),
       catalogOnRequest: checked(fd, "catalogOnRequest"),
+      ...(fd.has("sellsVehiclesShown") ? { sellsVehicles: checked(fd, "sellsVehicles") } : {}),
       ...service,
       priceLevel: v.priceLevel,
       tags,

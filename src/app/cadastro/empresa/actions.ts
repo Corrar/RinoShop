@@ -193,6 +193,8 @@ export async function registerBusiness(_prev: ActionState, fd: FormData): Promis
             offersServices: raw.offersServices === "1",
             // "produtos sob consulta" (sugerido para mercado, farmácia…): não precisa cadastrar o estoque
             catalogOnRequest: raw.catalogOnRequest === "1",
+            // garagem: vende carros, motos ou caminhões
+            sellsVehicles: raw.sellsVehicles === "1",
             // ramo provável pela categoria; a loja troca no painel
             ...(raw.offersServices === "1" || SERVICE_CATEGORY_SLUGS.has(category.slug) ? { serviceKind: defaultServiceKind(category.slug) } : {}),
             name: biz.storeName,

@@ -156,6 +156,8 @@ export function Price({
   className?: string;
 }) {
   const promo = promoPrice != null && promoPrice < price;
+  // veículo sem preço publicado
+  if (priceType === "ASK") return <span className={cn("font-semibold text-ink", className)}>A combinar</span>;
   if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", className)}>Sob orçamento</span>;
   if (price === 0 && !promo) return <span className={cn("font-semibold text-mint", className)}>Grátis</span>;
   return (

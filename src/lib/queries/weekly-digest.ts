@@ -45,6 +45,7 @@ export async function sendWeeklyDigests({
       description: true,
       openingHours: true,
       catalogOnRequest: true,
+      sellsVehicles: true,
     },
   });
   const result = { sent: 0, skipped: 0, failed: 0, remaining: 0 };

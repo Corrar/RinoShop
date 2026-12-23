@@ -43,6 +43,8 @@ export type SeoStore = {
   youtube?: string | null;
   website?: string | null;
   category: { slug: string; name: string };
+  /** garagem: revenda de veículos */
+  sellsVehicles?: boolean;
   products: SeoProduct[];
 };
 
@@ -57,7 +59,7 @@ const reais = (cents: number) => (cents / 100).toFixed(2);
 export function storeJsonLd(store: SeoStore, base: string) {
   const url = `${base}/loja/${store.slug}`;
   const food = FOOD_CATEGORIES.has(store.category.slug);
-  const type = food ? "Restaurant" : store.category.slug === "farmacias" ? "Pharmacy" : "Store";
+  const type = food ? "Restaurant" : store.category.slug === "farmacias" ? "Pharmacy" : store.sellsVehicles ? "AutoDealer" : "Store";
   const phone = onlyDigits(store.whatsapp || store.phone);
   const sameAs = [...storeSocialLinks(store).map((l) => l.href), ...(store.website ? [store.website] : [])];
 

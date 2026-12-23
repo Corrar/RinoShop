@@ -15,6 +15,8 @@ export type ReadinessStore = {
   openingHours: string;
   /** "Produtos sob consulta": a loja não precisa cadastrar o estoque */
   catalogOnRequest: boolean;
+  /** garagem: o catálogo são os veículos */
+  sellsVehicles?: boolean;
 };
 
 export type ReadinessCounts = {
@@ -23,6 +25,8 @@ export type ReadinessCounts = {
   /** produtos disponíveis com foto */
   withPhoto: number;
   coupons: number;
+  /** veículos à venda (só garagem) */
+  vehicles?: number;
   /** baixou ou compartilhou o kit de divulgação, ou já recebeu visita pelo QR */
   shared: boolean;
 };
@@ -37,8 +41,20 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
     { key: "logo", short: "o logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja#visual" },
     { key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja#visual" },
     { key: "horarios", short: "os horários", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja#horarios" },
+    ...(store.sellsVehicles
+      ? [
+          {
+            key: "veiculos",
+            short: "cadastrar os veículos à venda",
+            label: "Cadastre seus veículos",
+            hint: "Várias fotos, preço, pagamento e se aceita troca.",
+            done: (c.vehicles ?? 0) > 0,
+            href: "/painel/veiculos",
+          },
+        ]
+      : []),
     // produtos sob consulta: o painel diz que não precisa cadastrar o estoque, então os passos saem da lista
-    ...(store.catalogOnRequest
+    ...(store.catalogOnRequest || store.sellsVehicles
       ? []
       : [
           {
@@ -59,7 +75,8 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
           },
         ]),
     { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja#sobre" },
-    { key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" },
+    // cupom vale na sacola, e veículo não passa por ela
+    ...(store.sellsVehicles ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
     { key: "divulgar", short: "divulgar a loja (cartaz, status e link)", label: "Divulgue sua loja", hint: "Baixe o cartaz, poste no status ou mande o link.", done: c.shared, href: "/painel/divulgar" },
   ];
   return { items, done: items.filter((i) => i.done).length, total: items.length };
