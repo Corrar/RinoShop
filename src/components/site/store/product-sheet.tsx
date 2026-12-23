@@ -1,5 +1,6 @@
 "use client";
 
+import { canSchedule } from "@/lib/scheduled-order";
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
 import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
@@ -65,6 +66,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   // porte e pelo mudam o tempo: faixa até escolher o obrigatório, depois o tempo exato
   const timeText = missing ? durationRangeText(p.durationMin, p.options) : durationText(lineMinutes({ durationMin: p.durationMin, options: opts.chosen }));
   const quote = p.priceType === "QUOTE";
+  // loja fechada que aceita agendar: o cliente escolhe o horário na sacola
+  const schedulable =
+    store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: Boolean(p.leadTimeDays) });
   const total = ((quote ? 0 : unitPrice(p)) + opts.extra) * qty;
   const inCart = qtyByProduct.get(p.id) ?? 0;
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
@@ -338,6 +342,11 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   <b className="font-semibold text-ink">Loja fechada, mas encomenda pode.</b> Envie agora: a loja confirma
                   quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
                 </span>
+              ) : schedulable ? (
+                <span>
+                  <b className="font-semibold text-ink">Loja fechada agora, mas dá para agendar.</b> Escolha o horário na sacola: a
+                  loja confirma quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
+                </span>
               ) : (
                 <span>
                   <b className="font-semibold text-ink">Loja fechada agora.</b> Você pode guardar na sacola; o pedido só
@@ -403,7 +412,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     undecided.label
                   ) : single && left === 0 ? (
                     "Já está na sacola"
-                  ) : closedByHours(store) && !quote && !p.leadTimeDays && !(store.timeBooking && p.durationMin) ? (
+                  ) : closedByHours(store) && !quote && !p.leadTimeDays && !schedulable && !(store.timeBooking && p.durationMin) ? (
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>

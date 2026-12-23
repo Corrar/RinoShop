@@ -5,7 +5,7 @@ import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { useEffect, useRef, useState } from "react";
-import {
+import { CalendarClock,
   AtSign,
   Bike,
   Check,
@@ -90,6 +90,8 @@ export type StoreFormData = {
   offersServices: boolean;
   /** produtos sob consulta: loja com muitos itens não precisa cadastrar o estoque */
   catalogOnRequest: boolean;
+  /** com a loja fechada, o cliente agenda o pedido para quando ela abrir */
+  acceptsScheduled: boolean;
   /** ramo do serviço (null = ainda não escolheu) */
   serviceKind: ServiceKind | null;
   /** vagas por dia e período */
@@ -171,6 +173,7 @@ export function StoreForm({
   const [pickup, setPickup] = useState(store.pickupAvailable);
   const [services, setServices] = useState(store.offersServices);
   const [onRequest, setOnRequest] = useState(store.catalogOnRequest);
+  const [scheduled, setScheduled] = useState(store.acceptsScheduled);
   const [serviceKind, setServiceKind] = useState<ServiceKind | null>(store.serviceKind);
   const [agenda, setAgenda] = useState<Agenda>(store.serviceAgenda);
   const [booking, setBooking] = useState<Booking>(store.booking);
@@ -264,7 +267,7 @@ export function StoreForm({
     return null;
   }
 
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
   const [baseline, setBaseline] = useState(snapshot);
   const [touched, setTouched] = useState(false);
   const [seenState, setSeenState] = useState(state);
@@ -280,7 +283,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, scheduled, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -293,6 +296,7 @@ export function StoreForm({
       pickup: store.pickupAvailable,
       services: store.offersServices,
       onRequest: store.catalogOnRequest,
+      scheduled: store.acceptsScheduled,
       fee: centsToInput(store.deliveryFee),
       zones: store.deliveryZones,
       zonesOnly: store.deliveryZonesOnly,
@@ -326,6 +330,7 @@ export function StoreForm({
       pickup: setPickup,
       services: setServices,
       onRequest: setOnRequest,
+      scheduled: setScheduled,
       fee: setFee,
       zones: setZones,
       zonesOnly: setZonesOnly,
@@ -777,6 +782,19 @@ export function StoreForm({
         >
           <HoursEditor name="openingHours" value={hours} onChange={setHours} />
           {err("openingHours") && <p className="text-xs text-danger">{err("openingHours")?.[0]}</p>}
+          {!isService && (
+            <>
+              <input type="hidden" name="scheduledShown" value="1" />
+              <OptionCard
+                name="acceptsScheduled"
+                checked={scheduled}
+                onChange={setScheduled}
+                icon={<CalendarClock />}
+                title="Receber pedido agendado"
+                text="Com a loja fechada, o cliente já deixa o pedido e escolhe um horário em que você abre. Você confirma quando abrir."
+              />
+            </>
+          )}
         </FormSection>
 
         <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[26px] bg-card p-2 pl-5 shadow-pop lg:bottom-4">

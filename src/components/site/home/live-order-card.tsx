@@ -34,6 +34,8 @@ export type LiveOrderCardProps = {
   status: string;
   mode: string | null;
   leadTimeDays: number | null;
+  /** pedido agendado: "amanhã, às 18:30" */
+  scheduledWhen?: string | null;
   href: string;
 };
 
@@ -43,7 +45,7 @@ export function LiveOrderCard(p: LiveOrderCardProps) {
     <Link
       href={p.href}
       className="block rounded-[26px] bg-card p-4 text-left shadow-float transition-transform active:scale-[.99] sm:p-5"
-      aria-label={`Pedido em andamento em ${p.storeName}: ${orderStatusLabel(p.status, p.mode, false, Boolean(p.leadTimeDays))}`}
+      aria-label={`Pedido em andamento em ${p.storeName}: ${orderStatusLabel(p.status, p.mode, false, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}`}
     >
       <span className="flex items-center gap-3">
         <StoreLogo name={p.storeName} logoUrl={p.logoUrl} color={p.brandColor ?? undefined} size={44} />
@@ -58,12 +60,13 @@ export function LiveOrderCard(p: LiveOrderCardProps) {
           <small className="mt-0.5 truncate text-[12.5px] text-fg-2">
             {orderNumber(p.number)}
             {p.mode && <> · {p.mode === "DELIVERY" ? "Entrega" : "Retirada"}</>}
+            {p.scheduledWhen && <> · {p.scheduledWhen}</>}
           </small>
         </span>
         <ChevronRight className="size-5 shrink-0 text-fg-3" />
       </span>
       <span className="mt-3 block text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink">
-        {orderStatusLabel(p.status, p.mode, false, Boolean(p.leadTimeDays))}
+        {orderStatusLabel(p.status, p.mode, false, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}
       </span>
       <OrderSteps status={p.status} mode={p.mode} className="mt-2.5" />
     </Link>

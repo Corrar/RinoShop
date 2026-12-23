@@ -64,6 +64,8 @@ export type StoreBasics = {
   openLabel: string;
   /** horário cru (JSON): a sacola recalcula aberta/fechada enquanto a página fica aberta */
   openingHours?: string | null;
+  /** com a loja fechada, o cliente pode agendar o pedido para quando ela abrir */
+  acceptsScheduled?: boolean;
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   deliveryFee: number | null;

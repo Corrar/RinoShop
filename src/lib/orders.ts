@@ -11,6 +11,7 @@ import { onlyDigits } from "@/lib/utils";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
+import { canSchedule, isScheduled, isScheduleTime } from "@/lib/scheduled-order";
 import { loyaltyRules } from "@/lib/loyalty";
 import { cleanSlot, parseSlot, slotPassed } from "@/lib/preferred-slot";
 import { storeKindOf } from "@/lib/verticals";
@@ -132,6 +133,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       pickupAvailable: true,
       acceptingOrders: true,
       pausedUntil: true,
+      acceptsScheduled: true,
       openingHours: true,
       offersServices: true,
       serviceAgenda: true,
@@ -301,6 +303,10 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     pixKey: store.pixKey,
     acceptingOrders: acceptingNow(store),
     openingHours: store.openingHours,
+    /** com a loja fechada, dá para agendar esta sacola */
+    schedulable: canSchedule({ kind, acceptsScheduled: store.acceptsScheduled, hasMadeToOrder: orderLeadDays(items) !== null }),
+    /** serviço usa a agenda dele; nas outras lojas a hora escolhida é um pedido agendado */
+    isService,
     agenda,
     booking,
     items,
@@ -522,7 +528,11 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   const timeMode = timeBookingOn(priced.booking, priced.openingHours);
   const slotMinutes = timeMode ? bookingMinutes(priced.items) : 0;
   const chosen = parseSlot(slot);
-  if (chosen?.time !== undefined && slotMinutes === 0) {
+  // loja que não é de serviço: a hora escolhida é um pedido agendado
+  const scheduled = !priced.isService && chosen?.time !== undefined;
+  if (scheduled && !priced.schedulable) throw new OrderError("A loja não está recebendo pedido agendado para estes itens. Atualize a página.");
+  if (scheduled && !isScheduleTime(priced.openingHours, slot)) throw new OrderError("A loja não atende mais nesse horário. Escolha outro.");
+  if (!scheduled && chosen?.time !== undefined && slotMinutes === 0) {
     // só produtos na sacola: a hora não ocupa nada. Loja que não usa mais horário marcado: a página estava velha
     if (timeMode) slot = null;
     else throw new OrderError("A agenda da loja mudou. Atualize a página e escolha de novo o dia e o horário.");
@@ -541,7 +551,7 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // quando abrir. A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
   const closed = storeClosedMessage(priced.openingHours);
   // pedido só de orçamento também: é um pedido de proposta, a loja responde quando abrir
-  if (closed && !allMadeToOrder(priced.items) && !timed && !quoteOnly(priced.items)) throw new OrderError(closed);
+  if (closed && !allMadeToOrder(priced.items) && !timed && !scheduled && !quoteOnly(priced.items)) throw new OrderError(closed);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
@@ -596,7 +606,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, ...data } = priced;
+  void _sc;
+  void _is;
   void _bk;
   void _rs;
   void _rn;
@@ -1034,6 +1046,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     etaMinutes: o.etaMinutes,
     /** encomenda: prazo em dias (null = pronta entrega) */
     leadTimeDays: o.leadTimeDays,
+    /** pedido agendado: dia e hora combinados (null = para agora) */
+    scheduledSlot: isScheduled(o) ? o.preferredSlot : null,
     acceptedAt: o.acceptedAt?.toISOString() ?? null,
     readyAt: o.readyAt?.toISOString() ?? null,
     completedAt: o.completedAt?.toISOString() ?? null,

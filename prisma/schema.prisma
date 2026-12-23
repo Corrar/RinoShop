@@ -147,6 +147,8 @@ model Store {
   acceptingOrders        Boolean     @default(true)
   /// pausa com hora marcada: volta a receber pedidos sozinha depois disto (null = até o lojista retomar)
   pausedUntil            DateTime?
+  /// com a loja fechada, o cliente pode agendar o pedido para um horário em que ela abre
+  acceptsScheduled       Boolean     @default(true)
   // posição no mapa (geocodificada do endereço via OpenStreetMap; null = ainda não achada)
   latitude               Float?
   longitude              Float?

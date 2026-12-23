@@ -26,7 +26,10 @@ export function TimeSlotPicker({
   onDay,
   time,
   onTime,
+  purpose = "atendimento",
 }: {
+  /** o que o leitor de tela diz: horário do atendimento (serviço) ou do pedido (agendado) */
+  purpose?: "atendimento" | "pedido";
   pros: TimePro[];
   pro: string | null;
   onPro: (id: string | null) => void;
@@ -55,7 +58,7 @@ export function TimeSlotPicker({
           Buscando horários livres…
         </p>
       ) : (
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="radiogroup" aria-label="Dia do atendimento">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="radiogroup" aria-label={`Dia do ${purpose}`}>
           {days.map((d) => {
             const off = d.times.length === 0;
             return (
@@ -77,7 +80,7 @@ export function TimeSlotPicker({
       )}
 
       {days && day && (
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6" role="radiogroup" aria-label="Horário do atendimento">
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6" role="radiogroup" aria-label={`Horário do ${purpose}`}>
           {times.length === 0 && <p className="col-span-full text-[13.5px] text-fg-2">Sem horário livre nesse dia. Escolha outro.</p>}
           {times.map((t) => (
             <button

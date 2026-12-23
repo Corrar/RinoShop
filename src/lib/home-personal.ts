@@ -1,4 +1,6 @@
 import "server-only";
+import { slotText } from "@/lib/preferred-slot";
+import { isScheduled } from "@/lib/scheduled-order";
 import { db } from "@/lib/db";
 import { listingStoreWhere } from "@/lib/city";
 import { readOrderItems } from "@/lib/orders";
@@ -20,6 +22,8 @@ export type HomeLiveOrder = {
   status: string;
   mode: string | null;
   leadTimeDays: number | null;
+  /** pedido agendado: "amanhã, às 18:30" */
+  scheduledWhen: string | null;
   store: { name: string; logoUrl: string | null; brandColor: string | null };
 };
 
@@ -38,6 +42,8 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       mode: true,
       channel: true,
       leadTimeDays: true,
+      preferredSlot: true,
+      slotMinutes: true,
       createdAt: true,
       items: true,
       store: { select: { name: true, logoUrl: true, brandColor: true } },
@@ -60,6 +66,7 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       status: o.status,
       mode: o.mode,
       leadTimeDays: o.leadTimeDays,
+      scheduledWhen: isScheduled(o) ? slotText(o.preferredSlot, now) : null,
       store: o.store,
     })),
     reorders: pickReorders(orders, new Set(cards.keys())).map((o) => ({

@@ -1,5 +1,6 @@
 "use client";
 
+import { canSchedule, scheduleDays, slotInstant } from "@/lib/scheduled-order";
 import { allMadeToOrder, daysText, orderLeadDays } from "@/lib/made-to-order";
 import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
@@ -14,7 +15,7 @@ import { Banknote, Check, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, 
 import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quoteOnly, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
-import { periodOver, SLOT_PERIODS, slotDays, type SlotPeriod } from "@/lib/preferred-slot";
+import { periodOver, SLOT_PERIODS, slotDays, slotText, type SlotPeriod } from "@/lib/preferred-slot";
 import { bookingMinutes, bookingTooLong } from "@/lib/booking";
 import { durationText } from "@/lib/service-questions";
 import { TimeSlotPicker, type TimeDay, type TimePro } from "./time-slot-picker";
@@ -85,7 +86,6 @@ function CartBody({ titleId }: { titleId: string }) {
   const onlyQuote = quoteOnly(lines);
   // loja com WhatsApp: o mesmo toque cria o pedido e abre o WhatsApp dela com a mensagem pronta
   const viaWhatsApp = Boolean(whatsappLink(store.whatsapp));
-  const sendLabel = orderButtonLabel({ sending: false, paused: false, closed: false, onlyQuote, viaWhatsApp, openLabel: "" });
   const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
   const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
@@ -137,9 +137,19 @@ function CartBody({ titleId }: { titleId: string }) {
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
   const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
+  // loja fechada (pelo horário) que aceita agendar: o cliente escolhe um horário em que ela abre.
+  // Se ela abrir com a sacola na tela, a escolha feita continua valendo até o cliente trocar.
+  const paused = !store.acceptingOrders;
+  const closedNow = closedByHours(store);
+  const agendable = !onlyQuote && !paused && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: leadDays !== null });
+  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours) : [];
+  const scheduling = scheduleChoices.length > 0;
+  const scheduleDay = scheduleChoices.find((d) => d.day === slotDayPick) ?? scheduleChoices[0];
+  const scheduleOk = Boolean(timePick && scheduleDay?.times.includes(timePick));
+  const scheduledSlot = scheduling && scheduleOk ? `${scheduleDay.day}|${timePick}` : null;
   const preferredSlot =
     store.kind !== "service"
-      ? null
+      ? scheduledSlot
       : useTime
         ? timeOk
           ? `${slotDayPick}|${timePick}`
@@ -173,12 +183,12 @@ function CartBody({ titleId }: { titleId: string }) {
       total: totals.total,
     });
   const errors: CheckoutErrors = tried ? checkout() : {};
-  const paused = !store.acceptingOrders;
   // encomenda (todos os itens) entra mesmo com a loja fechada: ela confirma quando abrir
-  const closedNow = closedByHours(store);
   const onlyMadeToOrder = allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   // horário marcado também entra com a loja fechada: o horário é para depois; e o pedido só de orçamento
-  const closed = closedNow && !onlyMadeToOrder && !useTime && !onlyQuote;
+  const closed = closedNow && !onlyMadeToOrder && !useTime && !onlyQuote && !scheduling;
+
+  const sendLabel = orderButtonLabel({ sending: false, paused: false, closed: false, onlyQuote, viaWhatsApp, openLabel: "", scheduled: scheduling });
 
   /** funil do primeiro pedido (admin): onde o envio travou */
   const blocked = (reason: BlockReason) => track({ storeId: store.id, type: "CHECKOUT_BLOCK", source: store.source, refId: reason });
@@ -240,6 +250,12 @@ function CartBody({ titleId }: { titleId: string }) {
     if (useTime && !timeOk) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(timeFull || timeLong ? timeFullText : "Escolha o dia e o horário do atendimento.");
+      blocked("horario");
+      return;
+    }
+    if (scheduling && !scheduleOk) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error("Escolha o horário do pedido.");
       blocked("horario");
       return;
     }
@@ -320,6 +336,7 @@ function CartBody({ titleId }: { titleId: string }) {
         storeSlug: store.slug,
         total: res.total,
         estimate: draft.totals.estimate,
+        ...(scheduledSlot ? { scheduledFor: slotInstant(scheduledSlot)!.getTime() } : {}),
         ...(accountId ? { account: accountId } : {}),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
@@ -349,7 +366,7 @@ function CartBody({ titleId }: { titleId: string }) {
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
       });
-      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true });
+      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot) || undefined });
       ctx.clear();
     } catch {
       toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);
@@ -405,6 +422,11 @@ function CartBody({ titleId }: { titleId: string }) {
               <span>
                 <b className="font-semibold text-ink">Loja fechada agora, mas o orçamento pode ir.</b> Envie agora: a loja responde
                 quando abrir ({store.openLabel.toLowerCase()}).
+              </span>
+            ) : scheduling ? (
+              <span>
+                <b className="font-semibold text-ink">Loja fechada agora, mas você já pode agendar.</b> Escolha o horário e envie: a
+                loja confirma quando abrir ({store.openLabel.toLowerCase()}).
               </span>
             ) : useTime ? (
               <span>
@@ -473,6 +495,31 @@ function CartBody({ titleId }: { titleId: string }) {
           </div>
         ) : (
           <>
+        {/* PEDIDO AGENDADO */}
+        {scheduling && (
+          <Block field="slot" title="Para quando?" hint={mode === "DELIVERY" ? "Horário para a loja entregar." : "Horário para o pedido ficar pronto."}>
+            <TimeSlotPicker
+              purpose="pedido"
+              pros={[]}
+              pro={null}
+              onPro={() => undefined}
+              days={scheduleChoices}
+              day={scheduleDay.day}
+              onDay={(d) => {
+                setSlotDayPick(d);
+                setTimePick(null);
+              }}
+              time={timePick}
+              onTime={setTimePick}
+            />
+            {!closedNow && (
+              <button type="button" onClick={() => setTimePick(null)} className="mt-2 inline-flex h-10 items-center text-[14px] font-semibold text-coral hover:underline">
+                A loja já abriu: pedir para agora
+              </button>
+            )}
+          </Block>
+        )}
+
         {/* ENTREGA / RETIRADA */}
         <Block title={store.kind === "service" ? "Onde vai ser o atendimento?" : "Como você quer receber?"} field="mode" error={errors.mode}>
           {modes.length ? (
@@ -789,7 +836,7 @@ function CartBody({ titleId }: { titleId: string }) {
             ) : (
               <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />
             )}
-            <span className="truncate">{orderButtonLabel({ sending, paused, closed, onlyQuote, viaWhatsApp, openLabel: store.openLabel })}</span>
+            <span className="truncate">{orderButtonLabel({ sending, paused, closed, onlyQuote, viaWhatsApp, openLabel: store.openLabel, scheduled: scheduling })}</span>
           </span>
           <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-on-ink/15")}>
             {estimateText(totals.total, totals.estimate, true)}

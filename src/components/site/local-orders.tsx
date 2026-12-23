@@ -64,7 +64,7 @@ export function LocalOrders({
                               : "bg-mint-soft text-mint",
                         )}
                       >
-                        {orderStatusLabel(status[o.id].status, status[o.id].mode)}
+                        {orderStatusLabel(status[o.id].status, status[o.id].mode, false, Boolean(status[o.id].leadTimeDays), Boolean(status[o.id].scheduledSlot))}
                       </span>
                     )}
                   </small>
@@ -80,7 +80,7 @@ export function LocalOrders({
   );
 }
 
-type Status = { status: string; mode: string | null };
+type Status = { status: string; mode: string | null; leadTimeDays?: number | null; scheduledSlot?: string | null };
 
 /** Status de agora dos pedidos do aparelho (os mais recentes), pelo mesmo link de acompanhamento */
 function useOrderStatuses(list: { id: string; token: string }[]) {
@@ -97,7 +97,7 @@ function useOrderStatuses(list: { id: string; token: string }[]) {
       fetch(`/api/pedido/${id}?t=${encodeURIComponent(token)}`, { cache: "no-store", signal: ctrl.signal })
         .then((r) => (r.ok ? (r.json() as Promise<Status>) : null))
         .then((s) => {
-          if (s?.status) setMap((m) => ({ ...m, [id]: { status: s.status, mode: s.mode ?? null } }));
+          if (s?.status) setMap((m) => ({ ...m, [id]: { status: s.status, mode: s.mode ?? null, leadTimeDays: s.leadTimeDays ?? null, scheduledSlot: s.scheduledSlot ?? null } }));
         })
         .catch(() => {
           /* sem rede ou pedido apagado: a linha fica sem status */
