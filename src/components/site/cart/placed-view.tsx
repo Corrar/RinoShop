@@ -19,6 +19,8 @@ export type Placed = {
   whatsapp: string | null;
   /** o pedido que chegou não é o da sacola atual (reenvio depois de a rede cair, com a sacola mudada) */
   notice?: string;
+  /** pedido agendado: "amanhã, às 18:30" */
+  scheduledWhen?: string;
   /** abre o WhatsApp da loja sozinho assim que a tela aparece (o toque em "Enviar pedido pelo WhatsApp") */
   autoOpen?: boolean;
 };
@@ -89,7 +91,9 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
           </p>
         )}
         <p className="max-w-[340px] text-[13.5px] leading-relaxed text-fg-2">
-          {store.kind === "food"
+          {placed.scheduledWhen
+            ? `Agendado para ${placed.scheduledWhen}. A loja confirma quando abrir e você acompanha tudo aqui.`
+            : store.kind === "food"
             ? "Assim que a loja aceitar, você vê aqui o tempo de preparo e quando sair para entrega ou ficar pronto."
             : store.kind === "service"
               ? "Assim que a loja aceitar, você acompanha aqui. Ela fala com você para combinar o atendimento."

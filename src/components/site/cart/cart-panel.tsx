@@ -1,5 +1,6 @@
 "use client";
 
+import { canSchedule } from "@/lib/scheduled-order";
 import { allMadeToOrder } from "@/lib/made-to-order";
 import { bookableWhenClosed } from "@/lib/booking";
 import { catalogWord } from "@/lib/verticals";
@@ -25,12 +26,18 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   // fechada ou pausada: o botão não abre um checkout que não pode ser enviado
   // só encomenda: a loja aceita mesmo fechada (confirma quando abrir)
   // encomenda e horário marcado vão mesmo com a loja fechada
-  const closed =
+  const outOfHours =
     closedByHours(store) &&
     !quoteOnly(lines) &&
     !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays }))) &&
     !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   const paused = !store.acceptingOrders;
+  // fechada, mas dá para escolher um horário em que ela abre
+  const scheduling =
+    outOfHours &&
+    !paused &&
+    canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: lines.some((l) => productsById.get(l.productId)?.leadTimeDays) });
+  const closed = outOfHours && !scheduling;
   const blocked = closed || paused;
   return (
     <div className="sticky top-[calc(var(--rs-header,72px)+16px)] flex max-h-[calc(100dvh-var(--rs-header,72px)-32px)] flex-col overflow-hidden rounded-[18px] bg-card shadow-float">
@@ -84,6 +91,14 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 <p className="mt-0.5 text-[12.5px] leading-snug text-fg-2">Sua sacola fica guardada. Você finaliza o pedido quando a loja {closed ? "abrir" : "voltar"}.</p>
               </div>
             )}
+            {scheduling && (
+              <p className="mb-3 flex items-start gap-2 text-[13px] leading-snug text-fg-2">
+                <Moon className="mt-px size-4 shrink-0 text-lavender" />
+                <span>
+                  <b className="font-semibold text-ink">Fechada agora</b> ({store.openLabel.toLowerCase()}), mas você já pode agendar.
+                </span>
+              </p>
+            )}
             <TotalsList totals={totals} mode={mode} kind={store.kind} compact />
             <button
               type="button"
@@ -96,7 +111,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                   : "bg-ink text-on-ink hover:bg-ink/90 active:scale-[.99]",
               )}
             >
-              <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : quoteOnly(lines) ? "Pedir orçamento" : "Finalizar pedido"}</span>
+              <span className="truncate">{closed ? "Finalizar quando abrir" : paused ? "Finalizar quando voltar" : scheduling ? "Agendar pedido" : quoteOnly(lines) ? "Pedir orçamento" : "Finalizar pedido"}</span>
               <span className="shrink-0 tabular-nums">{estimateText(totals.total, totals.estimate, true)}</span>
             </button>
           </div>

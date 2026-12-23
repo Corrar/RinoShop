@@ -99,6 +99,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           city: `${store.city} - ${store.state}`,
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
+          acceptsScheduled: store.acceptsScheduled,
           offersServices: store.offersServices,
           catalogOnRequest: store.catalogOnRequest,
           serviceKind: cleanServiceKind(store.serviceKind),

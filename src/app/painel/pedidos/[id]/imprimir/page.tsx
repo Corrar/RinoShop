@@ -1,3 +1,4 @@
+import { isScheduled } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import type { Metadata } from "next";
 import { answerLabel } from "@/lib/service-questions";
@@ -40,7 +41,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
           <p className="font-bold uppercase">{o.mode === "DELIVERY" ? (service ? "No endereço do cliente" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}</p>
           {orderSlotText(o) && (
             <p className="font-bold">
-              {isTimedSlot(o.preferredSlot) ? "MARCADO" : "PREFERE"}: {orderSlotText(o).toUpperCase()}
+              {isScheduled(o) ? "AGENDADO PARA" : isTimedSlot(o.preferredSlot) ? "MARCADO" : "PREFERE"}: {orderSlotText(o).toUpperCase()}
             </p>
           )}
           {o.status === "CANCELLED" && <p className="font-bold">*** CANCELADO ***</p>}
@@ -105,7 +106,7 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
             </>
           )}
         </div>
-        <p className="border-t border-dashed border-black pt-2 text-center">Status: {orderStatusLabel(o.status, o.mode)}</p>
+        <p className="border-t border-dashed border-black pt-2 text-center">Status: {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}</p>
       </article>
     </div>
   );

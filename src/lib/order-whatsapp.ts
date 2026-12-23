@@ -12,10 +12,13 @@ export function orderButtonLabel(s: {
   /** a loja tem WhatsApp: o pedido segue para lá também */
   viaWhatsApp: boolean;
   openLabel: string;
+  /** pedido para um horário escolhido (loja fechada agora) */
+  scheduled?: boolean;
 }): string {
   if (s.sending) return "Enviando pedido…";
   if (s.paused) return "Pedidos pausados";
   if (s.closed) return s.openLabel;
+  if (s.scheduled) return s.viaWhatsApp ? "Agendar pelo WhatsApp" : "Agendar pedido";
   if (s.viaWhatsApp) return s.onlyQuote ? "Orçamento pelo WhatsApp" : "Pedir pelo WhatsApp";
   return s.onlyQuote ? "Pedir orçamento" : "Fazer pedido";
 }

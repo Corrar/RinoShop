@@ -1,5 +1,6 @@
 "use client";
 
+import { canSchedule } from "@/lib/scheduled-order";
 import { useEffect, useRef, useState } from "react";
 import { Bike, ChevronLeft, ChevronRight, Clock, MoonStar, Share, Store as StoreIcon } from "lucide-react";
 import { money } from "@/lib/format";
@@ -135,6 +136,7 @@ function VerifiedButton() {
 export function ClosedNotice({ className }: { className?: string }) {
   const { store, openInfo } = useStorePage();
   if (store.open || store.openLabel === "Horário não informado") return null;
+  const agendable = store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
   const when = store.openLabel.replace(/^Abre hoje/, "Abre hoje").replace(/^abre/, "Abre");
   return (
     <button
@@ -146,8 +148,10 @@ export function ClosedNotice({ className }: { className?: string }) {
         <MoonStar className="size-[18px]" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
-        <b className="block text-[14px] font-semibold text-ink">Loja fechada no momento</b>
-        <span className="block truncate text-[13px] text-fg-2">{when} · veja o {catalogWord(store.kind)}</span>
+        <b className="block text-[14px] font-semibold text-ink">{agendable ? "Fechada, mas dá para agendar" : "Loja fechada no momento"}</b>
+        <span className="block truncate text-[13px] text-fg-2">{when}
+          {!agendable && ` · veja o ${catalogWord(store.kind)}`}
+        </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-fg-3" />
     </button>

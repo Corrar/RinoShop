@@ -1,4 +1,6 @@
 import "server-only";
+import { orderSlotText } from "./preferred-slot";
+import { isScheduled, scheduleDue } from "./scheduled-order";
 import { storeClosedMessage } from "./orders";
 import { etaText } from "./made-to-order";
 import { isPushEndpoint } from "./push-endpoint";
@@ -145,6 +147,8 @@ export function orderStatusPush(o: {
   etaMinutes: number | null;
   /** encomenda: prazo em dias (null = pronta entrega) */
   leadTimeDays?: number | null;
+  /** pedido agendado: "amanhã, às 18:30" */
+  scheduledWhen?: string | null;
   acceptedAt?: Date | null;
   cancelledBy: string | null;
   cancelReason: string | null;
@@ -161,6 +165,11 @@ export function orderStatusPush(o: {
           body: `A loja já está providenciando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
         };
       }
+      if (o.scheduledWhen)
+        return {
+          title: `${o.storeName} confirmou seu pedido agendado`,
+          body: `Combinado para ${o.scheduledWhen}. Avisamos quando ${delivery ? "sair para entrega" : "ficar pronto"}.`,
+        };
       return {
         title: `${o.storeName} aceitou seu pedido`,
         body: o.etaMinutes ? `Já está sendo preparado. Previsão: cerca de ${o.etaMinutes} min.` : "Já está sendo preparado.",
@@ -204,6 +213,8 @@ export async function notifyOrderStatus(orderId: string) {
         idemKey: true,
         etaMinutes: true,
         leadTimeDays: true,
+        preferredSlot: true,
+        slotMinutes: true,
         acceptedAt: true,
         cancelledBy: true,
         cancelReason: true,
@@ -231,7 +242,7 @@ export async function notifyOrderStatus(orderId: string) {
         loyalty = progressText(card, rules, rewardLabel(rules, product, money));
       }
     }
-    const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty });
+    const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty, scheduledWhen: isScheduled(o) ? orderSlotText(o) : null });
     // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
     if (msg) await sendOrderStatusWhatsApp(o.id, msg);
     if (msg && o.watches.length) {
@@ -286,6 +297,8 @@ export async function notifyNewOrder(orderId: string) {
         mode: true,
         customerName: true,
         leadTimeDays: true,
+        preferredSlot: true,
+        slotMinutes: true,
         store: { select: { ownerId: true, name: true } },
       },
     });
@@ -294,9 +307,10 @@ export async function notifyNewOrder(orderId: string) {
     const items = readOrderItems(o.items);
     // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
     const what = newOrderItemsText(items);
+    const when = isScheduled(o) ? orderSlotText(o) : null;
     await sendPushToUser(o.store.ownerId, {
-      title: `${o.leadTimeDays ? "Encomenda nova" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
-      body: `${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
+      title: `${o.leadTimeDays ? "Encomenda nova" : when ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
+      body: `${when ? `Para ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
       url: orderPanelUrl(orderId),
       tag: "rinoshop-order",
     });
@@ -325,6 +339,31 @@ export async function notifyPixClaimed(orderId: string) {
 }
 
 /**
+ * Pedido agendado já aceito que chegou na hora de preparar: lembra a loja uma vez. A marca é a mesma
+ * do pedido parado; uma marca de antes do aceite não conta.
+ */
+async function remindScheduledDue(orderId: string, now: Date): Promise<boolean> {
+  const o = await db.order.findUnique({
+    where: { id: orderId },
+    select: { number: true, customerName: true, status: true, preferredSlot: true, slotMinutes: true, items: true, store: { select: { name: true, ownerId: true } } },
+  });
+  if (!o || o.status !== "ACCEPTED" || !scheduleDue(o, now)) return false;
+  const claimed = await db.order.updateMany({
+    where: { id: orderId, status: "ACCEPTED", OR: [{ storeRemindedAt: null }, { storeRemindedAt: { lt: db.order.fields.acceptedAt } }] },
+    data: { storeRemindedAt: now },
+  });
+  if (claimed.count === 0) return false;
+  const what = newOrderItemsText(readOrderItems(o.items));
+  await sendPushToUser(o.store.ownerId, {
+    title: `Hora de preparar o pedido ${orderNumber(o.number)} · ${o.store.name}`,
+    body: `${o.customerName} · agendado para ${orderSlotText(o, now)}${what ? `\n${what}` : ""}`,
+    url: orderPanelUrl(orderId),
+    tag: "rinoshop-order-wait",
+  });
+  return true;
+}
+
+/**
  * Pedido parado sem aceite há ORDER_WAIT_ALERT_MIN minutos: lembra o dono da loja uma vez
  * (push e, sem aparelho inscrito, e-mail). A marca é gravada antes do envio, então duas
  * consultas ao mesmo tempo não mandam dois lembretes. Devolve true se lembrou agora.
@@ -332,6 +371,7 @@ export async function notifyPixClaimed(orderId: string) {
 export async function remindStoreIfWaiting(orderId: string, now = new Date()): Promise<boolean> {
   try {
     const cutoff = new Date(now.getTime() - ORDER_WAIT_ALERT_MIN * 60_000);
+    if (await remindScheduledDue(orderId, now)) return true;
     // encomenda feita com a loja fechada: não lembra de madrugada; o lembrete vale quando ela abrir
     const shop = await db.order.findUnique({ where: { id: orderId }, select: { store: { select: { openingHours: true } } } });
     if (!shop || storeClosedMessage(shop.store.openingHours, now)) return false;
@@ -377,7 +417,19 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
  * Chamado quando o cliente abre ou atualiza a tela do pedido: se o pedido passou do tempo
  * sem aceite e a loja ainda não foi lembrada, lembra depois da resposta (não atrasa a tela).
  */
-export function remindStoreLater(o: { id: string; status: string; storeRemindedAt: Date | null; createdAt: Date }) {
+export function remindStoreLater(o: {
+  id: string;
+  status: string;
+  storeRemindedAt: Date | null;
+  createdAt: Date;
+  acceptedAt?: Date | null;
+  preferredSlot?: string | null;
+  slotMinutes?: number | null;
+}) {
+  if (o.status === "ACCEPTED" && scheduleDue({ preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes })) {
+    if (!o.storeRemindedAt || (o.acceptedAt && o.storeRemindedAt < o.acceptedAt)) after(() => remindStoreIfWaiting(o.id));
+    return;
+  }
   if (o.status !== "NEW" || o.storeRemindedAt) return;
   if (Date.now() - o.createdAt.getTime() < ORDER_WAIT_ALERT_MIN * 60_000) return;
   after(() => remindStoreIfWaiting(o.id));

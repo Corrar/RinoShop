@@ -8,6 +8,8 @@ import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
 import { date, money } from "@/lib/format";
+import { orderSlotText } from "@/lib/preferred-slot";
+import { isScheduled } from "@/lib/scheduled-order";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -225,6 +227,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
           <p className="mt-0.5 text-[13px] text-fg-2">
             {orderNumber(o.number)} · {hhmm(o.createdAt)}
             {o.mode && <> · {delivery ? "Entrega" : "Retirada"}</>}
+            {isScheduled(o) && <> · para {orderSlotText(o)}</>}
           </p>
         </div>
         <span className="inline-flex h-7 shrink-0 items-center gap-2 rounded-full bg-mint-soft px-3 text-[12px] font-semibold text-mint">
@@ -234,7 +237,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
       </div>
 
       <p className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
-        {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
+        {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}
       </p>
 
       <OrderSteps status={o.status} mode={o.mode} className="mt-3" />
@@ -301,7 +304,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
           <div className="mt-3 flex items-center gap-1.5 sm:gap-2">
             {app ? (
               <TagPill size="sm" muted={cancelled} className={cn("min-w-0", cancelled && "!border-coral/40 !text-coral")}>
-                {orderStatusLabel(o.status, o.mode)}
+                {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}
               </TagPill>
             ) : (
               <TagPill size="sm" muted>

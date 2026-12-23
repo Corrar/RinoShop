@@ -3,6 +3,7 @@
  * Desenho em docs/superpowers/specs/2026-12-18-inicio-personalizado-design.md.
  */
 import { OPEN_ORDER_STATUS } from "@/lib/constants";
+import { isScheduled, slotInstant } from "@/lib/scheduled-order";
 
 /** Pedido em andamento só ocupa o topo nas primeiras 24 h (encomenda ou pedido esquecido não) */
 export const LIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -13,10 +14,17 @@ const MAX_DEVICE_LOOKUPS = 5;
 
 const open = new Set<string>(OPEN_ORDER_STATUS);
 
-/** Pedidos pelo app, ainda abertos, das últimas 24 h (a lista já vem do mais recente) */
-export function liveOrders<T extends { channel: string; status: string; createdAt: Date }>(orders: readonly T[], now: Date): T[] {
+/** Pedidos pelo app, ainda abertos, das últimas 24 h (a lista já vem do mais recente). Agendado conta da hora combinada */
+export function liveOrders<T extends { channel: string; status: string; createdAt: Date; preferredSlot?: string | null; slotMinutes?: number | null }>(orders: readonly T[], now: Date): T[] {
   const since = now.getTime() - LIVE_WINDOW_MS;
-  return orders.filter((o) => o.channel === "APP" && open.has(o.status) && o.createdAt.getTime() >= since).slice(0, MAX_LIVE);
+  return orders.filter((o) => o.channel === "APP" && open.has(o.status) && startOf(o) >= since).slice(0, MAX_LIVE);
+}
+
+/** De quando contar as 24 h: do pedido, ou da hora combinada no agendado */
+function startOf(o: { createdAt: Date; preferredSlot?: string | null; slotMinutes?: number | null }): number {
+  const slot = { preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes };
+  const when = isScheduled(slot) ? slotInstant(slot.preferredSlot) : null;
+  return Math.max(o.createdAt.getTime(), when?.getTime() ?? 0);
 }
 
 /** "Peça de novo": o pedido mais recente de cada loja da vitrine, sem cancelados nem pedidos sem itens */
@@ -39,8 +47,8 @@ export function pickReorders<T extends { storeId: string; status: string; items:
  * Sem login: pedidos deste aparelho das últimas 24 h, para consultar o status. Pedido feito com
  * login (account) fica fora: num celular dividido, quem entra depois não vê o pedido de quem saiu.
  */
-export function recentDeviceOrders<T extends { createdAt: number; account?: string }>(list: readonly T[], now: number): T[] {
-  return list.filter((o) => !o.account && o.createdAt >= now - LIVE_WINDOW_MS).slice(0, MAX_DEVICE_LOOKUPS);
+export function recentDeviceOrders<T extends { createdAt: number; account?: string; scheduledFor?: number }>(list: readonly T[], now: number): T[] {
+  return list.filter((o) => !o.account && Math.max(o.createdAt, o.scheduledFor ?? 0) >= now - LIVE_WINDOW_MS).slice(0, MAX_DEVICE_LOOKUPS);
 }
 
 /** O início não cai se a parte pessoal falhar: os blocos somem e o resto da página segue */

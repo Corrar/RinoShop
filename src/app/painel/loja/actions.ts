@@ -165,6 +165,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       // entrega desligada não apaga bairros, taxa nem tempos (ver lib/store-delivery.ts)
       ...deliveryFieldsOnSave(deliveryAvailable, v, zones, checked(fd, "deliveryZonesOnly")),
       pickupAvailable,
+      // só muda quando a tela mostrou a opção (loja de serviço tem a agenda dela)
+      ...(fd.has("scheduledShown") ? { acceptsScheduled: checked(fd, "acceptsScheduled") } : {}),
       offersServices: checked(fd, "offersServices"),
       catalogOnRequest: checked(fd, "catalogOnRequest"),
       ...service,

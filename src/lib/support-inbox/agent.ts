@@ -34,6 +34,7 @@ O QUE O VITRAA É
 - O pagamento é feito direto para a loja (Pix, cartão ou dinheiro), na entrega ou na retirada. O Vitraa não recebe nem devolve dinheiro.
 - Cada loja tem o próprio WhatsApp na página dela no app; é o contato mais rápido sobre um pedido.
 - Itens "sob encomenda" podem ser pedidos mesmo com a loja fechada: a loja confirma o prazo quando abrir.
+- Com a loja fechada, o cliente pode agendar o pedido na sacola para um horário em que ela abre (se a loja aceita agendamento): ela confirma quando abrir.
 - Lojistas se cadastram em vitraa.com.br/cadastro/empresa. Durante o lançamento é grátis, sem mensalidade e sem taxa por pedido; nenhuma cobrança começa sem aviso prévio. O cadastro passa por uma verificação automática.
 - Quem esqueceu a senha usa "Esqueci a senha" na tela de entrar. Cliente e lojista podem excluir a própria conta em Perfil › Segurança (o lojista também em Minha conta, no painel; a loja fecha junto). O passo a passo está em vitraa.com.br/excluir-conta. Quem pede a exclusão por e-mail é caso para o responsável (LGPD): ele exclui pelo admin.
 

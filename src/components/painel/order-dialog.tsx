@@ -1,5 +1,6 @@
 "use client";
 
+import { isScheduled } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerLabel, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
@@ -100,7 +101,7 @@ export function OrderDialog({
             <p className="text-[13.5px] font-medium text-fg-3">
               Pedido {orderNumber(o.number)} · {hhmm(o.createdAt)} ({ago(o.createdAt, now)})
             </p>
-            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}</h2>
+            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}</h2>
             {o.status === "CANCELLED" && o.cancelReason && (
               <p className="mt-0.5 text-[13.5px] font-medium text-coral">
                 {o.cancelledBy === "CUSTOMER" ? "Cancelado pelo cliente" : `Motivo: ${o.cancelReason}`}
@@ -132,10 +133,12 @@ export function OrderDialog({
           </Box>
 
           {orderSlotText(o) && (
-            <Box title={isTimedSlot(o.preferredSlot) ? "Horário marcado" : "Quando o cliente prefere"} icon={<Clock className="size-4" />}>
+            <Box title={isScheduled(o) ? "Pedido agendado para" : isTimedSlot(o.preferredSlot) ? "Horário marcado" : "Quando o cliente prefere"} icon={<Clock className="size-4" />}>
               <p className="text-[14.5px] font-medium text-ink first-letter:uppercase">{orderSlotText(o)}</p>
               <p className="text-[13px] text-fg-2">
-                {isTimedSlot(o.preferredSlot)
+                {isScheduled(o)
+                  ? "O cliente pediu com a loja fechada e escolheu este horário. Aceite para ele saber que está combinado."
+                  : isTimedSlot(o.preferredSlot)
                   ? "O cliente escolheu um horário livre da sua agenda. Ele fica reservado até o pedido ser cancelado."
                   : "É uma preferência. Confirme o dia e o horário com o cliente."}
               </p>

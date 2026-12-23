@@ -1,5 +1,6 @@
 "use client";
 
+import { isScheduled, scheduleDue, slotInstant } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
@@ -163,6 +164,21 @@ export function OrderBoard({
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [refresh]);
+
+  // agendado que chegou na hora de preparar: toca uma vez e avisa
+  const called = useRef(new Set<string>());
+  useEffect(() => {
+    for (const o of orders) {
+      if (o.status !== "ACCEPTED" || called.current.has(o.id) || !scheduleDue(o, new Date(now))) continue;
+      called.current.add(o.id);
+      // aceito já em cima da hora: a loja acabou de ver
+      if (now - new Date(o.acceptedAt ?? now).getTime() < 2 * 60_000) continue;
+      playChime();
+      const text = `Hora de preparar o pedido ${orderNumber(o.number)} (${orderSlotText(o)})`;
+      toast.success(text);
+      if (document.visibilityState !== "visible") void notify(text, o.customerName ?? "");
+    }
+  }, [orders, now]);
 
   // relógio (tempo de espera nos cartões) + alarme repetido enquanto houver pedido novo
   const hasNew = newOrders.length > 0;
@@ -559,7 +575,7 @@ export function OrderBoard({
                     <b className="w-14 shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
                     <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
-                      {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays))}
+                      {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}
                     </TagPill>
                     <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</span>
                   </button>
@@ -608,7 +624,11 @@ function OrderCard({
   const etaChoices = lead ? acceptDayChoices(lead).map((d) => d * MINUTES_PER_DAY) : ETAS;
   const etaChip = (m: number) => (isDaysEta(m) ? daysText(m / MINUTES_PER_DAY) : `${m} min`);
   const wait = minutesSince(o.createdAt, now);
-  const late = o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
+  // agendado: não atrasa pela hora do pedido, e sim pela hora combinada
+  const scheduled = isScheduled(o);
+  const due = scheduled && scheduleDue(o, new Date(now));
+  const slotAt = scheduled ? slotInstant(o.preferredSlot) : null;
+  const late = slotAt ? (o.status === "NEW" ? due && wait >= 5 : o.status === "ACCEPTED" && now > slotAt.getTime()) : o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
   const next = orderNextLabel(o.status, o.mode);
@@ -642,11 +662,16 @@ function OrderCard({
               <PackageCheck /> Encomenda
             </TagPill>
           )}
+          {scheduled && (
+            <TagPill size="sm" className="shrink-0 gap-1 [&_svg]:size-3.5">
+              <Clock /> Agendado
+            </TagPill>
+          )}
         </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         {orderSlotText(o) && (
           <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
-            <Clock className="size-3.5 shrink-0" /> {isTimedSlot(o.preferredSlot) ? "Marcado para" : "Prefere"} {orderSlotText(o)}
+            <Clock className="size-3.5 shrink-0" /> {scheduled ? "Agendado para" : isTimedSlot(o.preferredSlot) ? "Marcado para" : "Prefere"} {orderSlotText(o)}
           </p>
         )}
         <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
@@ -682,6 +707,11 @@ function OrderCard({
           </span>
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderTotalText(o, true)}</b>
         </div>
+        {o.status === "ACCEPTED" && scheduled && (
+          <p className={cn("mt-1 text-[12.5px]", due ? "font-semibold text-coral" : "text-fg-3")} role={due ? "status" : undefined}>
+            {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Avisamos aqui 45 min antes"}
+          </p>
+        )}
         {o.status === "ACCEPTED" && o.etaMinutes && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             {isDaysEta(o.etaMinutes)
@@ -693,6 +723,7 @@ function OrderCard({
 
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
+          {!scheduled && (<>
           <p id={`eta-${o.id}`} className="px-1 text-[12px] font-medium text-fg-3">
             {lead ? "Prazo para chegar do fornecedor" : "Previsão de entrega (opcional)"}
           </p>
@@ -713,6 +744,7 @@ function OrderCard({
               </button>
             ))}
           </div>
+          </>)}
           <button
             type="button"
             disabled={busy}
@@ -720,7 +752,7 @@ function OrderCard({
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
             {lead ? <PackageCheck className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
-            {busy ? "Aceitando…" : eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : "Aceitar pedido"}
+            {busy ? "Aceitando…" : eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled ? "Aceitar agendamento" : "Aceitar pedido"}
           </button>
         </div>
       ) : (

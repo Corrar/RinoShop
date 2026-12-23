@@ -1,5 +1,7 @@
 "use client";
 
+import { slotText } from "@/lib/preferred-slot";
+import { scheduleDue } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
@@ -32,6 +34,8 @@ type Snapshot = {
   etaMinutes: number | null;
   /** encomenda: prazo em dias (null = pronta entrega) */
   leadTimeDays?: number | null;
+  /** pedido agendado: dia e hora combinados (null = para agora) */
+  scheduledSlot?: string | null;
   acceptedAt: string | null;
   readyAt: string | null;
   completedAt: string | null;
@@ -139,14 +143,15 @@ export function OrderTracker({
 
   // enquanto espera o aceite, o relógio anda a cada 20 s
   useEffect(() => {
-    if (snap.status !== "NEW") return;
+    // agendado: também depois do aceite, para virar "Em preparo" na hora certa
+    if (snap.status !== "NEW" && !(snap.status === "ACCEPTED" && snap.scheduledSlot)) return;
     const first = window.setTimeout(() => setNow(Date.now()), 0);
     const t = window.setInterval(() => setNow(Date.now()), 20_000);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(t);
     };
-  }, [snap.status]);
+  }, [snap.status, snap.scheduledSlot]);
 
   useEffect(() => {
     if (!live) return;
@@ -185,14 +190,17 @@ export function OrderTracker({
   // encomenda: a loja providencia com o fornecedor; a previsão é uma data, não minutos
   const lead = snap.leadTimeDays ?? null;
   const eta = snap.status === "ACCEPTED" ? etaText(snap.acceptedAt, snap.etaMinutes) : null;
+  // agendado: a loja confirma quando abrir e prepara na hora combinada
+  const scheduled = snap.scheduledSlot ?? null;
+  const due = scheduled !== null && scheduleDue({ preferredSlot: scheduled }, new Date(now));
   const steps = [
-    { key: "NEW", label: lead ? "Encomenda enviada" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
+    { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
       key: "ACCEPTED",
-      label: lead ? "Loja confirmou e está providenciando" : order.service ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
+      label: lead ? "Loja confirmou e está providenciando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
       icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
-      hint: eta ? `Previsão: ${eta}` : undefined,
+      hint: eta ? `Previsão: ${eta}` : scheduled ? `Para ${slotText(scheduled, new Date(now))}` : undefined,
     },
     {
       key: "READY",
@@ -204,7 +212,7 @@ export function OrderTracker({
   ];
   const waitedMin = Math.floor((now - new Date(order.createdAt).getTime()) / 60_000);
   // encomenda pode ter sido feita com a loja fechada: ela confirma quando abrir (sem alarme)
-  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead;
+  const stalled = snap.status === "NEW" && waitedMin >= ORDER_WAIT_ALERT_MIN && !lead && (!scheduled || due);
   const order_ = ["NEW", "ACCEPTED", "READY", "COMPLETED"];
   const current = order_.indexOf(snap.status);
 
@@ -258,14 +266,16 @@ export function OrderTracker({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead))}</p>
+              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due)}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && !stalled && (
               <p className="mt-1 text-[13.5px] text-fg-2">
                 {lead
                   ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
-                  : "A loja já recebeu e vai confirmar em instantes."}
+                  : scheduled
+                    ? `Seu pedido está agendado para ${slotText(scheduled, new Date(now))}. A loja confirma quando abrir.`
+                    : "A loja já recebeu e vai confirmar em instantes."}
               </p>
             )}
             {stalled && (
@@ -432,7 +442,7 @@ export function OrderTracker({
               <span>
                 {order.preferredTimed ? (
                   <>
-                    Marcado para <b className="font-medium">{order.preferredWhen}</b>
+                    {scheduled ? "Agendado para" : "Marcado para"} <b className="font-medium">{order.preferredWhen}</b>
                   </>
                 ) : (
                   <>

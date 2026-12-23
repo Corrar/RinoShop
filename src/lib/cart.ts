@@ -673,7 +673,7 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     out.push("*Recebimento:* combinar com a loja");
   }
   const when = slotText(o.preferredSlot, undefined, o.slotExtra);
-  if (when) out.push(`${parseSlot(o.preferredSlot)?.time ? "*Horário marcado:*" : "*Prefiro ser atendido:*"} ${when}`);
+  if (when) out.push(`${parseSlot(o.preferredSlot)?.time ? (o.kind === "service" ? "*Horário marcado:*" : "*Agendado para:*") : "*Prefiro ser atendido:*"} ${when}`);
   out.push("");
 
   if (o.payment) {

@@ -1,3 +1,4 @@
+import { isScheduled } from "@/lib/scheduled-order";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, Trash2, X } from "lucide-react";
@@ -93,11 +94,11 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     {o.payment ? PAY[o.payment] : "A combinar"}
                   </p>
                   <span className="mt-1 sm:hidden">
-                    <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode)} />
+                    <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))} />
                   </span>
                 </div>
                 <span className="max-sm:hidden">
-                  <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode)} />
+                  <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))} />
                 </span>
                 <div className="grid shrink-0 justify-items-end gap-1.5">
                   <b className="text-[15.5px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</b>
