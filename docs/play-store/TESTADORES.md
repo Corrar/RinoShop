@@ -28,7 +28,7 @@ durante os 14 dias. Quem desinstala pode deixar de contar.
 
 > Oi! Tudo bem? 😊
 >
-> Estou lançando o **Vitraa**, o app do comércio de Rinópolis, Piacatu, Parapuã e Martinópolis, na Play
+> Estou lançando o **Vitraa**, o app do comércio de Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão, na Play
 > Store, e a Google pede que algumas pessoas testem antes. Você me ajuda?
 >
 > É rapidinho:

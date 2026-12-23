@@ -11,11 +11,11 @@ O passo a passo para gerar e enviar o app está em `docs/PUBLICAR-LOJAS.md` (se�
 
 **Descrição curta** (até 80 caracteres)
 
-> Peça e encomende no comércio de Rinópolis, Piacatu, Parapuã e Martinópolis.
+> Peça no comércio de Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão.
 
 **Descrição completa** (até 4.000 caracteres)
 
-> O Vitraa reúne o comércio de Rinópolis, Piacatu, Parapuã e Martinópolis num app só. Encontre lojas, restaurantes, docerias, farmácias e prestadores de serviço da sua cidade, veja o que está aberto agora e faça o pedido direto com a loja.
+> O Vitraa reúne o comércio de Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão num app só. Encontre lojas, restaurantes, docerias, farmácias e prestadores de serviço da sua cidade, veja o que está aberto agora e faça o pedido direto com a loja.
 >
 > O QUE VOCÊ FAZ NO VITRAA
 > • Peça com entrega ou retirada, com a taxa e o prazo de cada loja à vista.
@@ -103,6 +103,6 @@ instalação pelo navegador.
 ## Países
 
 Em **Alcance e dispositivos → Países/regiões**, marque **somente Brasil**. O
-Vitraa só atende Rinópolis, Piacatu, Parapuã e Martinópolis, e assim o app fica fora da União Europeia e
+Vitraa só atende Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão, e assim o app fica fora da União Europeia e
 do Reino Unido, onde a Play exige mais dados públicos de quem publica. A sua
 declaração de "não comerciante" continua coerente com isso.

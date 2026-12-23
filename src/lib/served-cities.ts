@@ -18,6 +18,7 @@ export const SERVED_CITIES: readonly ServedCity[] = [
   { id: 3537701, slug: "piacatu", name: "Piacatu", uf: "SP", center: { lat: -21.5901744, lng: -50.5972241 } },
   { id: 3536000, slug: "parapua", name: "Parapuã", uf: "SP", center: { lat: -21.781309, lng: -50.7922396 } },
   { id: 3529203, slug: "martinopolis", name: "Martinópolis", uf: "SP", center: { lat: -22.146153, lng: -51.170949 } },
+  { id: 3545100, slug: "salmourao", name: "Salmourão", uf: "SP", center: { lat: -21.625096, lng: -50.8605656 } },
 ];
 
 /** cidade de quem ainda não escolheu (a primeira do app) */
@@ -39,5 +40,5 @@ export const servedCityBySlug = (slug: string | null | undefined) => SERVED_CITI
 export const servedCityByName = (name: string, uf: string) =>
   SERVED_CITIES.find((c) => c.uf === uf.trim().toUpperCase() && fold(c.name) === fold(name)) ?? null;
 
-/** "Rinópolis, Piacatu, Parapuã e Martinópolis" */
+/** "Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão" */
 export const SERVED_CITIES_TEXT = new Intl.ListFormat("pt-BR", { type: "conjunction" }).format(SERVED_CITIES.map((c) => c.name));
