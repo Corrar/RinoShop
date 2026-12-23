@@ -6,16 +6,31 @@ import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { rememberPushDevice } from "@/lib/push-device";
 import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
-import { requireMerchant } from "@/lib/auth";
+import { requireMerchant, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ORDER_STATUS } from "@/lib/constants";
 import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, setOrderPixPaid } from "@/lib/orders";
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
-import { notifyOrderStatus, sendPushToUser } from "@/lib/push";
+import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
+import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
 type Result = { ok: boolean; message: string; status?: string };
+
+/*
+ * Aceitar, avançar, cancelar, conferir o Pix e escolher o entregador: dono ou atendente da equipe
+ * (deskOfOrder confere no banco, pela loja do pedido). Apagar pedido e o resumo do dia: só o dono.
+ */
+const NO_ACCESS: Result = { ok: false, message: "Você não tem acesso a este pedido. Entre de novo na sua conta." };
+
+/** Loja da tela de pedidos: a do dono ou, na página da equipe (`team` = endereço da loja), a do atendente */
+async function deskStore(team?: string) {
+  if (typeof team !== "string" || !team) return requireMerchant();
+  const user = await requireUser(undefined, "/equipe");
+  const m = await memberOf(user.id, team, "ATTENDANT");
+  return m && { user, store: m.store };
+}
 
 const advanceSchema = z.object({
   orderId: z.string().min(8).max(40),
@@ -26,11 +41,12 @@ const advanceSchema = z.object({
 
 /** Avança o pedido um passo (aceitar → pronto/saiu → concluído) */
 export async function advanceOrderAction(raw: unknown): Promise<Result> {
-  const { store } = await requireMerchant();
   const p = advanceSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: "Pedido inválido." };
+  const desk = await deskOfOrder(p.data.orderId);
+  if (!desk) return NO_ACCESS;
   try {
-    const status = await advanceOrder(store.id, p.data.orderId, p.data.from, p.data.eta ?? null);
+    const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null);
     after(() => notifyOrderStatus(p.data.orderId));
     // Google Agenda conectado: o atendimento aceito aparece lá na hora
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
@@ -48,11 +64,13 @@ const cancelSchema = z.object({
 });
 
 export async function cancelOrderAction(raw: unknown): Promise<Result> {
-  const { store } = await requireMerchant();
   const p = cancelSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? "Motivo inválido." };
+  const desk = await deskOfOrder(p.data.orderId);
+  if (!desk) return NO_ACCESS;
   try {
-    await cancelOrderByStore(store.id, p.data.orderId, p.data.reason);
+    await cancelOrderByStore(desk.storeId, p.data.orderId, p.data.reason);
+    after(() => notifyCourier(p.data.orderId, "CANCELLED"));
     after(() => notifyOrderStatus(p.data.orderId));
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");
@@ -89,13 +107,33 @@ const pixPaidSchema = z.object({ orderId: z.string().min(8).max(40), paid: z.boo
 
 /** Loja confirma (ou desfaz) que o Pix do pedido caiu na conta */
 export async function setPixPaidAction(raw: unknown): Promise<Result> {
-  const { store } = await requireMerchant();
   const p = pixPaidSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: "Pedido inválido." };
+  const desk = await deskOfOrder(p.data.orderId);
+  if (!desk) return NO_ACCESS;
   try {
-    await setOrderPixPaid(store.id, p.data.orderId, p.data.paid);
+    await setOrderPixPaid(desk.storeId, p.data.orderId, p.data.paid);
     revalidatePath("/painel", "layout");
     return { ok: true, message: p.data.paid ? "Pix recebido. O cliente já vê o pagamento confirmado." : "Confirmação desfeita." };
+  } catch (e) {
+    if (e instanceof OrderError) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+const courierSchema = z.object({ orderId: z.string().min(8).max(40), courierId: z.string().min(8).max(40).nullable() });
+
+/** Escolhe quem leva o pedido (null = ninguém); o entregador recebe o aviso */
+export async function assignCourierAction(raw: unknown): Promise<Result> {
+  const p = courierSchema.safeParse(raw);
+  if (!p.success) return { ok: false, message: "Pedido inválido." };
+  const desk = await deskOfOrder(p.data.orderId);
+  if (!desk) return NO_ACCESS;
+  try {
+    await assignCourier(desk.storeId, p.data.orderId, p.data.courierId);
+    if (p.data.courierId) after(() => notifyCourier(p.data.orderId, "ASSIGNED"));
+    revalidatePath("/equipe", "layout");
+    return { ok: true, message: p.data.courierId ? "Entregador escolhido. A entrega já aparece para ele." : "Pedido sem entregador." };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;
@@ -106,8 +144,10 @@ export async function setPixPaidAction(raw: unknown): Promise<Result> {
  * Pausa ou retoma os pedidos pelo app. `minutes` (30, 60 ou 120) marca a hora de voltar
  * sozinha; sem ele, a pausa fica até o lojista retomar.
  */
-export async function setAcceptingOrders(accepting: boolean, minutes?: number | null): Promise<Result & { pausedUntil?: string | null }> {
-  const { store } = await requireMerchant();
+export async function setAcceptingOrders(accepting: boolean, minutes?: number | null, team?: string): Promise<Result & { pausedUntil?: string | null }> {
+  const desk = await deskStore(team);
+  if (!desk) return NO_ACCESS;
+  const { store } = desk;
   if (typeof accepting !== "boolean") return { ok: false, message: "Valor inválido." };
   const until = accepting ? null : pauseUntil(cleanPauseMinutes(minutes));
   await db.store.update({ where: { id: store.id }, data: { acceptingOrders: accepting, pausedUntil: until } });
@@ -141,7 +181,9 @@ const subSchema = pushSubscriptionSchema;
 
 /** Guarda a inscrição de push deste aparelho (pedido novo avisa mesmo com a tela bloqueada) */
 export async function savePushSubscription(raw: unknown, userAgent = ""): Promise<Result> {
-  const { user } = await requireMerchant();
+  // dono ou alguém da equipe (atendente recebe pedido novo; entregador, as entregas dele)
+  const user = await requireUser(undefined, "/equipe");
+  if (user.role === "CUSTOMER" && !(await membershipsOf(user.id)).length) return { ok: false, message: "Os avisos de pedido são para a loja e a equipe dela." };
   const p = subSchema.safeParse(raw);
   if (!p.success) return { ok: false, message: "Não deu para ativar os avisos neste aparelho." };
   const { endpoint, keys } = p.data;
@@ -166,21 +208,23 @@ export async function savePushSubscription(raw: unknown, userAgent = ""): Promis
 
 /** Desliga os avisos deste aparelho */
 export async function removePushSubscription(endpoint: string): Promise<Result> {
-  const { user } = await requireMerchant();
+  const user = await requireUser(undefined, "/equipe");
   if (typeof endpoint !== "string" || !endpoint) return { ok: false, message: "Aparelho inválido." };
   await db.pushSubscription.deleteMany({ where: { userId: user.id, endpoint } });
   return { ok: true, message: "Avisos desligados neste aparelho." };
 }
 
 /** Manda um aviso de teste para os aparelhos do lojista */
-export async function sendTestPush(): Promise<Result> {
-  const { user, store } = await requireMerchant();
+export async function sendTestPush(team?: string): Promise<Result> {
+  const desk = await deskStore(team);
+  if (!desk) return NO_ACCESS;
+  const { user, store } = desk;
   const limit = await rateLimit(`push-test:${user.id}`, 5, 10 * 60);
   if (!limit.ok) return { ok: false, message: `Espere um pouco para testar de novo (${waitText(limit.retryAfterSec)}).` };
   const r = await sendPushToUser(user.id, {
     title: `Teste · ${store.name}`,
     body: "É assim que chega o aviso de pedido novo. Toque para abrir os pedidos.",
-    url: "/painel/pedidos",
+    url: team ? `/equipe/${store.slug}` : "/painel/pedidos",
     tag: "rinoshop-test",
   });
   return r.sent > 0

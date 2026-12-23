@@ -24,6 +24,7 @@ import { lockStore, saveImportRows } from "@/lib/product-import-save";
 import { validatePhotoRows } from "@/lib/product-photo/rows";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { productLimitMessage } from "@/lib/plan-rules";
+import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
 
@@ -227,18 +228,10 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
   redirect(`/painel/produtos?salvo=${id ? "editado" : "novo"}`);
 }
 
-/** `next` = estado desejado (vindo do botão); sem ele, inverte. Dois cliques rápidos não se anulam. */
+/** `next` = estado desejado (vindo do botão); sem ele, inverte */
 export async function toggleProductAvailable(id: string, next?: boolean) {
-  const { store, product } = await ownedProduct(id);
-  if (!product) return { ok: false, message: "Produto não encontrado. Atualize a página." };
-  const available = typeof next === "boolean" ? next : !product.available;
-  if (available === product.available) return { ok: true };
-  if (available && product.stock === 0)
-    return { ok: false, message: "O estoque está zerado. Abra o produto e informe a quantidade para voltar à venda." };
-  await db.product.update({ where: { id: product.id }, data: { available } });
-  revalidate(store.slug);
-  if (available) alertBackInStockLater([product.id]);
-  return { ok: true };
+  const { store } = await requireMerchant();
+  return setProductAvailable(store, id, next);
 }
 
 /** Grava a ordem arrumada em "Organizar cardápio": ids dos produtos na sequência escolhida */

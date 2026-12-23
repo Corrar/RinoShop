@@ -10,6 +10,11 @@ describe("scrubUrl", () => {
     expect(scrubUrl("https://vitraa.com.br/busca?q=bolo")).toBe("https://vitraa.com.br/busca?q=bolo");
   });
 
+  it("o convite da equipe perde o segredo do caminho", () => {
+    expect(scrubUrl("https://vitraa.com.br/equipe/entrar/abc123_-x")).toBe("https://vitraa.com.br/equipe/entrar/convite");
+    expect(scrubUrl("https://vitraa.com.br/equipe/loja")).toBe("https://vitraa.com.br/equipe/loja");
+  });
+
   it("URL estranha passa sem quebrar", () => {
     expect(scrubUrl("não é url")).toBe("não é url");
   });

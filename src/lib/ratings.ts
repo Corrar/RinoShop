@@ -57,6 +57,9 @@ export async function reviewableOrder(
   return old && old.createdAt >= doneAt ? null : { id: order.id, number: order.number, doneAt };
 }
 
+/** Quem trabalha na loja não avalia a própria loja (igual ao dono) */
+export const isStaffOf = async (userId: string, storeId: string) => (await db.storeStaff.count({ where: { userId, storeId, removedAt: null } })) > 0;
+
 /**
  * "Como foi?" na tela do pedido: só pede avaliação se a loja está ativa, a pessoa não é a dona
  * e o pedido ainda não foi avaliado. Sem login (`userId` null) pede: a pessoa entra ao tocar na estrela.
@@ -69,6 +72,7 @@ export async function canAskReview(storeId: string, orderId: string, userId: str
   if (!store || store.status !== "ACTIVE" || store.deletedAt || store.ownerId === userId) return false;
   if (!order || order.review) return false;
   if (!userId) return true;
+  if (await isStaffOf(userId, storeId)) return false;
   const old = await db.review.findFirst({ where: { storeId, userId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   return !old || old.createdAt < (order.completedAt ?? order.createdAt);
 }
@@ -87,6 +91,7 @@ export async function reviewFormTarget(
   orderId: string | null,
   reviewId: string | null = null,
 ): Promise<ReviewTarget | null> {
+  if (await isStaffOf(userId, storeId)) return null;
   const select = {
     id: true,
     rating: true,
@@ -117,6 +122,7 @@ export async function reviewFormTarget(
 
 type ReviewOrder = {
   id: string;
+  storeId: string;
   userId: string | null;
   tokenHash: string | null;
   status: string;
@@ -130,6 +136,7 @@ async function loadReviewOrder(orderId: string): Promise<ReviewOrder | null> {
     where: { id: orderId },
     select: {
       id: true,
+      storeId: true,
       userId: true,
       tokenHash: true,
       status: true,
@@ -159,7 +166,7 @@ export async function reviewCheck(
 ): Promise<{ kind: "owned"; slug: string } | { kind: "claimable"; slug: string; storeName: string } | { kind: "no" }> {
   const o = await loadReviewOrder(orderId);
   const kind = judge(o, token, userId);
-  if (!o || kind === "no") return { kind: "no" };
+  if (!o || kind === "no" || (await isStaffOf(userId, o.storeId))) return { kind: "no" };
   return kind === "owned" ? { kind, slug: o.store.slug } : { kind, slug: o.store.slug, storeName: o.store.name };
 }
 
@@ -172,7 +179,7 @@ export async function reviewCheck(
 export async function reviewTarget(orderId: string, token: string | null, userId: string): Promise<{ ok: true; slug: string } | { ok: false }> {
   const o = await loadReviewOrder(orderId);
   const kind = judge(o, token, userId);
-  if (!o || kind === "no") return { ok: false };
+  if (!o || kind === "no" || (await isStaffOf(userId, o.storeId))) return { ok: false };
   if (kind === "owned") return { ok: true, slug: o.store.slug };
   // só liga se continuar sem dono (duas contas com o mesmo link: a primeira fica) e dá o selo do cartão
   return claimOrder(o.id, token, userId);

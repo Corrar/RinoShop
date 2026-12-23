@@ -30,6 +30,9 @@ export function OrderDialog({
   onCancel,
   onPixPaid,
   onDelete,
+  couriers = [],
+  onCourier,
+  printHref,
   storeCity,
   service = false,
 }: {
@@ -45,6 +48,11 @@ export function OrderDialog({
   onPixPaid: (o: BoardOrder, paid: boolean) => Promise<boolean>;
   /** apaga o pedido de vez (pedidos de teste) */
   onDelete?: (o: BoardOrder) => Promise<boolean>;
+  /** entregadores da equipe; sem nenhum, a escolha não aparece */
+  couriers?: { id: string; name: string }[];
+  onCourier?: (o: BoardOrder, courierId: string | null) => Promise<void>;
+  /** endereço da comanda (muda na página da equipe) */
+  printHref: string;
 }) {
   // evento pronto no Google Agenda (pedido cancelado não vai para a agenda)
   const calendarHref =
@@ -181,6 +189,39 @@ export function OrderDialog({
                 >
                   <MapPin className="size-4" /> Abrir no mapa
                 </a>
+                {onCourier && open && couriers.length > 0 && (
+                  <div className="mt-4 border-t border-line pt-3">
+                    <p id="quem-leva" className="text-[13.5px] font-semibold text-ink">
+                      Quem leva
+                    </p>
+                    <div role="group" aria-labelledby="quem-leva" className="mt-2 flex flex-wrap gap-1.5">
+                      {[...couriers, { id: null, name: "Ninguém ainda" }].map((c) => (
+                        <button
+                          key={c.id ?? "ninguem"}
+                          type="button"
+                          disabled={busy}
+                          aria-pressed={o.courierId === c.id}
+                          onClick={async () => {
+                            if (o.courierId === c.id) return;
+                            setBusy(true);
+                            try {
+                              await onCourier(o, c.id);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className={cn(
+                            "h-10 max-w-full truncate rounded-full px-4 text-[13.5px] font-semibold transition-colors disabled:opacity-60",
+                            o.courierId === c.id ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
+                          )}
+                        >
+                          {c.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {!open && o.courier && <p className="mt-2 text-[13px] text-fg-2">Entregador: {o.courier.name}</p>}
               </>
             ) : (
               <p className="text-[14px] text-fg-2">{o.mode === "PICKUP" ? (service ? "O cliente vem até você." : "O cliente vem buscar na loja.") : "Combine com o cliente."}</p>
@@ -383,7 +424,7 @@ export function OrderDialog({
 
         <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3.5 sm:px-6">
           <a
-            href={`/painel/pedidos/${o.id}/imprimir`}
+            href={printHref}
             target="_blank"
             rel="noopener"
             className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60"

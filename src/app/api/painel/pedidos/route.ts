@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { countNewOrders, getOrderBoard } from "@/lib/orders";
 import { acceptingNow } from "@/lib/order-pause";
+import { memberOf } from "@/lib/staff";
 
 /**
  * Quadro de pedidos da loja de quem está logado. `?count=1` devolve só quantos
@@ -12,19 +13,23 @@ import { acceptingNow } from "@/lib/order-pause";
  */
 export async function GET(request: Request) {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "MERCHANT" && user.role !== "ADMIN"))
+  const params = new URL(request.url).searchParams;
+  // página da equipe: `?equipe=<endereço da loja>`, só para o atendente dela (entregador não vê o quadro)
+  const team = params.get("equipe");
+  if (!user || (!team && user.role !== "MERCHANT" && user.role !== "ADMIN"))
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const store = await db.store.findFirst({
-    where: { ownerId: user.id, deletedAt: null },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, acceptingOrders: true, pausedUntil: true },
-  });
+  const store = team
+    ? ((await memberOf(user.id, team, "ATTENDANT"))?.store ?? null)
+    : await db.store.findFirst({
+        where: { ownerId: user.id, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, acceptingOrders: true, pausedUntil: true },
+      });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
   // pausa com hora marcada que já passou conta como retomada
   const accepting = acceptingNow(store);
   const pausedUntil = accepting ? null : (store.pausedUntil?.toISOString() ?? null);
   const headers = { "Cache-Control": "private, no-store" };
-  const params = new URL(request.url).searchParams;
   const agg = await db.order.aggregate({
     where: { storeId: store.id, channel: "APP" },
     _max: { updatedAt: true },

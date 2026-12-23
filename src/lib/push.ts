@@ -139,6 +139,44 @@ export async function sendPushToUser(userId: string, payload: PushPayload, opts?
   return { sent, removed: dead.length, errors };
 }
 
+/**
+ * Aviso de pedido para quem cuida dos pedidos da loja: o dono e os atendentes da equipe. O atendente
+ * não abre o painel do dono: o link dele vai para a página da equipe.
+ */
+async function sendPushToDesk(storeId: string, payload: PushPayload) {
+  const s = await db.store.findUnique({
+    where: { id: storeId },
+    select: { ownerId: true, slug: true, staff: { where: { role: "ATTENDANT", removedAt: null, userId: { not: null } }, select: { userId: true } } },
+  });
+  if (!s) return { sent: 0 };
+  const url = payload.url?.replace(/^\/painel\/pedidos/, `/equipe/${s.slug}`);
+  const all = await Promise.all([
+    sendPushToUser(s.ownerId, payload),
+    ...s.staff.map((m) => sendPushToUser(m.userId!, { ...payload, url }).catch(() => ({ sent: 0 }))),
+  ]);
+  return { sent: all.reduce((n, r) => n + r.sent, 0) };
+}
+
+/** Avisa o entregador: entrega nova para ele, ou a que estava com ele foi cancelada. Nunca lança. */
+export async function notifyCourier(orderId: string, kind: "ASSIGNED" | "CANCELLED") {
+  try {
+    const o = await db.order.findUnique({
+      where: { id: orderId },
+      select: { number: true, address: true, status: true, store: { select: { name: true, slug: true } }, courier: { select: { userId: true, removedAt: true } } },
+    });
+    if (!o?.courier?.userId || o.courier.removedAt || (kind === "CANCELLED") !== (o.status === "CANCELLED")) return;
+    await sendPushToUser(o.courier.userId, {
+      title: kind === "ASSIGNED" ? `Entrega para você ${orderNumber(o.number)} · ${o.store.name}` : `Entrega ${orderNumber(o.number)} cancelada · ${o.store.name}`,
+      body: kind === "ASSIGNED" ? `${o.address}\nToque para ver.` : "Não precisa mais entregar este pedido.",
+      url: `/equipe/${o.store.slug}`,
+      tag: `rinoshop-entrega-${orderId}`,
+      quiet: true,
+    });
+  } catch (e) {
+    console.error("push: entregador", e);
+  }
+}
+
 /** Texto do aviso ao cliente para cada status (null = não avisa) */
 export function orderStatusPush(o: {
   status: string;
@@ -271,10 +309,10 @@ export async function notifyCustomerCancelled(orderId: string) {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, status: true, cancelledBy: true, customerName: true, store: { select: { ownerId: true, name: true } } },
+      select: { number: true, status: true, cancelledBy: true, customerName: true, storeId: true, store: { select: { name: true } } },
     });
     if (!o || o.status !== "CANCELLED" || o.cancelledBy !== "CUSTOMER") return;
-    await sendPushToUser(o.store.ownerId, {
+    await sendPushToDesk(o.storeId, {
       title: `Pedido ${orderNumber(o.number)} cancelado pelo cliente · ${o.store.name}`,
       body: `${o.customerName} desistiu do pedido. Não precisa aceitar.`,
       url: "/painel/pedidos",
@@ -299,7 +337,7 @@ export async function notifyNewOrder(orderId: string) {
         leadTimeDays: true,
         preferredSlot: true,
         slotMinutes: true,
-        store: { select: { ownerId: true, name: true } },
+        storeId: true, store: { select: { name: true } },
       },
     });
     if (!o) return;
@@ -308,7 +346,7 @@ export async function notifyNewOrder(orderId: string) {
     // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
     const what = newOrderItemsText(items);
     const when = isScheduled(o) ? orderSlotText(o) : null;
-    await sendPushToUser(o.store.ownerId, {
+    await sendPushToDesk(o.storeId, {
       title: `${o.leadTimeDays ? "Encomenda nova" : when ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
       body: `${when ? `Para ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
       url: orderPanelUrl(orderId),
@@ -324,10 +362,10 @@ export async function notifyPixClaimed(orderId: string) {
   try {
     const o = await db.order.findUnique({
       where: { id: orderId },
-      select: { number: true, customerName: true, store: { select: { ownerId: true, name: true } } },
+      select: { number: true, customerName: true, storeId: true, store: { select: { name: true } } },
     });
     if (!o) return;
-    await sendPushToUser(o.store.ownerId, {
+    await sendPushToDesk(o.storeId, {
       title: `Cliente avisou que pagou · ${o.store.name}`,
       body: `Pedido ${orderNumber(o.number)}${o.customerName ? ` (${o.customerName})` : ""}: confira o Pix no app do banco e confirme no Vitraa.`,
       url: orderPanelUrl(orderId),
@@ -345,7 +383,7 @@ export async function notifyPixClaimed(orderId: string) {
 async function remindScheduledDue(orderId: string, now: Date): Promise<boolean> {
   const o = await db.order.findUnique({
     where: { id: orderId },
-    select: { number: true, customerName: true, status: true, preferredSlot: true, slotMinutes: true, items: true, store: { select: { name: true, ownerId: true } } },
+    select: { number: true, customerName: true, status: true, preferredSlot: true, slotMinutes: true, items: true, storeId: true, store: { select: { name: true } } },
   });
   if (!o || o.status !== "ACCEPTED" || !scheduleDue(o, now)) return false;
   const claimed = await db.order.updateMany({
@@ -354,7 +392,7 @@ async function remindScheduledDue(orderId: string, now: Date): Promise<boolean> 
   });
   if (claimed.count === 0) return false;
   const what = newOrderItemsText(readOrderItems(o.items));
-  await sendPushToUser(o.store.ownerId, {
+  await sendPushToDesk(o.storeId, {
     title: `Hora de preparar o pedido ${orderNumber(o.number)} · ${o.store.name}`,
     body: `${o.customerName} · agendado para ${orderSlotText(o, now)}${what ? `\n${what}` : ""}`,
     url: orderPanelUrl(orderId),
@@ -386,7 +424,8 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
         number: true,
         customerName: true,
         createdAt: true,
-        store: { select: { name: true, ownerId: true, owner: { select: { email: true } } } },
+        storeId: true,
+        store: { select: { name: true, owner: { select: { email: true } } } },
       },
     });
     if (!o) return false;
@@ -394,7 +433,7 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
     const n = orderNumber(o.number);
     const title = `Pedido ${n} esperando há ${mins} min`;
     const body = `${o.customerName} ainda aguarda a loja aceitar. Toque para abrir o pedido.`;
-    const push = await sendPushToUser(o.store.ownerId, { title, body, url: orderPanelUrl(orderId), tag: "rinoshop-order-wait" });
+    const push = await sendPushToDesk(o.storeId, { title, body, url: orderPanelUrl(orderId), tag: "rinoshop-order-wait" });
     if (push.sent === 0 && o.store.owner.email) {
       const mail = buttonEmail({
         eyebrow: o.store.name,

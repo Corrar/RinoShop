@@ -9,7 +9,7 @@ import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
-import { recalcStoreRating, reviewableOrder } from "@/lib/ratings";
+import { isStaffOf, recalcStoreRating, reviewableOrder } from "@/lib/ratings";
 import { awardReviewStamp } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
 import { reviewPhotoCheck } from "@/lib/review-photo/server";
@@ -86,7 +86,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   const { storeId, rating, comment } = parsed.data;
   const store = await findVisibleStore(storeId);
   if (!store) return { ok: false, message: "Loja não encontrada." };
-  if (store.ownerId === user.id) return { ok: false, message: "Você não pode avaliar a sua própria loja." };
+  if (store.ownerId === user.id || (await isStaffOf(user.id, store.id))) return { ok: false, message: "Você não pode avaliar a loja em que trabalha." };
 
   const limit = await rateLimit(`review:${user.id}`, 10, 60 * 60);
   if (!limit.ok) return { ok: false, message: `Muitas avaliações seguidas. Tente de novo ${waitText(limit.retryAfterSec)}.` };

@@ -1099,14 +1099,15 @@ const STAMP: Partial<Record<OrderStatus, "acceptedAt" | "readyAt" | "completedAt
 /**
  * Loja avança o pedido um passo (NEW→ACCEPTED→READY→COMPLETED). A troca é
  * condicional ao status atual: dois aparelhos da loja clicando juntos não pulam etapas.
+ * `courierId`: só avança se o pedido ainda estiver com este entregador.
  */
-export async function advanceOrder(storeId: string, orderId: string, from: OrderStatus, etaMinutes?: number | null) {
+export async function advanceOrder(storeId: string, orderId: string, from: OrderStatus, etaMinutes?: number | null, courierId?: string | null) {
   const to = ORDER_NEXT[from];
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
   const stamp = STAMP[to]!;
   const res = await db.order.updateMany({
     // previsão em dias só vale para pedido sob encomenda
-    where: { id: orderId, storeId, channel: "APP", status: from, ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
+    where: { id: orderId, storeId, channel: "APP", status: from, ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
     data: {
       status: to,
       [stamp]: new Date(),
@@ -1208,6 +1209,8 @@ const boardSelect = {
   preferredSlot: true,
   slotMinutes: true,
   professionalName: true,
+  courierId: true,
+  courier: { select: { name: true } },
   acceptedAt: true,
   readyAt: true,
   completedAt: true,

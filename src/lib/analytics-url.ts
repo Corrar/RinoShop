@@ -9,6 +9,8 @@ export function scrubUrl(raw: string): string {
   } catch {
     return raw;
   }
+  // o convite da equipe leva o segredo no caminho
+  url.pathname = url.pathname.replace(/^(\/equipe\/entrar\/).+/, "$1convite");
   for (const p of PRIVATE_PARAMS) url.searchParams.delete(p);
   return url.toString();
 }
