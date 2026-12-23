@@ -2,17 +2,20 @@ import type { Metadata } from "next";
 import { Gift } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { money, number } from "@/lib/format";
-import { loyaltyRules } from "@/lib/loyalty";
+import { loyaltyRules, loyaltyStarters } from "@/lib/loyalty";
+import { walletOpenTo } from "@/lib/google-wallet";
+import { openState } from "@/lib/hours";
 import { CARD_STYLES, STAMP_ICONS, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
 import { getAvgTicket, getLoyaltySummary, listRewardProducts } from "@/lib/loyalty-server";
 import { BigHeader, SURFACE, SectionHead, StatCell } from "@/components/painel/surface";
 import { LoyaltyForm } from "@/components/painel/loyalty-form";
+import { NearbySpot } from "@/components/painel/nearby-spot";
 import { StampRow } from "@/components/site/loyalty/stamp-card";
 
 export const metadata: Metadata = { title: "Cartão fidelidade" };
 
 export default async function FidelidadePage() {
-  const { store } = await requireMerchant();
+  const { store, user } = await requireMerchant();
   const rules = loyaltyRules(store);
   // ticket médio: base para mostrar quanto o prêmio custa de verdade
   const [summary, avgTicket, products] = await Promise.all([
@@ -65,12 +68,31 @@ export default async function FidelidadePage() {
           cardName: store.loyaltyCardName,
         }}
         avgTicket={avgTicket}
+        // nunca usou o cartão: sugestões para ligar em 1 toque
+        starters={!store.loyaltyEnabled && !started ? loyaltyStarters({ avgTicket, products }) : []}
         products={products}
         storeName={store.name}
         brandColor={store.brandColor}
         logoUrl={store.logoUrl}
         coverUrl={store.coverUrl}
       />
+
+      {walletOpenTo(user.role) && (
+        <section className={`${SURFACE} p-5 sm:p-6`}>
+          <SectionHead
+            title="Aviso perto da loja"
+            caption="O cliente que guardou o cartão na Carteira do Google passa perto e o cartão pode aparecer na tela do celular dele. Vale para Android."
+          />
+          <NearbySpot
+            storeId={store.id}
+            name={store.name}
+            open={openState(store.openingHours).open}
+            address={store.address}
+            neighborhood={store.neighborhood}
+            point={store.latitude != null && store.longitude != null ? { lat: store.latitude, lng: store.longitude } : null}
+          />
+        </section>
+      )}
 
       {started && (
         <section className={`${SURFACE} p-5 sm:p-6`}>

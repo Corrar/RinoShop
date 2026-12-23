@@ -46,6 +46,7 @@ const store: WalletStore = {
   color: "#D64D7C",
   paused: false,
   storeUrl: "https://vitraa.com.br/loja/doceria-da-ana",
+  location: null,
 };
 const card: WalletCard = {
   id: "c1",
@@ -116,6 +117,12 @@ describe("buildClass", () => {
   it("loja pausou: avisa na classe", () => {
     const c = json(buildClass({ ...store, paused: true }));
     expect(c.messages[0].body).toBe("Programa pausado pela loja");
+  });
+  it("aviso perto da loja: manda o ponto da loja; sem ponto ou pausada, manda a lista vazia (apaga o que havia)", () => {
+    const location = { lat: -21.7241, lng: -50.71986 };
+    expect(json(buildClass({ ...store, location })).merchantLocations).toEqual([{ latitude: -21.7241, longitude: -50.71986 }]);
+    expect(json(buildClass({ ...store, location: null })).merchantLocations).toEqual([]);
+    expect(json(buildClass({ ...store, location, paused: true })).merchantLocations).toEqual([]);
   });
 });
 

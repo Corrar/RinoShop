@@ -64,6 +64,8 @@ export type WalletStore = {
   color: string;
   paused: boolean;
   storeUrl: string;
+  /** ponto da loja para o aviso "você está perto" (null = sem ponto ou sem endereço público) */
+  location: { lat: number; lng: number } | null;
 };
 
 export type WalletCard = {
@@ -107,6 +109,9 @@ export function buildClass(s: WalletStore): Record<string, unknown> {
         ],
       },
     },
+    // cliente perto da loja: o próprio Google mostra o cartão na tela do celular (ele decide a
+    // distância e o texto). Lista vazia apaga o ponto antigo; programa pausado não chama ninguém
+    merchantLocations: s.location && !s.paused ? [{ latitude: s.location.lat, longitude: s.location.lng }] : [],
     linksModuleData: { uris: [{ id: "loja", uri: s.storeUrl, description: "Ver a loja no Vitraa" }] },
     messages: s.paused
       ? [{ id: "pausado", header: s.name.slice(0, 60), body: "Programa pausado pela loja", messageType: "TEXT" }]

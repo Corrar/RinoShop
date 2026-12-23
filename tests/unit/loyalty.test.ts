@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, progressText, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck } from "@/lib/loyalty";
+import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, loyaltyStarters, progressText, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck } from "@/lib/loyalty";
 
 const rules = loyaltyRules({
   loyaltyEnabled: true,
@@ -166,5 +166,26 @@ describe("textos com o prêmio", () => {
     expect(rulesText(r({ loyaltyRewardType: "FIXED", loyaltyRewardAmount: 2000, loyaltyMaxDiscount: 3000 }), "R$ 20,00 de desconto", brl)).toBe(
       "A cada 8 compras, ganhe R$ 20,00 de desconto.",
     );
+  });
+});
+
+describe("loyaltyStarters (ligar em 1 toque)", () => {
+  const p = (id: string, price: number, usable = true) => ({ id, name: id, price, usable });
+  const menu = [p("agua", 200), p("lata", 600), p("mini", 1200), p("pastel", 2000), p("pastelao", 4500)];
+
+  it("sugere um produto barato perto do ticket e um desconto com teto", () => {
+    const [prod, pct] = loyaltyStarters({ avgTicket: 3000, products: menu });
+    expect(prod).toEqual({ goal: 10, rewardType: "PRODUCT", rewardProductId: "mini", name: "mini", price: 1200 });
+    expect(pct).toEqual({ goal: 10, rewardType: "PERCENT", rewardPercent: 20, maxDiscount: 1500 });
+  });
+  it("o prêmio sugerido nunca passa de 5% do que o cliente gasta para chegar nele", () => {
+    for (const avgTicket of [800, 1500, 3000, 9000, null]) {
+      const prod = loyaltyStarters({ avgTicket, products: menu }).find((s) => s.rewardType === "PRODUCT");
+      if (prod?.rewardType === "PRODUCT") expect(prod.price).toBeLessThanOrEqual((avgTicket ?? 1200) * 11 * 0.05);
+    }
+  });
+  it("sem produto que sirva (fora do ar, tudo caro), sugere só o desconto", () => {
+    expect(loyaltyStarters({ avgTicket: null, products: [] }).map((s) => s.rewardType)).toEqual(["PERCENT"]);
+    expect(loyaltyStarters({ avgTicket: 1000, products: [p("lata", 300, false), p("bolo", 9000)] }).map((s) => s.rewardType)).toEqual(["PERCENT"]);
   });
 });

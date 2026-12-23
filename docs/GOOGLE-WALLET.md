@@ -17,6 +17,10 @@ Carteira na página /ajuda também só aparece a partir daí.
 - A cada selo novo a Carteira atualiza e mostra um aviso ("Novo selo! Faltam 2 pedidos para ganhar …").
   Prêmio liberado também avisa. No máximo 3 avisos por cartão a cada 24 horas; passou disso, o cartão
   atualiza sem aviso.
+- **Perto da loja:** o cartão leva o ponto da loja no mapa, e o Google mostra o cartão na tela do celular de quem
+  passa perto. A distância, o tempo e o texto são do Google. O cliente precisa ter dado à Carteira a localização
+  "o tempo todo", exata, e as notificações. O lojista confere e marca o ponto em Painel › Cartão fidelidade.
+  Loja sem endereço público ou com o programa pausado não manda o ponto.
 - Lojista mudou a regra, a cor, o logo ou pausou o programa: os cartões salvos mudam junto.
 - Loja removida ou conta excluída: o cartão fica inativo na Carteira.
 - Para o Google vai só o **primeiro nome** do cliente. A faixa de selos não tem dado pessoal.

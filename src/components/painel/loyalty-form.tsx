@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { BadgeDollarSign, Check, Gift, Loader2, Minus, Package, Palette, Percent, Plus, Scale, Stamp, TriangleAlert } from "lucide-react";
 import { centsToInput, money, parseMoney } from "@/lib/format";
-import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount, rewardLabel, rulesText, type RewardProduct, type RewardType } from "@/lib/loyalty";
+import { LOYALTY_GOAL, LOYALTY_PERCENT, loyaltyRules, rewardDiscount, rewardLabel, rulesText, type LoyaltyStarter, type RewardProduct, type RewardType } from "@/lib/loyalty";
 import { CARD_NAME_MAX, resolveLook, type CardStyle, type StampIcon } from "@/lib/loyalty-look";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ export function LoyaltyForm({
   initial,
   avgTicket,
   products,
+  starters,
   storeName,
   brandColor,
   logoUrl,
@@ -70,6 +72,8 @@ export function LoyaltyForm({
   avgTicket: number | null;
   /** produtos que podem ser prêmio (disponíveis, preço fechado, com estoque) */
   products: RewardChoice[];
+  /** sugestões para ligar em 1 toque (só para quem nunca usou o cartão) */
+  starters: LoyaltyStarter[];
   storeName: string;
   brandColor: string;
   logoUrl: string | null;
@@ -99,6 +103,22 @@ export function LoyaltyForm({
   }
   const dirty = snapshot !== saved;
   useUnsavedGuard(dirty);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  /** preenche a regra, liga e salva de uma vez (os campos seguem abaixo para ajustar) */
+  function begin(s: LoyaltyStarter) {
+    flushSync(() => {
+      setEnabled(true);
+      setGoal(s.goal);
+      setRewardType(s.rewardType);
+      if (s.rewardType === "PRODUCT") setProductId(s.rewardProductId);
+      else {
+        setPct(s.rewardPercent);
+        setMaxDiscount(centsToInput(s.maxDiscount));
+      }
+    });
+    formRef.current?.requestSubmit();
+  }
 
   const cents = (v: string) => {
     const n = parseMoney(v);
@@ -136,13 +156,48 @@ export function LoyaltyForm({
   const sample = { stamps: Math.max(0, goal - 3), rewards: 0 };
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6">
+    <form ref={formRef} onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6">
       <div className="grid min-w-0 gap-5">
         {prizeGone && (
           <p role="alert" className="flex items-start gap-3 rounded-[22px] bg-[#FFF4E0] p-4 text-[13.5px] font-medium leading-snug text-[#7A4A00]">
             <TriangleAlert className="mt-0.5 size-[18px] shrink-0" />
             O produto do prêmio não está mais disponível. Escolha outro para seus clientes poderem usar o prêmio.
           </p>
+        )}
+
+        {starters.length > 0 && !state?.ok && (
+          <section aria-labelledby="comece" className="rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+            <h2 id="comece" className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
+              Ligue em 1 toque
+            </h2>
+            <p className="mt-0.5 text-[13px] leading-snug text-fg-2">Sugestões pensadas para caber na sua margem. Você pode mudar tudo depois.</p>
+            <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              {starters.map((s) => (
+                <li key={s.rewardType}>
+                  <button
+                    type="button"
+                    onClick={() => begin(s)}
+                    disabled={pending}
+                    className="flex h-full w-full items-center gap-3.5 rounded-[20px] border-[1.5px] border-line-2 p-4 text-left transition-colors hover:border-ink disabled:opacity-60"
+                  >
+                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft text-coral [&_svg]:size-5">
+                      {s.rewardType === "PRODUCT" ? <Gift /> : <Percent />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12.5px] text-fg-2">{s.goal} compras e o cliente ganha</span>
+                      <b className="block text-[15px] font-semibold leading-snug text-ink">
+                        {s.rewardType === "PRODUCT" ? `1 ${s.name}` : `${s.rewardPercent}% de desconto`}
+                      </b>
+                      <span className="block text-[12.5px] text-fg-2">
+                        {s.rewardType === "PRODUCT" ? `Vale ${money(s.price)} no seu cardápio` : `No máximo ${money(s.maxDiscount)}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 rounded-full bg-ink px-3.5 py-2 text-[13px] font-semibold text-on-ink">Ligar</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {/* liga / pausa */}

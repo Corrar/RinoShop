@@ -5,8 +5,9 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { applyLowerGoal, getRewardProduct } from "@/lib/loyalty-server";
 import { loyaltySettingsSchema } from "@/lib/loyalty-settings";
-import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
-import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
+import { gpsPinFor, STORE_SPOT_MAX_M } from "@/lib/store-location";
+import { checked, formToObject, invalid, type ActionResult, type ActionState } from "@/components/painel/action-state";
+import { inBackground, syncWalletPlace } from "@/lib/google-wallet-sync";
 
 export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
@@ -53,7 +54,7 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
 
   // cartões salvos na Carteira do Google mudam junto (regra, visual, pausa)
   const storeId = store.id;
-  inBackground(() => syncWalletStore(storeId));
+  inBackground(() => syncWalletPlace(storeId));
   revalidatePath("/painel/fidelidade");
   revalidatePath(`/loja/${store.slug}`);
   const was = store.loyaltyEnabled;
@@ -65,4 +66,20 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
         : "Cartão fidelidade ligado! Ele já aparece na sua página."
       : "Cartão pausado. Os clientes não ganham selos novos, mas os prêmios já ganhos continuam valendo.",
   };
+}
+
+/** "Estou na loja": o GPS do lojista vira o ponto da loja no mapa e no aviso da Carteira do Google */
+export async function markStoreSpot(lat: number, lng: number, accuracy: number): Promise<ActionResult> {
+  const { store } = await requireMerchant();
+  if (!store.address.trim()) return { ok: false, message: "Preencha o endereço em Minha loja antes de marcar o ponto." };
+  if (!(accuracy <= STORE_SPOT_MAX_M))
+    return { ok: false, message: "O sinal do GPS está fraco agora. Chegue perto da porta ou de uma janela e tente de novo." };
+  const pin = gpsPinFor(lat, lng, store.city, store.state);
+  if (!pin) return { ok: false, message: `Esse ponto fica longe de ${store.city}. Faça isto quando estiver na loja.` };
+  const storeId = store.id;
+  await db.store.update({ where: { id: storeId }, data: { latitude: pin.lat, longitude: pin.lng, geocodedAt: new Date() } });
+  inBackground(() => syncWalletPlace(storeId));
+  revalidatePath("/painel/fidelidade");
+  revalidatePath(`/loja/${store.slug}`);
+  return { ok: true, message: "Ponto da loja marcado." };
 }

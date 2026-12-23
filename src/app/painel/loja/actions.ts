@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "@/lib/public-cache";
 import { after } from "next/server";
-import { ensureStoreGeo } from "@/lib/geo";
 import { gpsPinFor } from "@/lib/store-location";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
@@ -14,7 +13,7 @@ import { readStoreServiceFields } from "@/lib/service-product";
 import { bookingSaveError } from "@/lib/booking";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
 import { disconnectStore } from "@/lib/google-calendar-sync";
-import { inBackground, syncWalletStore } from "@/lib/google-wallet-sync";
+import { inBackground, syncWalletPlace, syncWalletStore } from "@/lib/google-wallet-sync";
 import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { storePixKeyInput } from "@/lib/order-pix";
@@ -205,12 +204,10 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 
   // nome, logo, capa ou cor mudaram: os cartões na Carteira do Google mudam junto
   const lookChanged = (["name", "logoUrl", "coverUrl"] as const).some((k) => (store[k] ?? null) !== (v[k] ?? null));
-  if (lookChanged || v.brandColor.toUpperCase() !== store.brandColor.toUpperCase()) {
-    const storeId = store.id;
-    inBackground(() => syncWalletStore(storeId));
-  }
-  if (moved && v.address && !pin)
-    after(() => ensureStoreGeo({ ...store, address: v.address, neighborhood: v.neighborhood, latitude: null, geocodedAt: null }));
+  const storeId = store.id;
+  // endereço ou ponto mudou: acha o ponto no mapa e leva para a Carteira (aviso perto da loja)
+  if (moved || pin) inBackground(() => syncWalletPlace(storeId));
+  else if (lookChanged || v.brandColor.toUpperCase() !== store.brandColor.toUpperCase()) inBackground(() => syncWalletStore(storeId));
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
   revalidatePath("/");

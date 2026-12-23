@@ -7,6 +7,7 @@ import { buildClass, buildObject, saveUrl, walletClassId, walletEnabled, WalletE
 import { loyaltyRules, rewardLabel, rulesText } from "./loyalty";
 import { resolveLook } from "./loyalty-look";
 import { getRewardProduct, loyaltyLookSelect, loyaltyStoreSelect } from "./loyalty-server";
+import { ensureStoreGeo } from "./geo";
 import { recordError } from "./monitoring";
 import { rateLimit } from "./rate-limit";
 import { siteUrl } from "./site";
@@ -23,6 +24,9 @@ const storeSelect = {
   slug: true,
   status: true,
   deletedAt: true,
+  address: true,
+  latitude: true,
+  longitude: true,
   ...loyaltyLookSelect,
   ...loyaltyStoreSelect,
 } satisfies Prisma.StoreSelect;
@@ -89,6 +93,8 @@ function walletStore(s: StoreRow, paused: boolean) {
     color: look.background,
     paused,
     storeUrl: `${siteUrl()}/loja/${s.slug}`,
+    // só com o endereço público: quem atende em casa e não o mostra não tem o ponto divulgado
+    location: s.latitude != null && s.longitude != null && s.address.trim() ? { lat: s.latitude, lng: s.longitude } : null,
   };
 }
 
@@ -219,6 +225,20 @@ export async function syncWalletStore(storeId: string): Promise<void> {
   } catch (e) {
     await report(e);
   }
+}
+
+/** Ponto da loja para o aviso "perto da loja": acha pelo endereço, se ainda não tem, e reenvia a classe. Nunca lança. */
+export async function syncWalletPlace(storeId: string): Promise<void> {
+  try {
+    const s = await db.store.findUnique({
+      where: { id: storeId },
+      select: { id: true, address: true, neighborhood: true, city: true, state: true, latitude: true, longitude: true, geocodedAt: true },
+    });
+    if (s) await ensureStoreGeo(s);
+  } catch (e) {
+    await report(e);
+  }
+  await syncWalletStore(storeId);
 }
 
 /** Loja removida ou conta excluída: os cartões ficam inativos na Carteira. Nunca lança. */

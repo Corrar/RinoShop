@@ -169,3 +169,28 @@ export function rulesText(
   ].filter(Boolean);
   return `A cada ${rules.goal} compras, ganhe ${label}${extras.length ? ` (${extras.join(", ")})` : ""}.`;
 }
+
+/** Sugestão pronta para ligar o cartão em 1 toque (o lojista ajusta depois, se quiser) */
+export type LoyaltyStarter =
+  | { goal: number; rewardType: "PRODUCT"; rewardProductId: string; name: string; price: number }
+  | { goal: number; rewardType: "PERCENT"; rewardPercent: number; maxDiscount: number };
+
+/** o prêmio sugerido custa no máximo isto do que o cliente gastou até usá-lo */
+const STARTER_MAX_COST = 0.05;
+/** abaixo disso (centavos) o prêmio não anima ninguém a voltar */
+const STARTER_MIN_PRICE = 300;
+
+/**
+ * Um produto da loja que caiba na margem (o mais caro dentro do limite, porque anima mais) e
+ * um desconto com teto. Sem pedidos ainda, a conta usa o preço do meio do cardápio.
+ */
+export function loyaltyStarters({ avgTicket, products }: { avgTicket: number | null; products: readonly RewardProduct[] }): LoyaltyStarter[] {
+  const goal = LOYALTY_GOAL.default;
+  const usable = products.filter((p) => p.usable && p.price > 0).sort((a, b) => a.price - b.price);
+  const ticket = avgTicket && avgTicket > 0 ? avgTicket : (usable[Math.floor((usable.length - 1) / 2)]?.price ?? null);
+  const out: LoyaltyStarter[] = [];
+  const prize = ticket ? usable.filter((p) => p.price >= STARTER_MIN_PRICE && p.price <= ticket * (goal + 1) * STARTER_MAX_COST).at(-1) : undefined;
+  if (prize) out.push({ goal, rewardType: "PRODUCT", rewardProductId: prize.id, name: prize.name, price: prize.price });
+  out.push({ goal, rewardType: "PERCENT", rewardPercent: 20, maxDiscount: ticket ? Math.max(500, Math.round(ticket / 200) * 100) : 2000 });
+  return out;
+}
