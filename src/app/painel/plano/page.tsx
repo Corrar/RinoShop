@@ -38,7 +38,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
     db.transaction.findMany({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.product.count({ where: { storeId: store.id } }),
     // mesmo critério do limite do plano: ligados e ainda não vencidos
-    db.coupon.count({ where: { storeId: store.id, active: true, OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] } }),
+    db.coupon.count({ where: { storeId: store.id, userId: null, active: true, OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] } }),
     getStoreLimits(store.id),
   ]);
   const inApp = await isAndroidApp();

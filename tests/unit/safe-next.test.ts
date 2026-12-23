@@ -18,7 +18,7 @@ describe("destination", () => {
   });
 
   it("convite e página da equipe valem para todos os papéis", () => {
-    for (const role of ["CUSTOMER", "MERCHANT", "ADMIN"]) expect(destination(role, "/equipe/entrar/abc")).toBe("/equipe/entrar/abc");
+    for (const role of ["CUSTOMER", "MERCHANT", "ADMIN"]) for (const to of ["/equipe/entrar/abc", "/indica/ABCD2345"]) expect(destination(role, to)).toBe(to);
     expect(destination("MERCHANT", "/equipes")).toBe("/painel");
   });
 });

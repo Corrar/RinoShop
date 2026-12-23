@@ -65,7 +65,7 @@ const schema = z
 
 async function ownedCoupon(id: string) {
   const { store } = await requireMerchant();
-  const coupon = await db.coupon.findFirst({ where: { id, storeId: store.id } });
+  const coupon = await db.coupon.findFirst({ where: { id, storeId: store.id, userId: null } });
   return { store, coupon };
 }
 
@@ -81,6 +81,8 @@ async function countLiveCoupons(storeId: string, exceptId?: string) {
   return db.coupon.count({
     where: {
       storeId,
+      // cupom de indicação é pessoal e não ocupa vaga do plano
+      userId: null,
       active: true,
       OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }],
       ...(exceptId ? { id: { not: exceptId } } : {}),
@@ -99,7 +101,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   const firstOrderOnly = checked(fd, "firstOrderOnly");
   const oncePerCustomer = checked(fd, "oncePerCustomer") || firstOrderOnly;
 
-  const existing = id ? await db.coupon.findFirst({ where: { id, storeId: store.id } }) : null;
+  const existing = id ? await db.coupon.findFirst({ where: { id, storeId: store.id, userId: null } }) : null;
   if (id && !existing) return { ok: false, message: "Cupom não encontrado." };
 
   const clash = await db.coupon.findFirst({

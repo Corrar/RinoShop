@@ -64,10 +64,14 @@ export type StoreCardData = {
   geo: Point | null;
 };
 
-/** Cupom válido agora (o limite de usos é checado em memória com couponHasUses) */
-export function activeCouponWhere(now = new Date()): Prisma.CouponWhereInput {
+/**
+ * Cupom válido agora (o limite de usos é checado em memória com couponHasUses).
+ * Cupom pessoal (indicação) fica de fora, a não ser que `viewerId` diga de quem são os que podem entrar.
+ */
+export function activeCouponWhere(now = new Date(), viewerId?: string | null): Prisma.CouponWhereInput {
   return {
     active: true,
+    ...(viewerId ? { OR: [{ userId: null }, { userId: viewerId }] } : { userId: null }),
     startsAt: { lte: now },
     AND: [
       { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },

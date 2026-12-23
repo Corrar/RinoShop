@@ -123,7 +123,7 @@ export async function createPromotionCheckout(_prev: ActionState, fd: FormData):
   // cupom opcional precisa ser da própria loja
   let couponId: string | null = null;
   if (v.couponId) {
-    const coupon = await db.coupon.findFirst({ where: { id: v.couponId, storeId: store.id } });
+    const coupon = await db.coupon.findFirst({ where: { id: v.couponId, storeId: store.id, userId: null } });
     if (!coupon) return { ok: false, message: "Cupom inválido." };
     couponId = coupon.id;
   }

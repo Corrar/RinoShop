@@ -30,7 +30,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
   const [adProducts, coupons, products, previous] = await Promise.all([
     db.adProduct.findMany({ where: { active: true } }),
     db.coupon.findMany({
-      where: { storeId: store.id, active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+      where: { storeId: store.id, userId: null, active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       select: { id: true, code: true, title: true },
       orderBy: { createdAt: "desc" },
     }),

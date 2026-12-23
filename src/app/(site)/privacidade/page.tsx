@@ -74,6 +74,9 @@ export default async function PrivacyPage() {
       <ul>
         <li>Enviar o seu pedido à loja escolhida e mostrar o andamento a você.</li>
         <li>Manter sua conta, histórico, favoritas, cupons e cartões fidelidade.</li>
+        <li>
+          Dar o desconto de “Indique um amigo”: quem convida e quem aceita veem o primeiro nome um do outro, e a loja vê os dois.
+        </li>
         <li>Mandar avisos no celular (só se você permitir) e e-mails sobre a sua conta.</li>
         <li>Mostrar resultados de busca melhores e métricas de visitas às lojas.</li>
         <li>Responder às mensagens enviadas ao atendimento.</li>

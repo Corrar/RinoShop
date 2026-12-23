@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Editar cupom" };
 export default async function EditarCupomPage({ params }: PageProps<"/painel/cupons/[id]">) {
   const { id } = await params;
   const { store } = await requireMerchant();
-  const c = await db.coupon.findFirst({ where: { id, storeId: store.id } });
+  const c = await db.coupon.findFirst({ where: { id, storeId: store.id, userId: null } });
   if (!c) notFound();
   const copies = (await getCouponCopies(store.id)).get(c.id) ?? 0;
   return (
