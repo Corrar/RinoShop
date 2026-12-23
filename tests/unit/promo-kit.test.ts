@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KIT_PIECES, fitFont, isKitPiece, kitCopy, kitDisplayUrl, kitFilename, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { KIT_PIECES, cardShareText, cardUrl, fitFont, isKitPiece, kitCardCopy, kitCopy, kitDisplayUrl, kitFilename, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
 import { EVENT_SOURCES, EVENT_SOURCE_LABEL } from "@/lib/constants";
 import { parseSource } from "@/lib/queries/public";
 
@@ -45,8 +45,8 @@ describe("textos por tipo de loja", () => {
 });
 
 describe("peças", () => {
-  it("só cartaz e status existem", () => {
-    expect(KIT_PIECES.map((p) => p.id)).toEqual(["cartaz", "status"]);
+  it("só cartaz, status e cartaz do cartão fidelidade existem", () => {
+    expect(KIT_PIECES.map((p) => p.id)).toEqual(["cartaz", "status", "fidelidade"]);
     expect(isKitPiece("cartaz")).toBe(true);
     expect(isKitPiece("../etc")).toBe(false);
   });
@@ -77,5 +77,32 @@ describe("texto de compartilhar sem artigo fixo", () => {
       expect(t).not.toMatch(/\b(na|no|com a|com o) Mercado/);
       expect(t.startsWith("Mercado do João")).toBe(true);
     }
+  });
+});
+
+describe("cartaz do cartão fidelidade", () => {
+  const money = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
+  const base = { enabled: true, goal: 10, rewardPercent: 20, maxDiscount: null, minOrder: null, rewardType: "PERCENT" as const, rewardAmount: null, rewardProductId: null };
+
+  it("o código abre direto o cartão da loja, contando como visita do QR", () => {
+    expect(cardUrl("https://vitraa.com.br/", "lava-rapido")).toBe("https://vitraa.com.br/loja/lava-rapido/cartao?from=qr");
+  });
+  it("diz o prêmio por extenso e as regras que o cliente precisa saber", () => {
+    expect(kitCardCopy(base, null, money)).toEqual({ prize: "20% de desconto", every: "A cada 10 compras", note: "1 selo por dia, em pedidos concluídos pelo app." });
+    expect(kitCardCopy({ ...base, maxDiscount: 900, minOrder: 2000 }, null, money)!.note).toBe(
+      "1 selo por dia, em pedidos a partir de R$ 20,00 concluídos pelo app. Desconto de até R$ 9,00.",
+    );
+    expect(kitCardCopy({ ...base, rewardType: "FIXED", rewardAmount: 1500 }, null, money)!.prize).toBe("R$ 15,00 de desconto");
+    const product = { id: "p", name: "Refrigerante lata", price: 600, usable: true };
+    expect(kitCardCopy({ ...base, rewardType: "PRODUCT", rewardProductId: "p" }, product, money)!.prize).toBe("1 Refrigerante lata");
+  });
+  it("sem cartão ligado ou com o prêmio fora do ar não há cartaz (não promete o que não existe)", () => {
+    expect(kitCardCopy({ ...base, enabled: false }, null, money)).toBeNull();
+    expect(kitCardCopy({ ...base, rewardType: "PRODUCT", rewardProductId: "p" }, null, money)).toBeNull();
+  });
+  it("texto para o WhatsApp tem a loja, o prêmio e o link", () => {
+    expect(cardShareText("Mercado do João", kitCardCopy(base, null, money)!, "https://x/cartao")).toBe(
+      "Mercado do João tem cartão fidelidade: a cada 10 compras pelo app, você ganha 20% de desconto. Pegue o seu:\nhttps://x/cartao",
+    );
   });
 });

@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import "server-only";
+import type { ReactElement } from "react";
 import QRCode from "qrcode";
 import { brandLogoPng, clip, INK, pngResponse, RED, remotePng } from "./og";
-import { KIT_PIECES, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, type KitPiece } from "./promo-kit";
+import { KIT_PIECES, cardDisplayUrl, cardUrl, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, type KitCardCopy, type KitPiece } from "./promo-kit";
 import { initials, readableOn } from "./utils";
 import type { StoreKind } from "./verticals";
 
@@ -11,7 +12,7 @@ import type { StoreKind } from "./verticals";
  * cartaz A4 para imprimir e imagem para status/stories. O QR code leva à loja com a
  * origem "qr", para o painel contar as visitas.
  */
-export type KitStore = { name: string; slug: string; brandColor: string; logoUrl: string | null; kind: StoreKind };
+export type KitStore = { name: string; slug: string; brandColor: string; logoUrl: string | null; kind: StoreKind; /** cartão fidelidade ligado (só para o cartaz dele) */ card?: KitCardCopy & { goal: number; color: string } };
 
 const validColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : RED);
 
@@ -59,8 +60,98 @@ function Logo({ src, name, size, color, onColor }: { src: string | null; name: s
 /** linha única, centralizada, que não encolhe nem quebra (uma linha a mais desmonta o cartaz) */
 const line = { display: "flex", flexShrink: 0, justifyContent: "center", textAlign: "center", whiteSpace: "nowrap" } as const;
 
+/** Selos do cartaz: em linhas iguais, o último é o presente */
+function Stamps({ goal, on, color }: { goal: number; on: string; color: string }) {
+  const cols = goal <= 6 ? goal : goal <= 20 ? Math.ceil(goal / 2) : Math.ceil(goal / 3);
+  const size = cols <= 6 ? 88 : cols <= 8 ? 76 : 66;
+  const rows = Array.from({ length: Math.ceil(goal / cols) }, (_, r) => Array.from({ length: Math.min(cols, goal - r * cols) }, (_, c) => r * cols + c + 1));
+  return (
+    <div style={{ display: "flex", flexShrink: 0, flexDirection: "column", alignItems: "center" }}>
+      {rows.map((row) => (
+        <div key={row[0]} style={{ display: "flex", marginTop: 14 }}>
+          {row.map((n) => (
+            <div
+              key={n}
+              style={{
+                display: "flex",
+                width: size,
+                height: size,
+                margin: "0 8px",
+                borderRadius: size / 2,
+                alignItems: "center",
+                justifyContent: "center",
+                border: `4px solid ${on}`,
+                background: n === goal ? on : "transparent",
+                color: n === goal ? color : on,
+                fontSize: size * 0.38,
+                fontWeight: 700,
+              }}
+            >
+              {n === goal ? (
+                <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C10 3 5.5 3.5 6 6.2 6.3 8 9 8 12 8c3 0 5.7 0 6-1.8C18.5 3.5 14 3 12 8z" />
+                </svg>
+              ) : (
+                String(n)
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Cartaz A4 do cartão fidelidade: o prêmio em destaque, os selos e o código que abre o cartão da loja */
+async function renderCard(store: KitStore, card: NonNullable<KitStore["card"]>, base: string, showName: boolean): Promise<ReactElement> {
+  const color = validColor(card.color);
+  const on = readableOn(color);
+  const [qr, logo, brand] = await Promise.all([qrPng(cardUrl(base, store.slug), card.goal <= 20 ? 540 : 470), remotePng(store.logoUrl, 130, 130), brandLogoPng("vermelho")]);
+  const name = showName ? clip(store.name, 60) : "";
+  const prize = clip(card.prize, 44);
+  const display = cardDisplayUrl(base, store.slug);
+  return (
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#FFFFFF", fontFamily: "Inter" }}>
+      <div style={{ display: "flex", flexShrink: 0, flexDirection: "column", alignItems: "center", padding: "52px 60px 50px", background: color, color: on }}>
+        <Logo src={logo} name={store.name} size={130} color={color} onColor={on} />
+        {name ? <div style={{ ...line, marginTop: 18, fontSize: fitFont(name, 1100, 42, 24), fontWeight: 600 }}>{name}</div> : null}
+        <div style={{ ...line, marginTop: 26, fontSize: 48, fontWeight: 600 }}>{card.every}, ganhe</div>
+        <div style={{ ...line, marginTop: 6, fontSize: fitFont(prize, 1120, 108, 40), fontWeight: 800, letterSpacing: -2, lineHeight: 1.1 }}>{prize}</div>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 14 }}>
+          <Stamps goal={card.goal} on={on} color={color} />
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, padding: "0 60px" }}>
+        <div style={{ ...line, fontSize: 46, fontWeight: 800, color: INK }}>Pegue seu cartão fidelidade</div>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 22, padding: 14, borderRadius: 34, border: `8px solid ${INK}`, background: "#FFFFFF" }}>
+          <img src={qr.src} width={qr.size} height={qr.size} alt="" />
+        </div>
+        <div style={{ ...line, marginTop: 18, fontSize: fitFont(display, 1100, 34, 18), fontWeight: 700, color: INK }}>{display}</div>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 28, width: "100%", justifyContent: "space-between" }}>
+          {["Aponte a câmera para o código", "Entre ou crie sua conta grátis", "Peça pelo app e junte selos"].map((s, i) => (
+            <div key={s} style={{ display: "flex", alignItems: "center", width: 350 }}>
+              <div style={{ display: "flex", flexShrink: 0, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", background: INK, color: "#FFFFFF", fontSize: 28, fontWeight: 800 }}>
+                {i + 1}
+              </div>
+              <div style={{ display: "flex", flex: 1, marginLeft: 14, fontSize: 27, color: INK, lineHeight: 1.2 }}>{s}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ ...line, marginTop: 24, fontSize: fitFont(card.note, 1100, 24, 17), color: "#6B6B6B" }}>{card.note}</div>
+      </div>
+      <div style={{ display: "flex", flexShrink: 0, alignItems: "center", justifyContent: "center", padding: "0 0 40px" }}>
+        {brand ? <img src={brand} width={176} height={45} alt="vitraa" /> : <span style={{ fontSize: 38, fontWeight: 800, color: RED }}>vitraa</span>}
+        <span style={{ marginLeft: 18, fontSize: 26, color: "#6B6B6B" }}>o comércio da cidade no celular</span>
+      </div>
+    </div>
+  );
+}
+
 async function render(piece: KitPiece, store: KitStore, base: string, showName: boolean): Promise<Response> {
-  const { width, height } = KIT_PIECES.find((p) => p.id === piece)!;
+  if (piece === "fidelidade") {
+    if (!store.card) throw new Error("cartaz do cartão sem cartão ligado");
+    return toPng(piece, store, await renderCard(store, store.card, base, showName));
+  }
   const color = validColor(store.brandColor);
   const on = readableOn(color);
   const copy = kitCopy(store.kind);
@@ -127,6 +218,11 @@ async function render(piece: KitPiece, store: KitStore, base: string, showName: 
       <div style={{ display: "flex", flexShrink: 0, alignItems: "center", gap: 18, padding: "22px 40px", borderRadius: 60, background: "#FFFFFF" }}>{brandBar}</div>
     </div>
   );
+  return toPng(piece, store, node);
+}
+
+async function toPng(piece: KitPiece, store: KitStore, node: ReactElement): Promise<Response> {
+  const { width, height } = KIT_PIECES.find((p) => p.id === piece)!;
   // desenha tudo aqui (em vez de entregar o fluxo): um erro do gerador vira exceção tratável
   const drawn = await pngResponse(node, { width, height }, {});
   return new Response(await drawn.arrayBuffer(), {
@@ -148,6 +244,7 @@ export async function kitImage(piece: KitPiece, store: KitStore, base: string): 
     return await render(piece, store, base, true);
   } catch (e) {
     console.error(JSON.stringify({ event: "kit_image_retry", piece, error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
-    return render(piece, { ...store, name: store.name.replace(/[^\p{Script=Latin}\p{N}\s.&'-]/gu, "").trim() }, base, false);
+    const latin = (s: string) => s.replace(/[^\p{Script=Latin}\p{N}\s.,%$&'-]/gu, "").trim();
+    return render(piece, { ...store, name: latin(store.name), ...(store.card ? { card: { ...store.card, prize: latin(store.card.prize) || "um prêmio" } } : {}) }, base, false);
   }
 }

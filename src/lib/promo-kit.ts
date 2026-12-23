@@ -3,11 +3,13 @@
  * Aqui ficam só as regras puras (endereços e textos); as imagens são montadas em
  * promo-kit-image.tsx.
  */
+import { rewardLabel, type LoyaltyRules, type RewardProduct } from "./loyalty";
 import type { StoreKind } from "./verticals";
 
 export const KIT_PIECES = [
   { id: "cartaz", label: "Cartaz com QR code", hint: "Folha A4 para imprimir e colar no balcão, na vitrine ou na sacola.", width: 1240, height: 1754 },
   { id: "status", label: "Imagem para status", hint: "Para o status do WhatsApp e os stories do Instagram.", width: 1080, height: 1920 },
+  { id: "fidelidade", label: "Cartaz do cartão fidelidade", hint: "Folha A4 para o balcão: o cliente aponta a câmera e já cai no cartão da sua loja.", width: 1240, height: 1754 },
 ] as const;
 export type KitPiece = (typeof KIT_PIECES)[number]["id"];
 
@@ -61,3 +63,28 @@ export function fitFont(text: string, maxWidth: number, maxSize: number, minSize
 
 /** Abre o WhatsApp com o texto pronto para escolher a conversa ou o status */
 export const whatsappShareUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+/** Página do cartão fidelidade da loja, com a origem "qr" (destino do cartaz do cartão) */
+export const cardUrl = (base: string, slug: string) => `${trimBase(base)}/loja/${encodeURIComponent(slug)}/cartao?from=qr`;
+export const cardDisplayUrl = (base: string, slug: string) => `${kitDisplayUrl(base, slug)}/cartao`;
+
+export type KitCardCopy = { prize: string; every: string; note: string };
+
+/** O que o cartaz promete, pela regra de agora (null = cartão desligado ou prêmio fora do ar: sem cartaz) */
+export function kitCardCopy(rules: LoyaltyRules, product: RewardProduct | null, money: (c: number) => string): KitCardCopy | null {
+  if (!rules.enabled) return null;
+  if (rules.rewardType === "PRODUCT" && product?.id !== rules.rewardProductId) return null;
+  const min = rules.minOrder ? ` a partir de ${money(rules.minOrder)}` : "";
+  const cap = rules.rewardType === "PERCENT" && rules.maxDiscount ? ` Desconto de até ${money(rules.maxDiscount)}.` : "";
+  return {
+    prize: rules.rewardType === "PERCENT" ? `${rules.rewardPercent}% de desconto` : rewardLabel(rules, product, money),
+    every: `A cada ${rules.goal} compras`,
+    note: `1 selo por dia, em pedidos${min} concluídos pelo app.${cap}`,
+  };
+}
+
+/** Texto pronto para mandar o cartão no WhatsApp */
+export function cardShareText(storeName: string, copy: KitCardCopy, url: string): string {
+  const every = copy.every.charAt(0).toLowerCase() + copy.every.slice(1);
+  return `${storeName.replace(/\s+/g, " ").trim()} tem cartão fidelidade: ${every} pelo app, você ganha ${copy.prize}. Pegue o seu:\n${url}`;
+}
