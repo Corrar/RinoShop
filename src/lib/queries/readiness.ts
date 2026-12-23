@@ -96,7 +96,7 @@ export async function activationRows(now = new Date()) {
       orders: o?._count._all ?? 0,
       lastOrderAt,
       stalled: isStalled(lastOrderAt, now) && isStalled(contactOf.get(s.id) ?? null, now),
-      whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items)),
+      whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items, s.sellsVehicles)),
     };
   });
   // menos completas primeiro (fração, para lojas com e sem "produtos sob consulta"); empate: a mais antiga

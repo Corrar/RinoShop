@@ -6,7 +6,7 @@ import { currentCity, listingStoreWhere } from "./city";
 import type { ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
-import { cleanKind, KIND_EMOJI, KIND_LABEL, VEHICLE_MAX_ITEMS, vehicleImages, vehicleSearchTags, vehicleTitle, yearText } from "./vehicles";
+import { cleanKind, KIND_EMOJI, KIND_LABEL, VEHICLE_MAX_ITEMS, vehicleImages, vehicleSearchHints, vehicleSearchTags, vehicleTitle, yearText } from "./vehicles";
 import { activeCouponWhere, couponHasUses, storeCardSelect, type CategoryLite, type StoreCardRow } from "./queries/public";
 import { STOPWORDS, stem, tokenize, RAW_SYNONYMS } from "./search-text";
 
@@ -217,6 +217,8 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         mkField("name", name),
         mkField("tags", vehicleSearchTags(v)),
         mkField("desc", [yearText(v), v.color], 1.2),
+        // peso que conta como palavra achada, mas nunca traz o veículo sozinho (rótulo "desc")
+        mkField("desc", vehicleSearchHints(v), 3),
       ];
       addVocab(fields);
       collectWords(name, words, display);

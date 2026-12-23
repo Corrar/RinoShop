@@ -70,7 +70,7 @@ export function VehicleForm({ item, storePhone }: { item: VehicleFormItem; /** W
   useUnsavedGuard(touched && !pending);
 
   return (
-    <form onSubmit={onSubmit} onChange={() => setTouched(true)} className="grid gap-5" noValidate>
+    <form onSubmit={onSubmit} onChange={() => setTouched(true)} onInput={() => setTouched(true)} className="grid gap-5" noValidate>
       {item.id && <input type="hidden" name="id" value={item.id} />}
 
       {state && !state.ok && state.message && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Calendar, Car, Check, Fuel, Gauge, Images, Palette, Phone, Repeat, Search, Settings2, Share2, Wallet } from "lucide-react";
 import {
@@ -18,6 +19,7 @@ import {
   vehicleLine,
   vehiclePath,
   vehiclePriceText,
+  vehicleShareText,
   type PublicVehicle,
   type VehicleKind,
   type VehicleSort,
@@ -56,15 +58,18 @@ export function StoreVehicles({ vehicles, siteUrl }: { vehicles: PublicVehicle[]
   const [shown, setShown] = useState(PAGE);
   const current = vehicles.find((v) => v.id === viewId) ?? null;
 
+  // muda também com a pessoa já nesta página: escolher outro veículo na busca do topo
+  const asked = useSearchParams().get("veiculo");
   useEffect(() => {
+    if (asked === null) return;
     // depois da primeira pintura, como o ?produto= do cardápio
     const t = window.setTimeout(() => {
+      const id = asked;
       const qs = new URLSearchParams(window.location.search);
-      const id = qs.get("veiculo");
-      if (id === null) return;
       qs.delete("veiculo");
       const rest = qs.toString();
-      window.history.replaceState(window.history.state, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+      // estado null: o Next percebe a troca e o mesmo veículo pode ser aberto de novo depois
+      window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
       if (vehicles.some((v) => v.id === id)) {
         document.getElementById("veiculos")?.scrollIntoView();
         setViewId(id);
@@ -72,9 +77,9 @@ export function StoreVehicles({ vehicles, siteUrl }: { vehicles: PublicVehicle[]
       } else toast("Este veículo não está mais à venda. Veja os outros da loja.", "info");
     }, 0);
     return () => window.clearTimeout(t);
-    // só na chegada: a URL já saiu limpa
+    // só quando o link pede um veículo: a lista nova (router.refresh) não reabre a ficha
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [asked]);
 
   const kinds = useMemo(() => VEHICLE_KINDS.filter((k) => vehicles.some((v) => v.kind === k)), [vehicles]);
   const list = useMemo(() => filterVehicles(vehicles, { q, kind, trade, finance, sort }), [vehicles, q, kind, trade, finance, sort]);
@@ -82,7 +87,7 @@ export function StoreVehicles({ vehicles, siteUrl }: { vehicles: PublicVehicle[]
   const filtering = vehicles.length >= FILTER_FROM;
 
   async function share(v: PublicVehicle) {
-    const r = await shareLink({ storeId: store.id, productId: v.id, title: v.title, text: `${v.title} ${v.year} · ${vehiclePriceText(v.price)} na ${store.name}`, path: vehiclePath(store.slug, v.id) });
+    const r = await shareLink({ storeId: store.id, productId: v.id, title: v.title, text: vehicleShareText(v, store.name), path: vehiclePath(store.slug, v.id) });
     if (r === "copied") toast.success("Link copiado.");
     else if (r === "failed") toast.error("Não deu para compartilhar agora.");
   }

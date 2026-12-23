@@ -94,10 +94,10 @@ export function lastOrderLabel(at: Date, now = new Date()): string {
 }
 
 /** Mensagem pronta para o admin chamar o lojista no WhatsApp */
-export function activationMessage(storeName: string, items: readonly ChecklistItem[]): string {
+export function activationMessage(storeName: string, items: readonly ChecklistItem[], garage = false): string {
   const missing = items.filter((i) => !i.done).map((i) => i.short);
   if (!missing.length)
-    return `Oi, ${storeName}! Aqui é do Vitraa. Sua loja está completa. Que tal divulgar o link no status hoje para chegar o primeiro pedido? Posso te ajudar.`;
+    return `Oi, ${storeName}! Aqui é do Vitraa. Sua loja está completa. Que tal divulgar o link no status hoje para chegar o primeiro ${garage ? "contato" : "pedido"}? Posso te ajudar.`;
   const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} e ${missing[missing.length - 1]}`;
   return `Oi, ${storeName}! Aqui é do Vitraa. Vi que na sua loja ainda falta: ${list}. Posso te ajudar a completar? Leva poucos minutos.`;
 }

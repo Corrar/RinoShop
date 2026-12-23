@@ -84,7 +84,7 @@ export async function sendWeeklyDigests({
     try {
       const stats: WeekStats = { views: v.get(s.id) ?? 0, contacts: c.get(s.id) ?? 0, orders: o.get(s.id) ?? 0 };
       const { items } = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
-      const payload = weeklyDigestPush({ storeId: s.id, storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled });
+      const payload = weeklyDigestPush({ storeId: s.id, storeName: s.name, stats, items, loyaltyEnabled: s.loyaltyEnabled, garage: s.sellsVehicles });
       const push = await sendPushToUser(s.ownerId, payload, DIGEST_DELIVERY);
       delivered = push.sent > 0;
       if (delivered) result.sent++;

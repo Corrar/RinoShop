@@ -6,7 +6,9 @@ import {
   SOLD_VISIBLE_DAYS,
   tradeText,
   vehiclePriceText,
+  vehicleSearchHints,
   vehicleSearchTags,
+  vehicleShareText,
   vehicleTitle,
   visibleVehicles,
   yearText,
@@ -152,10 +154,11 @@ describe("textos", () => {
   });
 
   it("palavras da busca seguem o tipo", () => {
-    expect(vehicleSearchTags({ kind: "MOTO", fuel: "", gearbox: "", acceptsTrade: false, km: 10 })).toContain("moto");
-    expect(vehicleSearchTags({ kind: "MOTO", fuel: "", gearbox: "", acceptsTrade: false, km: 10 })).not.toContain("carro");
-    expect(vehicleSearchTags({ kind: "PICKUP", fuel: "DIESEL", gearbox: "AUTO", acceptsTrade: false, km: 10 })).toEqual(expect.arrayContaining(["caminhonete", "diesel", "automatico", "usado"]));
-    expect(vehicleSearchTags({ kind: "CAR", fuel: "", gearbox: "", acceptsTrade: false, km: 0 })).not.toContain("usado");
+    expect(vehicleSearchTags({ kind: "MOTO" })).toContain("moto");
+    expect(vehicleSearchTags({ kind: "MOTO" })).not.toContain("carro");
+    expect(vehicleSearchTags({ kind: "PICKUP" })).toEqual(["veiculo", "caminhonete", "picape", "carro"]);
+    expect(vehicleSearchHints({ fuel: "DIESEL", gearbox: "AUTO", acceptsTrade: true, km: 10 })).toEqual(["usado", "seminovo", "diesel", "automatico", "troca"]);
+    expect(vehicleSearchHints({ fuel: "", gearbox: "", acceptsTrade: false, km: 0 })).not.toContain("usado");
   });
 });
 
@@ -227,5 +230,12 @@ describe("filterVehicles", () => {
     expect(ids({ sort: "price-desc" })).toEqual(["gol", "cg", "s10", "vendido"]);
     expect(ids({ sort: "km" })).toEqual(["cg", "gol", "s10", "vendido"]);
     expect(ids({})).toEqual(["gol", "cg", "s10", "vendido"]);
+  });
+});
+
+describe("compartilhar um veículo", () => {
+  it("vendido diz Vendido, sem fingir que está a combinar", () => {
+    expect(vehicleShareText({ title: "Fiat Uno", year: "2015", price: 2_000_000, status: "AVAILABLE" }, "Garagem Silva")).toBe("Fiat Uno 2015 · R$ 20.000 na Garagem Silva".replace("R$ ", "R$\u00a0"));
+    expect(vehicleShareText({ title: "Fiat Uno", year: "", price: null, status: "SOLD" }, "Garagem Silva")).toBe("Fiat Uno · Vendido na Garagem Silva");
   });
 });

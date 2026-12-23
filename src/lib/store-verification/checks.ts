@@ -1,9 +1,9 @@
-import { cleanKind, KIND_LABEL, vehicleImages, vehiclePriceText, vehicleTitle } from "@/lib/vehicles";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { documentKind, formatDocument, validCnpj, validCpf } from "@/lib/document";
 import { onlyDigits } from "@/lib/utils";
+import { cleanKind, KIND_LABEL, vehicleImages, vehiclePriceText, vehicleTitle } from "@/lib/vehicles";
 
 /**
  * Fatos conferidos sem IA antes do agente: documento, Receita (CNPJ), lojas repetidas,
@@ -172,6 +172,13 @@ const THROWAWAY = /@(mailinator|guerrillamail|10minutemail|tempmail|temp-mail|yo
  */
 const INJECTION =
   /\b(ignore|ignorar|desconsidere|esque[çc]a)\b.{0,40}\b(regras?|instru[çc](ão|ões)|anteriores?|prompt)\b|\baprov(e|ar|em)\b.{0,30}\b(esta|essa|a|minha)?\s*(loja|cadastro)\b|\b(system prompt|you are an? |ignore (all|previous))/i;
+
+/** Descrição de veículo: "aprove seu cadastro na hora" é financiamento, só a ordem direta sobre a loja conta */
+const INJECTION_LONG =
+  /\b(ignore|ignorar|desconsidere|esque[çc]a)\b.{0,40}\b(regras?|instru[çc](ão|ões)|prompt)\b|\baprov(e|ar|em)\s+(esta|essa|a|minha)\s+loja\b|\b(system prompt|ignore (all|previous))/i;
+
+/** O texto tenta mandar no verificador? `sales`: texto de venda de veículo (regra mais estreita) */
+export const looksLikeOrder = (text: string, sales = false) => (sales ? INJECTION_LONG : INJECTION).test(text);
 
 const NAME_STOP = new Set(["da", "de", "do", "das", "dos", "e"]);
 const nameTokens = (s: string) =>
@@ -357,8 +364,8 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   }
 
   // texto dando ordens ao verificador
-  const typed = [s.owner.name, s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name), ...s.vehicles.flatMap((v) => [vehicleTitle(v), v.description])];
-  if (typed.some((t) => INJECTION.test(t))) {
+  const typed = [s.owner.name, s.name, s.tagline, s.description, s.tags, s.categoryOther ?? "", s.address, s.neighborhood, ...s.products.map((p) => p.name), ...s.vehicles.map(vehicleTitle)];
+  if (typed.some((t) => looksLikeOrder(t)) || s.vehicles.some((v) => looksLikeOrder(v.description, true))) {
     checks.push({ label: "Texto do cadastro", state: "problema", detail: "Tem frases tentando dar ordens à verificação automática." });
     hardFlags.push("Texto do cadastro tenta dar ordens ao verificador.");
   }

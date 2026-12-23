@@ -177,11 +177,20 @@ export function tradeText(v: Pick<PublicVehicle, "title" | "year">, url: string)
 
 export const vehiclePath = (slug: string, id: string) => `/loja/${slug}?veiculo=${encodeURIComponent(id)}`;
 
-/** Palavras que ajudam a busca: "moto usada", "caminhonete diesel", "carro automático" */
-export function vehicleSearchTags(v: { kind: string; fuel: string; gearbox: string; acceptsTrade: boolean; km: number | null }): string[] {
+/** Texto de quem compartilha um veículo (vendido não vira "A combinar") */
+export function vehicleShareText(v: Pick<PublicVehicle, "title" | "year" | "price" | "status">, storeName: string): string {
+  return `${titleYear(v)} · ${v.status === "SOLD" ? "Vendido" : vehiclePriceText(v.price)} na ${storeName}`;
+}
+
+/** O que o veículo é, para a busca: "moto", "caminhonete" */
+export const vehicleSearchTags = (v: { kind: string }): string[] => ["veiculo", ...KIND_WORDS[cleanKind(v.kind)]];
+
+/**
+ * Qualidades que só ajudam junto com o tipo ou o modelo ("moto usada", "carro automático").
+ * Sozinhas não trazem veículo: "troca de óleo" e "celular usado" são outra coisa.
+ */
+export function vehicleSearchHints(v: { fuel: string; gearbox: string; acceptsTrade: boolean; km: number | null }): string[] {
   return [
-    "veiculo",
-    ...KIND_WORDS[cleanKind(v.kind)],
     ...(v.km === 0 ? ["zero km"] : ["usado", "seminovo"]),
     ...[fuelText(v.fuel), gearboxText(v.gearbox)].filter(Boolean).map((t) => normalize(t)),
     ...(v.acceptsTrade ? ["troca"] : []),

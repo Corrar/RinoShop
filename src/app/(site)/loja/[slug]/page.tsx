@@ -88,12 +88,14 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
 
   // link de um veículo (?veiculo=<id>): prévia com a foto, o ano e o preço dele
   const vid = typeof sp.veiculo === "string" && store.sellsVehicles ? sp.veiculo : null;
-  const vehicle = vid ? visibleVehicles(await getStoreVehicles(store.id), store, new Date()).find((v) => v.id === vid) : undefined;
-  if (vehicle) {
+  const vrow = vid ? (await getStoreVehicles(store.id)).find((v) => v.id === vid) : undefined;
+  const [vehicle] = vrow ? visibleVehicles([vrow], store, new Date()) : [];
+  if (vrow && vehicle) {
     const name = [vehicle.title, vehicle.year].filter(Boolean).join(" ");
     const title = `${name} · ${vehicle.status === "SOLD" ? "Vendido" : vehiclePriceText(vehicle.price)} — ${store.name}`;
     const text = (vehicle.description || `${name} na ${store.name}, em ${store.city}.`).slice(0, 160);
-    const image = { url: `/og/veiculo/${vehicle.id}`, width: 1200, height: 630, alt: `${name} — ${store.name}` };
+    // a versão muda com o preço e a situação: a imagem guardada na rede não fica velha
+    const image = { url: `/og/veiculo/${vehicle.id}?v=${vrow.updatedAt.getTime()}`, width: 1200, height: 630, alt: `${name} — ${store.name}` };
     return {
       title,
       description: text,

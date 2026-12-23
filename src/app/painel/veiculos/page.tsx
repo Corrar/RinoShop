@@ -110,7 +110,7 @@ export default async function VehiclesPage({ searchParams }: PageProps<"/painel/
                         <Pencil />
                         <span className="sr-only">Editar {title}</span>
                       </ButtonLink>
-                      <ActionButton action={deleteVehicle.bind(null, v.id)} confirm={`Apagar "${title}"? As fotos e os dados saem de vez. Se vendeu, prefira marcar como Vendido.`} title={`Apagar ${title}`}>
+                      <ActionButton action={deleteVehicle.bind(null, v.id)} confirm={`Apagar "${title}"? Ele sai da sua página e da busca, e não dá para desfazer. Se vendeu, prefira marcar como Vendido.`} title={`Apagar ${title}`}>
                         <Trash2 />
                       </ActionButton>
                     </div>

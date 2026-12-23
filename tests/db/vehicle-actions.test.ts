@@ -157,6 +157,15 @@ describe("vitrine, contatos, checklist e busca", () => {
     expect((await readinessCounts([storeId])).get(storeId)?.vehicles).toBe(2);
   });
 
+  it("palavra solta (troca, usado) não traz carro para quem procura outra coisa", async () => {
+    await make({ model: "Zabumbinha", acceptsTrade: true });
+    clearPublicCache();
+    const cars = async (q: string) => (await search(q)).products.filter((p) => p.vehicle).length;
+    expect(await cars("troca de óleo")).toBe(0);
+    expect(await cars("celular usado")).toBe(0);
+    expect(await cars("carro usado")).toBeGreaterThan(0);
+  });
+
   it("busca: acha pelo modelo e pelo tipo, com foto; vendido e garagem desligada não aparecem", async () => {
     const fresh = async () => {
       clearPublicCache();

@@ -67,7 +67,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/veiculo/[id]">) 
           {v.status !== "SOLD" && <span style={{ marginTop: 26, fontSize: 54, fontWeight: 800, color: INK, letterSpacing: -1 }}>{vehiclePriceText(v.price)}</span>}
           {v.acceptsTrade && <span style={{ marginTop: 10, fontSize: 26, fontWeight: 600, color: "#13804B" }}>Aceita troca</span>}
         </div>
-        <BrandBar logo={brand} cta="Negocie pelo WhatsApp" />
+        <BrandBar logo={brand} cta="Chame no WhatsApp" />
       </div>
     </div>,
   );

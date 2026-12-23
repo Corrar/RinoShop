@@ -67,9 +67,9 @@ export function PhotoListInput({
   const busy = progress != null;
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
 
-  /** o formulário percebe a mudança (aviso de "alterações não salvas") */
+  /** "input" (e não "change"): é o que o React entrega num campo escondido. O formulário percebe a mudança (aviso de "alterações não salvas") */
   function announce() {
-    queueMicrotask(() => hiddenRef.current?.dispatchEvent(new Event("change", { bubbles: true })));
+    queueMicrotask(() => hiddenRef.current?.dispatchEvent(new Event("input", { bubbles: true })));
   }
 
   async function pick(files: FileList | null) {

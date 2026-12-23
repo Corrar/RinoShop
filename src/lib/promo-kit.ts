@@ -25,8 +25,14 @@ export const kitDisplayUrl = (base: string, slug: string) => `${trimBase(base).r
 
 export const kitFilename = (slug: string, piece: KitPiece) => `vitraa-${piece}-${slug.replace(/[^a-z0-9-]/gi, "")}.png`;
 
-/** Chamada, apoio e passos de cada peça (serviço agenda; o resto pede) */
-export function kitCopy(kind: StoreKind): { title: string; subtitle: string; steps: [string, string, string] } {
+/** Chamada, apoio e passos de cada peça (serviço agenda, garagem mostra os veículos, o resto pede) */
+export function kitCopy(kind: StoreKind, garage = false): { title: string; subtitle: string; steps: [string, string, string] } {
+  if (garage)
+    return {
+      title: "Veja nossos veículos",
+      subtitle: "Fotos, preço e condições no seu celular.",
+      steps: ["Aponte a câmera para o código", "Escolha o veículo", "Negocie no WhatsApp"],
+    };
   if (kind === "service")
     return {
       title: "Agende pelo celular",
@@ -44,8 +50,9 @@ export function kitCopy(kind: StoreKind): { title: string; subtitle: string; ste
  * Texto pronto para o lojista mandar no WhatsApp ou colar na legenda. O nome vem na frente,
  * sem artigo: "na Mercado do João" e "com a Lava Rápido" soariam errado para o cliente.
  */
-export function kitShareText(storeName: string, kind: StoreKind, url: string): string {
+export function kitShareText(storeName: string, kind: StoreKind, url: string, garage = false): string {
   const name = storeName.replace(/\s+/g, " ").trim();
+  if (garage) return `${name} agora mostra os veículos no celular: veja fotos, preços e condições.\n${url}`;
   return kind === "service"
     ? `${name} agora atende pelo celular: veja os serviços e agende sem ligar.\n${url}`
     : `${name} agora recebe pedidos pelo celular: veja tudo e peça sem ligar.\n${url}`;

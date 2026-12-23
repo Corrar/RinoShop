@@ -48,7 +48,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             title={store.open ? "Aberto agora" : unknownHours(store) ? "Horário não informado" : "Fechado agora"}
             text={unknownHours(store) ? "A loja ainda não informou. Chame no WhatsApp para confirmar." : store.openLabel}
           />
-          {store.deliveryAvailable ? (
+          {store.garage ? null : store.deliveryAvailable ? (
             <InfoTile
               icon={<Bike className="size-[18px]" />}
               tone={!store.deliveryZones.length && store.deliveryFee === 0 ? "mint" : "default"}
@@ -65,13 +65,15 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           ) : (
             <InfoTile icon={<Bike className="size-[18px]" />} tone="muted" title="Sem entrega" text="Atendimento no local" />
           )}
-          {store.pickupAvailable && (
-            <InfoTile icon={<StoreIcon className="size-[18px]" />} title={pickupLabel(store.kind)} text={pickupHint(store.kind)} />
+          {store.garage ? (
+            <InfoTile icon={<StoreIcon className="size-[18px]" />} title="Visite a loja" text="Veja os veículos de perto" />
+          ) : (
+            store.pickupAvailable && <InfoTile icon={<StoreIcon className="size-[18px]" />} title={pickupLabel(store.kind)} text={pickupHint(store.kind)} />
           )}
           <InfoTile
             icon={<CreditCard className="size-[18px]" />}
             title="Pagamento"
-            text="Pix, cartão ou dinheiro — direto com a loja"
+            text={store.garage ? "As condições estão em cada veículo" : "Pix, cartão ou dinheiro — direto com a loja"}
           />
         </div>
 

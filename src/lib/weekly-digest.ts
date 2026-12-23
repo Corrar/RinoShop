@@ -22,18 +22,21 @@ export function digestWeek(now = new Date()) {
 
 const count = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
-/** "48 visitas, 6 contatos e 3 pedidos." */
-export function digestNumbers(s: WeekStats): string {
+/** "48 visitas, 6 contatos e 3 pedidos." Garagem negocia por conversa: "0 pedidos" não diz nada. */
+export function digestNumbers(s: WeekStats, garage = false): string {
   if (!s.views && !s.contacts && !s.orders) return "Nenhuma visita na semana passada.";
+  if (garage && !s.orders) return `${count(s.views, "visita", "visitas")} e ${count(s.contacts, "contato", "contatos")}.`;
   return `${count(s.views, "visita", "visitas")}, ${count(s.contacts, "contato", "contatos")} e ${count(s.orders, "pedido", "pedidos")}.`;
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** O que fazer agora: o checklist vem primeiro; completo, a dica depende da semana */
-export function nextStep(items: readonly ChecklistItem[], s: WeekStats, loyaltyEnabled: boolean) {
+export function nextStep(items: readonly ChecklistItem[], s: WeekStats, loyaltyEnabled: boolean, garage = false) {
   const missing = items.find((i) => !i.done);
   if (missing) return { text: lower(missing.label), href: missing.href };
+  // garagem não tem o passo do cupom no checklist: não dá para mandar divulgar um
+  if (garage && !s.orders) return { text: "poste um veículo no status do WhatsApp", href: "/painel/veiculos" };
   if (s.orders > 0)
     return loyaltyEnabled
       ? { text: "veja o que os clientes acharam", href: "/painel/avaliacoes" }
@@ -48,12 +51,14 @@ export function weeklyDigestPush(o: {
   stats: WeekStats;
   items: readonly ChecklistItem[];
   loyaltyEnabled: boolean;
+  /** vende veículos (Store.sellsVehicles) */
+  garage?: boolean;
 }): PushPayload {
-  const step = nextStep(o.items, o.stats, o.loyaltyEnabled);
+  const step = nextStep(o.items, o.stats, o.loyaltyEnabled, o.garage);
   return {
     // sem artigo antes do nome: "na Mercado São José" soaria errado
     title: `Sua semana · ${o.storeName}`,
-    body: `${digestNumbers(o.stats)} Próximo passo: ${step.text}.`,
+    body: `${digestNumbers(o.stats, o.garage)} Próximo passo: ${step.text}.`,
     url: step.href,
     // tag própria por loja: não esconde o aviso de pedido novo
     tag: `vitraa-semana-${o.storeId}`,

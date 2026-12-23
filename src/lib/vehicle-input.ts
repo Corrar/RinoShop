@@ -51,7 +51,7 @@ export const vehicleInput = (now = new Date()) => {
       yearMade: intField({ min: 1900, max: top, label: "um ano" }),
       yearModel: intField({ min: 1900, max: top + 1, label: "um ano" }),
       km: intField({ max: 3_000_000, label: "a quilometragem em número" }),
-      price: moneyField({ label: "o preço" }),
+      price: moneyField({ label: "o preço", max: 1_000_000_000 /* R$ 10 milhões: caminhão novo passa de 1 */ }),
       fuel: code(FUELS),
       gearbox: code(GEARBOXES),
       color: text(24).default(""),

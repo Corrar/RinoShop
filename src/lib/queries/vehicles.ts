@@ -22,3 +22,8 @@ export async function vehicleContacts(storeId: string, ids: string[]): Promise<M
   });
   return new Map(rows.map((r) => [r.refId as string, r._count._all]));
 }
+
+/** Garagem sem produto à venda: a página não tem sacola, então as peças de divulgação não falam em pedido */
+export async function isGarageOnly(store: { id: string; sellsVehicles: boolean }): Promise<boolean> {
+  return store.sellsVehicles && (await db.product.count({ where: { storeId: store.id, available: true } })) === 0;
+}

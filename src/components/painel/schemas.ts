@@ -74,8 +74,9 @@ export const hoursSchema = z
 export const moneyField = ({
   required = false,
   min = 0,
+  max = MAX_MONEY_CENTS,
   label = "o valor",
-}: { required?: boolean; min?: number; label?: string } = {}) =>
+}: { required?: boolean; min?: number; max?: number; label?: string } = {}) =>
   z
     .union([z.string(), z.number(), z.null(), z.undefined()])
     // .optional(): no zod 4 a chave pode faltar no FormData (campo escondido ou desabilitado);
@@ -99,8 +100,8 @@ export const moneyField = ({
         ctx.addIssue({ code: "custom", message: min > 0 ? `Informe ${label} maior que ${money(min - 1)}.` : "O valor não pode ser negativo." });
         return z.NEVER;
       }
-      if (cents > MAX_MONEY_CENTS) {
-        ctx.addIssue({ code: "custom", message: `Valor alto demais (máximo ${money(MAX_MONEY_CENTS)}).` });
+      if (cents > max) {
+        ctx.addIssue({ code: "custom", message: `Valor alto demais (máximo ${money(max)}).` });
         return z.NEVER;
       }
       return cents;

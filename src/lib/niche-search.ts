@@ -26,7 +26,7 @@ const N = (slug: string | undefined, names: string[]): Niche[] =>
 
 /** pesquisou "garagem", "seminovos", "concessionária"…: vende veículos */
 export const isGarageNiche = (q: string) =>
-  /^(carros?|motos?|veiculos?)( usados?| novos?|$)|\bgarag(em|ens|ista)|\bsemi ?novos?\b|\bconcession|\b(loja|venda|vendo|revenda)( de)? (carros?|motos?|veiculos?|caminh)/.test(normalize(q));
+  /^(carros?|motos?|veiculos?|caminh(ao|oes))( usad[oa]s?| nov[oa]s?|$)|\bgarag(em|ens|ista)|\bsemi ?novos?\b|\bconcession|\b(loja|venda|vendo|revenda)( de)? (carros?|motos?|veiculos?|caminh(ao|oes))\b(?! ?pecas)/.test(normalize(q));
 
 export const KNOWN_NICHES: Niche[] = [
   ...N("acai-e-doces", ["Sorveteria|sorvete|gelateria", "Açaiteria|acai", "Confeitaria|bolos|doces finos", "Doceria|doces", "Bomboniere|bombonier", "Paleteria|paleta mexicana", "Casa de bolos"]),

@@ -115,9 +115,12 @@ describe("eraseAccount", () => {
     const store = await newStore(owner.id);
     const customer = await newUser();
     const o = await newOrder(store.id, customer.id);
+    // garagem: o veículo guarda nome e WhatsApp de quem negocia
+    await db.vehicle.create({ data: { storeId: store.id, brand: "Fiat", model: "Uno", contactName: "Fulano", contactPhone: "18990000000" } });
 
     const res = await eraseAccount(owner.id);
     expect(res.ok).toBe(true);
+    expect(await db.vehicle.count({ where: { storeId: store.id } })).toBe(0);
 
     const u = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
     expect(u.active).toBe(false);

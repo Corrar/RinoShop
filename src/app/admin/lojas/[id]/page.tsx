@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, BadgeCheck, Eye, MessageCircle, Wallet, Package, Ticket, Star, Heart } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BadgeCheck, Car, Eye, MessageCircle, Wallet, Package, Ticket, Star, Heart } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, Sunken } from "@/components/ui/card";
 import { Table } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
@@ -214,6 +214,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
               </dl>
               <div className="mt-5 flex flex-wrap gap-2">
                 <Badge><Package className="size-3" /> {s._count.products} produtos</Badge>
+                {(s.sellsVehicles || s._count.vehicles > 0) && <Badge><Car className="size-3" /> {s._count.vehicles} veículos</Badge>}
                 <Badge><Ticket className="size-3" /> {s._count.coupons} cupons</Badge>
                 <Badge><Star className="size-3" /> {s.ratingAvg.toFixed(1)} · {s._count.reviews} avaliações</Badge>
                 <Badge><Heart className="size-3" /> {s._count.favorites} favoritos</Badge>

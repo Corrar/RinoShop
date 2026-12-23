@@ -152,6 +152,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
       });
       // o parecer da verificação cita nome, documento e contatos do dono
       await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
+      // garagem: cada veículo guarda o nome e o WhatsApp de quem negocia
+      await tx.vehicle.deleteMany({ where: { storeId: { in: storeIds } } });
       // a equipe da loja (nomes e convites) sai junto
       await tx.storeStaff.deleteMany({ where: { storeId: { in: storeIds } } });
       await tx.favorite.deleteMany({ where: { userId } });
