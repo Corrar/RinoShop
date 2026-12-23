@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { date } from "@/lib/format";
+import { DEFAULT_ZONE } from "@/lib/store-zone";
 import { estimateText } from "@/lib/price-type";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { myOrdersStore, trackingHref } from "@/components/site/cart/my-orders";
@@ -51,7 +52,7 @@ export function LocalOrders({
                   </span>
                   <small className="mt-1 flex min-w-0 items-center gap-2 text-[12.5px] text-fg-2">
                     <span className="truncate">
-                      {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: o.tz ?? DEFAULT_ZONE })}
                     </span>
                     {status[o.id] && (
                       <span

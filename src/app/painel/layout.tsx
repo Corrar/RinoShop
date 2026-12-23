@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -150,7 +151,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   );
 
   // cartão da loja no topo do menu: identidade, status de agora e atalho para a vitrine
-  const hours = openState(store.openingHours);
+  const hours = openState(store.openingHours, undefined, storeZone(store.state));
   const live = store.status === "ACTIVE";
   const status = !live
     ? { tone: "bg-amber", text: "text-fg-2", label: STORE_STATUS_LABEL[store.status as StoreStatus] ?? store.status }

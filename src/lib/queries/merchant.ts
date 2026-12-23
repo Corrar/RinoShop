@@ -4,6 +4,8 @@ import type { EventSource } from "@/lib/constants";
 import { checklistItems, type ReadinessStore } from "@/lib/store-readiness";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { dayStart, localDayKey } from "@/lib/dates";
+import { zonedClock } from "@/lib/hours";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { remainingSlots } from "@/lib/ad-slots";
 import { readOrderItems } from "@/lib/orders";
 import { priceEstimate } from "@/lib/price-type";
@@ -268,7 +270,7 @@ export type OrderInsights = {
   }[];
 };
 
-export async function getOrderInsights(storeId: string, days: number | null): Promise<OrderInsights> {
+export async function getOrderInsights(storeId: string, days: number | null, tz: StoreZone = DEFAULT_ZONE): Promise<OrderInsights> {
   const since = periodStart(days);
   const range = since ? { createdAt: { gte: since } } : {};
   const prevRange = since && days ? { createdAt: { gte: new Date(since.getTime() - days * DAY), lt: since } } : null;
@@ -317,10 +319,11 @@ export async function getOrderInsights(storeId: string, days: number | null): Pr
   const stamps = [...legacyStamps, ...appOrders.map((o) => o.createdAt)];
   const byHour = Array.from({ length: 24 }, () => 0);
   const byWeekday = Array.from({ length: 7 }, () => 0);
+  // o pico é no relógio da cidade da loja
   for (const t of stamps) {
-    const local = new Date(t.getTime() - TZ_MS);
-    byHour[local.getUTCHours()]++;
-    byWeekday[local.getUTCDay()]++;
+    const { day, minutes } = zonedClock(t, tz);
+    byHour[Math.floor(minutes / 60)]++;
+    byWeekday[day]++;
   }
 
   // itens e valores (pedidos de quem tem conta)

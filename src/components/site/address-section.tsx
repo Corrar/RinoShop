@@ -11,6 +11,7 @@ import { pickMyAddress, saveMyAddress } from "@/app/(site)/perfil/address-action
 import { useAccountId } from "./account-context";
 import { saveCityCookie } from "./city-cookie";
 import { rememberPosition } from "./store-distance";
+import { nearestServedCity } from "@/lib/store-location";
 import { MapsPin } from "@/components/brand/maps-pin";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -58,13 +59,16 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   const [error, setError] = useState<string | null>(null);
   // id do endereço da conta que o formulário edita; só "Editar" preenche (GPS e novo criam outro)
   const [editId, setEditId] = useState("");
+  // cidade do app onde o GPS achou a pessoa: o endereço é de lá, e a vitrine passa a ser a de lá
+  const [gpsCity, setGpsCity] = useState<string | null>(null);
 
   const saved = customer.address.trim();
   // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
   const same = Boolean(parts.street) && formatAddress(parts) === saved;
   const inUse = list && saved ? inUseSaved(list, same ? parts : { street: saved, number: "" }, meta.savedId) : null;
 
-  function openForm(initial: AddressParts, message: string | null = null, sn = false, name = "", id = "") {
+  function openForm(initial: AddressParts, message: string | null = null, sn = false, name = "", id = "", gps: string | null = null) {
+    setGpsCity(gps);
     setDraft(initial);
     setLabel(name);
     setEditId(id);
@@ -112,18 +116,22 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
             return;
           }
           const a = data?.address;
+          const here = nearestServedCity(lat, lng);
+          const moved = here && here.slug !== city.slug ? `Você está em ${here.name}: ao salvar, mostramos as lojas de lá.` : "";
           if (!a || !a.street) {
-            openForm({ ...EMPTY_ADDRESS, neighborhood: a?.neighborhood ?? "" }, "Achamos você, mas não o nome da rua. Complete abaixo.");
+            openForm({ ...EMPTY_ADDRESS, neighborhood: a?.neighborhood ?? "" }, `Achamos você, mas não o nome da rua. Complete abaixo.${moved ? ` ${moved}` : ""}`, false, "", "", here?.slug ?? null);
             return;
           }
           const where = [a.city, a.state].filter(Boolean).join("/");
           openForm(
             { street: a.street, number: a.number, neighborhood: a.neighborhood, reference: "" },
             a.inArea
-              ? a.number
-                ? null
-                : "Confira o número da casa: o mapa nem sempre sabe."
+              ? [a.number ? "" : "Confira o número da casa: o mapa nem sempre sabe.", moved].filter(Boolean).join(" ") || null
               : `Você parece estar em ${where || "outra cidade"}. Por enquanto as lojas entregam só em ${SERVED_CITIES_TEXT}.`,
+            false,
+            "",
+            "",
+            here?.slug ?? null,
           );
         } catch {
           setMode("idle");
@@ -148,11 +156,16 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
     if (!a.street.trim()) return setError("Informe a rua.");
     if (!noNumber && !a.number.trim()) return setError("Informe o número ou marque “Sem número”.");
     saveAddress(a, userId);
+    const slug = gpsCity ?? city.slug;
+    if (slug !== city.slug) {
+      saveCityCookie(slug);
+      router.refresh();
+    }
     if (userId) {
       // logado: vai também para a conta (editar um da lista atualiza o mesmo)
       setBusy(true);
       try {
-        const res = await saveMyAddress({ ...a, label: label.trim(), city: city.slug }, editId || undefined);
+        const res = await saveMyAddress({ ...a, label: label.trim(), city: slug }, editId || undefined);
         if (res.ok) addressMetaStore.set((m) => ({ ...m, owner: userId, savedId: res.address.id }));
         else {
           addressMetaStore.set((m) => ({ ...m, owner: userId, savedId: "" }));

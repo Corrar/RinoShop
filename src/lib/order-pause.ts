@@ -1,4 +1,4 @@
-import { TIMEZONE } from "./hours";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 
 /**
  * Pausar os pedidos pelo app por um tempo: a loja volta a receber sozinha na hora marcada
@@ -27,8 +27,8 @@ export function acceptingNow(s: PauseState, now = new Date()): boolean {
 }
 
 /** "volta às 14:40" para a pausa com hora marcada que ainda vale; null nos outros casos */
-export function resumeText(s: PauseState, now = new Date()): string | null {
+export function resumeText(s: PauseState, now = new Date(), tz: StoreZone = DEFAULT_ZONE): string | null {
   if (acceptingNow(s, now) || !s.pausedUntil) return null;
-  const hhmm = new Intl.DateTimeFormat("pt-BR", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(s.pausedUntil);
+  const hhmm = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(s.pausedUntil);
   return `volta às ${hhmm}`;
 }

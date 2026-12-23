@@ -107,7 +107,7 @@ export function OrderDialog({
         <header className="flex items-start gap-3 px-5 pb-4 pt-6 sm:px-6">
           <div className="min-w-0 flex-1">
             <p className="text-[13.5px] font-medium text-fg-3">
-              Pedido {orderNumber(o.number)} · {hhmm(o.createdAt)} ({ago(o.createdAt, now)})
+              Pedido {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)} ({ago(o.createdAt, now, o.tz)})
             </p>
             <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}</h2>
             {o.status === "CANCELLED" && o.cancelReason && (

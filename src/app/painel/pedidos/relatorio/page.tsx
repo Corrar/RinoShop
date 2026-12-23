@@ -1,3 +1,4 @@
+import { storeZone, type StoreZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BellRing, Bike, Clock, ReceiptText, ShoppingBag, Store as StoreIcon, TicketPercent } from "lucide-react";
@@ -22,7 +23,8 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
   const sp = await searchParams;
   const { store } = await requireMerchant();
   const period = resolvePeriod(sp.periodo);
-  const data = await getOrderInsights(store.id, period.days);
+  const tz = storeZone(store.state);
+  const data = await getOrderInsights(store.id, period.days, tz);
   const periodText = period.days ? `nos últimos ${period.days} dias` : "desde o início";
   const hrefFor = (key: string) => (key === "30" ? "/painel/pedidos/relatorio" : `/painel/pedidos/relatorio?periodo=${key}`);
 
@@ -62,7 +64,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </div>
         </section>
       ) : (
-        <Insights data={data} periodText={periodText} slug={store.slug} />
+        <Insights tz={tz} data={data} periodText={periodText} slug={store.slug} />
       )}
 
       <section className={cn(SURFACE, "flex items-center gap-3 px-5 py-4")}>
@@ -86,7 +88,7 @@ function btn(kind: "dark" | "line") {
   );
 }
 
-function Insights({ data, periodText, slug }: { data: OrderInsights; periodText: string; slug: string }) {
+function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodText: string; slug: string; tz: StoreZone }) {
   const coverage = data.sent ? data.valued / data.sent : 0;
   return (
     <>
@@ -125,7 +127,7 @@ function Insights({ data, periodText, slug }: { data: OrderInsights; periodText:
         </div>
       </div>
 
-      <RecentOrders data={data} slug={slug} />
+      <RecentOrders data={data} slug={slug} tz={tz} />
     </>
   );
 }
@@ -295,7 +297,7 @@ function Fulfillment({ data }: { data: OrderInsights }) {
 
 /* ------------------------------ últimos pedidos ------------------------------ */
 
-function RecentOrders({ data, slug }: { data: OrderInsights; slug: string }) {
+function RecentOrders({ data, slug, tz }: { data: OrderInsights; slug: string; tz: StoreZone }) {
   if (!data.recent.length) return null;
   return (
     <section className={cn(SURFACE, "px-5 pt-5 sm:px-6 sm:pt-6")}>
@@ -324,7 +326,7 @@ function RecentOrders({ data, slug }: { data: OrderInsights; slug: string }) {
                   {more > 0 && <span className="text-fg-3"> + {more}</span>}
                 </p>
                 <p className="mt-0.5 text-[12.5px] text-fg-3">
-                  {date(o.createdAt, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {date(o.createdAt, { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}
                   {" · "}
                   {o.mode === "DELIVERY" ? "Entrega" : o.mode === "PICKUP" ? "Retirada" : "A combinar"}
                   {o.couponCode && (

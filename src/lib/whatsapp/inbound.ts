@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { NO_HOURS_LABEL, openState } from "@/lib/hours";
+import { storeZone } from "@/lib/store-zone";
 import { orderToken } from "@/lib/orders";
 import { siteUrl } from "@/lib/site";
 import { WhatsAppAuthError, sendHealth, sendText } from "./api";
@@ -58,7 +59,7 @@ async function onInbound(ev: Extract<WebhookEvent, { kind: "inbound" }>) {
   if (decision === "order-ack" && mine) {
     body = orderAckText({ number: mine.number ?? 0, storeName: conn.store.name, link: trackingUrl(mine, conn.store.slug) });
   } else {
-    const state = openState(conn.store.openingHours, now);
+    const state = openState(conn.store.openingHours, now, storeZone(conn.store.state));
     const unknown = state.label === NO_HOURS_LABEL;
     body = greetingText({
       storeName: conn.store.name,

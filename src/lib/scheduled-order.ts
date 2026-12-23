@@ -1,5 +1,6 @@
 import { parseHours } from "@/lib/hours";
 import { isTimedSlot, minutesNow, parseSlot, slotDay, slotDays } from "@/lib/preferred-slot";
+import { DEFAULT_ZONE, ZONE_UTC_HOURS, type StoreZone } from "@/lib/store-zone";
 import type { StoreKind } from "@/lib/verticals";
 
 /**
@@ -35,13 +36,13 @@ function timesOf(turns: [string, string][], after: number): string[] {
 /** `sells`: os itens da sacola são vendidos nessa hora? (produto com dia ou horário próprio) */
 type Sells = (at: Date) => boolean;
 
-function openDays(openingHours: string | null | undefined, now: Date, lead: number, take: number, sells: Sells = () => true): ScheduleDay[] {
+function openDays(openingHours: string | null | undefined, now: Date, lead: number, take: number, tz: StoreZone, sells: Sells = () => true): ScheduleDay[] {
   const hours = parseHours(openingHours);
-  return slotDays(now)
+  return slotDays(now, tz)
     .map((d, i) => ({
       ...d,
-      times: timesOf(hours[String(new Date(`${d.day}T12:00:00Z`).getUTCDay())] ?? [], i === 0 ? minutesNow(now) + lead : 0).filter((t) =>
-        sells(slotInstant(`${d.day}|${t}`)!),
+      times: timesOf(hours[String(new Date(`${d.day}T12:00:00Z`).getUTCDay())] ?? [], i === 0 ? minutesNow(now, tz) + lead : 0).filter((t) =>
+        sells(slotInstant(`${d.day}|${t}`, tz)!),
       ),
     }))
     .filter((d) => d.times.length > 0)
@@ -49,13 +50,13 @@ function openDays(openingHours: string | null | undefined, now: Date, lead: numb
 }
 
 /** Próximos dias abertos com os horários que o cliente pode escolher */
-export const scheduleDays = (openingHours: string | null | undefined, now = new Date(), sells?: Sells) => openDays(openingHours, now, LEAD, DAYS, sells);
+export const scheduleDays = (openingHours: string | null | undefined, now = new Date(), sells?: Sells, tz: StoreZone = DEFAULT_ZONE) => openDays(openingHours, now, LEAD, DAYS, tz, sells);
 
 /** O servidor confere: mesmo cálculo da sacola, sem a folga (o cliente pode ter demorado a enviar). Um dia a mais: sem a folga, hoje ainda pode contar */
-export function isScheduleTime(openingHours: string | null | undefined, raw: string | null | undefined, now = new Date(), sells?: Sells): boolean {
+export function isScheduleTime(openingHours: string | null | undefined, raw: string | null | undefined, now = new Date(), sells?: Sells, tz: StoreZone = DEFAULT_ZONE): boolean {
   const s = parseSlot(raw);
   if (!s?.time) return false;
-  return openDays(openingHours, now, 0, DAYS + 1, sells).some((d) => d.day === s.day && d.times.includes(s.time));
+  return openDays(openingHours, now, 0, DAYS + 1, tz, sells).some((d) => d.day === s.day && d.times.includes(s.time));
 }
 
 /** Serviço tem a agenda dele; encomenda já vai com a loja fechada e tem prazo próprio */
@@ -67,14 +68,14 @@ type Slotted = { preferredSlot: string | null; slotMinutes?: number | null };
 /** Pedido agendado (hora sem duração); com duração é atendimento marcado de serviço */
 export const isScheduled = (o: Slotted) => isTimedSlot(o.preferredSlot) && !o.slotMinutes;
 
-/** Momento combinado (o horário de Brasília não muda no verão desde 2019) */
-export function slotInstant(raw: string | null | undefined): Date | null {
+/** Momento combinado, no relógio da cidade da loja */
+export function slotInstant(raw: string | null | undefined, tz: StoreZone = DEFAULT_ZONE): Date | null {
   const s = parseSlot(raw);
-  return s?.time ? new Date(`${s.day}T${s.time}:00-03:00`) : null;
+  return s?.time ? new Date(`${s.day}T${s.time}:00-0${ZONE_UTC_HOURS[tz]}:00`) : null;
 }
 
 /** Pedido agendado que já está na hora de preparar */
-export function scheduleDue(o: Slotted, now = new Date()): boolean {
-  const at = isScheduled(o) ? slotInstant(o.preferredSlot) : null;
+export function scheduleDue(o: Slotted & { tz?: StoreZone }, now = new Date()): boolean {
+  const at = isScheduled(o) ? slotInstant(o.preferredSlot, o.tz) : null;
   return at !== null && at.getTime() - now.getTime() <= SCHEDULE_PREP_MIN * 60_000;
 }

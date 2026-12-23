@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listingStoreWhere } from "@/lib/city";
 import { openState } from "@/lib/hours";
+import { storeZone } from "@/lib/store-zone";
 import type { CategoryLite } from "./category-lite";
 
 /* Produtos em vitrine (Top 10, ofertas, busca): seleção, cartão e limites por loja */
@@ -52,6 +53,7 @@ export const tileSelect = {
       logoUrl: true,
       brandColor: true,
       openingHours: true,
+      state: true,
       deliveryAvailable: true,
       deliveryFee: true,
       deliveryTimeMin: true,
@@ -83,7 +85,7 @@ export function toTile(r: TileRow, now: Date): ProductTileData {
       name: r.store.name,
       logoUrl: r.store.logoUrl,
       brandColor: r.store.brandColor,
-      ...(({ open, label }) => ({ open, openLabel: label }))(openState(r.store.openingHours, now)),
+      ...(({ open, label }) => ({ open, openLabel: label }))(openState(r.store.openingHours, now, storeZone(r.store.state))),
       deliveryAvailable: r.store.deliveryAvailable,
       deliveryFee: r.store.deliveryFee,
       deliveryTimeMin: r.store.deliveryTimeMin,

@@ -1,4 +1,5 @@
 import "server-only";
+import { storeZone, type StoreZone } from "./store-zone";
 import { createHash, randomBytes } from "node:crypto";
 import type { OrderStatus, StaffRole } from "@prisma/client";
 import { getCurrentUser } from "./auth";
@@ -179,10 +180,12 @@ export type Delivery = {
   paid: boolean;
   preferredSlot: string | null;
   slotMinutes: number | null;
+  /** fuso da cidade da loja */
+  tz: StoreZone;
   itemCount: number;
   items: { qty: number; name: string }[];
 };
-export type DoneDelivery = { id: string; number: number | null; neighborhood: string; completedAt: string };
+export type DoneDelivery = { id: string; number: number | null; neighborhood: string; completedAt: string; tz: StoreZone };
 
 /**
  * O que o entregador vê: só os pedidos dele. Nome, telefone e endereço somem da tela quando a
@@ -197,22 +200,22 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
       take: 50,
       select: {
         id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, reference: true, payment: true,
-        changeFor: true, total: true, paidAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true,
+        changeFor: true, total: true, paidAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true } },
       },
     }),
     db.order.findMany({
       where: { courierId: memberId, storeId, status: "COMPLETED", completedAt: { gte: since } },
       orderBy: { completedAt: "desc" },
       take: 100,
-      select: { id: true, number: true, neighborhood: true, completedAt: true },
+      select: { id: true, number: true, neighborhood: true, completedAt: true, store: { select: { state: true } } },
     }),
   ]);
   return {
-    open: open.map(({ paidAt, items, ...o }) => {
+    open: open.map(({ paidAt, items, store, ...o }) => {
       const lines = readOrderItems(items);
-      return { ...o, paid: paidAt !== null, openPrice: lines.some((l) => l.priceType), items: lines.map((l) => ({ qty: l.qty, name: l.name })) };
+      return { ...o, tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType), items: lines.map((l) => ({ qty: l.qty, name: l.name })) };
     }),
-    done: done.map((o) => ({ ...o, completedAt: o.completedAt!.toISOString() })),
+    done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };
 }
 

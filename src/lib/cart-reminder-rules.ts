@@ -1,6 +1,7 @@
 import type { StoredCart } from "@/components/site/cart/cart-storage";
 import type { PushPayload } from "./push";
 import { openState } from "./hours";
+import type { StoreZone } from "@/lib/store-zone";
 
 /* ==========================================================================
    Lembrete de sacola — regras puras (sem React/DOM/servidor).
@@ -73,11 +74,11 @@ export function reusablePreview<T>(last: { key: string; value: T; at: number } |
 
 /** Selo da loja no cartão, calculado na hora em que aparece (não envelhece com a página aberta) */
 export function storeStatus(
-  s: { openingHours: string | null; acceptingOrders: boolean },
+  s: { openingHours: string | null; acceptingOrders: boolean; tz?: StoreZone },
   at = new Date(),
 ): { tone: "open" | "closed" | "paused"; label: string } {
   if (!s.acceptingOrders) return { tone: "paused", label: "Pedidos pausados" };
-  const o = openState(s.openingHours, at);
+  const o = openState(s.openingHours, at, s.tz);
   return { tone: o.open ? "open" : "closed", label: o.label };
 }
 

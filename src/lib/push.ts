@@ -3,6 +3,7 @@ import { orderSlotText } from "./preferred-slot";
 import { isScheduled, scheduleDue } from "./scheduled-order";
 import { storeClosedMessage } from "./orders";
 import { etaText } from "./made-to-order";
+import { DEFAULT_ZONE, storeZone, type StoreZone } from "./store-zone";
 import { isPushEndpoint } from "./push-endpoint";
 import webpush, { WebPushError } from "web-push";
 import { after } from "next/server";
@@ -188,6 +189,8 @@ export function orderStatusPush(o: {
   /** pedido agendado: "amanhã, às 18:30" */
   scheduledWhen?: string | null;
   acceptedAt?: Date | null;
+  /** fuso da cidade da loja */
+  tz?: StoreZone;
   cancelledBy: string | null;
   cancelReason: string | null;
   /** texto do cartão fidelidade quando este pedido deu selo */
@@ -197,7 +200,7 @@ export function orderStatusPush(o: {
   switch (o.status) {
     case "ACCEPTED": {
       if (o.leadTimeDays) {
-        const eta = etaText(o.acceptedAt, o.etaMinutes);
+        const eta = etaText(o.acceptedAt, o.etaMinutes, o.tz);
         return {
           title: `${o.storeName} confirmou sua encomenda`,
           body: `A loja já está providenciando.${eta ? ` Previsão: ${eta}.` : ""} Avisamos quando ficar pronta.`,
@@ -261,7 +264,7 @@ export async function notifyOrderStatus(orderId: string) {
         completedAt: true,
         loyaltyStamped: true,
         store: {
-          select: { name: true, ...loyaltyStoreSelect },
+          select: { name: true, state: true, ...loyaltyStoreSelect },
         },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
@@ -280,7 +283,8 @@ export async function notifyOrderStatus(orderId: string) {
         loyalty = progressText(card, rules, rewardLabel(rules, product, money));
       }
     }
-    const msg = orderStatusPush({ ...o, storeName: o.store.name, loyalty, scheduledWhen: isScheduled(o) ? orderSlotText(o) : null });
+    const tz = storeZone(o.store.state);
+    const msg = orderStatusPush({ ...o, tz, storeName: o.store.name, loyalty, scheduledWhen: isScheduled(o) ? orderSlotText({ ...o, tz }) : null });
     // WhatsApp da loja conectada (só dentro da janela grátis de 24 h; não depende do push)
     if (msg) await sendOrderStatusWhatsApp(o.id, msg);
     if (msg && o.watches.length) {
@@ -337,7 +341,7 @@ export async function notifyNewOrder(orderId: string) {
         leadTimeDays: true,
         preferredSlot: true,
         slotMinutes: true,
-        storeId: true, store: { select: { name: true } },
+        storeId: true, store: { select: { name: true, state: true } },
       },
     });
     if (!o) return;
@@ -345,7 +349,7 @@ export async function notifyNewOrder(orderId: string) {
     const items = readOrderItems(o.items);
     // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
     const what = newOrderItemsText(items);
-    const when = isScheduled(o) ? orderSlotText(o) : null;
+    const when = isScheduled(o) ? orderSlotText({ ...o, tz: storeZone(o.store.state) }) : null;
     await sendPushToDesk(o.storeId, {
       title: `${o.leadTimeDays ? "Encomenda nova" : when ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
       body: `${when ? `Para ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
@@ -383,9 +387,10 @@ export async function notifyPixClaimed(orderId: string) {
 async function remindScheduledDue(orderId: string, now: Date): Promise<boolean> {
   const o = await db.order.findUnique({
     where: { id: orderId },
-    select: { number: true, customerName: true, status: true, preferredSlot: true, slotMinutes: true, items: true, storeId: true, store: { select: { name: true } } },
+    select: { number: true, customerName: true, status: true, preferredSlot: true, slotMinutes: true, items: true, storeId: true, store: { select: { name: true, state: true } } },
   });
-  if (!o || o.status !== "ACCEPTED" || !scheduleDue(o, now)) return false;
+  const tz = storeZone(o?.store.state);
+  if (!o || o.status !== "ACCEPTED" || !scheduleDue({ ...o, tz }, now)) return false;
   const claimed = await db.order.updateMany({
     where: { id: orderId, status: "ACCEPTED", OR: [{ storeRemindedAt: null }, { storeRemindedAt: { lt: db.order.fields.acceptedAt } }] },
     data: { storeRemindedAt: now },
@@ -394,7 +399,7 @@ async function remindScheduledDue(orderId: string, now: Date): Promise<boolean> 
   const what = newOrderItemsText(readOrderItems(o.items));
   await sendPushToDesk(o.storeId, {
     title: `Hora de preparar o pedido ${orderNumber(o.number)} · ${o.store.name}`,
-    body: `${o.customerName} · agendado para ${orderSlotText(o, now)}${what ? `\n${what}` : ""}`,
+    body: `${o.customerName} · agendado para ${orderSlotText({ ...o, tz }, now)}${what ? `\n${what}` : ""}`,
     url: orderPanelUrl(orderId),
     tag: "rinoshop-order-wait",
   });
@@ -411,8 +416,8 @@ export async function remindStoreIfWaiting(orderId: string, now = new Date()): P
     const cutoff = new Date(now.getTime() - ORDER_WAIT_ALERT_MIN * 60_000);
     if (await remindScheduledDue(orderId, now)) return true;
     // encomenda feita com a loja fechada: não lembra de madrugada; o lembrete vale quando ela abrir
-    const shop = await db.order.findUnique({ where: { id: orderId }, select: { store: { select: { openingHours: true } } } });
-    if (!shop || storeClosedMessage(shop.store.openingHours, now)) return false;
+    const shop = await db.order.findUnique({ where: { id: orderId }, select: { store: { select: { openingHours: true, state: true } } } });
+    if (!shop || storeClosedMessage(shop.store.openingHours, now, storeZone(shop.store.state))) return false;
     const claimed = await db.order.updateMany({
       where: { id: orderId, status: "NEW", storeRemindedAt: null, createdAt: { lte: cutoff } },
       data: { storeRemindedAt: now },
@@ -464,8 +469,9 @@ export function remindStoreLater(o: {
   acceptedAt?: Date | null;
   preferredSlot?: string | null;
   slotMinutes?: number | null;
+  tz: StoreZone;
 }) {
-  if (o.status === "ACCEPTED" && scheduleDue({ preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes })) {
+  if (o.status === "ACCEPTED" && scheduleDue({ preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes, tz: o.tz })) {
     if (!o.storeRemindedAt || (o.acceptedAt && o.storeRemindedAt < o.acceptedAt)) after(() => remindStoreIfWaiting(o.id));
     return;
   }

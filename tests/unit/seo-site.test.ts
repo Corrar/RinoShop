@@ -20,6 +20,13 @@ describe("dados estruturados do Vitraa (Google)", () => {
     });
   });
 
+  it("cada cidade no estado dela", () => {
+    const [org] = siteJsonLd(BASE) as { areaServed: { name: string; containedInPlace: { name: string } }[] }[];
+    const uf = (n: string) => org.areaServed.find((c) => c.name === n)?.containedInPlace.name;
+    expect(uf("Rinópolis")).toBe("São Paulo");
+    expect(uf("Três Lagoas")).toBe("Mato Grosso do Sul");
+  });
+
   it("liga o perfil do Google Meu Negócio e o Instagram quando configurados (só links https)", () => {
     process.env.GOOGLE_BUSINESS_URL = "https://maps.app.goo.gl/abc123";
     process.env.VITRAA_INSTAGRAM_URL = "javascript:alert(1)";

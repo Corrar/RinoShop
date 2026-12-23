@@ -18,7 +18,7 @@ const TIMEOUT_MS = 8_000;
 export type NicheVerdict = { real: boolean; name: string; slug: string | null };
 type Cat = { slug: string; name: string };
 
-const system = (cats: Cat[]) => `Você ajuda no cadastro de empresas do Vitraa, um marketplace do comércio local de cidades pequenas do interior de São Paulo.
+const system = (cats: Cat[]) => `Você ajuda no cadastro de empresas do Vitraa, um marketplace do comércio local de cidades pequenas do interior de São Paulo e de Mato Grosso do Sul.
 
 O lojista digitou o ramo da empresa dele. Decida pela ferramenta ${TOOL}:
 - real: true só se for um tipo de comércio, serviço ou negócio local que existe de verdade no Brasil (ex.: cutelaria, vidraçaria, bicicletaria, chaveiro). false para palavra inventada, sem sentido, nome próprio de marca ou pessoa, xingamento, piada, frase que não é um ramo, ou atividade ilegal.

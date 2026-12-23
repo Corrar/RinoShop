@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import { db } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { siteUrl } from "@/lib/site";
@@ -23,9 +24,10 @@ export async function GET(_req: Request, ctx: RouteContext<"/calendario/[token]/
       return new Response("Too many requests", { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
     if (!isCalendarToken(token)) return notFound();
     // loja apagada ou dono desativado: a agenda para de responder
-    const store = await db.store.findFirst({ where: { calendarToken: token, deletedAt: null, owner: { active: true } }, select: { id: true, name: true } });
+    const store = await db.store.findFirst({ where: { calendarToken: token, deletedAt: null, owner: { active: true } }, select: { id: true, name: true, state: true } });
     if (!store) return notFound();
-    body = buildCalendar(store.name, await calendarOrders(store.id), `${siteUrl()}/painel/pedidos`);
+    const tz = storeZone(store.state);
+    body = buildCalendar(store.name, await calendarOrders(store.id, undefined, tz), `${siteUrl()}/painel/pedidos`, undefined, tz);
   } catch (e) {
     console.error(JSON.stringify({ event: "calendar_feed_failed", error: e instanceof Error ? e.name : "erro" }));
     return new Response("Temporarily unavailable", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300", "X-Robots-Tag": "noindex" } });

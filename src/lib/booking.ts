@@ -1,5 +1,6 @@
 import { parseHours } from "./hours";
 import { minutesNow, slotDay, type SlotPeriod } from "./preferred-slot";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 
 /**
  * Horário marcado: a loja de serviço troca a agenda por período (manhã/tarde/noite) por
@@ -133,6 +134,8 @@ export type FreeTimesOptions = {
   /** profissional escolhida (null = sem preferência) */
   pro: string | null;
   now?: Date;
+  /** fuso da cidade da loja */
+  tz?: StoreZone;
 };
 
 const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
@@ -151,9 +154,10 @@ function isFree(who: Professional | "none", start: number, end: number, busy: Bu
 /** Os inícios possíveis do dia: dentro do funcionamento, no passo, e depois de agora + folga */
 function starts(o: FreeTimesOptions): number[] {
   const now = o.now ?? new Date();
-  const today = slotDay(now);
+  const tz = o.tz ?? DEFAULT_ZONE;
+  const today = slotDay(now, 0, tz);
   if (o.day < today || o.minutes <= 0 || o.step <= 0) return [];
-  const min = o.day === today ? minutesNow(now) + BOOKING_LEAD_MINUTES : 0;
+  const min = o.day === today ? minutesNow(now, tz) + BOOKING_LEAD_MINUTES : 0;
   const out: number[] = [];
   for (const [a, b] of openIntervals(o.openingHours, weekdayOf(o.day))) {
     for (let t = a; t + o.minutes <= b; t += o.step) if (t >= min) out.push(t);

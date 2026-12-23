@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { SignJWT, createRemoteJWKSet, jwtVerify } from "jose";
 import { openToken, providerEnabled, redirectUri } from "./oauth";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import { eventDescription, eventTitle, slotTimes, type CalendarOrder } from "./calendar-feed";
 
 /* ==========================================================================
@@ -22,7 +23,6 @@ const AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
 const REVOKE = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
-const TIMEZONE = "America/Sao_Paulo";
 const jwks = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 
 const env = (k: string) => process.env[k]?.trim() ?? "";
@@ -181,11 +181,11 @@ async function api(accessToken: string, method: string, path: string, body?: unk
 }
 
 /** Cria a agenda "Vitraa · <loja>" na conta do lojista e devolve o id dela */
-export async function createVitraaCalendar(accessToken: string, storeName: string): Promise<string> {
+export async function createVitraaCalendar(accessToken: string, storeName: string, tz: StoreZone = DEFAULT_ZONE): Promise<string> {
   const res = await api(accessToken, "POST", "/calendars", {
     summary: `Vitraa · ${storeName.replace(/\s+/g, " ").trim()}`.slice(0, 120),
     description: "Atendimentos aceitos no Vitraa. Criada e atualizada pelo Vitraa.",
-    timeZone: TIMEZONE,
+    timeZone: tz,
   });
   const data = (await res.json().catch(() => ({}))) as { id?: string };
   if (!res.ok || !data.id) throw new CalendarError(`calendar: ${res.status}`);
@@ -212,16 +212,17 @@ export type GoogleEvent = {
 
 /** O evento do pedido no formato da API (null = pedido sem dia) */
 export function googleEvent(o: CalendarOrder, panelUrl: string): GoogleEvent | null {
-  const t = slotTimes(o.preferredSlot, o.slotMinutes);
+  const t = slotTimes(o.preferredSlot, o.slotMinutes, o.tz);
   if (!t) return null;
+  const timeZone = o.tz ?? DEFAULT_ZONE;
   return {
     id: googleEventId(o.id),
     status: "confirmed",
     summary: eventTitle(o),
     description: eventDescription(o, panelUrl),
     ...(o.mode === "DELIVERY" && o.address ? { location: o.address.replace(/\s+/g, " ").trim() } : {}),
-    start: t.allDay ? { date: iso(t.start) } : { dateTime: isoTime(t.start), timeZone: TIMEZONE },
-    end: t.allDay ? { date: iso(t.end) } : { dateTime: isoTime(t.end), timeZone: TIMEZONE },
+    start: t.allDay ? { date: iso(t.start) } : { dateTime: isoTime(t.start), timeZone },
+    end: t.allDay ? { date: iso(t.end) } : { dateTime: isoTime(t.end), timeZone },
     source: { title: "Vitraa", url: panelUrl },
   };
 }

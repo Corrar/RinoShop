@@ -10,7 +10,7 @@ import { googleEventId } from "@/lib/google-calendar";
 import { backfillStore, connectStore, disconnectStore, googleCalendarStatus, removeDeletedOrderFromGoogle, removeOrdersFromGoogle, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 
 const NAME = "Teste Vitest gcal";
-let store: { id: string; name: string };
+let store: { id: string; name: string; state: string };
 const day = slotDay(new Date(), 3);
 
 type Call = { url: string; method: string; body: string };
@@ -51,7 +51,7 @@ const connect = () =>
   });
 
 beforeAll(async () => {
-  store = await db.store.findFirstOrThrow({ where: { slug: "acai-tropical" }, select: { id: true, name: true } });
+  store = await db.store.findFirstOrThrow({ where: { slug: "acai-tropical" }, select: { id: true, name: true, state: true } });
 });
 beforeEach(() => {
   calls = [];

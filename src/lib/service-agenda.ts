@@ -5,6 +5,7 @@
  * Puro (sem servidor); a contagem no banco fica em service-agenda-server.ts.
  */
 import { parseSlot, slotDays } from "./preferred-slot";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 
 export const AGENDA_PERIODS = ["MORNING", "AFTERNOON", "EVENING"] as const;
 export type AgendaPeriod = (typeof AGENDA_PERIODS)[number];
@@ -64,8 +65,8 @@ function dayState(a: Agenda, counts: SlotCounts, day: string): DayAvailability["
 }
 
 /** Os dias que o cliente pode escolher, com o estado de cada período */
-export function availability(a: Agenda, counts: SlotCounts, now = new Date()): DayAvailability[] {
-  return slotDays(now).map(({ day, label }) => ({ day, label, periods: dayState(a, counts, day) }));
+export function availability(a: Agenda, counts: SlotCounts, now = new Date(), tz: StoreZone = DEFAULT_ZONE): DayAvailability[] {
+  return slotDays(now, tz).map(({ day, label }) => ({ day, label, periods: dayState(a, counts, day) }));
 }
 
 /** Motivo para recusar o período escolhido (null = pode) */

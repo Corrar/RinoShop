@@ -4,6 +4,7 @@
  */
 import { OPEN_ORDER_STATUS } from "@/lib/constants";
 import { isScheduled, slotInstant } from "@/lib/scheduled-order";
+import type { StoreZone } from "@/lib/store-zone";
 
 /** Pedido em andamento só ocupa o topo nas primeiras 24 h (encomenda ou pedido esquecido não) */
 export const LIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -15,15 +16,15 @@ const MAX_DEVICE_LOOKUPS = 5;
 const open = new Set<string>(OPEN_ORDER_STATUS);
 
 /** Pedidos pelo app, ainda abertos, das últimas 24 h (a lista já vem do mais recente). Agendado conta da hora combinada */
-export function liveOrders<T extends { channel: string; status: string; createdAt: Date; preferredSlot?: string | null; slotMinutes?: number | null }>(orders: readonly T[], now: Date): T[] {
+export function liveOrders<T extends { channel: string; status: string; createdAt: Date; preferredSlot?: string | null; slotMinutes?: number | null; tz?: StoreZone }>(orders: readonly T[], now: Date): T[] {
   const since = now.getTime() - LIVE_WINDOW_MS;
   return orders.filter((o) => o.channel === "APP" && open.has(o.status) && startOf(o) >= since).slice(0, MAX_LIVE);
 }
 
 /** De quando contar as 24 h: do pedido, ou da hora combinada no agendado */
-function startOf(o: { createdAt: Date; preferredSlot?: string | null; slotMinutes?: number | null }): number {
+function startOf(o: { createdAt: Date; preferredSlot?: string | null; slotMinutes?: number | null; tz?: StoreZone }): number {
   const slot = { preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes };
-  const when = isScheduled(slot) ? slotInstant(slot.preferredSlot) : null;
+  const when = isScheduled(slot) ? slotInstant(slot.preferredSlot, o.tz) : null;
   return Math.max(o.createdAt.getTime(), when?.getTime() ?? 0);
 }
 

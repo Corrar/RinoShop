@@ -1,4 +1,5 @@
 import "server-only";
+import { storeZone } from "@/lib/store-zone";
 import { slotText } from "@/lib/preferred-slot";
 import { isScheduled } from "@/lib/scheduled-order";
 import { db } from "@/lib/db";
@@ -46,11 +47,11 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       slotMinutes: true,
       createdAt: true,
       items: true,
-      store: { select: { name: true, logoUrl: true, brandColor: true } },
+      store: { select: { name: true, logoUrl: true, brandColor: true, state: true } },
     },
   });
   if (!rows.length) return { live: [], reorders: [] };
-  const orders = rows.map((o) => ({ ...o, items: readOrderItems(o.items) }));
+  const orders = rows.map((o) => ({ ...o, tz: storeZone(o.store.state), items: readOrderItems(o.items) }));
 
   const storeIds = [...new Set(orders.map((o) => o.storeId))];
   const stores = await db.store.findMany({
@@ -66,7 +67,7 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       status: o.status,
       mode: o.mode,
       leadTimeDays: o.leadTimeDays,
-      scheduledWhen: isScheduled(o) ? slotText(o.preferredSlot, now) : null,
+      scheduledWhen: isScheduled(o) ? slotText(o.preferredSlot, now, { tz: o.tz }) : null,
       store: o.store,
     })),
     reorders: pickReorders(orders, new Set(cards.keys())).map((o) => ({

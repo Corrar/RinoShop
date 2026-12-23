@@ -33,6 +33,8 @@ export function stem(w: string): string {
 
 /** Expressões compostas reescritas da mesma forma no índice e na consulta */
 export const PHRASES: [RegExp, string][] = [
+  // cidade atendida: "pizza três lagoas" acha pizza ("três" sozinho continua valendo: "três queijos")
+  [/\b(tres|3) lago?a?s?\b/g, "cidade"],
   [/\bcachorros? quentes?\b/g, "hotdog lanche"],
   [/\bhot dogs?\b/g, "hotdog"],
   [/\bpet ?shops?\b/g, "petshop"],

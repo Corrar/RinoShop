@@ -3,6 +3,7 @@ import { VerifiedBadge } from "@/components/brand/verified-badge";
 import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { LiveDot } from "@/components/ui/badge";
 import { openState } from "@/lib/hours";
+import { storeZone } from "@/lib/store-zone";
 import { money } from "@/lib/format";
 import { cn, splitForBadge } from "@/lib/utils";
 
@@ -17,6 +18,8 @@ export type PreviewStore = {
   neighborhood: string;
   /** cidade da loja (padrão: a primeira do app) */
   city?: string;
+  /** UF da loja (decide o fuso do "aberta agora") */
+  state?: string;
   openingHours: string;
   ratingAvg: number;
   ratingCount: number;
@@ -83,7 +86,7 @@ function CouponPill({ label }: { label: string }) {
 
 /** Linha da loja como aparece na listagem do app (início, busca, categorias) — estilo iFood */
 export function StoreListingPreview({ store, className }: { store: PreviewStore; className?: string }) {
-  const open = openState(store.openingHours);
+  const open = openState(store.openingHours, undefined, storeZone(store.state));
   const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (
@@ -120,7 +123,7 @@ export function StoreListingPreview({ store, className }: { store: PreviewStore;
 
 /** Topo da página da loja (/loja/[slug]) */
 export function StoreHeaderPreview({ store, className }: { store: PreviewStore; className?: string }) {
-  const open = openState(store.openingHours);
+  const open = openState(store.openingHours, undefined, storeZone(store.state));
   const time = timeText(store);
   const name = store.name.trim() || "Nome da sua loja";
   return (

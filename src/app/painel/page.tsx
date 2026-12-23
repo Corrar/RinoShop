@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -128,7 +129,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const rankedChannels = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views);
   const topChannel = rankedChannels[0];
   const maxShare = totals.views ? channels[topChannel.key].views / totals.views : 0;
-  const hours = openState(store.openingHours, now);
+  const hours = openState(store.openingHours, now, storeZone(store.state));
   const live = store.status === "ACTIVE";
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
 

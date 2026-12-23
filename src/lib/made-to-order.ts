@@ -1,3 +1,4 @@
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import { date } from "./format";
 
 /**
@@ -57,9 +58,9 @@ export function etaDate(acceptedAt: Date | string | null | undefined, minutes: n
 }
 
 /** "cerca de 30 min" | "até 18/12" (no fuso da loja) */
-export function etaText(acceptedAt: Date | string | null | undefined, minutes: number | null | undefined): string | null {
+export function etaText(acceptedAt: Date | string | null | undefined, minutes: number | null | undefined, tz: StoreZone = DEFAULT_ZONE): string | null {
   if (!minutes) return null;
   if (!isDaysEta(minutes)) return `cerca de ${minutes} min`;
   const when = etaDate(acceptedAt ?? new Date(), minutes);
-  return when ? `até ${date(when, { day: "2-digit", month: "2-digit" })}` : null;
+  return when ? `até ${date(when, { day: "2-digit", month: "2-digit", timeZone: tz })}` : null;
 }

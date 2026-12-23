@@ -1,4 +1,5 @@
 import { zonedClock } from "./hours";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 
 /**
  * Produto vendido só em alguns dias ou horários (almoço executivo, café da manhã, rodízio de quinta).
@@ -28,8 +29,8 @@ export function parseSaleHours(raw: unknown): SaleWindow | null {
   return days.length === 7 && from === to ? null : { days, from: from === to ? "00:00" : from, to: from === to ? "00:00" : to };
 }
 
-function inWindow(w: SaleWindow, at: Date): boolean {
-  const { day, minutes } = zonedClock(at);
+function inWindow(w: SaleWindow, at: Date, tz: StoreZone = DEFAULT_ZONE): boolean {
+  const { day, minutes } = zonedClock(at, tz);
   const [a, b] = [min(w.from), min(w.to)];
   if (a === b) return w.days.includes(day);
   if (a < b) return w.days.includes(day) && minutes >= a && minutes < b;
@@ -38,7 +39,7 @@ function inWindow(w: SaleWindow, at: Date): boolean {
 }
 
 /** À venda neste momento? Combo tem a regra dele e a de cada item: todas precisam valer */
-export const onSaleAt = (windows: readonly SaleWindow[] | undefined, at: Date) => (windows ?? []).every((w) => inWindow(w, at));
+export const onSaleAt = (windows: readonly SaleWindow[] | undefined, at: Date, tz: StoreZone = DEFAULT_ZONE) => (windows ?? []).every((w) => inWindow(w, at, tz));
 
 const NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 

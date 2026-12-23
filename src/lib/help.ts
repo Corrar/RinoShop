@@ -1,4 +1,4 @@
-import { SERVED_CITIES_TEXT } from "./served-cities";
+import { SERVED_CITIES_UF_TEXT } from "./served-cities";
 
 /**
  * Perguntas frequentes da página /ajuda. Texto puro (sem HTML) para servir à página e aos
@@ -62,7 +62,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: `Em quais cidades o ${p} funciona?`,
-          a: `Em ${SERVED_CITIES_TEXT} (SP). Escolha a sua cidade no topo do site para ver as lojas dela.`,
+          a: `Em ${SERVED_CITIES_UF_TEXT}. Escolha a sua cidade no topo do site para ver as lojas dela.`,
         },
       ],
     },
