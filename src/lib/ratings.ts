@@ -1,4 +1,5 @@
 import "server-only";
+import { storeZone, type StoreZone } from "./store-zone";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { claimOrder } from "./claim-order";
@@ -43,18 +44,18 @@ export async function reviewableOrder(
   storeId: string,
   orderId: string | null = null,
   client: Client = db,
-): Promise<{ id: string; number: number | null; doneAt: Date } | null> {
+): Promise<{ id: string; number: number | null; doneAt: Date; tz: StoreZone } | null> {
   const [order, old] = await Promise.all([
     client.order.findFirst({
       where: { userId, storeId, ...doneOrder, ...(orderId ? { id: orderId } : {}) },
       orderBy: { createdAt: "desc" },
-      select: { id: true, number: true, createdAt: true, completedAt: true, review: { select: { id: true } } },
+      select: { id: true, number: true, createdAt: true, completedAt: true, review: { select: { id: true } }, store: { select: { state: true } } },
     }),
     client.review.findFirst({ where: { userId, storeId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
   if (!order || order.review) return null;
   const doneAt = order.completedAt ?? order.createdAt;
-  return old && old.createdAt >= doneAt ? null : { id: order.id, number: order.number, doneAt };
+  return old && old.createdAt >= doneAt ? null : { id: order.id, number: order.number, doneAt, tz: storeZone(order.store.state) };
 }
 
 /** Quem trabalha na loja não avalia a própria loja (igual ao dono) */
@@ -67,7 +68,7 @@ export const isStaffOf = async (userId: string, storeId: string) => (await db.st
 export async function canAskReview(storeId: string, orderId: string, userId: string | null): Promise<boolean> {
   const [store, order] = await Promise.all([
     db.store.findUnique({ where: { id: storeId }, select: { status: true, deletedAt: true, ownerId: true } }),
-    db.order.findUnique({ where: { id: orderId }, select: { createdAt: true, completedAt: true, review: { select: { id: true } } } }),
+    db.order.findUnique({ where: { id: orderId }, select: { createdAt: true, completedAt: true, review: { select: { id: true } }, store: { select: { state: true } } } }),
   ]);
   if (!store || store.status !== "ACTIVE" || store.deletedAt || store.ownerId === userId) return false;
   if (!order || order.review) return false;
@@ -82,7 +83,7 @@ export async function canAskReview(storeId: string, orderId: string, userId: str
  * escolhida em "Mudar" ou a última) ou nada (null: ainda não comprou aqui)
  */
 export type ReviewTarget =
-  | { kind: "new"; orderId: string; number: number | null; doneAt: Date }
+  | { kind: "new"; orderId: string; number: number | null; doneAt: Date; tz: StoreZone }
   | { kind: "edit"; reviewId: string; number: number | null; rating: number; comment: string; photoUrl: string | null; photoStatus: string | null };
 
 export async function reviewFormTarget(
@@ -115,7 +116,7 @@ export async function reviewFormTarget(
     if (done) return edit(done);
   }
   const order = (orderId ? await reviewableOrder(userId, storeId, orderId) : null) ?? (await reviewableOrder(userId, storeId));
-  if (order) return { kind: "new", orderId: order.id, number: order.number, doneAt: order.doneAt };
+  if (order) return { kind: "new", orderId: order.id, number: order.number, doneAt: order.doneAt, tz: order.tz };
   const last = await db.review.findFirst({ where: mine, orderBy: { createdAt: "desc" }, select });
   return last ? edit(last) : null;
 }

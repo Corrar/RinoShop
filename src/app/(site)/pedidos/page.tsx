@@ -1,3 +1,4 @@
+import type { StoreZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
@@ -6,9 +7,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { OPEN_ORDER_STATUS, orderNumber, orderStatusLabel, type OrderStatus } from "@/lib/constants";
 import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
-import { localDayKey } from "@/lib/dates";
 import { date, money } from "@/lib/format";
-import { orderSlotText } from "@/lib/preferred-slot";
+import { orderSlotText, slotDay } from "@/lib/preferred-slot";
 import { isScheduled } from "@/lib/scheduled-order";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
@@ -28,17 +28,17 @@ export const metadata: Metadata = { title: "Meus pedidos", robots: { index: fals
 
 type Order = Awaited<ReturnType<typeof getUserOrders>>[number];
 
-/** "Hoje", "Ontem" ou "12 de dezembro" (fuso de Rinópolis) */
-function dayLabel(d: Date) {
-  const key = localDayKey(d);
+/** "Hoje", "Ontem" ou "12 de dezembro" (no relógio da cidade da loja) */
+function dayLabel(d: Date, tz: StoreZone) {
+  const key = slotDay(d, 0, tz);
   const now = new Date();
-  if (key === localDayKey(now)) return "Hoje";
-  if (key === localDayKey(new Date(now.getTime() - 86_400_000))) return "Ontem";
-  return date(d, { day: "numeric", month: "long", ...(d.getUTCFullYear() !== now.getUTCFullYear() ? { year: "numeric" } : {}) });
+  if (key === slotDay(now, 0, tz)) return "Hoje";
+  if (key === slotDay(now, -1, tz)) return "Ontem";
+  return date(d, { day: "numeric", month: "long", timeZone: tz, ...(d.getUTCFullYear() !== now.getUTCFullYear() ? { year: "numeric" } : {}) });
 }
 
 const isOpen = (o: Order) => o.channel === "APP" && OPEN_ORDER_STATUS.includes(o.status as OrderStatus);
-const hhmm = (d: Date) => date(d, { hour: "2-digit", minute: "2-digit" });
+const hhmm = (d: Date, tz: StoreZone) => date(d, { hour: "2-digit", minute: "2-digit", timeZone: tz });
 const itemsLine = (o: Order) => o.items.map((it) => `${it.qty}× ${it.name}`).join(", ");
 
 /* ---------------------------------- página --------------------------------- */
@@ -69,7 +69,7 @@ export default async function OrdersPage() {
   const past = orders.filter((o) => !isOpen(o));
   const groups: { label: string; items: Order[] }[] = [];
   for (const o of past) {
-    const label = dayLabel(o.createdAt);
+    const label = dayLabel(o.createdAt, o.tz);
     const last = groups[groups.length - 1];
     if (last?.label === label) last.items.push(o);
     else groups.push({ label, items: [o] });
@@ -225,7 +225,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-[16px] font-semibold text-ink">{o.store.name}</p>
           <p className="mt-0.5 text-[13px] text-fg-2">
-            {orderNumber(o.number)} · {hhmm(o.createdAt)}
+            {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
             {o.mode && <> · {delivery ? "Entrega" : "Retirada"}</>}
             {isScheduled(o) && <> · para {orderSlotText(o)}</>}
           </p>
@@ -289,12 +289,12 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
           <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-fg-3">
             {app ? (
               <>
-                {orderNumber(o.number)} · {hhmm(o.createdAt)}
+                {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
               </>
             ) : (
               <>
                 <WhatsAppIcon className="size-3.5 text-[#25D366]" />
-                Enviado às {hhmm(o.createdAt)}
+                Enviado às {hhmm(o.createdAt, o.tz)}
               </>
             )}
             {o.mode && <> · {o.mode === "DELIVERY" ? "Entrega" : "Retirada"}</>}

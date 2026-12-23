@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "./db";
 import { readOrderItems } from "./orders";
 import { slotDay } from "./preferred-slot";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import type { CalendarOrder } from "./calendar-feed";
 
 /** Segredo do link da agenda: 32 bytes aleatórios (43 caracteres seguros para URL) */
@@ -14,12 +15,12 @@ const PAST_DAYS = 7;
 const MAX_EVENTS = 500;
 
 /** Atendimentos aceitos com dia e período, da semana passada em diante */
-export async function calendarOrders(storeId: string, now = new Date()): Promise<CalendarOrder[]> {
+export async function calendarOrders(storeId: string, now = new Date(), tz: StoreZone = DEFAULT_ZONE): Promise<CalendarOrder[]> {
   const rows = await db.order.findMany({
     where: {
       storeId,
       status: { in: ["ACCEPTED", "READY", "COMPLETED"] },
-      preferredSlot: { gte: slotDay(now, -PAST_DAYS) },
+      preferredSlot: { gte: slotDay(now, -PAST_DAYS, tz) },
     },
     orderBy: { preferredSlot: "asc" },
     take: MAX_EVENTS,
@@ -37,5 +38,5 @@ export async function calendarOrders(storeId: string, now = new Date()): Promise
       professionalName: true,
     },
   });
-  return rows.map((o) => ({ ...o, customerName: o.customerName ?? "", customerPhone: o.customerPhone ?? "", address: o.address ?? "", items: readOrderItems(o.items) }));
+  return rows.map((o) => ({ ...o, tz, customerName: o.customerName ?? "", customerPhone: o.customerPhone ?? "", address: o.address ?? "", items: readOrderItems(o.items) }));
 }

@@ -17,7 +17,7 @@ export type Connection = {
   autoReply: boolean;
   statusUpdates: boolean;
   greeting: string;
-  store: { name: string; slug: string; openingHours: string };
+  store: { name: string; slug: string; openingHours: string; state: string };
 };
 
 /** Loja conectada dona deste número (o id vem em todo aviso da Meta); null = desconhecido ou desconectado */
@@ -33,7 +33,7 @@ export async function connByPhoneNumberId(phoneNumberId: string): Promise<Connec
       autoReply: true,
       statusUpdates: true,
       greeting: true,
-      store: { select: { name: true, slug: true, openingHours: true } },
+      store: { select: { name: true, slug: true, openingHours: true, state: true } },
     },
   });
   if (!row || row.status !== "CONNECTED") return null;

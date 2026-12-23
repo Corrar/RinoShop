@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { storeZone } from "@/lib/store-zone";
 import { z } from "zod";
 import type { StoreFacts } from "./checks";
 import type { StoreImage } from "./images";
@@ -40,7 +41,7 @@ export type AgentVerdict = z.infer<typeof verdictSchema>;
 
 export type AgentResult = { verdict: AgentVerdict; sources: { title: string; url: string }[]; model: string };
 
-const SYSTEM = `Você confere lojas que acabaram de se cadastrar no Vitraa, um marketplace local de cidades pequenas do interior de São Paulo (comércio de bairro: lanchonetes, salões, lojas de roupa, assistências, pet shops, farmácias, MEIs e autônomos).
+const SYSTEM = `Você confere lojas que acabaram de se cadastrar no Vitraa, um marketplace local de cidades pequenas do interior de São Paulo e de Mato Grosso do Sul (comércio de bairro: lanchonetes, salões, lojas de roupa, assistências, pet shops, farmácias, MEIs e autônomos).
 
 Seu trabalho é dizer se o cadastro parece de um negócio real e legítimo, para ele entrar no ar sem esperar uma pessoa. A maioria dos cadastros é de gente honesta e pequena: muitos não têm site, alguns usam CPF (autônomo), o Instagram pode não abrir e o catálogo costuma estar vazio no dia do cadastro. Nada disso sozinho é motivo para segurar.
 
@@ -111,7 +112,7 @@ function webTools(facts: StoreFacts): Anthropic.Beta.Messages.BetaToolUnion[] {
       type: "web_search_20260318",
       name: "web_search",
       max_uses: 5,
-      user_location: { type: "approximate", city: facts.store.city, country: "BR", timezone: "America/Sao_Paulo" },
+      user_location: { type: "approximate", city: facts.store.city, country: "BR", timezone: storeZone(facts.store.state) },
     },
     // só abre endereços que já apareceram na conversa (os links da loja ou resultados da busca)
     { type: "web_fetch_20260318", name: "web_fetch", max_uses: 3, max_content_tokens: 12_000 },
@@ -231,7 +232,7 @@ export async function runVerificationAgent(
 const confirmSchema = z.object({ confirm: z.boolean(), reason: cut(400) });
 export type RejectionCheck = z.infer<typeof confirmSchema>;
 
-const CONFIRM_SYSTEM = `Você é o revisor final da verificação de lojas do Vitraa, um marketplace local do interior de São Paulo. Outro analista propôs RECUSAR um cadastro. Se você confirmar, a loja é recusada na hora, sem uma pessoa olhar antes (o lojista ainda pode pedir revisão ao suporte).
+const CONFIRM_SYSTEM = `Você é o revisor final da verificação de lojas do Vitraa, um marketplace local do interior de São Paulo e de Mato Grosso do Sul. Outro analista propôs RECUSAR um cadastro. Se você confirmar, a loja é recusada na hora, sem uma pessoa olhar antes (o lojista ainda pode pedir revisão ao suporte).
 
 Confirme só se houver evidência concreta e forte de pelo menos um destes: cadastro falso ou de teste, golpe ou fraude (dados de outra empresa, documento inexistente ou baixado usado como se fosse ativo, cópia de loja conhecida), conteúdo ofensivo, ou atividade proibida no Vitraa (armas e munição, drogas ilícitas, conteúdo adulto, jogos de azar, produtos piratas ou falsificados, animais silvestres, remédio controlado fora de farmácia).
 

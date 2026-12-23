@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
@@ -44,6 +45,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
       <OrderBoard
         team={store.slug}
         initial={orders}
+        tz={storeZone(store.state)}
         acceptingOrders={acceptingNow(store)}
         pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
         storeName={store.name}

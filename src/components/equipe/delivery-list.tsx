@@ -80,7 +80,7 @@ export function DeliveryList({ open, done, storeCity, storePhone, pushKey }: { o
                 <b className="font-semibold tabular-nums text-ink">{orderNumber(d.number)}</b>
                 <span className="min-w-0 flex-1 truncate text-fg-2">{d.neighborhood}</span>
                 <span className="tabular-nums text-fg-3">
-                  {new Date(d.completedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}
+                  {new Date(d.completedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: d.tz })}
                 </span>
               </li>
             ))}

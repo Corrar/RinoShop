@@ -1,5 +1,6 @@
 "use server";
 
+import { storeZone } from "@/lib/store-zone";
 import { removeDeletedOrderFromGoogle, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { ETA_MAX_MINUTES } from "@/lib/made-to-order";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
@@ -153,7 +154,7 @@ export async function setAcceptingOrders(accepting: boolean, minutes?: number | 
   await db.store.update({ where: { id: store.id }, data: { acceptingOrders: accepting, pausedUntil: until } });
   revalidatePath("/painel", "layout");
   revalidatePath(`/loja/${store.slug}`);
-  const back = until ? resumeText({ acceptingOrders: false, pausedUntil: until }) : null;
+  const back = until ? resumeText({ acceptingOrders: false, pausedUntil: until }, undefined, storeZone(store.state)) : null;
   return {
     ok: true,
     pausedUntil: until?.toISOString() ?? null,

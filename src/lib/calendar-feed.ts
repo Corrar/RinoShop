@@ -6,6 +6,7 @@ import { orderNumber } from "./constants";
 import { phone } from "./format";
 import { parseSlot } from "./preferred-slot";
 import { DEFAULT_SLOT_MINUTES } from "./booking";
+import { DEFAULT_ZONE, ZONE_UTC_HOURS, type StoreZone } from "./store-zone";
 import { answerText, type Answered } from "./service-questions";
 
 export type CalendarItem = { name: string; qty: number; note: string; options: { name: string }[]; answers?: Answered[] };
@@ -22,14 +23,14 @@ export type CalendarOrder = {
   /** hora marcada: duração do atendimento e quem atende */
   slotMinutes?: number | null;
   professionalName?: string | null;
+  /** fuso da cidade da loja */
+  tz?: StoreZone;
 };
 
-/** Período → horas de São Paulo (início, fim). "ANY" é dia inteiro. */
+/** Período → horas na cidade da loja (início, fim). "ANY" é dia inteiro. */
 const PERIOD_HOURS = { MORNING: [8, 12], AFTERNOON: [13, 18], EVENING: [18, 21] } as const;
 /** tamanho máximo do texto no link "Adicionar ao Google Agenda" */
 const LINK_DETAILS_MAX = 600;
-/** São Paulo é UTC−3 o ano todo (sem horário de verão desde 2019) */
-const SP_OFFSET_HOURS = 3;
 
 const pad = (n: number, len = 2) => String(n).padStart(len, "0");
 const utcStamp = (d: Date) =>
@@ -70,22 +71,23 @@ export function icsFold(line: string): string {
 }
 
 /** Início e fim do evento: período (ou hora marcada) em UTC, ou as datas (fim exclusivo) de um dia inteiro */
-export function slotTimes(slot: string | null | undefined, minutes?: number | null): { allDay: boolean; start: string; end: string } | null {
+export function slotTimes(slot: string | null | undefined, minutes?: number | null, tz: StoreZone = DEFAULT_ZONE): { allDay: boolean; start: string; end: string } | null {
   const s = parseSlot(slot);
   if (!s) return null;
+  const offset = ZONE_UTC_HOURS[tz];
   const [y, m, d] = s.day.split("-").map(Number);
   if (s.time !== undefined) {
     const startMin = Number(s.time.slice(0, 2)) * 60 + Number(s.time.slice(3, 5));
     const len = minutes && minutes > 0 ? minutes : DEFAULT_SLOT_MINUTES;
-    const at = (min: number) => utcStamp(new Date(Date.UTC(y, m - 1, d, SP_OFFSET_HOURS, min)));
+    const at = (min: number) => utcStamp(new Date(Date.UTC(y, m - 1, d, offset, min)));
     return { allDay: false, start: at(startMin), end: at(startMin + len) };
   }
   if (s.period === "ANY") return { allDay: true, start: dateStamp(new Date(Date.UTC(y, m - 1, d))), end: dateStamp(new Date(Date.UTC(y, m - 1, d + 1))) };
   const [from, to] = PERIOD_HOURS[s.period];
   return {
     allDay: false,
-    start: utcStamp(new Date(Date.UTC(y, m - 1, d, from + SP_OFFSET_HOURS))),
-    end: utcStamp(new Date(Date.UTC(y, m - 1, d, to + SP_OFFSET_HOURS))),
+    start: utcStamp(new Date(Date.UTC(y, m - 1, d, from + offset))),
+    end: utcStamp(new Date(Date.UTC(y, m - 1, d, to + offset))),
   };
 }
 
@@ -125,7 +127,7 @@ export function eventDescription(o: Omit<CalendarOrder, "updatedAt">, panelUrl: 
 }
 
 /** O arquivo .ics inteiro (CRLF, linhas dobradas). Pedido sem dia fica de fora. */
-export function buildCalendar(storeName: string, orders: CalendarOrder[], panelUrl: string, now = new Date()): string {
+export function buildCalendar(storeName: string, orders: CalendarOrder[], panelUrl: string, now = new Date(), tz: StoreZone = DEFAULT_ZONE): string {
   const out: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -133,13 +135,13 @@ export function buildCalendar(storeName: string, orders: CalendarOrder[], panelU
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${icsEscape(`Vitraa · ${oneLine(storeName)}`)}`,
-    "X-WR-TIMEZONE:America/Sao_Paulo",
+    `X-WR-TIMEZONE:${tz}`,
     // sugere ao programa de agenda buscar de novo a cada hora
     "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
     "X-PUBLISHED-TTL:PT1H",
   ];
   for (const o of orders) {
-    const t = slotTimes(o.preferredSlot, o.slotMinutes);
+    const t = slotTimes(o.preferredSlot, o.slotMinutes, o.tz);
     if (!t) continue;
     out.push("BEGIN:VEVENT");
     out.push(`UID:pedido-${o.id.replace(/[^A-Za-z0-9_-]/g, "")}@vitraa.com.br`);
@@ -161,13 +163,13 @@ export function buildCalendar(storeName: string, orders: CalendarOrder[], panelU
 
 /** Link que abre o Google Agenda com o evento deste pedido preenchido */
 export function googleCalendarLink(o: Omit<CalendarOrder, "updatedAt">, panelUrl: string): string | null {
-  const t = slotTimes(o.preferredSlot, o.slotMinutes);
+  const t = slotTimes(o.preferredSlot, o.slotMinutes, o.tz);
   if (!t) return null;
   // o endereço tem limite prático: pedido muito grande vai resumido, sempre com o link do painel
   const full = eventDescription(o, panelUrl);
   const details = full.length <= LINK_DETAILS_MAX ? full : `${full.slice(0, LINK_DETAILS_MAX).trimEnd()}…\n\nPedido no Vitraa: ${panelUrl}`;
   const p = new URLSearchParams({ action: "TEMPLATE", text: eventTitle(o), dates: `${t.start}/${t.end}`, details });
   if (o.mode === "DELIVERY" && o.address) p.set("location", oneLine(o.address));
-  if (!t.allDay) p.set("ctz", "America/Sao_Paulo");
+  if (!t.allDay) p.set("ctz", o.tz ?? DEFAULT_ZONE);
   return `https://calendar.google.com/calendar/render?${p.toString()}`;
 }

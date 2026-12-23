@@ -10,6 +10,7 @@ import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from 
 import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
+import type { StoreZone } from "@/lib/store-zone";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
@@ -46,6 +47,7 @@ export function OrderBoard({
   initial,
   acceptingOrders,
   pausedUntil = null,
+  tz,
   storeName,
   storeOpen,
   pushKey,
@@ -64,6 +66,8 @@ export function OrderBoard({
   openId?: string | null;
   initial: BoardOrder[];
   acceptingOrders: boolean;
+  /** fuso da cidade da loja */
+  tz: StoreZone;
   /** pausa com hora marcada (ISO): o quadro mostra "volta às 14:40" */
   pausedUntil?: string | null;
   storeName: string;
@@ -335,7 +339,7 @@ export function OrderBoard({
       }
     });
   }
-  const pausedLabel = !accepting && until ? resumeText({ acceptingOrders: false, pausedUntil: new Date(until) }, new Date(now)) : null;
+  const pausedLabel = !accepting && until ? resumeText({ acceptingOrders: false, pausedUntil: new Date(until) }, new Date(now), tz) : null;
 
   async function enablePush(loud: boolean) {
     if (!pushKey || !pushSupported()) return false;
@@ -650,7 +654,7 @@ function OrderCard({
   // agendado: não atrasa pela hora do pedido, e sim pela hora combinada
   const scheduled = isScheduled(o);
   const due = scheduled && scheduleDue(o, new Date(now));
-  const slotAt = scheduled ? slotInstant(o.preferredSlot) : null;
+  const slotAt = scheduled ? slotInstant(o.preferredSlot, o.tz) : null;
   const late = slotAt ? (o.status === "NEW" ? due && wait >= 5 : o.status === "ACCEPTED" && now > slotAt.getTime()) : o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
@@ -671,7 +675,7 @@ function OrderCard({
         <div className="flex items-center gap-2">
           <b className="text-[17px] font-bold tracking-[-0.01em] tabular-nums text-ink">{orderNumber(o.number)}</b>
           <span className={cn("inline-flex items-center gap-1 text-[13px]", late ? "font-semibold text-coral" : "text-fg-3")}>
-            <Clock className="size-3.5" /> {ago(o.createdAt, now)}
+            <Clock className="size-3.5" /> {ago(o.createdAt, now, o.tz)}
           </span>
           <TagPill size="sm" muted className="ml-auto gap-1 [&_svg]:size-3.5">
             {o.mode === "DELIVERY" ? <Bike /> : <StoreIcon />}
@@ -743,8 +747,8 @@ function OrderCard({
         {o.status === "ACCEPTED" && o.etaMinutes && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             {isDaysEta(o.etaMinutes)
-              ? `Encomendado ${ago(o.acceptedAt ?? o.createdAt, now)} · previsão ${etaText(o.acceptedAt, o.etaMinutes)}${late ? " (passou do prazo)" : ""}`
-              : `Aceito às ${hhmm(o.acceptedAt)} · previsão ${o.etaMinutes} min`}
+              ? `Encomendado ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
+              : `Aceito às ${hhmm(o.acceptedAt, o.tz)} · previsão ${o.etaMinutes} min`}
           </p>
         )}
       </button>

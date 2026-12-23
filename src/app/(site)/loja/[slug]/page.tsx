@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import { parseBooking, timeBookingOn } from "@/lib/booking";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -9,7 +10,7 @@ import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
 import { date, money } from "@/lib/format";
-import { openState, parseHours, TIMEZONE } from "@/lib/hours";
+import { openState, parseHours, zonedClock } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
@@ -263,9 +264,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   };
   after(() => recordStoreView(store.id, source, viewer));
 
-  const state = openState(store.openingHours);
-  const weekday = new Date().toLocaleDateString("en-US", { timeZone: TIMEZONE, weekday: "short" });
-  const todayIdx = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekday);
+  const tz = storeZone(store.state);
+  const state = openState(store.openingHours, undefined, tz);
+  const todayIdx = zonedClock(new Date(), tz).day;
   const waPhone = onlyDigits(store.whatsapp) ? store.whatsapp : null;
 
   const basics: StoreBasics = {
@@ -276,12 +277,13 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     source,
     whatsapp: waPhone,
     acceptingOrders: acceptingNow(store),
-    pausedLabel: resumeText(store),
+    pausedLabel: resumeText(store, undefined, tz),
     address: store.address || null,
     neighborhood: store.neighborhood,
     open: state.open,
     openLabel: state.label,
     openingHours: store.openingHours,
+    tz,
     acceptsScheduled: store.acceptsScheduled,
     deliveryAvailable: store.deliveryAvailable,
     pickupAvailable: store.pickupAvailable,
@@ -373,7 +375,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       combo: sale.parts.map(({ name, qty }) => ({ name, qty })),
       apart: sale.apart,
       windows: sale.windows,
-      offHours: !onSaleAt(sale.windows, now),
+      offHours: !onSaleAt(sale.windows, now, tz),
       durationMin: cleanDuration(p.durationMin),
       questions: parseQuestions(p.questions),
       asks: sale.asks,

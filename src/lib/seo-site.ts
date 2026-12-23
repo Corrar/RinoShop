@@ -4,7 +4,7 @@
  *   Meu Negócio em GOOGLE_BUSINESS_URL, o Google liga o site ao perfil.
  * - WebSite + SearchAction: a busca do Vitraa pode aparecer direto no resultado do Google.
  */
-import { SERVED_CITIES, SERVED_CITIES_TEXT } from "@/lib/served-cities";
+import { SERVED_CITIES, SERVED_CITIES_TEXT, ufName } from "@/lib/served-cities";
 
 const httpsOnly = (v: string | undefined) => {
   const t = v?.trim();
@@ -21,7 +21,7 @@ export function siteJsonLd(base: string) {
       url: base,
       logo: `${base}/icons/icon-512.png`,
       description: `O comércio da Região num só app: lojas, restaurantes, farmácias, serviços e cupons de ${SERVED_CITIES_TEXT}.`,
-      areaServed: SERVED_CITIES.map((c) => ({ "@type": "City", name: c.name, containedInPlace: { "@type": "State", name: "São Paulo" } })),
+      areaServed: SERVED_CITIES.map((c) => ({ "@type": "City", name: c.name, containedInPlace: { "@type": "State", name: ufName(c.uf) } })),
       ...(sameAs.length ? { sameAs } : {}),
     },
     {

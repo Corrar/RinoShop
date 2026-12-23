@@ -1,3 +1,4 @@
+import type { StoreZone } from "@/lib/store-zone";
 import type { StoreSocialLink } from "@/lib/socials";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { CardLook } from "@/lib/loyalty-look";
@@ -77,6 +78,8 @@ export type StoreBasics = {
   openLabel: string;
   /** horário cru (JSON): a sacola recalcula aberta/fechada enquanto a página fica aberta */
   openingHours?: string | null;
+  /** fuso da cidade da loja: aberta, "hoje" e os horários são no relógio dela */
+  tz: StoreZone;
   /** com a loja fechada, o cliente pode agendar o pedido para quando ela abrir */
   acceptsScheduled?: boolean;
   deliveryAvailable: boolean;

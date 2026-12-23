@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
@@ -24,9 +25,10 @@ export async function GET(req: Request, ctx: RouteContext<"/api/loja/[slug]/agen
   if (!(await rateLimit(`agenda:${await clientIp()}`, 60, 60)).ok) return NextResponse.json({ agenda: false, days: [] }, { status: 429, ...noStore });
   const store = await db.store.findFirst({
     where: { AND: [await visibleStoreWhere(), { slug }] },
-    select: { id: true, offersServices: true, serviceAgenda: true, booking: true, openingHours: true, category: { select: { slug: true } } },
+    select: { id: true, offersServices: true, serviceAgenda: true, booking: true, openingHours: true, state: true, category: { select: { slug: true } } },
   });
   if (!store) return NextResponse.json({ agenda: false, days: [] }, { status: 404, ...noStore });
+  const tz = storeZone(store.state);
   const isService = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service";
 
   const booking = parseBooking(isService ? store.booking : null);
@@ -37,19 +39,19 @@ export async function GET(req: Request, ctx: RouteContext<"/api/loja/[slug]/agen
     const pros = booking.pros.map(({ id, name }) => ({ id, name }));
     if (!minutes) return NextResponse.json({ agenda: false, mode: "time", pros, days: [] }, noStore);
     const pro = params.get("pro")?.slice(0, 40) || null;
-    const busy = await busyBlocks(db, store.id);
-    const days = slotDays().map(({ day, label }) => ({
+    const busy = await busyBlocks(db, store.id, undefined, tz);
+    const days = slotDays(undefined, tz).map(({ day, label }) => ({
       day,
       label,
       times:
         minutes > MAX_MINUTES
           ? []
-          : freeTimes({ day, openingHours: store.openingHours, step: booking.step, minutes, busy, pros: booking.pros, pro }),
+          : freeTimes({ day, openingHours: store.openingHours, step: booking.step, minutes, busy, pros: booking.pros, pro, tz }),
     }));
     return NextResponse.json({ agenda: true, mode: "time", pros, days }, noStore);
   }
 
   const agenda = isService ? parseAgenda(store.serviceAgenda) : {};
   if (!hasAgenda(agenda)) return NextResponse.json({ agenda: false, days: [] }, noStore);
-  return NextResponse.json({ agenda: true, days: availability(agenda, await countSlots(db, store.id)) }, noStore);
+  return NextResponse.json({ agenda: true, days: availability(agenda, await countSlots(db, store.id, undefined, tz), undefined, tz) }, noStore);
 }

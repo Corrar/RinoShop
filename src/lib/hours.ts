@@ -1,18 +1,17 @@
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import { safeJson } from "./utils";
 
 /** { "0": [["08:00","12:00"],["14:00","18:00"]], "1": [...] }  0 = domingo */
 export type OpeningHours = Record<string, [string, string][]>;
 
-export const TIMEZONE = "America/Sao_Paulo";
-
 export function parseHours(raw: string | null | undefined): OpeningHours {
   return safeJson<OpeningHours>(raw, {});
 }
 
-/** Dia da semana (0 = domingo) e minutos do dia no horário da região */
-export function zonedClock(at = new Date()) {
+/** Dia da semana (0 = domingo) e minutos do dia no relógio da cidade da loja */
+export function zonedClock(at = new Date(), tz: StoreZone = DEFAULT_ZONE) {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
+    timeZone: tz,
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
@@ -53,10 +52,10 @@ export function groupByOpen<T extends { open: boolean; openLabel: string }>(stor
   };
 }
 
-export function openState(raw: string | null | undefined, at = new Date()): OpenState {
+export function openState(raw: string | null | undefined, at = new Date(), tz: StoreZone = DEFAULT_ZONE): OpenState {
   const hours = parseHours(raw);
   if (Object.keys(hours).length === 0) return { open: false, label: NO_HOURS_LABEL };
-  const { day, minutes } = zonedClock(at);
+  const { day, minutes } = zonedClock(at, tz);
   const today = hours[String(day)] ?? [];
   // turno de ontem que atravessou a meia-noite (ex.: sex 18:00–02:00, agora é sáb 01:00)
   for (const [a, b] of hours[String((day + 6) % 7)] ?? []) {
@@ -84,5 +83,3 @@ export function openState(raw: string | null | undefined, at = new Date()): Open
   }
   return { open: false, label: "Fechado" };
 }
-
-export const isOpenNow = (raw: string | null | undefined) => openState(raw).open;

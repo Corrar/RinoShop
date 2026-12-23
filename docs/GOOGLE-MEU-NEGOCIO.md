@@ -15,7 +15,7 @@ O Vitraa se encaixa em um destes casos, se for verdade:
   clientes são recebidos, com placa e horário). Cadastre como empresa com
   endereço.
 - **A equipe vai até os lojistas** (cadastro presencial, fotos, treinamento) em
-  Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão. Cadastre como **empresa de área de serviço**: o
+  Rinópolis, Piacatu, Parapuã, Martinópolis, Salmourão e Três Lagoas. Cadastre como **empresa de área de serviço**: o
   endereço fica escondido, e o perfil mostra as cidades atendidas.
 
 Se nenhum dos dois for verdade, pule o perfil do Vitraa e faça só os passos 3
@@ -33,7 +33,7 @@ e 4, que dão a maior parte do alcance.
    escolha uma categoria de restaurante ou loja: o Vitraa não vende os produtos.
 4. **Local**: endereço com atendimento **ou** "Atendo clientes no local deles",
    com as áreas **Rinópolis, SP**, **Piacatu, SP**, **Parapuã, SP**,
-   **Martinópolis, SP** e **Salmourão, SP**.
+   **Martinópolis, SP**, **Salmourão, SP** e **Três Lagoas, MS**.
 5. **Contato**: telefone/WhatsApp do atendimento e site
    `https://vitraa.com.br`.
 6. **Verificação**: normalmente é por vídeo gravado no celular, mostrando a

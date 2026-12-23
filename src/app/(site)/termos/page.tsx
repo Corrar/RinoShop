@@ -1,4 +1,4 @@
-import { SERVED_CITIES_TEXT } from "@/lib/served-cities";
+import { SERVED_CITIES_UF_TEXT } from "@/lib/served-cities";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/site/legal/legal-page";
@@ -13,7 +13,7 @@ export default async function TermsPage() {
   return (
     <LegalPage title="Termos de uso" updated={TERMS_UPDATED}>
       <p>
-        O {s.platformName} é uma vitrine digital que conecta moradores de {SERVED_CITIES_TEXT} (SP) às lojas e prestadores de serviço da
+        O {s.platformName} é uma vitrine digital que conecta moradores de {SERVED_CITIES_UF_TEXT} às lojas e prestadores de serviço da
         cidade. Ao usar o app você concorda com estes termos.
       </p>
       <LegalIdentity s={s} />

@@ -76,7 +76,7 @@ function CartBody({ titleId }: { titleId: string }) {
   // serviço: dia e período preferidos (opcional; a loja confirma com o cliente)
   const [slotDayPick, setSlotDayPick] = useState<string | null>(null);
   const [slotPeriod, setSlotPeriod] = useState<SlotPeriod>("ANY");
-  const [slotChoices] = useState(() => slotDays());
+  const [slotChoices] = useState(() => slotDays(undefined, store.tz));
   // agenda do prestador: períodos fechados ou lotados (null = sem agenda ou ainda não carregou)
   const [agenda, setAgenda] = useState<DayAvailability[] | null>(null);
   // muda para buscar as vagas de novo (o servidor recusou: lotou, ou a loja mudou algo)
@@ -134,7 +134,7 @@ function CartBody({ titleId }: { titleId: string }) {
   // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
   const [slotNow] = useState(() => new Date());
   const slotState = (day: string, period: SlotPeriod) =>
-    periodOver(day, period, slotNow) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
+    periodOver(day, period, slotNow, store.tz) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
   const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
@@ -143,7 +143,7 @@ function CartBody({ titleId }: { titleId: string }) {
   const paused = !store.acceptingOrders;
   const closedNow = closedByHours(store);
   const agendable = !onlyQuote && !paused && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: leadDays !== null });
-  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours, new Date(), (at) => lines.every((l) => onSaleAt(l.windows, at))) : [];
+  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours, new Date(), (at) => lines.every((l) => onSaleAt(l.windows, at, store.tz)), store.tz) : [];
   const scheduling = scheduleChoices.length > 0;
   const scheduleDay = scheduleChoices.find((d) => d.day === slotDayPick) ?? scheduleChoices[0];
   const scheduleOk = Boolean(timePick && scheduleDay?.times.includes(timePick));
@@ -345,7 +345,8 @@ function CartBody({ titleId }: { titleId: string }) {
         storeSlug: store.slug,
         total: res.total,
         estimate: draft.totals.estimate,
-        ...(scheduledSlot ? { scheduledFor: slotInstant(scheduledSlot)!.getTime() } : {}),
+        tz: store.tz,
+        ...(scheduledSlot ? { scheduledFor: slotInstant(scheduledSlot, store.tz)!.getTime() } : {}),
         ...(accountId ? { account: accountId } : {}),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
@@ -374,8 +375,9 @@ function CartBody({ titleId }: { titleId: string }) {
         slotExtra: useTime ? { minutes: bookMinutes, professional: timeProName } : undefined,
         placed: { number: orderNumber(res.number), url: `${window.location.origin}${href}`, panelUrl: `${window.location.origin}/painel/pedidos` },
         kind: store.kind,
+        tz: store.tz,
       });
-      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot) || undefined });
+      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
       ctx.clear();
     } catch {
       toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);

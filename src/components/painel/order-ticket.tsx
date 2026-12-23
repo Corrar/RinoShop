@@ -26,7 +26,7 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
         </header>
         <div className="border-b border-dashed border-black py-2 text-center">
           <p className="text-[22px] font-bold">{orderNumber(o.number)}</p>
-          <p>{date(o.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+          <p>{date(o.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: o.tz })}</p>
           <p className="font-bold uppercase">{o.mode === "DELIVERY" ? (service ? "No endereço do cliente" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}</p>
           {orderSlotText(o) && (
             <p className="font-bold">

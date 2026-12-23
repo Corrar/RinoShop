@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
@@ -38,6 +39,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
       )}
       <OrderBoard
         initial={orders}
+        tz={storeZone(store.state)}
         acceptingOrders={acceptingNow(store)}
         pausedUntil={acceptingNow(store) ? null : (store.pausedUntil?.toISOString() ?? null)}
         storeName={store.name}

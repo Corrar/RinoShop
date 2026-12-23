@@ -1,5 +1,6 @@
 "use client";
 
+import type { StoreZone } from "@/lib/store-zone";
 import { createLocalStore } from "./local-store";
 
 /* Pedidos feitos neste aparelho (quem pediu sem conta acompanha por aqui) */
@@ -14,6 +15,8 @@ export type LocalOrder = {
   /** valor em aberto: tem item "a partir de" (FROM) ou sob orçamento (QUOTE) */
   estimate?: "QUOTE" | "FROM" | null;
   createdAt: number;
+  /** fuso da cidade da loja (pedido guardado antes disso: Brasília) */
+  tz?: StoreZone;
   /** pedido agendado: hora combinada (ms), para seguir no início até ela chegar */
   scheduledFor?: number;
   /** conta que fez o pedido (vazio = sem login); o início sem login não mostra pedido de conta */

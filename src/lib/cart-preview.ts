@@ -8,6 +8,7 @@ import { resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/l
 import { isDiscreetStore } from "@/lib/cart-reminder-rules";
 import { productEmoji } from "@/lib/visuals";
 import { storeKindOf } from "@/lib/verticals";
+import { storeZone, type StoreZone } from "@/lib/store-zone";
 
 /** Linha da sacola como o aparelho manda: só o necessário para preço e foto. */
 export type PreviewLine = { productId: string; qty: number; options: string[] };
@@ -20,6 +21,8 @@ export type CartPreview = {
     brandColor: string;
     /** horário cru: o aparelho calcula "aberto/fechado" na hora em que mostra (não envelhece) */
     openingHours: string | null;
+    /** fuso da cidade da loja */
+    tz: StoreZone;
     acceptingOrders: boolean;
   };
   /** farmácia/saúde: sem nomes nem fotos dos itens, a tela do início é vista por outros */
@@ -46,6 +49,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       logoUrl: true,
       brandColor: true,
       openingHours: true,
+      state: true,
       acceptingOrders: true,
       pausedUntil: true,
       serviceKind: true,
@@ -123,6 +127,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       logoUrl: store.logoUrl,
       brandColor: store.brandColor,
       openingHours: store.openingHours,
+      tz: storeZone(store.state),
       acceptingOrders: acceptingNow(store),
     },
     discreet,

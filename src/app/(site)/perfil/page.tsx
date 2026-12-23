@@ -6,7 +6,9 @@ import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { showsStoreLink } from "@/lib/account-links";
 import { ownsActiveStore } from "@/lib/stores";
 import { db } from "@/lib/db";
-import { APP_TIME_ZONE, date, money, relative } from "@/lib/format";
+import { date, money, relative } from "@/lib/format";
+import { zonedClock } from "@/lib/hours";
+import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { logout, logoutEverywhere } from "@/app/(auth)/actions";
 import { StoreLogo } from "@/components/brand/store-visuals";
@@ -318,7 +320,6 @@ function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; user
 
 /* --------------------------------- atividade -------------------------------- */
 
-const HOURS = new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: APP_TIME_ZONE });
 function partOfDay(h: number) {
   if (h >= 5 && h < 11) return "de manhã";
   if (h >= 11 && h < 14) return "na hora do almoço";
@@ -360,7 +361,7 @@ async function ActivityTab({
       where: { userId: user.id, hiddenAt: null, status: { not: "CANCELLED" } },
       orderBy: { createdAt: "desc" },
       take: 300,
-      select: { createdAt: true, discount: true, store: { select: { category: { select: { name: true } } } } },
+      select: { createdAt: true, discount: true, store: { select: { state: true, category: { select: { name: true } } } } },
     }),
     db.review.findMany({
       where: { userId: user.id },
@@ -401,7 +402,7 @@ async function ActivityTab({
     const hours = new Map<string, number>();
     const parts = new Map<string, number>();
     for (const o of orders) {
-      const h = Number(HOURS.format(o.createdAt));
+      const h = Math.floor(zonedClock(o.createdAt, storeZone(o.store.state)).minutes / 60);
       hours.set(String(h), (hours.get(String(h)) ?? 0) + 1);
       const p = partOfDay(h);
       parts.set(p, (parts.get(p) ?? 0) + 1);

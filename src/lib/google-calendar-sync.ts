@@ -5,6 +5,7 @@ import { sealToken } from "./oauth";
 import { readOrderItems } from "./orders";
 import { slotDay } from "./preferred-slot";
 import { siteUrl } from "./site";
+import { storeZone, type StoreZone } from "./store-zone";
 import type { CalendarOrder } from "./calendar-feed";
 import {
   CalendarAuthError,
@@ -44,6 +45,7 @@ const orderSelect = {
   updatedAt: true,
   slotMinutes: true,
   professionalName: true,
+  store: { select: { state: true } },
 } as const;
 
 type Row = {
@@ -58,6 +60,7 @@ type Row = {
   updatedAt: Date;
   slotMinutes: number | null;
   professionalName: string | null;
+  store: { state: string };
 };
 const toCalendarOrder = (o: Row): CalendarOrder => ({
   id: o.id,
@@ -71,6 +74,7 @@ const toCalendarOrder = (o: Row): CalendarOrder => ({
   updatedAt: o.updatedAt,
   slotMinutes: o.slotMinutes,
   professionalName: o.professionalName,
+  tz: storeZone(o.store.state),
 });
 
 /** Mensagem curta do erro, sem dados de cliente nem tokens */
@@ -91,7 +95,7 @@ export type SyncResult = "disabled" | "not-connected" | "saved" | "removed" | "s
 async function saveEvent(storeId: string, storeName: string, calendarId: string, accessToken: string, o: CalendarOrder, fresh = false): Promise<string> {
   const r = await upsertEvent(accessToken, calendarId, o, panelUrl(), { fresh });
   if (r !== "calendar-gone") return calendarId;
-  const created = await createVitraaCalendar(accessToken, storeName);
+  const created = await createVitraaCalendar(accessToken, storeName, o.tz);
   await db.storeGoogleCalendar.update({ where: { storeId }, data: { calendarId: created } });
   await upsertEvent(accessToken, created, o, panelUrl(), { fresh: true });
   return created;
@@ -103,8 +107,8 @@ async function saveEvent(storeId: string, storeName: string, calendarId: string,
  * não dá erro). Usado logo depois de conectar e quando a sincronização volta a funcionar
  * depois de uma falha. Um pedido com problema não impede os outros; só a perda do acesso interrompe.
  */
-async function sendUpcoming(storeId: string, storeName: string, calendarId: string, accessToken: string, fresh: boolean) {
-  const from = slotDay(new Date());
+async function sendUpcoming(storeId: string, storeName: string, tz: StoreZone, calendarId: string, accessToken: string, fresh: boolean) {
+  const from = slotDay(new Date(), 0, tz);
   const [orders, cancelled] = await Promise.all([
     db.order.findMany({
       where: { storeId, status: { in: ON_CALENDAR }, preferredSlot: { gte: from } },
@@ -144,10 +148,10 @@ export async function backfillStore(storeId: string): Promise<void> {
     if (!calendarConnectEnabled()) return;
     const conn = await db.storeGoogleCalendar.findUnique({
       where: { storeId },
-      select: { calendarId: true, refreshToken: true, store: { select: { name: true } } },
+      select: { calendarId: true, refreshToken: true, store: { select: { name: true, state: true } } },
     });
     if (!conn) return;
-    await sendUpcoming(storeId, conn.store.name, conn.calendarId, await freshAccessToken(conn.refreshToken), true);
+    await sendUpcoming(storeId, conn.store.name, storeZone(conn.store.state), conn.calendarId, await freshAccessToken(conn.refreshToken), true);
     await db.storeGoogleCalendar.update({ where: { storeId }, data: { lastError: null, lastSyncAt: new Date() } });
   } catch (e) {
     const revoked = e instanceof CalendarAuthError;
@@ -168,7 +172,7 @@ export async function syncOrderToGoogle(orderId: string): Promise<SyncResult> {
     if (!order) return "skipped";
     const conn = await db.storeGoogleCalendar.findUnique({
       where: { storeId: order.storeId },
-      select: { calendarId: true, refreshToken: true, lastError: true, updatedAt: true, store: { select: { name: true } } },
+      select: { calendarId: true, refreshToken: true, lastError: true, updatedAt: true, store: { select: { name: true, state: true } } },
     });
     if (!conn) return "not-connected";
     // acesso revogado: não insiste a cada pedido (o painel pede para conectar de novo),
@@ -182,7 +186,7 @@ export async function syncOrderToGoogle(orderId: string): Promise<SyncResult> {
       if (cancelled) await deleteEvent(token, calendarId, order.id);
       else calendarId = await saveEvent(order.storeId, conn.store.name, calendarId, token, toCalendarOrder(order));
       // vinha de uma falha: os atendimentos aceitos nesse meio-tempo não chegaram. Reenvia.
-      if (conn.lastError) await sendUpcoming(order.storeId, conn.store.name, calendarId, token, false);
+      if (conn.lastError) await sendUpcoming(order.storeId, conn.store.name, storeZone(conn.store.state), calendarId, token, false);
       await db.storeGoogleCalendar.update({ where: { storeId: order.storeId }, data: { lastError: null, lastSyncAt: new Date() } });
       return cancelled ? "removed" : "saved";
     } catch (e) {
@@ -242,12 +246,12 @@ export async function removeDeletedOrderFromGoogle(deleted: { id: string; storeI
  * Mesma conta de antes: reaproveita a agenda que já existe (não cria uma segunda).
  * Os atendimentos já aceitos vão depois, com backfillStore, para a volta do Google ser rápida.
  */
-export async function connectStore(store: { id: string; name: string }, tokens: { email: string; accessToken: string; refreshToken: string }) {
+export async function connectStore(store: { id: string; name: string; state: string }, tokens: { email: string; accessToken: string; refreshToken: string }) {
   const email = tokens.email.trim().toLowerCase();
   const previous = await db.storeGoogleCalendar.findUnique({ where: { storeId: store.id }, select: { email: true, calendarId: true, refreshToken: true } });
   const sameAccount = Boolean(previous && email && previous.email === email);
   const reuse = sameAccount && (await calendarExists(tokens.accessToken, previous!.calendarId).catch(() => false));
-  const calendarId = reuse ? previous!.calendarId : await createVitraaCalendar(tokens.accessToken, store.name);
+  const calendarId = reuse ? previous!.calendarId : await createVitraaCalendar(tokens.accessToken, store.name, storeZone(store.state));
   const data = { email, calendarId, refreshToken: sealToken(tokens.refreshToken), lastError: null, lastSyncAt: new Date() };
   await db.storeGoogleCalendar.upsert({ where: { storeId: store.id }, create: { storeId: store.id, ...data }, update: data });
   // trocou de conta: o acesso da conta antiga não fica pendurado no Google. Na MESMA conta não

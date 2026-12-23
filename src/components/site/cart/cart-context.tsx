@@ -147,15 +147,15 @@ export function StorePageProvider({
   }, [initialStore.openingHours, initialProducts]);
   const store = useMemo(() => {
     if (now == null || initialStore.openingHours === undefined) return initialStore;
-    const s = openState(initialStore.openingHours, new Date(now));
+    const s = openState(initialStore.openingHours, new Date(now), initialStore.tz);
     return s.open === initialStore.open && s.label === initialStore.openLabel
       ? initialStore
       : { ...initialStore, open: s.open, openLabel: s.label };
   }, [initialStore, now]);
   // o mesmo para o produto com dia ou horário de venda (só troca a lista quando algum vira)
   const flip = useMemo(
-    () => (now == null ? "" : initialProducts.filter((p) => p.windows.length && !onSaleAt(p.windows, new Date(now)) !== p.offHours).map((p) => p.id).join(" ")),
-    [initialProducts, now],
+    () => (now == null ? "" : initialProducts.filter((p) => p.windows.length && !onSaleAt(p.windows, new Date(now), initialStore.tz) !== p.offHours).map((p) => p.id).join(" ")),
+    [initialProducts, now, initialStore.tz],
   );
   const products = useMemo(() => {
     const ids = new Set(flip.split(" "));

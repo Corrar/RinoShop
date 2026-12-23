@@ -1,4 +1,4 @@
-import { TIMEZONE } from "@/lib/hours";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 
 /**
  * Dia e período em que o cliente prefere ser atendido (prestadores de serviço).
@@ -20,8 +20,8 @@ export const SLOT_DAYS_AHEAD = 14;
 const isPeriod = (v: unknown): v is SlotPeriod => SLOT_PERIODS.some((p) => p.id === v);
 
 /** "AAAA-MM-DD" do dia `offset` dias depois de `now`, no fuso das lojas */
-export function slotDay(now: Date, offset = 0): string {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+export function slotDay(now: Date, offset = 0, tz: StoreZone = DEFAULT_ZONE): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const d = new Date(`${today}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + offset);
   return d.toISOString().slice(0, 10);
@@ -33,9 +33,9 @@ const dayOf = (day: string) => new Date(`${day}T12:00:00Z`);
 const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** Dias que o cliente pode escolher: "Hoje", "Amanhã", "Qui 18/12"… */
-export function slotDays(now = new Date()): { day: string; label: string }[] {
+export function slotDays(now = new Date(), tz: StoreZone = DEFAULT_ZONE): { day: string; label: string }[] {
   return Array.from({ length: SLOT_DAYS_AHEAD }, (_, i) => {
-    const day = slotDay(now, i);
+    const day = slotDay(now, i, tz);
     return { day, label: i === 0 ? "Hoje" : i === 1 ? "Amanhã" : `${WEEKDAY[dayOf(day).getUTCDay()]} ${ddmm(day)}` };
   });
 }
@@ -57,8 +57,8 @@ export function parseSlot(raw: string | null | undefined): ParsedSlot | null {
 }
 
 /** minutos desde a meia-noite, agora, no fuso das lojas */
-export function minutesNow(now = new Date()): number {
-  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+export function minutesNow(now = new Date(), tz: StoreZone = DEFAULT_ZONE): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(now)
     .split(":")
     .map(Number);
@@ -68,18 +68,18 @@ export function minutesNow(now = new Date()): number {
 const timeMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
 /** O dia/período (ou a hora) escolhido já passou? */
-export function slotPassed(s: ParsedSlot, now = new Date()): boolean {
-  if (s.time === undefined) return periodOver(s.day, s.period, now);
-  return s.day === slotDay(now) && timeMinutes(s.time) < minutesNow(now);
+export function slotPassed(s: ParsedSlot, now = new Date(), tz: StoreZone = DEFAULT_ZONE): boolean {
+  if (s.time === undefined) return periodOver(s.day, s.period, now, tz);
+  return s.day === slotDay(now, 0, tz) && timeMinutes(s.time) < minutesNow(now, tz);
 }
 
 /** hora em que cada período termina (Noite e "qualquer horário" valem até o fim do dia) */
 const PERIOD_END_HOUR: Record<SlotPeriod, number> = { MORNING: 12, AFTERNOON: 18, EVENING: 24, ANY: 24 };
 
 /** O período de hoje já acabou? ("Hoje, Manhã" às 21h), no fuso das lojas */
-export function periodOver(day: string, period: SlotPeriod, now = new Date()): boolean {
-  if (day !== slotDay(now)) return false;
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
+export function periodOver(day: string, period: SlotPeriod, now = new Date(), tz: StoreZone = DEFAULT_ZONE): boolean {
+  if (day !== slotDay(now, 0, tz)) return false;
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
   return hour >= PERIOD_END_HOUR[period];
 }
 
@@ -87,11 +87,11 @@ export function periodOver(day: string, period: SlotPeriod, now = new Date()): b
  * Valida o que veio do aparelho: dia entre hoje e o limite, período conhecido e que
  * ainda não acabou. Devolve o valor a gravar, ou null (sem preferência / inválido).
  */
-export function cleanSlot(raw: unknown, now = new Date()): string | null {
+export function cleanSlot(raw: unknown, now = new Date(), tz: StoreZone = DEFAULT_ZONE): string | null {
   const s = parseSlot(typeof raw === "string" ? raw : null);
   if (!s) return null;
-  if (s.day < slotDay(now) || s.day > slotDay(now, SLOT_DAYS_AHEAD - 1)) return null;
-  if (slotPassed(s, now)) return null;
+  if (s.day < slotDay(now, 0, tz) || s.day > slotDay(now, SLOT_DAYS_AHEAD - 1, tz)) return null;
+  if (slotPassed(s, now, tz)) return null;
   return `${s.day}|${s.time ?? s.period}`;
 }
 
@@ -110,12 +110,13 @@ function spanText(minutes: number): string {
 export function slotText(
   raw: string | null | undefined,
   now = new Date(),
-  extra?: { minutes?: number | null; professional?: string | null },
+  extra?: { minutes?: number | null; professional?: string | null; tz?: StoreZone },
 ): string {
   const s = parseSlot(raw);
   if (!s) return "";
+  const tz = extra?.tz ?? DEFAULT_ZONE;
   const day =
-    s.day === slotDay(now) ? "hoje" : s.day === slotDay(now, 1) ? "amanhã" : `${WEEKDAY_LONG[dayOf(s.day).getUTCDay()]}, ${ddmm(s.day)}`;
+    s.day === slotDay(now, 0, tz) ? "hoje" : s.day === slotDay(now, 1, tz) ? "amanhã" : `${WEEKDAY_LONG[dayOf(s.day).getUTCDay()]}, ${ddmm(s.day)}`;
   if (s.time === undefined) return `${day}, ${SLOT_PERIODS.find((p) => p.id === s.period)!.text}`;
   const who = extra?.professional?.trim() ? ` · com ${extra.professional.trim()}` : "";
   const long = extra?.minutes && extra.minutes > 0 ? ` · ${spanText(extra.minutes)}` : "";
@@ -127,6 +128,6 @@ export const isTimedSlot = (raw: string | null | undefined) => parseSlot(raw)?.t
 
 /** slotText de um pedido gravado, com duração e profissional da hora marcada */
 export const orderSlotText = (
-  o: { preferredSlot: string | null; slotMinutes?: number | null; professionalName?: string | null },
+  o: { preferredSlot: string | null; slotMinutes?: number | null; professionalName?: string | null; tz?: StoreZone },
   now = new Date(),
-) => slotText(o.preferredSlot, now, { minutes: o.slotMinutes, professional: o.professionalName });
+) => slotText(o.preferredSlot, now, { minutes: o.slotMinutes, professional: o.professionalName, tz: o.tz });

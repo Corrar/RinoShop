@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Clapperboard, ClipboardPaste, ImageIcon, Plus, RefreshCw, Send, Trash2, Unplug } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
@@ -79,7 +80,7 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
               <p className="mt-0.5 text-[14px] leading-snug text-fg-2">
                 {connection
                   ? connection.lastSyncAt
-                    ? `Os ${INSTAGRAM_POSTS_MAX} posts mais recentes aparecem sozinhos na sua página. Última atualização: ${connection.lastSyncAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`
+                    ? `Os ${INSTAGRAM_POSTS_MAX} posts mais recentes aparecem sozinhos na sua página. Última atualização: ${connection.lastSyncAt.toLocaleString("pt-BR", { timeZone: storeZone(store.state), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`
                     : "Buscando os seus posts…"
                   : `Os ${INSTAGRAM_POSTS_MAX} posts mais recentes aparecem sozinhos, sem colar link. Precisa ser conta profissional (Comercial ou Criador de conteúdo).`}
               </p>

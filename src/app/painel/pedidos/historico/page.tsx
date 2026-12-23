@@ -87,7 +87,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                     <span className="truncate text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</span>
                   </p>
                   <p className="truncate text-[13px] text-fg-3">
-                    {date(o.createdAt, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                    {date(o.createdAt, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: o.tz })}
                     {" · "}
                     {(o.mode && MODE[o.mode]) || "Combinar"}
                     {" · "}

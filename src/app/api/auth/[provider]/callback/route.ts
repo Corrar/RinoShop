@@ -72,7 +72,7 @@ async function calendarReturn(origin: string, state: string | null, code: string
   if (!(await rateLimit(`gcal-callback:${await clientIp()}`, 20, 10 * 60)).ok) return back("muitas-tentativas");
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL("/entrar?next=/painel/loja", origin), 303);
-  const store = await db.store.findFirst({ where: { id: flow.storeId, ownerId: user.id, deletedAt: null }, select: { id: true, name: true } });
+  const store = await db.store.findFirst({ where: { id: flow.storeId, ownerId: user.id, deletedAt: null }, select: { id: true, name: true, state: true } });
   if (!store) return back("erro");
   try {
     await connectStore(store, await finishCalendarFlow(flow, code));

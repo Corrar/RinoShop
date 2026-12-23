@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Gift, QrCode } from "lucide-react";
@@ -101,7 +102,7 @@ export default async function FidelidadePage() {
           <NearbySpot
             storeId={store.id}
             name={store.name}
-            open={openState(store.openingHours).open}
+            open={openState(store.openingHours, undefined, storeZone(store.state)).open}
             address={store.address}
             neighborhood={store.neighborhood}
             point={store.latitude != null && store.longitude != null ? { lat: store.latitude, lng: store.longitude } : null}

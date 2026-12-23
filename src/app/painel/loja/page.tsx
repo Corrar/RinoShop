@@ -1,3 +1,4 @@
+import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -97,6 +98,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           address: store.address,
           neighborhood: store.neighborhood,
           city: `${store.city} - ${store.state}`,
+          state: store.state,
           deliveryAvailable: store.deliveryAvailable,
           pickupAvailable: store.pickupAvailable,
           acceptsScheduled: store.acceptsScheduled,
@@ -106,7 +108,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           serviceKind: cleanServiceKind(store.serviceKind),
           serviceAgenda: parseAgenda(store.serviceAgenda),
           booking: parseBooking(store.booking),
-          periodOrders: await futurePeriodOrders(store.id),
+          periodOrders: await futurePeriodOrders(store.id, undefined, storeZone(store.state)),
           // no horário marcado, serviço sem duração não ocupa a agenda: o painel avisa quais são
           untimedServices: (
             await db.product.findMany({ where: { storeId: store.id, durationMin: null }, select: { name: true }, orderBy: { name: "asc" }, take: 6 })

@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_ZONE, storeZone, type StoreZone } from "./store-zone";
 import { allMadeToOrder, cleanLeadDays, orderLeadDays } from "./made-to-order";
 import { TERMS_VERSION } from "./legal";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
@@ -141,6 +142,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       pausedUntil: true,
       acceptsScheduled: true,
       openingHours: true,
+      state: true,
       offersServices: true,
       serviceAgenda: true,
       booking: true,
@@ -306,6 +308,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     pixKey: store.pixKey,
     acceptingOrders: acceptingNow(store),
     openingHours: store.openingHours,
+    /** fuso da cidade da loja: "hoje", aberta e horários são no relógio dela */
+    tz: storeZone(store.state),
     /** com a loja fechada, dá para agendar esta sacola */
     schedulable: canSchedule({ kind, acceptsScheduled: store.acceptsScheduled, hasMadeToOrder: orderLeadDays(items) !== null }),
     /** dias e horários de venda de cada item (só os que têm regra) */
@@ -521,11 +525,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
 
   const priced = await priceOrder(input, userId);
   if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
+  const { tz } = priced;
   // dia e período (ou hora marcada) do atendimento
   const asked = parseSlot(input.preferredSlot);
-  let slot = cleanSlot(input.preferredSlot);
+  let slot = cleanSlot(input.preferredSlot, undefined, tz);
   // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
-  if (asked && !slot && slotPassed(asked))
+  if (asked && !slot && slotPassed(asked, undefined, tz))
     throw new OrderError(
       asked.time ? "Esse horário de hoje já passou. Escolha outro." : "Esse período de hoje já passou. Escolha outro dia ou horário.",
     );
@@ -537,12 +542,12 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   const scheduled = !priced.isService && chosen?.time !== undefined;
   if (scheduled && !priced.schedulable) throw new OrderError("A loja não está recebendo pedido agendado para estes itens. Atualize a página.");
   // item vendido só em alguns horários: vale a hora marcada ou, sem agendar, agora
-  const sells = (at: Date) => priced.windows.every((w) => onSaleAt(w.windows, at));
-  if (scheduled && !isScheduleTime(priced.openingHours, slot, new Date(), sells) && isScheduleTime(priced.openingHours, slot)) {
-    const off = priced.windows.find((w) => !onSaleAt(w.windows, slotInstant(slot)!))!;
+  const sells = (at: Date) => priced.windows.every((w) => onSaleAt(w.windows, at, tz));
+  if (scheduled && !isScheduleTime(priced.openingHours, slot, new Date(), sells, tz) && isScheduleTime(priced.openingHours, slot, undefined, undefined, tz)) {
+    const off = priced.windows.find((w) => !onSaleAt(w.windows, slotInstant(slot, tz)!, tz))!;
     throw new OrderError(`${off.name}: a loja só vende ${saleText(off.windows)}. Escolha outro horário.`);
   }
-  if (scheduled && !isScheduleTime(priced.openingHours, slot, new Date(), sells)) throw new OrderError("A loja não atende mais nesse horário. Escolha outro.");
+  if (scheduled && !isScheduleTime(priced.openingHours, slot, new Date(), sells, tz)) throw new OrderError("A loja não atende mais nesse horário. Escolha outro.");
   if (!scheduled && chosen?.time !== undefined && slotMinutes === 0) {
     // só produtos na sacola: a hora não ocupa nada. Loja que não usa mais horário marcado: a página estava velha
     if (timeMode) slot = null;
@@ -560,10 +565,10 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   const periodAgenda = !timeMode && hasAgenda(priced.agenda);
   // só encomenda (todos os itens) ou horário marcado: entra mesmo fora do horário; a loja confirma
   // quando abrir. A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
-  const closed = storeClosedMessage(priced.openingHours);
+  const closed = storeClosedMessage(priced.openingHours, undefined, tz);
   // pedido só de orçamento também: é um pedido de proposta, a loja responde quando abrir
   if (closed && !allMadeToOrder(priced.items) && !timed && !scheduled && !quoteOnly(priced.items)) throw new OrderError(closed);
-  const off = scheduled ? undefined : priced.windows.find((w) => !onSaleAt(w.windows, new Date()));
+  const off = scheduled ? undefined : priced.windows.find((w) => !onSaleAt(w.windows, new Date(), tz));
   if (off) throw new OrderError(`${off.name}: a loja só vende ${saleText(off.windows)}. Tire da sacola e envie de novo.`);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
@@ -619,8 +624,9 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, ...data } = priced;
   void _w;
+  void _tz;
   void _sc;
   void _is;
   void _bk;
@@ -653,16 +659,16 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
       // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
       if (periodAgenda) {
-        const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId), slot);
+        const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId, undefined, tz), slot);
         if (refusal) throw new OrderError(refusal);
       }
       // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)
       const slotQuery = timed
-        ? { ...timed, openingHours: priced.openingHours, step: priced.booking.step, minutes: slotMinutes, pros: priced.booking.pros, pro: professionalId }
+        ? { ...timed, openingHours: priced.openingHours, step: priced.booking.step, minutes: slotMinutes, pros: priced.booking.pros, pro: professionalId, tz }
         : null;
       // fora do funcionamento, do passo, da folga de 30 min ou do dia da profissional: nunca esteve livre
       if (slotQuery && !pickProfessional({ ...slotQuery, busy: [] })) throw new OrderError(BOOKING_GONE_MESSAGE);
-      const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId) }) : null;
+      const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId, undefined, tz) }) : null;
       if (slotQuery && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
       const pro = who && who !== "none" ? who : null;
       // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
@@ -770,9 +776,9 @@ async function retryLockConflict<T>(run: () => Promise<T>): Promise<T> {
  * Fora do horário cadastrado a loja não recebe pedido. Loja sem horário cadastrado
  * continua valendo só a chave "Recebendo pedidos" do painel.
  */
-export function storeClosedMessage(openingHours: string, at = new Date()): string | null {
+export function storeClosedMessage(openingHours: string, at = new Date(), tz: StoreZone = DEFAULT_ZONE): string | null {
   if (Object.keys(parseHours(openingHours)).length === 0) return null;
-  const state = openState(openingHours, at);
+  const state = openState(openingHours, at, tz);
   if (state.open) return null;
   const when = state.label.startsWith("Abre") ? ` ${state.label.replace(/^Abre/, "Ela abre")}.` : "";
   return `A loja está fechada agora.${when} Seu carrinho fica guardado.`;
@@ -1013,7 +1019,7 @@ const trackingSelect = {
   createdAt: true,
   updatedAt: true,
   store: {
-    select: { id: true, slug: true, name: true, city: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, offersServices: true, category: { select: { slug: true } } },
+    select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, offersServices: true, category: { select: { slug: true } } },
   },
 } satisfies Prisma.OrderSelect;
 
@@ -1034,7 +1040,7 @@ export async function getTrackedOrder(id: string, token: string | null | undefin
   const items = readOrderItems(o.items);
   // Pix da loja: o que a tela mostra (a chave crua não sai daqui; vai só dentro do copia-e-cola)
   const pix = orderPixView({ ...o, items });
-  return { ...rest, claimable, items, pix };
+  return { ...rest, tz: storeZone(o.store.state), claimable, items, pix };
 }
 export type TrackedOrder = NonNullable<Awaited<ReturnType<typeof getTrackedOrder>>>;
 
@@ -1086,6 +1092,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     storeReminded: o.storeRemindedAt !== null,
     /** Pix da loja pelo app (null = este pedido não tem) */
     pix: o.pix,
+    /** fuso da cidade da loja: as horas do pedido são no relógio dela */
+    tz: o.tz,
     updatedAt: o.updatedAt.toISOString(),
   };
 }
@@ -1223,9 +1231,12 @@ const boardSelect = {
   cancelReason: true,
   createdAt: true,
   userId: true,
+  store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | "pixKey" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | "pixKey" | "store" | `${string}At`> & {
+  /** fuso da cidade da loja */
+  tz: StoreZone;
   items: OrderItem[];
   /** Pix da loja pelo app: estado para o selo e os botões (sem o copia-e-cola) */
   pix: OrderPixView | null;
@@ -1255,11 +1266,12 @@ async function toBoardList(rows: BoardRow[]) {
 }
 
 function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
-  const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, ...rest } = o;
+  const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, ...rest } = o;
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
   return {
     ...rest,
+    tz: storeZone(store.state),
     items: lines,
     pix: pix && { ...pix, payload: null },
     gift: couponId ? (gifts.get(couponId) ?? null) : null,
@@ -1321,9 +1333,9 @@ export async function getUserOrders(userId: string) {
     take: ORDER_HISTORY_LIMIT,
     include: {
       store: {
-        select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, status: true, whatsapp: true },
+        select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, status: true, whatsapp: true, state: true },
       },
     },
   });
-  return rows.map((o) => ({ ...o, items: readOrderItems(o.items) }));
+  return rows.map((o) => ({ ...o, tz: storeZone(o.store.state), items: readOrderItems(o.items) }));
 }

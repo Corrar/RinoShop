@@ -9,6 +9,7 @@ import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/utils";
 import { date } from "@/lib/format";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { shrinkForUpload } from "@/lib/image-render";
 import { uploadPlan } from "@/lib/upload-limits";
 import { safeAction } from "@/lib/safe-action";
@@ -22,7 +23,7 @@ const safeSubmitReview = safeAction(async (prev: ReviewState, fd: FormData) => {
 });
 
 export type ReviewFormTarget =
-  | { kind: "new"; orderId: string; number: number | null; doneAt: Date }
+  | { kind: "new"; orderId: string; number: number | null; doneAt: Date; tz?: StoreZone }
   | { kind: "edit"; reviewId: string; number: number | null; rating: number; comment: string; photoUrl: string | null; photoStatus: string | null };
 
 const LABELS = ["", "Ruim", "Poderia melhorar", "Bom", "Muito bom", "Excelente!"];
@@ -111,7 +112,7 @@ export function ReviewForm({
           {(target.number || target.kind === "new") && (
             <span className="block text-[13px] font-normal text-fg-2">
               {target.number ? `Pedido #${target.number}` : "Pedido"}
-              {target.kind === "new" && ` · ${date(target.doneAt, { day: "numeric", month: "long" })}`}
+              {target.kind === "new" && ` · ${date(target.doneAt, { day: "numeric", month: "long", timeZone: target.tz ?? DEFAULT_ZONE })}`}
             </span>
           )}
         </p>

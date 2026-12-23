@@ -9,6 +9,7 @@ import { currentCity, listingStoreWhere } from "@/lib/city";
 import type { ServedCity } from "@/lib/served-cities";
 import { memo } from "@/lib/public-cache";
 import { openState } from "@/lib/hours";
+import { storeZone } from "@/lib/store-zone";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { normalize, splitTags } from "@/lib/utils";
 import { getTopProducts } from "./product-tiles";
@@ -104,6 +105,7 @@ export function storeCardSelect(now = new Date()) {
     deliveryTimeMax: true,
     priceLevel: true,
     openingHours: true,
+    state: true,
     createdAt: true,
     category: { select: { slug: true, name: true, color: true, icon: true } },
     extraCategory: { select: { slug: true } },
@@ -141,7 +143,7 @@ type CardExtras = {
 };
 
 export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): StoreCardData {
-  const state = openState(row.openingHours, now);
+  const state = openState(row.openingHours, now, storeZone(row.state));
   return {
     id: row.id,
     slug: row.slug,

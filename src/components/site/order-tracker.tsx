@@ -3,6 +3,7 @@
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import type { ReferralOffer } from "@/lib/referral";
 import { slotText } from "@/lib/preferred-slot";
+import type { StoreZone } from "@/lib/store-zone";
 import { scheduleDue } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerText } from "@/lib/service-questions";
@@ -38,6 +39,8 @@ type Snapshot = {
   leadTimeDays?: number | null;
   /** pedido agendado: dia e hora combinados (null = para agora) */
   scheduledSlot?: string | null;
+  /** fuso da cidade da loja */
+  tz: StoreZone;
   acceptedAt: string | null;
   readyAt: string | null;
   completedAt: string | null;
@@ -99,7 +102,6 @@ type OrderView = {
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
 const OPEN = ["NEW", "ACCEPTED", "READY"];
-const time = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit" }) : null);
 
 export function OrderTracker({
   order,
@@ -128,6 +130,8 @@ export function OrderTracker({
   invite?: ReferralOffer | null;
 }) {
   const [snap, setSnap] = useState(initial);
+  const tz = snap.tz;
+  const time = (iso: string | null) => (iso ? date(iso, { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null);
   const [pending, start] = useTransition();
   // relógio da tela: mostra o aviso de "loja ainda não viu" sem esperar outra resposta
   const [now, setNow] = useState(renderedAt);
@@ -194,10 +198,10 @@ export function OrderTracker({
 
   // encomenda: a loja providencia com o fornecedor; a previsão é uma data, não minutos
   const lead = snap.leadTimeDays ?? null;
-  const eta = snap.status === "ACCEPTED" ? etaText(snap.acceptedAt, snap.etaMinutes) : null;
+  const eta = snap.status === "ACCEPTED" ? etaText(snap.acceptedAt, snap.etaMinutes, tz) : null;
   // agendado: a loja confirma quando abrir e prepara na hora combinada
   const scheduled = snap.scheduledSlot ?? null;
-  const due = scheduled !== null && scheduleDue({ preferredSlot: scheduled }, new Date(now));
+  const due = scheduled !== null && scheduleDue({ preferredSlot: scheduled, tz }, new Date(now));
   const steps = [
     { key: "NEW", label: lead ? "Encomenda enviada" : scheduled ? "Pedido agendado enviado" : "Pedido enviado", at: order.createdAt, icon: ReceiptText },
     {
@@ -205,7 +209,7 @@ export function OrderTracker({
       label: lead ? "Loja confirmou e está providenciando" : order.service || (scheduled && !due) ? "Loja confirmou o pedido" : "Loja aceitou e está preparando",
       at: snap.acceptedAt,
       icon: lead ? PackageCheck : order.service ? Clock : ChefHat,
-      hint: eta ? `Previsão: ${eta}` : scheduled ? `Para ${slotText(scheduled, new Date(now))}` : undefined,
+      hint: eta ? `Previsão: ${eta}` : scheduled ? `Para ${slotText(scheduled, new Date(now), { tz })}` : undefined,
     },
     {
       key: "READY",
@@ -240,7 +244,7 @@ export function OrderTracker({
           <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">
             {order.store.name}
           </h1>
-          <p className="text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+          <p className="text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}</p>
         </div>
       </header>
 
@@ -279,7 +283,7 @@ export function OrderTracker({
                 {lead
                   ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
                   : scheduled
-                    ? `Seu pedido está agendado para ${slotText(scheduled, new Date(now))}. A loja confirma quando abrir.`
+                    ? `Seu pedido está agendado para ${slotText(scheduled, new Date(now), { tz })}. A loja confirma quando abrir.`
                     : "A loja já recebeu e vai confirmar em instantes."}
               </p>
             )}

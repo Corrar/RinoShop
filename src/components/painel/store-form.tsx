@@ -85,6 +85,8 @@ export type StoreFormData = {
   neighborhood: string;
   /** "Rinópolis - SP" */
   city?: string;
+  /** UF (decide o fuso do "aberta agora" da prévia) */
+  state?: string;
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
   /** presta serviços (lavajato, instalação, salão...) */
@@ -228,6 +230,8 @@ export function StoreForm({
     categoryName: category?.name ?? "Categoria",
     categoryIcon: category?.icon ?? "Store",
     neighborhood,
+    city: store.city?.split(" - ")[0],
+    state: store.state,
     openingHours: JSON.stringify(hours),
     ratingAvg: store.ratingAvg,
     ratingCount: store.ratingCount,

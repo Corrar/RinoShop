@@ -1,0 +1,111 @@
+/**
+ * Loja de Três Lagoas (MS) contra o banco: abre e fecha no relógio de lá, 1 hora atrás de Brasília.
+ * Cria as próprias lojas e apaga tudo no fim. O relógio do teste é fixo.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { calendarOrders } from "@/lib/calendar-feed-server";
+import { getCartPreview } from "@/lib/cart-preview";
+import { db } from "@/lib/db";
+import { TERMS_VERSION } from "@/lib/legal";
+import { advanceOrder, createAppOrder, getBoardOrder, getTrackedOrder, getUserOrders, trackingSnapshot } from "@/lib/orders";
+import { remindStoreIfWaiting } from "@/lib/push";
+import { getOrderInsights } from "@/lib/queries/merchant";
+import { clearPublicCache } from "@/lib/public-cache";
+import { getAllStoreCards } from "@/lib/queries/public";
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "tres-lagoas" }) }) }));
+
+const mark = `fz-${randomUUID().slice(0, 8)}`;
+const every = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [["08:00", "18:00"]]])));
+/** hora de Brasília numa quarta-feira futura; em MS é uma hora a menos */
+const br = (hhmm: string, day = "2027-06-16") => new Date(`${day}T${hhmm}:00-03:00`);
+const clock = (d: Date) => vi.useFakeTimers({ now: d, toFake: ["Date"] });
+
+let owner: { id: string };
+const stores: Record<"MS" | "SP", { id: string; product: string }> = {} as never;
+
+const place = (uf: "MS" | "SP", preferredSlot: string | null = null, userId: string | null = null) =>
+  createAppOrder(
+    {
+      idemKey: randomUUID(),
+      storeId: stores[uf].id,
+      lines: [{ productId: stores[uf].product, qty: 1, note: "" }],
+      mode: "PICKUP",
+      coupon: null,
+      customer: { name: mark, phone: "67990007001", address: "", reference: "" },
+      payment: "PIX",
+      changeFor: null,
+      preferredSlot,
+    },
+    userId,
+  );
+
+beforeAll(async () => {
+  const food = await db.category.findFirstOrThrow({ where: { slug: { notIn: ["servicos", "beleza", "pet", "outros"] }, active: true }, select: { id: true } });
+  owner = await db.user.create({ data: { name: mark, email: `${mark}@teste.local`, passwordHash: "x", role: "MERCHANT", termsVersion: TERMS_VERSION }, select: { id: true } });
+  for (const [uf, city] of [["MS", "Três Lagoas"], ["SP", "Rinópolis"]] as const) {
+    const s = await db.store.create({
+      data: { ownerId: owner.id, status: "ACTIVE", address: "Rua A, 1", neighborhood: "Centro", city, state: uf, openingHours: every, pickupAvailable: true, slug: `${mark}-${uf.toLowerCase()}`, name: `${mark}-${uf}`, categoryId: food.id },
+      select: { id: true },
+    });
+    const p = await db.product.create({ data: { storeId: s.id, name: "Pastel", price: 1000 }, select: { id: true } });
+    stores[uf] = { id: s.id, product: p.id };
+  }
+});
+
+afterEach(() => vi.useRealTimers());
+
+afterAll(async () => {
+  const ids = Object.values(stores).map((s) => s.id);
+  await db.order.deleteMany({ where: { storeId: { in: ids } } });
+  await db.storeEvent.deleteMany({ where: { storeId: { in: ids } } });
+  await db.product.deleteMany({ where: { storeId: { in: ids } } });
+  await db.store.deleteMany({ where: { id: { in: ids } } });
+  if (owner) await db.user.delete({ where: { id: owner.id } });
+});
+
+describe("pedido na loja de MS", () => {
+  it("18:30 em Brasília: a de SP já fechou, a de MS ainda atende (17:30 lá)", async () => {
+    clock(br("18:30"));
+    await expect(place("SP")).rejects.toThrow(/fechada agora/);
+    await expect(place("MS")).resolves.toBeTruthy();
+  });
+  it("08:30 em Brasília: a de SP abriu, a de MS ainda não (07:30 lá)", async () => {
+    clock(br("08:30"));
+    await expect(place("SP")).resolves.toBeTruthy();
+    await expect(place("MS")).rejects.toThrow(/fechada agora/);
+  });
+  it("agendado para 09:00: guarda a hora de lá e lembra a loja 45 min antes, no relógio dela", async () => {
+    clock(br("08:30"));
+    const o = await place("MS", "2027-06-16|09:00");
+    const t = await getTrackedOrder(o.id, o.token, null);
+    expect(trackingSnapshot(t!)).toMatchObject({ scheduledSlot: "2027-06-16|09:00", tz: "America/Campo_Grande" });
+    const board = await getBoardOrder(stores.MS.id, o.id);
+    expect(board).toMatchObject({ tz: "America/Campo_Grande" });
+    expect(board).not.toHaveProperty("store");
+    await advanceOrder(stores.MS.id, o.id, "NEW");
+    // 09:00 em MS = 10:00 em Brasília
+    expect(await remindStoreIfWaiting(o.id, br("09:10"))).toBe(false);
+    expect(await remindStoreIfWaiting(o.id, br("09:20"))).toBe(true);
+    expect((await calendarOrders(stores.MS.id, br("08:30"), "America/Campo_Grande")).find((c) => c.id === o.id)?.tz).toBe("America/Campo_Grande");
+  });
+  it("histórico do cliente, prévia da sacola e relatório levam o fuso da loja", async () => {
+    clock(br("15:20"));
+    const o = await place("MS", null, owner.id);
+    await db.order.update({ where: { id: o.id }, data: { createdAt: br("15:20") } });
+    expect((await getUserOrders(owner.id)).find((x) => x.id === o.id)?.tz).toBe("America/Campo_Grande");
+    expect((await getCartPreview(stores.MS.id, [{ productId: stores.MS.product, qty: 1, options: [] }]))?.store.tz).toBe("America/Campo_Grande");
+    const ms = await getOrderInsights(stores.MS.id, null, "America/Campo_Grande");
+    expect(ms.byHour[14]).toBeGreaterThan(0);
+    expect(ms.byHour[15]).toBe(0);
+  });
+  it("cartão da vitrine: aberta no relógio de lá", async () => {
+    clock(br("18:30"));
+    clearPublicCache();
+    expect((await getAllStoreCards()).find((c) => c.id === stores.MS.id)?.open).toBe(true);
+    clock(br("08:30"));
+    clearPublicCache();
+    expect((await getAllStoreCards()).find((c) => c.id === stores.MS.id)?.open).toBe(false);
+  });
+});

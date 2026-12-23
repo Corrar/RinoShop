@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { clearPublicCache } from "@/lib/public-cache";
 import { getActiveCoupons, getAllStoreCards, getCategories, storeIsVisible } from "@/lib/queries/public";
 import { getSearchIndex, search } from "@/lib/search";
-import { DEFAULT_CITY, SERVED_CITIES, SERVED_CITIES_TEXT, servedCityByName, servedCityBySlug } from "@/lib/served-cities";
+import { DEFAULT_CITY, SERVED_CITIES, SERVED_CITIES_TEXT, SERVED_CITIES_UF_TEXT, servedCityByName, servedCityBySlug } from "@/lib/served-cities";
 import { cityCenterOf } from "@/lib/geo";
 
 // a cidade "escolhida" no cookie, trocada por teste
@@ -58,9 +58,13 @@ afterAll(async () => {
 });
 
 describe("cidades atendidas", () => {
-  it("Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão, com nome sem acento e caixa diferente", () => {
-    expect(SERVED_CITIES.map((c) => c.name)).toEqual(["Rinópolis", "Piacatu", "Parapuã", "Martinópolis", "Salmourão"]);
-    expect(SERVED_CITIES_TEXT).toBe("Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão");
+  it("Rinópolis, Piacatu, Parapuã, Martinópolis, Salmourão e Três Lagoas, com nome sem acento e caixa diferente", () => {
+    expect(SERVED_CITIES.map((c) => c.name)).toEqual(["Rinópolis", "Piacatu", "Parapuã", "Martinópolis", "Salmourão", "Três Lagoas"]);
+    expect(SERVED_CITIES_TEXT).toBe("Rinópolis, Piacatu, Parapuã, Martinópolis, Salmourão e Três Lagoas");
+    expect(SERVED_CITIES_UF_TEXT).toBe("Rinópolis, Piacatu, Parapuã, Martinópolis e Salmourão (SP), e Três Lagoas (MS)");
+    expect(servedCityByName("TRES LAGOAS", "ms")?.id).toBe(5008305);
+    expect(servedCityByName("Três Lagoas", "SP")).toBeNull();
+    expect(servedCityBySlug("tres-lagoas")?.name).toBe("Três Lagoas");
     expect(servedCityByName("SALMOURAO", "sp")?.id).toBe(3545100);
     expect(servedCityBySlug("salmourao")?.name).toBe("Salmourão");
     expect(servedCityByName("MARTINOPOLIS", "sp")?.id).toBe(3529203);
