@@ -77,7 +77,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como funciona o cartão fidelidade?",
-          a: "Nas lojas com cartão fidelidade, cada pedido concluído vale um selo. Ao completar os selos, você ganha o prêmio da loja e usa no próximo pedido, direto na sacola. Para juntar selos, entre na sua conta antes de pedir.",
+          a: "Nas lojas com cartão fidelidade, cada pedido concluído vale um selo. Ao completar os selos, você ganha o prêmio da loja e usa no próximo pedido, direto na sacola. Para juntar selos, peça com a sua conta. Pediu sem entrar? Abra a tela do pedido e toque em “Guardar”: ele vai para a sua conta e vale o selo (até 30 dias depois de concluído).",
         },
         ...(walletEnabled
           ? [

@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { localDayKey } from "@/lib/dates";
 import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
 /* ==========================================================================
@@ -89,6 +90,8 @@ export async function listRewardProducts(storeId: string) {
   return rows.map(toRewardProduct);
 }
 
+const DAY_MS = 86_400_000;
+
 export type StampResult = { cardId: string; stamped: boolean; earned: boolean; stamps: number; rewards: number; goal: number } | null;
 
 /**
@@ -125,6 +128,27 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
     const [locked] = await tx.$queryRaw<{ stamps: number; rewards: number; lastStampAt: Date | null }[]>`
       SELECT "stamps", "rewards", "lastStampAt" FROM "LoyaltyCard" WHERE "id" = ${card.id} FOR UPDATE`;
 
+    const completedAt = o.completedAt ?? new Date();
+    const lastStampAt = locked?.lastStampAt ?? null;
+    // pedido sem conta guardado depois pode ser de um dia anterior ao último selo: a regra de 1 por
+    // dia olha então os outros pedidos daquele dia que já valeram selo
+    let sameDay: Date | null = null;
+    if (lastStampAt && completedAt < lastStampAt) {
+      const near = await tx.order.findMany({
+        where: {
+          id: { not: o.id },
+          storeId: o.storeId,
+          userId: o.userId,
+          loyaltyStamped: true,
+          loyaltyDiscount: 0,
+          subtotal: { gte: rules.minOrder ?? 0 },
+          completedAt: { gte: new Date(completedAt.getTime() - DAY_MS), lte: new Date(completedAt.getTime() + DAY_MS) },
+        },
+        select: { completedAt: true },
+      });
+      sameDay = near.find((n) => n.completedAt && localDayKey(n.completedAt) === localDayKey(completedAt))?.completedAt ?? null;
+    }
+
     const check = stampCheck(
       rules,
       {
@@ -132,9 +156,9 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
         ownerId: o.store.ownerId,
         subtotal: o.subtotal,
         usedReward: o.loyaltyDiscount > 0,
-        completedAt: o.completedAt ?? new Date(),
+        completedAt,
       },
-      locked?.lastStampAt ?? null,
+      sameDay ?? lastStampAt,
     );
     // marca o pedido mesmo sem selo: a decisão vale para sempre (não reavalia depois)
     const claimed = await tx.order.updateMany({ where: { id: o.id, loyaltyStamped: false }, data: { loyaltyStamped: true } });
@@ -143,7 +167,7 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
     const next = addStamp({ stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0 }, rules.goal);
     await tx.loyaltyCard.update({
       where: { id: card.id },
-      data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastStampAt: o.completedAt ?? new Date() },
+      data: { stamps: next.stamps, rewards: next.rewards, totalStamps: { increment: 1 }, lastStampAt: lastStampAt && lastStampAt > completedAt ? lastStampAt : completedAt },
     });
     return { cardId: card.id, stamped: true, earned: next.earned, stamps: next.stamps, rewards: next.rewards, goal: rules.goal };
   });
