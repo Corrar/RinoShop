@@ -1,5 +1,6 @@
 "use client";
 
+import { splitChoiceNote } from "@/lib/choice-ask";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -654,7 +655,8 @@ function OrderCard({
               <b className="font-semibold tabular-nums">{it.qty}×</b> {it.name}
               {it.options.length > 0 && <span className="text-fg-2"> ({it.options.map((o) => o.name).join(", ")})</span>}
               {it.answers?.[0] && <span className="text-fg-2"> · {it.answers[0].a}</span>}
-              {it.note && <span className="text-fg-3"> · {it.note}</span>}
+              {splitChoiceNote(it.note).choices.length > 0 && <span className="font-medium text-ink"> ({splitChoiceNote(it.note).choices.map((c) => c.value).join(", ")})</span>}
+              {splitChoiceNote(it.note).rest && <span className="text-fg-3"> · {splitChoiceNote(it.note).rest}</span>}
               {lead && it.leadDays && <span className="text-fg-3"> · encomendar</span>}
             </li>
           ))}

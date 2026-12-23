@@ -1,3 +1,4 @@
+import { splitChoiceNote } from "@/lib/choice-ask";
 import type { Metadata } from "next";
 import { answerLabel } from "@/lib/service-questions";
 import { notFound } from "next/navigation";
@@ -63,7 +64,12 @@ export default async function PrintOrderPage({ params }: PageProps<"/painel/pedi
                   {answerLabel(a.q)} <b>{a.a}</b>
                 </p>
               ))}
-              {it.note && <p className="pl-4 font-bold">OBS: {it.note}</p>}
+              {splitChoiceNote(it.note).choices.map((c) => (
+                <p key={c.key} className="pl-4">
+                  {c.key}: <b>{c.value}</b>
+                </p>
+              ))}
+              {splitChoiceNote(it.note).rest && <p className="pl-4 font-bold">OBS: {splitChoiceNote(it.note).rest}</p>}
             </li>
           ))}
         </ul>

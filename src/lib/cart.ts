@@ -4,6 +4,7 @@ import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } f
 import type { StoreKind } from "./verticals";
 import { cleanPriceType, priceEstimate, type PriceType } from "./price-type";
 import { parseSlot, slotText } from "./preferred-slot";
+import { missingChoice, type ChoiceAsk } from "./choice-ask";
 import { ANSWER_MAX, answerLabel, cleanAnswers, type Answered, type ServiceQuestion } from "./service-questions";
 
 /* ==========================================================================
@@ -121,6 +122,8 @@ export type CartProduct = {
   priceType?: string | null;
   /** serviço: perguntas ao cliente (vazio/ausente = sem perguntas) */
   questions?: ServiceQuestion[];
+  /** escolhas que a loja descreveu mas não cadastrou (sabor, cor…): a resposta vai na observação */
+  asks?: ChoiceAsk[];
   /** serviço: duração aproximada em minutos */
   durationMin?: number | null;
   /** remédio com receita: só por consulta na farmácia, nunca entra na sacola */
@@ -152,6 +155,8 @@ export type CartLine = StoredLine & {
   answered?: Answered[];
   /** serviço: falta responder (pergunta nova ou obrigatória): a sacola pede antes de enviar */
   needsAnswers?: boolean;
+  /** falta dizer o sabor, a cor…: a sacola pede antes de enviar (ex.: "Qual sabor?") */
+  needsChoice?: string;
   durationMin?: number | null;
 };
 
@@ -288,6 +293,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
     const u = base + opt.extra;
     // perguntas do serviço: se mudaram e falta resposta, a linha fica e a sacola pede a resposta
     const ans = cleanAnswers(p.questions ?? [], l.answers);
+    const choice = missingChoice(p.asks, l.note);
     out.push({
       ...l,
       qty,
@@ -299,6 +305,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       ...(priceType === "FIXED" ? {} : { priceType }),
       answered: ans.ok ? ans.answers : [],
       ...(ans.ok ? {} : { needsAnswers: true }),
+      ...(choice ? { needsChoice: choice.label } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
     });
   }

@@ -62,6 +62,35 @@ describe("endereço de entrega", () => {
   });
 });
 
+describe("escolha que a loja não cadastrou", () => {
+  it("sem dizer qual, o pedido é recusado; com a escolha na observação, entra e chega na loja", async () => {
+    const p = await db.product.create({
+      data: { storeId, name: "Frango c/ catupiry ou cheddar", description: "Colocar na observação se é com catupiry ou cheddar.", price: 2000 },
+      select: { id: true },
+    });
+    const line = (note: string) => input({ lines: [{ productId: p.id, qty: 1, note }] });
+    await expect(createAppOrder(line(""), null)).rejects.toThrow("Falta uma escolha em Frango c/ catupiry ou cheddar: Qual você quer?");
+    await expect(createAppOrder(line("sem cebola"), null)).rejects.toThrow("Falta uma escolha");
+    const ok = await createAppOrder(line("Opção: Cheddar · sem cebola"), null);
+    expect((await db.orderItem.findFirstOrThrow({ where: { orderId: ok.id } })).note).toBe("Opção: Cheddar · sem cebola");
+  });
+
+  it("loja cadastrou as opções: a observação volta a ser livre", async () => {
+    const p = await db.product.create({
+      data: {
+        storeId,
+        name: "Refrigerante lata",
+        description: "Coca\nFanta",
+        price: 600,
+        options: [{ id: "g1", name: "Sabor", min: 1, max: 1, choices: [{ id: "c1", name: "Coca", price: 0 }, { id: "c2", name: "Fanta", price: 0 }] }],
+      },
+      select: { id: true },
+    });
+    const ok = await createAppOrder(input({ lines: [{ productId: p.id, qty: 1, note: "", options: ["c2"] }] }), null);
+    expect(ok.id).toBeTruthy();
+  });
+});
+
 describe("dia preferido", () => {
   it("'Hoje, Manhã' às 21h é recusado com o motivo; a noite de hoje entra", async () => {
     const today = slotDay(new Date());

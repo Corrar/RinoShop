@@ -149,6 +149,8 @@ function CartBody({ titleId }: { titleId: string }) {
           : null;
   const timeProName = useTime && timePro ? (timePros.find((p) => p.id === timePro)?.name ?? null) : null;
   const pending = lines.find((l) => l.needsAnswers);
+  // sabor, cor… que a loja não teria como adivinhar
+  const undecided = lines.find((l) => l.needsChoice);
   const bodyRef = useRef<HTMLDivElement>(null);
   // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
   const idemKey = useRef<string>("");
@@ -224,6 +226,13 @@ function CartBody({ titleId }: { titleId: string }) {
     if (pending) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`Responda as perguntas de ${pending.name} antes de enviar.`);
+      blocked("perguntas");
+      return;
+    }
+    if (undecided) {
+      const items = bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]');
+      (items?.querySelector<HTMLElement>("[data-choice]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`Falta uma escolha em ${undecided.name}: ${undecided.needsChoice}`);
       blocked("perguntas");
       return;
     }

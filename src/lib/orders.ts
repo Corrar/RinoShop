@@ -55,6 +55,7 @@ import {
   type CartProduct,
   type FulfillmentMode,
 } from "@/lib/cart";
+import { choiceAsks } from "@/lib/choice-ask";
 
 /* ==========================================================================
    Pedidos (histórico de quem está logado). Os preços nunca vêm do navegador:
@@ -142,7 +143,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   });
   if (!store) throw new OrderError("Esta loja não está mais disponível no app.");
   // agenda só vale para quem presta serviço (a loja pode ter desligado a chave)
-  const isService = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }) === "service";
+  const kind = storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices });
+  const isService = kind === "service";
   const agenda: Agenda = isService ? parseAgenda(store.serviceAgenda) : {};
   // horário marcado: também só para quem presta serviço
   const booking: Booking = parseBooking(isService ? store.booking : null);
@@ -163,6 +165,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     select: {
       id: true,
       name: true,
+      description: true,
       price: true,
       promoPrice: true,
       priceType: true,
@@ -194,6 +197,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         durationMin: p.durationMin,
         options: parseOptionGroups(p.options),
         questions: parseQuestions(p.questions),
+        asks: choiceAsks({ ...p, options: parseOptionGroups(p.options) }, kind),
       },
     ]),
   );
@@ -222,6 +226,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     if (p?.available && !cleanAnswers(p.questions ?? [], cleanLineAnswers(l.answers)).ok)
       throw new OrderError(`Responda as perguntas de ${p.name} antes de enviar. Se elas não aparecem, atualize a página.`);
   }
+  // sabor, cor… que a loja não teria como adivinhar (sacola antiga, "pedir de novo", página desatualizada)
+  const undecided = lines.find((l) => l.needsChoice);
+  if (undecided) throw new OrderError(`Falta uma escolha em ${undecided.name}: ${undecided.needsChoice} Escolha na sacola. Se a pergunta não aparece, atualize a página.`);
   if (!lines.length) throw new OrderError("Nenhum item do pedido está disponível agora.");
   // item que acabou ou saiu do cardápio: nunca some do pedido calado (o cliente acha que vem)
   const gone = input.lines.filter((l) => !byId.get(l.productId)?.available);
