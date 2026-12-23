@@ -3,9 +3,11 @@ import { acceptingNow } from "./order-pause";
 import { db } from "@/lib/db";
 import { getStoreLimits, visibleStoreWhere } from "@/lib/billing";
 import { priceEstimate } from "@/lib/price-type";
-import { parseOptionGroups, resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/lib/cart";
+import { parseComboItems, saleRowSelect, saleView, type SaleRow } from "@/lib/combo";
+import { resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/lib/cart";
 import { isDiscreetStore } from "@/lib/cart-reminder-rules";
 import { productEmoji } from "@/lib/visuals";
+import { storeKindOf } from "@/lib/verticals";
 
 /** Linha da sacola como o aparelho manda: só o necessário para preço e foto. */
 export type PreviewLine = { productId: string; qty: number; options: string[] };
@@ -47,6 +49,7 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
       acceptingOrders: true,
       pausedUntil: true,
       serviceKind: true,
+      offersServices: true,
       category: { select: { slug: true, icon: true } },
       extraCategory: { select: { slug: true } },
     },
@@ -72,9 +75,15 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
   const rows = wanted.length
     ? await db.product.findMany({
         where: { id: { in: wanted }, storeId },
-        select: { id: true, name: true, price: true, promoPrice: true, available: true, options: true, priceType: true, requiresPrescription: true, imageUrl: true, section: true, tags: true },
+        select: { ...saleRowSelect, imageUrl: true, section: true, tags: true },
       })
     : [];
+  const saleRows = new Map<string, SaleRow>(rows.map((p) => [p.id, p]));
+  const partIds = [...new Set(rows.flatMap((p) => parseComboItems(p.comboItems).map((i) => i.productId)))].filter((id) => !saleRows.has(id));
+  if (partIds.length) for (const p of await db.product.findMany({ where: { storeId, id: { in: partIds } }, select: saleRowSelect })) saleRows.set(p.id, p);
+  // o tipo da loja decide as perguntas de sabor, que no combo viram opções
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const views = new Map(rows.map((p) => [p.id, saleView(p, saleRows, kind)]));
   const catalog = new Map<string, CartProduct>(
     rows.map((p) => [
       p.id,
@@ -83,8 +92,8 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
         name: p.name,
         price: p.price,
         promoPrice: p.promoPrice,
-        available: p.available,
-        options: parseOptionGroups(p.options),
+        available: views.get(p.id)!.available,
+        options: views.get(p.id)!.options,
         priceType: p.priceType,
         requiresPrescription: p.requiresPrescription,
       },

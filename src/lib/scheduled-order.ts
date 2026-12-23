@@ -32,25 +32,30 @@ function timesOf(turns: [string, string][], after: number): string[] {
   return [...out].sort((x, y) => x - y).map(hhmm);
 }
 
-function openDays(openingHours: string | null | undefined, now: Date, lead: number, take: number): ScheduleDay[] {
+/** `sells`: os itens da sacola são vendidos nessa hora? (produto com dia ou horário próprio) */
+type Sells = (at: Date) => boolean;
+
+function openDays(openingHours: string | null | undefined, now: Date, lead: number, take: number, sells: Sells = () => true): ScheduleDay[] {
   const hours = parseHours(openingHours);
   return slotDays(now)
     .map((d, i) => ({
       ...d,
-      times: timesOf(hours[String(new Date(`${d.day}T12:00:00Z`).getUTCDay())] ?? [], i === 0 ? minutesNow(now) + lead : 0),
+      times: timesOf(hours[String(new Date(`${d.day}T12:00:00Z`).getUTCDay())] ?? [], i === 0 ? minutesNow(now) + lead : 0).filter((t) =>
+        sells(slotInstant(`${d.day}|${t}`)!),
+      ),
     }))
     .filter((d) => d.times.length > 0)
     .slice(0, take);
 }
 
 /** Próximos dias abertos com os horários que o cliente pode escolher */
-export const scheduleDays = (openingHours: string | null | undefined, now = new Date()) => openDays(openingHours, now, LEAD, DAYS);
+export const scheduleDays = (openingHours: string | null | undefined, now = new Date(), sells?: Sells) => openDays(openingHours, now, LEAD, DAYS, sells);
 
 /** O servidor confere: mesmo cálculo da sacola, sem a folga (o cliente pode ter demorado a enviar). Um dia a mais: sem a folga, hoje ainda pode contar */
-export function isScheduleTime(openingHours: string | null | undefined, raw: string | null | undefined, now = new Date()): boolean {
+export function isScheduleTime(openingHours: string | null | undefined, raw: string | null | undefined, now = new Date(), sells?: Sells): boolean {
   const s = parseSlot(raw);
   if (!s?.time) return false;
-  return openDays(openingHours, now, 0, DAYS + 1).some((d) => d.day === s.day && d.times.includes(s.time));
+  return openDays(openingHours, now, 0, DAYS + 1, sells).some((d) => d.day === s.day && d.times.includes(s.time));
 }
 
 /** Serviço tem a agenda dele; encomenda já vai com a loja fechada e tem prazo próprio */

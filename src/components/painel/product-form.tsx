@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { DraftNotice } from "@/components/ui/draft-notice";
-import { Clock, FileText, PackageCheck, Star, Store, Trash2, Zap } from "lucide-react";
+import { CalendarClock, Clock, FileText, Layers, PackageCheck, Star, Store, Trash2, Zap } from "lucide-react";
 import { LEAD_DAY_OPTIONS, daysText, leadBadge } from "@/lib/made-to-order";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
@@ -27,6 +27,10 @@ import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
 import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
 import { durationRangeText, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { ServiceQuestionsEditor } from "./service-questions-editor";
+import { ComboEditor, type ComboChoice } from "./product-combo";
+import { SaleHoursEditor } from "./product-sale-hours";
+import type { ComboItem } from "@/lib/combo";
+import type { SaleWindow } from "@/lib/sale-hours";
 
 /** durações que o lojista escolhe (minutos); null = não informar */
 const DURATIONS: (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -54,6 +58,9 @@ export type ProductFormData = {
   durationMin?: number | null;
   /** serviço: perguntas ao cliente */
   questions?: ServiceQuestion[];
+  comboItems?: ComboItem[];
+  /** dias e horário de venda (null = sempre) */
+  saleHours?: SaleWindow | null;
 };
 
 export function ProductForm({
@@ -65,7 +72,10 @@ export function ProductForm({
   action,
   deleteAction,
   photoRound = false,
+  comboChoices = [],
 }: {
+  /** produtos que podem entrar num combo (vazio = sem a opção) */
+  comboChoices?: ComboChoice[];
   product: ProductFormData;
   /** "colocando fotos": ao salvar, abre o próximo produto sem foto */
   photoRound?: boolean;
@@ -93,6 +103,12 @@ export function ProductForm({
   // sob encomenda: sem estoque; o prazo conta a partir do aceite do pedido
   const [lead, setLead] = useState<number | null>(product.leadTimeDays);
   const [priceType, setPriceType] = useState<PriceType>(cleanPriceType(product.priceType));
+  // combo: produtos que vêm juntos; horário: produto que só vende em alguns dias ou horas
+  const [comboOn, setComboOn] = useState((product.comboItems?.length ?? 0) > 0);
+  const [combo, setCombo] = useState<ComboItem[]>(product.comboItems ?? []);
+  const [hoursOn, setHoursOn] = useState(Boolean(product.saleHours));
+  const [saleHours, setSaleHours] = useState<SaleWindow>(product.saleHours ?? { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" });
+  const showCombo = !services && (comboChoices.length > 0 || comboOn);
   const showPriceType = services || priceType !== "FIXED";
   const [duration, setDuration] = useState<number | null>(product.durationMin ?? null);
   // a prévia mostra as perguntas como o cliente vai ver
@@ -112,7 +128,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { name, price, promo, tags, description, section, available, featured, rx, image, lead, priceType },
+    { name, price, promo, tags, description, section, available, featured, rx, image, lead, priceType, comboOn, combo, hoursOn, saleHours },
     {
       name: product.name,
       price: centsToInput(product.price),
@@ -126,6 +142,10 @@ export function ProductForm({
       image: product.imageUrl ?? "",
       lead: product.leadTimeDays,
       priceType: cleanPriceType(product.priceType),
+      comboOn: (product.comboItems?.length ?? 0) > 0,
+      combo: product.comboItems ?? [],
+      hoursOn: Boolean(product.saleHours),
+      saleHours: product.saleHours ?? { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" },
     },
     {
       name: setName,
@@ -140,6 +160,10 @@ export function ProductForm({
       image: setImageSeed,
       lead: setLead,
       priceType: setPriceType,
+      comboOn: setComboOn,
+      combo: setCombo,
+      hoursOn: setHoursOn,
+      saleHours: setSaleHours,
     },
   );
 
@@ -484,6 +508,42 @@ export function ProductForm({
             {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})}
           />
         </FormSection>
+
+        {showCombo && (
+          <FormSection title="Combo" description="Junte produtos que você já vende por um preço só. As opções, o sabor e o estoque de cada um continuam valendo.">
+            <input type="hidden" name="comboShown" value="1" />
+            <input type="hidden" name="comboItems" value={JSON.stringify(combo)} />
+            <OptionCard
+              name="comboOn"
+              checked={comboOn}
+              onChange={(v) => {
+                setComboOn(v);
+                // combo é de pronta entrega
+                if (v) setLead(null);
+              }}
+              icon={<Layers />}
+              title="Este produto é um combo"
+              text="Ex.: lanche, batata e refrigerante. O pedido chega com cada item escrito."
+            />
+            {comboOn && <ComboEditor choices={comboChoices} value={combo} onChange={setCombo} price={hasPromo ? promoCents : priceCents} />}
+          </FormSection>
+        )}
+
+        {!services && !lead && (
+          <FormSection title="Dias e horário" description="Para o que não vende o tempo todo, como almoço, café da manhã ou promoção de quinta.">
+            <input type="hidden" name="saleHoursShown" value="1" />
+            <input type="hidden" name="saleHours" value={JSON.stringify(saleHours)} />
+            <OptionCard
+              name="saleHoursOn"
+              checked={hoursOn}
+              onChange={setHoursOn}
+              icon={<CalendarClock />}
+              title="Vender só em alguns dias ou horários"
+              text="Desligado: vende sempre que a loja estiver aberta."
+            />
+            {hoursOn && <SaleHoursEditor value={saleHours} onChange={setSaleHours} />}
+          </FormSection>
+        )}
 
         <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
           <div className="grid items-start gap-4">

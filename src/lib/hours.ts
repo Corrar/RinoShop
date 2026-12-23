@@ -9,7 +9,8 @@ export function parseHours(raw: string | null | undefined): OpeningHours {
   return safeJson<OpeningHours>(raw, {});
 }
 
-function nowInRinopolis(at = new Date()) {
+/** Dia da semana (0 = domingo) e minutos do dia no horário da região */
+export function zonedClock(at = new Date()) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: TIMEZONE,
     weekday: "short",
@@ -55,7 +56,7 @@ export function groupByOpen<T extends { open: boolean; openLabel: string }>(stor
 export function openState(raw: string | null | undefined, at = new Date()): OpenState {
   const hours = parseHours(raw);
   if (Object.keys(hours).length === 0) return { open: false, label: NO_HOURS_LABEL };
-  const { day, minutes } = nowInRinopolis(at);
+  const { day, minutes } = zonedClock(at);
   const today = hours[String(day)] ?? [];
   // turno de ontem que atravessou a meia-noite (ex.: sex 18:00–02:00, agora é sáb 01:00)
   for (const [a, b] of hours[String((day + 6) % 7)] ?? []) {

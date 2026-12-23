@@ -7,6 +7,7 @@ import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
 import type { ServiceQuestion } from "@/lib/service-questions";
 import type { ChoiceAsk } from "@/lib/choice-ask";
+import type { SaleWindow } from "@/lib/sale-hours";
 
 /* Tipos serializáveis passados do servidor para os componentes da página da loja */
 
@@ -32,6 +33,13 @@ export type MenuProduct = {
   emoji: string;
   /** adicionais e variações */
   options: OptionGroup[];
+  /** itens do combo (vazio = produto comum) e quanto sairiam separados, em centavos */
+  combo: { name: string; qty: number }[];
+  apart: number;
+  /** dias e horários de venda (vazio = sempre) */
+  windows: SaleWindow[];
+  /** fora do dia ou horário de venda agora */
+  offHours: boolean;
   /** serviço: duração aproximada em minutos (null = não informada) */
   durationMin: number | null;
   /** serviço: perguntas que o cliente responde antes de pôr na sacola */

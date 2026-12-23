@@ -11,7 +11,9 @@ import { onlyDigits } from "@/lib/utils";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
-import { canSchedule, isScheduled, isScheduleTime } from "@/lib/scheduled-order";
+import { canSchedule, isScheduled, isScheduleTime, slotInstant } from "@/lib/scheduled-order";
+import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow } from "@/lib/combo";
+import { onSaleAt, saleText } from "@/lib/sale-hours";
 import { loyaltyRules } from "@/lib/loyalty";
 import { cleanSlot, parseSlot, slotPassed } from "@/lib/preferred-slot";
 import { storeKindOf } from "@/lib/verticals";
@@ -45,7 +47,8 @@ import {
   answersKey,
   cleanLineAnswers,
   lineKey,
-  parseOptionGroups,
+  OPTION_ID_MAX,
+  isComboPart,
   resolveLines,
   resolveOptions,
   cleanOptionMinutes,
@@ -72,7 +75,7 @@ export const orderInputSchema = z.object({
         qty: z.number().int().min(1).max(MAX_QTY),
         note: z.string().max(NOTE_MAX).default(""),
         /** ids das opções escolhidas (adicionais/variações) */
-        options: z.array(z.string().max(24)).max(80).optional(),
+        options: z.array(z.string().max(OPTION_ID_MAX)).max(80).optional(),
         /** serviço: respostas às perguntas (id da pergunta → resposta) */
         answers: z.record(z.string().max(24), z.string().max(ANSWER_MAX * 2)).optional(),
       }),
@@ -109,6 +112,8 @@ export type OrderItem = {
    * Cancelar devolve só o que foi baixado: o controle pode ter sido ligado depois do pedido.
    */
   stocked?: boolean;
+  /** combo: os produtos que vieram nele (gravado no JSON para o estoque; na tela eles aparecem em `options`) */
+  parts?: (ComboPart & { stocked?: boolean })[];
 };
 
 export class OrderError extends Error {}
@@ -164,22 +169,14 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   const ids = [...new Set(input.lines.map((l) => l.productId))];
   const products = await db.product.findMany({
     where: { storeId: store.id, id: { in: ids } },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      price: true,
-      promoPrice: true,
-      priceType: true,
-      available: true,
-      options: true,
-      requiresPrescription: true,
-      stock: true,
-      leadTimeDays: true,
-      durationMin: true,
-      questions: true,
-    },
+    select: { ...saleRowSelect, durationMin: true },
   });
+  // combo: os itens dele também contam (escolhas, estoque e horário vêm de cada um)
+  const rows = new Map<string, SaleRow>(products.map((p) => [p.id, p]));
+  const partIds = products.flatMap((p) => parseComboItems(p.comboItems).map((i) => i.productId)).filter((id) => !rows.has(id));
+  if (partIds.length)
+    for (const p of await db.product.findMany({ where: { storeId: store.id, id: { in: [...new Set(partIds)] } }, select: saleRowSelect })) rows.set(p.id, p);
+  const views = new Map(products.map((p) => [p.id, saleView(p, rows, kind)]));
   // remédio de venda sob prescrição não é vendido pelo app (RDC 44/2009 e política da Play):
   // a ficha manda falar com a farmácia; aqui o pedido é recusado mesmo que chegue (sacola antiga, "pedir de novo")
   const rx = products.find((p) => p.requiresPrescription);
@@ -194,12 +191,13 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         price: p.price,
         promoPrice: p.promoPrice,
         priceType: p.priceType,
-        available: p.available,
+        available: views.get(p.id)!.available,
         leadTimeDays: p.leadTimeDays,
         durationMin: p.durationMin,
-        options: parseOptionGroups(p.options),
+        options: views.get(p.id)!.options,
         questions: parseQuestions(p.questions),
-        asks: choiceAsks({ ...p, options: parseOptionGroups(p.options) }, kind),
+        asks: views.get(p.id)!.asks,
+        windows: views.get(p.id)!.windows,
       },
     ]),
   );
@@ -246,8 +244,11 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   // visitante: quanto de cada produto com estoque o pedido baixaria
   let guestTooMany: string | null = null;
   if (!userId)
-    for (const p of products) {
-      const qty = input.lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.qty, 0);
+    for (const p of rows.values()) {
+      const qty = lines.reduce(
+        (n, l) => n + (l.productId === p.id ? l.qty : 0) + (views.get(l.productId)?.parts.find((x) => x.productId === p.id)?.qty ?? 0) * l.qty,
+        0,
+      );
       if (p.stock != null && qty > GUEST_STOCK_MAX) {
         guestTooMany = p.name;
         break;
@@ -296,6 +297,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     ...(l.priceType && l.priceType !== "FIXED" ? { priceType: l.priceType } : {}),
     ...(l.answered?.length ? { answers: l.answered } : {}),
     ...(l.durationMin ? { durationMin: l.durationMin } : {}),
+    ...(views.get(l.productId)?.parts.length ? { parts: views.get(l.productId)!.parts } : {}),
   }));
   return {
     storeId: store.id,
@@ -305,6 +307,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     openingHours: store.openingHours,
     /** com a loja fechada, dá para agendar esta sacola */
     schedulable: canSchedule({ kind, acceptsScheduled: store.acceptsScheduled, hasMadeToOrder: orderLeadDays(items) !== null }),
+    /** dias e horários de venda de cada item (só os que têm regra) */
+    windows: lines.flatMap((l) => (l.windows ? [{ name: l.name, windows: l.windows }] : [])),
     /** serviço usa a agenda dele; nas outras lojas a hora escolhida é um pedido agendado */
     isService,
     agenda,
@@ -475,8 +479,8 @@ function linesKey(lines: { productId: string; qty: number; note: string; options
 
 /** O reenvio é o mesmo pedido que já está gravado? (itens, entrega/retirada, endereço, pagamento e total) */
 function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
-  const savedLines = readOrderItems(saved.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note, options: i.options.map((o) => o.id) }));
-  const sentLines = input.lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [] }));
+  const savedLines = readOrderItems(saved.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note, options: i.options.map((o) => o.id).filter((o) => !isComboPart(o)) }));
+  const sentLines = input.lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: (l.options ?? []).filter((o) => !isComboPart(o)) }));
   return (
     linesKey(savedLines) === linesKey(sentLines) &&
     saved.mode === input.mode &&
@@ -531,7 +535,13 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   // loja que não é de serviço: a hora escolhida é um pedido agendado
   const scheduled = !priced.isService && chosen?.time !== undefined;
   if (scheduled && !priced.schedulable) throw new OrderError("A loja não está recebendo pedido agendado para estes itens. Atualize a página.");
-  if (scheduled && !isScheduleTime(priced.openingHours, slot)) throw new OrderError("A loja não atende mais nesse horário. Escolha outro.");
+  // item vendido só em alguns horários: vale a hora marcada ou, sem agendar, agora
+  const sells = (at: Date) => priced.windows.every((w) => onSaleAt(w.windows, at));
+  if (scheduled && !isScheduleTime(priced.openingHours, slot, new Date(), sells) && isScheduleTime(priced.openingHours, slot)) {
+    const off = priced.windows.find((w) => !onSaleAt(w.windows, slotInstant(slot)!))!;
+    throw new OrderError(`${off.name}: a loja só vende ${saleText(off.windows)}. Escolha outro horário.`);
+  }
+  if (scheduled && !isScheduleTime(priced.openingHours, slot, new Date(), sells)) throw new OrderError("A loja não atende mais nesse horário. Escolha outro.");
   if (!scheduled && chosen?.time !== undefined && slotMinutes === 0) {
     // só produtos na sacola: a hora não ocupa nada. Loja que não usa mais horário marcado: a página estava velha
     if (timeMode) slot = null;
@@ -552,6 +562,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   const closed = storeClosedMessage(priced.openingHours);
   // pedido só de orçamento também: é um pedido de proposta, a loja responde quando abrir
   if (closed && !allMadeToOrder(priced.items) && !timed && !scheduled && !quoteOnly(priced.items)) throw new OrderError(closed);
+  const off = scheduled ? undefined : priced.windows.find((w) => !onSaleAt(w.windows, new Date()));
+  if (off) throw new OrderError(`${off.name}: a loja só vende ${saleText(off.windows)}. Tire da sacola e envie de novo.`);
   // nunca cobra sem o desconto que o cliente viu na sacola
   if (priced.couponGone)
     throw new OrderError("Este cupom não está mais disponível (esgotou ou venceu). Tire o cupom da sacola e envie de novo.");
@@ -606,7 +618,8 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, ...data } = priced;
+  void _w;
   void _sc;
   void _is;
   void _bk;
@@ -651,8 +664,16 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
       const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId) }) : null;
       if (slotQuery && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
       const pro = who && who !== "none" ? who : null;
-      const stocked = await reserveStock(tx, priced.storeId, data.items);
-      const items = data.items.map((i) => ({ ...i, stocked: stocked.has(i.productId) }));
+      // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
+      const stocked = await reserveStock(tx, priced.storeId, [
+        ...data.items,
+        ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})` }))),
+      ]);
+      const items = data.items.map((i) => ({
+        ...i,
+        stocked: stocked.has(i.productId),
+        ...(i.parts ? { parts: i.parts.map((p) => ({ ...p, stocked: stocked.has(p.productId) })) } : {}),
+      }));
       const seq = await tx.store.update({
         where: { id: priced.storeId },
         data: { orderSeq: { increment: 1 } },
@@ -839,6 +860,8 @@ async function releaseStock(tx: Prisma.TransactionClient, orderId: string, rawIt
   const marked = Array.isArray(rawItems) && rawItems.some((i) => i && typeof i === "object" && typeof (i as { stocked?: unknown }).stocked === "boolean");
   const lines = marked
     ? (rawItems as Record<string, unknown>[])
+        // os produtos de um combo também voltam (quantidade do combo × quantos vêm nele)
+        .flatMap((i) => [i, ...(Array.isArray(i?.parts) ? i.parts.map((p) => ({ ...p, qty: Number(p?.qty) * Number(i.qty) })) : [])] as Record<string, unknown>[])
         .filter((i) => i?.stocked === true && typeof i.productId === "string" && typeof i.qty === "number")
         .map((i) => ({ productId: i.productId as string, qty: i.qty as number }))
     : await tx.orderItem.findMany({ where: { orderId, productId: { not: null } }, select: { productId: true, qty: true } });
@@ -884,8 +907,11 @@ async function undoOrder(tx: Prisma.TransactionClient, o: Undoable): Promise<Und
   await releaseStock(tx, o.id, o.items);
   // todos os produtos do pedido saem do "Mais pedidos", com ou sem controle de estoque
   const lines = await tx.orderItem.findMany({ where: { orderId: o.id, productId: { not: null } }, select: { productId: true } });
-  const restocked = [...new Set(lines.map((l) => l.productId!))];
-  await dropOrderEvents(tx, o.storeId, o.createdAt, restocked);
+  const ordered = [...new Set(lines.map((l) => l.productId!))];
+  await dropOrderEvents(tx, o.storeId, o.createdAt, ordered);
+  // item de combo que voltou ao estoque também avisa quem estava esperando
+  const inCombos = (Array.isArray(o.items) ? (o.items as { parts?: ComboPart[] }[]) : []).flatMap((i) => (i?.parts ?? []).map((p) => p.productId));
+  const restocked = [...new Set([...ordered, ...inCombos])];
   return { restocked, rewardBack: o.loyaltyDiscount > 0 && o.userId ? { storeId: o.storeId, userId: o.userId } : null };
 }
 

@@ -12,6 +12,9 @@ import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas
 import { parseProductSheet } from "@/lib/product-import";
 import { parseOptionGroups } from "@/lib/cart";
 import { cleanPriceType } from "@/lib/price-type";
+import { Prisma } from "@prisma/client";
+import { comboEligible, comboUnits, parseComboItems, saleRowSelect, type ComboItem } from "@/lib/combo";
+import { parseSaleHours, type SaleWindow } from "@/lib/sale-hours";
 import { pickSuggestions, readServiceFields } from "@/lib/service-product";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
@@ -64,6 +67,21 @@ function readOptions(v: FormDataEntryValue | null) {
   } catch {
     return [];
   }
+}
+
+function readJson(v: FormDataEntryValue | null): unknown {
+  if (typeof v !== "string" || !v || v.length > 5_000) return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+
+/** Este produto vem dentro de algum combo da loja? */
+async function inOtherCombo(storeId: string, productId: string) {
+  const combos = await db.product.findMany({ where: { storeId, NOT: { comboItems: { equals: [] } } }, select: { comboItems: true } });
+  return combos.some((c) => parseComboItems(c.comboItems).some((i) => i.productId === productId));
 }
 
 /** Garante que o produto pertence à loja do usuário logado */
@@ -128,6 +146,31 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
     ...(svc.durationMin !== undefined ? { durationMin: svc.durationMin } : {}),
     ...(svc.questions !== undefined ? { questions: svc.questions } : {}),
   };
+
+  // combo e horário de venda: só quando a tela mostrou os campos (aba antiga aberta não apaga nada)
+  const extra: { comboItems?: ComboItem[]; saleHours?: SaleWindow | typeof Prisma.DbNull } = {};
+  if (fd.has("saleHoursShown")) {
+    const when = checked(fd, "saleHoursOn") ? readJson(fd.get("saleHours")) : null;
+    if (when && !(when as { days?: unknown[] }).days?.length) return { ok: false, message: "Escolha pelo menos um dia de venda, ou desligue o horário próprio." };
+    extra.saleHours = parseSaleHours(when) ?? Prisma.DbNull;
+  }
+  if (fd.has("comboShown")) {
+    const items = checked(fd, "comboOn") && !svc.clearStock ? parseComboItems(readJson(fd.get("comboItems"))).filter((i) => i.productId !== id) : [];
+    if (checked(fd, "comboOn")) {
+      if (comboUnits(items) < 2) return { ok: false, message: "Escolha pelo menos 2 itens para o combo." };
+      const parts = await db.product.findMany({ where: { storeId: store.id, id: { in: items.map((i) => i.productId) } }, select: saleRowSelect });
+      if (parts.length !== items.length || !parts.every(comboEligible))
+        return { ok: false, message: "Um dos itens do combo não pode mais entrar nele. Tire da lista e salve de novo." };
+      // um produto que já vem em outro combo não vira combo (combo dentro de combo)
+      if (id && (await inOtherCombo(store.id, id)))
+        return { ok: false, message: "Este produto já faz parte de outro combo. Cadastre o combo novo como outro produto." };
+      // encomenda, "a partir de" e receita não combinam com itens de pronta entrega a preço fechado
+      if (v.leadTimeDays || priceType !== "FIXED" || data.requiresPrescription)
+        return { ok: false, message: "Combo precisa ter preço fixo e pronta entrega." };
+    }
+    extra.comboItems = items;
+  }
+  Object.assign(data, extra);
 
   if (id) {
     const { product } = await ownedProduct(id);

@@ -1,3 +1,4 @@
+import type { SaleWindow } from "./sale-hours";
 import { money } from "./format";
 import { normalize } from "./utils";
 import { rewardFor, type LoyaltyRules, type RewardProduct, type RewardStatus } from "@/lib/loyalty";
@@ -36,9 +37,22 @@ export type OptionChoice = {
  * Grupo de opções: escolha entre `min` e `max` itens.
  * min 1 / max 1 = escolha obrigatória (ponto da carne, tamanho); min 0 = adicionais.
  */
-export type OptionGroup = { id: string; name: string; min: number; max: number; choices: OptionChoice[] };
+export type OptionGroup = {
+  id: string;
+  name: string;
+  min: number;
+  max: number;
+  choices: OptionChoice[];
+  /** item que vem no combo: não é escolha, entra sempre (montado em lib/combo.ts) */
+  fixed?: boolean;
+};
 /** O que foi escolhido, como fica gravado no pedido */
 export type ChosenOption = { id: string; group: string; name: string; price: number; minutes?: number };
+
+/** maior id de opção que a sacola e o servidor aceitam (as do combo levam o item na frente) */
+export const OPTION_ID_MAX = 40;
+/** item do combo gravado entre as opções do pedido ("1× X-Burguer") */
+export const isComboPart = (optionId: string) => optionId.startsWith("vem_");
 
 export const MAX_OPTION_GROUPS = 8;
 export const MAX_OPTION_CHOICES = 20;
@@ -95,7 +109,7 @@ export function resolveOptions(groups: OptionGroup[], picked: readonly string[] 
   const chosen: ChosenOption[] = [];
   let ok = true;
   for (const g of groups) {
-    const sel = g.choices.filter((c) => want.has(c.id));
+    const sel = g.fixed ? g.choices : g.choices.filter((c) => want.has(c.id));
     if (sel.length < g.min || sel.length > g.max) ok = false;
     for (const c of sel) {
       chosen.push({ id: c.id, group: g.name, name: c.name, price: c.price, ...(c.minutes ? { minutes: c.minutes } : {}) });
@@ -128,6 +142,8 @@ export type CartProduct = {
   durationMin?: number | null;
   /** remédio com receita: só por consulta na farmácia, nunca entra na sacola */
   requiresPrescription?: boolean;
+  /** dias e horários de venda (ausente = sempre); combo soma os dos itens */
+  windows?: SaleWindow[];
 };
 
 /** Linha como é guardada no localStorage (sem preço: o preço vem sempre do catálogo atual) */
@@ -158,6 +174,8 @@ export type CartLine = StoredLine & {
   /** falta dizer o sabor, a cor…: a sacola pede antes de enviar (ex.: "Qual sabor?") */
   needsChoice?: string;
   durationMin?: number | null;
+  /** só vende em alguns dias ou horários */
+  windows?: SaleWindow[];
 };
 
 export type CartCoupon = {
@@ -231,7 +249,8 @@ export function addLine(
   answers?: Record<string, string>,
 ): StoredLine[] {
   const n = cleanNote(note);
-  const opts = options.slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
+  // "pedir de novo" traz os itens do combo gravados no pedido: eles entram sozinhos
+  const opts = options.filter((o) => !isComboPart(o)).slice(0, MAX_OPTION_GROUPS * MAX_OPTION_CHOICES);
   const ans = cleanLineAnswers(answers);
   const key = lineKey(productId, n, opts, answersKey(ans));
   const q = clampQty(qty);
@@ -307,6 +326,7 @@ export function resolveLines(stored: StoredLine[], products: Map<string, CartPro
       ...(ans.ok ? {} : { needsAnswers: true }),
       ...(choice ? { needsChoice: choice.label } : {}),
       ...(p.durationMin ? { durationMin: p.durationMin } : {}),
+      ...(p.windows?.length ? { windows: p.windows } : {}),
     });
   }
   return out;
