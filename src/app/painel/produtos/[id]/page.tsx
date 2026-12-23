@@ -8,6 +8,9 @@ import { storeKindOf } from "@/lib/verticals";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { parseQuestions } from "@/lib/service-questions";
 import { parseOptionGroups } from "@/lib/cart";
+import { parseComboItems } from "@/lib/combo";
+import { listComboChoices } from "@/lib/combo-server";
+import { parseSaleHours } from "@/lib/sale-hours";
 import { deleteProduct, saveProduct } from "../actions";
 import { SavedToast } from "@/components/painel/limit-meter";
 
@@ -26,6 +29,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
     select: { section: true },
   });
 
+  const comboChoices = await listComboChoices(store.id, product.id);
   const missing = photoRound ? await db.product.count({ where: { storeId: store.id, imageUrl: null } }) : 0;
 
   return (
@@ -44,7 +48,8 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
         serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
         photoRound={photoRound}
-        product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions) }}
+        product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems: parseComboItems(product.comboItems), saleHours: parseSaleHours(product.saleHours) }}
+        comboChoices={comboChoices}
       />
     </div>
   );

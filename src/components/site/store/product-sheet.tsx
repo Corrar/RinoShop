@@ -13,6 +13,8 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { rxContactText, rxOrderable } from "@/lib/rx";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { closedByHours } from "@/lib/hours";
+import { saleText } from "@/lib/sale-hours";
+import { comboSaves } from "@/lib/combo";
 import { notePlaceholder } from "@/lib/verticals";
 import { choiceNote, noteRoom } from "@/lib/choice-ask";
 import { shareLink } from "@/components/site/share";
@@ -62,7 +64,12 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const noteId = useId();
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const opts = resolveOptions(p.options, Object.values(picked).flat());
-  const missing = p.options.find((g) => (picked[g.id]?.length ?? 0) < g.min);
+  // itens do combo entram sozinhos: só o resto é escolha do cliente
+  const groups = p.options.filter((g) => !g.fixed);
+  const missing = groups.find((g) => (picked[g.id]?.length ?? 0) < g.min);
+  // loja aberta, mas fora do dia ou horário deste produto (fechada: o cliente pode agendar ou guardar)
+  const offHours = p.offHours && !closedByHours(store);
+  const saves = comboSaves(p);
   // porte e pelo mudam o tempo: faixa até escolher o obrigatório, depois o tempo exato
   const timeText = missing ? durationRangeText(p.durationMin, p.options) : durationText(lineMinutes({ durationMin: p.durationMin, options: opts.chosen }));
   const quote = p.priceType === "QUOTE";
@@ -198,6 +205,31 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
             </p>
           )}
+          {p.combo.length > 0 && (
+            <div className="mt-3 rounded-[14px] bg-sunken/70 p-3">
+              <p className="text-[13px] font-semibold text-ink">Vem no combo</p>
+              <ul className="mt-1 grid gap-0.5 text-[14px] leading-snug text-fg">
+                {p.combo.map((c, i) => (
+                  <li key={i}>
+                    <b className="font-semibold tabular-nums text-ink">{c.qty}×</b> {c.name}
+                  </li>
+                ))}
+              </ul>
+              {saves > 0 && (
+                <p className="mt-1.5 text-[13px] text-fg-2">
+                  Separado: <s className="tabular-nums">{money(p.apart)}</s> · <b className="font-semibold text-mint">você economiza {money(saves)}</b>
+                </p>
+              )}
+            </div>
+          )}
+          {p.available && p.windows.length > 0 && (
+            <p className={cn("mt-3 flex items-start gap-2.5 rounded-[14px] p-3 text-[13px] leading-snug", offHours ? "bg-coral-soft text-coral" : "bg-sunken/70 text-fg-2")}>
+              <Clock className="mt-px size-4 shrink-0" strokeWidth={2.2} aria-hidden />
+              <span>
+                <b className="font-semibold">{offHours ? "Não dá para pedir agora." : "Tem dia e hora."}</b> A loja vende só {saleText(p.windows)}.
+              </span>
+            </p>
+          )}
           {p.available && p.leadTimeDays != null && (
             <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
               <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
@@ -227,7 +259,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </p>
           )}
 
-          {p.available && (p.options.length > 0 || p.questions.length > 0) && (
+          {p.available && (groups.length > 0 || p.questions.length > 0) && (
             <div ref={groupsRef} className="-mx-5 mt-6 grid gap-5 sm:-mx-7">
               {p.questions.map((q) => (
                 <QuestionBlock
@@ -239,7 +271,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   error={tried && unanswered?.id === q.id}
                 />
               ))}
-              {p.options.map((g) => (
+              {groups.map((g) => (
                 <OptionGroupBlock
                   key={g.id}
                   group={g}
@@ -359,7 +391,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
 
         {/* rodapé */}
         <div className="shrink-0 border-t border-line bg-card px-4 py-3 max-[380px]:px-3 sm:px-6 sm:py-4">
-          {!p.available ? (
+          {!p.available && p.combo.length > 0 ? (
+            <p className="grid min-h-12 place-items-center text-center text-[14px] font-medium text-fg-2">Combo esgotado por enquanto: falta um dos itens.</p>
+          ) : !p.available ? (
             <StockAlertButton productId={p.id} toast={toast} />
           ) : p.requiresPrescription ? (
             store.whatsapp ? (
@@ -385,6 +419,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 Ver contatos da farmácia
               </button>
             )
+          ) : enabled && offHours ? (
+            <p className="grid min-h-12 place-items-center rounded-full bg-sunken px-4 py-2 text-center text-[14px] font-semibold text-fg-2">Volte no horário de venda para pedir</p>
           ) : enabled ? (
             <div className="flex items-center gap-3 max-[380px]:gap-2">
               {!single && (

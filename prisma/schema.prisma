@@ -328,6 +328,10 @@ model Product {
   requiresPrescription Boolean  @default(false)
   /// adicionais e variações: [{ id, name, min, max, choices: [{ id, name, price }] }]
   options              Json     @default("[]")
+  /// combo: produtos da loja que vêm juntos [{ productId, qty }] (vazio = produto comum)
+  comboItems           Json     @default("[]")
+  /// dias e horário em que é vendido { days, from, to } (null = sempre)
+  saleHours            Json?
   sortOrder            Int      @default(0)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

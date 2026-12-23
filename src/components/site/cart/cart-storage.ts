@@ -1,6 +1,6 @@
 "use client";
 
-import { clampQty, cleanLineAnswers, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
+import { OPTION_ID_MAX, clampQty, cleanLineAnswers, cleanNote, type FulfillmentMode, type PaymentMethod, type StoredLine } from "@/lib/cart";
 import { createLocalStore, type LocalStore } from "./local-store";
 
 /* Persistência da sacola (uma por loja) e dos dados do cliente */
@@ -39,7 +39,7 @@ function parseCart(v: unknown): StoredCart | null {
         .filter(isObj)
         .map((l) => {
           const options = Array.isArray(l.options)
-            ? l.options.filter((o): o is string => typeof o === "string" && o.length <= 24).slice(0, 80)
+            ? l.options.filter((o): o is string => typeof o === "string" && o.length <= OPTION_ID_MAX).slice(0, 80)
             : [];
           const answers = cleanLineAnswers(isObj(l.answers) ? l.answers : null);
           return {

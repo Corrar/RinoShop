@@ -19,6 +19,8 @@ import { addSuggestedServices, toggleProductAvailable } from "./actions";
 import { SuggestedServices } from "@/components/painel/suggested-services";
 import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceSuggestions } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
+import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
+import { saleText } from "@/lib/sale-hours";
 import { groupBySection } from "@/lib/menu-order";
 
 export const metadata: Metadata = { title: "Produtos" };
@@ -55,7 +57,9 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
     getStoreLimits(store.id),
   ]);
   const reached = limits.maxProducts != null && products.length >= limits.maxProducts;
-  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const storeKind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const service = storeKind === "service";
+  const byId = new Map(products.map((p) => [p.id, p]));
   const kind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
 
   const filterKey = FILTERS.some((f) => f.key === sp.filtro) ? String(sp.filtro) : "todos";
@@ -255,7 +259,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
                 </h2>
                 <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
                   {items.map((p) => (
-                    <ProductRow key={p.id} product={p} emoji={productEmoji(p, store.category)} />
+                    <ProductRow key={p.id} product={p} sale={saleView(p, byId, storeKind)} emoji={productEmoji(p, store.category)} />
                   ))}
                 </ul>
               </section>
@@ -298,7 +302,8 @@ function Stat({ label, value, alert, href }: { label: string; value: number; ale
   );
 }
 
-function ProductRow({ product: p, emoji }: { product: Product; emoji: string }) {
+function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleView; emoji: string }) {
+  const combo = parseComboItems(p.comboItems).length > 0;
   const promo = p.promoPrice != null && p.promoPrice < p.price;
   const off = promo ? Math.round((1 - p.promoPrice! / p.price) * 100) : 0;
   return (
@@ -327,10 +332,18 @@ function ProductRow({ product: p, emoji }: { product: Product; emoji: string }) 
               <b className="font-semibold text-ink">{priceText(p)}</b>
             )}
           </span>
-          {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null) && (
+          {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.windows.length > 0) && (
             <span className="mt-1 flex flex-wrap gap-1.5">
               {p.featured && <TagPill size="sm">Destaque</TagPill>}
+              {combo && <TagPill size="sm">Combo</TagPill>}
               {!p.available && <TagPill size="sm" muted>Esgotado</TagPill>}
+              {/* à venda aqui, mas o cliente vê esgotado: um dos itens acabou ou não pode mais entrar */}
+              {combo && p.available && !sale.available && <TagPill size="sm" muted>Falta item do combo</TagPill>}
+              {sale.windows.length > 0 && (
+                <TagPill size="sm" muted>
+                  Só {saleText(sale.windows)}
+                </TagPill>
+              )}
               {p.leadTimeDays != null && (
                 <TagPill size="sm" muted>
                   Encomenda · {daysText(p.leadTimeDays)}

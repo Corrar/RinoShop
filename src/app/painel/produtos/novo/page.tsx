@@ -10,6 +10,7 @@ import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { cleanSectionName } from "@/lib/menu-order";
+import { listComboChoices } from "@/lib/combo-server";
 import { saveProduct } from "../actions";
 
 export const metadata: Metadata = { title: "Novo produto" };
@@ -29,6 +30,8 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   const reached = limits.maxProducts != null && count >= limits.maxProducts;
   // loja que trabalha sob encomenda: o produto novo já vem com o prazo do último cadastrado
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true } });
+
+  const comboChoices = await listComboChoices(store.id);
 
   return (
     <div className="grid gap-6">
@@ -60,6 +63,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           action={saveProduct}
           sections={names}
           category={store.category}
+          comboChoices={comboChoices}
           services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
           serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
           product={{

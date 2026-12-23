@@ -1,6 +1,7 @@
 "use client";
 
 import { canSchedule, scheduleDays, slotInstant } from "@/lib/scheduled-order";
+import { onSaleAt, saleText } from "@/lib/sale-hours";
 import { allMadeToOrder, daysText, orderLeadDays } from "@/lib/made-to-order";
 import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
@@ -142,7 +143,7 @@ function CartBody({ titleId }: { titleId: string }) {
   const paused = !store.acceptingOrders;
   const closedNow = closedByHours(store);
   const agendable = !onlyQuote && !paused && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: leadDays !== null });
-  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours) : [];
+  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours, new Date(), (at) => lines.every((l) => onSaleAt(l.windows, at))) : [];
   const scheduling = scheduleChoices.length > 0;
   const scheduleDay = scheduleChoices.find((d) => d.day === slotDayPick) ?? scheduleChoices[0];
   const scheduleOk = Boolean(timePick && scheduleDay?.times.includes(timePick));
@@ -161,6 +162,8 @@ function CartBody({ titleId }: { titleId: string }) {
   const pending = lines.find((l) => l.needsAnswers);
   // sabor, cor… que a loja não teria como adivinhar
   const undecided = lines.find((l) => l.needsChoice);
+  // fora do dia ou horário de venda (agendando, o seletor já só mostra horas em que todos são vendidos)
+  const offSale = scheduling ? undefined : lines.find((l) => productsById.get(l.productId)?.offHours);
   const bodyRef = useRef<HTMLDivElement>(null);
   // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
   const idemKey = useRef<string>("");
@@ -244,6 +247,12 @@ function CartBody({ titleId }: { titleId: string }) {
       (items?.querySelector<HTMLElement>("[data-choice]") ?? items)?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`Falta uma escolha em ${undecided.name}: ${undecided.needsChoice}`);
       blocked("perguntas");
+      return;
+    }
+    if (offSale) {
+      bodyRef.current?.querySelector<HTMLElement>('[data-field="items"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast.error(`${offSale.name}: a loja só vende ${saleText(offSale.windows)}. Tire da sacola para enviar agora.`);
+      blocked("horario");
       return;
     }
     // horário marcado: sem dia e hora o pedido não entra

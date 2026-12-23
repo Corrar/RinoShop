@@ -32,6 +32,7 @@ import {
 } from "./cart-storage";
 import { useLocalStore } from "./local-store";
 import { openState } from "@/lib/hours";
+import { onSaleAt } from "@/lib/sale-hours";
 import { addressStore } from "../address-store";
 import { track } from "@/components/site/track";
 
@@ -125,7 +126,7 @@ export function useStorePage() {
 
 export function StorePageProvider({
   store: initialStore,
-  products,
+  products: initialProducts,
   coupons,
   reorder,
   children,
@@ -140,10 +141,10 @@ export function StorePageProvider({
   // recalcula a cada minuto (senão a sacola segue "aberta" depois de fechar e vice-versa)
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    if (initialStore.openingHours === undefined) return;
+    if (initialStore.openingHours === undefined && !initialProducts.some((p) => p.windows.length)) return;
     const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
-  }, [initialStore.openingHours]);
+  }, [initialStore.openingHours, initialProducts]);
   const store = useMemo(() => {
     if (now == null || initialStore.openingHours === undefined) return initialStore;
     const s = openState(initialStore.openingHours, new Date(now));
@@ -151,6 +152,15 @@ export function StorePageProvider({
       ? initialStore
       : { ...initialStore, open: s.open, openLabel: s.label };
   }, [initialStore, now]);
+  // o mesmo para o produto com dia ou horário de venda (só troca a lista quando algum vira)
+  const flip = useMemo(
+    () => (now == null ? "" : initialProducts.filter((p) => p.windows.length && !onSaleAt(p.windows, new Date(now)) !== p.offHours).map((p) => p.id).join(" ")),
+    [initialProducts, now],
+  );
+  const products = useMemo(() => {
+    const ids = new Set(flip.split(" "));
+    return flip ? initialProducts.map((p) => (ids.has(p.id) ? { ...p, offHours: !p.offHours } : p)) : initialProducts;
+  }, [initialProducts, flip]);
   const enabled = true;
   const cs = cartStore(store.id);
   const cart = useLocalStore(cs);

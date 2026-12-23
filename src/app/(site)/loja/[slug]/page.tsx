@@ -12,7 +12,9 @@ import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { cleanPriceType, priceText, showQuoteAction } from "@/lib/price-type";
-import { hoodKey, parseOptionGroups, parseZones } from "@/lib/cart";
+import { hoodKey, parseZones } from "@/lib/cart";
+import { saleView } from "@/lib/combo";
+import { onSaleAt } from "@/lib/sale-hours";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
 import { getFavoriteIds, getSimilarStores, getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { getProductOrderCounts, getRatingDistribution, getStoreInstagramSection, getStoreMenu, getStorePortfolio } from "@/lib/queries/store-page";
@@ -22,7 +24,6 @@ import { StoreInstagram } from "@/components/site/store/instagram";
 import { cn, mapsLink, onlyDigits, splitTags, whatsappLink } from "@/lib/utils";
 import { categoryEmoji, productEmoji } from "@/lib/visuals";
 import { FOOD_CATEGORIES, storeKindOf } from "@/lib/verticals";
-import { choiceAsks } from "@/lib/choice-ask";
 import { Rail, SectionHeader } from "@/components/site/bits";
 import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
@@ -126,6 +127,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const isServiceStore = kind === "service";
+  // combo: opções, estoque e horário vêm dos produtos dele (plano com limite: item cortado do cardápio também sai do combo)
+  const menuById = new Map(menu.map((p) => [p.id, p]));
+  const views = new Map(menu.map((p) => [p.id, saleView(p, menuById, kind)]));
   // trabalhos realizados: saúde não mostra antes e depois; o botão só liga a serviço disponível
   const portfolio = visiblePortfolio(portfolioRows, {
     health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null }),
@@ -181,8 +185,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const quickAddable = (id: string) => {
     const p = menu.find((m) => m.id === id);
     if (!p) return false;
-    const options = parseOptionGroups(p.options);
-    return !options.some((g) => g.min > 0) && !parseQuestions(p.questions).some((q) => q.required) && !choiceAsks({ ...p, options }, kind).length;
+    const { options, asks } = views.get(id)!;
+    return !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
   };
   const loyalty =
     loyaltyOn.enabled || (loyaltyCard?.rewards ?? 0) > 0
@@ -313,27 +317,35 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     .sort((a, b) => (orderCounts.get(b.id) ?? 0) - (orderCounts.get(a.id) ?? 0))
     .slice(0, 5)
     .map((p) => p.id);
-  const products: MenuProduct[] = menu.map((p) => ({
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    price: p.price,
-    promoPrice: p.requiresPrescription ? null : p.promoPrice,
-    priceType: cleanPriceType(p.priceType),
-    imageUrl: p.imageUrl,
-    section: p.section,
-    available: p.available,
-    stock: p.stock,
-    leadTimeDays: p.leadTimeDays,
-    featured: p.featured && !p.requiresPrescription,
-    topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
-    emoji: productEmoji(p, store.category),
-    options: parseOptionGroups(p.options),
-    durationMin: cleanDuration(p.durationMin),
-    questions: parseQuestions(p.questions),
-    asks: choiceAsks({ ...p, options: parseOptionGroups(p.options) }, kind),
-    requiresPrescription: p.requiresPrescription,
-  }));
+  const now = new Date();
+  const products: MenuProduct[] = menu.map((p) => {
+    const sale = views.get(p.id)!;
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      price: p.price,
+      promoPrice: p.requiresPrescription ? null : p.promoPrice,
+      priceType: cleanPriceType(p.priceType),
+      imageUrl: p.imageUrl,
+      section: p.section,
+      available: sale.available,
+      stock: sale.stock,
+      leadTimeDays: p.leadTimeDays,
+      featured: p.featured && !p.requiresPrescription,
+      topRank: topIds.includes(p.id) ? topIds.indexOf(p.id) + 1 : null,
+      emoji: productEmoji(p, store.category),
+      options: sale.options,
+      combo: sale.parts.map(({ name, qty }) => ({ name, qty })),
+      apart: sale.apart,
+      windows: sale.windows,
+      offHours: !onSaleAt(sale.windows, now),
+      durationMin: cleanDuration(p.durationMin),
+      questions: parseQuestions(p.questions),
+      asks: sale.asks,
+      requiresPrescription: p.requiresPrescription,
+    };
+  });
 
   const coupons: StoreCoupon[] = store.coupons.map((c) => ({
     id: c.id,

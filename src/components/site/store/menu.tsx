@@ -19,6 +19,9 @@ import { OffBadge, PriceTag } from "./product-bits";
 import { Sheet } from "./sheet";
 import { CATALOG_ANCHOR, type MenuProduct, type MenuSection } from "./types";
 import { quickAdd } from "@/lib/quick-add";
+import { closedByHours } from "@/lib/hours";
+import { saleText } from "@/lib/sale-hours";
+import { comboSaves } from "@/lib/combo";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 
 /* ==========================================================================
@@ -60,7 +63,10 @@ export function StoreMenu({ title }: { title: string }) {
   const { products, store, enabled, openProduct, qtyByProduct, add, toast: pageToast } = useStorePage();
   /** o "+" de produto simples: 1 na sacola, sem abrir a ficha (com adicionais, abre a ficha) */
   const quickAddOf = (p: MenuProduct) => {
-    const how = quickAdd(p, { storeKind: store.kind, inCart: qtyByProduct.get(p.id) ?? 0 });
+    // fora do dia ou horário de venda com a loja aberta: a ficha explica quando dá para pedir
+    if (p.offHours && !closedByHours(store)) return undefined;
+    // o que vem no combo não é escolha: sem outra opção, o "+" põe direto
+    const how = quickAdd({ ...p, options: p.options.filter((g) => !g.fixed) }, { storeKind: store.kind, inCart: qtyByProduct.get(p.id) ?? 0 });
     if (how !== "add" && how !== "full") return undefined;
     return (from: Element | null) => {
       if (how === "full") {
@@ -354,7 +360,7 @@ export function StoreMenu({ title }: { title: string }) {
           <ul className="stagger grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-5">
             {highlights.map((p) => (
               <li key={p.id} className="min-w-0">
-                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={enabled} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
+                <FeaturedCard p={p} qty={qtyByProduct.get(p.id) ?? 0} canAdd={enabled && !(p.offHours && !closedByHours(store))} onOpen={() => openProduct(p.id)} onQuickAdd={enabled ? quickAddOf(p) : undefined} fluid />
               </li>
             ))}
           </ul>
@@ -371,7 +377,7 @@ export function StoreMenu({ title }: { title: string }) {
                 key={p.id}
                 p={p}
                 qty={qtyByProduct.get(p.id) ?? 0}
-                canAdd={enabled}
+                canAdd={enabled && !(p.offHours && !closedByHours(store))}
                 onOpen={() => openProduct(p.id)}
                 onQuickAdd={enabled ? quickAddOf(p) : undefined}
               />
@@ -391,7 +397,7 @@ export function StoreMenu({ title }: { title: string }) {
                   key={p.id}
                   p={p}
                   qty={qtyByProduct.get(p.id) ?? 0}
-                  canAdd={enabled}
+                  canAdd={enabled && !(p.offHours && !closedByHours(store))}
                   onOpen={() => openProduct(p.id)}
                   onQuickAdd={enabled ? quickAddOf(p) : undefined}
                 />
@@ -526,7 +532,7 @@ function ProductRow({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={p.available ? undefined : `${p.name} — indisponível. Toque para pedir aviso quando voltar`}
+        aria-label={p.available ? undefined : p.combo.length ? `${p.name} — esgotado por enquanto` : `${p.name} — indisponível. Toque para pedir aviso quando voltar`}
         className={cn(
           "group flex w-full items-stretch gap-4 border-b border-line py-4 text-left transition-colors duration-200",
           "md:h-full md:rounded-[20px] md:bg-card md:p-4 md:shadow-float",
@@ -536,15 +542,21 @@ function ProductRow({
         <div className="flex min-w-0 flex-1 flex-col">
           {p.topRank != null && p.available && <TopBadge rank={p.topRank} className="mb-1.5" />}
           <h4 className={cn("text-[15.5px] font-medium leading-snug", p.available ? "text-ink" : "text-fg-3")}>{p.name}</h4>
-          {p.description && (
+          {(p.description || p.combo.length > 0) && (
             <p className={cn("mt-1 line-clamp-2 text-[13.5px] leading-snug", p.available ? "text-fg-2" : "text-fg-3")}>
-              {p.description}
+              {p.description || p.combo.map((c) => (c.qty > 1 ? `${c.qty} ${c.name}` : c.name)).join(" + ")}
             </p>
           )}
           {p.available && p.leadTimeDays != null && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-fg-2">
               <PackageCheck className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
               Encomenda · até {daysText(p.leadTimeDays)}
+            </p>
+          )}
+          {p.available && p.windows.length > 0 && (
+            <p className={cn("mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium", p.offHours ? "text-coral" : "text-fg-2")}>
+              <Clock className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+              Só {saleText(p.windows)}
             </p>
           )}
           {p.available && p.requiresPrescription && (
@@ -561,7 +573,12 @@ function ProductRow({
           )}
           <div className="mt-auto pt-2.5">
             {p.available ? (
-              <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} />
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} />
+                {comboSaves(p) > 0 && <span className="text-[12.5px] font-semibold text-mint">economize {money(comboSaves(p))}</span>}
+              </span>
+            ) : p.combo.length > 0 ? (
+              <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Combo esgotado por enquanto</span>
             ) : (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="inline-flex rounded-[4px] bg-sunken px-2 py-0.5 text-[12px] font-medium text-fg-2">Indisponível</span>

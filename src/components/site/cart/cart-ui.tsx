@@ -4,6 +4,7 @@ import { answerLabel } from "@/lib/service-questions";
 import { useId, useState } from "react";
 import { deliveryFeeLabel, type StoreKind } from "@/lib/verticals";
 import { Gift, Pencil, Trash2 } from "lucide-react";
+import { saleText } from "@/lib/sale-hours";
 import { optionsText, type CartLine, type CartTotals, type FulfillmentMode } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
@@ -176,6 +177,11 @@ export function CartLineRow({
         </div>
         {line.chosen.length > 0 && (
           <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug text-fg-2">{optionsText(line.chosen)}</p>
+        )}
+        {line.windows && (
+          <p className={cn("mt-1 text-[12.5px] leading-snug", product?.offHours ? "font-medium text-coral" : "text-fg-2")}>
+            Só {saleText(line.windows)}
+          </p>
         )}
         {(line.answered?.length ?? 0) > 0 && (
           <ul className="mt-0.5 grid gap-0.5 text-[13px] leading-snug text-fg-2">
