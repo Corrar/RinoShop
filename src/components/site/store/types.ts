@@ -91,6 +91,8 @@ export type StoreBasics = {
   deliveryTimeMax: number | null;
   /** tipo de loja (comida, moda, serviço…) para textos e rótulos */
   kind: StoreKind;
+  /** garagem sem produtos: não tem sacola, entrega nem retirada; é tudo por conversa */
+  garage?: boolean;
   /** loja de serviço com horário marcado ligado: serviço com duração pode ser marcado com a loja fechada */
   timeBooking?: boolean;
   /** a loja recebe Pix pelo app (só o sim/não: a chave nunca vai para a página) */

@@ -25,9 +25,10 @@ export function painelTabExtra(inApp: boolean, pendingPayments: number): PainelL
     : { href: "/painel/destaques", label: "Destaques", badge: pendingPayments || undefined };
 }
 
-/** Botão central "Criar" da barra do celular. No app: sem destaque (compra). */
-export function painelCreateActions(inApp: boolean): { href: string; label: string; description: string }[] {
+/** Botão central "Criar" da barra do celular. No app: sem destaque (compra). Garagem: veículo primeiro. */
+export function painelCreateActions(inApp: boolean, garage = false): { href: string; label: string; description: string }[] {
   return [
+    ...(garage ? [{ href: "/painel/veiculos/novo", label: "Novo veículo", description: "Fotos, preço e se aceita troca" }] : []),
     { href: "/painel/produtos/novo", label: "Novo produto", description: "Foto, preço e descrição" },
     { href: "/painel/cupons/novo", label: "Novo cupom", description: "Desconto para atrair clientes" },
     ...(inApp ? [] : [{ href: "/painel/destaques/novo", label: "Novo destaque", description: "Apareça primeiro no app" }]),

@@ -116,6 +116,11 @@ export type ProductHit = {
   price: number;
   promoPrice: number | null;
   priceType: string;
+  /** veículo de garagem: abre a ficha (?veiculo=) */
+  vehicle?: true;
+  /** só nos veículos: capa e ilustração já vêm do índice */
+  imageUrl?: string | null;
+  emoji?: string;
   score: number;
   store: { id: string; slug: string; name: string; logoUrl: string | null; brandColor: string };
 };
@@ -237,6 +242,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
         price: p.price,
         promoPrice: p.promoPrice,
         priceType: p.priceType,
+        ...(p.vehicle ? { vehicle: true as const, imageUrl: p.imageUrl, emoji: p.emoji } : {}),
         score: pSum * (0.3 + 0.7 * pCov * pCov),
         store: storeMini,
       });

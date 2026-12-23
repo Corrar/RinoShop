@@ -6,6 +6,7 @@ import { currentCity, listingStoreWhere } from "./city";
 import type { ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
+import { cleanKind, KIND_EMOJI, KIND_LABEL, VEHICLE_MAX_ITEMS, vehicleImages, vehicleSearchHints, vehicleSearchTags, vehicleTitle, yearText } from "./vehicles";
 import { activeCouponWhere, couponHasUses, storeCardSelect, type CategoryLite, type StoreCardRow } from "./queries/public";
 import { STOPWORDS, stem, tokenize, RAW_SYNONYMS } from "./search-text";
 
@@ -33,8 +34,12 @@ export type ProductDoc = {
   section: string;
   price: number;
   promoPrice: number | null;
-  /** FIXED | FROM | QUOTE */
+  /** FIXED | FROM | QUOTE; veículo sem preço: ASK ("A combinar") */
   priceType: string;
+  /** veículo de garagem: abre a ficha dele, não o cardápio */
+  vehicle?: true;
+  imageUrl?: string | null;
+  emoji?: string;
   /** remédio de receita: ajuda a achar a loja, mas não aparece como item na busca */
   rx: boolean;
   fields: Field[];
@@ -106,6 +111,9 @@ export function collectWords(text: string, words: Map<string, number>, display: 
   }
 }
 
+/** garagem: também é achada por estas palavras, mesmo sem veículo cadastrado */
+const GARAGE_KEYWORDS = ["garagem de carros", "revenda", "concessionária", "seminovos", "veículos", "carros usados"];
+
 /** produtos por loja que entram no índice em memória */
 export const MAX_INDEXED_PRODUCTS = 600;
 
@@ -131,6 +139,12 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
+        },
+        vehicles: {
+          where: { status: { not: "SOLD" }, store: { sellsVehicles: true } },
+          select: { id: true, kind: true, brand: true, model: true, version: true, yearMade: true, yearModel: true, km: true, price: true, fuel: true, gearbox: true, color: true, acceptsTrade: true, images: true },
+          orderBy: { createdAt: "desc" },
+          take: VEHICLE_MAX_ITEMS,
         },
         coupons: { where: activeCouponWhere(now), select: { title: true, code: true, maxUses: true, uses: true } },
       },
@@ -179,12 +193,12 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
 
   const stores: StoreDoc[] = rows.map((full) => {
     // separa os campos de card (StoreCardRow) dos campos usados só na indexação
-    const { products: rawProducts, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
+    const { products: rawProducts, vehicles: rawVehicles, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
     const extraCategory = full.extraCategory;
     const r = { ...full, products: rawProducts, coupons: rawCoupons, description, tags: rawTags };
     const tags = splitTags(r.tags);
     // segunda categoria e o "Outro" do cadastro também encontram a loja
-    const keywords = [...splitTags(r.category.keywords), ...splitTags(extraCategory?.keywords ?? ""), ...(categoryOther ? [categoryOther] : [])];
+    const keywords = [...splitTags(r.category.keywords), ...splitTags(extraCategory?.keywords ?? ""), ...(categoryOther ? [categoryOther] : []), ...(cardRow.sellsVehicles ? GARAGE_KEYWORDS : [])];
     const coupons = r.coupons.filter(couponHasUses);
     const products: ProductDoc[] = r.products.map((p) => {
       const fields = [
@@ -197,6 +211,31 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
       return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, priceType: p.priceType, rx: p.requiresPrescription, fields };
     });
+    for (const v of rawVehicles) {
+      const name = vehicleTitle(v);
+      const fields = [
+        mkField("name", name),
+        mkField("tags", vehicleSearchTags(v)),
+        mkField("desc", [yearText(v), v.color], 1.2),
+        // peso que conta como palavra achada, mas nunca traz o veículo sozinho (rótulo "desc")
+        mkField("desc", vehicleSearchHints(v), 3),
+      ];
+      addVocab(fields);
+      collectWords(name, words, display);
+      products.push({
+        id: v.id,
+        name,
+        section: KIND_LABEL[cleanKind(v.kind)],
+        price: v.price ?? 0,
+        promoPrice: null,
+        priceType: v.price == null ? "ASK" : "FIXED",
+        rx: false,
+        vehicle: true,
+        imageUrl: vehicleImages(v.images)[0] ?? null,
+        emoji: KIND_EMOJI[cleanKind(v.kind)],
+        fields,
+      });
+    }
     const fields: Field[] = [
       mkField("name", r.name),
       mkField("tags", tags),

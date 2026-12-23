@@ -12,6 +12,7 @@ import type { Suggestions } from "@/lib/search";
 import { suggestRequest } from "@/lib/suggest-request";
 import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
+import { itemHref } from "./item-href";
 import { track } from "./track";
 import { Emoji } from "@/components/brand/emoji";
 import { announceSearch } from "@/lib/search-pending";
@@ -183,7 +184,7 @@ export function SearchBox({
       if (s.sponsored && s.promotionId) track({ storeId: s.id, type: "AD_CLICK", source: "SEARCH", refId: s.promotionId });
       router.push(`/loja/${s.slug}?from=${s.sponsored ? "AD" : "SEARCH"}`);
     } else if (item.kind === "product") {
-      router.push(`/loja/${item.data.store.slug}?from=SEARCH#p-${item.data.id}`);
+      router.push(itemHref(item.data.store.slug, "SEARCH", item.data));
     }
   }
 
@@ -429,8 +430,8 @@ function SuggestionRow({ item }: { item: Item }) {
         <Highlight parts={p.parts} className="truncate" />
         <span className="truncate text-[12px] text-fg-2">{p.store.name}</span>
       </span>
-      <span className={cn("shrink-0 text-[13px] font-semibold", p.priceType !== "QUOTE" && (promo || price === 0) ? "text-mint" : "text-ink")}>
-        {p.priceType === "QUOTE" ? "Orçamento" : price === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(price)}+` : money(price)}
+      <span className={cn("shrink-0 text-[13px] font-semibold", p.priceType !== "QUOTE" && p.priceType !== "ASK" && (promo || price === 0) ? "text-mint" : "text-ink")}>
+        {p.priceType === "ASK" ? "A combinar" : p.priceType === "QUOTE" ? "Orçamento" : price === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(price)}+` : money(price)}
       </span>
     </>
   );

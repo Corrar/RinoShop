@@ -9,7 +9,7 @@ import { productEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { Dot, Highlight, OffPill, Price } from "../bits";
 import { ItemArt } from "../item-art";
-import { storeHref } from "../store-card";
+import { itemHref, storeHref } from "../store-card";
 
 export type ProductRowData = {
   id: string;
@@ -22,6 +22,8 @@ export type ProductRowData = {
   price: number;
   promoPrice: number | null;
   priceType?: string | null;
+  vehicle?: true;
+  emoji?: string;
   store: {
     slug: string;
     name: string;
@@ -40,7 +42,7 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
   return (
     <div className="relative">
     <Link
-      href={storeHref(p.store.slug, from, `p-${p.id}`)}
+      href={itemHref(p.store.slug, from, p)}
       className="press group flex items-start gap-4 py-4"
     >
       <span className="grid min-w-0 flex-1 gap-1">
@@ -62,14 +64,14 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
       <ItemArt
         name={p.name}
         imageUrl={p.imageUrl}
-        emoji={productEmoji(p, p.store.category)}
+        emoji={p.emoji ?? productEmoji(p, p.store.category)}
         className="zoom-media size-[108px] sm:size-[116px]"
         rounded="rounded-[12px]"
         dim={closedByHours(p.store)}
       />
     </Link>
     {/* "+" abre o produto direto na loja (fora do link da linha: nada de link dentro de link) */}
-    {!closedByHours(p.store) && (
+    {!p.vehicle && !closedByHours(p.store) && (
       <Link
         href={storeHref(p.store.slug, from, `add-${p.id}`)}
         aria-label={`Adicionar ${p.name}`}

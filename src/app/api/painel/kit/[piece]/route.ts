@@ -8,6 +8,7 @@ import { loyaltyStoreSelect } from "@/lib/loyalty-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { siteUrl } from "@/lib/site";
 import { storeKindOf } from "@/lib/verticals";
+import { isGarageOnly } from "@/lib/queries/vehicles";
 import { recordKitShare } from "@/lib/queries/readiness";
 
 /**
@@ -22,7 +23,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
   const store = await db.store.findFirst({
     where: { ownerId: user.id, deletedAt: null },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, loyaltyCardColor: true, ...loyaltyStoreSelect, category: { select: { slug: true } } },
+    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, sellsVehicles: true, loyaltyCardColor: true, ...loyaltyStoreSelect, category: { select: { slug: true } } },
   });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
   // gerar imagem custa processamento: um limite folgado por loja evita abuso
@@ -33,7 +34,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
 
   const res = await kitImage(
     piece,
-    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), ...(card ? { card } : {}) },
+    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), garage: await isGarageOnly(store), ...(card ? { card } : {}) },
     siteUrl(),
   );
   if (new URL(request.url).searchParams.get("baixar") === "1") {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Download, QrCode } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isGarageOnly } from "@/lib/queries/vehicles";
 import { KIT_PIECES, cardDisplayUrl, cardShareText, cardUrl, kitCopy, kitDisplayUrl, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
 import { getKitCard } from "@/lib/queries/kit-card";
 import { siteUrl } from "@/lib/site";
@@ -23,7 +24,8 @@ export default async function DivulgarPage() {
   const since = new Date();
   since.setDate(since.getDate() - DAYS);
   const visits = await db.storeEvent.count({ where: { storeId: store.id, type: "VIEW", source: "QR", createdAt: { gte: since } } });
-  const copy = kitCopy(kind);
+  const garage = await isGarageOnly(store);
+  const copy = kitCopy(kind, garage);
   const card = await getKitCard(store);
   const pieces = KIT_PIECES.filter((p) => p.id !== "fidelidade");
   const cardPiece = KIT_PIECES.find((p) => p.id === "fidelidade")!;
@@ -134,7 +136,7 @@ export default async function DivulgarPage() {
           <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">Link da sua loja</h2>
           <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">Cole na bio do Instagram, na legenda do status e nas conversas com clientes.</p>
         </div>
-        <PromoKitShare url={url} display={kitDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(kitShareText(store.name, kind, url))} />
+        <PromoKitShare url={url} display={kitDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(kitShareText(store.name, kind, url, garage))} />
       </section>
 
       <section className="grid gap-3 rounded-[28px] bg-card p-5 shadow-float sm:p-6">

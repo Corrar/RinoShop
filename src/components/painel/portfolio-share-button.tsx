@@ -5,10 +5,10 @@ import { copyText } from "@/components/site/copy-code-button";
 import { toast } from "@/components/ui/toast";
 import { buttonClass } from "@/components/ui/button";
 
-/** Link que abre o trabalho direto na página da loja: manda no WhatsApp ou copia */
-export function PortfolioShareButton({ slug, id, title }: { slug: string; id: string; title: string }) {
+/** Link que abre um item (trabalho ou veículo) direto na página da loja: manda no WhatsApp ou copia */
+export function PortfolioShareButton({ slug, id, title, param = "trabalho" }: { slug: string; id: string; title: string; param?: "trabalho" | "veiculo" }) {
   async function share() {
-    const url = `${window.location.origin}/loja/${slug}?trabalho=${encodeURIComponent(id)}`;
+    const url = `${window.location.origin}/loja/${slug}?${param}=${encodeURIComponent(id)}`;
     if (navigator.share) {
       try {
         await navigator.share({ title, url });

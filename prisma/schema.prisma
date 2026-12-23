@@ -128,6 +128,8 @@ model Store {
   /// "produtos sob consulta": loja com muitos itens (mercado, farmácia) que não cadastra o estoque;
   /// a página mostra como perguntar e a caixa "Mande sua lista" (WhatsApp) no lugar do catálogo
   catalogOnRequest       Boolean     @default(false)
+  /// garagem: vende carros, motos ou caminhões (painel "Veículos" e seção na página da loja)
+  sellsVehicles          Boolean     @default(false)
   /// ramo do serviço: beauty | auto | install | health | other (null = não escolhido; vale o da categoria)
   serviceKind            String?
   /// vagas por dia da semana e período: { "6": { "MORNING": 2 } }. {} = sem agenda (qualquer dia e período)
@@ -231,6 +233,7 @@ model Store {
   loyaltyCards         LoyaltyCard[]
   reports              Report[]
   portfolio            PortfolioItem[]
+  vehicles             Vehicle[]
   cartReminders        CartReminder[]
   instagramPosts       InstagramPost[]
   instagramConnection  InstagramConnection?
@@ -1099,6 +1102,53 @@ model PortfolioItem {
   product Product? @relation("PortfolioProduct", fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([storeId, sortOrder])
+}
+
+/// veículo à venda numa garagem (Store.sellsVehicles). Não vai para a sacola: o cliente negocia
+/// pelo WhatsApp. Vendido há mais de 30 dias some da página da loja (fica só no painel).
+model Vehicle {
+  id           String    @id @default(cuid())
+  storeId      String
+  /// CAR | PICKUP | MOTO | TRUCK | OTHER
+  kind         String    @default("CAR")
+  brand        String
+  model        String
+  /// motor, acabamento: "1.0 Turbo Comfortline"
+  version      String    @default("")
+  yearMade     Int?
+  yearModel    Int?
+  km           Int?
+  /// centavos; null = "A combinar"
+  price        Int?
+  /// códigos de FUELS e GEARBOXES (src/lib/vehicles.ts); "" = não informado
+  fuel         String    @default("")
+  gearbox      String    @default("")
+  color        String    @default("")
+  /// opcionais e condição, textos de VEHICLE_FEATURES
+  features     Json      @default("[]")
+  description  String    @default("")
+  /// URLs das fotos (nosso armazenamento); a primeira é a capa
+  images       Json      @default("[]")
+  /// códigos de VEHICLE_PAYMENTS
+  payments     Json      @default("[]")
+  /// condição em uma linha: "Entrada + 48x"
+  paymentNote  String    @default("")
+  acceptsTrade Boolean   @default(false)
+  tradeNote    String    @default("")
+  /// quem negocia este veículo; null = o contato da loja
+  contactName  String?
+  contactPhone String?
+  /// AVAILABLE | RESERVED | SOLD
+  status       String    @default("AVAILABLE")
+  soldAt       DateTime?
+  /// aparece antes dos outros na página da loja
+  featured     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, status, createdAt])
 }
 
 /// post do Instagram mostrado na página da loja (seção "No Instagram").

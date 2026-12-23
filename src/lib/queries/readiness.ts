@@ -11,7 +11,7 @@ import { activeCouponWhere } from "@/lib/queries/public";
 export async function readinessCounts(storeIds: string[], now = new Date()): Promise<Map<string, ReadinessCounts>> {
   const where = { storeId: { in: storeIds } };
   const byStore = { by: ["storeId"] as ["storeId"], _count: { _all: true } as const };
-  const [products, photos, coupons, kit, qr] = await Promise.all([
+  const [products, photos, coupons, kit, qr, vehicles] = await Promise.all([
     db.product.groupBy({ ...byStore, where: { ...where, available: true } }),
     db.product.groupBy({ ...byStore, where: { ...where, available: true, imageUrl: { not: null } } }),
     // só cupom que o cliente consegue usar hoje (ativo, no prazo e com unidades)
@@ -20,13 +20,14 @@ export async function readinessCounts(storeIds: string[], now = new Date()): Pro
     // (índice storeId+type+source: não varre as visitas comuns)
     db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "KIT_SHARE" } }),
     db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "VIEW", source: "QR" } }),
+    db.vehicle.groupBy({ ...byStore, where: { ...where, status: { not: "SOLD" } } }),
   ]);
   const index = (rows: { storeId: string; _count: { _all: number } }[]) => new Map(rows.map((r) => [r.storeId, r._count._all]));
-  const [p, ph, c, k, q] = [products, photos, coupons, kit, qr].map(index);
+  const [p, ph, c, k, q, v] = [products, photos, coupons, kit, qr, vehicles].map(index);
   return new Map(
     storeIds.map((id) => [
       id,
-      { products: p.get(id) ?? 0, withPhoto: ph.get(id) ?? 0, coupons: c.get(id) ?? 0, shared: (k.get(id) ?? 0) + (q.get(id) ?? 0) > 0 },
+      { products: p.get(id) ?? 0, withPhoto: ph.get(id) ?? 0, coupons: c.get(id) ?? 0, vehicles: v.get(id) ?? 0, shared: (k.get(id) ?? 0) + (q.get(id) ?? 0) > 0 },
     ]),
   );
 }
@@ -65,13 +66,20 @@ export async function activationRows(now = new Date()) {
       description: true,
       openingHours: true,
       catalogOnRequest: true,
+      sellsVehicles: true,
     },
   });
   const ids = stores.map((s) => s.id);
-  const [counts, orders] = await Promise.all([
+  const garages = stores.filter((s) => s.sellsVehicles).map((s) => s.id);
+  const [counts, orders, contacts] = await Promise.all([
     readinessCounts(ids, now),
     db.order.groupBy({ by: ["storeId"], where: { storeId: { in: ids }, status: { not: "CANCELLED" } }, _count: { _all: true }, _max: { createdAt: true } }),
+    // garagem não recebe pedido: quem mostra que ela está viva são os contatos
+    garages.length
+      ? db.storeEvent.groupBy({ by: ["storeId"], where: { storeId: { in: garages }, type: { in: ["WHATSAPP_CLICK", "PHONE_CLICK"] } }, _max: { createdAt: true } })
+      : [],
   ]);
+  const contactOf = new Map(contacts.map((r) => [r.storeId, r._max.createdAt]));
   const orderOf = new Map(orders.map((r) => [r.storeId, r]));
   const rows = stores.map((s) => {
     const checklist = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
@@ -87,8 +95,8 @@ export async function activationRows(now = new Date()) {
       checklist,
       orders: o?._count._all ?? 0,
       lastOrderAt,
-      stalled: isStalled(lastOrderAt, now),
-      whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items)),
+      stalled: isStalled(lastOrderAt, now) && isStalled(contactOf.get(s.id) ?? null, now),
+      whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items, s.sellsVehicles)),
     };
   });
   // menos completas primeiro (fração, para lojas com e sem "produtos sob consulta"); empate: a mais antiga

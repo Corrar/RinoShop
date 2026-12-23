@@ -56,6 +56,8 @@ export type StoreCardData = {
   couponCount: number;
   /** retirada no balcão */
   pickupAvailable: boolean;
+  /** garagem: vende veículos (não tem retirada nem prazo no cartão) */
+  sellsVehicles: boolean;
   /** tags da loja (para sub-filtros de categoria) */
   tags: string[];
   /** melhor cupom ativo (para o selo da linha/card) */
@@ -106,6 +108,7 @@ export function storeCardSelect(now = new Date()) {
     category: { select: { slug: true, name: true, color: true, icon: true } },
     extraCategory: { select: { slug: true } },
     pickupAvailable: true,
+    sellsVehicles: true,
     address: true,
     latitude: true,
     longitude: true,
@@ -164,6 +167,7 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     extraCategorySlug: row.extraCategory?.slug ?? null,
     couponCount: row._count.coupons,
     pickupAvailable: row.pickupAvailable,
+    sellsVehicles: row.sellsVehicles,
     tags: splitTags(row.tags),
     topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
     geo: publicStoreGeo(row),

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Car,
   ChevronRight,
   Crown,
   Gift,
@@ -75,6 +76,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     {
       title: "Catálogo",
       items: [
+        ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
         { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
         { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent />, hint: "Descontos para atrair clientes" },
         { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift />, hint: "Selos que fazem o cliente voltar" },
@@ -181,13 +183,16 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     </div>
   );
 
-  // celular: Início e Pedidos | botão Criar | Produtos e Mais (estilo PicPay)
+  // celular: Início e Pedidos | botão Criar | Produtos (ou Veículos) e Mais (estilo PicPay)
   const tabs = [
     { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
     { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
-    { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
+    store.sellsVehicles
+      ? { href: "/painel/veiculos", label: "Veículos", icon: <Car /> }
+      : { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
   ];
   const createIcon: Record<string, ReactNode> = {
+    "/painel/veiculos/novo": <Car />,
     "/painel/produtos/novo": <Package />,
     "/painel/cupons/novo": <TicketPercent />,
     "/painel/destaques/novo": <Megaphone />,
@@ -196,7 +201,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const create = {
     label: "Criar",
     title: "O que você quer fazer?",
-    items: painelCreateActions(inApp).map((a) => ({ ...a, icon: createIcon[a.href] })),
+    items: painelCreateActions(inApp, store.sellsVehicles).map((a) => ({ ...a, icon: createIcon[a.href] })),
   };
 
   // topo do celular: a loja (logo, nome e se está aberta) e o atalho para vê-la no app
