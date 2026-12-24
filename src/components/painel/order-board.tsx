@@ -98,6 +98,12 @@ export function OrderBoard({
     const o = openId ? initial.find((x) => x.id === openId) : undefined;
     return o && (o.status === "ACCEPTED" || o.status === "READY") ? o.status : (startTab ?? "NEW");
   });
+  const tabs = useRef<HTMLDivElement>(null);
+  // aberto direto em "Prontos": em tela estreita a aba escolhida ficava cortada na borda
+  const readyFirst = useRef(tab === "READY");
+  useEffect(() => {
+    if (readyFirst.current && tabs.current) tabs.current.scrollLeft = tabs.current.scrollWidth;
+  }, []);
   const [showDone, setShowDone] = useState(false);
   const sound = useLocalStore(soundStore);
   const [blocked, setBlocked] = useState(false);
@@ -534,7 +540,7 @@ export function OrderBoard({
       )}
 
       {/* abas no celular */}
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:hidden" role="tablist" aria-label="Etapa">
+      <div ref={tabs} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:hidden" role="tablist" aria-label="Etapa">
         {COLUMNS.map((c) => (
           <button
             key={c.key}
@@ -659,8 +665,6 @@ function OrderCard({
 }: {
   o: BoardOrder;
   now: number;
-  /** aba aberta no celular (?aba=…); sem ela, Novos */
-  startTab?: "NEW" | "ACCEPTED" | "READY";
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
   service?: boolean;
   onOpen: () => void;

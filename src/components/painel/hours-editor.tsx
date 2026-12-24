@@ -57,10 +57,12 @@ export function HoursEditor({
           const slots = value[String(d)] ?? [];
           const open = slots.length > 0;
           const day = WEEKDAYS[d];
-          const allDay = slots.length === 1 && slots[0][0] === slots[0][1];
+          // horário apagado no relógio do celular: a linha do dia precisa mostrar onde falta
+          const missing = slots.some(([a, b]) => !a || !b);
+          const allDay = !missing && slots.length === 1 && slots[0][0] === slots[0][1];
           // com mais de uma faixa, abrir e fechar na mesma hora é engano: sozinho, quer dizer 24 horas
-          const wrong = slots.length > 1 && slots.some(([a, b]) => a === b);
-          const shift = slots.length < 3 && !allDay ? nextShift(slots) : null;
+          const wrong = missing || (slots.length > 1 && slots.some(([a, b]) => a === b));
+          const shift = slots.length < 3 && !allDay && !missing ? nextShift(slots) : null;
           const editingDay = editing === d && open;
           return (
             <li key={d} className="py-1">
@@ -68,6 +70,7 @@ export function HoursEditor({
                 <label className="flex h-11 shrink-0 cursor-pointer items-center">
                   <span className="relative inline-flex">
                     <input
+                      id={`abre-${d}`}
                       type="checkbox"
                       className="peer sr-only"
                       checked={open}
@@ -96,17 +99,20 @@ export function HoursEditor({
                     <ChevronDown className={cn("size-[18px] shrink-0 text-fg-3 transition-transform duration-300 ease-soft", editingDay && "rotate-180")} aria-hidden />
                   </button>
                 ) : (
-                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-[26px]">
+                  // tocar na linha também abre o dia, como nos dias abertos
+                  <label htmlFor={`abre-${d}`} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 pr-[26px]">
                     <span className="text-[15.5px] font-medium text-fg-2">{day}</span>
                     <span className="text-[14.5px] text-fg-3">Fechado</span>
-                  </span>
+                  </label>
                 )}
               </div>
 
               <div id={`horario-${d}`} hidden={!editingDay} className="grid gap-3 pb-4 pt-1 motion-safe:animate-[fade-up_.3s_var(--ease-soft)_both]">
                 {wrong && (
                   <p role="status" className="text-[13px] font-medium leading-snug text-danger">
-                    Um dos horários abre e fecha na mesma hora, e isso quer dizer aberto 24 horas. Corrija ou apague esse horário.
+                    {missing
+                      ? "Preencha a hora de abrir e a de fechar."
+                      : "Um dos horários abre e fecha na mesma hora, e isso quer dizer aberto 24 horas. Corrija ou apague esse horário."}
                   </p>
                 )}
                 {slots.map(([a, b], i) => (

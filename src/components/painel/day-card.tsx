@@ -32,7 +32,7 @@ export function DayCard({
   return (
     <section
       aria-labelledby="hoje"
-      className="theme-ink @container relative isolate rounded-[32px] bg-ink p-5 text-on-ink shadow-[0_24px_48px_-28px_rgb(0_0_0/.6)] sm:p-7"
+      className="theme-ink @container [&_:focus-visible]:outline-white relative isolate rounded-[32px] bg-ink p-5 text-on-ink shadow-[0_24px_48px_-28px_rgb(0_0_0/.6)] sm:p-7"
     >
       <h2 id="hoje" className="text-[14px] font-medium tracking-normal text-white/65">
         {label}
@@ -42,7 +42,15 @@ export function DayCard({
         <span className="text-[min(56px,15cqi)]">{value}</span>
       </p>
       <p className="mt-2.5 text-[14px] leading-snug text-white/65">{note}</p>
-      <WeekBars label={chart} points={points} tone="dark" className="mt-6 h-[84px]" />
+      {/* semana zerada não vira um gráfico vazio */}
+      {points.some((p) => p.value > 0) && (
+        <>
+          <p className="mt-5 text-[13px] font-medium text-white/65" aria-hidden>
+            {chart}, últimos 7 dias
+          </p>
+          <WeekBars label={chart} points={points} tone="dark" className="mt-3 h-[84px]" />
+        </>
+      )}
       <ul className="mt-6 flex gap-2">
         {cells.map((c) => (
           <li key={c.label} className="min-w-0 flex-1">

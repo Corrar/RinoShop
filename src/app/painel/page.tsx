@@ -85,8 +85,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const live = store.status === "ACTIVE";
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
-  // garagem sem produtos: não recebe pedido pelo app, o cliente chama no WhatsApp
-  const garageOnly = store.sellsVehicles && productCount === 0;
+  const queue = today.waiting + today.preparing + today.ready;
+  // garagem sem produtos: não recebe pedido pelo app, o cliente chama no WhatsApp (se sobrou
+  // pedido de um produto apagado, a fila continua aparecendo até ele ser resolvido)
+  const garageOnly = store.sellsVehicles && productCount === 0 && queue === 0;
   const accepting = acceptingNow(store, now);
   const resume = resumeText(store, now, tz);
   const visits = week.reduce((n, d) => n + d.views, 0);
@@ -189,7 +191,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
             prefix="R$"
             value={money(today.today.revenue).replace(/^R\$\s*/, "")}
             note={[
-              today.today.orders ? `${number(today.today.orders)} ${today.today.orders === 1 ? "pedido" : "pedidos"}` : "Nenhum pedido ainda hoje",
+              today.today.orders ? `${number(today.today.orders)} ${today.today.orders === 1 ? "pedido" : "pedidos"}` : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
               today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
             ]
               .filter(Boolean)
@@ -233,7 +235,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
                 <span className="text-ink [&_svg]:size-[22px] [&_svg]:stroke-[1.8]">{t.icon}</span>
                 <span className="grid min-w-0 gap-0.5">
                   <b className="truncate text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{t.label}</b>
-                  <span className={cn("line-clamp-2 text-[12px] leading-tight", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
+                  <span className={cn("line-clamp-2 text-[12px] leading-tight max-sm:min-h-[30px]", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
                 </span>
               </Link>
             </li>
@@ -253,11 +255,11 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
                 {visits === 0 ? "Compartilhe o link da sua loja" : `${number(contacts)} ${contacts === 1 ? "contato" : "contatos"} por WhatsApp ou telefone`}
               </span>
             </span>
-            <WeekBars
+            {visits > 0 && <WeekBars
               label="Visitas por dia"
               points={week.map((d) => ({ key: d.day, value: d.views, text: `${number(d.views)} ${d.views === 1 ? "visita" : "visitas"}` }))}
               className="h-[76px] w-[44%] max-w-[180px] shrink-0"
-            />
+            />}
           </Link>
         )}
         {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}

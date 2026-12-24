@@ -28,7 +28,7 @@ export function WeekBars({ label, points, className, tone = "ink" }: { label: st
                   style={{ height: `${Math.round((p.value / max) * 100)}%` }}
                   className={cn(
                     "block min-h-[4px] w-full max-w-[26px] origin-bottom rounded-[5px] transition-colors motion-safe:animate-[bar-up_.6s_var(--ease-soft)_both]",
-                    today ? "bg-brand" : dark ? "bg-white/20 group-hover/bar:bg-white/40" : "bg-ink/15 group-hover/bar:bg-ink/30",
+                    today ? "bg-brand" : dark ? "bg-white/40 group-hover/bar:bg-white/60" : "bg-ink/45 group-hover/bar:bg-ink/60",
                   )}
                 />
               </span>

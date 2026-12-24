@@ -408,22 +408,33 @@ export function StoreForm({
   // "Agenda e serviço" só existe para quem presta serviço: quem ainda não ligou cai onde se liga
   const section = asked === "servico" && !isService ? "tipo" : asked;
   const sections = STORE_SECTIONS.filter((x) => x.id !== "servico" || isService);
-  /** `lista`: a tela anterior do histórico é a lista, então o Voltar do topo faz o mesmo que o do celular */
+  /**
+   * A tela anterior do histórico é a lista: o Voltar do topo faz o mesmo que o do celular. Fica nos
+   * dois lugares porque salvar apaga a marca do histórico e recarregar apaga a daqui.
+   */
+  const fromHub = useRef(false);
   const go = useCallback((id: StoreSection | null, how: "push" | "replace") => {
     const url = id ? `/painel/loja?secao=${id}` : "/painel/loja";
-    if (how === "push") window.history.pushState({ lista: true }, "", url);
-    else window.history.replaceState({ lista: id !== null && window.history.state?.lista === true }, "", url);
+    if (how === "push") {
+      window.history.pushState({ lista: true }, "", url);
+      fromHub.current = true;
+    }
+    else window.history.replaceState({ lista: id !== null && (fromHub.current || window.history.state?.lista === true) }, "", url);
+    if (id === null) fromHub.current = false;
     setAsked(id);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
   const open = useCallback((id: StoreSection) => go(id, section === null ? "push" : "replace"), [go, section]);
   const backToHub = () => {
-    if (window.history.state?.lista === true) window.history.back();
+    if (fromHub.current || window.history.state?.lista === true) window.history.back();
     else go(null, "replace");
   };
   useEffect(() => {
     const onPop = () => {
-      if (window.location.pathname === "/painel/loja") setAsked(cleanSection(new URLSearchParams(window.location.search).get("secao")));
+      if (window.location.pathname !== "/painel/loja") return;
+      const id = cleanSection(new URLSearchParams(window.location.search).get("secao"));
+      fromHub.current = id !== null && window.history.state?.lista === true;
+      setAsked(id);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
