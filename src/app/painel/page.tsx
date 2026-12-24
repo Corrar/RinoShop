@@ -1,88 +1,50 @@
-import { storeZone } from "@/lib/store-zone";
-import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PilotCertificate } from "@/components/pilot/pilot";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BadgeCheck,
-  Car,
-  Check,
-  ChevronRight,
-  Gift,
-  House,
-  LayoutGrid,
-  Link2,
-  Megaphone,
-  Package,
-  PencilLine,
-  QrCode,
-  ReceiptText,
-  Search,
-  Star,
-  TicketPercent,
-} from "lucide-react";
-import type { ReactNode } from "react";
-import { isAndroidApp } from "@/lib/app-mode-server";
-import { promoShortcut } from "@/lib/painel-app-mode";
-import { requireMerchant } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
-import { AD_TYPE_LABEL, type AdType } from "@/lib/constants";
-import { date, money, number, percent } from "@/lib/format";
-import { db } from "@/lib/db";
-import { openState, type OpenState } from "@/lib/hours";
-import { activeCouponWhere } from "@/lib/queries/public";
-import { StoreLogo } from "@/components/brand/store-visuals";
-import { cn } from "@/lib/utils";
-import { Progress } from "@/components/painel/ui";
-import { SURFACE, SectionHead, Segmented, StatCell as Stat } from "@/components/painel/surface";
-import { TagPill } from "@/app/(site)/perfil/parts";
-import { ButtonLink } from "@/components/ui/button";
-import { Table, EmptyState } from "@/components/ui/misc";
-import { OverviewChart } from "@/components/painel/overview-chart";
-import { StoreStatusBanner } from "@/components/painel/status-banner";
-import { whatsappLink } from "@/lib/utils";
-import { delta } from "@/components/painel/kpi";
-import {
-  PERIODS,
-  getChannelSummary,
-  getDailySeries,
-  getRefBreakdown,
-  getStoreChecklist,
-  resolvePeriod,
-  type ChannelKey,
-  type ChannelStats,
-} from "@/lib/queries/merchant";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { ArrowRight, Banknote, BellOff, Bike, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import type { ReactNode } from "react";
+import { AcceptingSwitch } from "@/components/painel/accepting-switch";
+import { DayCard, type DayCell } from "@/components/painel/day-card";
+import { Ring } from "@/components/painel/ring";
+import { StoreStatusBanner } from "@/components/painel/status-banner";
+import { SURFACE } from "@/components/painel/surface";
+import { WeekBars } from "@/components/painel/week-bars";
+import { PilotCertificate } from "@/components/pilot/pilot";
+import { isAndroidApp } from "@/lib/app-mode-server";
+import { requireMerchant } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { date, money, number } from "@/lib/format";
+import { openState } from "@/lib/hours";
+import { acceptingNow, resumeText } from "@/lib/order-pause";
+import { promoShortcut } from "@/lib/painel-app-mode";
+import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/painel-attention";
+import { pushPublicKey } from "@/lib/push";
+import { getDailySeries, getStoreChecklist, getStoreToday } from "@/lib/queries/merchant";
+import { activeCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
+import { getSettings } from "@/lib/settings";
+import { sectionHref } from "@/lib/store-sections";
 import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store-verification/run";
+import { storeZone } from "@/lib/store-zone";
+import { cn, whatsappLink } from "@/lib/utils";
+import { storeKindOf } from "@/lib/verticals";
 
 // mesmo segmento do layout: o template do painel não se aplica a esta página
 // a verificação da loja em análise pode rodar depois desta página (after): até 5 min
 export const maxDuration = 300;
 
-export const metadata: Metadata = { title: { absolute: "Visão geral · Painel Vitraa" } };
-
-const VIEWS = [
-  { key: "canal", label: "Por canal" },
-  { key: "dia", label: "Por dia" },
-  { key: "cupom", label: "Cupons" },
-] as const;
-
-const CHANNELS: { key: ChannelKey; label: string; icon: ReactNode }[] = [
-  { key: "HOME", label: "Página inicial", icon: <House /> },
-  { key: "SEARCH", label: "Busca", icon: <Search /> },
-  { key: "CATEGORY", label: "Categorias", icon: <LayoutGrid /> },
-  { key: "AD", label: "Destaques pagos", icon: <Megaphone /> },
-  { key: "COUPONS", label: "Cupons", icon: <TicketPercent /> },
-  { key: "DIRECT", label: "Direto e favoritos", icon: <Link2 /> },
-];
-
-const contactsOf = (s: ChannelStats) => s.whatsapp + s.phone;
+export const metadata: Metadata = { title: { absolute: "Início · Painel Vitraa" } };
 
 export default async function PainelPage({ searchParams }: PageProps<"/painel">) {
   const sp = await searchParams;
+  // os números saíram daqui para Desempenho: endereço antigo (favorito, aba aberta) segue para lá
+  if (typeof sp.ver === "string" || typeof sp.periodo === "string") {
+    const q = new URLSearchParams();
+    if (typeof sp.ver === "string") q.set("ver", sp.ver);
+    if (typeof sp.periodo === "string") q.set("periodo", sp.periodo);
+    redirect(`/painel/desempenho?${q}`);
+  }
   const { user, store } = await requireMerchant();
   const inApp = await isAndroidApp();
   const settings = await getSettings();
@@ -97,14 +59,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
       after(() => verifyStore(storeId, { trigger }).then(() => undefined));
     }
   }
-  const period = resolvePeriod(sp.periodo);
-  const view = VIEWS.find((v) => v.key === sp.ver)?.key ?? "canal";
   const welcome = sp["bem-vindo"] === "1";
 
   const now = new Date();
   const tz = storeZone(store.state);
-  const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders, waiting, vehicleCount] = await Promise.all([
-    getChannelSummary(store.id, period.days, tz),
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey] = await Promise.all([
+    getStoreToday(store.id, tz, now),
+    getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
@@ -112,85 +73,74 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     db.promotion.count({ where: { storeId: store.id, status: "ACTIVE", endsAt: { gte: now } } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     db.adProduct.findFirst({ where: { active: true }, orderBy: { pricePerDay: "asc" }, select: { pricePerDay: true } }),
-    // pedidos de verdade (antes contava cliques no WhatsApp e dizia "nenhum" com pedidos na fila)
-    db.order.count({
-      where: { storeId: store.id, channel: "APP", status: { not: "CANCELLED" }, createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
-    }),
-    db.order.count({ where: { storeId: store.id, channel: "APP", status: "NEW" } }),
     store.sellsVehicles ? db.vehicle.count({ where: { storeId: store.id, status: { not: "SOLD" } } }) : 0,
-  ]);
-  const [series, refs] = await Promise.all([
-    view === "dia" ? getDailySeries(store.id, period.days, tz) : Promise.resolve(null),
-    view === "cupom" ? getRefBreakdown(store.id, period.days, tz) : Promise.resolve(null),
+    // acabou o estoque ou tem cliente esperando voltar (o que a loja só tirou do ar não conta)
+    db.product.count({ where: { storeId: store.id, available: false, OR: [{ stock: { lte: 0 } }, { stockAlerts: { some: {} } }] } }),
+    db.product.count({ where: { storeId: store.id, imageUrl: null } }),
+    db.pushSubscription.count({ where: { userId: user.id } }),
+    pushPublicKey(),
   ]);
 
-  const { totals, previous, channels } = summary;
-  const contacts = contactsOf(totals);
-  const contactRate = totals.views ? contacts / totals.views : 0;
-  const rankedChannels = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views);
-  const topChannel = rankedChannels[0];
-  const maxShare = totals.views ? channels[topChannel.key].views / totals.views : 0;
   const hours = openState(store.openingHours, now, tz);
   const live = store.status === "ACTIVE";
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
+  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const queue = today.waiting + today.preparing + today.ready;
+  // garagem sem produtos: não recebe pedido pelo app, o cliente chama no WhatsApp (se sobrou
+  // pedido de um produto apagado, a fila continua aparecendo até ele ser resolvido)
+  const garageOnly = store.sellsVehicles && productCount === 0 && queue === 0;
+  const accepting = acceptingNow(store, now);
+  const resume = resumeText(store, now, tz);
+  const visits = week.reduce((n, d) => n + d.views, 0);
+  const contacts = week.reduce((n, d) => n + d.contacts, 0);
+  const photoStep = checklist.items.some((i) => i.key === "fotos" && !i.done);
+
+  const attention = attentionItems({
+    pixToCheck: today.pixToCheck,
+    pixOrderId: today.pixOrderId,
+    unanswered,
+    soldOut,
+    // serviço vende sem foto, e os primeiros passos já pedem as fotos
+    noPhoto: service || photoStep ? 0 : noPhoto,
+    pendingPayments: pendingPromos,
+    alertsOff: !garageOnly && Boolean(pushKey) && devices === 0,
+    inApp,
+    live,
+  });
 
   const promo = promoShortcut(inApp, pendingPromos, activePromos);
   const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
-    store.sellsVehicles
-      ? { href: "/painel/veiculos", icon: <Car />, label: "Veículos", caption: vehicleCount ? `${number(vehicleCount)} à venda` : "Cadastrar" }
-      : { href: "/painel/produtos", icon: <Package />, label: "Produtos", caption: productCount ? `${number(productCount)} ${productCount === 1 ? "item" : "itens"}` : store.catalogOnRequest ? "Sob consulta" : "Cadastrar" },
+    { href: sectionHref("horarios"), icon: <Clock />, label: "Horários", caption: hours.label },
+    service
+      ? { href: sectionHref("servico"), icon: <CalendarClock />, label: "Agenda", caption: "Dias e vagas" }
+      : { href: sectionHref("entrega"), icon: <Bike />, label: "Entrega", caption: store.deliveryAvailable ? "Taxa e tempo" : "Só retirada" },
     { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
-    // app da Play Store: sem "a pagar" nem convite para anunciar; no lugar, o kit de divulgação
+    { href: "/painel/fidelidade", icon: <Gift />, label: "Fidelidade", caption: store.loyaltyEnabled ? `${store.loyaltyGoal} compras` : "Desligado" },
+    { href: "/painel/divulgar", icon: <QrCode />, label: "Divulgar", caption: "Cartaz e link" },
+    // app da Play Store: sem "a pagar" nem convite para anunciar
     promo
       ? { href: "/painel/destaques", icon: <Megaphone />, label: "Destaques", ...promo }
-      : { href: "/painel/divulgar", icon: <QrCode />, label: "Divulgar", caption: "Cartaz e link da loja" },
-    {
-      href: "/painel/avaliacoes",
-      icon: <Star />,
-      label: "Avaliações",
-      caption: unanswered ? `${unanswered} sem resposta` : store.ratingCount ? `${number(store.ratingCount)} no total` : "Nenhuma ainda",
-      alert: unanswered > 0,
-    },
-    {
-      href: "/painel/pedidos",
-      icon: <ReceiptText />,
-      label: "Pedidos",
-      caption: waiting
-        ? `${number(waiting)} ${waiting === 1 ? "novo esperando" : "novos esperando"}`
-        : weekOrders
-          ? `${number(weekOrders)} na semana`
-          : acceptingNow(store)
-            ? "Nenhum na semana"
-            : "Pedidos pausados",
-    },
-    // fidelidade no lugar do plano (que segue no menu): é a ferramenta que traz o cliente de volta
-    {
-      href: "/painel/fidelidade",
-      icon: <Gift />,
-      label: "Cartão fidelidade",
-      caption: store.loyaltyEnabled
-        ? store.loyaltyRewardType === "PRODUCT"
-          ? `${store.loyaltyGoal} compras = 1 produto grátis`
-          : store.loyaltyRewardType === "FIXED" && store.loyaltyRewardAmount
-            ? `${store.loyaltyGoal} compras = ${money(store.loyaltyRewardAmount)} off`
-            : `${store.loyaltyGoal} compras = ${store.loyaltyRewardPercent}% off`
-        : "Ligar cartão",
-    },
+      : { href: "/painel/equipe", icon: <UsersRound />, label: "Equipe", caption: "Quem ajuda na loja" },
   ];
 
-  const href = (patch: Record<string, string>) => {
-    const params = new URLSearchParams();
-    const merged = { ver: view, periodo: period.key, ...patch };
-    if (merged.ver !== "canal") params.set("ver", merged.ver);
-    if (merged.periodo !== "30") params.set("periodo", merged.periodo);
-    const q = params.toString();
-    return q ? `/painel?${q}` : "/painel";
-  };
-
-  const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no Vitraa";
   const firstName = user.name.split(" ")[0];
 
-  const today = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
+  // "Tudo em dia" só quando é verdade: loja no ar, sem passo pendente e sem pedido esperando
+  const allDone = live && checklist.done === checklist.total && today.waiting === 0;
+  const cells: DayCell[] = garageOnly
+    ? [
+        { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
+        { label: visits === 1 ? "Visita em 7 dias" : "Visitas em 7 dias", value: visits, href: "/painel/desempenho?periodo=7" },
+      ]
+    : [
+        { label: "Novos", value: today.waiting, href: "/painel/pedidos", alert: today.waiting > 0 },
+        { label: "Em preparo", value: today.preparing, href: "/painel/pedidos?aba=ACCEPTED" },
+        { label: "Prontos", value: today.ready, href: "/painel/pedidos?aba=READY" },
+      ];
+  const hour = Number(date(now, { hour: "2-digit", hourCycle: "h23", timeZone: tz }).replace(/\D/g, ""));
+  const greeting = hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde";
+
+  const dayText = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
@@ -218,359 +168,199 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         subscription={store.subscription}
       />
 
-      {/* saudação + cartão da loja */}
-      <header className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        <div>
-          <p className="text-[13.5px] font-medium first-letter:uppercase text-fg-3">{today}</p>
-          <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Olá, {firstName}</h1>
-          <p className="mt-2 text-[15px] leading-snug text-fg-2">Acompanhe sua loja e atraia mais clientes em {store.city}.</p>
-        </div>
-        <StoreHero store={store} live={live} hours={hours} />
+      <header className="px-1">
+        <p className="text-[14px] font-medium first-letter:uppercase text-fg-3">{dayText}</p>
+        <h1 className="mt-0.5 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[40px]">
+          {greeting}, {firstName}
+        </h1>
       </header>
 
-      {/* atalhos */}
-      <nav aria-label="Atalhos" className="stagger grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {shortcuts.map((t) => (
-          <Link
-            key={t.href}
-            href={t.href}
-            className="group flex min-h-[128px] flex-col justify-between rounded-[24px] bg-card p-4 shadow-float transition-[box-shadow,transform] duration-200 ease-spring hover:shadow-mat active:scale-[.98] sm:p-5"
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start">
+        {garageOnly ? (
+          <DayCard
+            label="Contatos em 7 dias"
+            value={number(contacts)}
+            note={contacts ? "Gente que chamou no WhatsApp ou ligou" : "Quando alguém chamar no WhatsApp ou ligar, aparece aqui"}
+            chart="Contatos por dia"
+            points={week.map((d) => ({ key: d.day, value: d.contacts, text: `${number(d.contacts)} ${d.contacts === 1 ? "contato" : "contatos"}` }))}
+            cells={cells}
+          />
+        ) : (
+          <DayCard
+            label="Vendas de hoje"
+            prefix="R$"
+            value={money(today.today.revenue).replace(/^R\$\s*/, "")}
+            note={[
+              today.today.orders ? `${number(today.today.orders)} ${today.today.orders === 1 ? "pedido" : "pedidos"}` : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
+              today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            chart="Vendas por dia"
+            points={today.week.map((d) => ({ key: d.day, value: d.revenue, text: money(d.revenue) }))}
+            cells={cells}
           >
-            <span className="flex items-start justify-between gap-2">
-              <span className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink text-ink [&_svg]:size-[18px]">
-                {t.icon}
-              </span>
-              {t.alert ? (
-                <i className="mt-1 size-2.5 rounded-full bg-coral ring-4 ring-coral-soft" aria-label="Precisa de atenção" />
-              ) : (
-                <ArrowUpRight className="size-[18px] text-fg-3 transition-colors group-hover:text-ink" />
-              )}
-            </span>
-            <span className="mt-5 grid min-w-0 gap-0.5 leading-tight">
-              <b className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{t.label}</b>
-              <span className={cn("truncate text-[13px]", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
-            </span>
-          </Link>
-        ))}
-      </nav>
+            {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
+          </DayCard>
+        )}
 
-      {checklist.done < checklist.total && <Checklist {...checklist} />}
-
-      {/* desempenho */}
-      <section className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="desempenho">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <h2 id="desempenho" className="text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[28px]">
-              Desempenho
-            </h2>
-            <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-fg-2">
-              {totals.views > 0 ? (
-                <>
-                  {periodText}, <b className="font-semibold text-ink">{number(totals.views)} visitas</b> e{" "}
-                  <b className="font-semibold text-ink">{number(contacts)} contatos</b>. Quem mais trouxe gente:{" "}
-                  <b className="font-semibold text-ink">{topChannel.label}</b>.
-                </>
-              ) : (
-                <>{periodText} ainda não registramos visitas. Complete sua loja e compartilhe o link.</>
-              )}
-            </p>
-          </div>
-          <Segmented
-            fill
-            label="Período"
-            className="lg:w-[340px] lg:shrink-0"
-            items={PERIODS.map((p) => ({ label: p.label, href: href({ periodo: p.key }), active: p.key === period.key }))}
-          />
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden">
+          {attention.length > 0 ? (
+            <Attention items={attention} />
+          ) : (
+            allDone && (
+              <p className={cn(SURFACE, "flex items-center gap-3.5 p-5 text-[15px] text-fg-2")}>
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
+                  <Check className="size-5" strokeWidth={2.6} aria-hidden />
+                </span>
+                Tudo em dia. Nada esperando por você.
+              </p>
+            )
+          )}
+          {checklist.done < checklist.total && <Checklist {...checklist} />}
         </div>
+      </div>
 
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float sm:grid-cols-3" aria-label="Indicadores">
-          <Stat label="Visualizações" value={number(totals.views)} delta={previous ? delta(totals.views, previous.views) : null} />
-          <Stat label="WhatsApp" value={number(totals.whatsapp)} delta={previous ? delta(totals.whatsapp, previous.whatsapp) : null} />
-          <Stat label="Taxa de contato" value={percent(contactRate)} caption={`${number(contacts)} de ${number(totals.views)} visitas`} />
-          <Stat label="Cupons copiados" value={number(totals.coupons)} delta={previous ? delta(totals.coupons, previous.coupons) : null} />
-          <Stat
-            label="Avaliação média"
-            value={store.ratingCount ? store.ratingAvg.toFixed(1).replace(".", ",") : "—"}
-            caption={store.ratingCount ? `${number(store.ratingCount)} avaliações` : "Sem avaliações ainda"}
-          />
-          <Stat
-            label="Compartilhados"
-            value={number(totals.shares)}
-            delta={previous ? delta(totals.shares, previous.shares) : null}
-            caption={totals.shares ? undefined : "Links da loja enviados"}
-          />
-        </div>
-
-        <Segmented
-          fill
-          label="Visualização"
-          className="mt-2 sm:w-[360px] sm:justify-self-start"
-          items={VIEWS.map((v) => ({ label: v.label, href: href({ ver: v.key }), active: v.key === view }))}
-        />
-
-        {view === "canal" && (
-          <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Visitas por canal">
-            <SectionHead title="De onde vêm as visitas" caption="Cada canal do app que levou gente até a sua loja." />
-            <ol className="mt-5 grid gap-5">
-              {rankedChannels.map((c, i) => {
-                const s = channels[c.key];
-                const share = totals.views ? s.views / totals.views : 0;
-                const sc = contactsOf(s);
-                const w = maxShare ? share / maxShare : 0;
-                return (
-                  <li key={c.key} className="flex items-start gap-3.5">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink [&_svg]:size-[18px]">
-                      {c.icon}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-[15px] font-semibold text-ink">{c.label}</span>
-                          {i === 0 && s.views > 0 && <TagPill size="sm">Top</TagPill>}
-                        </span>
-                        <span className="shrink-0 text-[15px] font-semibold text-ink tabular-nums">{number(s.views)}</span>
-                      </div>
-                      <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-sunken">
-                        <div
-                          className="grow-x h-full rounded-full bg-ink"
-                          style={{ width: `${Math.max(w * 100, w > 0 ? 3 : 0)}%`, opacity: i === 0 ? 1 : 0.55 }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[12.5px] text-fg-2 tabular-nums">
-                        {percent(share)} das visitas · {number(sc)} {sc === 1 ? "contato" : "contatos"}
-                        <span className="hidden sm:inline">
-                          {" "}
-                          ({s.views ? percent(sc / s.views) : "0%"}) · {number(s.coupons)} {s.coupons === 1 ? "cupom copiado" : "cupons copiados"}
-                        </span>
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        )}
-
-        {view === "dia" && series && (
-          <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Visitas por dia">
-            <SectionHead title="Visitas e contatos por dia" caption="Passe o dedo ou o mouse sobre o gráfico para ver cada dia." />
-            <div className="mt-5">
-              <OverviewChart data={series} />
-            </div>
-            <details className="mt-5 overflow-hidden rounded-[18px] bg-sunken/60">
-              <summary className="cursor-pointer px-4 py-3.5 text-[14px] font-semibold text-ink">Ver em tabela</summary>
-              <Table className="max-h-80 overflow-y-auto bg-card">
-                <thead>
-                  <tr>
-                    <th>Dia</th>
-                    <th className="text-right">Visitas</th>
-                    <th className="text-right">Contatos</th>
-                    <th className="text-right">Cupons</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...series].reverse().map((p) => (
-                    <tr key={p.day}>
-                      <td>{date(`${p.day}T12:00:00Z`, { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" })}</td>
-                      <td className="text-right tabular-nums">{p.views}</td>
-                      <td className="text-right tabular-nums">{p.contacts}</td>
-                      <td className="text-right tabular-nums">{p.coupons}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </details>
-          </section>
-        )}
-
-        {view === "cupom" && refs && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-            <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Cupons">
-              <SectionHead title="Cupons" caption="Quantas vezes cada cupom foi copiado no período." more={{ href: "/painel/cupons", label: "Gerenciar" }} />
-              <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4">
-                {refs.coupons.length === 0 ? (
-                  <EmptyState
-                    icon={<TicketPercent />}
-                    title="Nenhum cupom ainda"
-                    description="Cupons atraem quem está procurando promoção na aba Cupons do app."
-                    action={<ButtonLink href="/painel/cupons/novo" size="sm">Criar cupom</ButtonLink>}
-                  />
-                ) : (
-                  <>
-                    {refs.coupons.map((c) => {
-                      const max = Math.max(1, refs.coupons[0].copies);
-                      return (
-                        <div key={c.id}>
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="flex min-w-0 items-center gap-2.5">
-                              <b className="shrink-0 rounded-full border-[1.5px] border-dashed border-ink px-2.5 py-0.5 text-[12px] font-bold tracking-wide text-ink">
-                                {c.code}
-                              </b>
-                              <span className="truncate text-[13.5px] text-fg-2">{c.title}</span>
-                            </span>
-                            <b className="text-[15px] font-semibold text-ink tabular-nums">{number(c.copies)}</b>
-                          </div>
-                          <Progress value={c.copies / max} color="var(--color-ink)" className="mt-2" />
-                        </div>
-                      );
-                    })}
-                    {refs.untaggedCopies > 0 && (
-                      <p className="text-[12.5px] text-fg-3">
-                        + {number(refs.untaggedCopies)} cópias feitas pela lista geral de cupons (sem cupom identificado).
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-            </section>
-            {/* no app, sem destaques no período a seção não aparece (nada de convite para anunciar) */}
-            {!(inApp && refs.promotions.length === 0) && <section className={cn(SURFACE, "p-5 sm:p-6")} aria-label="Destaques pagos">
-              <SectionHead title="Destaques pagos" caption="Quantas pessoas viram e clicaram nos seus anúncios." more={{ href: "/painel/destaques", label: "Ver todos" }} />
-              <div className="mt-4">
-                {refs.promotions.length === 0 ? (
-                  <EmptyState
-                    icon={<Megaphone />}
-                    title="Nenhum destaque no período"
-                    description={inApp ? "Quando houver destaques no período, os números aparecem aqui." : "Coloque sua loja no topo da página inicial a partir de poucos reais por dia."}
-                    action={inApp ? undefined : <ButtonLink href="/painel/destaques/novo" size="sm">Destacar minha loja</ButtonLink>}
-                  />
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {refs.promotions.map((p) => (
-                      <li key={p.id} className="flex items-center gap-3 py-3.5">
-                        <span className="size-10 shrink-0 rounded-full ring-1 ring-line-2" style={{ background: p.bgColor }} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14.5px] font-semibold text-ink">{p.title}</p>
-                          <p className="truncate text-[12.5px] text-fg-2">
-                            {AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name} · {date(p.startsAt, { day: "2-digit", month: "short" })} –{" "}
-                            {date(p.endsAt, { day: "2-digit", month: "short" })}
-                          </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <b className="block text-[15px] font-semibold text-ink tabular-nums">{number(p.clicks)} cliques</b>
-                          <span className="text-[12px] text-fg-3 tabular-nums" title={`${number(p.impressions)} vistas`}>
-                            <span className="hidden sm:inline">{number(p.impressions)} vistas · </span>CTR{" "}
-                            {percent(p.impressions ? p.clicks / p.impressions : 0)}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>}
-          </div>
-        )}
+      <section className="grid gap-3" aria-labelledby="atalhos">
+        <h2 id="atalhos" className="px-1 text-[20px] font-bold tracking-[-0.025em] text-ink">
+          Atalhos
+        </h2>
+        <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
+          {shortcuts.map((t) => (
+            <li key={t.href}>
+              <Link
+                href={t.href}
+                className="flex h-full min-h-[116px] flex-col justify-between gap-3 rounded-[24px] bg-card p-3.5 shadow-float transition-[box-shadow,transform] hover:shadow-mat active:scale-[.97]"
+              >
+                <span className="text-ink [&_svg]:size-[22px] [&_svg]:stroke-[1.8]">{t.icon}</span>
+                <span className="grid min-w-0 gap-0.5">
+                  <b className="truncate text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{t.label}</b>
+                  <span className={cn("line-clamp-2 text-[12px] leading-tight max-sm:min-h-[30px]", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2 lg:gap-6">
+        {!garageOnly && (
+          <Link href="/painel/desempenho?periodo=7" className={cn(SURFACE, "group flex items-center justify-between gap-5 p-5 transition-shadow hover:shadow-mat sm:p-6")}>
+            <span className="grid min-w-0 flex-1">
+              <span className="flex items-center gap-1 text-[14px] font-medium text-fg-2">
+                Visitas em 7 dias <ChevronRight className="size-4 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+              <b className="mt-1.5 text-[34px] font-bold leading-none tracking-[-0.04em] text-ink tabular-nums">{number(visits)}</b>
+              <span className="mt-2 text-[13px] leading-snug text-fg-2">
+                {visits === 0 ? "Compartilhe o link da sua loja" : `${number(contacts)} ${contacts === 1 ? "contato" : "contatos"} por WhatsApp ou telefone`}
+              </span>
+            </span>
+            {visits > 0 && <WeekBars
+              label="Visitas por dia"
+              points={week.map((d) => ({ key: d.day, value: d.views, text: `${number(d.views)} ${d.views === 1 ? "visita" : "visitas"}` }))}
+              className="h-[76px] w-[44%] max-w-[180px] shrink-0"
+            />}
+          </Link>
+        )}
+        {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+      </div>
     </div>
   );
 }
 
-/** Cartão da loja: logo, nome, status de funcionamento e atalhos para a página pública */
-function StoreHero({
-  store,
-  live,
-  hours,
-}: {
-  store: Awaited<ReturnType<typeof requireMerchant>>["store"];
-  live: boolean;
-  hours: OpenState;
-}) {
-  const status = !live
-    ? { text: store.status === "PENDING" ? "Em análise" : store.status === "REJECTED" ? "Cadastro recusado" : "Suspensa", dot: "bg-amber", ring: "border-amber text-[#946200]" }
-    : hours.open
-      ? { text: `Aberta agora · ${hours.label.replace("Aberto ", "")}`, dot: "bg-mint", ring: "border-ink text-ink" }
-      : { text: `Fechada · ${hours.label}`, dot: "bg-fg-3", ring: "border-line-2 text-fg-2" };
+const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
+  pix: <Banknote />,
+  avisos: <BellOff />,
+  avaliacoes: <Star />,
+  esgotados: <PackageX />,
+  pagamento: <Megaphone />,
+  fotos: <ImageOff />,
+};
+
+/** O que espera o lojista, do mais urgente para o que pode esperar */
+function Attention({ items }: { items: AttentionItem[] }) {
   return (
-    <section className={cn(SURFACE, "flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6")}>
-      <div className="flex min-w-0 flex-1 items-center gap-4">
-        <StoreLogo
-          name={store.name}
-          logoUrl={store.logoUrl}
-          color={store.brandColor}
-          size={64}
-          className="shrink-0 shadow-[0_6px_16px_-6px_rgb(0_0_0/.25)]"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-[19px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[21px]">{store.name}</h2>
-            {store.verified && <BadgeCheck className="size-[18px] shrink-0 fill-coral text-white" strokeWidth={2.2} aria-label="Loja verificada" />}
-          </div>
-          <p className="mt-0.5 truncate text-[13.5px] text-fg-2">
-            {store.category.name} · {store.neighborhood}
-            {store.ratingCount > 0 && <> · ★ {store.ratingAvg.toFixed(1).replace(".", ",")}</>}
-          </p>
-          <span className={cn("mt-2.5 inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1 text-[12.5px] font-semibold leading-tight", status.ring)}>
-            <i className={cn("size-2 shrink-0 rounded-full", status.dot, live && hours.open && "animate-pulse")} aria-hidden />
-            <span>{status.text}</span>
-          </span>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0">
-        <Link
-          href="/painel/loja"
-          className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-ink px-3 text-[14px] min-[380px]:px-5 font-semibold text-ink transition-colors hover:bg-sunken/60 [&_svg]:size-4"
-        >
-          <PencilLine />
-          Editar loja
-        </Link>
-        <Link
-          href={`/loja/${store.slug}`}
-          target="_blank"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-opacity hover:opacity-90 [&_svg]:size-4"
-        >
-          Ver loja
-          <ArrowUpRight />
-        </Link>
-      </div>
+    <section className="grid gap-3" aria-labelledby="resolver">
+      <h2 id="resolver" className="px-1 text-[20px] font-bold tracking-[-0.025em] text-ink">
+        Para resolver
+      </h2>
+      <ul className={cn(SURFACE, "overflow-hidden py-1.5")}>
+        {items.map((it) => (
+          <li key={it.key} className="group/item">
+            <Link href={it.href} className="group flex items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5">
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-full [&_svg]:size-[19px]",
+                  it.urgent ? "bg-coral text-white" : "bg-sunken text-ink",
+                )}
+              >
+                {ATTENTION_ICON[it.key]}
+              </span>
+              {/* a linha começa no texto, não no ícone */}
+              <span className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 border-line py-3 pr-4 group-[:not(:last-child)]/item:border-b sm:pr-5">
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <b className="text-[15.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">{it.label}</b>
+                  <span className="text-[13px] leading-snug text-fg-2">{it.hint}</span>
+                </span>
+                <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
+/** Primeiros passos: só o próximo aparece grande; os outros abrem com um toque */
 function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChecklist>>) {
-  const pct = Math.round((done / total) * 100);
+  const [next, ...rest] = items.filter((i) => !i.done);
+  const left = total - done;
+  if (!next) return null;
   return (
-    <section className={cn(SURFACE, "p-5 sm:p-6")} aria-labelledby="checklist">
-      <div className="flex items-end justify-between gap-4">
+    <section className={cn(SURFACE, "p-4 sm:p-5")} aria-labelledby="checklist">
+      <div className="flex items-center gap-4 px-1 pt-1">
+        <Ring value={done / total}>
+          {done}/{total}
+        </Ring>
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-coral">Primeiros passos</p>
-          <h2 id="checklist" className="mt-1 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[22px]">
-            Sua loja pronta para vender
+          <h2 id="checklist" className="text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink">
+            Deixe a loja pronta
           </h2>
-          <p className="mt-1 text-[13.5px] text-fg-2">Cada passo deixa a loja mais perto do primeiro pedido.</p>
-        </div>
-        <div className="shrink-0 text-right">
-          <b className="block text-[34px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums">{pct}%</b>
-          <span className="mt-1 block text-[12.5px] text-fg-3">
-            {done} de {total} passos
-          </span>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{left === 1 ? "Falta só um passo." : `Faltam ${left} passos. O próximo é este:`}</p>
         </div>
       </div>
-      <div className="mt-4 flex gap-1.5" aria-hidden>
-        {items.map((it) => (
-          <i key={it.key} className={cn("h-1.5 flex-1 rounded-full", it.done ? "bg-ink" : "bg-sunken")} />
-        ))}
-      </div>
-      <ol className="mt-3 divide-y divide-line">
-        {items.map((it, i) =>
-          it.done ? null : (
-            <li key={it.key}>
-              <Link href={it.href} className="group flex items-center gap-3.5 py-3.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-[13px] font-semibold text-fg-2 transition-colors group-hover:border-ink group-hover:text-ink">
-                  {i + 1}
-                </span>
-                <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-                  <span className="text-[15px] font-semibold text-ink">{it.label}</span>
-                  <span className="text-[13px] text-fg-2">{it.hint}</span>
-                </span>
-                <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
-              </Link>
-            </li>
-          ),
-        )}
-      </ol>
+      <Link href={next.href} className="group mt-4 flex items-center gap-4 rounded-[22px] bg-sunken/70 p-4 transition-colors hover:bg-sunken active:scale-[.99]">
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <b className="text-[15.5px] font-semibold leading-tight text-ink">{next.label}</b>
+          <span className="text-[13px] leading-snug text-fg-2">{next.hint}</span>
+        </span>
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
+          <ArrowRight className="size-[18px]" strokeWidth={2.2} aria-hidden />
+        </span>
+      </Link>
+      {rest.length > 0 && (
+        <details className="group/more">
+          <summary className="-mb-2 mt-1 flex h-12 cursor-pointer list-none items-center justify-center gap-1 text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            <span className="group-open/more:hidden">{rest.length === 1 ? "Ver o outro passo" : `Ver os outros ${rest.length} passos`}</span>
+            <span className="hidden group-open/more:inline">Mostrar menos</span>
+            <ChevronDown className="size-4 transition-transform group-open/more:rotate-180" aria-hidden />
+          </summary>
+          <ul className="mt-2 divide-y divide-line px-1">
+            {rest.map((it) => (
+              <li key={it.key}>
+                <Link href={it.href} className="group flex min-h-[60px] items-center gap-3 py-2.5">
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <b className="text-[15px] font-semibold leading-tight text-ink">{it.label}</b>
+                    <span className="text-[13px] leading-snug text-fg-2">{it.hint}</span>
+                  </span>
+                  <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }
@@ -580,20 +370,16 @@ function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: stri
   return (
     <Link
       href="/painel/destaques/novo"
-      className="group relative isolate block overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-5 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99] sm:px-8 sm:py-7"
+      className="group flex items-center gap-4 rounded-[28px] bg-coral-soft p-5 transition-transform active:scale-[.99] sm:p-6"
     >
-      <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
-      <p className="text-[13px] font-semibold text-[#ff8a70]">Destaques Vitraa</p>
-      <span className="mt-1 flex items-end justify-between gap-4">
-        <span className="grid min-w-0 gap-1.5">
-          <b className="text-[22px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[28px]">Apareça no topo pra toda {city}</b>
-          <span className="text-[14px] leading-snug text-white/60">
-            {fromPrice ? `A partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
-          </span>
+      <span className="grid min-w-0 flex-1 gap-1">
+        <b className="text-balance text-[19px] font-bold leading-[1.15] tracking-[-0.025em] text-ink">Apareça no topo para toda {city}</b>
+        <span className="text-[13.5px] leading-snug text-fg">
+          {fromPrice ? `Destaques a partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
         </span>
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-ink transition-transform group-hover:translate-x-0.5">
-          <ArrowRight className="size-[18px]" strokeWidth={2.2} />
-        </span>
+      </span>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c8371f] text-white transition-transform group-hover:translate-x-0.5">
+        <ArrowRight className="size-[18px]" strokeWidth={2.2} aria-hidden />
       </span>
     </Link>
   );

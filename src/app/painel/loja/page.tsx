@@ -6,9 +6,6 @@ import { getCityNeighborhoods } from "@/lib/settings";
 import { findCityByName } from "@/lib/cities";
 import { neighborhoodsFor, withOwnNeighborhood } from "@/lib/neighborhoods";
 import { parsePayments, parseZones } from "@/lib/cart";
-import Link from "next/link";
-import { ExternalLink } from "lucide-react";
-import { BigHeader } from "@/components/painel/surface";
 import { StoreForm } from "@/components/painel/store-form";
 import { couponBenefit } from "@/components/painel/coupon-utils";
 import { disconnectGoogleCalendar, setCalendarLink, updateStore } from "./actions";
@@ -20,7 +17,7 @@ import { cleanServiceKind } from "@/lib/service-kinds";
 import { parseAgenda } from "@/lib/service-agenda";
 import { parseBooking } from "@/lib/booking";
 import { futurePeriodOrders } from "@/lib/booking-server";
-export const metadata: Metadata = { title: "Como sua loja aparece" };
+export const metadata: Metadata = { title: "Minha loja" };
 // loja em análise editada: a verificação roda de novo depois da resposta (after), até ~3 min
 export const maxDuration = 300;
 
@@ -56,20 +53,6 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
   ]);
 
   return (
-    <div className="grid gap-6 sm:gap-8">
-      <BigHeader
-        eyebrow="Sua vitrine"
-        title="Como sua loja aparece"
-        description="Tudo o que o cliente vê no Vitraa: nome, fotos, contatos, entrega e horários. A prévia mostra o resultado na hora."
-      >
-        <Link
-          href={`/loja/${store.slug}`}
-          target="_blank"
-          className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full border-[1.5px] border-ink px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink max-lg:hidden"
-        >
-          Ver minha loja <ExternalLink className="size-4" />
-        </Link>
-      </BigHeader>
       <StoreForm
         action={updateStore}
         calendarAction={setCalendarLink}
@@ -133,6 +116,5 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           couponLabel: coupon ? couponBenefit(coupon) : null,
         }}
       />
-    </div>
   );
 }

@@ -67,7 +67,7 @@ export async function deleteVehicle(id: string): Promise<void> {
   refresh(store.slug);
 }
 
-/** Liga a garagem direto da tela Veículos (a chave também fica em Como aparece) */
+/** Liga a garagem direto da tela Veículos (a chave também fica em Minha loja) */
 export async function turnOnGarage(): Promise<void> {
   const { store } = await requireMerchant();
   await db.store.update({ where: { id: store.id }, data: { sellsVehicles: true } });

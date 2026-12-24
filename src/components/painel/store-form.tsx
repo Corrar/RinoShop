@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
-import { useEffect, useRef, useState } from "react";
-import { CalendarClock,
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  CalendarClock,
   AtSign,
   Bike,
   Car,
   Check,
+  ChevronLeft,
   ClipboardList,
   Clock,
   ExternalLink,
@@ -31,6 +34,7 @@ import { FormMessage } from "@/components/ui/misc";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { parseHours, type OpeningHours } from "@/lib/hours";
 import { cn, splitTags } from "@/lib/utils";
+import { STORE_SECTIONS, cleanSection, sectionOfErrors, sectionSummaries, sectionsWithError, type StoreSection } from "@/lib/store-sections";
 import type { ActionState } from "./action-state";
 import {
   ColorField,
@@ -42,6 +46,8 @@ import {
   useActionForm,
   useHiddenInputValue,
 } from "./fields";
+import { BigHeader } from "./surface";
+import { StoreHub } from "./store-hub";
 import { HoursEditor } from "./hours-editor";
 import { DeliveryZonesEditor } from "./delivery-zones";
 import { PAYMENT_NAME, type DeliveryZone, type PaymentMethod } from "@/lib/cart";
@@ -137,15 +143,16 @@ type Category = { id: string; slug: string; name: string; icon: string; keywords
 
 const TAG_FALLBACK = ["entrega", "retirada", "cartão", "pix", "delivery", "promoção"];
 
-const SECTIONS = [
-  { id: "sobre", label: "Sobre", icon: FileText },
-  { id: "visual", label: "Visual", icon: Palette },
-  { id: "contato", label: "Contato", icon: MessageCircle },
-  { id: "pagamento", label: "Pagamento", icon: Wallet },
-  { id: "entrega", label: "Entrega", icon: Bike },
-  { id: "horarios", label: "Horários", icon: Clock },
-] as const;
-
+const SECTION_ICON: Record<StoreSection, typeof FileText> = {
+  sobre: FileText,
+  visual: Palette,
+  contato: MessageCircle,
+  horarios: Clock,
+  entrega: Bike,
+  pagamento: Wallet,
+  servico: CalendarClock,
+  tipo: Store,
+};
 function formatPhone(d: string | null) {
   const s = (d ?? "").replace(/\D/g, "");
   if (s.length === 11) return `(${s.slice(0, 2)}) ${s.slice(2, 7)}-${s.slice(7)}`;
@@ -255,15 +262,15 @@ export function StoreForm({
   };
 
   const quality: QualityItem[] = [
-    { key: "logo", icon: Store, label: "Logo da loja", href: "#visual", done: Boolean(logoUrl) },
-    { key: "capa", icon: ImageIcon, label: "Foto de capa ou fachada", href: "#visual", done: Boolean(coverUrl) },
-    { key: "frase", icon: Sparkles, label: "Frase de destaque", href: "#sobre", done: tagline.trim().length >= 10 },
-    { key: "desc", icon: FileText, label: "Descrição com o que você vende", href: "#sobre", done: description.trim().length >= 40 },
-    { key: "tags", icon: Search, label: "3 ou mais palavras-chave", href: "#sobre", done: tags.length >= 3 },
-    { key: "zap", icon: MessageCircle, label: "WhatsApp pra receber pedidos", href: "#contato", done: whatsapp.replace(/\D/g, "").length >= 10 },
-    { key: "insta", icon: AtSign, label: "Instagram ou outra rede social", href: "#redes", done: socialsFilled > 0 },
-    { key: "receber", icon: ShoppingBag, label: "Retirada ou entrega", href: "#entrega", done: pickup || delivery },
-    { key: "horas", icon: Clock, label: "Horário de funcionamento", href: "#horarios", done: Object.keys(hours).length > 0 },
+    { key: "logo", icon: Store, label: "Logo da loja", section: "visual", done: Boolean(logoUrl) },
+    { key: "capa", icon: ImageIcon, label: "Foto de capa ou fachada", section: "visual", done: Boolean(coverUrl) },
+    { key: "frase", icon: Sparkles, label: "Frase de destaque", section: "sobre", done: tagline.trim().length >= 10 },
+    { key: "desc", icon: FileText, label: "Descrição com o que você vende", section: "sobre", done: description.trim().length >= 40 },
+    { key: "tags", icon: Search, label: "3 ou mais palavras-chave", section: "sobre", done: tags.length >= 3 },
+    { key: "zap", icon: MessageCircle, label: "WhatsApp pra receber pedidos", section: "contato", done: whatsapp.replace(/\D/g, "").length >= 10 },
+    { key: "insta", icon: AtSign, label: "Instagram ou outra rede social", section: "contato", done: socialsFilled > 0 },
+    { key: "receber", icon: ShoppingBag, label: "Retirada ou entrega", section: "entrega", done: pickup || delivery },
+    { key: "horas", icon: Clock, label: "Horário de funcionamento", section: "horarios", done: Object.keys(hours).length > 0 },
   ];
 
   // alterações não salvas: compara com o último estado salvo; campos não
@@ -388,47 +395,165 @@ export function StoreForm({
     },
   );
 
-  // seção visível agora: a pílula correspondente fica escura
-  const [section, setSection] = useState<string>("sobre");
-  const navRef = useRef<HTMLElement>(null);
+  // um assunto por tela: o endereço (?secao=…) diz qual está aberto e, sem ele, aparece a lista.
+  // O formulário é um só: trocar de assunto não perde o que foi digitado nos outros.
+  // A troca é na hora (estado daqui); esperar o roteador deixaria o Voltar lento logo depois de salvar.
+  const param = useSearchParams().get("secao");
+  const [asked, setAsked] = useState(() => cleanSection(param));
+  const [seenParam, setSeenParam] = useState(param);
+  if (param !== seenParam) {
+    setSeenParam(param);
+    setAsked(cleanSection(param));
+  }
+  // "Agenda e serviço" só existe para quem presta serviço: quem ainda não ligou cai onde se liga
+  const section = asked === "servico" && !isService ? "tipo" : asked;
+  const sections = STORE_SECTIONS.filter((x) => x.id !== "servico" || isService);
+  /**
+   * A tela anterior do histórico é a lista: o Voltar do topo faz o mesmo que o do celular. Fica nos
+   * dois lugares porque salvar apaga a marca do histórico e recarregar apaga a daqui.
+   */
+  const fromHub = useRef(false);
+  const go = useCallback((id: StoreSection | null, how: "push" | "replace") => {
+    const url = id ? `/painel/loja?secao=${id}` : "/painel/loja";
+    if (how === "push") {
+      window.history.pushState({ lista: true }, "", url);
+      fromHub.current = true;
+    }
+    else window.history.replaceState({ lista: id !== null && (fromHub.current || window.history.state?.lista === true) }, "", url);
+    if (id === null) fromHub.current = false;
+    setAsked(id);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+  const open = useCallback((id: StoreSection) => go(id, section === null ? "push" : "replace"), [go, section]);
+  const backToHub = () => {
+    if (fromHub.current || window.history.state?.lista === true) window.history.back();
+    else go(null, "replace");
+  };
   useEffect(() => {
-    // no celular a barra rola de lado: mantém a pílula ativa à vista
-    const nav = navRef.current;
-    const a = nav?.querySelector<HTMLElement>("[aria-current]");
-    if (!nav || !a) return;
-    if (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth)
-      nav.scrollTo({ left: a.offsetLeft - 16, behavior: "smooth" });
-  }, [section]);
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      // a última seção cujo topo já passou logo abaixo da barra de seções
-      let current: string = SECTIONS[0].id;
-      for (const x of SECTIONS) {
-        const el = document.getElementById(x.id);
-        if (el && el.getBoundingClientRect().top <= 180) current = x.id;
-      }
-      // no fim da página, a última seção fica ativa
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = SECTIONS[SECTIONS.length - 1].id;
-      setSection(current);
+    const onPop = () => {
+      if (window.location.pathname !== "/painel/loja") return;
+      const id = cleanSection(new URLSearchParams(window.location.search).get("secao"));
+      fromHub.current = id !== null && window.history.state?.lista === true;
+      setAsked(id);
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  useUnsavedGuard(dirty);
+  // o endereço acompanha: ligar "presta serviços" ali não pode trocar de tela debaixo do dedo
+  useEffect(() => {
+    if (asked !== "servico" || section !== "tipo") return;
+    const t = window.setTimeout(() => go("tipo", "replace"), 0);
+    return () => window.clearTimeout(t);
+  }, [asked, section, go]);
+
+  // links antigos (#visual, #servico…): abre o assunto certo
+  useEffect(() => {
+    const openHash = () => {
+      const id = cleanSection(window.location.hash.slice(1));
+      if (id) go(id, "replace");
+    };
+    // depois que o roteador do Next passa a acompanhar o histórico
+    const t = window.setTimeout(openHash, 0);
+    window.addEventListener("hashchange", openHash);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("hashchange", openHash);
+    };
+  }, [go]);
+
+  // erro ao salvar num assunto que não está na tela: abre ele (uma vez por resposta)
+  const handled = useRef(state);
+  useEffect(() => {
+    if (handled.current === state) return;
+    handled.current = state;
+    const target = state && !state.ok ? sectionOfErrors(state.errors, section) : null;
+    if (!target) return;
+    const t = window.setTimeout(() => open(target), 0);
+    return () => window.clearTimeout(t);
+  }, [state, section, open]);
+  const withError = new Set(state && !state.ok ? sectionsWithError(state.errors) : []);
+
+  // leitor de tela e teclado: o foco acompanha a troca de tela
+  const shown = useRef(section);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shown.current === section) return;
+    const before = shown.current;
+    shown.current = section;
+    const target = section ? panelRef.current : before && document.getElementById(`abrir-${before}`);
+    if (target) target.focus({ preventScroll: true });
+  }, [section]);
+
+  const summaries = sectionSummaries({
+    name,
+    category: category?.name ?? "",
+    logo: Boolean(logoUrl),
+    cover: Boolean(coverUrl),
+    whatsapp,
+    socials: socialsFilled,
+    hours,
+    address,
+    pickup,
+    delivery,
+    fee: preview.deliveryFee == null ? null : Math.round(preview.deliveryFee),
+    zones: zones.length,
+    atHome: services,
+    payments,
+    pixKey: Boolean(pixKey.trim()),
+    serviceKind: SERVICE_KINDS.find((k) => k.id === kind)?.label ?? "Serviço",
+    booking: booking.mode === "TIME",
+    services: isService,
+    onRequest,
+    garage,
+  });
+
+  useUnsavedGuard(dirty, { samePage: true });
+
+  /** visível só quando é o assunto aberto (título e explicação ficam no topo da tela) */
+  const at = (id: StoreSection) => ({ id, label: STORE_SECTIONS.find((v) => v.id === id)!.label, hidden: section !== id });
+  const current = STORE_SECTIONS.find((v) => v.id === section);
+
+  // "Pronto!" aparece e some; erro fica até salvar de novo
+  const [hushed, setHushed] = useState(state);
+  useEffect(() => {
+    if (!state?.ok) return;
+    const t = window.setTimeout(() => setHushed(state), 3500);
+    return () => window.clearTimeout(t);
+  }, [state]);
+  const message = state?.message && state !== hushed ? state : null;
 
   return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {!current ? (
+        <div className="px-1">
+        <BigHeader eyebrow="Configurações" title="Minha loja">
+          <Link
+            href={`/loja/${store.slug}`}
+            target="_blank"
+            className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-card px-5 text-[14px] font-semibold text-ink shadow-float transition-colors hover:bg-hover max-lg:hidden"
+          >
+            Ver minha loja <ExternalLink className="size-4" />
+          </Link>
+        </BigHeader>
+        </div>
+      ) : (
+        <header className="px-1">
+          <button
+            type="button"
+            onClick={backToHub}
+            className="-ml-2 inline-flex h-11 items-center gap-0.5 rounded-full pl-1 pr-3 text-[15px] font-semibold text-fg-2 transition-colors hover:text-ink active:opacity-60"
+          >
+            <ChevronLeft className="size-5" /> Minha loja
+          </button>
+          <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[38px]">{current.label}</h1>
+          <p className="mt-2 max-w-xl text-[15px] leading-snug text-fg-2">{current.hint}</p>
+        </header>
+      )}
     <form
       ref={formRef}
+      // quem confere é o servidor: o aviso do navegador não consegue mostrar um campo que está em outro assunto
+      noValidate
       onSubmit={(e) => {
         draft.clear();
         setSent({ snapshot, touches });
@@ -444,9 +569,17 @@ export function StoreForm({
       <div className="empty:hidden lg:col-span-2">
         <DraftNotice show={draft.restored} onDiscard={draft.discard} />
       </div>
-      {/* Qualidade + pré-visualização (no celular ficam em cima) */}
-      <aside className="grid gap-3 lg:sticky lg:top-6 lg:order-2">
-        <StoreQuality items={quality} />
+      {/* Qualidade + pré-visualização (no celular: embaixo da lista e dos assuntos que mudam a aparência) */}
+      <aside
+        className={cn(
+          "grid gap-3 max-lg:order-2 lg:sticky lg:top-6 lg:order-2",
+          section !== null && section !== "sobre" && section !== "visual" && "max-lg:hidden",
+        )}
+      >
+        <div className={cn(section !== null && "max-lg:hidden")}>
+          <StoreQuality items={quality} onOpen={open} />
+        </div>
+        <div className={cn("grid gap-3", section === null && "max-lg:hidden")}>
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
           <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-ink">
             <span className="live-pulse" aria-hidden /> Prévia ao vivo
@@ -485,31 +618,43 @@ export function StoreForm({
         >
           Ver minha loja <ExternalLink className="size-3.5" />
         </Link>
+        </div>
       </aside>
 
-      <div className="grid gap-5 lg:order-1">
-        <nav
-          ref={navRef}
-          className="no-scrollbar sticky top-14 z-20 -mx-4 flex gap-1.5 overflow-x-auto bg-bg/90 px-4 py-2 backdrop-blur lg:top-0 lg:mx-0 lg:px-0"
-          aria-label="Seções"
-        >
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              aria-current={section === id ? "true" : undefined}
-              className={cn(
-                "inline-flex h-10 shrink-0 items-center gap-2 rounded-full pl-3.5 pr-4 text-[13.5px] font-semibold transition-colors",
-                section === id ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
-              )}
-            >
-              <Icon className="size-4" />
-              {label}
-            </a>
-          ))}
-        </nav>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
+        {section === null ? (
+          <StoreHub
+            sections={sections}
+            icons={SECTION_ICON}
+            summaries={summaries}
+            wrong={withError}
+            look={{ name, logoUrl: logoUrl || null, coverUrl: coverUrl || null, color }}
+            hours={hours}
+            onOpen={open}
+          />
+        ) : (
+          // computador: troca de assunto sem voltar para a lista
+          <nav className="flex flex-wrap gap-1.5 max-lg:hidden" aria-label="Assuntos">
+            {sections.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => open(x.id)}
+                aria-current={section === x.id ? "true" : undefined}
+                className={cn(
+                  "inline-flex h-9 items-center rounded-full px-4 text-[13px] font-semibold transition-colors",
+                  section === x.id ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
+                )}
+              >
+                {x.label}
+              </button>
+            ))}
+          </nav>
+        )}
 
-        <FormSection id="sobre" icon={<FileText />} title="Sobre a loja" description="O básico que aparece na busca e na sua página.">
+        {/* todos os assuntos ficam no formulário (o salvar manda tudo); só o aberto aparece */}
+        <div ref={panelRef} tabIndex={-1} hidden={section === null} className="grid gap-5 outline-none">
+        <FormSection {...at("sobre")}>
           <Field label="Nome da loja" htmlFor="name" error={err("name")}>
             <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
           </Field>
@@ -586,7 +731,7 @@ export function StoreForm({
           </Field>
         </FormSection>
 
-        <FormSection id="visual" icon={<Palette />} title="Visual" description="Logo, foto de capa e a cor da sua marca.">
+        <FormSection {...at("visual")}>
           <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
             <Field label="Logo" hint="Quadrado, de preferência." error={err("logoUrl")}>
               <ImageInput key={logoSeed} name="logoUrl" defaultValue={logoSeed || null} aspect="square" label="Enviar logo" crop />
@@ -600,7 +745,7 @@ export function StoreForm({
           </Field>
         </FormSection>
 
-        <FormSection id="contato" icon={<MessageCircle />} title="Contato" description="Os botões de contato da sua página usam estes dados.">
+        <FormSection {...at("contato")}>
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="WhatsApp" htmlFor="whatsapp" error={err("whatsapp")} hint="Com DDD. É o botão mais usado pelos clientes.">
               <Input
@@ -622,10 +767,20 @@ export function StoreForm({
               <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@sualoja.com.br" />
             </Field>
           </div>
+          <div className="border-t border-line pt-4">
+            <h3 className="text-[15.5px] font-semibold text-ink">Redes sociais</h3>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-fg-2">Cole o link do perfil ou só o @. Elas viram botões na sua página.</p>
+          </div>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <SocialField network="instagram" value={instagram} onChange={setInstagram} error={err("instagram")} placeholder="@sualoja" />
+            <SocialField network="facebook" value={facebook} onChange={setFacebook} error={err("facebook")} placeholder="facebook.com/sualoja" />
+            <SocialField network="tiktok" value={tiktok} onChange={setTiktok} error={err("tiktok")} placeholder="@sualoja" />
+            <SocialField network="youtube" value={youtube} onChange={setYoutube} error={err("youtube")} placeholder="youtube.com/@sualoja" />
+          </div>
         </FormSection>
 
-        <FormSection id="pagamento" icon={<Wallet />} title="Pagamento" description="O que você aceita. Na sacola, o cliente só vê as formas marcadas aqui.">
-          <Field label="Formas de pagamento" error={err("payments")} hint="Toque para marcar ou desmarcar.">
+        <FormSection {...at("pagamento")}>
+          <Field label="O que você aceita" error={err("payments")} hint="Toque para marcar ou desmarcar.">
             <input type="hidden" name="payments" value={payments.join(",")} />
             <div role="group" aria-label="Formas de pagamento" className="flex flex-wrap gap-2">
               {(Object.keys(PAYMENT_NAME) as PaymentMethod[]).map((p) => {
@@ -663,21 +818,7 @@ export function StoreForm({
           )}
         </FormSection>
 
-        <FormSection
-          id="redes"
-          icon={<AtSign />}
-          title="Redes sociais"
-          description="Cole o link do perfil ou só o @. Elas aparecem como botões na sua página e ajudam o cliente a conhecer a loja."
-        >
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <SocialField network="instagram" value={instagram} onChange={setInstagram} error={err("instagram")} placeholder="@sualoja" />
-            <SocialField network="facebook" value={facebook} onChange={setFacebook} error={err("facebook")} placeholder="facebook.com/sualoja" />
-            <SocialField network="tiktok" value={tiktok} onChange={setTiktok} error={err("tiktok")} placeholder="@sualoja" />
-            <SocialField network="youtube" value={youtube} onChange={setYoutube} error={err("youtube")} placeholder="youtube.com/@sualoja" />
-          </div>
-        </FormSection>
-
-        <FormSection id="entrega" icon={<Bike />} title="Endereço e entrega" description="Onde fica a loja e como o cliente recebe os pedidos.">
+        <FormSection {...at("entrega")}>
           <StoreLocationButton onFound={fillFromGps} />
           {gpsPin && (
             <>
@@ -705,32 +846,6 @@ export function StoreForm({
             </Field>
           </div>
           <div className="grid gap-3">
-            <OptionCard
-              name="offersServices"
-              checked={services}
-              onChange={setServices}
-              icon={<Wrench />}
-              title="Minha loja presta serviços"
-              text="Lavajato, salão, instalação, conserto, aulas… O cliente escolhe o serviço sem quantidade e diz o melhor dia e horário."
-            />
-            <OptionCard
-              name="catalogOnRequest"
-              checked={onRequest}
-              onChange={setOnRequest}
-              icon={<ClipboardList />}
-              title="Produtos sob consulta"
-              text="Para quem tem muitos itens, como mercado e farmácia. Você não precisa cadastrar o estoque: o cliente pergunta pelo WhatsApp ou manda a lista de compras. Pode destacar algumas ofertas se quiser."
-            />
-            {/* formulário aberto antes desta opção existir não desliga a garagem */}
-            <input type="hidden" name="sellsVehiclesShown" value="1" />
-            <OptionCard
-              name="sellsVehicles"
-              checked={garage}
-              onChange={setGarage}
-              icon={<Car />}
-              title="Vendo carros, motos ou caminhões"
-              text="Liga a garagem: você cadastra cada veículo em Veículos, com várias fotos, preço, pagamento e troca. O cliente negocia direto no WhatsApp."
-            />
             <p className="text-[13px] font-medium text-fg">{services ? "Onde você atende" : "Como o cliente recebe"}</p>
             <div className="grid grid-cols-2 gap-3">
               <OptionCard
@@ -802,13 +917,29 @@ export function StoreForm({
         </FormSection>
 
         {isService && (
-          <FormSection
-            id="servico"
-            icon={<Wrench />}
-            title="Seu serviço"
-            description="O ramo adapta o cadastro dos serviços. A agenda diz quando o cliente pode ser atendido."
-          >
+          <FormSection {...at("servico")}>
             <input type="hidden" name="serviceKind" value={kind} />
+            <BookingEditor
+              value={booking}
+              onChange={setBooking}
+              openDays={Object.entries(hours)
+                .filter(([, v]) => Array.isArray(v) && v.length > 0)
+                .map(([k]) => Number(k))}
+              periodOrders={store.periodOrders}
+              untimedServices={store.untimedServices}
+              error={err("booking")?.[0]}
+            >
+              <AgendaEditor value={agenda} onChange={setAgenda} />
+            </BookingEditor>
+            {store.googleCalendar !== undefined && (
+              <GoogleCalendarConnect
+                status={store.googleCalendar}
+                result={store.googleCalendarResult}
+                connectHref={store.googleCalendarHref ?? null}
+                disconnectAction={googleDisconnectAction}
+              />
+            )}
+            <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} alternative={store.googleCalendar !== undefined} />
             <div className="grid gap-2">
               <p id="service-kind" className="text-[13.5px] font-semibold text-ink">
                 Qual é o seu ramo
@@ -832,36 +963,10 @@ export function StoreForm({
                 ))}
               </div>
             </div>
-            <BookingEditor
-              value={booking}
-              onChange={setBooking}
-              openDays={Object.entries(hours)
-                .filter(([, v]) => Array.isArray(v) && v.length > 0)
-                .map(([k]) => Number(k))}
-              periodOrders={store.periodOrders}
-              untimedServices={store.untimedServices}
-              error={err("booking")?.[0]}
-            >
-              <AgendaEditor value={agenda} onChange={setAgenda} />
-            </BookingEditor>
-            {store.googleCalendar !== undefined && (
-              <GoogleCalendarConnect
-                status={store.googleCalendar}
-                result={store.googleCalendarResult}
-                connectHref={store.googleCalendarHref ?? null}
-                disconnectAction={googleDisconnectAction}
-              />
-            )}
-            <CalendarLink initialUrl={store.calendarUrl} action={calendarAction} alternative={store.googleCalendar !== undefined} />
           </FormSection>
         )}
 
-        <FormSection
-          id="horarios"
-          icon={<Clock />}
-          title="Horário de funcionamento"
-          description="Mostramos “Aberto agora” ou “Abre às…” automaticamente para o cliente."
-        >
+        <FormSection {...at("horarios")}>
           <HoursEditor name="openingHours" value={hours} onChange={setHours} />
           {err("openingHours") && <p className="text-xs text-danger">{err("openingHours")?.[0]}</p>}
           {!isService && (
@@ -879,27 +984,61 @@ export function StoreForm({
           )}
         </FormSection>
 
-        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[26px] bg-card p-2 pl-5 shadow-pop lg:bottom-4">
+        <FormSection {...at("tipo")}>
+          <div className="grid gap-3">
+            <OptionCard
+              name="offersServices"
+              checked={services}
+              onChange={setServices}
+              icon={<Wrench />}
+              title="Minha loja presta serviços"
+              text={
+                SERVICE_CATEGORY_SLUGS.has(category?.slug ?? "") && !services
+                  ? "Sua categoria já é de serviços: não precisa ligar."
+                  : "Lavajato, salão, instalação, conserto, aulas… O cliente escolhe o serviço sem quantidade e diz o melhor dia e horário."
+              }
+            />
+            <OptionCard
+              name="catalogOnRequest"
+              checked={onRequest}
+              onChange={setOnRequest}
+              icon={<ClipboardList />}
+              title="Produtos sob consulta"
+              text="Para quem tem muitos itens, como mercado e farmácia. Você não precisa cadastrar o estoque: o cliente pergunta pelo WhatsApp ou manda a lista de compras. Pode destacar algumas ofertas se quiser."
+            />
+            {/* formulário aberto antes desta opção existir não desliga a garagem */}
+            <input type="hidden" name="sellsVehiclesShown" value="1" />
+            <OptionCard
+              name="sellsVehicles"
+              checked={garage}
+              onChange={setGarage}
+              icon={<Car />}
+              title="Vendo carros, motos ou caminhões"
+              text="Liga a garagem: você cadastra cada veículo em Veículos, com várias fotos, preço, pagamento e troca. O cliente negocia direto no WhatsApp."
+            />
+          </div>
+        </FormSection>
+        </div>
+
+        {/* a barra só aparece quando há o que salvar ou um aviso */}
+        <div
+          hidden={!dirty && !pending && !message}
+          className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex min-h-16 items-center gap-3 rounded-[28px] bg-card p-2 pl-5 shadow-pop motion-safe:animate-[fade-up_.35s_var(--ease-soft)_both] lg:bottom-4"
+        >
           <div className="min-w-0 flex-1">
-            {state?.message && (!state.ok || !dirty) ? (
-              <FormMessage state={state} />
-            ) : dirty ? (
-              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+            {message && (!message.ok || !dirty) ? (
+              <FormMessage state={message} />
+            ) : (
+              <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
                 <span className="size-2 shrink-0 rounded-full bg-amber" aria-hidden />
                 Alterações não salvas
-              </p>
-            ) : (
-              <p className="flex items-center gap-2 text-[13px] text-fg-2">
-                <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-mint text-white">
-                  <Check className="size-2.5" strokeWidth={3.5} />
-                </span>
-                Tudo salvo
               </p>
             )}
           </div>
           <button
             type="submit"
             disabled={pending || !dirty}
+            hidden={!pending && !dirty}
             className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
           >
             {pending ? (
@@ -915,6 +1054,7 @@ export function StoreForm({
         </div>
       </div>
     </form>
+    </div>
   );
 }
 

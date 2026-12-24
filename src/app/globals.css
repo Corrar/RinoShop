@@ -77,6 +77,11 @@
       transform: none;
     }
   }
+  @keyframes bar-up {
+    from {
+      transform: scaleY(0);
+    }
+  }
   @keyframes pulse-dot {
     50% {
       box-shadow: 0 0 0 7px rgb(233 69 47 / 0);

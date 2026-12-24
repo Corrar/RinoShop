@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import "server-only";
 import { db } from "@/lib/db";
 import type { EventSource } from "@/lib/constants";
@@ -33,6 +34,41 @@ const DAY = 86_400_000;
 export function periodStart(days: number | null, now = new Date(), tz: StoreZone = DEFAULT_ZONE): Date | null {
   if (!days) return null;
   return dayStart(localDayKey(new Date(now.getTime() - (days - 1) * DAY), tz), tz);
+}
+
+// ---------------------------------------------------------------------------
+// Hoje na loja (início do painel)
+// ---------------------------------------------------------------------------
+/** Pedidos e vendas de hoje e de ontem (relógio da loja, sem cancelados) e o que está na fila agora */
+export async function getStoreToday(storeId: string, tz: StoreZone = DEFAULT_ZONE, now = new Date()) {
+  const today = dayStart(localDayKey(now, tz), tz);
+  const days = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() - (6 - i) * DAY));
+  const app = { storeId, channel: "APP" };
+  const queue = (status: "NEW" | "ACCEPTED" | "READY") => db.order.count({ where: { ...app, status } });
+  // o cliente também pode dizer que pagou depois de concluído: conta enquanto o pedido está no quadro (12 h)
+  const pix: Prisma.OrderWhereInput = {
+    ...app,
+    pixClaimedAt: { not: null },
+    paidAt: null,
+    OR: [{ status: { in: ["ACCEPTED", "READY"] } }, { status: "COMPLETED", updatedAt: { gte: new Date(now.getTime() - 12 * 3_600_000) } }],
+  };
+  const [sold, waiting, preparing, ready, pixToCheck, pixOrder] = await Promise.all([
+    db.order.findMany({ where: { ...app, status: { not: "CANCELLED" }, createdAt: { gte: days[0] } }, select: { createdAt: true, total: true } }),
+    queue("NEW"),
+    queue("ACCEPTED"),
+    queue("READY"),
+    db.order.count({ where: pix }),
+    db.order.findFirst({ where: pix, orderBy: { createdAt: "asc" }, select: { id: true } }),
+  ]);
+  const week = days.map((d) => ({ day: localDayKey(d, tz), orders: 0, revenue: 0 }));
+  const byDay = new Map(week.map((d) => [d.day, d]));
+  for (const o of sold) {
+    const d = byDay.get(localDayKey(o.createdAt, tz));
+    if (!d) continue;
+    d.orders++;
+    d.revenue += o.total;
+  }
+  return { today: week[6], yesterday: week[5], week, waiting, preparing, ready, pixToCheck, pixOrderId: pixOrder?.id ?? null };
 }
 
 // ---------------------------------------------------------------------------

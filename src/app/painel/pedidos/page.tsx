@@ -18,6 +18,8 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   // aviso de pedido novo abre o pedido direto (?pedido=<id>)
   const sp = await props.searchParams;
   const openId = typeof sp.pedido === "string" ? sp.pedido.slice(0, 40) : null;
+  // os números do Início abrem a coluna deles (no celular o quadro mostra uma por vez)
+  const startTab = (["NEW", "ACCEPTED", "READY"] as const).find((s) => s === sp.aba);
   const [orders, pushKey, gcal, couriers] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id)]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
@@ -32,7 +34,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
           {gcal.needsReconnect
             ? "O Google parou de aceitar a conexão, e os atendimentos novos não estão indo para a sua agenda."
             : "O último envio falhou. O Vitraa reenvia no próximo pedido; por enquanto, confira os atendimentos por aqui."}{" "}
-          <Link href="/painel/loja#servico" className="font-semibold text-ink underline underline-offset-2">
+          <Link href="/painel/loja?secao=servico" className="font-semibold text-ink underline underline-offset-2">
             {gcal.needsReconnect ? "Conectar de novo" : "Ver a conexão"}
           </Link>
         </p>
@@ -50,6 +52,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
         pushKey={pushKey}
         renderedAt={renderedAt}
         openId={openId}
+        startTab={startTab}
         couriers={couriers}
       />
     </div>

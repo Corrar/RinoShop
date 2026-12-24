@@ -20,7 +20,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
   if (await isAndroidApp()) {
     return (
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
-        <BigHeader eyebrow="Crescer" title="Novo destaque" />
+        <BigHeader eyebrow="Atrair clientes" title="Novo destaque" />
         <AppUnavailable what="seus destaques" />
       </div>
     );

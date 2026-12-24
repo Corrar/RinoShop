@@ -115,6 +115,11 @@ export function NavProgress() {
     const onPop = () => {
       const here = new URLSearchParams(window.location.search).toString();
       if (`${window.location.pathname}${here ? `?${here}` : ""}` === shown.current) return;
+      // Minha loja troca de assunto sozinha, sem esperar o servidor: nada a carregar
+      if (window.location.pathname === "/painel/loja" && shown.current.split("?")[0] === "/painel/loja") {
+        kind.current = "pop";
+        return;
+      }
       begin("pop");
     };
     const onManual = () => begin("push");

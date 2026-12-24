@@ -5,7 +5,7 @@ import { GCAL_COOKIE, calendarConnectEnabled, startCalendarFlow } from "@/lib/go
 import { clientIp, memoryRateLimit } from "@/lib/rate-limit";
 import { siteUrl } from "@/lib/site";
 
-const back = (origin: string, code: string) => NextResponse.redirect(new URL(`/painel/loja?agenda=${code}#servico`, origin), 303);
+const back = (origin: string, code: string) => NextResponse.redirect(new URL(`/painel/loja?secao=servico&agenda=${code}`, origin), 303);
 
 /**
  * Botão "Conectar Google Agenda" do painel: guarda a tentativa num cookie assinado
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   // só começa a partir do próprio painel: um link em outro site não joga o lojista na tela do Google
   const from = request.headers.get("sec-fetch-site");
-  if (from && from !== "same-origin" && from !== "none") return NextResponse.redirect(new URL("/painel/loja#servico", origin), 303);
+  if (from && from !== "same-origin" && from !== "none") return NextResponse.redirect(new URL("/painel/loja?secao=servico", origin), 303);
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL("/entrar?next=/painel/loja", origin), 303);
   if (!calendarConnectEnabled()) return back(origin, "indisponivel");

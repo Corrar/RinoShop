@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import { MapPinned } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { MapPinned, X } from "lucide-react";
+import { Select } from "@/components/ui/field";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { hoodKey, type DeliveryZone } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "./fields";
 
 /**
- * Taxa por bairro (opcional). Bairro em branco paga a taxa padrão; com "só entrego
- * nesses bairros" marcado, quem escolher outro bairro só pode retirar.
+ * Taxa por bairro (opcional). Só aparecem os bairros com taxa própria; os outros pagam a taxa
+ * padrão ou, com "só entrego nesses bairros" marcado, só podem retirar.
  * Vai para o servidor como JSON num campo escondido ("deliveryZones").
  */
 export function DeliveryZonesEditor({
@@ -26,12 +27,26 @@ export function DeliveryZonesEditor({
   onChange: (zones: DeliveryZone[], only: boolean) => void;
 }) {
   // bairros da cidade + os que a loja já tinha (mesmo que tenham saído da lista)
+  // guardados desde o começo: apagar a taxa para digitar outra não pode tirar o bairro do que é salvo
+  const [own] = useState(() => zones.map((z) => z.neighborhood));
   const names = [...neighborhoods];
-  for (const z of zones) if (!names.some((n) => hoodKey(n) === hoodKey(z.neighborhood))) names.push(z.neighborhood);
+  for (const o of own) if (!names.some((n) => hoodKey(n) === hoodKey(o))) names.push(o);
   const [text, setText] = useState<Record<string, string>>(() =>
     Object.fromEntries(zones.map((z) => [hoodKey(z.neighborhood), centsToInput(z.fee)])),
   );
   const [open, setOpen] = useState(zones.length > 0);
+  // bairros na lista, na ordem em que entraram (o recém-colocado ainda sem taxa também fica)
+  const [rows, setRows] = useState<string[]>(() => zones.map((z) => z.neighborhood));
+  const rest = names.filter((n) => !rows.some((r) => hoodKey(r) === hoodKey(n)));
+  const blank = rows.filter((r) => !text[hoodKey(r)]?.trim());
+  const listRef = useRef<HTMLUListElement>(null);
+  const added = useRef(false);
+  // bairro novo na lista: o próximo passo é digitar a taxa
+  useEffect(() => {
+    if (!added.current) return;
+    added.current = false;
+    listRef.current?.querySelector<HTMLInputElement>("li:last-child input")?.focus();
+  }, [rows]);
 
   function emit(nextText: Record<string, string>, nextOnly: boolean) {
     const list: DeliveryZone[] = [];
@@ -46,6 +61,16 @@ export function DeliveryZonesEditor({
     const next = { ...text, [hoodKey(name)]: v };
     setText(next);
     emit(next, only);
+  };
+
+  const add = (name: string) => {
+    if (!name) return;
+    added.current = true;
+    setRows((r) => [...r, name]);
+  };
+  const remove = (name: string) => {
+    setRows((r) => r.filter((x) => x !== name));
+    set(name, "");
   };
 
   return (
@@ -68,27 +93,50 @@ export function DeliveryZonesEditor({
             </p>
             <p className="mt-0.5 text-[12.5px] text-fg-2">
               {only
-                ? "Em branco: a loja não entrega no bairro."
-                : `Em branco: o bairro paga a taxa padrão${defaultFee.trim() ? ` (R$ ${defaultFee.trim()})` : ""}.`}{" "}
+                ? "Nos outros bairros a loja não entrega."
+                : `Os outros bairros pagam a taxa padrão${defaultFee.trim() ? ` (R$ ${defaultFee.trim()})` : ""}.`}{" "}
               Use 0,00 para entrega grátis no bairro.
             </p>
           </div>
-          <ul className="grid gap-x-6 gap-y-2 xl:grid-cols-2">
-            {names.map((n) => (
-              <li key={n} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 text-[13.5px] leading-tight text-fg">
+          {rows.length > 0 && (
+            <ul ref={listRef} className="grid gap-x-6 gap-y-2 xl:grid-cols-2">
+              {rows.map((n) => (
+                <li key={n} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 text-[13.5px] leading-tight text-fg">{n}</span>
+                  <MoneyInput
+                    aria-label={`Taxa para ${n}`}
+                    value={text[hoodKey(n)] ?? ""}
+                    onChange={(e) => set(n, e.target.value)}
+                    placeholder="0,00"
+                    className="w-[128px] shrink-0"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => remove(n)}
+                    aria-label={`Tirar ${n} da lista`}
+                    className="grid size-10 shrink-0 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-ink"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {blank.length > 0 && (
+            <p className="text-[12.5px] text-fg-2" role="status">
+              Falta a taxa de {blank.length === 1 ? blank[0] : `${blank.length} bairros`}. Sem ela, o bairro não entra na lista.
+            </p>
+          )}
+          {rest.length > 0 && (
+            <Select aria-label="Colocar um bairro" value="" onChange={(e) => add(e.target.value)}>
+              <option value="">{rows.length ? "Colocar outro bairro" : "Escolha um bairro"}</option>
+              {rest.map((n) => (
+                <option key={n} value={n}>
                   {n}
-                </span>
-                <MoneyInput
-                  aria-label={`Taxa para ${n}`}
-                  value={text[hoodKey(n)] ?? ""}
-                  onChange={(e) => set(n, e.target.value)}
-                  placeholder={only ? "—" : "padrão"}
-                  className="w-[128px] shrink-0"
-                />
-              </li>
-            ))}
-          </ul>
+                </option>
+              ))}
+            </Select>
+          )}
           <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-[12px] p-2 text-[13.5px]", only && "bg-amber/10")}>
             <input
               type="checkbox"

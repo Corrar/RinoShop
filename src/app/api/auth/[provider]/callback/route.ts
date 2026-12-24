@@ -66,7 +66,7 @@ async function calendarReturn(origin: string, state: string | null, code: string
   const flow = await readCalendarFlow(jar.get(GCAL_COOKIE)?.value);
   if (!flow || !state || !same(state, flow.state)) return null;
   jar.delete({ name: GCAL_COOKIE, path: "/api/auth" });
-  const back = (result: string) => NextResponse.redirect(new URL(`/painel/loja?agenda=${result}#servico`, origin), 303);
+  const back = (result: string) => NextResponse.redirect(new URL(`/painel/loja?secao=servico&agenda=${result}`, origin), 303);
   if (denied || !code) return back("cancelado");
   if (!calendarConnectEnabled()) return back("indisponivel");
   if (!(await rateLimit(`gcal-callback:${await clientIp()}`, 20, 10 * 60)).ok) return back("muitas-tentativas");

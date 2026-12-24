@@ -8,8 +8,11 @@ const MESSAGE = "Você tem alterações não salvas. Sair desta tela e perder o 
  * Com alterações não salvas, pergunta antes de sair: fechar/recarregar a aba (beforeunload)
  * e também os links do próprio app (barra de abas, menu lateral), que trocam de página sem
  * recarregar e por isso não disparam o beforeunload.
+ *
+ * `samePage`: a tela mantém o que foi digitado quando só muda a parte depois do "?" (ex.: Minha
+ * loja, com um assunto por vez); nesse caso o link para o mesmo endereço não pergunta nada.
  */
-export function useUnsavedGuard(dirty: boolean) {
+export function useUnsavedGuard(dirty: boolean, { samePage = false }: { samePage?: boolean } = {}) {
   useEffect(() => {
     if (!dirty) return;
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -20,7 +23,7 @@ export function useUnsavedGuard(dirty: boolean) {
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin) return;
       // âncora na mesma página (ex.: #horarios) não sai da tela
-      if (url.pathname === location.pathname && url.search === location.search) return;
+      if (url.pathname === location.pathname && (samePage || url.search === location.search)) return;
       if (!window.confirm(MESSAGE)) {
         e.preventDefault();
         e.stopPropagation();
@@ -33,5 +36,5 @@ export function useUnsavedGuard(dirty: boolean) {
       window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("click", onClick, true);
     };
-  }, [dirty]);
+  }, [dirty, samePage]);
 }

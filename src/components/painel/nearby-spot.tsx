@@ -61,7 +61,7 @@ export function NearbySpot({
     return (
       <p className="mt-4 rounded-[18px] bg-sunken/70 p-4 text-[13.5px] leading-snug text-fg-2">
         Para usar o aviso, sua loja precisa ter endereço.{" "}
-        <Link href="/painel/loja#entrega" className="font-semibold text-ink underline underline-offset-2">
+        <Link href="/painel/loja?secao=entrega" className="font-semibold text-ink underline underline-offset-2">
           Preencher o endereço
         </Link>
       </p>

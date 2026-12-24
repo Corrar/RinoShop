@@ -26,6 +26,9 @@ export function acceptingNow(s: PauseState, now = new Date()): boolean {
   return s.acceptingOrders || (s.pausedUntil != null && s.pausedUntil.getTime() <= now.getTime());
 }
 
+/** muda quando a loja pausa, retoma ou a pausa com hora marcada vence */
+export const pauseKey = (accepting: boolean, until: string | null) => `${accepting ? 1 : 0}|${accepting ? "" : (until ?? "")}`;
+
 /** "volta às 14:40" para a pausa com hora marcada que ainda vale; null nos outros casos */
 export function resumeText(s: PauseState, now = new Date(), tz: StoreZone = DEFAULT_ZONE): string | null {
   if (acceptingNow(s, now) || !s.pausedUntil) return null;

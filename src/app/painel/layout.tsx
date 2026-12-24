@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   Car,
+  ChartNoAxesColumn,
   ChevronRight,
   Crown,
   Gift,
@@ -35,6 +36,7 @@ import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
+import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
 import { logout } from "./conta/actions";
@@ -67,26 +69,21 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     "/painel/loja": <Store />,
   };
 
+  const growth = growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href], hint: navHint[l.href] }));
+
   const groups: ShellNavGroup[] = [
     {
       items: [
-        { href: "/painel", label: "Visão geral", icon: <LayoutDashboard />, exact: true, hint: "Resumo do dia e próximos passos" },
+        { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true, hint: "Hoje na loja e o que resolver" },
         { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined, hint: "Aceite, prepare e entregue" },
-      ],
-    },
-    {
-      title: "Catálogo",
-      items: [
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
         { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
-        { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent />, hint: "Descontos para atrair clientes" },
-        { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift />, hint: "Selos que fazem o cliente voltar" },
       ],
     },
     {
       title: "Loja",
       items: [
-        { href: "/painel/loja", label: "Como aparece", icon: <Store />, hint: "Logo, capa, horários e entrega" },
+        { href: "/painel/loja", label: "Minha loja", icon: <Store />, hint: "Dados, horários, entrega e pagamento" },
         {
           href: "/painel/trabalhos",
           label: isService ? "Trabalhos realizados" : "Galeria",
@@ -94,8 +91,21 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           hint: isService ? "Fotos de antes e depois" : "Fotos do ambiente e do dia a dia",
         },
         { href: "/painel/equipe", label: "Equipe", icon: <UsersRound />, hint: "Acesso para atendente e entregador" },
-        { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
         ...(whatsappOpenFor(store.slug) ? [{ href: "/painel/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon />, hint: "Respostas e avisos automáticos" }] : []),
+      ],
+    },
+    {
+      title: "Atrair clientes",
+      items: [
+        ...growth.filter((l) => l.href !== "/painel/plano"),
+        { href: "/painel/cupons", label: "Cupons", icon: <TicketPercent />, hint: "Descontos para trazer clientes" },
+        { href: "/painel/fidelidade", label: "Cartão fidelidade", icon: <Gift />, hint: "Selos que fazem o cliente voltar" },
+        { href: "/painel/instagram", label: "Instagram", icon: <InstagramIcon />, hint: "Seus posts na página da loja" },
+      ],
+    },
+    {
+      title: "Acompanhar",
+      items: [
         {
           href: "/painel/avaliacoes",
           label: "Avaliações",
@@ -103,12 +113,8 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           badge: unanswered || undefined,
           hint: unanswered ? `${unanswered} esperando resposta` : "O que os clientes dizem",
         },
-      ],
-    },
-    {
-      title: "Crescer",
-      items: [
-        ...growthLinks(inApp, pendingPayments).map((l) => ({ ...l, icon: navIcon[l.href], hint: navHint[l.href] })),
+        { href: "/painel/desempenho", label: "Desempenho", icon: <ChartNoAxesColumn />, hint: "Visitas, contatos e de onde vêm" },
+        ...growth.filter((l) => l.href === "/painel/plano"),
       ],
     },
   ];
@@ -241,7 +247,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoSuffix="empresas"
       logoHref="/painel"
     >
-      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} />
+      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
       {children}
     </AppShell>
   );

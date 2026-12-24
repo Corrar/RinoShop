@@ -1,5 +1,5 @@
 /**
- * "Usar a localização atual" no endereço da loja (cadastro e "Como aparece"). O lojista que está
+ * "Usar a localização atual" no endereço da loja (cadastro e "Minha loja"). O lojista que está
  * na loja manda o GPS: o endereço vem preenchido e o ponto vira o pino da loja, mais certo que
  * procurar o endereço digitado no mapa. Usado no navegador e no servidor.
  */
