@@ -240,7 +240,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     <div aria-hidden className="photo-fade relative h-[380px] overflow-hidden lg:h-[430px]">
       {/* desfocada: muita capa tem texto, que brigaria com a saudação */}
       <StoreCover coverUrl={store.coverUrl} color={store.brandColor} className="h-full scale-[1.12] blur-[14px] saturate-[1.35]" />
-      <div className="absolute inset-0 bg-[linear-gradient(rgb(0_0_0/.6),rgb(0_0_0/.5)_40%,rgb(0_0_0/.08)_75%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(rgb(0_0_0/.66),rgb(0_0_0/.58)_40%,rgb(0_0_0/.08)_75%)]" />
     </div>
   );
 

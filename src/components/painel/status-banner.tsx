@@ -23,9 +23,9 @@ export function Banner({
   className?: string;
 }) {
   const tones: Record<Tone, string> = {
-    amber: "bg-[#FFF8E6] border-amber/40 [&_.banner-icon]:bg-amber [&_.banner-icon]:text-ink",
+    amber: "bg-[color-mix(in_srgb,var(--color-amber)_12%,var(--color-card))] border-amber/40 [&_.banner-icon]:bg-amber [&_.banner-icon]:text-[#121211]",
     danger: "bg-coral-soft border-coral/25 [&_.banner-icon]:bg-coral [&_.banner-icon]:text-white",
-    sky: "bg-[#EAF2FE] border-sky/30 [&_.banner-icon]:bg-sky [&_.banner-icon]:text-white",
+    sky: "bg-[color-mix(in_srgb,var(--color-sky)_12%,var(--color-card))] border-sky/30 [&_.banner-icon]:bg-sky [&_.banner-icon]:text-white",
   };
   return (
     <div

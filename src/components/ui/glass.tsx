@@ -62,7 +62,7 @@ export function useGlassPill<T extends HTMLElement>(active: string | null, { onP
   const pill = useRef<HTMLSpanElement>(null);
   const lens = useRef<SVGFEImageElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const drag = useRef<{ x: number; y: number; id: number; on: boolean; key: string | null } | null>(null);
+  const drag = useRef<{ x: number; y: number; id: number; on: boolean; key: string | null; from: string | null } | null>(null);
   const swallow = useRef(false);
 
   const place = useCallback((slide: boolean) => {
@@ -81,6 +81,8 @@ export function useGlassPill<T extends HTMLElement>(active: string | null, { onP
     // já está lá (ou a caminho): medir de novo não pode cortar o deslize
     if (shown && p.dataset.at === next) return;
     p.dataset.at = next;
+    // não coube tudo: rola até o escolhido aparecer inteiro
+    if (t.dataset.scroll !== undefined) t.scrollLeft = Math.min(Math.max(t.scrollLeft, b.x + b.w + 4 - t.clientWidth), b.x - 4);
     p.dataset.still = "";
     if (shown && slide) delete p.dataset.still;
     if (lens.current && lens.current.dataset.size !== `${b.w}x${b.h}`) {
@@ -129,6 +131,8 @@ export function useGlassPill<T extends HTMLElement>(active: string | null, { onP
     const d = drag.current;
     drag.current = null;
     if (!d?.on) return;
+    // virou rolagem no meio do caminho: volta para o que estava escolhido
+    if (!pick && live && d.from) onPick?.(d.from);
     swallow.current = true;
     // o clique do fim do arrasto sai neste mesmo instante: ignora esse e escolhe em seguida
     setTimeout(() => {
@@ -143,16 +147,23 @@ export function useGlassPill<T extends HTMLElement>(active: string | null, { onP
   const handlers = {
     onPointerDown: (e: PointerEvent) => {
       const t = track.current;
+      drag.current = null;
       if (!t || !e.isPrimary || e.button !== 0 || overflows(t)) return;
-      drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, key: null };
+      // arrasta quem pega a pílula (com `live`, qualquer item): um toque torto no "+" ou em
+      // outra aba continua sendo um toque
+      if (!(e.target as Element).closest(live ? "[data-glass]" : '[data-on="true"]')) return;
+      drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, key: null, from: active };
     },
     onPointerMove: (e: PointerEvent) => {
       const d = drag.current;
       const t = track.current;
       const p = pill.current;
       if (!d || !t || !p || d.id !== e.pointerId) return;
+      // soltou fora da trilha: o aviso não chegou aqui
+      if (!e.buttons) return release(false);
       if (!d.on) {
-        if (Math.abs(e.clientX - d.x) < 7 || Math.abs(e.clientX - d.x) < Math.abs(e.clientY - d.y)) return;
+        const dx = Math.abs(e.clientX - d.x);
+        if (dx < (e.pointerType === "mouse" ? 7 : 10) || dx < 1.5 * Math.abs(e.clientY - d.y)) return;
         d.on = true;
         t.setPointerCapture(e.pointerId);
       }

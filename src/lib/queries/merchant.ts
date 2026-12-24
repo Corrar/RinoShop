@@ -9,7 +9,7 @@ import { zonedClock } from "@/lib/hours";
 import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { remainingSlots } from "@/lib/ad-slots";
 import { readOrderItems } from "@/lib/orders";
-import { priceEstimate } from "@/lib/price-type";
+import { orderTotalText, priceEstimate } from "@/lib/price-type";
 
 export { localDayKey };
 
@@ -80,7 +80,8 @@ export type WaitingOrder = {
   items: string;
   imageUrl: string | null;
   mode: string | null;
-  total: number;
+  /** "R$ 68,00", "R$ 85,00+" (a partir de) ou "Orçamento", como no quadro */
+  total: string;
   /** há quantos minutos chegou */
   minutes: number;
 };
@@ -103,7 +104,8 @@ export async function getWaitingOrders(storeId: string, now = new Date(), take =
     },
   });
   return rows.map((o) => {
-    const lines = o.lines.length ? o.lines : readOrderItems(o.items).map((i) => ({ name: i.name, qty: i.qty, product: null }));
+    const items = readOrderItems(o.items);
+    const lines = o.lines.length ? o.lines : items.map((i) => ({ name: i.name, qty: i.qty, product: null }));
     return {
       id: o.id,
       number: o.number,
@@ -111,7 +113,7 @@ export async function getWaitingOrders(storeId: string, now = new Date(), take =
       items: lines.map((l) => `${l.qty}× ${l.name}`).join(", "),
       imageUrl: lines.find((l) => l.product?.imageUrl)?.product?.imageUrl ?? null,
       mode: o.mode,
-      total: o.total,
+      total: orderTotalText({ total: o.total, items }, true),
       minutes: Math.max(0, Math.floor((now.getTime() - o.createdAt.getTime()) / 60_000)),
     };
   });

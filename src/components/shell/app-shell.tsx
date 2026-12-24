@@ -223,7 +223,6 @@ export function AppShell({
         aria-current={active ? "page" : undefined}
         className={cn(
           TAB,
-          active ? "text-coral" : "text-ink",
         )}
       >
         <TabIcon badge={it.badge}>
@@ -248,7 +247,7 @@ export function AppShell({
         className={cn(
           "sticky top-0 z-40 flex h-14 items-center justify-between gap-3 px-4 transition-[background-color,box-shadow] duration-200 lg:hidden",
           scrolled
-            ? "bg-bg/75 shadow-[inset_0_-1px_0_rgb(255_255_255/.35),0_1px_0_var(--color-line)] backdrop-blur-xl backdrop-saturate-150"
+            ? "glass-bar"
             : onHero
               ? "on-photo"
               : "bg-bg",
@@ -432,7 +431,6 @@ export function AppShell({
                 aria-label={moreAlert ? "Mais (há itens pedindo atenção)" : "Mais"}
                 className={cn(
                   TAB,
-                  open ? "text-coral" : "text-ink",
                 )}
               >
                 <TabIcon dot={moreAlert && !open}>
@@ -450,7 +448,7 @@ export function AppShell({
 
 /** aba da barra do celular: a pílula de vidro cobre o ícone e o nome */
 const TAB =
-  "relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[11px] font-semibold leading-none transition-colors [&_svg]:size-[22px]";
+  "relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[11px] font-semibold leading-none text-ink [&_svg]:size-[22px] [&_svg]:transition-colors [&[data-on=true]_svg]:text-[var(--glass-accent)]";
 
 /** Ícone de uma aba da barra do celular, com contador ou ponto quando algo pede atenção */
 function TabIcon({ badge, dot, children }: { badge?: string | number; dot?: boolean; children: ReactNode }) {

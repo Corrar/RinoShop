@@ -86,7 +86,17 @@ describe("Início: pedidos esperando e mais vendidos", () => {
   it("esperando: o mais antigo primeiro, com o primeiro nome e o que pediu", async () => {
     const list = await getWaitingOrders(storeId, now, 3);
     expect(list).toHaveLength(2);
-    expect(list[0]).toMatchObject({ name: "Marina", number: 7, total: 6800, mode: "PICKUP", minutes: 90, items: "1× Torta" });
+    expect(list[0]).toMatchObject({ name: "Marina", number: 7, total: expect.stringMatching(/^R\$\s68,00$/), mode: "PICKUP", minutes: 90, items: "1× Torta" });
     expect(await getWaitingOrders(storeId, now, 1)).toHaveLength(1);
+  });
+
+  it("esperando: orçamento e \"a partir de\" não viram preço fechado", async () => {
+    const item = (priceType: string) => [{ productId: "bolo", name: "Bolo", qty: 1, unitPrice: priceType === "QUOTE" ? 0 : 8500, priceType }];
+    const make = (total: number, type: string, at: string) =>
+      db.order.create({ data: { storeId: otherId, channel: "APP", items: item(type), itemCount: 1, subtotal: total, total, status: "NEW", createdAt: new Date(at) } });
+    await make(0, "QUOTE", "2026-12-24T01:00:00Z");
+    await make(8500, "FROM", "2026-12-24T01:10:00Z");
+    const list = await getWaitingOrders(otherId, now, 3);
+    expect(list.map((o) => o.total.replace(/\s/, " "))).toEqual(["Orçamento", "R$ 85,00+"]);
   });
 });

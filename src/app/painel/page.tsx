@@ -186,51 +186,53 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         subscription={store.subscription}
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start">
-        {/* no celular, uma fila só (a ordem é a da urgência); no computador, duas colunas */}
-        <div className={COLUMN}>
-          <div className="order-1">
-            {garageOnly ? (
-              <SalesCard
-                title="Contatos"
-                days={week.map((d) => ({ key: d.day, value: d.contacts, figure: number(d.contacts), note: d.contacts ? "Gente que chamou no WhatsApp ou ligou" : "Ninguém chamou neste dia" }))}
-                week={{ figure: number(contacts), note: "Gente que chamou no WhatsApp ou ligou" }}
-                cells={cells}
-              />
-            ) : (
-              <SalesCard
-                title="Vendas"
-                prefix="R$"
-                days={today.week.map((d, i) => ({
-                  key: d.day,
-                  value: d.revenue,
-                  figure: bare(d.revenue),
-                  note:
-                    i < 6
-                      ? orderCount(d.orders)
-                      : [
-                          d.orders ? orderCount(d.orders) : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
-                          today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · "),
-                }))}
-                week={{ figure: bare(weekRevenue), note: orderCount(weekOrders) }}
-                cells={cells}
-              >
-                {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
-              </SalesCard>
-            )}
-          </div>
-          {side && steps}
+      {/* a ordem é a da urgência, no celular e na leitura; no computador, duas colunas */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
+        <div>
+          {garageOnly ? (
+            <SalesCard
+              title="Contatos"
+              days={week.map((d, i) => ({
+            key: d.day,
+            value: d.contacts,
+            figure: number(d.contacts),
+            note: d.contacts ? "Gente que chamou no WhatsApp ou ligou" : i === 6 ? "Quando alguém chamar no WhatsApp ou ligar, aparece aqui" : "Ninguém chamou neste dia",
+          }))}
+              week={{ figure: number(contacts), note: "Gente que chamou no WhatsApp ou ligou" }}
+              cells={cells}
+            />
+          ) : (
+            <SalesCard
+              title="Vendas"
+              prefix="R$"
+              days={today.week.map((d, i) => ({
+                key: d.day,
+                value: d.revenue,
+                figure: bare(d.revenue),
+                note:
+                  i < 6
+                    ? orderCount(d.orders)
+                    : [
+                        d.orders ? orderCount(d.orders) : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
+                        today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+              }))}
+              week={{ figure: bare(weekRevenue), note: orderCount(weekOrders) }}
+              cells={cells}
+            >
+              {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
+            </SalesCard>
+          )}
         </div>
-        <div className={COLUMN}>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {waitingOrders.length > 0 && <Waiting orders={waitingOrders} total={today.waiting} service={service} />}
           {attention.length > 0 ? (
             <Attention items={attention} />
           ) : (
             allDone && (
-              <p className="glass glass-flat order-3 flex items-center gap-3.5 rounded-[28px] p-5 text-[15px] text-fg-2">
+              <p className="glass glass-flat flex items-center gap-3.5 rounded-[28px] p-5 text-[15px] text-fg-2">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
                   <Check className="size-5" strokeWidth={2.6} aria-hidden />
                 </span>
@@ -240,6 +242,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
           )}
           {!side && steps}
         </div>
+        {side && steps && <div className="lg:col-start-1 lg:row-start-2">{steps}</div>}
       </div>
 
       {bestSellers.length > 0 && <BestSellers items={bestSellers} category={store.category} />}
@@ -290,7 +293,6 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   );
 }
 
-const COLUMN = "contents lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-6";
 const HEADING = "text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink";
 const bare = (cents: number) => money(cents).replace(/^R\$\s*/, "");
 const orderCount = (n: number) => (n === 0 ? "Nenhum pedido" : `${number(n)} ${n === 1 ? "pedido" : "pedidos"}`);
@@ -298,7 +300,7 @@ const orderCount = (n: number) => (n === 0 ? "Nenhum pedido" : `${number(n)} ${n
 /** Quem fez pedido e ainda não teve resposta: o toque abre o pedido no quadro, pronto para aceitar */
 function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: number; service: boolean }) {
   return (
-    <section className="glass glass-flat order-2 overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="esperando">
+    <section className="glass glass-flat overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="esperando">
       <h2 id="esperando" className={cn(HEADING, "px-5")}>
         {total === 1 ? "1 pedido esperando você" : `${number(total)} pedidos esperando você`}
       </h2>
@@ -307,9 +309,9 @@ function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: nu
           <li key={o.id} className="group/item">
             <Link href={orderPanelUrl(o.id)} className="group flex items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5">
               {o.imageUrl ? (
-                <ItemArt name="" imageUrl={o.imageUrl} emoji="" rounded="rounded-[14px]" className="size-[52px] shrink-0" />
+                <ItemArt name="" imageUrl={o.imageUrl} emoji="" rounded="rounded-[14px]" className="size-11 shrink-0 min-[360px]:size-[52px]" />
               ) : (
-                <span className="grid size-[52px] shrink-0 place-items-center rounded-[14px] bg-ink/[.07] text-[20px] font-bold text-ink" aria-hidden>
+                <span className="grid size-11 shrink-0 place-items-center rounded-[14px] min-[360px]:size-[52px] bg-ink/[.07] text-[20px] font-bold text-ink" aria-hidden>
                   {o.name[0].toUpperCase()}
                 </span>
               )}
@@ -317,14 +319,16 @@ function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: nu
                 <span className="grid min-w-0 flex-1 gap-0.5">
                   <b className="truncate text-[15.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">{o.name}</b>
                   <span className="truncate text-[13px] leading-snug text-fg-2">{o.items}</span>
-                  <span className="truncate text-[13px] leading-snug text-fg-2">
-                    <Clock className="mr-1 inline size-3.5 -translate-y-px text-coral" strokeWidth={2.4} aria-hidden />
-                    <span className="font-semibold text-ink">há {elapsedText(o.minutes)}</span>
-                    {!service && o.mode && ` · ${o.mode === "PICKUP" ? "Retirada" : "Entrega"}`}
+                  <span className="flex flex-wrap gap-x-2 text-[13px] leading-snug text-fg-2">
+                    <span className="whitespace-nowrap font-semibold text-ink">
+                      <Clock className="mr-1 inline size-3.5 -translate-y-px text-coral" strokeWidth={2.4} aria-hidden />
+                      há {elapsedText(o.minutes)}
+                    </span>
+                    {!service && o.mode && <span>{o.mode === "PICKUP" ? "Retirada" : "Entrega"}</span>}
                   </span>
                 </span>
                 <span className="grid shrink-0 justify-items-end gap-1.5">
-                  <b className="text-[15px] font-bold tracking-[-0.02em] text-ink tabular-nums">{money(o.total)}</b>
+                  <b className="text-[15px] font-bold tracking-[-0.02em] text-ink tabular-nums">{o.total}</b>
                   <span className="rounded-full bg-[#c8371f] px-3 py-1.5 text-[12.5px] font-semibold leading-none text-white">Responder</span>
                 </span>
               </span>
@@ -383,7 +387,7 @@ const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
 /** O que espera o lojista, do mais urgente para o que pode esperar */
 function Attention({ items }: { items: AttentionItem[] }) {
   return (
-    <section className="glass glass-flat order-3 overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="resolver">
+    <section className="glass glass-flat overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="resolver">
       <h2 id="resolver" className={cn(HEADING, "px-5")}>
         Para resolver
       </h2>
@@ -421,7 +425,7 @@ function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChe
   const left = total - done;
   if (!next) return null;
   return (
-    <section className={cn(SURFACE, "order-4 p-4 sm:p-5")} aria-labelledby="checklist">
+    <section className={cn(SURFACE, "p-4 sm:p-5")} aria-labelledby="checklist">
       <div className="flex items-center gap-4 px-1 pt-1">
         <Ring value={done / total}>
           {done}/{total}

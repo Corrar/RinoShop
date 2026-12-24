@@ -51,12 +51,7 @@ export function SalesCard({
   const found = days.findIndex((d) => d.key === picked);
   const index = found < 0 ? days.length - 1 : found;
   const day = days[index];
-  const max = Math.max(1, ...days.map((d) => d.value));
   const chart = days.some((d) => d.value > 0);
-  const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(range === "dia" ? day.key : null, {
-    live: true,
-    onPick: (key) => choose(key),
-  });
   function choose(key: string) {
     setPicked(key === today.key ? null : key);
     setRange("dia");
@@ -66,7 +61,7 @@ export function SalesCard({
   return (
     <section aria-labelledby="vendas" className="glass @container rounded-[32px] p-5 sm:p-7">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="vendas" className="min-w-0 truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">
+        <h2 id="vendas" className="min-w-0 text-balance text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
           {title} {range === "semana" ? "em 7 dias" : `de ${dayName(day.key, index)}`}
         </h2>
         {chart && (
@@ -96,50 +91,7 @@ export function SalesCard({
         <p className="mt-2.5 text-[14px] leading-snug text-fg-2">{shown.note}</p>
       </div>
 
-      {chart && (
-        <div ref={track} role="radiogroup" aria-label={`${title} por dia`} className="glass-track -mx-1.5 mt-5 flex h-[124px] items-stretch" {...handlers}>
-          <GlassPill pill={pill} lens={lens} className="glass-pill-day" />
-          {days.map((d, i) => {
-            const on = range === "dia" && i === index;
-            const strong = on || range === "semana";
-            return (
-              <button
-                key={d.key}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={`${dayName(d.key, i)}: ${prefix ? `${prefix} ` : ""}${d.figure}, ${d.note}`}
-                tabIndex={i === index ? 0 : -1}
-                data-glass={d.key}
-                data-on={on}
-                onClick={() => choose(d.key)}
-                onKeyDown={(e) => {
-                  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-                  const to = step && days[i + step];
-                  if (!to) return;
-                  e.preventDefault();
-                  choose(to.key);
-                  track.current?.querySelector<HTMLElement>(`[data-glass="${to.key}"]`)?.focus();
-                }}
-                className="relative z-10 flex min-w-0 flex-1 flex-col items-center gap-2 rounded-[22px] px-1.5 pb-2.5 pt-3"
-              >
-                <span className="flex w-full flex-1 items-end justify-center" aria-hidden>
-                  <i
-                    style={{ height: `${Math.round((d.value / max) * 100)}%` }}
-                    className={cn(
-                      "block min-h-[4px] w-full max-w-[24px] origin-bottom rounded-[6px] transition-colors duration-300 motion-safe:animate-[bar-up_.6s_var(--ease-soft)_both]",
-                      strong ? "bg-brand" : "bg-ink/25",
-                    )}
-                  />
-                </span>
-                <span aria-hidden className={cn("text-[12px] font-semibold leading-none", strong ? "text-ink" : "text-fg-2")}>
-                  {LETTERS[weekday(d.key)]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {chart && <DayBars label={`${title} por dia`} prefix={prefix} days={days} index={index} week={range === "semana"} onChoose={choose} />}
 
       <ul className={cn("flex gap-2", chart ? "mt-4" : "mt-6")}>
         {cells.map((c) => (
@@ -159,5 +111,55 @@ export function SalesCard({
       </ul>
       {children && <div className="-mb-2 mt-2.5 sm:-mb-3">{children}</div>}
     </section>
+  );
+}
+
+/** As sete barras. Peça à parte: a pílula se prende à trilha quando o gráfico aparece */
+function DayBars({ label, prefix, days, index, week, onChoose }: { label: string; prefix?: string; days: SalesDay[]; index: number; week: boolean; onChoose: (key: string) => void }) {
+  const max = Math.max(1, ...days.map((d) => d.value));
+  const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(week ? null : days[index].key, { live: true, onPick: onChoose });
+  return (
+    <div ref={track} role="radiogroup" aria-label={label} className="glass-track -mx-1.5 mt-5 flex h-[124px] items-stretch" {...handlers}>
+      <GlassPill pill={pill} lens={lens} className="glass-pill-day" />
+      {days.map((d, i) => {
+        const on = !week && i === index;
+        const strong = on || week;
+        return (
+          <button
+            key={d.key}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={`${dayName(d.key, i)}: ${prefix ? `${prefix} ` : ""}${d.figure}, ${d.note}`}
+            tabIndex={i === index ? 0 : -1}
+            data-glass={d.key}
+            data-on={on}
+            onClick={() => onChoose(d.key)}
+            onKeyDown={(e) => {
+              const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+              const to = step && days[i + step];
+              if (!to) return;
+              e.preventDefault();
+              onChoose(to.key);
+              track.current?.querySelector<HTMLElement>(`[data-glass="${to.key}"]`)?.focus();
+            }}
+            className="relative z-10 flex min-w-0 flex-1 flex-col items-center gap-2 rounded-[22px] px-1.5 pb-2.5 pt-3"
+          >
+            <span className="flex w-full flex-1 items-end justify-center" aria-hidden>
+              <i
+                style={{ height: `${Math.round((d.value / max) * 100)}%` }}
+                className={cn(
+                  "block min-h-[4px] w-full max-w-[24px] origin-bottom rounded-[6px] transition-colors duration-300 motion-safe:animate-[bar-up_.6s_var(--ease-soft)_both]",
+                  strong ? "bg-brand" : "bg-ink/25",
+                )}
+              />
+            </span>
+            <span aria-hidden className={cn("text-[12px] font-semibold leading-none", strong ? "text-ink" : "text-fg-2")}>
+              {LETTERS[weekday(d.key)]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
