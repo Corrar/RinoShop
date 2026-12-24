@@ -31,7 +31,8 @@ function buildColumns(el: HTMLElement, text: string) {
 /**
  * Número cujos algarismos giram até o valor novo, cada um no seu tambor (a conta está em
  * lib/reel.ts). Recebe o texto pronto ("1.254,90"): ponto e vírgula ficam parados. Parado, é
- * texto comum; com "reduzir movimento" no celular, o número só troca.
+ * texto comum; com "reduzir movimento" no celular, o número só troca. É só desenho: o texto para o
+ * leitor de tela fica com quem usa.
  */
 export function RollingNumber({ text, className }: { text: string; className?: string }) {
   const reel = useRef<HTMLSpanElement>(null);
@@ -80,11 +81,8 @@ export function RollingNumber({ text, className }: { text: string; className?: s
   }, [text]);
 
   return (
-    <span className={cn("relative", className)}>
-      <span ref={reel} aria-hidden className="reel" suppressHydrationWarning>
-        {first}
-      </span>
-      <span className="sr-only">{text}</span>
+    <span ref={reel} aria-hidden className={cn("reel", className)} suppressHydrationWarning>
+      {first}
     </span>
   );
 }

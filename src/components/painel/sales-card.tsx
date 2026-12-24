@@ -84,8 +84,12 @@ export function SalesCard({
         )}
       </div>
 
-      <div aria-live="polite">
-        <p className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums">
+      <div aria-live="polite" className="relative">
+        {/* a chave recria a linha: o leitor de tela fala o valor inteiro, mesmo quando é igual ao anterior */}
+        <p key={`${range}${day.key}`} className="sr-only">
+          {prefix} {shown.figure}
+        </p>
+        <p aria-hidden className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums">
           {prefix && <span className="text-[min(26px,7.4cqi)] font-semibold tracking-[-0.02em] text-fg-2">{prefix}</span>}
           <RollingNumber text={shown.figure} className="text-[min(64px,17cqi)]" />
         </p>

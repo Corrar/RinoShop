@@ -1896,7 +1896,8 @@ body:has([data-search-pending]) .nav-loading {
 .reel { display: inline-flex; isolation: isolate; height: 1.2em; line-height: 1.2em; white-space: pre; font-variant-numeric: tabular-nums; }
 .reel-col { position: relative; display: inline-block; }
 .reel-col > b { visibility: hidden; font: inherit; }
-.reel-col > i { position: absolute; inset: 0; font-style: normal; text-align: center; opacity: 0; will-change: transform, filter, opacity; }
+/* sem toque: as casas de cima e de baixo passam por cima dos botões vizinhos */
+.reel-col > i { pointer-events: none; position: absolute; inset: 0; font-style: normal; text-align: center; opacity: 0; will-change: transform, filter, opacity; }
 /* a foto do topo some no fundo da página */
 .photo-fade {
   -webkit-mask-image: linear-gradient(#000 58%, transparent);
