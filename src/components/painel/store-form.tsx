@@ -33,6 +33,7 @@ import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { parseHours, type OpeningHours } from "@/lib/hours";
+import { GlassTabs } from "@/components/ui/glass";
 import { cn, splitTags } from "@/lib/utils";
 import { STORE_SECTIONS, cleanSection, sectionOfErrors, sectionSummaries, sectionsWithError, type StoreSection } from "@/lib/store-sections";
 import type { ActionState } from "./action-state";
@@ -584,26 +585,17 @@ export function StoreForm({
           <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-ink">
             <span className="live-pulse" aria-hidden /> Prévia ao vivo
           </span>
-          <div className="inline-flex rounded-full bg-card p-1 shadow-float">
-            {(
-              [
-                ["lista", "Na lista"],
-                ["pagina", "Na página"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setPreviewTab(k)}
-                className={cn(
-                  "h-8 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors",
-                  previewTab === k ? "bg-ink text-on-ink" : "text-fg-2 hover:text-ink",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <GlassTabs
+            label="Prévia"
+            kind="radio"
+            size="sm"
+            value={previewTab}
+            onSelect={(k) => setPreviewTab(k as "lista" | "pagina")}
+            items={[
+              { key: "lista", label: "Na lista" },
+              { key: "pagina", label: "Na página" },
+            ]}
+          />
         </div>
         <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-[24px] bg-card p-1.5 shadow-float">
           {previewTab === "lista" ? <StoreListingPreview store={preview} /> : <StoreHeaderPreview store={preview} />}

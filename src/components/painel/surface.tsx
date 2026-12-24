@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
+import { GlassTabs } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 
 /**
@@ -35,7 +36,7 @@ export function BigHeader({
   );
 }
 
-/** Controle segmentado em pílula: o item ativo fica escuro */
+/** Abas de vidro que trocam de endereço: a pílula desliza até a escolhida (ver ui/glass.tsx) */
 export function Segmented({
   items,
   label,
@@ -48,40 +49,13 @@ export function Segmented({
   className?: string;
 }) {
   return (
-    <nav
-      aria-label={label}
-      className={cn(
-        "no-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-full bg-card p-1 shadow-float",
-        fill ? "w-full" : "w-fit",
-        className,
-      )}
-    >
-      {items.map((it) => (
-        <Link
-          key={it.href}
-          href={it.href}
-          scroll={false}
-          aria-current={it.active ? "page" : undefined}
-          className={cn(
-            "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13.5px] font-semibold transition-colors",
-            fill && "flex-1 px-2",
-            it.active ? "bg-ink text-on-ink" : "text-fg-2 hover:text-ink",
-          )}
-        >
-          {it.label}
-          {it.count != null && it.count > 0 && (
-            <span
-              className={cn(
-                "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums",
-                it.alert ? "bg-coral text-white" : it.active ? "bg-white/20" : "bg-sunken text-fg-2",
-              )}
-            >
-              {it.count}
-            </span>
-          )}
-        </Link>
-      ))}
-    </nav>
+    <GlassTabs
+      label={label}
+      fill={fill}
+      className={className}
+      value={items.find((it) => it.active)?.href ?? null}
+      items={items.map((it) => ({ key: it.href, label: it.label, href: it.href, count: it.count, alert: it.alert }))}
+    />
   );
 }
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, LayoutGrid, Menu, Plus, X } from "lucide-react";
+import { GlassPill, useGlassPill } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
@@ -49,6 +50,7 @@ export function AppShell({
   create,
   mobileTop,
   moreTitle = "Menu",
+  hero,
   children,
 }: {
   groups: ShellNavGroup[];
@@ -65,6 +67,8 @@ export function AppShell({
   mobileTop?: ReactNode;
   /** título da folha "Mais" do celular */
   moreTitle?: string;
+  /** foto larga atrás do topo da primeira página (o endereço de `logoHref`), com o texto claro por cima */
+  hero?: ReactNode;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -75,6 +79,19 @@ export function AppShell({
   const creating = openKind === "create";
   const toggle = (kind: "more" | "create") => setSheet(openKind === kind ? null : { at: pathname, kind });
   const close = () => setSheet(null);
+
+  const onHero = Boolean(hero) && pathname === logoHref;
+  // rolou: o topo do celular vira vidro (e, na página com foto, o texto volta a ser escuro)
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 12);
+    const first = setTimeout(read, 0);
+    window.addEventListener("scroll", read, { passive: true });
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener("scroll", read);
+    };
+  }, []);
 
   const drawerRef = useRef<HTMLElement>(null);
   const createRef = useRef<HTMLElement>(null);
@@ -187,22 +204,28 @@ export function AppShell({
     </nav>
   );
 
+  // a gota de vidro anda entre as abas; com o "Criar" aberto, nenhuma está escolhida
+  const activeTab = open ? "mais" : creating ? null : (tabs?.find(isActive)?.href ?? null);
+  const { track: barTrack, pill: barPill, lens: barLens, handlers: barHandlers } = useGlassPill<HTMLDivElement>(activeTab);
+
   // barra: metade das abas à esquerda do botão central, o resto e "Mais" à direita
   const all = tabs ?? [];
   const leftCount = create ? Math.ceil((all.length + 1) / 2) : all.length;
   const tabLink = (it: ShellNavItem) => {
-    const active = !openKind && isActive(it);
+    const active = activeTab === it.href;
     return (
       <Link
         key={it.href}
         href={it.href}
+        draggable={false}
+        data-glass={it.href}
+        data-on={active}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[21px]",
-          active ? "font-semibold text-ink" : "font-medium text-fg-2",
+          TAB,
         )}
       >
-        <TabIcon active={active} badge={it.badge}>
+        <TabIcon badge={it.badge}>
           {it.icon}
         </TabIcon>
         <span className="truncate">{it.label}</span>
@@ -211,7 +234,8 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="relative isolate min-h-dvh bg-bg">
+      {onHero && <div className="absolute inset-x-0 top-0 -z-10 lg:left-[240px]">{hero}</div>}
       <a
         href="#conteudo"
         className="sr-only z-[60] rounded-full bg-ink px-4 py-2 text-[14px] font-semibold text-on-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
@@ -219,7 +243,16 @@ export function AppShell({
         Pular para o conteúdo
       </a>
       {/* topo mobile */}
-      <div className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 bg-bg/90 px-4 backdrop-blur-md lg:hidden">
+      <div
+        className={cn(
+          "sticky top-0 z-40 flex h-14 items-center justify-between gap-3 px-4 transition-[background-color,box-shadow] duration-200 lg:hidden",
+          scrolled
+            ? "glass-bar"
+            : onHero
+              ? "on-photo"
+              : "bg-bg",
+        )}
+      >
         {tabs && mobileTop ? mobileTop : <Logo href={logoHref} suffix={logoSuffix} />}
         <button
           onClick={() => toggle("more")}
@@ -336,7 +369,7 @@ export function AppShell({
       )}
 
       {/* com uma folha aberta, o Tab não vai para a página de trás */}
-      <div className="flex min-h-dvh overflow-clip bg-bg" inert={openKind != null}>
+      <div className="flex min-h-dvh overflow-clip" inert={openKind != null}>
         {/* sidebar desktop */}
         <aside className="hidden w-[240px] shrink-0 bg-side lg:block">
           <div className="sticky top-0 flex max-h-dvh flex-col gap-6 overflow-y-auto px-3 py-5 [scrollbar-width:thin]">
@@ -364,44 +397,48 @@ export function AppShell({
       {tabs && (
         // barra flutuante: cartão arredondado solto da borda, com o botão de criar no meio
         <nav
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-50 bg-gradient-to-t from-bg via-bg/85 to-transparent px-3 pt-5 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
           aria-label="Navegação do painel"
         >
-          <div className="pointer-events-auto mx-auto flex h-[66px] max-w-[520px] items-stretch rounded-[26px] border border-line/70 bg-card px-1.5 shadow-[0_12px_32px_-10px_rgb(0_0_0/.22),0_2px_6px_rgb(0_0_0/.04)]">
-            {all.slice(0, leftCount).map(tabLink)}
-            {create && (
-              <div className="flex flex-1 items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => toggle("create")}
-                  aria-expanded={creating}
-                  aria-label={creating ? "Fechar atalhos" : `${create.label}: ${create.title}`}
-                  title={create.label}
-                  className={cn(
-                    "grid size-[50px] place-items-center rounded-[18px] transition-[transform,background-color] duration-200 active:scale-95",
-                    creating ? "bg-ink text-on-ink" : "bg-brand text-white shadow-[0_8px_16px_-6px_rgb(235_59_37/.55)]",
-                  )}
-                >
-                  <Plus className={cn("size-6 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.5} />
-                </button>
-              </div>
-            )}
-            {all.slice(leftCount).map(tabLink)}
-            <button
-              type="button"
-              onClick={() => toggle("more")}
-              aria-expanded={open}
-              aria-label={moreAlert ? "Mais (há itens pedindo atenção)" : "Mais"}
-              className={cn(
-                "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[11px] leading-none transition-colors active:scale-95 [&_svg]:size-[21px]",
-                open ? "font-semibold text-ink" : "font-medium text-fg-2",
+          <div className="glass pointer-events-auto mx-auto h-[66px] max-w-[520px] rounded-full">
+            <div ref={barTrack} className="glass-track flex h-full items-stretch gap-0.5 rounded-full p-1" {...barHandlers}>
+              <GlassPill pill={barPill} lens={barLens} />
+              {all.slice(0, leftCount).map(tabLink)}
+              {create && (
+                <div className="relative z-10 flex flex-1 items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => toggle("create")}
+                    aria-expanded={creating}
+                    aria-label={creating ? "Fechar atalhos" : `${create.label}: ${create.title}`}
+                    title={create.label}
+                    className={cn(
+                      "grid size-[50px] place-items-center rounded-full transition-[transform,background-color] duration-200 active:scale-95",
+                      creating ? "bg-ink text-on-ink" : "bg-brand text-white shadow-[0_8px_16px_-6px_rgb(235_59_37/.55)]",
+                    )}
+                  >
+                    <Plus className={cn("size-6 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", creating && "rotate-45")} strokeWidth={2.5} />
+                  </button>
+                </div>
               )}
-            >
-              <TabIcon active={open} dot={moreAlert && !open}>
-                {open ? <X /> : <LayoutGrid />}
-              </TabIcon>
-              Mais
-            </button>
+              {all.slice(leftCount).map(tabLink)}
+              <button
+                type="button"
+                onClick={() => toggle("more")}
+                data-glass="mais"
+                data-on={open}
+                aria-expanded={open}
+                aria-label={moreAlert ? "Mais (há itens pedindo atenção)" : "Mais"}
+                className={cn(
+                  TAB,
+                )}
+              >
+                <TabIcon dot={moreAlert && !open}>
+                  {open ? <X /> : <LayoutGrid />}
+                </TabIcon>
+                Mais
+              </button>
+            </div>
           </div>
         </nav>
       )}
@@ -409,15 +446,14 @@ export function AppShell({
   );
 }
 
-/** Ícone de uma aba da barra do celular: pílula preta quando ativa, contador ou ponto quando algo pede atenção */
-function TabIcon({ active, badge, dot, children }: { active: boolean; badge?: string | number; dot?: boolean; children: ReactNode }) {
+/** aba da barra do celular: a pílula de vidro cobre o ícone e o nome */
+const TAB =
+  "relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[11px] font-semibold leading-none text-ink [&_svg]:size-[22px] [&_svg]:transition-colors [&[data-on=true]_svg]:text-[var(--glass-accent)]";
+
+/** Ícone de uma aba da barra do celular, com contador ou ponto quando algo pede atenção */
+function TabIcon({ badge, dot, children }: { badge?: string | number; dot?: boolean; children: ReactNode }) {
   return (
-    <span
-      className={cn(
-        "relative grid h-[30px] w-[46px] place-items-center rounded-full transition-colors duration-200",
-        active ? "bg-ink text-on-ink" : "",
-      )}
-    >
+    <span className="relative grid h-[28px] w-[44px] place-items-center">
       {children}
       {badge != null && badge !== 0 && (
         <span className="absolute -right-1 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10.5px] font-bold tabular-nums leading-none text-white ring-2 ring-card">

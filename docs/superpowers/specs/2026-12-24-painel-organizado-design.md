@@ -27,7 +27,20 @@ o menu misturava vender, atrair clientes e configurar.
 
 ## Visual
 
-- Um destaque por tela: no Início, o cartão do dia; o vermelho cheio só marca pedido esperando.
+- Um destaque por tela: no Início, o cartão de vendas; o vermelho cheio só marca pedido esperando.
+- Vidro líquido (pedido do Bruno, referência liquidglass.onemorethink.dev/docs/tabs), refeito em CSS em
+  `components/ui/glass.tsx` e `globals.css`: a biblioteca usa WebGL, ~420 KB de código e partes em beta,
+  pesado para celular simples. A pílula descansa cinza e vira gota transparente enquanto anda ou é
+  arrastada; no Chrome ela também entorta o que está embaixo.
+- O vidro só aparece com algo atrás: o Início tem a capa da loja desfocada (ou a cor dela) no topo.
+  Longe da foto, no celular, o cartão é cheio (`.glass-flat`), sem gastar desfoque.
+- O número do cartão de vendas gira algarismo por algarismo ao trocar de dia (pedido do Bruno: igual ao
+  `GlassCounter` da referência). A conta, adaptada da biblioteca (MIT), fica em `lib/reel.ts`; quem desenha é
+  `components/ui/rolling-number.tsx`. Gira sempre para a frente, como lá, e segue de onde está se o valor muda
+  no meio.
+- Nada que envolva a página pode ter opacidade presa por animação: isola o vidro do que está atrás.
+- Vendas: toque ou arraste nas barras para ver outro dia; "7 dias" mostra a semana.
+- Pedidos esperando (até 3) com nome, itens, espera e valor; mais vendidos em 7 dias, com foto.
 - Cada linha mostra a própria coisa: a capa e o logo de verdade, os sete dias da semana.
 - Horários: a semana inteira cabe na tela, e tocar em um dia abre os horários dele.
 - A barra de salvar só aparece quando há o que salvar.
