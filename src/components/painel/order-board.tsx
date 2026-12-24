@@ -759,7 +759,7 @@ function OrderCard({
         </div>
         {o.status === "ACCEPTED" && scheduled && (
           <p className={cn("mt-1 text-[12.5px]", due ? "font-semibold text-coral" : "text-fg-3")} role={due ? "status" : undefined}>
-            {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Deixe o painel aberto: avisamos 45 min antes"}
+            {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Avisamos você 45 min antes"}
           </p>
         )}
         {o.status === "ACCEPTED" && o.etaMinutes && (

@@ -14,6 +14,7 @@ import { OrderError, advanceOrder, cancelOrderByStore, deleteOrderByStore, setOr
 import { after } from "next/server";
 import { cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
 import { notifyCourier, notifyOrderStatus, sendPushToUser } from "@/lib/push";
+import { queueReminder } from "@/lib/scheduled-queue";
 import { assignCourier, deskOfOrder, memberOf, membershipsOf } from "@/lib/staff";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 
@@ -49,6 +50,8 @@ export async function advanceOrderAction(raw: unknown): Promise<Result> {
   try {
     const status = await advanceOrder(desk.storeId, p.data.orderId, p.data.from, p.data.eta ?? null);
     after(() => notifyOrderStatus(p.data.orderId));
+    // pedido agendado: deixa marcado o lembrete de preparar, que chega mesmo com o painel fechado
+    if (status === "ACCEPTED") after(() => queueReminder(p.data.orderId).then(() => undefined));
     // Google Agenda conectado: o atendimento aceito aparece lá na hora
     after(() => syncOrderToGoogle(p.data.orderId).then(() => undefined));
     revalidatePath("/painel", "layout");

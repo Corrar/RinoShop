@@ -3,7 +3,10 @@
   "regions": ["iad1"],
   "functions": {
     "src/app/api/image-frame/route.ts": { "supportsCancellation": true },
-    "src/app/api/product-photo/route.ts": { "supportsCancellation": true }
+    "src/app/api/product-photo/route.ts": { "supportsCancellation": true },
+    "src/app/api/queues/pedido-agendado/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "pedido-agendado" }]
+    }
   },
   "crons": [
     { "path": "/api/cron/verificacao", "schedule": "17 12 * * *" },
@@ -12,6 +15,7 @@
     { "path": "/api/cron/lembrete-semanal", "schedule": "41 12 * * 1" },
     { "path": "/api/cron/lembrete-semanal", "schedule": "11 14 * * 1" },
     { "path": "/api/cron/lembrete-sacola", "schedule": "41 13 * * *" },
+    { "path": "/api/cron/agendados", "schedule": "13 6 * * *" },
     { "path": "/api/cron/resumo-do-dia", "schedule": "37 11 * * *" },
     { "path": "/api/cron/instagram", "schedule": "27 9 * * *" }
   ]
