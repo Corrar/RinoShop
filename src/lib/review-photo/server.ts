@@ -12,8 +12,9 @@ const AI_PER_DAY = 200;
  * Foto recém-enviada: a IA libera as tranquilas e o resto avisa a equipe (Admin › Denúncias).
  * Até lá só quem enviou vê a foto. Só mexe se a foto ainda for a mesma.
  */
-export async function reviewPhotoCheck(reviewId: string, photoUrl: string, raw: Uint8Array, looksFine: (raw: Uint8Array) => Promise<boolean> = askAi): Promise<"OK" | "PENDING"> {
-  if (await looksFine(raw)) {
+export async function reviewPhotoCheck(reviewId: string, photoUrl: string, raw: Uint8Array, looksFine: (raw: Uint8Array, beauty: boolean) => Promise<boolean> = askAi): Promise<"OK" | "PENDING"> {
+  const shop = await db.review.findUnique({ where: { id: reviewId }, select: { store: { select: { offersServices: true, serviceKind: true, category: { select: { slug: true } } } } } });
+  if (await looksFine(raw, Boolean(shop && isBeauty(shop.store)))) {
     const { count } = await db.review.updateMany({ where: { id: reviewId, photoUrl, photoStatus: "PENDING" }, data: { photoStatus: "OK" } });
     if (count) return "OK";
   }
@@ -26,8 +27,12 @@ export async function reviewPhotoCheck(reviewId: string, photoUrl: string, raw: 
   return "PENDING";
 }
 
-async function askAi(raw: Uint8Array) {
-  return reviewPhotoAi() && (await rateLimit("review-photo:day", AI_PER_DAY, 24 * 60 * 60)).ok && (await photoLooksFine(raw));
+/** barbearia ou salão, pela categoria ou pelo ramo que a loja escolheu */
+const isBeauty = (s: { offersServices: boolean; serviceKind: string | null; category: { slug: string } | null }) =>
+  s.category?.slug === "beleza" || (s.offersServices && s.serviceKind === "beauty");
+
+async function askAi(raw: Uint8Array, beauty: boolean) {
+  return reviewPhotoAi() && (await rateLimit("review-photo:day", AI_PER_DAY, 24 * 60 * 60)).ok && (await photoLooksFine(raw, beauty));
 }
 
 /** Fila do admin: fotos esperando alguém olhar (a avaliação em si já está no ar) */
