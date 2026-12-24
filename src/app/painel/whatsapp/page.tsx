@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { BellRing, MessageCircle, Smartphone, Unplug } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
+import { isGarageOnly } from "@/lib/queries/vehicles";
 import { siteUrl } from "@/lib/site";
+import { catalogWord, storeKindOf } from "@/lib/verticals";
 import { sendBlocked } from "@/lib/whatsapp/bot";
 import { graphVersion, testNumberFor, whatsappOpenFor } from "@/lib/whatsapp/config";
 import { storeWhatsAppView } from "@/lib/whatsapp/store";
@@ -17,8 +19,9 @@ import { disconnectWhatsAppAction } from "./actions";
 
 export const metadata: Metadata = { title: "WhatsApp" };
 
-const PERKS = [
-  { icon: <MessageCircle className="size-5" />, title: "Responde na hora", text: "Cliente mandou mensagem? O Vitraa responde com o link do seu cardápio, com o nome da loja." },
+/** `what`: "do seu cardápio", "do seu catálogo" ou "dos seus veículos" */
+const perks = (what: string) => [
+  { icon: <MessageCircle className="size-5" />, title: "Responde na hora", text: `Cliente mandou mensagem? O Vitraa responde com o link ${what}, com o nome da loja.` },
   { icon: <BellRing className="size-5" />, title: "Avisa o pedido", text: "Aceito, saiu para entrega, pronto: o cliente fica sabendo pelo WhatsApp da loja." },
   { icon: <Smartphone className="size-5" />, title: "Seu app continua igual", text: "Você segue conversando pelo WhatsApp Business no celular. Quando você responde, o robô fica quieto." },
 ];
@@ -31,6 +34,8 @@ export default async function WhatsAppPage() {
   // só um sim/não: a chave do número de teste nunca sai do servidor
   const testing = testNumberFor(store.slug) !== null;
   const conn = enabled ? await storeWhatsAppView(store.id) : null;
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
+  const garage = await isGarageOnly(store);
   const connectProps = { appId: process.env.WHATSAPP_APP_ID?.trim() ?? "", configId: process.env.WHATSAPP_CONFIG_ID?.trim() ?? "", graphVersion: graphVersion() };
   const blocked = conn?.status === "CONNECTED" && sendBlocked(conn.lastError);
   const broken = conn && !blocked && (conn.status !== "CONNECTED" || conn.lastError);
@@ -40,7 +45,7 @@ export default async function WhatsAppPage() {
       <BigHeader
         eyebrow="Loja"
         title="WhatsApp"
-        description="Ligue o WhatsApp Business da loja ao Vitraa: o cliente que chama recebe o link do cardápio e acompanha o pedido por lá, como se você mesmo tivesse mandado."
+        description={`Ligue o WhatsApp Business da loja ao Vitraa: o cliente que chama recebe o link ${garage ? "dos veículos" : `do ${catalogWord(kind)} e acompanha o pedido por lá`}, como se você mesmo tivesse mandado.`}
       />
 
       {!conn && (
@@ -49,7 +54,7 @@ export default async function WhatsAppPage() {
             O que muda
           </h2>
           <ul className="grid gap-3 md:grid-cols-3">
-            {PERKS.map((p) => (
+            {perks(garage ? "dos seus veículos" : `do seu ${catalogWord(kind)}`).map((p) => (
               <li key={p.title} className="grid content-start gap-2 rounded-[18px] bg-bg p-4">
                 <span className="grid size-10 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(30_28_24/.08)]">{p.icon}</span>
                 <span className="text-[15px] font-semibold text-ink">{p.title}</span>
@@ -148,6 +153,8 @@ export default async function WhatsAppPage() {
             <WhatsAppSettingsForm
               storeName={store.name}
               storeLink={`${siteUrl()}/loja/${store.slug}`}
+              kind={kind}
+              garage={garage}
               autoReply={conn.autoReply}
               statusUpdates={conn.statusUpdates}
               greeting={conn.greeting}

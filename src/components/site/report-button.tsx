@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Flag, X } from "lucide-react";
 import { reportContent, type ReportState } from "@/app/(site)/report-actions";
 import { REPORT_DETAILS_MAX, REPORT_REASONS, type ReportTarget } from "@/lib/report-reasons";
 import { safeAction } from "@/lib/safe-action";
+import { keepValuesOnError } from "@/components/admin/action-state";
 import { Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -55,11 +56,20 @@ export function ReportButton({
 }
 
 function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: string; onClose: () => void }) {
-  const [state, action, pending] = useActionState<ReportState, FormData>(safeReport, null);
+  const guard = useMemo(() => keepValuesOnError(safeReport), []);
+  const [state, action, pending] = useActionState<ReportState, FormData>(guard.action, null);
   const [reason, setReason] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModal(dialogRef, onClose, pending);
+  // envio recusado: o texto e o motivo ficam (o React chama form.reset() depois da action)
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    form.addEventListener("reset", guard.onReset);
+    return () => form.removeEventListener("reset", guard.onReset);
+  }, [guard]);
   const done = state?.ok === true;
   const what = target === "REVIEW" ? "esta avaliação" : "esta loja";
 
@@ -110,7 +120,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
             </button>
           </div>
         ) : (
-          <form action={action} className="min-h-0 overflow-y-auto px-5 pb-5 sm:px-6">
+          <form ref={formRef} action={action} className="min-h-0 overflow-y-auto px-5 pb-5 sm:px-6">
             <input type="hidden" name="target" value={target} />
             <input type="hidden" name="id" value={id} />
             <fieldset className="mt-2 grid gap-1.5">

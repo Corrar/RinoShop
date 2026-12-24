@@ -54,6 +54,10 @@ export async function loginWithProfile(profile: OAuthProfile): Promise<SocialLog
         data: { userId: user.id, provider, subject: profile.subject, email: profile.email, refreshToken: sealed ?? null },
       });
       if (!passwordSet) return user;
+      // os avisos no aparelho e os links de senha de quem criou a conta antes também não valem
+      // mais (o acompanhamento de pedido fica: quase sempre é a mesma pessoa, que tinha senha)
+      await tx.pushSubscription.deleteMany({ where: { userId: user.id } });
+      await tx.authToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
       return tx.user.update({
         where: { id: user.id },
         data: {

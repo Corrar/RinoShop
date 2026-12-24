@@ -38,7 +38,7 @@ export const getCityNeighborhoods = cache(async (): Promise<string[]> => {
   if (list.length) return list;
   const rows = await db.store.findMany({
     // só lojas da própria cidade (Piacatu e vizinhas têm a lista delas)
-    where: { deletedAt: null, status: "ACTIVE", city: { equals: HOME_CITY.name, mode: "insensitive" }, state: HOME_CITY.uf },
+    where: { deletedAt: null, status: "ACTIVE", isTest: false, city: { equals: HOME_CITY.name, mode: "insensitive" }, state: HOME_CITY.uf },
     distinct: ["neighborhood"],
     select: { neighborhood: true },
   });

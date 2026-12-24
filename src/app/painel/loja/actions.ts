@@ -18,8 +18,8 @@ import { siteUrl } from "@/lib/site";
 import { parseSocial, type SocialKey } from "@/lib/socials";
 import { storePixKeyInput } from "@/lib/order-pix";
 import { rateLimit } from "@/lib/rate-limit";
-import { verificationEnabled, verifyStore } from "@/lib/store-verification/run";
-import { liveRecheckNeeded } from "@/lib/store-verification/when";
+import { verificationEnabled, verificationRunning, verifyStore } from "@/lib/store-verification/run";
+import { keyFieldsChanged, liveRecheckNeeded } from "@/lib/store-verification/when";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
@@ -102,7 +102,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
 
-  const category = await db.category.findFirst({ where: { id: v.categoryId, active: true } });
+  // ativa, ou a que a loja já tem: a categoria que o admin escondeu não pode travar o resto do formulário
+  const category = await db.category.findFirst({ where: { id: v.categoryId, OR: [{ active: true }, { id: store.categoryId }] } });
   if (!category) return { ok: false, message: "Categoria inválida.", errors: { categoryId: ["Escolha uma categoria."] } };
   // segunda categoria: diferente da principal e ativa (ou a que a loja já tinha)
   const extraCategoryId = v.extraCategoryId && v.extraCategoryId !== category.id ? v.extraCategoryId : null;
@@ -181,15 +182,14 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
 
   // loja ainda em análise e o lojista mexeu no que a verificação confere: confere de novo
   // (ex.: colocou o Instagram ou trocou a foto que o agente estranhou)
-  const KEY_FIELDS = ["name", "tagline", "description", "logoUrl", "coverUrl", "whatsapp", "phone", "instagram", "facebook", "website", "address", "neighborhood"] as const;
-  const keyChanged = category.id !== store.categoryId || KEY_FIELDS.some((k) => (store[k] ?? null) !== (v[k] ?? null));
-  if (store.status === "PENDING" && keyChanged && verificationEnabled()) {
-    const [last, edits] = await Promise.all([
-      db.storeVerification.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { status: true } }),
+  // Conferência já rodando: ela mesma percebe a mudança, não decide nada e fica para refazer
+  if (store.status === "PENDING" && keyFieldsChanged(store, v) && verificationEnabled()) {
+    const [running, edits] = await Promise.all([
+      verificationRunning(store.id),
       db.storeVerification.count({ where: { storeId: store.id, trigger: "edit" } }),
     ]);
     // no máximo algumas novas conferências por loja: depois disso, só o admin decide
-    if (last?.status !== "RUNNING" && edits < MAX_EDIT_CHECKS && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
+    if (!running && edits < MAX_EDIT_CHECKS && (await rateLimit(`verify:edit:${store.id}`, 3, 60 * 60)).ok) {
       const storeId = store.id;
       after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
     }
@@ -198,8 +198,8 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   // loja no ar mexeu no que o cliente vê primeiro: reconfere (no máximo 2 por dia). A loja segue
   // no ar; se o agente estranhar, o admin é chamado (lib/store-verification/run.ts)
   if (store.status === "ACTIVE" && verificationEnabled() && liveRecheckNeeded(store, v)) {
-    // uma conferência já rodando (e não travada) é barrada dentro de verifyStore
-    if ((await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
+    // conferência já rodando: não gasta a cota do dia, ela percebe a mudança e o cron refaz
+    if (!(await verificationRunning(store.id)) && (await rateLimit(`verify:live:${store.id}`, 2, 24 * 60 * 60)).ok) {
       const storeId = store.id;
       after(() => verifyStore(storeId, { trigger: "edit" }).then(() => undefined));
     }

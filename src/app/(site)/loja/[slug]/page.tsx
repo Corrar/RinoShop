@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
+import { isStaffOf } from "@/lib/store-team";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, zonedClock } from "@/lib/hours";
 import { db } from "@/lib/db";
@@ -76,7 +77,8 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
     const price = priceText({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice });
     const title = `${product.name} · ${price} — ${store.name}`;
     const text = (product.description || `${product.name} na ${store.name}, em ${store.city}.`).slice(0, 160);
-    const image = { url: `/og/produto/${product.id}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
+    // a versão muda com o preço, a foto e o estoque: a imagem guardada na rede não fica velha
+    const image = { url: `/og/produto/${product.id}?v=${product.updatedAt.getTime()}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
     return {
       title,
       description: text,
@@ -215,6 +217,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const returning = priorOrders > 0;
   // programa ligado, ou pausado mas o cliente ainda tem prêmio guardado (prêmio ganho vale)
   const isOwner = Boolean(user && user.id === store.ownerId);
+  // equipe não junta selo na loja em que trabalha: a tela não promete (o prêmio já ganho segue valendo)
+  const isStaff = Boolean(user && !isOwner && loyaltyOn.enabled && (await isStaffOf(user.id, store.id)));
+  const tz = storeZone(store.state);
   // prêmio de produto sem escolha obrigatória: "Adicionar e usar" põe 1 direto na sacola
   const quickAddable = (id: string) => {
     const p = menu.find((m) => m.id === id);
@@ -231,11 +236,12 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               ? {
                   stamps: loyaltyCard.stamps,
                   rewards: loyaltyCard.rewards,
-                  stampedToday: Boolean(loyaltyCard.lastStampAt && localDayKey(loyaltyCard.lastStampAt) === localDayKey(new Date())),
+                  stampedToday: Boolean(loyaltyCard.lastStampAt && localDayKey(loyaltyCard.lastStampAt, tz) === localDayKey(new Date(), tz)),
                 }
               : null,
           loggedIn: Boolean(user),
           isOwner,
+          isStaff,
           rewardProduct: prize ? { ...prize, imageUrl: prize.imageUrl ?? null, quickAdd: quickAddable(prize.id) } : null,
           label: rewardLabel(loyaltyOn, prize, money),
           look: resolveLook(store),
@@ -264,7 +270,6 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   };
   after(() => recordStoreView(store.id, source, viewer));
 
-  const tz = storeZone(store.state);
   const state = openState(store.openingHours, undefined, tz);
   const todayIdx = zonedClock(new Date(), tz).day;
   const waPhone = onlyDigits(store.whatsapp) ? store.whatsapp : null;
@@ -471,7 +476,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                 loginHref={loginHref}
                 walletSlot={
                   // Carteira do Google: só para cliente logado, com o programa ligado
-                  user && walletOpenTo(user.role) && !isOwner && loyaltyOn.enabled ? (
+                  user && walletOpenTo(user.role) && !isOwner && !isStaff && loyaltyOn.enabled ? (
                     <>
                       <GoogleWalletButton storeId={store.id} className="mt-4" />
                       {store.latitude != null && store.address.trim() && <NearbyHint className="mt-3" />}

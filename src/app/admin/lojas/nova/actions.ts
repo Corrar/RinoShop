@@ -16,6 +16,7 @@ import { siteUrl } from "@/lib/site";
 import { requiredPhone } from "@/components/painel/schemas";
 import type { InviteState } from "@/components/admin/invite-types";
 import { formObject } from "../../_lib/action-utils";
+import { servedCityId } from "../city-schema";
 
 const schema = z.object({
   ownerName: z.string().trim().min(3, "Informe o nome do responsável.").max(80),
@@ -23,6 +24,7 @@ const schema = z.object({
   ownerPhone: requiredPhone,
   storeName: z.string().trim().min(2, "Informe o nome da loja.").max(60),
   categoryId: z.string({ error: "Escolha a categoria." }).min(1, "Escolha a categoria."),
+  cityId: servedCityId,
   address: z.string().trim().min(3, "Informe rua e número.").max(120),
   neighborhood: z.string().trim().min(2, "Informe o bairro.").max(60),
   sendEmail: z.string().optional(),
@@ -50,10 +52,17 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
 
   const existing = await db.user.findUnique({
     where: { email: d.email },
-    select: { id: true, role: true, stores: { where: { deletedAt: null }, select: { id: true }, take: 1 } },
+    select: { id: true, role: true, active: true, stores: { where: { deletedAt: null }, select: { id: true }, take: 1 } },
   });
   if (existing?.stores.length)
     return { ok: false, message: "Este e-mail já é dono de uma loja.", errors: { email: ["Já tem loja cadastrada."] } };
+  // dono desativado não entra no painel e a loja dele não aparece no app
+  if (existing && !existing.active)
+    return {
+      ok: false,
+      message: "Este e-mail é de uma conta desativada. Reative a conta em Usuários ou use outro e-mail.",
+      errors: { email: ["Conta desativada."] },
+    };
 
   const [settings, plan] = await Promise.all([getSettings(), defaultPlan()]);
   let created: { userId: string; storeId: string; pilotNumber: number | null } | null = null;
@@ -93,6 +102,8 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
             email: d.email,
             address: d.address,
             neighborhood: d.neighborhood,
+            city: d.cityId.name,
+            state: d.cityId.uf,
             brandColor: category.color || "#EA1D2C",
             status: "ACTIVE",
             ...(plan ? { subscription: { create: initialSubscription(plan.id, settings) } } : {}),

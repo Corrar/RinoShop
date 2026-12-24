@@ -25,7 +25,20 @@ export function ReplyForm({
   const { state, pending, onSubmit, err } = useActionForm(action);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(reply ?? "");
-  const saved = state?.ok ? text.trim() || null : reply;
+  // texto enviado e o último publicado de verdade: o que está sendo digitado não conta como resposta
+  const [sent, setSent] = useState("");
+  const [published, setPublished] = useState<string | null | undefined>(undefined);
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    // só fecha quando publicou; na falha o texto e o erro continuam na tela
+    if (state?.ok) {
+      setPublished(sent.trim() || null);
+      setText(sent);
+      setEditing(false);
+    }
+  }
+  const saved = published === undefined ? reply : published;
 
   if (!editing && saved) {
     return (
@@ -66,8 +79,8 @@ export function ReplyForm({
   return (
     <form
       onSubmit={(e) => {
+        setSent(text);
         onSubmit(e);
-        setEditing(false);
       }}
       className="grid gap-2.5"
     >
@@ -76,6 +89,7 @@ export function ReplyForm({
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={2}
+        readOnly={pending}
         autoFocus
         maxLength={600}
         placeholder="Escreva uma resposta pública. Clientes adoram ser respondidos!"
@@ -86,7 +100,7 @@ export function ReplyForm({
           invalid ? "border-danger" : "border-line-2",
         )}
       />
-      {!text && (
+      {!text && !pending && (
         <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 sm:flex-wrap">
           {QUICK.map((q) => (
             <button
@@ -104,11 +118,12 @@ export function ReplyForm({
         <FormMessage state={state?.ok ? null : state} />
         <button
           type="button"
+          disabled={pending}
           onClick={() => {
             setEditing(false);
             setText(saved ?? "");
           }}
-            className="inline-flex h-10 items-center rounded-full px-4 text-[13.5px] font-semibold text-fg-2 hover:bg-hover"
+          className="inline-flex h-10 items-center rounded-full px-4 text-[13.5px] font-semibold text-fg-2 hover:bg-hover disabled:opacity-40"
           >
           Cancelar
         </button>

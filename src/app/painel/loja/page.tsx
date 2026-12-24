@@ -4,7 +4,7 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getCityNeighborhoods } from "@/lib/settings";
 import { findCityByName } from "@/lib/cities";
-import { neighborhoodsFor } from "@/lib/neighborhoods";
+import { neighborhoodsFor, withOwnNeighborhood } from "@/lib/neighborhoods";
 import { parseZones } from "@/lib/cart";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
@@ -40,12 +40,13 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
     db.category.findMany({
       where: { OR: [{ active: true }, { id: store.categoryId }, ...(store.extraCategoryId ? [{ id: store.extraCategoryId }] : [])] },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, slug: true, name: true, icon: true, keywords: true },
+      select: { id: true, slug: true, name: true, icon: true, keywords: true, active: true },
     }),
-    // bairros da cidade da loja (a do app usa a lista do admin)
+    // bairros da cidade da loja (a do app usa a lista do admin), com o da própria loja: em análise ele não está na pública
     (async () => {
       const city = findCityByName(store.city, store.state);
-      return city ? (await neighborhoodsFor(city)).neighborhoods : getCityNeighborhoods();
+      const list = city ? (await neighborhoodsFor(city)).neighborhoods : await getCityNeighborhoods();
+      return withOwnNeighborhood(list, store.neighborhood);
     })(),
     db.coupon.findFirst({
       where: { storeId: store.id, userId: null, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },

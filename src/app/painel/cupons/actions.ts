@@ -7,15 +7,14 @@ import { requireMerchant } from "@/lib/auth";
 import { couponActiveOnSave } from "@/lib/plan-rules";
 import { getStoreLimits } from "@/lib/billing";
 import { DISCOUNT_TYPES } from "@/lib/constants";
+import { dayEnd, dayStart } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { storeZone } from "@/lib/store-zone";
 import { intField, moneyField } from "@/components/painel/schemas";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** datas do formulário são dias no fuso de Rinópolis (UTC-3) */
-const dayStart = (d: string) => new Date(`${d}T00:00:00.000-03:00`);
-const dayEnd = (d: string) => new Date(`${d}T23:59:59.999-03:00`);
 
 const schema = z
   .object({
@@ -109,7 +108,9 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   });
   if (clash) return { ok: false, message: "Você já tem um cupom com esse código.", errors: { code: ["Código já usado em outro cupom da sua loja."] } };
 
-  const endsAt = v.endsAt ? dayEnd(v.endsAt) : null;
+  // as datas do formulário são dias inteiros no relógio da loja
+  const tz = storeZone(store.state);
+  const endsAt = v.endsAt ? dayEnd(v.endsAt, tz) : null;
   const stillValid = !endsAt || endsAt >= new Date();
   // limite de cupons ativos do plano cheio: salva pausado em vez de recusar (ver lib/plan-rules.ts)
   const limits = wantActive && stillValid ? await getStoreLimits(store.id) : null;
@@ -127,7 +128,7 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
     discountType: v.discountType,
     discountValue: v.discountValue,
     minOrder: v.minOrder && v.minOrder > 0 ? v.minOrder : null,
-    startsAt: dayStart(v.startsAt),
+    startsAt: dayStart(v.startsAt, tz),
     endsAt,
     maxUses: v.maxUses,
     oncePerCustomer,

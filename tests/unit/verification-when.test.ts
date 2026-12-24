@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveRecheckNeeded, lookStepOpen, signupVerification } from "@/lib/store-verification/when";
+import { keyFieldsChanged, liveRecheckNeeded, lookStepOpen, signupVerification } from "@/lib/store-verification/when";
 
 describe("quando a verificação automática roda", () => {
   it("cadastro em análise com o agente ligado: espera o passo 3 (logo e frase)", () => {
@@ -19,6 +19,17 @@ describe("quando a verificação automática roda", () => {
     expect(liveRecheckNeeded(base, { ...base, coverUrl: "/c.png" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, name: "Doceria da Ana" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, description: "Bolos" })).toBe(true);
+  });
+
+  it("loja em análise: mudar qualquer dado que o agente confere pede nova conferência", () => {
+    const base = {
+      name: "Doceria", tagline: "", description: "", logoUrl: null, coverUrl: null, whatsapp: null, phone: null, instagram: null,
+      facebook: null, website: null, address: "Rua A, 1", neighborhood: "Centro", categoryId: "c1",
+    };
+    expect(keyFieldsChanged(base, { ...base })).toBe(false);
+    expect(keyFieldsChanged(base, { ...base, instagram: "doceria" })).toBe(true);
+    expect(keyFieldsChanged(base, { ...base, categoryId: "c2" })).toBe(true);
+    expect(keyFieldsChanged(base, { ...base, address: "Rua B, 2" })).toBe(true);
   });
 
   it("passo 3 do cadastro (logo e frase) só abre com a loja em análise", () => {

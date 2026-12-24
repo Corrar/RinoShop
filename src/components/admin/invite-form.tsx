@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, type ComponentProps, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { ArrowRight, BadgeCheck, Check, Copy, Loader2, Lock, MessageCircle, Store, Timer } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
@@ -9,7 +9,9 @@ import { Mascot } from "@/components/brand/mascot";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { pill } from "@/components/site/bits";
 import { safeAction } from "@/lib/safe-action";
+import { SERVED_CITIES } from "@/lib/served-cities";
 import { cn, whatsappLink } from "@/lib/utils";
+import { keepValuesOnError } from "./action-state";
 import { inviteMessage } from "./invite-card";
 import { PilotBadge } from "@/components/pilot/pilot";
 import type { Invite, InviteState } from "./invite-types";
@@ -22,11 +24,12 @@ type Values = {
   email: string;
   storeName: string;
   categoryId: string;
+  cityId: string;
   address: string;
   neighborhood: string;
 };
 
-const EMPTY: Values = { ownerName: "", ownerPhone: "", email: "", storeName: "", categoryId: "", address: "", neighborhood: "" };
+const EMPTY: Values = { ownerName: "", ownerPhone: "", email: "", storeName: "", categoryId: "", cityId: "", address: "", neighborhood: "" };
 
 /**
  * Cadastro assistido de loja, no desenho da página inicial: pergunta grande em cinza com a
@@ -44,12 +47,12 @@ export function InviteMerchantForm({
   emailReady: boolean;
   liveStores: number;
 }) {
-  const [run] = useState(() => safeAction(action));
+  const [guard] = useState(() => keepValuesOnError(safeAction(action)));
   const [formKey, setFormKey] = useState(0);
   return (
     <InviteFormInner
       key={formKey}
-      run={run}
+      guard={guard}
       categories={categories}
       emailReady={emailReady}
       liveStores={liveStores}
@@ -59,19 +62,28 @@ export function InviteMerchantForm({
 }
 
 function InviteFormInner({
-  run,
+  guard,
   categories,
   emailReady,
   liveStores,
   reset,
 }: {
-  run: (prev: InviteState, fd: FormData) => Promise<InviteState>;
+  guard: ReturnType<typeof keepValuesOnError>;
   categories: InviteCategory[];
   emailReady: boolean;
   liveStores: number;
   reset: () => void;
 }) {
-  const [state, formAction] = useActionState(run, null);
+  const [state, formAction] = useActionState<InviteState, FormData>(guard.action, null);
+  // erro do servidor: o React limparia o formulário depois do envio, e a categoria marcada e as
+  // chaves (loja de teste, convite por e-mail) voltariam ao começo sem ninguém ver
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    form.addEventListener("reset", guard.onReset);
+    return () => form.removeEventListener("reset", guard.onReset);
+  }, [guard]);
   // campos controlados: um erro de validação não apaga o que já foi digitado
   const [v, setV] = useState<Values>(EMPTY);
   // o erro de um campo some assim que ele é corrigido (volta no próximo envio, se ainda valer)
@@ -86,6 +98,7 @@ function InviteFormInner({
     setFixed((f) => (f.includes(k) ? f : [...f, k]));
   };
   const category = categories.find((c) => c.id === v.categoryId) ?? null;
+  const city = SERVED_CITIES.find((c) => String(c.id) === v.cityId) ?? null;
 
   if (state?.ok && state.invite) return <Done invite={state.invite} message={state.message} category={category} onAgain={reset} />;
 
@@ -96,7 +109,7 @@ function InviteFormInner({
     <>
       <Hero liveStores={liveStores} />
 
-      <form action={formAction} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_372px] xl:items-start xl:gap-8">
+      <form ref={formRef} action={formAction} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_372px] xl:items-start xl:gap-8">
         <div className="grid min-w-0 gap-5">
           {state && !state.ok && state.message && (!state.errors || Object.keys(e ?? {}).length > 0) && (
             <p role="alert" className="rounded-[18px] bg-danger/10 px-4 py-3 text-[14px] font-medium text-danger">
@@ -147,6 +160,34 @@ function InviteFormInner({
                 )}
               </fieldset>
 
+              <div className="grid content-start gap-1.5">
+                <label htmlFor="nf-cityId" className="px-1 text-[13px] font-medium text-fg-2">
+                  Cidade
+                </label>
+                <select
+                  id="nf-cityId"
+                  name="cityId"
+                  value={v.cityId}
+                  onChange={(ev) => set("cityId")(ev.target.value)}
+                  aria-invalid={e?.cityId ? true : undefined}
+                  aria-describedby="nf-cityId-m"
+                  className={cn(box, !v.cityId && "text-fg-3")}
+                  required
+                >
+                  <option value="" disabled>
+                    Escolha a cidade
+                  </option>
+                  {SERVED_CITIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} - {c.uf}
+                    </option>
+                  ))}
+                </select>
+                <p id="nf-cityId-m" className={cn("px-1 text-[12.5px]", e?.cityId ? "font-medium text-danger" : "text-fg-3")}>
+                  {e?.cityId?.[0] ?? "A loja aparece para os clientes dessa cidade."}
+                </p>
+              </div>
+
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                 <TextField label="Endereço" name="address" value={v.address} onValue={set("address")} error={e?.address} placeholder="Rua, número" required />
                 <TextField label="Bairro" name="neighborhood" value={v.neighborhood} onValue={set("neighborhood")} error={e?.neighborhood} placeholder="Centro" required />
@@ -190,7 +231,7 @@ function InviteFormInner({
         </div>
 
         <aside className="grid min-w-0 gap-5 xl:sticky xl:top-6" aria-label="Prévia da loja no app">
-          <Preview name={v.storeName} neighborhood={v.neighborhood} category={category} />
+          <Preview name={v.storeName} neighborhood={v.neighborhood} city={city?.name} category={category} />
           <AfterSteps first={first} />
         </aside>
       </form>
@@ -331,10 +372,10 @@ function Submit() {
 
 /* ---------------------------------------------------------------- prévia */
 
-function Preview({ name, neighborhood, category }: { name: string; neighborhood: string; category: InviteCategory | null }) {
+function Preview({ name, neighborhood, city, category }: { name: string; neighborhood: string; city?: string; category: InviteCategory | null }) {
   const color = category?.color ?? "#C8381F";
   const title = name.trim() || "Nome da loja";
-  const hood = neighborhood.trim() || "Rinópolis";
+  const hood = neighborhood.trim() || city || "sua cidade";
   return (
     <div className="grid gap-3">
       <p className="px-1 text-[13px] font-semibold text-fg-2">Assim ela aparece no app</p>

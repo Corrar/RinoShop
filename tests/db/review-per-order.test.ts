@@ -166,10 +166,27 @@ describe("foto da avaliação", () => {
     expect(notifyAdmins).toHaveBeenCalledTimes(1);
     expect((await listPendingPhotos()).some((p) => p.id === r.id)).toBe(true);
     expect(await fileOf(r.photoUrl!)).not.toBeNull();
-    await decideReviewPhoto(r.id, false);
+    await decideReviewPhoto(r.id, r.photoUrl!, false);
     expect(await row(o)).toMatchObject({ photoUrl: null, photoStatus: null });
     expect(await fileOf(r.photoUrl!)).toBeNull();
     expect(await db.review.count({ where: { id: r.id, comment: "bom" } })).toBe(1);
+  });
+  it("a equipe só publica a foto que viu: trocada depois, nem publica nem apaga a nova", async () => {
+    const o = await order(ana);
+    await send({ orderId: o, rating: "5", photo: await photo() });
+    const seen = await row(o);
+    await send({ reviewId: seen.id, rating: "5", photo: await photo() });
+    const swapped = await row(o);
+    expect(swapped.photoUrl).not.toBe(seen.photoUrl);
+    expect(await decideReviewPhoto(seen.id, seen.photoUrl!, true)).toBeNull();
+    expect(await decideReviewPhoto(seen.id, seen.photoUrl!, false)).toBeNull();
+    expect(await row(o)).toEqual(swapped);
+    expect(await fileOf(swapped.photoUrl!)).not.toBeNull();
+    expect(await decideReviewPhoto(swapped.id, swapped.photoUrl!, true)).not.toBeNull();
+    expect((await row(o)).photoStatus).toBe("OK");
+    // já publicada (a IA liberou antes): tirar continua funcionando
+    expect(await decideReviewPhoto(swapped.id, swapped.photoUrl!, false)).not.toBeNull();
+    expect((await row(o)).photoUrl).toBeNull();
   });
   it("trocar a foto apaga a antiga e confere de novo; tirar apaga", async () => {
     looksFine = true;

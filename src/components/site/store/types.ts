@@ -117,6 +117,8 @@ export type StoreLoyalty = {
   loggedIn: boolean;
   /** o dono vendo a própria loja (não junta selo nem usa prêmio) */
   isOwner: boolean;
+  /** trabalha na loja: não junta selo, mas usa o prêmio que já tinha */
+  isStaff: boolean;
   /** prêmio PRODUCT: o produto como está agora (null = outro tipo, ou produto apagado) */
   rewardProduct: (RewardProduct & { imageUrl: string | null; quickAdd: boolean }) | null;
   /** "40% off", "R$ 20,00 de desconto", "1 Bolo de pote de ninho" */

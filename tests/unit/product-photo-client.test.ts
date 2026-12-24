@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitSize, mergeRows, repeatedNames, rowIssue } from "@/lib/product-photo/client";
+import { groupRows } from "@/components/painel/photo-groups";
 import type { PhotoRow } from "@/lib/product-photo/rows";
 
 const row = (over: Partial<PhotoRow> = {}): PhotoRow => ({
@@ -46,5 +47,20 @@ describe("mergeRows", () => {
 describe("repeatedNames", () => {
   it("acha nomes repetidos sem caixa e acento", () => {
     expect([...repeatedNames([row({ name: "Pão" }), row({ key: "r1", name: "pao " }), row({ key: "r2", name: "Bolo" })])]).toEqual(["pao"]);
+  });
+});
+
+describe("groupRows", () => {
+  const rows = [row({ key: "a", section: "Lanches" }), row({ key: "b", section: "" }), row({ key: "c", section: "Lanches " })];
+  it("agrupa pela seção; em branco cai em Cardápio", () => {
+    expect(groupRows(rows, null).map(([s, l]) => [s, l.map((r) => r.key)])).toEqual([["Lanches", ["a", "c"]], ["Cardápio", ["b"]]]);
+  });
+  it("a linha em edição fica no grupo onde estava até sair dela", () => {
+    const typing = rows.map((r) => (r.key === "b" ? { ...r, section: "Be" } : r));
+    const held = groupRows(typing, { key: "b", section: "" });
+    expect(held.map(([s]) => s)).toEqual(["Lanches", "Cardápio"]);
+    // o texto digitado já está na linha: salvar no meio grava o que está na tela
+    expect(held[1][1][0].section).toBe("Be");
+    expect(groupRows(typing, null).map(([s]) => s)).toEqual(["Lanches", "Be"]);
   });
 });

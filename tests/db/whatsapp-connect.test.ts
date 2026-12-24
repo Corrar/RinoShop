@@ -7,8 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock("server-only", () => ({}));
 
 import { db } from "@/lib/db";
-import { connectStoreWhatsApp, connectTestNumber } from "@/lib/whatsapp/connect";
-import { connByStore } from "@/lib/whatsapp/store";
+import { connectStoreWhatsApp, connectTestNumber, disconnectStoreWhatsApp } from "@/lib/whatsapp/connect";
+import { connByStore, saveConnection } from "@/lib/whatsapp/store";
 
 const TAG = `wac-vt-${randomUUID().slice(0, 8)}`;
 const PN = `PN-${TAG}`;
@@ -115,6 +115,16 @@ describe("connectStoreWhatsApp", () => {
     expect(await db.storeWhatsApp.findUnique({ where: { storeId } })).toBeNull();
   });
 
+  it("número de uma loja excluída: pode ser ligado a esta, mesmo ainda marcado como conectado", async () => {
+    await db.storeWhatsApp.deleteMany({ where: { phoneNumberId: PN } });
+    expect((await connectStoreWhatsApp(storeId, input)).ok).toBe(true);
+    await db.store.update({ where: { id: storeId }, data: { status: "DELETED", deletedAt: new Date() } });
+    const r = await connectStoreWhatsApp(otherStoreId, input);
+    await db.store.update({ where: { id: storeId }, data: { status: "ACTIVE", deletedAt: null } });
+    expect(r.ok).toBe(true);
+    expect((await db.storeWhatsApp.findUniqueOrThrow({ where: { phoneNumberId: PN } })).storeId).toBe(otherStoreId);
+  });
+
   it("número de teste: conecta com a chave do servidor, sem código e sem sincronizar o app do celular", async () => {
     await db.storeWhatsApp.deleteMany({ where: { phoneNumberId: PN } });
     vi.stubEnv("WHATSAPP_TEST_TOKEN", "TESTTOKEN");
@@ -156,5 +166,34 @@ describe("connectStoreWhatsApp", () => {
     const r = await connectStoreWhatsApp(storeId, input);
     expect(r.ok).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("disconnectStoreWhatsApp", () => {
+  const save = (id: string, phoneNumberId: string) => saveConnection(id, { wabaId: WABA, phoneNumberId, displayPhone: "", verifiedName: "", token: "T" });
+  const unsubscribes = () => calls.filter((c) => c.url.includes(`/${WABA}/subscribed_apps`) && c.method === "DELETE").length;
+  const left = () => db.storeWhatsApp.count({ where: { wabaId: WABA } });
+
+  it("conta usada também por outra loja: só a última a sair tira a assinatura dos avisos", async () => {
+    await db.storeWhatsApp.deleteMany({ where: { wabaId: WABA } });
+    await save(storeId, PN);
+    await save(otherStoreId, `${PN}-2`);
+    await disconnectStoreWhatsApp(storeId);
+    expect([unsubscribes(), await left()]).toEqual([0, 1]);
+    await disconnectStoreWhatsApp(otherStoreId);
+    expect([unsubscribes(), await left()]).toEqual([1, 0]);
+  });
+
+  it("Meta fora do ar ou chave ilegível: a loja é desconectada do mesmo jeito", async () => {
+    await save(storeId, PN);
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("sem rede");
+    });
+    await disconnectStoreWhatsApp(storeId);
+    expect(await left()).toBe(0);
+    await save(storeId, PN);
+    await db.storeWhatsApp.updateMany({ where: { storeId }, data: { accessToken: "estragado" } });
+    await disconnectStoreWhatsApp(storeId);
+    expect(await left()).toBe(0);
   });
 });

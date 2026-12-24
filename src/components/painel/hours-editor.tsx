@@ -4,6 +4,7 @@ import { Copy, Plus, Trash2 } from "lucide-react";
 import { WEEKDAYS } from "@/lib/constants";
 import type { OpeningHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
+import { nextShift } from "./hours-shift";
 
 // Segunda primeiro (como o lojista pensa a semana); domingo por último
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -48,6 +49,8 @@ export function HoursEditor({
       {ORDER.map((d) => {
         const slots = value[String(d)] ?? [];
         const open = slots.length > 0;
+        const same = slots.some(([a, b]) => a === b);
+        const shift = slots.length < 3 ? nextShift(slots) : null;
         return (
           <div
             key={d}
@@ -72,9 +75,14 @@ export function HoursEditor({
 
             <div className="grid gap-2">
               {!open && <p className="flex h-10 items-center text-[13.5px] text-fg-3">Fechado</p>}
-              {slots.length === 1 && slots[0][0] === slots[0][1] && (
-                <p className="text-[12.5px] font-medium text-mint">Aberto 24 horas (abre e fecha no mesmo horário)</p>
-              )}
+              {same &&
+                (slots.length === 1 ? (
+                  <p className="text-[12.5px] font-medium text-mint">Aberto 24 horas (abre e fecha no mesmo horário)</p>
+                ) : (
+                  <p role="status" className="text-[12.5px] font-medium text-danger">
+                    Um dos horários abre e fecha na mesma hora, e isso quer dizer aberto 24 horas. Corrija ou apague esse horário.
+                  </p>
+                ))}
               {slots.map(([a, b], i) => (
                 <div
                   key={i}
@@ -107,22 +115,16 @@ export function HoursEditor({
               ))}
               {open && (
                 <div className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-0.5">
-                  {slots.length < 3 && (
+                  {shift && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const last = slots[slots.length - 1]?.[1] ?? "12:00";
-                        const [h] = last.split(":").map(Number);
-                        const start = `${String(Math.min(23, (h || 12) + 1)).padStart(2, "0")}:00`;
-                        const end = `${String(Math.min(23, (h || 12) + 5)).padStart(2, "0")}:00`;
-                        setDay(d, [...slots, [start, end]]);
-                      }}
+                      onClick={() => setDay(d, [...slots, shift].sort((x, y) => x[0].localeCompare(y[0])))}
                       className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink hover:bg-hover"
                     >
                       <Plus className="size-3.5" /> Intervalo
                     </button>
                   )}
-                  {!(slots.length === 1 && slots[0][0] === slots[0][1]) && (
+                  {!(same && slots.length === 1) && (
                     <button
                       type="button"
                       onClick={() => setDay(d, [["00:00", "00:00"]])}

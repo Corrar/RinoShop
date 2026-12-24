@@ -30,7 +30,7 @@ export default async function TeamProductsPage({ params }: PageProps<"/equipe/[s
   const sections = [...new Set(products.map((p) => p.section))];
   return (
     <>
-      <OrderAlert initialCount={newCount} team={store.slug} />
+      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <TeamTabs slug={store.slug} active="produtos" newCount={newCount} />
       <div className="mx-auto grid max-w-[640px] gap-6">

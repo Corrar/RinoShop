@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { countNewOrders, getOrderBoard } from "@/lib/orders";
 import { acceptingNow } from "@/lib/order-pause";
+import { remindDueScheduled } from "@/lib/push";
 import { memberOf } from "@/lib/staff";
 
 /**
@@ -23,9 +24,12 @@ export async function GET(request: Request) {
     : await db.store.findFirst({
         where: { ownerId: user.id, deletedAt: null },
         orderBy: { createdAt: "asc" },
-        select: { id: true, acceptingOrders: true, pausedUntil: true },
+        select: { id: true, state: true, acceptingOrders: true, pausedUntil: true },
       });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
+  // agendado na hora de preparar: lembra a loja depois da resposta, em qualquer consulta (também `?count=1` e
+  // "nada mudou"). Sem isso o aviso só saía se o cliente estivesse com a tela do pedido aberta.
+  after(() => remindDueScheduled({ id: store.id, state: store.state }));
   // pausa com hora marcada que já passou conta como retomada
   const accepting = acceptingNow(store);
   const pausedUntil = accepting ? null : (store.pausedUntil?.toISOString() ?? null);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { onlyDigits } from "@/lib/utils";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
 import { isOwnImage } from "@/lib/images";
+import { WEEKDAYS } from "@/lib/constants";
 
 /** Texto opcional: "" vira null */
 export const optionalText = (max: number) =>
@@ -55,14 +56,21 @@ export const hoursSchema = z
         .max(3),
     ),
   )
-  .transform((rec) => {
+  .transform((rec, ctx) => {
     const out: Record<string, [string, string][]> = {};
     for (const [k, slots] of Object.entries(rec)) {
-      // abre e fecha no mesmo horário (00:00–00:00) = aberto 24 horas: vale sozinho no dia
       const sorted = [...(slots ?? [])].sort((x, y) => x[0].localeCompare(y[0]));
-      const allDay = sorted.find(([a, b]) => a === b);
-      const clean = allDay ? [allDay] : sorted;
-      if (clean.length) out[k] = clean;
+      // abre e fecha no mesmo horário (00:00–00:00) = aberto 24 horas: só vale sozinho no dia.
+      // Com outro turno ao lado, avisa em vez de escolher um e apagar o outro
+      const same = sorted.length > 1 ? sorted.find(([a, b]) => a === b) : undefined;
+      if (same) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${WEEKDAYS[Number(k)]}: um dos horários abre e fecha às ${same[0]}. Corrija ou apague esse horário. Para abrir 24 horas, deixe só ele no dia.`,
+        });
+        return z.NEVER;
+      }
+      if (sorted.length) out[k] = sorted;
     }
     return out;
   });

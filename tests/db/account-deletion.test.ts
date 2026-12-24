@@ -100,6 +100,32 @@ describe("eraseAccount", () => {
     expect(items[0]).not.toHaveProperty("answers");
   });
 
+  it("cliente: o WhatsApp de quem confirmou o pedido também sai", async () => {
+    const owner = await newUser("MERCHANT");
+    const store = await newStore(owner.id);
+    const u = await newUser();
+    const o = await newOrder(store.id, u.id);
+    await db.order.update({ where: { id: o.id }, data: { whatsappTo: "5518999990000" } });
+    expect((await eraseAccount(u.id)).ok).toBe(true);
+    expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).whatsappTo).toBeNull();
+  });
+
+  it("lojista: a chave Pix (muitas vezes o CPF) sai da loja e dos pedidos, e a agenda perde os nomes", async () => {
+    const owner = await newUser("MERCHANT");
+    const personal = { pixKey: "12345678909", booking: { mode: "TIME", step: 30, pros: [{ id: "p1", name: "Fulana", days: [1] }] } };
+    const store = await newStore(owner.id);
+    const old = await newStore(owner.id, { status: "DELETED", deletedAt: new Date() });
+    await db.store.updateMany({ where: { id: { in: [store.id, old.id] } }, data: personal });
+    const orders = [await newOrder(store.id, null), await newOrder(old.id, null)];
+    await db.order.updateMany({ where: { id: { in: orders.map((o) => o.id) } }, data: { pixKey: personal.pixKey } });
+
+    expect((await eraseAccount(owner.id)).ok).toBe(true);
+
+    const stores = await db.store.findMany({ where: { id: { in: [store.id, old.id] } }, select: { pixKey: true, booking: true } });
+    expect(stores).toEqual([{ pixKey: null, booking: {} }, { pixKey: null, booking: {} }]);
+    expect(await db.order.count({ where: { storeId: { in: [store.id, old.id] }, pixKey: { not: null } } })).toBe(0);
+  });
+
   it("cliente com pedido em andamento: recusa", async () => {
     const owner = await newUser("MERCHANT");
     const store = await newStore(owner.id);

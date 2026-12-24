@@ -102,8 +102,9 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const welcome = sp["bem-vindo"] === "1";
 
   const now = new Date();
+  const tz = storeZone(store.state);
   const [summary, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, weekOrders, waiting, vehicleCount] = await Promise.all([
-    getChannelSummary(store.id, period.days),
+    getChannelSummary(store.id, period.days, tz),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
@@ -119,8 +120,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     store.sellsVehicles ? db.vehicle.count({ where: { storeId: store.id, status: { not: "SOLD" } } }) : 0,
   ]);
   const [series, refs] = await Promise.all([
-    view === "dia" ? getDailySeries(store.id, period.days) : Promise.resolve(null),
-    view === "cupom" ? getRefBreakdown(store.id, period.days) : Promise.resolve(null),
+    view === "dia" ? getDailySeries(store.id, period.days, tz) : Promise.resolve(null),
+    view === "cupom" ? getRefBreakdown(store.id, period.days, tz) : Promise.resolve(null),
   ]);
 
   const { totals, previous, channels } = summary;
@@ -129,7 +130,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const rankedChannels = [...CHANNELS].sort((a, b) => channels[b.key].views - channels[a.key].views);
   const topChannel = rankedChannels[0];
   const maxShare = totals.views ? channels[topChannel.key].views / totals.views : 0;
-  const hours = openState(store.openingHours, now, storeZone(store.state));
+  const hours = openState(store.openingHours, now, tz);
   const live = store.status === "ACTIVE";
   const minAdPrice = cheapestAd?.pricePerDay ?? null;
 
@@ -189,7 +190,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const periodText = period.days ? `Nos últimos ${period.days} dias` : "Desde que sua loja entrou no Vitraa";
   const firstName = user.name.split(" ")[0];
 
-  const today = date(now, { weekday: "long", day: "numeric", month: "long" });
+  const today = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
@@ -478,7 +479,7 @@ function StoreHero({
   hours: OpenState;
 }) {
   const status = !live
-    ? { text: store.status === "PENDING" ? "Em análise" : "Suspensa", dot: "bg-amber", ring: "border-amber text-[#946200]" }
+    ? { text: store.status === "PENDING" ? "Em análise" : store.status === "REJECTED" ? "Cadastro recusado" : "Suspensa", dot: "bg-amber", ring: "border-amber text-[#946200]" }
     : hours.open
       ? { text: `Aberta agora · ${hours.label.replace("Aberto ", "")}`, dot: "bg-mint", ring: "border-ink text-ink" }
       : { text: `Fechada · ${hours.label}`, dot: "bg-fg-3", ring: "border-line-2 text-fg-2" };

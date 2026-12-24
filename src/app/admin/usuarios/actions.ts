@@ -28,7 +28,7 @@ export async function setUserRole(_prev: ActionState, fd: FormData): Promise<Act
       where: { ownerId: user.id, deletedAt: null, status: { not: "DELETED" } },
       select: { name: true },
     });
-    if (store) return fail(`Esta conta é dona da loja ${store.name}. Suspenda ou exclua a loja antes de tirar o acesso ao painel.`);
+    if (store) return fail(`Esta conta é dona da loja ${store.name}. Para tirar o acesso ao painel, exclua a loja antes. Se for só por um tempo, deixe o papel como está.`);
   }
   // rebaixar um admin derruba as sessões abertas dele
   await db.user.update({

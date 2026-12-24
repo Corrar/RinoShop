@@ -7,6 +7,7 @@ import { listingStoreWhere } from "@/lib/city";
 import { readOrderItems } from "@/lib/orders";
 import { storeCardSelectFull, toStoreCard, type StoreCardData } from "@/lib/queries/public";
 import type { ServedCity } from "@/lib/served-cities";
+import { storeKindOf } from "@/lib/verticals";
 import { itemsSummary, liveOrders, pickReorders } from "@/lib/home-personal-rules";
 
 /**
@@ -25,6 +26,8 @@ export type HomeLiveOrder = {
   leadTimeDays: number | null;
   /** pedido agendado: "amanhã, às 18:30" */
   scheduledWhen: string | null;
+  /** loja de serviço: atendimento no lugar de entrega e retirada */
+  service: boolean;
   store: { name: string; logoUrl: string | null; brandColor: string | null };
 };
 
@@ -47,7 +50,7 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       slotMinutes: true,
       createdAt: true,
       items: true,
-      store: { select: { name: true, logoUrl: true, brandColor: true, state: true } },
+      store: { select: { name: true, logoUrl: true, brandColor: true, state: true, offersServices: true, category: { select: { slug: true } } } },
     },
   });
   if (!rows.length) return { live: [], reorders: [] };
@@ -68,6 +71,7 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       mode: o.mode,
       leadTimeDays: o.leadTimeDays,
       scheduledWhen: isScheduled(o) ? slotText(o.preferredSlot, now, { tz: o.tz }) : null,
+      service: storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices }) === "service",
       store: o.store,
     })),
     reorders: pickReorders(orders, new Set(cards.keys())).map((o) => ({

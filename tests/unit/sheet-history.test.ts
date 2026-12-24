@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNavigationClick, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
+import { isNavigationClick, popOutcome, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
 
 /** histórico de mentira: pushState e back (síncrono aqui) com o estado de cada entrada */
 function fakeHistory() {
@@ -116,5 +116,41 @@ describe("link dentro da janela (ex.: Acompanhar pedido)", () => {
     expect(isNavigationClick(ev({ ctrlKey: true }), a(`${origin}/pedido/abc`), origin)).toBe(false);
     expect(isNavigationClick(ev({ button: 1 }), a(`${origin}/pedido/abc`), origin)).toBe(false);
     expect(isNavigationClick(ev(), a(`${origin}/loja/x#avaliacoes`), origin)).toBe(true);
+  });
+});
+
+describe("janela ocupada (pedido sendo enviado) e o Voltar", () => {
+  const free = { busy: false, samePage: true };
+  const busy = { busy: true, samePage: true };
+
+  it("livre: o Voltar fecha; ocupada: segura a janela aberta", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    h.back();
+    expect(popOutcome(d, h.state, free)).toBe("close");
+    expect(popOutcome(d, h.state, busy)).toBe("hold");
+  });
+
+  it("de volta à própria entrada (depois de segurar): continua aberta", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    expect(popOutcome(d, h.state, busy)).toBe("stay");
+    expect(popOutcome(d, h.state, free)).toBe("stay");
+  });
+
+  it("o Voltar já saiu para outra página: não segura", () => {
+    const h = fakeHistory();
+    const d = pushSheetEntry(h);
+    h.back();
+    expect(popOutcome(d, h.state, { busy: true, samePage: false })).toBe("close");
+  });
+
+  it("janela de cima fechando não mexe na ocupada de baixo", () => {
+    const h = fakeHistory();
+    const below = pushSheetEntry(h);
+    const top = pushSheetEntry(h);
+    h.back();
+    expect(popOutcome(top, h.state, free)).toBe("close");
+    expect(popOutcome(below, h.state, busy)).toBe("stay");
   });
 });

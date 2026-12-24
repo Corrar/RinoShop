@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, LocateFixed } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +28,12 @@ export function StoreLocationButton({ onFound, className }: { onFound: (place: S
   const [state, setState] = useState<"idle" | "locating" | "done">("idle");
   const [message, setMessage] = useState<{ tone: "ok" | "warn" | "error"; text: string } | null>(null);
 
+  // o GPS leva até 15 s: a resposta usa o onFound de agora, com os campos como estão, e não o do toque
+  const found = useRef(onFound);
+  useEffect(() => {
+    found.current = onFound;
+  });
+
   function fail(text: string) {
     setState("idle");
     setMessage({ tone: "error", text });
@@ -47,7 +53,7 @@ export function StoreLocationButton({ onFound, className }: { onFound: (place: S
           const a = data?.address;
           if (a && !a.inArea)
             return fail(`Você parece estar em ${[a.city, a.state].filter(Boolean).join("/") || "outra cidade"}, fora das cidades do Vitraa. Se a loja fica em outro lugar, digite o endereço.`);
-          const result = onFound({
+          const result = found.current({
             lat,
             lng,
             street: a?.street ?? "",

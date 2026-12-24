@@ -6,7 +6,8 @@ import { OPEN_ORDER_STATUS } from "./constants";
 import { deactivateWalletCards } from "./google-wallet-sync";
 import { recalcStoreRating } from "./ratings";
 import { deleteUpload } from "./storage";
-import { closeStore } from "./store-removal";
+import { notifyCourier } from "./push";
+import { cancelOpenOrders, closeStore } from "./store-removal";
 
 /** nome que fica no histórico da loja depois que o cliente apaga a conta */
 export const REMOVED_CUSTOMER = "Cliente removido";
@@ -27,6 +28,8 @@ export type EraseResult =
       cancelledOrders: string[];
       /** lojas que estavam no ar e foram fechadas agora */
       closedStores: string[];
+      /** todas as lojas da pessoa, também as que já tinham saído: as contas ligadas a elas são desconectadas */
+      storeIds: string[];
       /** refresh tokens (selados) do "Entrar com a Apple", para revogar depois */
       appleTokens: string[];
       reviews: number;
@@ -45,7 +48,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} 
  * - Favoritas, avaliações, cartões fidelidade, aparelhos de aviso, logins com Google/Apple
  *   e links de senha vão embora.
  * - Quem tem (ou teve) loja: a loja é fechada (exclusão lógica, como faz o admin), perde
- *   CNPJ/CPF, razão social, contatos e endereço, e a conta fica anonimizada e desativada.
+ *   CNPJ/CPF, razão social, chave Pix, contatos e endereço, e a conta fica anonimizada e desativada.
  *   A linha não é apagada porque os pedidos da loja apontam para ela (caixa e histórico).
  *
  * Recusa: conta de admin, pedido em andamento como cliente e, a não ser que
@@ -84,6 +87,10 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   // a loja sai do ar primeiro (não entra pedido novo enquanto a conta é apagada)
   const cancelledOrders: string[] = [];
   for (const s of live) cancelledOrders.push(...(await closeStore(s)));
+  // loja que já tinha saído pode ter ficado com pedido aberto (o cancelamento falhou na hora)
+  for (const s of row.stores) if (s.status === "DELETED") cancelledOrders.push(...(await cancelOpenOrders(s.id)));
+  // o entregador fica sabendo já: abaixo a equipe é apagada e o pedido perde quem o levava
+  await Promise.all(cancelledOrders.map((id) => notifyCourier(id, "CANCELLED")));
 
   const storeIds = row.stores.map((s) => s.id);
   const reviewed = await db.review.findMany({ where: { userId }, select: { storeId: true, photoUrl: true } });
@@ -109,6 +116,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
           userId: null,
           customerName: REMOVED_CUSTOMER,
           customerPhone: "",
+          whatsappTo: null,
           address: "",
           reference: "",
           tokenHash: null,
@@ -135,6 +143,9 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
         data: {
           legalName: null,
           document: null,
+          // a chave Pix costuma ser o CPF, o telefone ou o e-mail do dono; a agenda tem o nome de quem atende
+          pixKey: null,
+          booking: {},
           phone: null,
           whatsapp: null,
           email: null,
@@ -151,6 +162,8 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
           acceptingOrders: false,
         },
       });
+      // cada pedido pago por Pix guarda uma cópia da chave
+      await tx.order.updateMany({ where: { storeId: { in: storeIds }, pixKey: { not: null } }, data: { pixKey: null } });
       // o parecer da verificação cita nome, documento e contatos do dono
       await tx.storeVerification.deleteMany({ where: { storeId: { in: storeIds } } });
       // garagem: cada veículo guarda o nome e o WhatsApp de quem negocia
@@ -189,6 +202,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
     anonymizedOrders,
     cancelledOrders,
     closedStores: live.map((s) => s.id),
+    storeIds,
     appleTokens: row.oauthAccounts.map((a) => a.refreshToken).filter((t): t is string => !!t),
     reviews: reviewed.length,
     mode: storeIds.length ? "anonymized" : "deleted",

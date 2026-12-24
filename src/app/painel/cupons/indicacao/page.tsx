@@ -3,6 +3,7 @@ import { UsersRound } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { date } from "@/lib/format";
 import { referralReport } from "@/lib/referral";
+import { storeZone } from "@/lib/store-zone";
 import { FormSection } from "@/components/painel/fields";
 import { ReferralForm } from "@/components/painel/referral-form";
 import { BigHeader } from "@/components/painel/surface";
@@ -37,7 +38,7 @@ export default async function PainelIndicacaoPage() {
                 <span className="min-w-0 leading-tight">
                   <b className="block truncate text-[15px] font-semibold text-ink">{r.friend}</b>
                   <span className="text-[13px] text-fg-2">
-                    Indicação de {r.by} · {date(r.at, { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" })}
+                    Indicação de {r.by} · {date(r.at, { day: "2-digit", month: "short", timeZone: storeZone(store.state) })}
                   </span>
                 </span>
                 <span className={r.ordered ? "shrink-0 text-[13px] font-medium text-mint" : "shrink-0 text-[13px] text-fg-3"}>{r.ordered ? "Pediu" : "Ainda não pediu"}</span>

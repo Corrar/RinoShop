@@ -3,7 +3,8 @@ import { requireMerchant } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/misc";
 import { CouponForm } from "@/components/painel/coupon-form";
 import { COUPON_TEMPLATES, newCouponBase } from "@/components/painel/coupon-utils";
-import { todayKey } from "@/lib/queries/merchant";
+import { localDayKey } from "@/lib/dates";
+import { storeZone } from "@/lib/store-zone";
 import { saveCoupon } from "../actions";
 
 export const metadata: Metadata = { title: "Novo cupom" };
@@ -12,6 +13,7 @@ export default async function NovoCupomPage({ searchParams }: PageProps<"/painel
   const sp = await searchParams;
   const { store } = await requireMerchant();
   const model = COUPON_TEMPLATES.find((t) => t.key === sp.modelo);
+  const tz = storeZone(store.state);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader
@@ -23,10 +25,10 @@ export default async function NovoCupomPage({ searchParams }: PageProps<"/painel
         key={model?.key ?? "zero"}
         template={model?.key}
         action={saveCoupon}
-        store={{ name: store.name, brandColor: store.brandColor, logoUrl: store.logoUrl }}
+        store={{ name: store.name, brandColor: store.brandColor, logoUrl: store.logoUrl, tz }}
         coupon={{
           ...newCouponBase(model),
-          startsAt: todayKey(),
+          startsAt: localDayKey(new Date(), tz),
           endsAt: "",
           maxUses: null,
           active: true,

@@ -53,6 +53,19 @@ describe("conectar e desconectar", () => {
     ).rejects.toBeInstanceOf(WhatsAppError);
   });
 
+  it("o número de uma loja excluída fica livre, e a ligação antiga sai com os contatos", async () => {
+    await recordInbound(storeA, { waId: "5518944440000", name: "", messageId: "wamid.0", at: new Date() });
+    await db.store.update({ where: { id: storeA }, data: { status: "DELETED", deletedAt: new Date() } });
+    await saveConnection(storeB, { wabaId: `W-${TAG}`, phoneNumberId: PN, displayPhone: "", verifiedName: "", token: "t" });
+    expect(await connByPhoneNumberId(PN)).toMatchObject({ storeId: storeB });
+    expect(await db.storeWhatsApp.count({ where: { storeId: storeA } })).toBe(0);
+    expect(await db.whatsAppContact.count({ where: { storeId: storeA } })).toBe(0);
+    // volta ao estado que os próximos testes esperam
+    await disconnectStore(storeB);
+    await db.store.update({ where: { id: storeA }, data: { status: "ACTIVE", deletedAt: null } });
+    await saveConnection(storeA, { wabaId: `W-${TAG}`, phoneNumberId: PN, displayPhone: "", verifiedName: "", token: "t" });
+  });
+
   it("reconectar a mesma loja troca o número e volta a CONNECTED", async () => {
     await markDisconnected(`W-${TAG}`, "PRIMARY_INACTIVITY");
     expect(await connByPhoneNumberId(PN)).toBeNull(); // desconectado não responde nada
@@ -97,6 +110,16 @@ describe("contatos", () => {
     expect(removed).toBeGreaterThanOrEqual(1);
     expect(await db.whatsAppContact.count({ where: { storeId: storeA, waId: "5518911110000" } })).toBe(0);
     expect(await db.whatsAppContact.count({ where: { storeId: storeA, waId: "5518997123456" } })).toBe(1);
+  });
+
+  it("limpeza: a pausa de quem o lojista acabou de chamar fica até vencer", async () => {
+    const now = new Date("2026-12-21T12:00:00Z");
+    await recordEcho(storeA, "5518933330000", now);
+    const count = () => db.whatsAppContact.count({ where: { storeId: storeA, waId: "5518933330000" } });
+    await pruneContacts(new Date(now.getTime() + 17 * 60_000));
+    expect(await count()).toBe(1);
+    await pruneContacts(new Date(now.getTime() + 24 * 3_600_000));
+    expect(await count()).toBe(0);
   });
 
   it("a faxina diária (cron) também apaga os contatos antigos", async () => {

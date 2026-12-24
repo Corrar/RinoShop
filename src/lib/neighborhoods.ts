@@ -7,7 +7,8 @@ import { HOME_CITY, type City } from "./city-search";
 /**
  * Bairros de uma cidade, de três fontes, sem repetir (ignora acento e maiúscula):
  *  1. a cidade do app usa a lista do admin; com ela preenchida, vale só ela (é a oficial);
- *  2. os bairros das lojas já cadastradas naquela cidade;
+ *  2. os bairros das lojas no ar naquela cidade (o texto é livre: loja em análise, recusada,
+ *     suspensa ou de teste não escreve na lista pública);
  *  3. a base de CEPs dos Correios (ViaCEP): buscas por palavras comuns em nome de rua
  *     devolvem endereços com o bairro de cada um. Cidades com CEP único (as pequenas)
  *     não têm bairro nessa base; aí ficam só as fontes 1 e 2 e o texto livre.
@@ -71,7 +72,7 @@ export async function neighborhoodsFor(
   const [base, stores, postalRuns] = await Promise.all([
     home ? getCityNeighborhoods() : Promise.resolve([] as string[]),
     db.store.findMany({
-      where: { deletedAt: null, city: { equals: city.name, mode: "insensitive" }, state: city.uf },
+      where: { deletedAt: null, status: "ACTIVE", isTest: false, city: { equals: city.name, mode: "insensitive" }, state: city.uf },
       distinct: ["neighborhood"],
       select: { neighborhood: true },
       take: 200,
@@ -89,6 +90,13 @@ export async function neighborhoodsFor(
   }
   const neighborhoods = [...seen.values()].sort((a, b) => a.localeCompare(b, "pt-BR")).slice(0, 300);
   return { neighborhoods, fromPostal: postal.length, complete: failed < VIACEP_TERMS.length };
+}
+
+/** Lista para o formulário da própria loja: o bairro dela é opção mesmo sem estar na lista pública */
+export function withOwnNeighborhood(list: string[], own: string): string[] {
+  const k = key(own);
+  if (!k || list.some((n) => key(n) === k)) return list;
+  return [...list, own.trim()].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
 const cityCache = new Map<number, { at: number; ttl: number; list: Promise<string[]> }>();

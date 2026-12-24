@@ -163,6 +163,7 @@ export default async function HomePage(props: PageProps<"/">) {
                 mode={o.mode}
                 leadTimeDays={o.leadTimeDays}
                 scheduledWhen={o.scheduledWhen}
+                service={o.service}
                 href={`/pedido/${o.id}`}
               />
             ))}

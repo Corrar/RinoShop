@@ -70,7 +70,8 @@ export default async function Image({ params }: { params: Promise<{ slug: string
             (store.deliveryTimeMin && store.deliveryTimeMax ? ` · ${store.deliveryTimeMin}–${store.deliveryTimeMax} min` : ""),
           tone: "gray" as const,
         }
-    : store.pickupAvailable
+    : // garagem sem produto à venda não tem retirada
+      store.pickupAvailable && !(store.sellsVehicles && store.products.length === 0)
       ? { text: "Retirada na loja", tone: "gray" as const }
       : null;
   const name = clip(store.name, 34);

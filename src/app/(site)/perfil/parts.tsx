@@ -116,7 +116,8 @@ export function UsageRow({
   bar = ratio,
   d,
 }: {
-  href: string;
+  /** sem endereço: a loja saiu do app e a linha não abre nada */
+  href?: string;
   leading: ReactNode;
   name: string;
   sub?: string;
@@ -127,27 +128,38 @@ export function UsageRow({
   bar?: number;
   d: number;
 }) {
+  const row = "grid grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-[16px] px-2 py-2.5";
+  const content = (
+    <>
+      {leading}
+      <span className="min-w-0">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-[14px]">
+            <b className="font-semibold text-ink group-hover:underline">{name}</b>
+            {sub && <span className="hidden text-fg-2 sm:inline"> · {sub}</span>}
+          </span>
+          <span className="shrink-0 text-[12.5px] tabular-nums text-fg-2">{count}</span>
+        </span>
+        <span className="mt-1.5 block h-[5px] overflow-hidden rounded-full bg-sunken">
+          <span
+            className="grow-x block h-full rounded-full bg-ink"
+            style={{ width: `${Math.max(bar * 100, 4)}%`, "--d": d } as CSSProperties}
+          />
+        </span>
+        {!href && <span className="mt-1 block text-[12.5px] text-fg-3">Loja indisponível</span>}
+      </span>
+      <b className="w-12 text-right text-[15px] font-bold tabular-nums text-ink">{Math.round(ratio * 100)}%</b>
+    </>
+  );
   return (
     <li>
-      <Link href={href} className="group grid grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-[16px] px-2 py-2.5 transition-colors hover:bg-sunken/60">
-        {leading}
-        <span className="min-w-0">
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate text-[14px]">
-              <b className="font-semibold text-ink group-hover:underline">{name}</b>
-              {sub && <span className="hidden text-fg-2 sm:inline"> · {sub}</span>}
-            </span>
-            <span className="shrink-0 text-[12.5px] tabular-nums text-fg-2">{count}</span>
-          </span>
-          <span className="mt-1.5 block h-[5px] overflow-hidden rounded-full bg-sunken">
-            <span
-              className="grow-x block h-full rounded-full bg-ink"
-              style={{ width: `${Math.max(bar * 100, 4)}%`, "--d": d } as CSSProperties}
-            />
-          </span>
-        </span>
-        <b className="w-12 text-right text-[15px] font-bold tabular-nums text-ink">{Math.round(ratio * 100)}%</b>
-      </Link>
+      {href ? (
+        <Link href={href} className={`group ${row} transition-colors hover:bg-sunken/60`}>
+          {content}
+        </Link>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
     </li>
   );
 }

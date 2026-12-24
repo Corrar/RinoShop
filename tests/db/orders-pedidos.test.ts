@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { cancelOrderByStore, createAppOrder, deleteOrderByStore, GUEST_STOCK_MAX, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
+import { cancelOrderByStore, createAppOrder, deleteOrderByStore, getBoardOrder, getOrderBoard, getUserOrders, GUEST_STOCK_MAX, isLockConflict, OrderError, type CheckoutInput } from "@/lib/orders";
 import { slotDay } from "@/lib/preferred-slot";
 
 const TAG = `pedidos-vt-${randomUUID().slice(0, 8)}`;
@@ -264,6 +264,104 @@ describe("reenvio depois de a rede cair", () => {
     expect(await db.order.count({ where: { idemKey: first.idemKey } })).toBe(1);
   });
 
+  it("mudou só o troco, o telefone, a referência ou a resposta do serviço: avisa; igual não avisa", async () => {
+    const who = { name: NAME, phone: "18990001007", address: "Rua das Flores, 123", reference: "Portão azul" };
+    const service = await db.product.create({
+      data: { storeId, name: "Higienização", price: 5000, questions: [{ id: "q1", label: "Modelo do carro", kind: "text", required: true }, { id: "q2", label: "Tem garagem?", kind: "yesno", required: false }] },
+      select: { id: true },
+    });
+    const line = (answers: Record<string, string>) => [{ productId: service.id, qty: 1, note: "", answers }];
+    const first = input({ mode: "DELIVERY", customer: who, payment: "CASH", changeFor: 10_000, lines: line({ q1: "Gol  2010", q2: "" }) });
+    const a = await createAppOrder(first, null);
+    const again = async (over: Partial<CheckoutInput>) => {
+      const r = await createAppOrder({ ...first, ...over }, null);
+      expect(r.id).toBe(a.id);
+      return Boolean(r.changed);
+    };
+    expect(await again({})).toBe(false);
+    // resposta de uma pergunta que a loja já não faz: o servidor tinha ignorado, não é mudança
+    expect(await again({ lines: line({ q1: "Gol 2010", velha: "sim" }) })).toBe(false);
+    expect(await again({ changeFor: 20_000 })).toBe(true);
+    expect(await again({ changeFor: null })).toBe(true);
+    expect(await again({ customer: { ...who, phone: "18990001008" } })).toBe(true);
+    expect(await again({ customer: { ...who, reference: "Portão verde" } })).toBe(true);
+    expect(await again({ lines: line({ q1: "Onix 2020" }) })).toBe(true);
+    expect(await again({ lines: line({ q1: "Gol 2010", q2: "Sim" }) })).toBe(true);
+    // a loja apagou a pergunta entre um envio e outro: o reenvio igual continua igual
+    await db.product.update({ where: { id: service.id }, data: { questions: [] } });
+    expect(await again({})).toBe(false);
+  });
+
+  it("troco 0 e troco fora do dinheiro contam como sem troco", async () => {
+    const cash = input({ payment: "CASH", changeFor: 0 });
+    await createAppOrder(cash, null);
+    expect((await createAppOrder({ ...cash, changeFor: null }, null)).changed).toBeFalsy();
+    const pix = input({ payment: "PIX", changeFor: 5000 });
+    await createAppOrder(pix, null);
+    expect((await createAppOrder(pix, null)).changed).toBeFalsy();
+  });
+
+  it("dois envios juntos com a mesma chave e telefone diferente: um pedido só, e quem chegou depois é avisado", async () => {
+    const first = input({ customer: { name: NAME, phone: "18990001009", address: "", reference: "" } });
+    const res = await Promise.all([createAppOrder(first, null), createAppOrder({ ...first, customer: { ...first.customer, phone: "18990001010" } }, null)]);
+    expect(res[0].id).toBe(res[1].id);
+    expect(res.filter((r) => r.changed)).toHaveLength(1);
+    expect(await db.order.count({ where: { idemKey: first.idemKey } })).toBe(1);
+  });
+
+  it("pôs, trocou ou tirou um cupom de brinde depois do primeiro envio: avisa; igual não avisa", async () => {
+    const gift = (code: string, minOrder: number | null = null) =>
+      db.coupon.create({ data: { storeId, code, title: `Brinde ${code}`, discountType: "GIFT", discountValue: 0, oncePerCustomer: false, minOrder }, select: { id: true } });
+    await gift("REENVIO1");
+    await gift("REENVIO2");
+    const high = await gift("REENVIOMIN", 5000);
+    const resend = async (first: CheckoutInput, over: Partial<CheckoutInput> = {}) => Boolean((await createAppOrder({ ...first, ...over }, null)).changed);
+
+    const plain = input({ expectedTotal: 1000 });
+    await createAppOrder(plain, null);
+    expect(await resend(plain)).toBe(false);
+    expect(await resend(plain, { coupon: "REENVIO1" })).toBe(true);
+    // abaixo do mínimo a sacola não prometeu brinde nenhum
+    expect(await resend(plain, { coupon: "REENVIOMIN" })).toBe(false);
+
+    const withGift = input({ coupon: "REENVIO1", expectedTotal: 1000 });
+    await createAppOrder(withGift, null);
+    expect(await resend(withGift)).toBe(false);
+    expect(await resend(withGift, { coupon: " reenvio1 " })).toBe(false);
+    expect(await resend(withGift, { coupon: "REENVIO2" })).toBe(true);
+    expect(await resend(withGift, { coupon: null })).toBe(true);
+
+    // cupom que o servidor ignorou no primeiro envio (abaixo do mínimo): igual continua igual, mesmo apagado depois
+    const ignored = input({ coupon: "REENVIOMIN", expectedTotal: 1000 });
+    const a = await createAppOrder(ignored, null);
+    expect((await db.order.findUniqueOrThrow({ where: { id: a.id } })).couponCode).toBeNull();
+    expect(await resend(ignored)).toBe(false);
+    await db.coupon.delete({ where: { id: high.id } });
+    expect(await resend(ignored)).toBe(false);
+  });
+
+  it("resposta guardada de pergunta apagada, com o mesmo texto de outra: igual não avisa", async () => {
+    const yesno = (id: string) => ({ id, label: `Pergunta ${id}?`, kind: "yesno", required: false });
+    const service = await db.product.create({ data: { storeId, name: "Instalação", price: 5000, questions: [yesno("q2")] }, select: { id: true } });
+    const line = (answers: Record<string, string>) => ({ productId: service.id, qty: 1, note: "", answers });
+    const resend = async (first: CheckoutInput, over: Partial<CheckoutInput> = {}) => Boolean((await createAppOrder({ ...first, ...over }, null)).changed);
+
+    // a loja apagou q1 antes do primeiro envio: só q2 foi gravada
+    const before = input({ lines: [line({ q1: "Sim", q2: "Sim" })] });
+    await createAppOrder(before, null);
+    expect(await resend(before)).toBe(false);
+    expect(await resend(before, { lines: [line({ q1: "Sim", q2: "Não" })] })).toBe(true);
+
+    // apagou q1 depois do primeiro envio: as duas foram gravadas, e cada linha tem a sua resposta
+    await db.product.update({ where: { id: service.id }, data: { questions: [yesno("q1"), yesno("q2")] } });
+    const after = input({ lines: [line({ q1: "Sim", q2: "Sim" }), line({ q1: "Não", q2: "Sim" })] });
+    await createAppOrder(after, null);
+    await db.product.update({ where: { id: service.id }, data: { questions: [yesno("q2")] } });
+    expect(await resend(after)).toBe(false);
+    expect(await resend(after, { lines: [...after.lines].reverse() })).toBe(false);
+    expect(await resend(after, { lines: [line({ q1: "Sim", q2: "Não" }), line({ q1: "Não", q2: "Sim" })] })).toBe(true);
+  });
+
   it("pedido sem conta que se perdeu e o cliente entrou na conta: devolve o mesmo, sem duplicar", async () => {
     const user = await db.user.create({ data: { name: NAME, email: `${TAG}-login@teste.local`, passwordHash: "x" }, select: { id: true } });
     const first = input({ customer: { name: NAME, phone: "18990001004", address: "", reference: "" } });
@@ -275,6 +373,110 @@ describe("reenvio depois de a rede cair", () => {
     const mine = input({ customer: { name: NAME, phone: "18990001005", address: "", reference: "" } });
     await createAppOrder(mine, user.id);
     await expect(createAppOrder(mine, other.id)).rejects.toThrow("Pedido inválido.");
+  });
+});
+
+describe("reenvio enquanto o primeiro envio ainda está gravando", () => {
+  const seqOf = async () => (await db.store.findUniqueOrThrow({ where: { id: storeId }, select: { orderSeq: true } })).orderSeq;
+  const newUser = (name: string) => db.user.create({ data: { name: NAME, email: `${TAG}-${name}@teste.local`, passwordHash: "x" }, select: { id: true } });
+
+  /** Os dois envios passam das conferências e esperam a trava da loja; o segundo entra com o primeiro já gravado */
+  async function overlapped(i: CheckoutInput, userId: string | null) {
+    const seq = await seqOf();
+    let sends: Promise<Awaited<ReturnType<typeof createAppOrder>>[]> | null = null;
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+      sends = Promise.all([createAppOrder(i, userId), createAppOrder(i, userId)]);
+      sends.catch(() => {});
+      await new Promise((r) => setTimeout(r, 1200));
+    });
+    const [a, b] = await sends!;
+    expect(b.id).toBe(a.id);
+    expect(b.token).toBe(a.token);
+    expect([a.changed, b.changed]).toEqual([undefined, undefined]);
+    expect(await db.order.count({ where: { idemKey: i.idemKey } })).toBe(1);
+    expect(await seqOf()).toBe(seq + 1);
+    return a;
+  }
+
+  it("cupom de uso único: os dois recebem o mesmo pedido e o cupom gasta 1 uso", async () => {
+    const user = await newUser("junto-cupom");
+    const c = await db.coupon.create({ data: { storeId, code: "JUNTO", title: "R$ 1", discountType: "FIXED", discountValue: 100, oncePerCustomer: true }, select: { id: true } });
+    await overlapped(input({ coupon: "JUNTO", customer: { name: NAME, phone: "18990001020", address: "", reference: "" }, expectedTotal: 900 }), user.id);
+    expect((await db.coupon.findUniqueOrThrow({ where: { id: c.id } })).uses).toBe(1);
+  });
+
+  it("última unidade: os dois recebem o mesmo pedido e o estoque baixa 1", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Último bolo", price: 1000, stock: 1 }, select: { id: true } });
+    await overlapped(input({ lines: [{ productId: p.id, qty: 1, note: "" }] }), null);
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id } })).stock).toBe(0);
+    // com estoque sobrando, o segundo envio também não baixa nada
+    await db.product.update({ where: { id: p.id }, data: { stock: 5, available: true } });
+    await overlapped(input({ lines: [{ productId: p.id, qty: 1, note: "" }] }), null);
+    expect((await db.product.findUniqueOrThrow({ where: { id: p.id } })).stock).toBe(4);
+  });
+
+  it("último prêmio do cartão fidelidade: os dois recebem o mesmo pedido e gasta 1 prêmio", async () => {
+    const user = await newUser("junto-premio");
+    await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: true, loyaltyGoal: 5, loyaltyRewardPercent: 50 } });
+    await db.loyaltyCard.create({ data: { storeId, userId: user.id, rewards: 1 } });
+    try {
+      await overlapped(input({ useReward: true, expectedTotal: 500 }), user.id);
+      expect((await db.loyaltyCard.findUniqueOrThrow({ where: { storeId_userId: { storeId, userId: user.id } } })).rewards).toBe(0);
+    } finally {
+      await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: false } });
+    }
+  });
+
+  it("o primeiro termina antes das conferências do segundo: devolve o pedido em vez de 'esgotou'", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Bolo único", price: 1000, stock: 1 }, select: { id: true } });
+    const i = input({ lines: [{ productId: p.id, qty: 1, note: "" }] });
+    const a = await createAppOrder(i, null);
+    // a primeira procura do reenvio rodou antes de o pedido estar gravado
+    const lookup = vi.spyOn(db.order, "findUnique").mockResolvedValueOnce(null as never);
+    try {
+      const b = await createAppOrder(i, null);
+      expect(b.id).toBe(a.id);
+      expect(b.changed).toBeUndefined();
+    } finally {
+      lookup.mockRestore();
+    }
+    // chave nova: a recusa de sempre
+    await expect(createAppOrder({ ...i, idemKey: randomUUID() }, null)).rejects.toThrow("Nenhum item do pedido está disponível agora.");
+  });
+});
+
+describe("brinde do cupom", () => {
+  it("fica gravado no pedido: editar ou apagar o cupom não tira o brinde da loja", async () => {
+    const c = await db.coupon.create({ data: { storeId, code: "BRINDE", title: "Ganhe uma coxinha", discountType: "GIFT", discountValue: 0, oncePerCustomer: false }, select: { id: true } });
+    const o = await createAppOrder(input({ coupon: "BRINDE" }), null);
+    const gift = async () => (await getBoardOrder(storeId, o.id))?.gift;
+    expect(await gift()).toBe("Ganhe uma coxinha");
+    expect(await getBoardOrder(storeId, o.id)).not.toHaveProperty("giftTitle");
+    // pedido de antes da coluna: ainda lê do cupom
+    await db.order.update({ where: { id: o.id }, data: { giftTitle: null } });
+    expect(await gift()).toBe("Ganhe uma coxinha");
+    await db.order.update({ where: { id: o.id }, data: { giftTitle: "Ganhe uma coxinha" } });
+    await db.coupon.update({ where: { id: c.id }, data: { title: "Ganhe um suco" } });
+    expect(await gift()).toBe("Ganhe uma coxinha");
+    await db.coupon.delete({ where: { id: c.id } });
+    expect(await gift()).toBe("Ganhe uma coxinha");
+    expect((await getOrderBoard(storeId)).find((x) => x.id === o.id)?.gift).toBe("Ganhe uma coxinha");
+  });
+
+  it("cupom de desconto não grava brinde", async () => {
+    await db.coupon.create({ data: { storeId, code: "DEZ", title: "10% off", discountType: "PERCENT", discountValue: 10, oncePerCustomer: false } });
+    const o = await createAppOrder(input({ coupon: "DEZ" }), null);
+    expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).giftTitle).toBeNull();
+    expect((await getBoardOrder(storeId, o.id))?.gift).toBeNull();
+  });
+});
+
+describe("lista do cliente", () => {
+  it("traz o que diz se a loja é de serviço (o texto da etapa muda)", async () => {
+    const user = await db.user.create({ data: { name: NAME, email: `${TAG}-lista@teste.local`, passwordHash: "x" }, select: { id: true } });
+    await createAppOrder(input(), user.id);
+    expect((await getUserOrders(user.id))[0].store).toMatchObject({ offersServices: false, category: { slug: "lanches" } });
   });
 });
 

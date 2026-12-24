@@ -1,15 +1,16 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Plus } from "lucide-react";
-import { addInstagramLink, type AddPostState } from "@/app/painel/instagram/actions";
+import { addInstagramLink } from "@/app/painel/instagram/actions";
 import { parseInstagramPost } from "@/lib/instagram/links";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useActionForm } from "./fields";
 
-/** Campo "Cole o link do post" + Adicionar. Limpa o campo quando o post entra. */
+/** Campo "Cole o link do post" + Adicionar. Limpa o campo quando o post entra; no erro, o link fica para corrigir. */
 export function InstagramLinkForm({ disabled }: { disabled: boolean }) {
-  const [state, action, pending] = useActionState<AddPostState, FormData>(addInstagramLink, null);
+  const { state, pending, onSubmit } = useActionForm(addInstagramLink);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function InstagramLinkForm({ disabled }: { disabled: boolean }) {
   }, [state]);
 
   return (
-    <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-2">
+    <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <label htmlFor="ig-link" className="text-[14px] font-semibold text-ink">
         Link do post ou do Reels
       </label>

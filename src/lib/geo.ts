@@ -109,7 +109,7 @@ export function ensureStoreGeo(store: GeoStore): Promise<LatLng | null> {
     await db.store
       .updateMany({
         // só grava se ninguém mudou o endereço nesse meio-tempo
-        where: { id: store.id, address: store.address, neighborhood: store.neighborhood, latitude: null },
+        where: { id: store.id, address: store.address, neighborhood: store.neighborhood, city: store.city, state: store.state, latitude: null },
         data: { latitude: point?.lat ?? null, longitude: point?.lng ?? null, geocodedAt: at },
       })
       .catch(() => {});

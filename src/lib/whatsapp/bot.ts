@@ -1,4 +1,5 @@
 import { orderNumber } from "@/lib/constants";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 
 /** saudação no máximo uma vez a cada 12 h por cliente */
 export const BOT_GREETING_EVERY_MS = 12 * 3_600_000;
@@ -25,15 +26,39 @@ export function orderRefFromText(text: string): number | null {
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0]?.slice(0, 30) ?? "";
 
-export function greetingText(o: { storeName: string; customerName: string; custom: string; openLabel: string; open: boolean | null; link: string }) {
+export function greetingText(o: {
+  storeName: string;
+  customerName: string;
+  custom: string;
+  openLabel: string;
+  open: boolean | null;
+  link: string;
+  kind: StoreKind;
+  /** garagem sem produtos: a página mostra veículos e não tem sacola */
+  garage?: boolean;
+  /** false = pedidos pelo app pausados; `resume` é o "volta às 14:40" da pausa com hora marcada */
+  accepting?: boolean;
+  resume?: string | null;
+}) {
   const name = firstName(o.customerName);
   const hello = o.custom.trim() || `Olá${name ? `, ${name}` : ""}! Aqui é a ${o.storeName}.`;
-  const when = o.open === null ? "" : o.open ? "Estamos abertos agora." : `Estamos fechados agora.${o.openLabel ? ` ${o.openLabel.replace(/\.?$/, ".")}` : ""}`;
-  return `${hello}\n\n${when ? `${when} ` : ""}Veja o cardápio e faça seu pedido por aqui:\n${o.link}\n\nSe preferir, é só responder esta conversa que a gente te atende.`;
+  const paused = !o.garage && o.accepting === false;
+  const when =
+    o.open === false
+      ? `Estamos fechados agora.${o.openLabel ? ` ${o.openLabel.replace(/\.?$/, ".")}` : ""}`
+      : paused
+        ? `Os pedidos pelo app estão pausados agora${o.resume ? ` (${o.resume})` : ""}.`
+        : o.open
+          ? "Estamos abertos agora."
+          : "";
+  // com a pausa a sacola não fecha o pedido: convida só a olhar
+  const invite = o.garage ? "Veja os veículos por aqui:" : `Veja o ${catalogWord(o.kind)}${paused ? "" : " e faça seu pedido"} por aqui:`;
+  return `${hello}\n\n${when ? `${when} ` : ""}${invite}\n${o.link}\n\nSe preferir, é só responder esta conversa que a gente te atende.`;
 }
 
-export function orderAckText(o: { number: number; storeName: string; link: string }) {
-  return `Recebemos seu pedido ${orderNumber(o.number)} na ${o.storeName}. Avisamos por aqui quando ele andar.\n\nAcompanhe: ${o.link}`;
+/** só promete avisar se a loja deixou os avisos de status ligados */
+export function orderAckText(o: { number: number; storeName: string; link: string; statusUpdates: boolean }) {
+  return `Recebemos seu pedido ${orderNumber(o.number)} na ${o.storeName}.${o.statusUpdates ? " Avisamos por aqui quando ele andar." : ""}\n\nAcompanhe: ${o.link}`;
 }
 
 export function statusText(o: { title: string; body: string; number: number | null; link: string }) {

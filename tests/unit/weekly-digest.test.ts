@@ -86,5 +86,8 @@ describe("semana do lembrete", () => {
     const w = digestWeek(now);
     expect(w.since.toISOString()).toBe("2026-12-14T03:00:00.000Z"); // segunda anterior, 00:00 local
     expect(w.until.toISOString()).toBe("2026-12-21T03:00:00.000Z"); // hoje, 00:00 local
+    const ms = digestWeek(now, "America/Campo_Grande");
+    expect(ms.since.toISOString()).toBe("2026-12-14T04:00:00.000Z");
+    expect(ms.until.toISOString()).toBe("2026-12-21T04:00:00.000Z");
   });
 });

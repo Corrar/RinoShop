@@ -23,7 +23,7 @@ const YESTERDAY = new Date("2026-12-20T22:00:00Z"); // 19:00 de 20/12
 const TWO_DAYS = new Date("2026-12-19T22:00:00Z");
 const ids: { users: string[]; stores: string[] } = { users: [], stores: [] };
 
-async function makeStore(name: string, opts: { device?: boolean; off?: boolean } = {}) {
+async function makeStore(name: string, opts: { device?: boolean; off?: boolean; ms?: boolean } = {}) {
   const owner = await db.user.create({
     data: { email: `${TAG}-${ids.users.length}@teste.vitraa`, name: "Dono", passwordHash: "x", role: "MERCHANT" },
     select: { id: true },
@@ -39,8 +39,8 @@ async function makeStore(name: string, opts: { device?: boolean; off?: boolean }
       status: "ACTIVE",
       dailySummary: !opts.off,
       whatsapp: "18990000000",
-      city: "Rinópolis",
-      state: "SP",
+      city: opts.ms ? "Três Lagoas" : "Rinópolis",
+      state: opts.ms ? "MS" : "SP",
       address: "Rua A, 1",
       neighborhood: "Centro",
     },
@@ -118,6 +118,21 @@ describe("resumo de ontem", () => {
     expect((await sendDailySummaries({ now: new Date(NOW.getTime() + 3600_000), storeIds: ids.stores })).sent).toBe(0);
     expect((await sendDailySummaries({ now: new Date(NOW.getTime() + 86_400_000), storeIds: ids.stores })).sent).toBe(0);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("loja de MS", () => {
+  it("o pedido das 23:30 de ontem lá entra no resumo; em SP a mesma hora já é hoje", async () => {
+    const late = new Date("2026-12-20T23:30:00-04:00");
+    const [ms, sp] = [await makeStore("Loja MS", { ms: true }), await makeStore("Loja SP")];
+    for (const id of [ms, sp]) {
+      await order(id, "COMPLETED", YESTERDAY, 1000, [{ productId: "p", name: "Bolo", qty: 1 }]);
+      await order(id, "COMPLETED", late, 2000, [{ productId: "p", name: "Bolo", qty: 1 }]);
+    }
+    expect(await sendDailySummaries({ now: NOW, storeIds: [ms, sp] })).toEqual({ sent: 2, skipped: 0, failed: 0, remaining: 0 });
+    const body = (id: string) => sent.map((s) => JSON.parse(s.body)).find((p) => p.tag === `vitraa-dia-${id}`).body;
+    expect(body(ms)).toBe("2 pedidos · R$\u00a030,00. Mais pedido: Bolo (2).");
+    expect(body(sp)).toBe("1 pedido · R$\u00a010,00. Mais pedido: Bolo (1).");
   });
 });
 

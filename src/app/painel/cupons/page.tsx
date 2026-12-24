@@ -6,6 +6,7 @@ import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { date, money, number } from "@/lib/format";
+import { storeZone, type StoreZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { StubValue, endsSoon, expiresLabel } from "@/components/site/coupon-stub";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
@@ -47,6 +48,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
     getStoreLimits(store.id),
   ]);
   const now = new Date();
+  const tz = storeZone(store.state);
   const rows: Row[] = coupons
     .map((c) => ({ ...c, status: couponStatus(c, now), copies: copies.get(c.id) ?? 0 }))
     .sort((a, b) => ORDER[a.status] - ORDER[b.status]);
@@ -129,7 +131,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
               <Stat
                 label="Acaba primeiro"
                 value={nextEnd ? nextEnd.code : "—"}
-                caption={nextEnd ? expiresLabel(nextEnd.endsAt) : "Nenhum cupom com data de fim"}
+                caption={nextEnd ? expiresLabel(nextEnd.endsAt, undefined, tz) : "Nenhum cupom com data de fim"}
                 className="col-span-2 lg:col-span-1"
                 mono
               />
@@ -173,7 +175,7 @@ export default async function CuponsPage({ searchParams }: PageProps<"/painel/cu
             <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
               {shown.map((c) => (
                 <li key={c.id} className="min-w-0">
-                  <CouponRow c={c} />
+                  <CouponRow c={c} tz={tz} />
                 </li>
               ))}
             </ul>
@@ -236,17 +238,17 @@ function Stat({
 }
 
 /** Tíquete do painel: canhoto com o valor, código, status e controles */
-function CouponRow({ c }: { c: Row }) {
+function CouponRow({ c, tz }: { c: Row; tz: StoreZone }) {
   const st = COUPON_STATUS[c.status];
   const ended = c.status === "EXPIRADO" || c.status === "ESGOTADO";
   const dim = ended || c.status === "PAUSADO";
   const soon = c.status === "ATIVO" && endsSoon(c.endsAt);
   const when =
     c.status === "AGENDADO"
-      ? `Começa em ${date(c.startsAt, { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" })}`
+      ? `Começa em ${date(c.startsAt, { day: "2-digit", month: "short", timeZone: tz })}`
       : c.status === "EXPIRADO" && c.endsAt
-        ? `Terminou em ${date(c.endsAt, { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" })}`
-        : expiresLabel(c.endsAt);
+        ? `Terminou em ${date(c.endsAt, { day: "2-digit", month: "short", timeZone: tz })}`
+        : expiresLabel(c.endsAt, undefined, tz);
   const notch = "absolute left-[calc(96px-8px)] size-4 rounded-full bg-bg";
 
   return (

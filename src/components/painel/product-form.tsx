@@ -73,9 +73,12 @@ export function ProductForm({
   deleteAction,
   photoRound = false,
   comboChoices = [],
+  comboLost = [],
 }: {
   /** produtos que podem entrar num combo (vazio = sem a opção) */
   comboChoices?: ComboChoice[];
+  /** itens deste combo que ainda existem, mas não podem mais entrar nele (só para mostrar o nome) */
+  comboLost?: { id: string; name: string }[];
   product: ProductFormData;
   /** "colocando fotos": ao salvar, abre o próximo produto sem foto */
   photoRound?: boolean;
@@ -111,9 +114,15 @@ export function ProductForm({
   const showCombo = !services && (comboChoices.length > 0 || comboOn);
   const showPriceType = services || priceType !== "FIXED";
   const [duration, setDuration] = useState<number | null>(product.durationMin ?? null);
-  // a prévia mostra as perguntas como o cliente vai ver
-  const [optionsPreview, setOptionsPreview] = useState<{ name: string; min: number; max: number; choices: { minutes?: number }[] }[]>(product.options);
-  const [questionsPreview, setQuestionsPreview] = useState<{ label: string; required: boolean }[]>(product.questions ?? []);
+  // estoque digitado e o do servidor naquela hora (null = não mexeu: segue o do servidor, que muda quando entra pedido)
+  const serverStock = product.stock == null ? "" : String(product.stock);
+  const [typedStock, setTypedStock] = useState<{ typed: string; from: string } | null>(null);
+  // a prévia mostra as perguntas como o cliente vai ver; os editores só leem o valor inicial,
+  // então o rascunho troca a chave deles (seed) para abrirem já com o que foi recuperado
+  const [optionsPreview, setOptionsPreview] = useState<OptionGroup[]>(product.options);
+  const [optionsSeed, setOptionsSeed] = useState({ n: 0, value: product.options });
+  const [questionsPreview, setQuestionsPreview] = useState<ServiceQuestion[]>(product.questions ?? []);
+  const [questionsSeed, setQuestionsSeed] = useState({ n: 0, value: product.questions ?? [] });
   const kind: ServiceKind = serviceKind ?? "other";
   // o que o app vai perguntar ao cliente porque ainda não há opção cadastrada
   const asks = choiceAsks(
@@ -128,7 +137,7 @@ export function ProductForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio do cadastro não perde nada
   const draft = useFormDraft(
     `produto:${product.id ?? "novo"}`,
-    { name, price, promo, tags, description, section, available, featured, rx, image, lead, priceType, comboOn, combo, hoursOn, saleHours },
+    { name, price, promo, tags, description, section, available, featured, rx, image, lead, priceType, comboOn, combo, hoursOn, saleHours, duration, options: optionsPreview, questions: questionsPreview, stock: typedStock },
     {
       name: product.name,
       price: centsToInput(product.price),
@@ -146,6 +155,10 @@ export function ProductForm({
       combo: product.comboItems ?? [],
       hoursOn: Boolean(product.saleHours),
       saleHours: product.saleHours ?? { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:00" },
+      duration: product.durationMin ?? null,
+      options: product.options,
+      questions: product.questions ?? [],
+      stock: null as { typed: string; from: string } | null,
     },
     {
       name: setName,
@@ -164,6 +177,17 @@ export function ProductForm({
       combo: setCombo,
       hoursOn: setHoursOn,
       saleHours: setSaleHours,
+      duration: setDuration,
+      options: (v) => {
+        setOptionsPreview(v);
+        setOptionsSeed((s) => ({ n: s.n + 1, value: v }));
+      },
+      questions: (v) => {
+        setQuestionsPreview(v);
+        setQuestionsSeed((s) => ({ n: s.n + 1, value: v }));
+      },
+      // entrou pedido depois do rascunho: o estoque de agora vale mais que o número digitado antes
+      stock: (v) => setTypedStock(v?.from === serverStock ? v : null),
     },
   );
 
@@ -459,11 +483,12 @@ export function ProductForm({
                 max={99999}
                 step={1}
                 placeholder="Sem controle"
-                defaultValue={product.stock ?? ""}
+                value={typedStock?.typed ?? serverStock}
+                onChange={(e) => setTypedStock(e.target.value === serverStock ? null : { typed: e.target.value, from: serverStock })}
                 className="sm:max-w-[200px]"
               />
               {/* estoque quando o formulário abriu: se não mexer, os pedidos de agora não são desfeitos */}
-              <input type="hidden" name="stockBefore" value={product.stock ?? ""} />
+              <input type="hidden" name="stockBefore" value={serverStock} />
             </Field>
           )}
             </>
@@ -475,7 +500,7 @@ export function ProductForm({
             title="O que o cliente precisa informar"
             description="Até 3 perguntas, como o modelo do carro ou se já tem o suporte instalado. Assim você chega sabendo o que fazer."
           >
-            <ServiceQuestionsEditor initial={product.questions ?? []} presets={questionPresets(kind)} onChange={setQuestionsPreview} />
+            <ServiceQuestionsEditor key={questionsSeed.n} initial={questionsSeed.value} presets={questionPresets(kind)} onChange={setQuestionsPreview} />
           </FormSection>
         )}
 
@@ -502,7 +527,8 @@ export function ProductForm({
             </p>
           ))}
           <ProductOptionsEditor
-            initial={product.options}
+            key={optionsSeed.n}
+            initial={optionsSeed.value}
             onChange={setOptionsPreview}
             suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
             {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})}
@@ -525,7 +551,7 @@ export function ProductForm({
               title="Este produto é um combo"
               text="Ex.: lanche, batata e refrigerante. O pedido chega com cada item escrito."
             />
-            {comboOn && <ComboEditor choices={comboChoices} value={combo} onChange={setCombo} price={hasPromo ? promoCents : priceCents} />}
+            {comboOn && <ComboEditor choices={comboChoices} lostNames={comboLost} value={combo} onChange={setCombo} price={hasPromo ? promoCents : priceCents} />}
           </FormSection>
         )}
 

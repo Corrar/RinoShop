@@ -6,6 +6,7 @@ import { onlyDigits } from "./utils";
 import { couponHeadline } from "./cart";
 import { visibleStoreWhere } from "./billing";
 import { sendPushToUser } from "./push";
+import { isStaffOf } from "./store-team";
 import { FRIEND_DAYS, REFERRAL_MONTH_MAX, REWARD_DAYS, type ReferralRules } from "./referral-rules";
 
 /* ==========================================================================
@@ -33,7 +34,7 @@ const rulesOf = (s: { referralType: string; referralValue: number; referralMinOr
 
 /** Dono e equipe não indicam nem são indicados na loja em que trabalham */
 const worksThere = async (userId: string, store: { id: string; ownerId: string }) =>
-  store.ownerId === userId || (await db.storeStaff.count({ where: { storeId: store.id, userId, removedAt: null } })) > 0;
+  store.ownerId === userId || (await isStaffOf(userId, store.id));
 
 export type ReferralOffer = { storeSlug: string; storeName: string; rules: ReferralRules; invited: number; ordered: number };
 
@@ -190,7 +191,7 @@ export async function myCoupons(userId: string) {
       where: { userId, active: true, uses: 0, OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
       orderBy: { endsAt: "asc" },
       take: 20,
-      select: { id: true, title: true, discountType: true, discountValue: true, minOrder: true, endsAt: true, store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true } } },
+      select: { id: true, title: true, discountType: true, discountValue: true, minOrder: true, endsAt: true, store: { select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, state: true } } },
     }),
     visibleStoreWhere(),
   ]);

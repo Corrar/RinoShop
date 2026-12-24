@@ -6,6 +6,7 @@ import type { EventSource } from "@/lib/constants";
 import { couponScope } from "@/lib/cart";
 import { money } from "@/lib/format";
 import type { CouponCardData } from "@/lib/queries/public";
+import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { discountHeadline } from "./bits";
 import { CopyCodeButton } from "./copy-code-button";
@@ -94,7 +95,7 @@ export function CouponCard({
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-fg-2">
           <span className={cn("inline-flex items-center gap-1", soon && "font-semibold text-coral")}>
             <Clock className="size-3.5" />
-            {expiresLabel(coupon.endsAt)}
+            {expiresLabel(coupon.endsAt, undefined, storeZone(coupon.store.state))}
           </span>
           {/* o "•" vai junto do item seguinte: ao quebrar a linha não sobra bolinha no fim */}
           <span className="whitespace-nowrap">
@@ -148,7 +149,7 @@ export function CouponSpotlight({ coupon, source = "COUPONS", className }: { cou
         <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-12 w-full sm:w-[300px] sm:shrink-0" />
         <p className="flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-fg-2 sm:justify-start">
           <Clock className="size-4" />
-          {expiresLabel(coupon.endsAt)}
+          {expiresLabel(coupon.endsAt, undefined, storeZone(coupon.store.state))}
           <span aria-hidden className="text-fg-3">•</span>
           {coupon.minOrder ? `mín. ${money(coupon.minOrder)}` : "sem mínimo"}
           {couponScope(coupon.discountType) && (

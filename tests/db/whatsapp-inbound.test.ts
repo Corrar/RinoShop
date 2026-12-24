@@ -17,6 +17,8 @@ const PN = `PN-${TAG}`;
 const WABA = `W-${TAG}`;
 let storeId = "";
 let sent: { to: string; body: string }[] = [];
+let sendDelayMs = 0;
+let sendFails = false;
 
 beforeAll(async () => {
   const category = await db.category.findUniqueOrThrow({ where: { slug: "lanches" }, select: { id: true } });
@@ -27,6 +29,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   sent = [];
+  sendDelayMs = 0;
+  sendFails = false;
   vi.stubEnv("WHATSAPP_APP_ID", "APP1");
   vi.stubEnv("WHATSAPP_APP_SECRET", "SECRET1");
   vi.stubEnv("WHATSAPP_CONFIG_ID", "CFG1");
@@ -34,6 +38,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     if (String(url).endsWith(`/${PN}/messages`)) {
       const b = JSON.parse(String(init.body));
+      if (sendDelayMs) await new Promise((r) => setTimeout(r, sendDelayMs));
+      if (sendFails) return new Response(JSON.stringify({ error: { message: "fora do ar", code: 131000 } }), { status: 500 });
       sent.push({ to: b.to, body: b.text.body });
       return new Response(JSON.stringify({ messages: [{ id: `wamid.out${sent.length}` }] }), { status: 200 });
     }
@@ -152,6 +158,101 @@ describe("robô", () => {
     await processEvents([inbound("5518990000007", "m9", "Oi")]);
     expect(sent).toHaveLength(0);
     await db.storeWhatsApp.update({ where: { storeId }, data: { autoReply: true } });
+  });
+});
+
+describe("saudação: uma vez só e com o que a loja oferece agora", () => {
+  const contact = (waId: string) => db.whatsAppContact.findUniqueOrThrow({ where: { storeId_waId: { storeId, waId } } });
+
+  it("duas mensagens quase juntas: uma saudação só", async () => {
+    const waId = "5518990000040";
+    const t = Date.now();
+    sendDelayMs = 150;
+    const first = processEvents([inbound(waId, "m40", "oi", new Date(t))]);
+    // a segunda chega enquanto a primeira resposta ainda está saindo
+    await vi.waitFor(async () => expect(await db.whatsAppContact.count({ where: { storeId, waId } })).toBe(1));
+    await Promise.all([first, processEvents([inbound(waId, "m41", "boa tarde", new Date(t + 1000))])]);
+    expect(sent).toHaveLength(1);
+    expect((await contact(waId)).lastBotReplyAt).not.toBeNull();
+  });
+
+  it("a saudação não saiu: devolve a vez e a próxima mensagem é respondida", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const waId = "5518990000042";
+    const t = Date.now();
+    sendFails = true;
+    await processEvents([inbound(waId, "m42", "oi", new Date(t))]);
+    expect((await contact(waId)).lastBotReplyAt).toBeNull();
+    err.mockRestore();
+    sendFails = false;
+    await processEvents([inbound(waId, "m43", "oi?", new Date(t + 1000))]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a saudação recente não segura a confirmação do pedido", async () => {
+    const waId = "5518990000044";
+    const t = Date.now();
+    await processEvents([inbound(waId, "m44", "oi", new Date(t))]);
+    await db.order.create({
+      data: { storeId, channel: "APP", number: 60, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, customerPhone: "18990000044", idemKey: randomUUID() },
+    });
+    await processEvents([inbound(waId, "m45", "*Pedido #0060*", new Date(t + 1000))]);
+    expect(sent.map((m) => m.body.includes("#0060"))).toEqual([false, true]);
+  });
+
+  it("pedidos pausados: a saudação avisa a pausa e quando volta", async () => {
+    // aberta 24 h todos os dias
+    const openingHours = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [["00:00", "00:00"]]])));
+    await db.store.update({ where: { id: storeId }, data: { openingHours, acceptingOrders: false, pausedUntil: new Date(Date.now() + 3_600_000) } });
+    await processEvents([inbound("5518990000046", "m46", "oi")]);
+    expect(sent[0].body).toMatch(/pausados agora \(volta às \d\d:\d\d\)/);
+    expect(sent[0].body).not.toMatch(/abertos agora|faça seu pedido/);
+    // a pausa venceu: volta ao normal sozinha
+    await db.store.update({ where: { id: storeId }, data: { pausedUntil: new Date(Date.now() - 60_000) } });
+    await processEvents([inbound("5518990000047", "m47", "oi")]);
+    expect(sent[1].body).toContain("Estamos abertos agora. Veja o cardápio e faça seu pedido por aqui:");
+    await db.store.update({ where: { id: storeId }, data: { openingHours: "{}", acceptingOrders: true, pausedUntil: null } });
+  });
+
+  it("loja que presta serviços fala em catálogo; garagem, em veículos", async () => {
+    await db.store.update({ where: { id: storeId }, data: { offersServices: true } });
+    await processEvents([inbound("5518990000048", "m48", "oi")]);
+    expect(sent[0].body).toContain("Veja o catálogo");
+    await db.store.update({ where: { id: storeId }, data: { offersServices: false, sellsVehicles: true } });
+    await processEvents([inbound("5518990000049", "m49", "oi")]);
+    expect(sent[1].body).toContain("Veja os veículos por aqui:");
+    await db.store.update({ where: { id: storeId }, data: { sellsVehicles: false } });
+  });
+
+  it("avisos de status desligados: a confirmação não promete avisar", async () => {
+    await db.storeWhatsApp.update({ where: { storeId }, data: { statusUpdates: false } });
+    await db.order.create({
+      data: { storeId, channel: "APP", number: 61, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, customerPhone: "18990000050", idemKey: randomUUID() },
+    });
+    await processEvents([inbound("5518990000050", "m50", "*Pedido #0061*")]);
+    expect(sent[0].body).toContain("/pedido/");
+    expect(sent[0].body).not.toContain("Avisamos por aqui");
+    await db.storeWhatsApp.update({ where: { storeId }, data: { statusUpdates: true } });
+  });
+});
+
+describe("loja fora do ar", () => {
+  const contacts = (waId: string) => db.whatsAppContact.count({ where: { storeId, waId } });
+  afterEach(() => db.store.update({ where: { id: storeId }, data: { status: "ACTIVE", deletedAt: null } }));
+
+  it("suspensa: guarda o contato, mas não manda a saudação (o link não abre)", async () => {
+    await db.store.update({ where: { id: storeId }, data: { status: "SUSPENDED" } });
+    await processEvents([inbound("5518990000060", "m60", "oi")]);
+    expect(sent).toHaveLength(0);
+    expect(await contacts("5518990000060")).toBe(1);
+  });
+
+  it("excluída: não responde nem guarda o contato, inclusive quando o ex-lojista escreve pelo celular", async () => {
+    await db.store.update({ where: { id: storeId }, data: { status: "DELETED", deletedAt: new Date() } });
+    await processEvents([inbound("5518990000061", "m61", "oi")]);
+    await processEvents([{ kind: "echo", phoneNumberId: PN, waId: "5518990000062", at: new Date() }]);
+    expect(sent).toHaveLength(0);
+    expect((await contacts("5518990000061")) + (await contacts("5518990000062"))).toBe(0);
   });
 });
 

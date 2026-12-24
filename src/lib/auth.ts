@@ -56,14 +56,20 @@ export const getCurrentUser = cache(async () => {
 });
 
 /**
- * Troca a senha, derruba as sessões em outros aparelhos e renova a sessão deste.
+ * Troca a senha, derruba as sessões em outros aparelhos e renova a sessão deste. Os links
+ * pendentes (convite e troca de senha) também caem: um convite antigo, que vale 7 dias e pode
+ * ter sido repassado, trocaria a senha de novo e tomaria a conta.
  */
 export async function setPasswordAndRotateSession(userId: string, plain: string) {
-  const updated = await db.user.update({
-    where: { id: userId },
-    data: { passwordHash: await hashPassword(plain), passwordSet: true, sessionVersion: { increment: 1 } },
-    select: { id: true, role: true, name: true, sessionVersion: true },
-  });
+  const passwordHash = await hashPassword(plain);
+  const [updated] = await db.$transaction([
+    db.user.update({
+      where: { id: userId },
+      data: { passwordHash, passwordSet: true, sessionVersion: { increment: 1 } },
+      select: { id: true, role: true, name: true, sessionVersion: true },
+    }),
+    db.authToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }),
+  ]);
   // avisos (push) dos outros aparelhos também param; este se inscreve de novo ao abrir o painel
   await revokePush(userId);
   await createSession(updated);

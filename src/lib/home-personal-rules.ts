@@ -67,8 +67,10 @@ export function orderStepIndex(status: string): number {
   return status === "NEW" ? 0 : status === "ACCEPTED" ? 1 : 2;
 }
 
-export function orderStepLabels(mode: string | null): string[] {
+export function orderStepLabels(mode: string | null, service = false): string[] {
   const delivery = mode === "DELIVERY";
+  // serviço não tem preparo, entrega nem retirada
+  if (service) return ["Enviado", "Confirmado", delivery ? "A caminho" : "Pronto", "Concluído"];
   return ["Enviado", "Em preparo", delivery ? "A caminho" : "Pronto", delivery ? "Entregue" : "Retirado"];
 }
 

@@ -9,6 +9,7 @@ import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/components/site/copy-code-button";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { toast } from "@/components/ui/toast";
 
 const pill = "inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-[opacity,background-color] disabled:opacity-60";
 
@@ -50,7 +51,10 @@ export function ReferralCard({ offer, className }: { offer: ReferralOffer; class
           <button
             type="button"
             onClick={async () => {
-              await copyText(link);
+              if (!(await copyText(link))) {
+                toast.error(`Não deu para copiar automaticamente. O link é ${link}`);
+                return;
+              }
               setCopied(true);
               window.setTimeout(() => setCopied(false), 1800);
             }}

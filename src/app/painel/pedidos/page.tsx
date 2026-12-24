@@ -38,6 +38,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
         </p>
       )}
       <OrderBoard
+        slug={store.slug}
         initial={orders}
         tz={storeZone(store.state)}
         acceptingOrders={acceptingNow(store)}

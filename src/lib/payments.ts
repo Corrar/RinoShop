@@ -6,6 +6,7 @@ import { getSettings } from "./settings";
 import { dayStart, localDayKey } from "./dates";
 import { pixKeyForPayload } from "./pix-key";
 import { buildPixPayload } from "./pix-code";
+import { remainingSlots } from "./ad-slots";
 
 /**
  * Pagamentos do Vitraa (destaques pagos e assinaturas).
@@ -195,6 +196,9 @@ export async function safeGetCharge(externalId: string) {
 // ---------------------------------------------------------------------------
 const DAY = 86_400_000;
 
+/** na descrição da mensalidade paga com o teste ainda correndo (ver settleTransaction e o estorno) */
+const AFTER_TRIAL = "depois do teste";
+
 export type SettleResult = {
   status: "PAID" | "ALREADY_PAID";
   /** avisos para quem confirmou (ex.: destaque precisou mudar de data) */
@@ -207,7 +211,8 @@ export type SettleResult = {
  *   deslocado para começar hoje (mesma quantidade de dias). Se não houver vaga, o
  *   destaque fica em análise com aviso para o admin reagendar ou estornar.
  * - SUBSCRIPTION: plano comprado ACTIVE por 30 dias. Renovar o mesmo plano soma ao
- *   período atual; trocar de plano começa um período novo (sem "empilhar" meses).
+ *   período atual; pagar durante o teste do mesmo plano soma ao fim do teste; trocar de
+ *   plano começa um período novo (sem "empilhar" meses).
  *
  * Seguro contra corrida: só um chamador consegue tirar a transação de PENDING
  * (updateMany condicional); os outros recebem ALREADY_PAID e não repetem o efeito.
@@ -251,17 +256,14 @@ export async function settleTransaction(
             adProductId: promo.adProductId,
             id: { not: promo.id },
             status: { in: ["ACTIVE", "PENDING_REVIEW"] },
+            // loja excluída não aparece mais: o destaque dela não segura a vaga
+            store: { deletedAt: null },
             startsAt: { lt: endsAt },
             endsAt: { gt: startsAt },
           },
           select: { startsAt: true, endsAt: true },
         });
-        let peak = 0;
-        for (let d = startsAt.getTime(); d < endsAt.getTime(); d += DAY) {
-          const dEnd = Math.min(d + DAY, endsAt.getTime());
-          peak = Math.max(peak, overlapping.filter((o) => o.startsAt.getTime() < dEnd && o.endsAt.getTime() > d).length);
-        }
-        if (peak >= promo.adProduct.maxActive) {
+        if (remainingSlots(overlapping, promo.adProduct.maxActive, startsAt, endsAt) <= 0) {
           notes.push("Sem vaga livre em parte do período: reagende o destaque ao aprovar ou faça o estorno.");
         }
         await tx.promotion.update({
@@ -284,13 +286,22 @@ export async function settleTransaction(
           (slug && (await tx.plan.findUnique({ where: { slug } }))) ||
           null;
         const planId = plan?.id ?? sub.planId;
-        const running = sub.status === "ACTIVE" && sub.currentPeriodEnd && sub.currentPeriodEnd > now;
-        // renovar o mesmo plano soma; trocar de plano começa do zero
-        const base = running && sub.planId === planId ? sub.currentPeriodEnd! : now;
+        const samePlan = sub.planId === planId;
+        const running = ["ACTIVE", "TRIAL"].includes(sub.status) && sub.currentPeriodEnd && sub.currentPeriodEnd > now;
+        // renovar o mesmo plano soma (no teste, os 30 dias começam quando ele acaba); trocar de plano começa do zero
+        const base = running && samePlan ? sub.currentPeriodEnd! : now;
+        // cortesia sem data para vencer continua assim: pagar não pode encurtar o plano
+        const endless = samePlan && sub.status === "ACTIVE" && !sub.currentPeriodEnd;
         await tx.subscription.update({
           where: { id: sub.id },
-          data: { status: "ACTIVE", planId, currentPeriodEnd: new Date(base.getTime() + 30 * DAY) },
+          data: { status: "ACTIVE", planId, currentPeriodEnd: endless ? null : new Date(base.getTime() + 30 * DAY) },
         });
+        // fica no livro-caixa que havia teste correndo: o estorno devolve a loja ao teste
+        if (running && samePlan && sub.status === "TRIAL")
+          await tx.transaction.update({
+            where: { id: t.id },
+            data: { description: t.description.replace(/( \([a-z0-9-]+\))?$/, ` ${AFTER_TRIAL}$1`) },
+          });
       }
     }
     return { status: "PAID", notes };
@@ -301,6 +312,7 @@ export async function settleTransaction(
  * Desfaz o efeito de uma transação estornada:
  * - AD: o destaque sai do ar (CANCELLED), a não ser que já tenha terminado.
  * - SUBSCRIPTION: tira os 30 dias pagos; se o período acabar, a loja volta ao plano grátis.
+ *   Se o que sobra é só o teste que corria antes de pagar, a assinatura volta a ser teste.
  */
 export async function refundTransactionEffects(transactionId: string) {
   return db.$transaction(async (tx) => {
@@ -320,7 +332,16 @@ export async function refundTransactionEffects(transactionId: string) {
       if (sub?.status === "ACTIVE" && sub.currentPeriodEnd && (!t.planId || t.planId === sub.planId)) {
         const end = new Date(sub.currentPeriodEnd.getTime() - 30 * DAY);
         if (end > now) {
-          await tx.subscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: end } });
+          // esta mensalidade ou uma já estornada foi paga no teste, e nenhuma paga depois dela continua valendo?
+          const inTrial = await tx.transaction.findFirst({
+            where: { storeId: t.storeId, type: "SUBSCRIPTION", status: "REFUNDED", planId: sub.planId, description: { contains: AFTER_TRIAL } },
+            orderBy: { paidAt: "desc" },
+            select: { paidAt: true },
+          });
+          const stillPaid =
+            !inTrial?.paidAt ||
+            (await tx.transaction.count({ where: { storeId: t.storeId, type: "SUBSCRIPTION", status: "PAID", paidAt: { gte: inTrial.paidAt } } })) > 0;
+          await tx.subscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: end, ...(stillPaid ? {} : { status: "TRIAL" }) } });
         } else {
           const settings = await tx.settings.findUnique({ where: { id: "global" } });
           const free = await freePlanId(tx, settings?.defaultPlanId ?? null);

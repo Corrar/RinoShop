@@ -175,7 +175,7 @@ export type Delivery = {
   payment: string | null;
   changeFor: number | null;
   total: number;
-  /** valor em aberto (item "a partir de" ou sob orçamento): a loja combina o total */
+  /** valor em aberto (item "a partir de" ou sob orçamento, ou taxa de entrega a combinar): a loja combina o total */
   openPrice: boolean;
   paid: boolean;
   preferredSlot: string | null;
@@ -200,7 +200,7 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
       take: 50,
       select: {
         id: true, number: true, status: true, customerName: true, customerPhone: true, address: true, reference: true, payment: true,
-        changeFor: true, total: true, paidAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true } },
+        changeFor: true, total: true, deliveryCharged: true, paidAt: true, preferredSlot: true, slotMinutes: true, itemCount: true, items: true, store: { select: { state: true } },
       },
     }),
     db.order.findMany({
@@ -211,9 +211,9 @@ export async function courierDeliveries(memberId: string, storeId: string): Prom
     }),
   ]);
   return {
-    open: open.map(({ paidAt, items, store, ...o }) => {
+    open: open.map(({ paidAt, items, store, deliveryCharged, ...o }) => {
       const lines = readOrderItems(items);
-      return { ...o, tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType), items: lines.map((l) => ({ qty: l.qty, name: l.name })) };
+      return { ...o, tz: storeZone(store.state), paid: paidAt !== null, openPrice: lines.some((l) => l.priceType) || deliveryCharged === null, items: lines.map((l) => ({ qty: l.qty, name: l.name })) };
     }),
     done: done.map(({ store, ...o }) => ({ ...o, tz: storeZone(store.state), completedAt: o.completedAt!.toISOString() })),
   };

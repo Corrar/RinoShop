@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { orderButtonLabel } from "@/lib/order-whatsapp";
-import { orderStatusLabel } from "@/lib/constants";
+import { orderNextLabel, orderStatusLabel } from "@/lib/constants";
 import { liveOrders } from "@/lib/home-personal-rules";
 import { orderStatusPush } from "@/lib/push";
 import { canSchedule, isScheduled, isScheduleTime, scheduleDays, scheduleDue, slotInstant } from "@/lib/scheduled-order";
@@ -96,9 +96,30 @@ describe("textos", () => {
     expect(orderStatusLabel("ACCEPTED", "PICKUP")).toBe("Em preparo");
     expect(orderStatusLabel("READY", "PICKUP", false, false, true)).toBe("Pronto para retirar");
   });
+  it("botão da loja: em serviço usa as mesmas palavras que o cliente vê no pedido", () => {
+    expect(orderNextLabel("ACCEPTED", "DELIVERY")).toBe("Saiu para entrega");
+    expect(orderNextLabel("READY", "PICKUP")).toBe("Marcar como retirado");
+    for (const mode of ["DELIVERY", "PICKUP", null]) {
+      expect(orderNextLabel("NEW", mode, true)).toBe("Aceitar pedido");
+      expect(orderNextLabel("ACCEPTED", mode, true)).toBe(orderStatusLabel("READY", mode, true));
+      expect(orderNextLabel("READY", mode, true)).toBe("Marcar como concluído");
+    }
+    expect(orderNextLabel("COMPLETED", "DELIVERY", true)).toBeNull();
+  });
   it("aviso ao cliente fala do dia e da hora", () => {
     const p = orderStatusPush({ status: "ACCEPTED", mode: "PICKUP", storeName: "Pastelaria", etaMinutes: null, cancelledBy: null, cancelReason: null, scheduledWhen: "amanhã, às 18:30" });
     expect(p).toEqual({ title: "Pastelaria confirmou seu pedido agendado", body: "Combinado para amanhã, às 18:30. Avisamos quando ficar pronto." });
+  });
+  it("aviso de serviço usa as palavras do pedido, sem entrega nem retirada", () => {
+    const base = { storeName: "Zé Eletricista", kind: "service" as const, etaMinutes: null, cancelledBy: null, cancelReason: null };
+    expect(orderStatusPush({ ...base, status: "READY", mode: "DELIVERY" })).toEqual({ title: "Profissional a caminho", body: "Zé Eletricista está indo até você." });
+    expect(orderStatusPush({ ...base, status: "READY", mode: "PICKUP" })).toEqual({ title: "Pronto para atender você", body: "Zé Eletricista está à sua espera." });
+    for (const mode of ["DELIVERY", "PICKUP"])
+      for (const scheduledWhen of [null, "amanhã, às 18:30"]) {
+        const p = orderStatusPush({ ...base, status: "ACCEPTED", mode, scheduledWhen });
+        expect(p?.title).toMatch(/confirmou seu pedido/);
+        expect(p?.body).not.toMatch(/preparad|entrega|ficar pronto/);
+      }
   });
   it("botão da sacola", () => {
     const b = { sending: false, paused: false, closed: false, onlyQuote: false, viaWhatsApp: true, openLabel: "Abre às 18:00" };

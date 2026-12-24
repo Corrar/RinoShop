@@ -181,13 +181,15 @@ export const ORDER_NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
   READY: "COMPLETED",
 };
 
-export function orderNextLabel(status: string, mode?: string | null): string | null {
+/** Botão do próximo passo; em serviço, com as mesmas palavras que o cliente vê no pedido */
+export function orderNextLabel(status: string, mode?: string | null, service = false): string | null {
   switch (status) {
     case "NEW":
       return "Aceitar pedido";
     case "ACCEPTED":
-      return mode === "DELIVERY" ? "Saiu para entrega" : "Pronto para retirar";
+      return orderStatusLabel("READY", mode, service);
     case "READY":
+      if (service) return "Marcar como concluído";
       return mode === "DELIVERY" ? "Marcar como entregue" : "Marcar como retirado";
     default:
       return null;

@@ -2,7 +2,7 @@
 
 import { useCity } from "./city-context";
 import { SERVED_CITIES_TEXT, servedCityBySlug } from "@/lib/served-cities";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Loader2, LocateFixed, MapPin, PenLine, TriangleAlert, X } from "lucide-react";
 import type { SavedAddressView } from "@/lib/saved-addresses";
@@ -62,6 +62,12 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   // cidade do app onde o GPS achou a pessoa: o endereço é de lá, e a vitrine passa a ser a de lá
   const [gpsCity, setGpsCity] = useState<string | null>(null);
 
+  // busca do GPS que ainda vale: quem digitou, cancelou ou escolheu outro não perde nada com a resposta atrasada
+  const locateId = useRef(0);
+  const dropLocate = () => {
+    locateId.current++;
+  };
+
   const saved = customer.address.trim();
   // partes guardadas valem se ainda batem com o texto da sacola (pode ter sido editado lá)
   const same = Boolean(parts.street) && formatAddress(parts) === saved;
@@ -79,11 +85,13 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   }
 
   function edit() {
+    dropLocate();
     openForm(same ? parts : { ...EMPTY_ADDRESS, street: saved, reference: customer.reference }, null, same && !parts.number, inUse?.label ?? "", inUse?.id ?? "");
   }
 
   /** Toque num endereço da conta: passa a ser o do aparelho (e troca a vitrine se for de outra cidade) */
   function choose(a: SavedAddressView) {
+    dropLocate();
     saveAddress(partsOf(a), userId);
     addressMetaStore.set((m) => ({ ...m, owner: userId ?? "", savedId: a.id }));
     void pickMyAddress(a.id).catch(() => {});
@@ -100,6 +108,8 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
       setError("Este aparelho não informa a localização. Digite o endereço.");
       return;
     }
+    const run = ++locateId.current;
+    const late = () => run !== locateId.current;
     setError(null);
     setMode("locating");
     navigator.geolocation.getCurrentPosition(
@@ -108,8 +118,10 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           const { latitude: lat, longitude: lng } = pos.coords;
           // a pessoa acabou de dar a posição: os cartões passam a mostrar a distância das lojas
           rememberPosition(lat, lng);
+          if (late()) return;
           const res = await fetch(`/api/geo/reverse?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`);
           const data = (await res.json().catch(() => null)) as { address?: Reverse | null; error?: string } | null;
+          if (late()) return;
           if (!res.ok) {
             setMode("idle");
             setError(data?.error ?? "Não deu para achar o endereço agora. Tente de novo ou digite.");
@@ -134,11 +146,13 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
             here?.slug ?? null,
           );
         } catch {
+          if (late()) return;
           setMode("idle");
           setError("Sem conexão para achar o endereço. Tente de novo ou digite.");
         }
       },
       (err) => {
+        if (late()) return;
         setMode("idle");
         setError(
           err.code === err.PERMISSION_DENIED
@@ -190,7 +204,14 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
       <form onSubmit={submit} className="grid shrink-0 gap-3 rounded-[22px] bg-sunken/60 p-3.5" noValidate>
         <div className="flex items-center justify-between gap-3 px-0.5">
           <b className="text-[15px] font-semibold text-ink">Endereço de entrega</b>
-          <button type="button" onClick={() => setMode("idle")} className="text-[13px] font-medium text-fg-2 hover:text-ink">
+          <button
+            type="button"
+            onClick={() => {
+              dropLocate();
+              setMode("idle");
+            }}
+            className="text-[13px] font-medium text-fg-2 hover:text-ink"
+          >
             Cancelar
           </button>
         </div>
@@ -325,7 +346,10 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
       ) : (
         <button
           type="button"
-          onClick={() => openForm(EMPTY_ADDRESS)}
+          onClick={() => {
+            dropLocate();
+            openForm(EMPTY_ADDRESS);
+          }}
           className="flex h-12 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors hover:bg-hover"
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2">

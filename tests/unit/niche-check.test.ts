@@ -6,6 +6,17 @@ import { describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 
 vi.mock("server-only", () => ({}));
+/** limites do banco que ainda têm vaga, e o que foi contado neles */
+const quota = { open: new Set<string>(), counted: [] as string[] };
+vi.mock("@/lib/rate-limit", () => ({
+  clientIp: async () => "1.2.3.4",
+  memoryRateLimit: () => ({ ok: true }),
+  rateLimit: async (key: string) => {
+    quota.counted.push(key);
+    return { ok: quota.open.has(key) };
+  },
+}));
+vi.mock("@/lib/db", () => ({ db: { category: { findMany: async () => [] } } }));
 import { askNiche, cleanVerdict, NICHE_MODEL } from "@/lib/niche-check";
 
 const CATS = [
@@ -94,10 +105,45 @@ describe("rota do ramo", () => {
     expect(busy.ask).not.toHaveBeenCalled();
   });
 
+  it("espera o limite do banco (resposta assíncrona) antes de chamar o agente", async () => {
+    const busy = deps({ limit: vi.fn(async () => false) });
+    expect((await handleNicheRequest({ term: "Cutelaria" }, busy)).status).toBe(429);
+    expect(busy.ask).not.toHaveBeenCalled();
+    expect((await handleNicheRequest({ term: "Cutelaria" }, deps({ limit: vi.fn(async () => true) }))).status).toBe(200);
+  });
+
   it("falha do agente não fica guardada", async () => {
     const d = deps({ ask: vi.fn(async () => null) });
     await handleNicheRequest({ term: "Cutelaria" }, d);
     await handleNicheRequest({ term: "Cutelaria" }, d);
     expect(d.ask).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("POST /api/cadastro/ramo: limites valem para todas as instâncias (banco)", () => {
+  const post = async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "teste");
+    // se o limite falhar, o teste não pode sair para a internet
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("sem rede no teste");
+    });
+    quota.counted = [];
+    const { POST } = await import("@/app/api/cadastro/ramo/route");
+    const res = await POST(new Request("http://x/api/cadastro/ramo", { method: "POST", body: JSON.stringify({ term: "Cutelaria" }) }));
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    return res.status;
+  };
+
+  it("aparelho bloqueado não gasta o teto do dia", async () => {
+    quota.open = new Set(["niche:all"]);
+    expect(await post()).toBe(429);
+    expect(quota.counted).toEqual(["niche:1.2.3.4"]);
+  });
+
+  it("teto do dia estourado: não chama o agente", async () => {
+    quota.open = new Set(["niche:1.2.3.4"]);
+    expect(await post()).toBe(429);
+    expect(quota.counted).toEqual(["niche:1.2.3.4", "niche:all"]);
   });
 });

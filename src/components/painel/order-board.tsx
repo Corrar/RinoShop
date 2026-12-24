@@ -19,6 +19,7 @@ import { toast } from "@/components/ui/toast";
 import { reportActionFailure, runAction } from "@/lib/safe-action";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
+import { raiseSeen } from "./order-seen";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
 import { OrderDialog } from "./order-dialog";
@@ -48,6 +49,7 @@ export function OrderBoard({
   acceptingOrders,
   pausedUntil = null,
   tz,
+  slug,
   storeName,
   storeOpen,
   pushKey,
@@ -70,6 +72,8 @@ export function OrderBoard({
   tz: StoreZone;
   /** pausa com hora marcada (ISO): o quadro mostra "volta às 14:40" */
   pausedUntil?: string | null;
+  /** endereço da loja: divide com o aviso das outras telas o último pedido visto */
+  slug: string;
   storeName: string;
   storeOpen: boolean;
   pushKey: string | null;
@@ -102,6 +106,8 @@ export function OrderBoard({
   const seen = useRef(new Set(initial.map((o) => o.id)));
   const lastChime = useRef(0);
   const version = useRef<string | null>(null);
+  /** cada busca tem um número: resposta que não é da última busca (ou é de antes de uma ação) não vale */
+  const request = useRef(0);
   const pushOn = useRef(false);
   useEffect(() => {
     pushOn.current = push === "on";
@@ -125,6 +131,7 @@ export function OrderBoard({
 
   /* ------------------------------ atualização ------------------------------ */
   const refresh = useCallback(async () => {
+    const mine = ++request.current;
     try {
       const q = new URLSearchParams();
       if (team) q.set("equipe", team);
@@ -132,6 +139,7 @@ export function OrderBoard({
       const r = await fetch(`/api/painel/pedidos?${q}`, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
       const data = (await r.json()) as { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
+      if (mine !== request.current) return;
       setOffline(false);
       version.current = data.version ?? null;
       if (data.unchanged) return;
@@ -151,17 +159,23 @@ export function OrderBoard({
         router.refresh(); // contador do menu
       }
     } catch {
-      setOffline(true);
+      if (mine === request.current) setOffline(true);
     }
   }, [router, service, team, home]);
+
+  // o que o quadro já mostrou não toca de novo ao sair para outra tela do painel
+  useEffect(() => raiseSeen(slug, orders.map((o) => o.number)), [slug, orders]);
 
   useEffect(() => {
     let timer: number | undefined;
     let stop = false;
+    // voltar para a aba começa um ciclo novo e aposenta o anterior, mesmo com a busca dele no meio
+    let gen = 0;
     const loop = async () => {
+      const run = ++gen;
       await refresh();
       const hidden = document.visibilityState !== "visible";
-      if (!stop) timer = window.setTimeout(loop, !hidden ? POLL_VISIBLE : pushOn.current ? POLL_HIDDEN_PUSH : POLL_HIDDEN);
+      if (!stop && run === gen) timer = window.setTimeout(loop, !hidden ? POLL_VISIBLE : pushOn.current ? POLL_HIDDEN_PUSH : POLL_HIDDEN);
     };
     timer = window.setTimeout(loop, POLL_VISIBLE);
     const onVis = () => {
@@ -239,7 +253,10 @@ export function OrderBoard({
   }, []);
 
   /* --------------------------------- ações --------------------------------- */
-  const patch = (id: string, data: Partial<BoardOrder>) => setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...data } : o)));
+  const patch = (id: string, data: Partial<BoardOrder>) => {
+    request.current++; // busca que saiu antes da ação traria o pedido como era
+    setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...data } : o)));
+  };
 
   // nunca lança erro: falha de rede, erro no servidor ou versão nova depois de um deploy
   // viram aviso (ou recarregam a página) e o botão destrava
@@ -292,6 +309,7 @@ export function OrderBoard({
   async function remove(o: BoardOrder) {
     const res = await runAction(() => deleteOrderAction({ orderId: o.id }));
     if (!res?.ok) return false;
+    request.current++;
     setOrders((list) => list.filter((x) => x.id !== o.id));
     version.current = null;
     setSelected(null);
@@ -596,7 +614,7 @@ export function OrderBoard({
                     <b className="w-14 shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
                     <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
-                      {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}
+                      {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
                     </TagPill>
                     <span className="w-20 shrink-0 text-right text-[14px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</span>
                   </button>
@@ -658,7 +676,7 @@ function OrderCard({
   const late = slotAt ? (o.status === "NEW" ? due && wait >= 5 : o.status === "ACCEPTED" && now > slotAt.getTime()) : o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
-  const next = orderNextLabel(o.status, o.mode);
+  const next = orderNextLabel(o.status, o.mode, service);
 
   async function run(eta?: number) {
     setBusy(true);
@@ -741,7 +759,7 @@ function OrderCard({
         </div>
         {o.status === "ACCEPTED" && scheduled && (
           <p className={cn("mt-1 text-[12.5px]", due ? "font-semibold text-coral" : "text-fg-3")} role={due ? "status" : undefined}>
-            {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Avisamos aqui 45 min antes"}
+            {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Deixe o painel aberto: avisamos 45 min antes"}
           </p>
         )}
         {o.status === "ACCEPTED" && o.etaMinutes && (

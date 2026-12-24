@@ -772,6 +772,8 @@ model Order {
   total            Int
   mode             String? // DELIVERY | PICKUP
   couponCode       String?
+  /// título do brinde no momento do pedido (cupom GIFT): apagar ou editar o cupom depois não tira o brinde da comanda
+  giftTitle        String?
   couponId         String?
   /// desconto do prêmio do cartão fidelidade (centavos, já somado em `discount`); 0 = sem prêmio
   loyaltyDiscount  Int         @default(0)

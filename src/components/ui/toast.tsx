@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CheckCircle2, CircleAlert, WifiOff, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Tone = "error" | "success" | "info" | "offline";
-type Toast = { id: number; message: string; tone: Tone };
+type ToastLink = { href: string; label: string };
+type Toast = { id: number; message: string; tone: Tone; link?: ToastLink };
 
 let seq = 0;
 let items: Toast[] = [];
@@ -17,18 +19,18 @@ function dismiss(id: number) {
   emit();
 }
 
-/** Mostra um aviso flutuante. Mensagens iguais não se empilham. */
-export function toast(message: string, tone: Tone = "info") {
+/** Mostra um aviso flutuante. Mensagens iguais não se empilham. Com link, fica mais tempo na tela. */
+export function toast(message: string, tone: Tone = "info", link?: ToastLink) {
   if (typeof window === "undefined") return;
   const same = items.find((t) => t.message === message);
   if (same) dismiss(same.id);
-  const t = { id: ++seq, message, tone };
+  const t = { id: ++seq, message, tone, link };
   items = [...items.slice(-2), t];
   emit();
-  window.setTimeout(() => dismiss(t.id), tone === "error" || tone === "offline" ? 7000 : 4000);
+  window.setTimeout(() => dismiss(t.id), link ? 15000 : tone === "error" || tone === "offline" ? 7000 : 4000);
 }
 toast.error = (m: string) => toast(m, "error");
-toast.success = (m: string) => toast(m, "success");
+toast.success = (m: string, link?: ToastLink) => toast(m, "success", link);
 
 const ICONS = { error: CircleAlert, success: CheckCircle2, info: CircleAlert, offline: WifiOff };
 
@@ -65,7 +67,14 @@ export function Toaster() {
             )}
           >
             <Icon className="mt-px size-[18px] shrink-0" />
-            <span className="min-w-0 flex-1">{t.message}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {t.message}
+              {t.link && (
+                <Link href={t.link.href} onClick={() => dismiss(t.id)} className="mt-1 block w-fit font-semibold underline underline-offset-2">
+                  {t.link.label}
+                </Link>
+              )}
+            </span>
             <button
               type="button"
               onClick={() => dismiss(t.id)}

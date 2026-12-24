@@ -305,6 +305,7 @@ export function StoreLoyaltyCard({
   card,
   loggedIn,
   isOwner,
+  isStaff,
   loginHref,
   look,
   storeName,
@@ -318,6 +319,8 @@ export function StoreLoyaltyCard({
   card: { stamps: number; rewards: number } | null;
   loggedIn: boolean;
   isOwner: boolean;
+  /** trabalha na loja: não junta selo (o prêmio que já tinha vale) */
+  isStaff: boolean;
   loginHref: string;
   look: CardLook;
   storeName: string;
@@ -332,11 +335,13 @@ export function StoreLoyaltyCard({
   const ready = state.rewards > 0 && !isOwner;
   const headline = isOwner
     ? "Assim seus clientes veem o cartão"
-    : ready || (loggedIn && rules.enabled)
-      ? progressText(state, rules, label)
-      : !rules.enabled
-        ? "A loja pausou o cartão fidelidade"
-        : `Ganhe ${label} a cada ${rules.goal} compras`;
+    : isStaff && !ready
+      ? "Quem trabalha na loja não junta selos aqui"
+      : ready || (loggedIn && rules.enabled)
+        ? progressText(state, rules, label)
+        : !rules.enabled
+          ? "A loja pausou o cartão fidelidade"
+          : `Ganhe ${label} a cada ${rules.goal} compras`;
 
   return (
     <section aria-label="Cartão fidelidade" className={cn("relative", className)}>
@@ -360,11 +365,13 @@ export function StoreLoyaltyCard({
           <p className="mt-1 text-[13px] leading-snug text-fg-2">
             {ready
               ? "Use o prêmio na sacola: ele entra no lugar do cupom."
-              : !rules.enabled
-                ? isOwner
-                  ? "Desligado: ligue o cartão para ele aparecer na sua página."
-                  : "Seus selos ficam guardados até a loja voltar com o programa."
-                : `${rulesText(rules, label, money)} Vale 1 selo por dia, em pedidos concluídos pelo app.`}
+              : isStaff
+                ? "O cartão é para os clientes. Os selos que você já tinha ficam guardados."
+                : !rules.enabled
+                  ? isOwner
+                    ? "Desligado: ligue o cartão para ele aparecer na sua página."
+                    : "Seus selos ficam guardados até a loja voltar com o programa."
+                  : `${rulesText(rules, label, money)} Vale 1 selo por dia, em pedidos concluídos pelo app.`}
           </p>
         </div>
         {!loggedIn && rules.enabled && (

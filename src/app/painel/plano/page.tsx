@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Crown, Megaphone, Receipt, Sparkles } from "lucide
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { getStoreLimits } from "@/lib/billing";
+import { canPayCurrentPlan, getStoreLimits } from "@/lib/billing";
 import {
   SUBSCRIPTION_STATUS_LABEL,
   TRANSACTION_STATUS_LABEL,
@@ -54,6 +54,10 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
   const freePlan = plans.find((p) => p.priceMonthly <= 0);
   const paidNow = (sub?.plan.priceMonthly ?? currentPlan?.priceMonthly ?? 0) > 0;
   const offerFree = inApp && billing && freePlan && freePlan.id !== currentPlanId && paidNow && subStatus !== "ACTIVE" ? freePlan : null;
+  // plano pago em que a loja já está: em teste, vencido ou perto do fim, dá para pagar aqui mesmo
+  const now = new Date();
+  const payCurrent = billing && canPayCurrentPlan(sub, now);
+  const periodRunning = Boolean(sub?.currentPeriodEnd && sub.currentPeriodEnd > now && (subStatus === "TRIAL" || subStatus === "ACTIVE"));
   const statusTone = !billing || subStatus === "ACTIVE" || subStatus === "FREE" ? "ok" : subStatus === "TRIAL" ? "wait" : "bad";
 
   return (
@@ -94,7 +98,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
               <StatusPill tone={statusTone} label={billing ? SUBSCRIPTION_STATUS_LABEL[subStatus] : inApp ? "Ativo" : "Grátis no lançamento"} />
               {billing && sub?.currentPeriodEnd && (
                 <span className="text-[13px] text-fg-2">
-                  {subStatus === "TRIAL" ? "Teste até" : subStatus === "ACTIVE" ? "Renova em" : "Venceu em"}{" "}
+                  {subStatus === "TRIAL" ? "Teste até" : subStatus === "ACTIVE" && periodRunning ? "Renova em" : "Venceu em"}{" "}
                   <b className="font-semibold text-ink">{date(sub.currentPeriodEnd)}</b>
                 </span>
               )}
@@ -180,7 +184,18 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                   ))}
                 </ul>
                 <div className="mt-auto pt-6">
-                  {current ? (
+                  {current && payCurrent && plan.priceMonthly > 0 ? (
+                    <>
+                      <SubscribeButton action={subscribeToPlan.bind(null, plan.id)} onDark={dark}>
+                        {subStatus === "ACTIVE" ? "Renovar" : "Assinar"} por {money(plan.priceMonthly)}/mês
+                      </SubscribeButton>
+                      {periodRunning && (
+                        <p className={cn("mt-2.5 text-center text-[12.5px] leading-snug", dark ? "text-white/65" : "text-fg-2")}>
+                          Pode pagar já: os 30 dias só começam quando {subStatus === "TRIAL" ? "o teste" : "o período atual"} acabar.
+                        </p>
+                      )}
+                    </>
+                  ) : current ? (
                     <span
                       className={cn(
                         "inline-flex h-12 w-full items-center justify-center rounded-full text-[14px] font-semibold",

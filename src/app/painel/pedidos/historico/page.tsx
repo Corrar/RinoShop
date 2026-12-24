@@ -8,6 +8,7 @@ import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
+import { storeKindOf } from "@/lib/verticals";
 import { SURFACE } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { ActionButton } from "@/components/painel/confirm-button";
@@ -18,12 +19,16 @@ export const metadata: Metadata = { title: "Histórico de pedidos" };
 
 const PAY: Record<string, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
 const MODE: Record<string, string> = { DELIVERY: "Entrega", PICKUP: "Retirada" };
+const SERVICE_MODE: Record<string, string> = { DELIVERY: "No endereço", PICKUP: "No local" };
 
 export default async function OrderHistoryPage({ searchParams }: PageProps<"/painel/pedidos/historico">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 60) : "";
   const { store } = await requireMerchant();
   const [orders, newCount] = await Promise.all([searchStoreOrders(store.id, q, 100), countNewOrders(store.id)]);
+  // loja de serviço: as mesmas palavras do quadro e da tela do cliente
+  const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
+  const modes = service ? SERVICE_MODE : MODE;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -89,16 +94,16 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                   <p className="truncate text-[13px] text-fg-3">
                     {date(o.createdAt, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: o.tz })}
                     {" · "}
-                    {(o.mode && MODE[o.mode]) || "Combinar"}
+                    {(o.mode && modes[o.mode]) || "Combinar"}
                     {" · "}
                     {o.payment ? PAY[o.payment] : "A combinar"}
                   </p>
                   <span className="mt-1 sm:hidden">
-                    <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))} />
+                    <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))} />
                   </span>
                 </div>
                 <span className="max-sm:hidden">
-                  <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))} />
+                  <StatusPill status={o.status} label={orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))} />
                 </span>
                 <div className="grid shrink-0 justify-items-end gap-1.5">
                   <b className="text-[15.5px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</b>

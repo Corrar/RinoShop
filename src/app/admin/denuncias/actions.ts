@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "@/lib/public-cache";
+import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hideReview, resolveReports, restoreReview } from "@/lib/reports";
@@ -64,12 +65,15 @@ export async function suspendReportedStore(_: ActionState, fd: FormData): Promis
   return ok(`${report.store.name} suspensa: saiu do app.`);
 }
 
+/** a decisão vale para a foto que estava na tela, não para outra enviada depois */
+const photoSchema = idSchema.extend({ photoUrl: z.string().min(1).max(1000) });
+
 async function decidePhoto(fd: FormData, publish: boolean): Promise<ActionState> {
   await requireAdmin();
-  const p = idSchema.safeParse(formObject(fd));
+  const p = photoSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  const done = await decideReviewPhoto(p.data.id, publish);
-  if (!done) return fail("Esta foto já foi trocada ou tirada pelo cliente.");
+  const done = await decideReviewPhoto(p.data.id, p.data.photoUrl, publish);
+  if (!done) return fail("Esta foto mudou depois que você abriu a página. Atualize para ver como ela está agora.");
   revalidateModeration(done.slug);
   return ok(publish ? "Foto publicada na avaliação." : "Foto apagada. A nota e o comentário continuam na loja.");
 }

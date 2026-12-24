@@ -10,7 +10,8 @@ import { db } from "@/lib/db";
 import { TERMS_VERSION } from "@/lib/legal";
 import { advanceOrder, createAppOrder, getBoardOrder, getTrackedOrder, getUserOrders, trackingSnapshot } from "@/lib/orders";
 import { remindStoreIfWaiting } from "@/lib/push";
-import { getOrderInsights } from "@/lib/queries/merchant";
+import { awardStamp } from "@/lib/loyalty-server";
+import { getDailySeries, getOrderInsights } from "@/lib/queries/merchant";
 import { clearPublicCache } from "@/lib/public-cache";
 import { getAllStoreCards } from "@/lib/queries/public";
 
@@ -99,6 +100,37 @@ describe("pedido na loja de MS", () => {
     const ms = await getOrderInsights(stores.MS.id, null, "America/Campo_Grande");
     expect(ms.byHour[14]).toBeGreaterThan(0);
     expect(ms.byHour[15]).toBe(0);
+  });
+  it("cartão fidelidade: 1 selo por dia no relógio de lá, também guardando pedido fora de ordem", async () => {
+    const customer = await db.user.create({ data: { name: mark, email: `${mark}-selo@teste.local`, passwordHash: "x" }, select: { id: true } });
+    const storeId = stores.MS.id;
+    let n = 9000;
+    const done = async (iso: string) =>
+      (await db.order.create({
+        data: { storeId, channel: "APP", status: "COMPLETED", number: ++n, userId: customer.id, items: [], itemCount: 0, subtotal: 1000, total: 1000, customerName: mark, customerPhone: "", completedAt: new Date(`${iso}-04:00`) },
+        select: { id: true },
+      })).id;
+    const stamped = async (iso: string) => (await awardStamp(await done(iso)))?.stamped;
+    try {
+      await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: true } });
+      expect(await stamped("2027-06-18T23:20:00")).toBe(true);
+      expect(await stamped("2027-06-19T20:00:00")).toBe(true);
+      expect(await stamped("2027-06-19T23:20:00")).toBe(false);
+      // pedido antigo guardado depois: 22:10 do dia 18 é o mesmo dia do selo das 23:20
+      expect(await stamped("2027-06-18T22:10:00")).toBe(false);
+      expect(await stamped("2027-06-17T23:30:00")).toBe(true);
+    } finally {
+      await db.order.deleteMany({ where: { userId: customer.id } });
+      await db.user.delete({ where: { id: customer.id } });
+      await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: false } });
+    }
+  });
+  it("gráfico por dia do painel: visita das 23:30 conta no dia de lá", async () => {
+    clock(br("12:00"));
+    await db.storeEvent.create({ data: { storeId: stores.MS.id, type: "VIEW", source: "DIRECT", createdAt: new Date("2027-06-15T23:30:00-04:00") } });
+    const day = async (tz: "America/Campo_Grande" | "America/Sao_Paulo") => (await getDailySeries(stores.MS.id, 7, tz)).filter((p) => p.views).map((p) => p.day);
+    expect(await day("America/Campo_Grande")).toEqual(["2027-06-15"]);
+    expect(await day("America/Sao_Paulo")).toEqual(["2027-06-16"]);
   });
   it("cartão da vitrine: aberta no relógio de lá", async () => {
     clock(br("18:30"));

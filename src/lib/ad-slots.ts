@@ -4,14 +4,16 @@ const DAY = 86_400_000;
 
 export type AdSpan = { startsAt: Date; endsAt: Date };
 
-/** Vagas livres no dia mais cheio do período [start, end) */
+/**
+ * Vagas livres no momento mais cheio do período [start, end). O número só sobe quando um destaque
+ * começa, então basta olhar esses instantes: um que acaba na hora em que o outro começa usa a mesma
+ * vaga, a qualquer hora do dia em que o período comece.
+ */
 export function remainingSlots(spans: AdSpan[], maxActive: number, start: Date, end: Date) {
-  let peak = 0;
-  for (let t = start.getTime(); t < end.getTime(); t += DAY) {
-    const dayEnd = Math.min(t + DAY, end.getTime());
-    const n = spans.filter((p) => p.startsAt.getTime() < dayEnd && p.endsAt.getTime() > t).length;
-    if (n > peak) peak = n;
-  }
+  const from = start.getTime();
+  const until = end.getTime();
+  const instants = [from, ...spans.map((p) => p.startsAt.getTime()).filter((t) => t > from && t < until)];
+  const peak = Math.max(...instants.map((t) => spans.filter((p) => p.startsAt.getTime() <= t && p.endsAt.getTime() > t).length));
   return Math.max(0, maxActive - peak);
 }
 

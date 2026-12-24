@@ -456,7 +456,8 @@ export function LoyaltyBlock() {
     );
   }
 
-  if (!rules.enabled) return null;
+  // equipe não junta selo na própria loja: sem prêmio, não há o que mostrar
+  if (!rules.enabled || loyalty.isStaff) return null;
   if (!loyalty.loggedIn)
     return (
       <p className="mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3.5 text-[13px] leading-snug text-fg-2 shadow-float">

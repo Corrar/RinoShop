@@ -69,6 +69,15 @@ describe("entrar com Google/Apple", () => {
     expect(again.ok && again.user.sessionVersion).toBe(existing.sessionVersion + 1);
   });
 
+  it("dono do e-mail assume a conta: aparelho e links de quem a criou antes deixam de valer", async () => {
+    const u = await db.user.create({ data: { name: "Pré", email: mail("assume"), passwordHash: "x", role: "MERCHANT" } });
+    await db.pushSubscription.create({ data: { userId: u.id, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}`, p256dh: "k", auth: "a" } });
+    await db.authToken.create({ data: { userId: u.id, type: "INVITE", tokenHash: `${TAG}-convite`, expiresAt: new Date(Date.now() + 86_400_000) } });
+    expect((await loginWithProfile(profile({ email: mail("assume") }))).ok).toBe(true);
+    expect(await db.pushSubscription.count({ where: { userId: u.id } })).toBe(0);
+    expect(await db.authToken.count({ where: { userId: u.id, usedAt: null } })).toBe(0);
+  });
+
   it("e-mail não confirmado pelo provedor não liga em conta de ninguém", async () => {
     await db.user.create({ data: { name: "Alvo", email: mail("alvo"), passwordHash: "x" } });
     const r = await loginWithProfile(profile({ email: mail("alvo"), emailVerified: false }));
