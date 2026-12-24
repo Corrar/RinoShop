@@ -8,7 +8,9 @@ import { gatherFacts, type Check } from "./checks";
 import { confirmRejection, CONFIRM_BUDGET_MS, runVerificationAgent, VERIFY_MODEL, VerificationAgentError, type AgentVerdict } from "./agent";
 import { buttonEmail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/site";
+import { lockStore } from "@/lib/product-import-save";
 import { loadStoreImages } from "./images";
+import { keyFieldsChanged, liveRecheckNeeded } from "./when";
 
 /**
  * Verificação automática da loja recém-cadastrada:
@@ -20,6 +22,8 @@ import { loadStoreImages } from "./images";
  *    o resto fica "em análise" e o admin recebe o resumo. O admin pode reverter tudo.
  * Falhou (API fora, tempo esgotado)? Tenta de novo sozinho, com espera crescente, quando o
  * lojista ou o admin abrem o painel e uma vez por dia (cron), até MAX_ATTEMPTS por dia.
+ * Se a loja muda enquanto o agente confere, o parecer é de outra loja: nada é decidido e a
+ * conferência conta como falha, para ser refeita com os dados novos.
  * Sem ANTHROPIC_API_KEY o agente não roda e toda loja nova espera o admin.
  */
 
@@ -35,8 +39,12 @@ const TOTAL_BUDGET_MS = 270_000;
 const STALE_MS = 10 * 60_000;
 /** falhas seguidas em 24 h antes de desistir e deixar só para o admin */
 export const MAX_ATTEMPTS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** espera antes da próxima tentativa: 5 min, 10 min, 15 min... */
 const RETRY_STEP_MS = 5 * 60_000;
+
+/** motivo (visto pelo admin) da conferência descartada porque a loja mudou no meio */
+const CHANGED_ERROR = "A loja mudou durante a verificação: este parecer é dos dados antigos. Vai ser refeita sozinha.";
 
 export type Outcome = "AUTO_APPROVED" | "AUTO_REJECTED" | "REVIEW";
 export type Trigger = "signup" | "retry" | "edit" | "admin";
@@ -85,6 +93,11 @@ async function recentErrors(storeId: string) {
   });
 }
 
+/** Conferência desta loja em andamento (a que passou do tempo morreu no caminho e não conta) */
+export async function verificationRunning(storeId: string) {
+  return (await db.storeVerification.count({ where: { storeId, status: "RUNNING", createdAt: { gt: new Date(Date.now() - STALE_MS) } } })) > 0;
+}
+
 /**
  * A loja precisa (de novo) da verificação? Nunca rodou, morreu no meio (função encerrada)
  * ou falhou e já passou a espera da próxima tentativa. Usado pelo painel, pelo admin e pelo cron.
@@ -103,24 +116,34 @@ export async function needsVerification(storeId: string) {
 }
 
 /**
- * Retoma as verificações perdidas ou que falharam (lojas em análise dos últimos 14 dias).
+ * Retoma as verificações perdidas ou que falharam: lojas em análise dos últimos 14 dias e, depois
+ * delas, lojas no ar cuja conferência por edição não terminou nas últimas 48 h.
  * `budgetMs`: tempo que a função ainda tem. A primeira sempre roda; a próxima só começa se
  * ainda couber uma verificação inteira, para a função não ser encerrada no meio de uma.
  */
 export async function resumePendingVerifications(opts: { limit?: number; client?: Anthropic; only?: string[]; budgetMs?: number } = {}) {
   if (!verificationEnabled()) return { checked: 0, ran: 0 };
   const startedAt = Date.now();
-  const stores = await db.store.findMany({
-    where: {
-      status: "PENDING",
-      deletedAt: null,
-      createdAt: { gt: new Date(Date.now() - 14 * 86_400_000) },
-      ...(opts.only ? { id: { in: opts.only } } : {}),
-    },
-    orderBy: { createdAt: "asc" },
-    select: { id: true },
-    take: 30,
-  });
+  const only = opts.only ? { id: { in: opts.only } } : {};
+  const [waiting, live] = await Promise.all([
+    db.store.findMany({
+      where: { status: "PENDING", deletedAt: null, createdAt: { gt: new Date(Date.now() - 14 * DAY_MS) }, ...only },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+      take: 30,
+    }),
+    db.store.findMany({
+      where: {
+        status: "ACTIVE",
+        deletedAt: null,
+        verifications: { some: { status: { in: ["ERROR", "RUNNING"] }, createdAt: { gt: new Date(Date.now() - 2 * DAY_MS) } } },
+        ...only,
+      },
+      select: { id: true },
+      take: 30,
+    }),
+  ]);
+  const stores = [...waiting, ...live];
   let ran = 0;
   for (const s of stores) {
     if (ran >= (opts.limit ?? 2)) break;
@@ -133,7 +156,6 @@ export async function resumePendingVerifications(opts: { limit?: number; client?
   return { checked: stores.length, ran };
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** pareceres do modelo por dia (VERIFY_DAILY_LIMIT; padrão 40) */
 const dailyLimit = () => {
   const n = Number(process.env.VERIFY_DAILY_LIMIT);
@@ -149,11 +171,7 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
   if (!store || store.deletedAt || store.status === "DELETED") return null;
 
   // outra verificação desta loja em andamento: não roda duas vezes
-  const running = await db.storeVerification.findFirst({
-    where: { storeId, status: "RUNNING", createdAt: { gt: new Date(Date.now() - STALE_MS) } },
-    select: { id: true },
-  });
-  if (running && !opts.force) return null;
+  if (!opts.force && (await verificationRunning(storeId))) return null;
 
   const trigger = opts.trigger ?? (opts.force ? "admin" : "signup");
   // já teve parecer antes (lojista editou ou admin pediu de novo): não repete o aviso de "revisar"
@@ -226,51 +244,47 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
       points.push({ label: "Segunda opinião", state: second.confirm ? "problema" : "atencao", detail: second.reason });
       if (!second.confirm) outcome = "REVIEW";
     }
-    await db.storeVerification.update({
-      where: { id: row.id },
-      data: {
-        status: "DONE",
-        verdict: result.verdict.verdict,
-        confidence: result.verdict.confidence,
-        risk: result.verdict.risk,
-        prohibited: result.verdict.prohibited,
-        summary: result.verdict.summary,
-        checks: [...baseChecks, ...points],
-        sources: result.sources,
-        outcome,
-        model: result.model,
-        finishedAt: new Date(),
-      },
-    });
-
-    let approved = false;
-    if (outcome === "AUTO_APPROVED" && pending) {
+    const ownerReason = result.verdict.owner_message || "Não conseguimos confirmar os dados do cadastro.";
+    // A decisão vale só para a loja que o agente viu. Com a linha da loja travada, uma edição ou
+    // entrou antes (e aparece na comparação) ou espera e pede a própria conferência depois.
+    const { changed, approved, rejected } = await db.$transaction(async (tx) => {
+      await lockStore(tx, storeId);
+      const now = await tx.store.findUniqueOrThrow({ where: { id: storeId } });
+      const changed = now.status === "PENDING" ? keyFieldsChanged(facts.seen, now) : liveRecheckNeeded(facts.seen, now);
       // o selo de verificada não sai daqui: nome do sócio e telefone da Receita são públicos e
       // não provam que quem cadastrou é o dono. Só o admin concede o selo (Admin › Lojas).
-      const done = await db.store.updateMany({
-        where: { id: storeId, status: "PENDING" },
-        data: { status: "ACTIVE" },
+      const act = pending && !changed && now.status === "PENDING" && !now.deletedAt;
+      const approved = act && outcome === "AUTO_APPROVED";
+      const rejected = act && outcome === "AUTO_REJECTED";
+      if (approved) await tx.store.update({ where: { id: storeId }, data: { status: "ACTIVE" } });
+      if (rejected) await tx.store.update({ where: { id: storeId }, data: { status: "REJECTED", rejectReason: ownerReason } });
+      await tx.storeVerification.update({
+        where: { id: row.id },
+        data: {
+          // falha, e não parecer: assim o painel, o admin e o cron conferem de novo (needsVerification)
+          ...(changed ? { status: "ERROR", outcome: "REVIEW", error: CHANGED_ERROR } : { status: "DONE", outcome }),
+          verdict: result.verdict.verdict,
+          confidence: result.verdict.confidence,
+          risk: result.verdict.risk,
+          prohibited: result.verdict.prohibited,
+          summary: result.verdict.summary,
+          checks: [...baseChecks, ...points],
+          sources: result.sources,
+          model: result.model,
+          finishedAt: new Date(),
+        },
       });
-      approved = done.count > 0;
-      if (approved) {
-        // rodando depois da página (after) o Next pode recusar a revalidação: o cache curto expira sozinho
-        try {
-          revalidatePath("/", "layout");
-        } catch {}
-        await notifyOwnerApproved(store);
-      }
-    }
+      return { changed, approved, rejected };
+    });
 
-    let rejected = false;
-    if (outcome === "AUTO_REJECTED" && pending) {
-      const ownerReason = result.verdict.owner_message || "Não conseguimos confirmar os dados do cadastro.";
-      const done = await db.store.updateMany({
-        where: { id: storeId, status: "PENDING" },
-        data: { status: "REJECTED", rejectReason: ownerReason },
-      });
-      rejected = done.count > 0;
-      if (rejected) await notifyOwnerRejected(store, ownerReason);
+    if (approved) {
+      // rodando depois da página (after) o Next pode recusar a revalidação: o cache curto expira sozinho
+      try {
+        revalidatePath("/", "layout");
+      } catch {}
+      await notifyOwnerApproved(store);
     }
+    if (rejected) await notifyOwnerRejected(store, ownerReason);
 
     const reason = facts.hardFlags[0] ?? (result.verdict.prohibited ? "Pode vender algo proibido." : result.verdict.summary);
     // loja já no ar reconferida depois de editar: nunca sai do ar sozinha; com problema, o admin revisa
@@ -282,6 +296,17 @@ export async function verifyStore(storeId: string, opts: { force?: boolean; clie
         url: link,
         tag: `vitraa-loja-${storeId}`,
       });
+    if (changed) {
+      // como numa falha: só a primeira vez avisa, porque a nova conferência é automática
+      if (pending && !hadResult && !hadError)
+        await notifyAdmins({
+          title: `Loja nova para revisar · ${store.name}`,
+          body: "O lojista mudou os dados durante a verificação. Ela vai ser refeita sozinha. Se quiser, confira e aprove.",
+          url: link,
+          tag: `vitraa-loja-${storeId}`,
+        });
+      return { outcome: "REVIEW" as Outcome, changed, approved, rejected, flagged };
+    }
     if (rejected)
       await notifyAdmins({
         title: `Loja recusada pelo agente · ${store.name}`,

@@ -15,6 +15,8 @@ import { db } from "@/lib/db";
 import { STORE_STATUS_LABEL, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_LABEL, TRANSACTION_STATUS_LABEL, type StoreStatus, type SubscriptionStatus, type TransactionStatus } from "@/lib/constants";
 import { date, dateTime, money, number, phone, toDateInput } from "@/lib/format";
 import { approveStore, deleteStore, rejectStore, setStoreStatus, setStoreVerified, updateStoreSubscription } from "../actions";
+import { setStoreCity } from "../city-actions";
+import { SERVED_CITIES, servedCityByName } from "@/lib/served-cities";
 import { ToneStatCard } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { VerificationCard } from "@/components/admin/verification-card";
@@ -212,6 +214,30 @@ export default async function StoreDetailPage({ params }: PageProps<"/admin/loja
                   value={s.termsAcceptedAt ? `${dateTime(s.termsAcceptedAt)} · versão ${s.termsVersion}` : "Sem registro (anterior ao aceite ou criada pelo admin)"}
                 />
               </dl>
+              {!deleted && (
+                <ActionForm action={setStoreCity} className="mt-5 border-t border-line pt-4">
+                  <input type="hidden" name="id" value={s.id} />
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Field label="Corrigir a cidade" className="min-w-0 flex-1 basis-52">
+                      {/* a chave refaz o campo quando a cidade muda (senão ele volta a mostrar a antiga) */}
+                      <Select key={`${s.city}-${s.state}`} name="cityId" defaultValue={servedCityByName(s.city, s.state)?.id ?? ""} required>
+                        <option value="" disabled>
+                          Escolha a cidade
+                        </option>
+                        {SERVED_CITIES.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} - {c.uf}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <ConfirmSubmit size="md" className="h-11" confirm="A loja passa a aparecer só nessa cidade. Trocar?" confirmLabel="Trocar" confirmVariant="primary">
+                      Trocar cidade
+                    </ConfirmSubmit>
+                  </div>
+                  <p className="mt-2 text-[12px] text-fg-3">A loja muda de vitrine, o horário segue o relógio da cidade e o ponto no mapa é procurado de novo.</p>
+                </ActionForm>
+              )}
               <div className="mt-5 flex flex-wrap gap-2">
                 <Badge><Package className="size-3" /> {s._count.products} produtos</Badge>
                 {(s.sellsVehicles || s._count.vehicles > 0) && <Badge><Car className="size-3" /> {s._count.vehicles} veículos</Badge>}

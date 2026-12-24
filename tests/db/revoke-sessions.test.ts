@@ -1,8 +1,13 @@
 /** Celular perdido: derrubar as sessões também corta os avisos (push) nos aparelhos antigos. */
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { setPasswordAndRotateSession } from "@/lib/auth";
 import { revokeAllSessions } from "@/lib/revoke";
+import { createAuthLink, findAuthToken } from "@/lib/tokens";
+
+// troca de senha renova a sessão deste aparelho (cookie); fora de uma requisição, um pote falso
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => undefined, delete: () => undefined }) }));
 
 const TAG = `revoke-${randomUUID().slice(0, 8)}`;
 
@@ -37,5 +42,22 @@ describe("revokeAllSessions", () => {
     await revokeAllSessions(u.id);
     expect(await db.orderWatch.count({ where: { orderId: o.id } })).toBe(0);
     await db.order.delete({ where: { id: o.id } });
+  });
+});
+
+describe("setPasswordAndRotateSession", () => {
+  it("senha nova: convite e link de senha mandados antes deixam de abrir a conta", async () => {
+    const u = await db.user.create({ data: { email: `${TAG}-d@teste.vitraa`, name: "D", passwordHash: "x" } });
+    const raw = (url: string) => url.split("/").at(-1)!;
+    const invite = raw((await createAuthLink(u.id, "INVITE")).url);
+    const reset = raw((await createAuthLink(u.id, "RESET")).url);
+    expect(await findAuthToken(invite)).not.toBeNull();
+
+    await setPasswordAndRotateSession(u.id, "uma-senha-nova-9");
+
+    expect(await findAuthToken(invite)).toBeNull();
+    expect(await findAuthToken(reset)).toBeNull();
+    const after = await db.user.findUniqueOrThrow({ where: { id: u.id } });
+    expect(after).toMatchObject({ passwordSet: true, sessionVersion: u.sessionVersion + 1 });
   });
 });

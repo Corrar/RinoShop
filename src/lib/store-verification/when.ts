@@ -20,9 +20,22 @@ export function signupVerification(status: string, agentOn: boolean): SignupVeri
   return agentOn ? "after-look" : "now";
 }
 
-type Look = { name: string; tagline: string | null; description: string | null; logoUrl: string | null; coverUrl: string | null };
+type Look = { name: string | null; tagline: string | null; description: string | null; logoUrl: string | null; coverUrl: string | null };
 const LIVE_FIELDS = ["name", "tagline", "description", "logoUrl", "coverUrl"] as const;
 
 export function liveRecheckNeeded(before: Look, after: Look): boolean {
   return LIVE_FIELDS.some((k) => (before[k] ?? "") !== (after[k] ?? ""));
+}
+
+/**
+ * O que a verificação confere na loja em análise. Mudou um destes, o parecer anterior não vale:
+ * a edição pede outra conferência e a que estava rodando não aprova nem recusa (ver run.ts).
+ */
+export const KEY_FIELDS = [
+  "name", "tagline", "description", "logoUrl", "coverUrl", "whatsapp", "phone", "instagram", "facebook", "website", "address", "neighborhood", "categoryId",
+] as const;
+export type KeyFields = Record<(typeof KEY_FIELDS)[number], string | null>;
+
+export function keyFieldsChanged(before: KeyFields, after: KeyFields): boolean {
+  return KEY_FIELDS.some((k) => (before[k] ?? null) !== (after[k] ?? null));
 }

@@ -5,8 +5,11 @@ import { loyaltyRules, rewardLabel, stampCheck } from "./loyalty";
 import { awardStamp, getLoyaltyCard, getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { money } from "./format";
 import { tokenMatches } from "./orders";
+import { rewardReferral } from "./referral";
+import { isStaffOf } from "./store-team";
+import { storeZone } from "./store-zone";
 
-/** Pedido feito sem conta ainda vale selo por este tempo depois de concluído */
+/** Pedido feito sem conta ainda vale selo (e a indicação do amigo) por este tempo depois de concluído */
 const CLAIM_STAMP_DAYS = 30;
 
 const load = (orderId: string) =>
@@ -24,7 +27,7 @@ const load = (orderId: string) =>
           loyaltyDiscount: true,
           completedAt: true,
           storeId: true,
-          store: { select: { slug: true, name: true, status: true, deletedAt: true, ...loyaltyStoreSelect } },
+          store: { select: { slug: true, name: true, status: true, deletedAt: true, state: true, ...loyaltyStoreSelect } },
         },
       });
 type Loaded = NonNullable<Awaited<ReturnType<typeof load>>>;
@@ -64,6 +67,9 @@ export async function claimOrder(orderId: string, token: string | null, userId: 
       return null;
     });
     if (r?.stamped) inBackground(() => syncWalletCard(r.cardId, r.earned ? "REWARD" : "STAMP"));
+    // amigo indicado que pediu sem entrar na conta: ao concluir não havia de quem lembrar, então o
+    // prêmio de quem indicou sai agora (só para pedido concluído, uma vez só)
+    await rewardReferral(o.id).catch((e) => console.error(JSON.stringify({ level: "error", event: "referral_claim", orderId: o.id, message: String(e) })));
   }
   return { ok: true, slug: o.store.slug };
 }
@@ -78,8 +84,16 @@ export async function guestStampOffer(orderId: string, viewerId: string | null):
   const check = stampCheck(
     rules,
     // sem login ainda não há conta: confere o resto da regra
-    { userId: viewerId ?? "visitante", ownerId: o.store.ownerId, subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0, completedAt: o.completedAt ?? new Date() },
+    {
+      userId: viewerId ?? "visitante",
+      ownerId: o.store.ownerId,
+      staff: viewerId ? await isStaffOf(viewerId, o.storeId) : false,
+      subtotal: o.subtotal,
+      usedReward: o.loyaltyDiscount > 0,
+      completedAt: o.completedAt ?? new Date(),
+    },
     card?.lastStampAt ?? null,
+    storeZone(o.store.state),
   );
   if (!check.ok) return null;
   const product = rules.rewardType === "PRODUCT" ? await getRewardProduct(o.storeId, rules.rewardProductId) : null;

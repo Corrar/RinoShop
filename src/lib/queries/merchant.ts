@@ -29,9 +29,10 @@ export function resolvePeriod(raw: string | string[] | undefined) {
 }
 
 const DAY = 86_400_000;
-export function periodStart(days: number | null, now = new Date()): Date | null {
+/** Começo do período, à meia-noite no relógio da loja */
+export function periodStart(days: number | null, now = new Date(), tz: StoreZone = DEFAULT_ZONE): Date | null {
   if (!days) return null;
-  return dayStart(localDayKey(new Date(now.getTime() - (days - 1) * DAY)));
+  return dayStart(localDayKey(new Date(now.getTime() - (days - 1) * DAY), tz), tz);
 }
 
 // ---------------------------------------------------------------------------
@@ -64,8 +65,8 @@ const TYPE_FIELD: Record<string, keyof ChannelStats | undefined> = {
   SHARE: "shares",
 };
 
-export async function getChannelSummary(storeId: string, days: number | null) {
-  const since = periodStart(days);
+export async function getChannelSummary(storeId: string, days: number | null, tz: StoreZone = DEFAULT_ZONE) {
+  const since = periodStart(days, undefined, tz);
   const groups = await db.storeEvent.groupBy({
     by: ["source", "type"],
     where: { storeId, ...(since ? { createdAt: { gte: since } } : {}) },
@@ -111,17 +112,17 @@ export async function getChannelSummary(storeId: string, days: number | null) {
 // ---------------------------------------------------------------------------
 export type DailyPoint = { day: string; label: string; views: number; contacts: number; coupons: number };
 
-export async function getDailySeries(storeId: string, days: number | null): Promise<DailyPoint[]> {
+export async function getDailySeries(storeId: string, days: number | null, tz: StoreZone = DEFAULT_ZONE): Promise<DailyPoint[]> {
   const now = new Date();
-  let since = periodStart(days, now);
+  let since = periodStart(days, now, tz);
   if (!since) {
     const first = await db.storeEvent.findFirst({
       where: { storeId },
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     });
-    const floor = periodStart(365, now)!;
-    since = first ? new Date(Math.max(dayStart(localDayKey(first.createdAt)).getTime(), floor.getTime())) : periodStart(30, now)!;
+    const floor = periodStart(365, now, tz)!;
+    since = first ? new Date(Math.max(dayStart(localDayKey(first.createdAt, tz), tz).getTime(), floor.getTime())) : periodStart(30, now, tz)!;
   }
   const events = await db.storeEvent.findMany({
     where: {
@@ -135,7 +136,7 @@ export async function getDailySeries(storeId: string, days: number | null): Prom
   const points = new Map<string, DailyPoint>();
   const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" });
   for (let t = since.getTime(); t <= now.getTime(); t += DAY) {
-    const key = localDayKey(new Date(t + 1));
+    const key = localDayKey(new Date(t + 1), tz);
     if (!points.has(key))
       points.set(key, {
         day: key,
@@ -146,7 +147,7 @@ export async function getDailySeries(storeId: string, days: number | null): Prom
       });
   }
   for (const e of events) {
-    const p = points.get(localDayKey(e.createdAt));
+    const p = points.get(localDayKey(e.createdAt, tz));
     if (!p) continue;
     if (e.type === "VIEW") p.views++;
     else if (e.type === "COUPON_COPY") p.coupons++;
@@ -167,8 +168,8 @@ export async function getCouponCopies(storeId: string, since?: Date | null) {
   return new Map(rows.map((r) => [r.refId!, r._count._all]));
 }
 
-export async function getRefBreakdown(storeId: string, days: number | null) {
-  const since = periodStart(days);
+export async function getRefBreakdown(storeId: string, days: number | null, tz: StoreZone = DEFAULT_ZONE) {
+  const since = periodStart(days, undefined, tz);
   const [coupons, copies, promotions, untagged] = await Promise.all([
     db.coupon.findMany({ where: { storeId, userId: null }, orderBy: { createdAt: "desc" } }),
     getCouponCopies(storeId, since),
@@ -213,10 +214,10 @@ export async function getAdRemainingSlots(adProductId: string, maxActive: number
   return remainingSlots(await adSpans(adProductId, start, end), maxActive, start, end);
 }
 
-/** Destaques que ocupam vaga deste tipo e cruzam o período */
+/** Destaques que ocupam vaga deste tipo e cruzam o período (os de loja excluída não aparecem mais: não ocupam) */
 export async function adSpans(adProductId: string, start: Date, end: Date) {
   return db.promotion.findMany({
-    where: { adProductId, status: { in: SLOT_STATUSES }, startsAt: { lt: end }, endsAt: { gt: start } },
+    where: { adProductId, status: { in: SLOT_STATUSES }, store: { deletedAt: null }, startsAt: { lt: end }, endsAt: { gt: start } },
     select: { startsAt: true, endsAt: true },
   });
 }
@@ -271,7 +272,7 @@ export type OrderInsights = {
 };
 
 export async function getOrderInsights(storeId: string, days: number | null, tz: StoreZone = DEFAULT_ZONE): Promise<OrderInsights> {
-  const since = periodStart(days);
+  const since = periodStart(days, undefined, tz);
   const range = since ? { createdAt: { gte: since } } : {};
   const prevRange = since && days ? { createdAt: { gte: new Date(since.getTime() - days * DAY), lt: since } } : null;
 

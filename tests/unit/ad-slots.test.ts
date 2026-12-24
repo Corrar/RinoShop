@@ -14,6 +14,12 @@ describe("remainingSlots: vagas livres no pior dia do período", () => {
     expect(remainingSlots(busy, 3, at(5), at(7))).toBe(3);
     expect(remainingSlots(busy, 3, at(0), at(2))).toBe(2);
   });
+  it("destaque que acaba quando o outro começa usa a mesma vaga, mesmo contando a partir das 11h", () => {
+    const eleven = new Date(d0.getTime() + 11 * 3_600_000);
+    expect(remainingSlots([span(0, 3), span(3, 6)], 2, eleven, at(6))).toBe(1);
+    // os dois ao mesmo tempo por algumas horas contam, mesmo no meio do período
+    expect(remainingSlots([span(0, 3), { startsAt: new Date(at(3).getTime() - 3_600_000), endsAt: at(6) }], 2, eleven, at(6))).toBe(0);
+  });
   it("nunca fica negativo", () => expect(remainingSlots([span(0, 2), span(0, 2)], 1, at(0), at(1))).toBe(0));
 });
 

@@ -42,6 +42,8 @@ describe("setUserRole", () => {
     const r = await setUserRole({ ok: false, message: "" }, fd({ id: m.id, role: "CUSTOMER" }));
     expect(r?.ok).toBe(false);
     expect(r?.message).toContain("Loja do Teste");
+    // suspender não basta (a loja suspensa pode voltar ao ar): o aviso não pode prometer isso
+    expect(r?.message).not.toMatch(/suspend/i);
     expect((await db.user.findUniqueOrThrow({ where: { id: m.id } })).role).toBe("MERCHANT");
 
     // loja excluída: pode

@@ -25,7 +25,7 @@ export async function saveImportRows(
       await lockStore(tx, storeId);
       const existing = await tx.product.findMany({
         where: { storeId },
-        select: { id: true, name: true, sortOrder: true, requiresPrescription: true, promoPrice: true },
+        select: { id: true, name: true, sortOrder: true, requiresPrescription: true, promoPrice: true, priceType: true },
       });
       const byName = new Map(existing.map((p) => [normalize(p.name), p]));
       const toUpdate = rows.filter((r) => byName.has(normalize(r.name)));
@@ -48,7 +48,8 @@ export async function saveImportRows(
             // remédio de receita não pode ter promoção (Anvisa)
             promoPrice: cur.requiresPrescription ? null : promo,
             ...(r.description ? { description: r.description } : {}),
-            ...(r.priceType ? { priceType: r.priceType } : {}),
+            // preço escrito num item sob orçamento é para aparecer: vira preço fixo ("a partir de" continua)
+            ...(r.priceType ? { priceType: r.priceType } : cur.priceType === "QUOTE" && r.price > 0 ? { priceType: "FIXED" } : {}),
           },
         });
       }

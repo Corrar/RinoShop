@@ -1,8 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { checkAppSecret, checkAssets, exchangeCode, requestSync, subscribeApp, WhatsAppApiError } from "./api";
+import { checkAppSecret, checkAssets, exchangeCode, requestSync, subscribeApp, unsubscribeApp, WhatsAppApiError } from "./api";
 import { signupEnabled, testNumberFor, whatsappOpenFor } from "./config";
-import { saveConnection, WhatsAppError } from "./store";
+import { connByStore, disconnectStore, otherHolder, saveConnection, WhatsAppError } from "./store";
 
 /* ==========================================================================
    Fim do Cadastro Incorporado: o navegador do lojista manda o código (vale 5 min) e os ids
@@ -35,8 +35,8 @@ export async function connectStoreWhatsApp(storeId: string, input: Partial<Conne
   if (!store || !signupEnabled() || !whatsappOpenFor(store.slug)) return fail("A conexão com o WhatsApp ainda não está disponível.");
   if (!validConnectInput(input)) return fail("Os dados do cadastro vieram incompletos. Toque em Conectar de novo.");
 
-  const owner = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { storeId: true, status: true } });
-  if (owner && owner.storeId !== storeId && owner.status === "CONNECTED") return fail("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
+  const other = await otherHolder(input.phoneNumberId, storeId);
+  if (other && !other.free) return fail("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
 
   let token: string;
   try {
@@ -78,6 +78,22 @@ export async function connectTestNumber(storeId: string): Promise<ConnectResult>
     return fail("A Meta não aceitou a chave ou os números de identificação do teste. Confira as variáveis WHATSAPP_TEST_ na Vercel.");
   }
   return { ok: true, message: "Número de teste conectado." };
+}
+
+/**
+ * Desliga o WhatsApp da loja (painel, ou loja que saiu do Vitraa): pede à Meta para parar de mandar as
+ * mensagens dos clientes e só então apaga o token, que é o único que pode pedir isso. A assinatura é
+ * da conta (WABA): se outra loja conectada usa a mesma, ela fica. Falha na Meta não segura a desconexão.
+ */
+export async function disconnectStoreWhatsApp(storeId: string) {
+  try {
+    const conn = await connByStore(storeId);
+    const shared = conn && (await db.storeWhatsApp.count({ where: { wabaId: conn.wabaId, status: "CONNECTED", storeId: { not: storeId } } }));
+    if (conn && !shared) await unsubscribeApp(conn.token, conn.wabaId);
+  } catch (e) {
+    console.error(JSON.stringify({ event: "wa_unsubscribe_failed", error: e instanceof Error ? e.message : "erro" }));
+  }
+  await disconnectStore(storeId);
 }
 
 function logFail(step: string, e: unknown) {

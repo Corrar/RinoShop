@@ -166,20 +166,23 @@ export function OrderTracker({
     if (!live) return;
     let stop = false;
     let timer: number | undefined;
+    // cada ciclo novo aposenta o anterior: voltar à aba com uma consulta no ar não deixa dois rodando
+    let gen = 0;
     const url = `/api/pedido/${order.id}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
     const tick = async () => {
+      const run = ++gen;
       if (document.visibilityState === "visible") {
         try {
           const r = await fetch(url, { cache: "no-store" });
           if (r.ok) {
             const next = (await r.json()) as Snapshot;
-            if (!stop) setSnap((prev) => (prev.updatedAt === next.updatedAt ? prev : next));
+            if (!stop && run === gen) setSnap((prev) => (prev.updatedAt === next.updatedAt ? prev : next));
           }
         } catch {
           /* sem rede: tenta de novo no próximo ciclo */
         }
       }
-      if (!stop) timer = window.setTimeout(tick, 8000);
+      if (!stop && run === gen) timer = window.setTimeout(tick, 8000);
     };
     timer = window.setTimeout(tick, 8000);
     const onVisible = () => {

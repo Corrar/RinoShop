@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { TERMS_VERSION } from "@/lib/legal";
 import { advanceOrder, createAppOrder, getTrackedOrder, trackingSnapshot } from "@/lib/orders";
-import { remindStoreIfWaiting } from "@/lib/push";
+import { remindDueScheduled, remindStoreIfWaiting } from "@/lib/push";
 import { slotDay } from "@/lib/preferred-slot";
 
 const mark = `ag-${randomUUID().slice(0, 8)}`;
@@ -24,10 +24,10 @@ let lead: { id: string };
 let service: { id: string };
 let serviceProduct: { id: string };
 
-const place = (preferredSlot: string | null, storeId = store.id, productId = product.id) =>
+const place = (preferredSlot: string | null, storeId = store.id, productId = product.id, idemKey: string = randomUUID()) =>
   createAppOrder(
     {
-      idemKey: randomUUID(),
+      idemKey,
       storeId,
       lines: [{ productId, qty: 1, note: "" }],
       mode: "PICKUP",
@@ -103,6 +103,34 @@ describe("criar", () => {
   });
 });
 
+describe("reenvio depois de a rede cair", () => {
+  it("mesmo horário: o mesmo pedido; outro horário: avisa que o que chegou é o primeiro", async () => {
+    const key = randomUUID();
+    const a = await place(`${tomorrow}|18:30`, store.id, product.id, key);
+    const same = await place(`${tomorrow}|18:30`, store.id, product.id, key);
+    expect([same.id, same.changed]).toEqual([a.id, undefined]);
+    const other = await place(`${tomorrow}|20:00`, store.id, product.id, key);
+    expect([other.id, other.changed]).toEqual([a.id, true]);
+    expect((await place(null, store.id, product.id, key)).changed).toBe(true);
+    expect((await db.order.findUniqueOrThrow({ where: { id: a.id }, select: { preferredSlot: true } })).preferredSlot).toBe(`${tomorrow}|18:30`);
+  });
+  it("horário que já passou quando o reenvio chega: continua igual", async () => {
+    const key = randomUUID();
+    const a = await place(`${tomorrow}|18:30`, store.id, product.id, key);
+    const past = `${slotDay(new Date(), -1)}|18:30`;
+    await db.order.update({ where: { id: a.id }, data: { preferredSlot: past } });
+    expect((await place(past, store.id, product.id, key)).changed).toBeFalsy();
+  });
+  it("entrou para agora (sem horário) e o reenvio pede um horário: avisa", async () => {
+    const key = randomUUID();
+    const a = await place(`${tomorrow}|18:30`, store.id, product.id, key);
+    await db.order.update({ where: { id: a.id }, data: { preferredSlot: null } });
+    expect((await place(`${tomorrow}|18:30`, store.id, product.id, key)).changed).toBe(true);
+    // dia que já tinha passado no primeiro envio: o servidor gravou sem horário, não é mudança
+    expect((await place(`${slotDay(new Date(), -1)}|18:30`, store.id, product.id, key)).changed).toBeFalsy();
+  });
+});
+
 describe("lembrar a loja", () => {
   it("novo: não lembra com ela fechada; lembra quando abrir", async () => {
     const o = await place(`${tomorrow}|19:00`);
@@ -117,5 +145,27 @@ describe("lembrar a loja", () => {
     expect(await remindStoreIfWaiting(o.id, at("20:00"))).toBe(false);
     expect(await remindStoreIfWaiting(o.id, at("20:20"))).toBe(true);
     expect(await remindStoreIfWaiting(o.id, at("20:25"))).toBe(false);
+  });
+  it("painel aberto: acha os agendados na hora de preparar, uma vez cada", async () => {
+    await db.order.deleteMany({ where: { storeId: store.id } });
+    const mk = async (time: string, accept = true) => {
+      const o = await place(`${tomorrow}|${time}`);
+      if (accept) await advanceOrder(store.id, o.id, "NEW");
+      return o.id;
+    };
+    const [due, , fresh, old] = [await mk("19:00"), await mk("21:00"), await mk("19:30", false), await mk("20:00")];
+    // aceito e esquecido há dias: não toca hoje
+    await db.order.update({ where: { id: old }, data: { preferredSlot: `${slotDay(new Date(), -3)}|20:00` } });
+    const shop = { id: store.id, state: "SP" };
+    const marked = async () => (await db.order.findMany({ where: { storeId: store.id, storeRemindedAt: { not: null } }, select: { id: true } })).map((o) => o.id);
+    expect(await remindDueScheduled(shop, at("18:10"))).toBe(0);
+    const [a, b] = await Promise.all([remindDueScheduled(shop, at("18:20")), remindDueScheduled(shop, at("18:20"))]);
+    expect(a + b).toBe(1);
+    expect(await marked()).toEqual([due]);
+    expect(await remindDueScheduled(shop, at("18:50"))).toBe(0);
+    expect(await marked()).not.toContain(fresh);
+    // aceito já na hora de preparar: a loja acabou de ver, não precisa do aviso
+    await db.order.update({ where: { id: fresh }, data: { status: "ACCEPTED", acceptedAt: at("18:55") } });
+    expect(await remindDueScheduled(shop, at("18:56"))).toBe(0);
   });
 });

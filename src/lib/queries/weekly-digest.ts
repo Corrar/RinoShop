@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sendPushToUser } from "@/lib/push";
 import { readinessCounts } from "@/lib/queries/readiness";
 import { checklistItems } from "@/lib/store-readiness";
+import { STORE_ZONES, zoneStoreWhere, type StoreZone } from "@/lib/store-zone";
 import { digestWeek, weeklyDigestPush, type WeekStats } from "@/lib/weekly-digest";
 
 /** aviso de rotina: o celular pode estar desligado de manhã; vale até o fim do dia */
@@ -22,12 +23,26 @@ export async function sendWeeklyDigests({
   budgetMs = Number.POSITIVE_INFINITY,
 }: { now?: Date; storeIds?: string[]; budgetMs?: number } = {}) {
   const started = Date.now();
-  const { since, until } = digestWeek(now);
+  const result = { sent: 0, skipped: 0, failed: 0, remaining: 0 };
+  // a semana é no relógio de cada loja: uma volta por fuso
+  for (const tz of STORE_ZONES) await sendZone(tz, now, storeIds, () => Date.now() - started >= budgetMs, result);
+  return result;
+}
+
+async function sendZone(
+  tz: StoreZone,
+  now: Date,
+  storeIds: string[] | undefined,
+  outOfTime: () => boolean,
+  result: { sent: number; skipped: number; failed: number; remaining: number },
+) {
+  const { since, until } = digestWeek(now, tz);
   // já recebeu nesta rodada: marca a partir da meia-noite de hoje
   const due = until;
   const stores = await db.store.findMany({
     where: {
       ...(storeIds ? { id: { in: storeIds } } : {}),
+      ...zoneStoreWhere(tz),
       status: "ACTIVE",
       deletedAt: null,
       isTest: false,
@@ -48,8 +63,7 @@ export async function sendWeeklyDigests({
       sellsVehicles: true,
     },
   });
-  const result = { sent: 0, skipped: 0, failed: 0, remaining: 0 };
-  if (!stores.length) return result;
+  if (!stores.length) return;
 
   const ids = stores.map((s) => s.id);
   const inWeek = { storeId: { in: ids }, createdAt: { gte: since, lt: until } };
@@ -71,7 +85,7 @@ export async function sendWeeklyDigests({
   const [v, c, o] = [views, contacts, orders].map(index);
 
   async function one(s: (typeof stores)[number]) {
-    if (Date.now() - started >= budgetMs) {
+    if (outOfTime()) {
       result.remaining++;
       return;
     }
@@ -100,5 +114,4 @@ export async function sendWeeklyDigests({
   }
 
   for (let i = 0; i < stores.length; i += BATCH) await Promise.all(stores.slice(i, i + BATCH).map(one));
-  return result;
 }

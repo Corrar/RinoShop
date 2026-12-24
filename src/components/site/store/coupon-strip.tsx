@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { copyText } from "@/components/site/copy-code-button";
+import { toast as notice } from "@/components/ui/toast";
 import { couponPillText } from "@/components/site/bits";
 import { track } from "@/components/site/track";
 import { expiresLabel } from "@/components/site/coupon-stub";
@@ -35,7 +36,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
   const [copied, setCopied] = useState(false);
   const applied = coupon?.id === c.id;
   const ends = c.endsAt ? new Date(c.endsAt) : null;
-  const label = expiresLabel(ends);
+  const label = expiresLabel(ends, undefined, store.tz);
   const soon = /hoje|amanhã|em [1-2] dias/.test(label);
 
   return (
@@ -88,7 +89,10 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
         <button
           type="button"
           onClick={async () => {
-            await copyText(c.code);
+            if (!(await copyText(c.code))) {
+              notice.error(`Não deu para copiar automaticamente. O código é ${c.code}.`);
+              return;
+            }
             track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1800);

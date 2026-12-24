@@ -7,7 +7,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { gatherFacts, lookupCnpj, samePerson } from "@/lib/store-verification/checks";
-import { decide, MAX_ATTEMPTS, needsVerification, resumePendingVerifications, verifyStore } from "@/lib/store-verification/run";
+import { decide, MAX_ATTEMPTS, needsVerification, resumePendingVerifications, verificationRunning, verifyStore } from "@/lib/store-verification/run";
 import { runVerificationAgent } from "@/lib/store-verification/agent";
 import { GET as cronGet } from "@/app/api/cron/verificacao/route";
 
@@ -52,13 +52,15 @@ async function newStore(data: Partial<StoreData> = {}) {
 
 type Reply = Partial<Anthropic.Beta.Messages.BetaMessage>;
 /** cliente falso: devolve as respostas na ordem e guarda os pedidos */
-function fakeClient(replies: Reply[]) {
+function fakeClient(replies: Reply[], during?: () => Promise<unknown>) {
   const calls: Record<string, unknown>[] = [];
   const client = {
     beta: {
       messages: {
         create: async (params: Record<string, unknown>) => {
           calls.push(JSON.parse(JSON.stringify(params)));
+          // o lojista mexe na loja enquanto o agente confere
+          if (during) await during();
           const r = replies.shift();
           if (!r) throw new Error("sem resposta");
           return { model: "claude-opus-5-5", content: [], stop_reason: "end_turn", ...r };
@@ -491,6 +493,76 @@ describe("verifyStore", () => {
     const { calls, client } = fakeClient([verdict("APPROVE")]);
     expect(await verifyStore(id, { client })).toBeNull();
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("loja editada enquanto o agente confere", () => {
+  const last = (id: string) => db.storeVerification.findFirstOrThrow({ where: { storeId: id }, orderBy: { createdAt: "desc" } });
+  const status = async (id: string) => (await db.store.findUniqueOrThrow({ where: { id } })).status;
+  const edit = (id: string, data: { name?: string; logoUrl?: string; instagram?: string; phone?: string }) => () => db.store.update({ where: { id }, data });
+  /** passa a espera da nova tentativa */
+  const later = (id: string) => db.storeVerification.updateMany({ where: { storeId: id }, data: { createdAt: new Date(Date.now() - 20 * 60_000) } });
+
+  it("não aprova o que o agente não viu: a loja segue em análise e é conferida de novo com os dados novos", async () => {
+    const id = await newStore();
+    const r = await verifyStore(id, { client: fakeClient([verdict("APPROVE")], edit(id, { name: "Outra Coisa" })).client });
+    expect(r).toMatchObject({ outcome: "REVIEW", changed: true });
+    expect(await status(id)).toBe("PENDING");
+    expect(await last(id)).toMatchObject({ status: "ERROR", outcome: "REVIEW", error: expect.stringMatching(/mudou/) });
+    await later(id);
+    expect(await needsVerification(id)).toBe(true);
+    const again = fakeClient([verdict("APPROVE")]);
+    expect((await resumePendingVerifications({ only: [id], client: again.client })).ran).toBe(1);
+    expect(JSON.stringify(again.calls[0])).toContain("Outra Coisa");
+    expect(await status(id)).toBe("ACTIVE");
+  });
+
+  it("não recusa pelos dados antigos quem corrigiu no meio, e o parecer de revisar também é refeito", async () => {
+    const confirm = {
+      stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: "tu_2", name: "confirmar_recusa", input: { confirm: true, reason: "x" } }],
+    } as unknown as Reply;
+    const rejected = await newStore();
+    await verifyStore(rejected, { client: fakeClient([verdict("REJECT", 0.95), confirm], edit(rejected, { logoUrl: "/logo-nova.png" })).client });
+    expect(await status(rejected)).toBe("PENDING");
+    expect((await last(rejected)).status).toBe("ERROR");
+
+    const review = await newStore();
+    await verifyStore(review, { client: fakeClient([verdict("REVIEW", 0.7)], edit(review, { instagram: "doceria" })).client });
+    expect((await last(review)).status).toBe("ERROR");
+    await later(review);
+    expect(await needsVerification(review)).toBe(true);
+  });
+
+  it("mudou o que o agente não confere: aprova normalmente", async () => {
+    const id = await newStore();
+    await verifyStore(id, { client: fakeClient([verdict("APPROVE")], () => db.store.update({ where: { id }, data: { deliveryFee: 700 } })).client });
+    expect(await status(id)).toBe("ACTIVE");
+  });
+
+  it("loja no ar editada no meio: o cron confere de novo e ela não sai do ar", async () => {
+    const id = await newStore({ status: "ACTIVE" });
+    await verifyStore(id, { trigger: "edit", client: fakeClient([verdict("APPROVE")], edit(id, { name: "Nome Trocado" })).client });
+    expect((await last(id)).status).toBe("ERROR");
+    await later(id);
+    const again = fakeClient([verdict("REJECT", 0.9, "sem_cnpj", { risk: "alto", prohibited: true })]);
+    expect((await resumePendingVerifications({ only: [id], client: again.client })).ran).toBe(1);
+    expect(JSON.stringify(again.calls[0])).toContain("Nome Trocado");
+    expect(await last(id)).toMatchObject({ status: "DONE", trigger: "retry" });
+    expect(await status(id)).toBe("ACTIVE");
+    // telefone não é conferido em loja no ar
+    await verifyStore(id, { trigger: "edit", client: fakeClient([verdict("APPROVE")], edit(id, { phone: "1835821234" })).client });
+    expect((await last(id)).status).toBe("DONE");
+  });
+
+  it("verificationRunning: só enquanto uma conferência está mesmo em andamento", async () => {
+    const id = await newStore();
+    expect(await verificationRunning(id)).toBe(false);
+    const run = await db.storeVerification.create({ data: { storeId: id } });
+    expect(await verificationRunning(id)).toBe(true);
+    // morreu no caminho: não segura as próximas
+    await db.storeVerification.update({ where: { id: run.id }, data: { createdAt: new Date(Date.now() - 11 * 60_000) } });
+    expect(await verificationRunning(id)).toBe(false);
   });
 });
 

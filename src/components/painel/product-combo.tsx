@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Minus, Plus, Search } from "lucide-react";
+import { Check, Minus, Plus, Search, X } from "lucide-react";
 import { COMBO_ITEMS_MAX, COMBO_QTY_MAX, comboUnits, type ComboItem } from "@/lib/combo";
 import { money } from "@/lib/format";
 import { cn, normalize } from "@/lib/utils";
+import { splitCombo } from "./combo-lost";
 
 /** Produto que a loja pode pôr no combo */
 export type ComboChoice = { id: string; name: string; price: number; section: string };
@@ -15,17 +16,20 @@ export function ComboEditor({
   value,
   onChange,
   price,
+  lostNames = [],
 }: {
   choices: ComboChoice[];
   value: ComboItem[];
   onChange: (v: ComboItem[]) => void;
   /** preço do combo digitado no formulário (centavos) */
   price: number;
+  /** nome dos itens que ainda existem, mas não podem mais entrar no combo */
+  lostNames?: { id: string; name: string }[];
 }) {
   const [query, setQuery] = useState("");
   const qty = new Map(value.map((i) => [i.productId, i.qty]));
-  const full = value.length >= COMBO_ITEMS_MAX;
-  const apart = value.reduce((s, i) => s + (choices.find((c) => c.id === i.productId)?.price ?? 0) * i.qty, 0);
+  const { valid, lost, apart } = splitCombo(value, choices);
+  const full = valid.length >= COMBO_ITEMS_MAX;
   const token = normalize(query).trim();
   const shown = choices.filter((c) => !token || normalize(`${c.name} ${c.section}`).includes(token));
 
@@ -37,6 +41,34 @@ export function ComboEditor({
 
   return (
     <div className="grid gap-3">
+      {lost.length > 0 && (
+        <div role="status" className="grid gap-2 rounded-[20px] bg-[#FFF4DB] p-4">
+          <p className="text-[13px] leading-snug text-fg">
+            <b className="font-semibold text-ink">{lost.length === 1 ? "Um item não pode mais entrar no combo" : "Alguns itens não podem mais entrar no combo"}.</b>{" "}
+            Por isso o combo aparece esgotado para o cliente. Tire da lista e, se quiser, ponha outro no lugar.
+          </p>
+          <ul className="grid gap-1">
+            {lost.map((i) => {
+              const name = lostNames.find((p) => p.id === i.productId)?.name ?? "Produto que saiu do cardápio";
+              return (
+                <li key={i.productId} className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 text-[14.5px] font-semibold leading-snug text-ink">
+                    {i.qty}× {name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => set(i.productId, 0)}
+                    aria-label={`Tirar ${name} do combo`}
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-card px-4 text-[13px] font-semibold text-ink"
+                  >
+                    <X className="size-4" /> Tirar
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {choices.length > 8 && (
         <label className="flex h-12 items-center gap-2.5 rounded-full bg-sunken px-4">
           <Search className="size-[18px] shrink-0 text-fg-3" aria-hidden />
@@ -86,7 +118,7 @@ export function ComboEditor({
         })}
         {!shown.length && <li className="py-4 text-[13.5px] text-fg-2">Nenhum produto com esse nome.</li>}
       </ul>
-      {comboUnits(value) >= 2 ? (
+      {comboUnits(valid) >= 2 ? (
         <p role="status" className="flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
           <Check className="mt-px size-4 shrink-0 text-mint" strokeWidth={3} aria-hidden />
           <span>

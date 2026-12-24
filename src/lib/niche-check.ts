@@ -88,7 +88,7 @@ export async function askNiche(
 export type NicheDeps = {
   enabled: () => boolean;
   /** freio por aparelho e por dia (a tela é pública: o cadastro ainda não tem conta) */
-  limit: () => boolean;
+  limit: () => boolean | Promise<boolean>;
   categories: () => Promise<Cat[]>;
   ask: (term: string, cats: Cat[]) => Promise<NicheVerdict | null>;
   cache: Map<string, NicheVerdict>;
@@ -106,7 +106,7 @@ export async function handleNicheRequest(body: unknown, deps: NicheDeps): Promis
   if (!deps.enabled()) return { status: 200, json: { verdict: null } };
   const hit = deps.cache.get(key);
   if (hit) return { status: 200, json: { verdict: hit } };
-  if (!deps.limit()) return { status: 429, json: { error: "limite" } };
+  if (!(await deps.limit())) return { status: 429, json: { error: "limite" } };
   const verdict = await deps.ask(term, await deps.categories());
   if (verdict) {
     if (deps.cache.size >= CACHE_MAX) deps.cache.delete(deps.cache.keys().next().value!);

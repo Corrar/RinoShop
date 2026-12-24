@@ -49,6 +49,7 @@ import {
   answersKey,
   cleanLineAnswers,
   lineKey,
+  normalizeCode,
   OPTION_ID_MAX,
   isComboPart,
   resolveLines,
@@ -337,6 +338,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     served: mode !== "DELIVERY" || quote.served,
     couponCode: totals.coupon?.valid && coupon ? coupon.code : null,
     couponId: totals.coupon?.valid && coupon ? coupon.id : null,
+    /** cupom de brinde: o que a loja prometeu, copiado para o pedido (apagar o cupom depois não tira) */
+    giftTitle: totals.coupon?.valid ? totals.coupon.gift : null,
     /** pediu um cupom que não existe mais (esgotou, venceu ou foi pausado) */
     couponGone: Boolean(input.coupon) && !coupon && totals.rewardStatus !== "OK",
     /** cupom de uso único pedido sem conta (o WhatsApp digitado é fácil de trocar) */
@@ -470,29 +473,150 @@ export type PlacedOrder = {
   changed?: boolean;
 };
 
-type SavedSubmission = { items: unknown; mode: string | null; address: string; payment: string | null; total: number };
+const submissionSelect = {
+  id: true,
+  number: true,
+  tokenHash: true,
+  storeId: true,
+  subtotal: true,
+  total: true,
+  couponCode: true,
+  status: true,
+  userId: true,
+  items: true,
+  mode: true,
+  address: true,
+  reference: true,
+  payment: true,
+  changeFor: true,
+  customerPhone: true,
+  preferredSlot: true,
+  slotMinutes: true,
+  professionalId: true,
+  createdAt: true,
+  store: { select: { state: true, offersServices: true, category: { select: { slug: true } } } },
+} satisfies Prisma.OrderSelect;
+type SavedSubmission = Prisma.OrderGetPayload<{ select: typeof submissionSelect }>;
 
-/** itens comparáveis: produto, observação e opções, somando as quantidades das linhas iguais */
-function linesKey(lines: { productId: string; qty: number; note: string; options: string[] }[]) {
+type SentLine = { productId: string; qty: number; note: string; options: string[]; answers: string[] };
+/** produto, observação e opções da linha (sem as respostas) */
+const lineBase = (l: SentLine) => [l.productId, cleanNote(l.note), [...new Set(l.options)].sort().join(",")].join("|");
+
+/** itens comparáveis: produto, observação, opções e respostas, somando as quantidades das linhas iguais */
+function linesKey(lines: SentLine[]) {
   const sum = new Map<string, number>();
   for (const l of lines) {
-    const k = [l.productId, cleanNote(l.note), [...new Set(l.options)].sort().join(",")].join("|");
+    const k = `${lineBase(l)}|${JSON.stringify([...l.answers].sort())}`;
     sum.set(k, (sum.get(k) ?? 0) + l.qty);
   }
   return [...sum].map(([k, q]) => `${k}x${q}`).sort().join(";");
 }
 
-/** O reenvio é o mesmo pedido que já está gravado? (itens, entrega/retirada, endereço, pagamento e total) */
-function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
-  const savedLines = readOrderItems(saved.items).map((i) => ({ productId: i.productId, qty: i.qty, note: i.note, options: i.options.map((o) => o.id).filter((o) => !isComboPart(o)) }));
-  const sentLines = input.lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: (l.options ?? []).filter((o) => !isComboPart(o)) }));
+/**
+ * As respostas gravadas são as enviadas? As de perguntas que ainda existem têm de estar todas lá; as de
+ * perguntas que a loja apagou só explicam o que sobrou (podem ter sido apagadas antes ou depois do envio).
+ */
+function answersExplained(saved: string[], live: string[], stale: string[]) {
+  const rest = [...saved];
+  for (const a of live) {
+    const at = rest.indexOf(a);
+    if (at < 0) return false;
+    rest.splice(at, 1);
+  }
+  const old = [...stale];
+  return rest.every((a) => {
+    const at = old.indexOf(a);
+    if (at >= 0) old.splice(at, 1);
+    return at >= 0;
+  });
+}
+
+/** O cupom do reenvio é o do pedido gravado? O que muda o total já aparece no total; aqui importa o brinde. */
+async function sameCoupon(saved: SavedSubmission, input: CheckoutInput) {
+  const sent = normalizeCode(input.coupon);
+  if (saved.couponCode) return normalizeCode(saved.couponCode) === sent;
+  // com o prêmio do cartão o cupom não entra
+  if (!sent || input.useReward) return true;
+  // gravado sem cupom: só é mudança se ele teria valido no pedido. Abaixo do mínimo o servidor já ignorava.
+  const gifts = await db.coupon.findMany({ where: { storeId: saved.storeId, discountType: "GIFT" }, select: { code: true, minOrder: true } });
+  const gift = findCoupon(gifts, sent);
+  return !gift || saved.subtotal <= 0 || saved.subtotal < (gift.minOrder ?? 0);
+}
+
+/** O horário pedido é o que está gravado? Compara o escolhido, não o que ainda vale agora (a hora pode ter passado). */
+function sameSlot(saved: SavedSubmission, items: OrderItem[], raw: CheckoutInput["preferredSlot"]) {
+  const key = (v: string | null | undefined) => {
+    const s = parseSlot(v);
+    return s && `${s.day}|${s.time ?? s.period}`;
+  };
+  const sent = key(raw);
+  if (saved.preferredSlot || !sent) return key(saved.preferredSlot) === sent;
+  // gravado sem horário e o reenvio traz um: só é mudança se o servidor teria guardado o horário na hora do
+  // pedido. Dia fora do prazo e hora marcada numa sacola só de produtos (não ocupa a agenda) viram "sem horário".
+  if (!cleanSlot(raw, saved.createdAt, storeZone(saved.store.state))) return true;
+  const service = storeKindOf({ categorySlug: saved.store.category?.slug, offersServices: saved.store.offersServices }) === "service";
+  return service && parseSlot(raw)?.time !== undefined && bookingMinutes(items) === 0;
+}
+
+/** O reenvio é o mesmo pedido que já está gravado? (itens, respostas, horário, entrega, contato, pagamento, total e cupom) */
+async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
+  const items = readOrderItems(saved.items);
+  const savedLines = items.map((i) => ({
+    productId: i.productId,
+    qty: i.qty,
+    note: i.note,
+    options: i.options.map((o) => o.id).filter((o) => !isComboPart(o)),
+    answers: (i.answers ?? []).map((a) => a.a),
+  }));
+  // o pedido guarda pergunta e resposta; o aparelho manda o id da pergunta, que a loja pode ter apagado
+  const asked = input.lines.filter((l) => cleanLineAnswers(l.answers)).map((l) => l.productId);
+  const products = asked.length ? await db.product.findMany({ where: { id: { in: asked } }, select: { id: true, questions: true } }) : [];
+  const questions = new Map(products.map((p) => [p.id, new Set(parseQuestions(p.questions).map((q) => q.id))]));
+  const sentLines = input.lines.map((l, i) => {
+    const given = Object.entries(cleanLineAnswers(l.answers) ?? {});
+    const alive = (id: string) => questions.get(l.productId)?.has(id) ?? false;
+    const live = given.filter(([id]) => alive(id)).map(([, a]) => a);
+    const stale = given.filter(([id]) => !alive(id)).map(([, a]) => a);
+    const line = { productId: l.productId, qty: l.qty, note: l.note, options: (l.options ?? []).filter((o) => !isComboPart(o)), answers: live };
+    // o reenvio igual traz as linhas na mesma ordem: a da mesma posição vem primeiro
+    const own = [...savedLines.slice(i, i + 1), ...savedLines].find((s) => lineBase(s) === lineBase(line) && answersExplained(s.answers, live, stale));
+    return own ? { ...line, answers: own.answers } : line;
+  });
+  const professional = input.professionalId?.trim();
   return (
     linesKey(savedLines) === linesKey(sentLines) &&
     saved.mode === input.mode &&
-    (input.mode !== "DELIVERY" || saved.address === input.customer.address) &&
+    (input.mode !== "DELIVERY" || (saved.address === input.customer.address && saved.reference === input.customer.reference)) &&
+    saved.customerPhone === input.customer.phone &&
     saved.payment === input.payment &&
-    (input.expectedTotal == null || saved.total === input.expectedTotal)
+    // troco só vale no dinheiro (0 = sem troco)
+    (input.payment !== "CASH" || (saved.changeFor || null) === (input.changeFor || null)) &&
+    sameSlot(saved, items, input.preferredSlot) &&
+    // "sem preferência": quem atende foi escolhido pelo servidor
+    (!professional || !saved.slotMinutes || saved.professionalId === professional) &&
+    (input.expectedTotal == null || saved.total === input.expectedTotal) &&
+    (await sameCoupon(saved, input))
   );
+}
+
+/** O pedido já gravado com esta chave (null = a chave é nova), com `changed` se o reenvio mudou alguma coisa */
+async function placedBefore(input: CheckoutInput, userId: string | null): Promise<PlacedOrder | null> {
+  const saved = await db.order.findUnique({ where: { idemKey: input.idemKey }, select: submissionSelect });
+  if (!saved) return null;
+  const token = orderToken(input.idemKey);
+  // a chave nasce no aparelho: quem a tem fez o pedido. Pedido sem conta que se perdeu e o
+  // cliente entrou na conta antes de reenviar: é o mesmo pedido (antes virava um segundo).
+  // Pedido de uma conta continua fechado para outra.
+  if ((saved.userId !== null && saved.userId !== userId) || !saved.number || !tokenMatches(saved.tokenHash, token))
+    throw new OrderError("Pedido inválido.");
+  return {
+    id: saved.id,
+    number: saved.number,
+    token,
+    total: saved.total,
+    status: saved.status,
+    ...((await sameSubmission(saved, input)) ? {} : { changed: true }),
+  };
 }
 
 /**
@@ -502,27 +626,25 @@ function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
  * entre um envio e outro, ele vem com `changed` (o aparelho não pode mostrar a sacola nova).
  */
 export async function createAppOrder(input: CheckoutInput, userId: string | null): Promise<PlacedOrder> {
-  const existing = await db.order.findUnique({
-    where: { idemKey: input.idemKey },
-    select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true, items: true, mode: true, address: true, payment: true },
-  });
-  if (existing) {
-    const token = orderToken(input.idemKey);
-    // a chave nasce no aparelho: quem a tem fez o pedido. Pedido sem conta que se perdeu e o
-    // cliente entrou na conta antes de reenviar: é o mesmo pedido (antes virava um segundo).
-    // Pedido de uma conta continua fechado para outra.
-    if ((existing.userId !== null && existing.userId !== userId) || !existing.number || !tokenMatches(existing.tokenHash, token))
-      throw new OrderError("Pedido inválido.");
-    return {
-      id: existing.id,
-      number: existing.number,
-      token,
-      total: existing.total,
-      status: existing.status,
-      ...(sameSubmission(existing, input) ? {} : { changed: true }),
-    };
+  const existing = await placedBefore(input, userId);
+  if (existing) return existing;
+  let refusal: unknown = new OrderError("Não deu para confirmar o pedido. Toque em enviar de novo.");
+  try {
+    const created = await placeNew(input, userId);
+    if (created) return created;
+  } catch (e) {
+    if (!(e instanceof OrderError) && (e as { code?: string }).code !== "P2002") throw e;
+    refusal = e;
   }
+  // o outro envio com a mesma chave pode ter entrado no meio: a recusa ("esgotou", "cupom já usado",
+  // "horário ocupado") seria pelo próprio pedido do cliente. Devolve ele, com a conferência do reenvio.
+  const again = await placedBefore(input, userId);
+  if (again) return again;
+  throw refusal;
+}
 
+/** Confere e grava um pedido novo. null = outro envio com a mesma chave já gravou (nada foi escrito aqui). */
+async function placeNew(input: CheckoutInput, userId: string | null): Promise<PlacedOrder | null> {
   const priced = await priceOrder(input, userId);
   if (!priced.acceptingOrders) throw new OrderError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
   const { tz } = priced;
@@ -646,110 +768,99 @@ export async function createAppOrder(input: CheckoutInput, userId: string | null
   void _h;
   void _g;
   const token = orderToken(input.idemKey);
-  try {
-    const created = await retryLockConflict(() => db.$transaction(async (tx) => {
-      // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
-      // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
-      // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
-      // diferentes, dois envios juntos se esperavam para sempre e o banco derrubava um (deadlock).
-      // Também garante que dois envios juntos não pegam a mesma última vaga da agenda.
-      await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
-      if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId, input.customer.phone);
-      if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
-        throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
-      // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
-      if (periodAgenda) {
-        const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId, undefined, tz), slot);
-        if (refusal) throw new OrderError(refusal);
-      }
-      // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)
-      const slotQuery = timed
-        ? { ...timed, openingHours: priced.openingHours, step: priced.booking.step, minutes: slotMinutes, pros: priced.booking.pros, pro: professionalId, tz }
-        : null;
-      // fora do funcionamento, do passo, da folga de 30 min ou do dia da profissional: nunca esteve livre
-      if (slotQuery && !pickProfessional({ ...slotQuery, busy: [] })) throw new OrderError(BOOKING_GONE_MESSAGE);
-      const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId, undefined, tz) }) : null;
-      if (slotQuery && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
-      const pro = who && who !== "none" ? who : null;
-      // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
-      const stocked = await reserveStock(tx, priced.storeId, [
-        ...data.items,
-        ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})` }))),
-      ]);
-      const items = data.items.map((i) => ({
-        ...i,
-        stocked: stocked.has(i.productId),
-        ...(i.parts ? { parts: i.parts.map((p) => ({ ...p, stocked: stocked.has(p.productId) })) } : {}),
-      }));
-      const seq = await tx.store.update({
-        where: { id: priced.storeId },
-        data: { orderSeq: { increment: 1 } },
-        select: { orderSeq: true },
-      });
-      const order = await tx.order.create({
-        data: {
-          ...data,
-          items,
-          userId,
-          channel: "APP",
-          // o cliente concorda com os termos ao enviar (aviso acima do botão da sacola)
-          termsVersion: TERMS_VERSION,
-          number: seq.orderSeq,
-          status: "NEW",
-          tokenHash: hashOrderToken(token),
-          idemKey: input.idemKey,
-          customerName: input.customer.name,
-          customerPhone: input.customer.phone,
-          address: priced.mode === "DELIVERY" ? input.customer.address : "",
-          reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
-          payment: input.payment,
-          changeFor,
-          // Pix pelo app: a chave fica congelada no pedido (trocar a chave depois não muda este pedido)
-          pixKey: input.payment === "PIX" ? priced.pixKey : null,
-          // preferência do cliente (dia fora do prazo ou texto estranho vira "sem preferência")
-          preferredSlot: slot,
-          slotMinutes: timed ? slotMinutes : null,
-          professionalId: pro?.id ?? null,
-          professionalName: pro?.name ?? null,
-          lines: {
-            create: data.items.map((i) => ({
-              productId: i.productId,
-              name: i.name,
-              qty: i.qty,
-              unitPrice: i.unitPrice,
-              note: i.note,
-              options: i.options,
-            })),
-          },
-        },
-        select: { id: true, number: true, total: true, status: true },
-      });
-      // cada produto conta para o "Mais pedidos" da loja
-      const productIds = [...new Set(data.items.map((i) => i.productId))].slice(0, 20);
-      if (productIds.length)
-        await tx.storeEvent.createMany({
-          data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
-        });
-      return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
+  const created = await retryLockConflict(() => db.$transaction(async (tx) => {
+    // Ordem das travas, a mesma em todo pedido: loja, cupom, cartão fidelidade, produtos (por id).
+    // A loja vem primeiro porque o número do pedido (orderSeq) precisa dela de qualquer jeito, e
+    // "Organizar cardápio" e a importação também travam a loja antes dos produtos. Com ordens
+    // diferentes, dois envios juntos se esperavam para sempre e o banco derrubava um (deadlock).
+    // Também garante que dois envios juntos não pegam a mesma última vaga da agenda.
+    await tx.$queryRaw`SELECT 1 FROM "Store" WHERE "id" = ${priced.storeId} FOR UPDATE`;
+    // reenvio que esperou a trava enquanto o primeiro gravava: sai antes de gastar cupom, prêmio, vaga ou estoque
+    if (await tx.order.findUnique({ where: { idemKey: input.idemKey }, select: { id: true } })) return null;
+    if (data.couponId) await consumeCoupon(tx, data.couponId, priced.storeId, userId, input.customer.phone);
+    if (data.loyaltyDiscount > 0 && !(userId && (await spendReward(tx, priced.storeId, userId))))
+      throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
+    // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
+    if (periodAgenda) {
+      const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId, undefined, tz), slot);
+      if (refusal) throw new OrderError(refusal);
+    }
+    // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)
+    const slotQuery = timed
+      ? { ...timed, openingHours: priced.openingHours, step: priced.booking.step, minutes: slotMinutes, pros: priced.booking.pros, pro: professionalId, tz }
+      : null;
+    // fora do funcionamento, do passo, da folga de 30 min ou do dia da profissional: nunca esteve livre
+    if (slotQuery && !pickProfessional({ ...slotQuery, busy: [] })) throw new OrderError(BOOKING_GONE_MESSAGE);
+    const who = slotQuery ? pickProfessional({ ...slotQuery, busy: await busyBlocks(tx, priced.storeId, undefined, tz) }) : null;
+    if (slotQuery && !who) throw new OrderError(BOOKING_TAKEN_MESSAGE);
+    const pro = who && who !== "none" ? who : null;
+    // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
+    const stocked = await reserveStock(tx, priced.storeId, [
+      ...data.items,
+      ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})` }))),
+    ]);
+    const items = data.items.map((i) => ({
+      ...i,
+      stocked: stocked.has(i.productId),
+      ...(i.parts ? { parts: i.parts.map((p) => ({ ...p, stocked: stocked.has(p.productId) })) } : {}),
     }));
-    // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
-    if (data.loyaltyDiscount > 0 && userId) {
-      const uid = userId;
-      inBackground(() => syncWalletCardOf(priced.storeId, uid));
-    }
-    return created;
-  } catch (e) {
-    // corrida com o mesmo idemKey: o outro envio venceu, devolve o dele
-    if ((e as { code?: string }).code === "P2002") {
-      const again = await db.order.findUnique({
-        where: { idemKey: input.idemKey },
-        select: { id: true, number: true, tokenHash: true, total: true, status: true, userId: true },
+    const seq = await tx.store.update({
+      where: { id: priced.storeId },
+      data: { orderSeq: { increment: 1 } },
+      select: { orderSeq: true },
+    });
+    const order = await tx.order.create({
+      data: {
+        ...data,
+        items,
+        userId,
+        channel: "APP",
+        // o cliente concorda com os termos ao enviar (aviso acima do botão da sacola)
+        termsVersion: TERMS_VERSION,
+        number: seq.orderSeq,
+        status: "NEW",
+        tokenHash: hashOrderToken(token),
+        idemKey: input.idemKey,
+        customerName: input.customer.name,
+        customerPhone: input.customer.phone,
+        address: priced.mode === "DELIVERY" ? input.customer.address : "",
+        reference: priced.mode === "DELIVERY" ? input.customer.reference : "",
+        payment: input.payment,
+        changeFor,
+        // Pix pelo app: a chave fica congelada no pedido (trocar a chave depois não muda este pedido)
+        pixKey: input.payment === "PIX" ? priced.pixKey : null,
+        // preferência do cliente (dia fora do prazo ou texto estranho vira "sem preferência")
+        preferredSlot: slot,
+        slotMinutes: timed ? slotMinutes : null,
+        professionalId: pro?.id ?? null,
+        professionalName: pro?.name ?? null,
+        lines: {
+          create: data.items.map((i) => ({
+            productId: i.productId,
+            name: i.name,
+            qty: i.qty,
+            unitPrice: i.unitPrice,
+            note: i.note,
+            options: i.options,
+          })),
+        },
+      },
+      select: { id: true, number: true, total: true, status: true },
+    });
+    // cada produto conta para o "Mais pedidos" da loja
+    const productIds = [...new Set(data.items.map((i) => i.productId))].slice(0, 20);
+    if (productIds.length)
+      await tx.storeEvent.createMany({
+        data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
       });
-      if (again?.number && again.userId === userId && tokenMatches(again.tokenHash, token))
-        return { id: again.id, number: again.number, token, total: again.total, status: again.status };
-    }
-    throw e;
+    return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
+  }));
+  // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
+  if (created && data.loyaltyDiscount > 0 && userId) {
+    const uid = userId;
+    inBackground(() => syncWalletCardOf(priced.storeId, uid));
   }
+  return created;
 }
 
 /** O banco derrubou a transação por trava (deadlock) ou conflito de serialização: dá para tentar de novo */
@@ -1206,6 +1317,7 @@ const boardSelect = {
   mode: true,
   couponCode: true,
   couponId: true,
+  giftTitle: true,
   loyaltyDiscount: true,
   customerName: true,
   customerPhone: true,
@@ -1234,7 +1346,7 @@ const boardSelect = {
   store: { select: { state: true } },
 } satisfies Prisma.OrderSelect;
 
-export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | "pixKey" | "store" | `${string}At`> & {
+export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelect }>, "items" | "userId" | "couponId" | "giftTitle" | "pixKey" | "store" | `${string}At`> & {
   /** fuso da cidade da loja */
   tz: StoreZone;
   items: OrderItem[];
@@ -1252,8 +1364,11 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
 
 type BoardRow = Prisma.OrderGetPayload<{ select: typeof boardSelect }>;
 
-/** Títulos dos cupons de brinde usados nos pedidos (o valor do desconto é 0, então só o título diz o que entregar) */
-export async function giftTitles(couponIds: (string | null)[]) {
+/**
+ * Títulos dos cupons de brinde usados nos pedidos (o valor do desconto é 0, então só o título diz o que entregar).
+ * Só para pedidos antigos: os novos guardam o brinde em `giftTitle`.
+ */
+async function giftTitles(couponIds: (string | null)[]) {
   const ids = [...new Set(couponIds.filter((x): x is string => Boolean(x)))];
   if (!ids.length) return new Map<string, string>();
   const rows = await db.coupon.findMany({ where: { id: { in: ids }, discountType: "GIFT" }, select: { id: true, title: true } });
@@ -1261,12 +1376,12 @@ export async function giftTitles(couponIds: (string | null)[]) {
 }
 
 async function toBoardList(rows: BoardRow[]) {
-  const gifts = await giftTitles(rows.map((r) => r.couponId));
+  const gifts = await giftTitles(rows.map((r) => (r.giftTitle ? null : r.couponId)));
   return rows.map((r) => toBoard(r, gifts));
 }
 
 function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
-  const { userId, items, couponId, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, ...rest } = o;
+  const { userId, items, couponId, giftTitle, createdAt, acceptedAt, readyAt, completedAt, cancelledAt, pixKey, pixClaimedAt, paidAt, store, ...rest } = o;
   const lines = readOrderItems(items);
   const pix = orderPixView({ ...o, items: lines, pixKey, pixClaimedAt, paidAt, acceptedAt, store: { name: "", city: "" } });
   return {
@@ -1274,7 +1389,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
     tz: storeZone(store.state),
     items: lines,
     pix: pix && { ...pix, payload: null },
-    gift: couponId ? (gifts.get(couponId) ?? null) : null,
+    gift: giftTitle ?? (couponId ? (gifts.get(couponId) ?? null) : null),
     hasAccount: Boolean(userId),
     createdAt: createdAt.toISOString(),
     acceptedAt: acceptedAt?.toISOString() ?? null,
@@ -1333,7 +1448,7 @@ export async function getUserOrders(userId: string) {
     take: ORDER_HISTORY_LIMIT,
     include: {
       store: {
-        select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, status: true, whatsapp: true, state: true },
+        select: { id: true, slug: true, name: true, logoUrl: true, brandColor: true, status: true, whatsapp: true, state: true, offersServices: true, category: { select: { slug: true } } },
       },
     },
   });

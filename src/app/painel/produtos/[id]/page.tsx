@@ -30,6 +30,10 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   });
 
   const comboChoices = await listComboChoices(store.id, product.id);
+  // item que não pode mais entrar no combo: o formulário mostra o nome para a loja tirar
+  const comboItems = parseComboItems(product.comboItems);
+  const lostIds = comboItems.map((i) => i.productId).filter((x) => !comboChoices.some((c) => c.id === x));
+  const comboLost = lostIds.length ? await db.product.findMany({ where: { storeId: store.id, id: { in: lostIds } }, select: { id: true, name: true } }) : [];
   const missing = photoRound ? await db.product.count({ where: { storeId: store.id, imageUrl: null } }) : 0;
 
   return (
@@ -48,8 +52,9 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
         serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
         photoRound={photoRound}
-        product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems: parseComboItems(product.comboItems), saleHours: parseSaleHours(product.saleHours) }}
+        product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}
         comboChoices={comboChoices}
+        comboLost={comboLost}
       />
     </div>
   );

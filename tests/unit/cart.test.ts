@@ -15,6 +15,7 @@ import {
   orderDiscounts,
   parseOptionGroups,
   parseZones,
+  removeSent,
   resolveOptions,
   resolveLines,
   setLineQty,
@@ -96,6 +97,30 @@ describe("sacola", () => {
     expect(clampQty(Number.NaN)).toBe(0);
     const lines = setLineQty(addLine([], "smash", 2), lineKey("smash", ""), 0);
     expect(lines).toEqual([]);
+  });
+});
+
+describe("pedido chegou: tira da sacola só o que foi enviado", () => {
+  const sent = addLine(addLine([], "smash", 2), "xtudo", 1, "sem cebola");
+
+  it("nada mudou: a sacola fica vazia", () => {
+    expect(removeSent(sent, sent)).toEqual([]);
+  });
+
+  it("o que entrou durante o envio fica: outro item, outra observação e unidades a mais", () => {
+    let now = addLine(sent, "weird", 1);
+    now = addLine(now, "xtudo", 1);
+    now = addLine(now, "smash", 3);
+    expect(removeSent(now, sent).map((l) => [l.productId, l.note, l.qty])).toEqual([
+      ["smash", "", 3],
+      ["weird", "", 1],
+      ["xtudo", "", 1],
+    ]);
+  });
+
+  it("item que a pessoa já tinha diminuído ou tirado não volta", () => {
+    expect(removeSent(setLineQty(sent, lineKey("smash", ""), 1), sent)).toEqual([]);
+    expect(removeSent([], sent)).toEqual([]);
   });
 });
 

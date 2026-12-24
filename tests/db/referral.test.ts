@@ -10,6 +10,7 @@ vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/ser
 const { acceptReferral, findReferralLink, friendCheck, myCoupons, referralCode, referralOffer, referralReport } = await import("@/lib/referral");
 const { REFERRAL_MONTH_MAX } = await import("@/lib/referral-rules");
 const { advanceOrder, createAppOrder } = await import("@/lib/orders");
+const { claimOrder } = await import("@/lib/claim-order");
 const { activeCouponWhere, getStorePage } = await import("@/lib/queries/public");
 const { eraseAccount } = await import("@/lib/account-deletion");
 const { inviteStaff, acceptInvite } = await import("@/lib/staff");
@@ -144,6 +145,27 @@ describe("prêmio de quem indicou", () => {
     const [c] = await couponsOf(ana);
     const used = await buy(ana, { coupon: c.code });
     expect((await db.order.findUniqueOrThrow({ where: { id: used } })).discount).toBe(200);
+  });
+  it("pedido do amigo feito sem conta e guardado depois de concluído também premia, uma vez", async () => {
+    const guest = async (phone: string) =>
+      (await createAppOrder(
+        { idemKey: randomUUID(), storeId, lines: [{ productId, qty: 1, note: "" }], mode: "PICKUP", coupon: null, customer: { name: "Cliente Silva", phone, address: "", reference: "" }, payment: "CASH", changeFor: null } as never,
+        null,
+      )) as { id: string; token: string };
+    const leo = await invite("Leo Dias");
+    const o = await guest(leo.phone!);
+    await finish(o.id);
+    expect(await couponsOf(ana)).toEqual([]);
+    expect((await claimOrder(o.id, o.token, leo.id)).ok).toBe(true);
+    expect((await claimOrder(o.id, o.token, leo.id)).ok).toBe(true);
+    expect(await couponsOf(ana)).toHaveLength(1);
+    // guardado muito tempo depois: mesmo prazo do selo
+    const bia = await invite("Bia");
+    const old = await guest(bia.phone!);
+    await finish(old.id);
+    await db.order.update({ where: { id: old.id }, data: { completedAt: new Date(Date.now() - 40 * 86_400_000) } });
+    expect((await claimOrder(old.id, old.token, bia.id)).ok).toBe(true);
+    expect(await couponsOf(ana)).toHaveLength(1);
   });
   it("não premia pedido com o WhatsApp de quem indicou", async () => {
     const eu = await invite("Conta Falsa", null);

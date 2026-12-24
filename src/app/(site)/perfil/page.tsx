@@ -5,6 +5,7 @@ import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Sta
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { showsStoreLink } from "@/lib/account-links";
 import { ownsActiveStore } from "@/lib/stores";
+import { visibleStoreWhere } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { date, money, relative } from "@/lib/format";
 import { zonedClock } from "@/lib/hours";
@@ -75,8 +76,10 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
   const sp = await props.searchParams;
   const tab: Tab = pick(sp.aba, ["voce", "atividade", "seguranca", "app"] as const) ?? LEGACY[String(sp.secao)] ?? "voce";
 
+  const visible = await visibleStoreWhere();
   const [favorites, reviewCount, orderCount, cards, addresses, teams, gifts] = await Promise.all([
-    db.favorite.count({ where: { userId: user.id } }),
+    // só as que /favoritos mostra: loja que saiu do app não conta
+    db.favorite.count({ where: { userId: user.id, store: visible } }),
     db.review.count({ where: { userId: user.id } }),
     db.order.count({ where: { userId: user.id, hiddenAt: null } }),
     tab === "voce" ? getUserLoyaltyCards(user.id) : Promise.resolve([]),
@@ -234,7 +237,7 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
                   <span className="grid min-w-0 flex-1 leading-tight">
                     <b className="truncate text-[15px] font-semibold text-ink">{c.store.name}</b>
                     <span className="text-[13px] leading-snug text-fg-2">
-                      {c.title} · <span className="whitespace-nowrap">{expiresLabel(c.endsAt).toLowerCase()}</span>
+                      {c.title} · <span className="whitespace-nowrap">{expiresLabel(c.endsAt, undefined, storeZone(c.store.state)).toLowerCase()}</span>
                     </span>
                   </span>
                   <span className="shrink-0 rounded-full bg-mint-soft px-3 py-1.5 text-[13.5px] font-bold text-mint">{couponHeadline(c)}</span>
@@ -351,7 +354,7 @@ async function ActivityTab({
   const since = periodStart(periodo);
   const when = since ? { createdAt: { gte: since } } : {};
 
-  const storeSel = { name: true, slug: true, logoUrl: true, brandColor: true, category: { select: { name: true } } } as const;
+  const storeSel = { id: true, name: true, slug: true, logoUrl: true, brandColor: true, category: { select: { name: true } } } as const;
   const [groups, favStores, orders, reviews, avg] = await Promise.all([
     por === "pedidos"
       ? db.order.groupBy({ by: ["storeId"], where: { userId: user.id, hiddenAt: null, status: { not: "CANCELLED" }, ...when }, _count: { _all: true } })
@@ -377,9 +380,14 @@ async function ActivityTab({
   const total = sorted.reduce((s, g) => s + g.n, 0);
   const top = sorted.slice(0, 5);
   const stores = top.length
-    ? await db.store.findMany({ where: { id: { in: top.map((t) => t.storeId) } }, select: { id: true, ...storeSel } })
+    ? await db.store.findMany({ where: { id: { in: top.map((t) => t.storeId) } }, select: storeSel })
     : [];
   const byId = new Map(stores.map((s) => [s.id, s]));
+  // mesma regra da página da loja: a que saiu do app aparece sem link (daria "não encontrada")
+  const shownIds = [...new Set([...stores.map((s) => s.id), ...reviews.map((r) => r.store.id)])];
+  const openStores = shownIds.length
+    ? new Set((await db.store.findMany({ where: { AND: [{ id: { in: shownIds } }, await visibleStoreWhere()] }, select: { id: true } })).map((s) => s.id))
+    : new Set<string>();
   const unit = por === "pedidos" ? (["pedido", "pedidos"] as const) : (["avaliação", "avaliações"] as const);
 
   // o que a gente notou
@@ -427,28 +435,43 @@ async function ActivityTab({
   }
 
   type ReviewRow = (typeof reviews)[number];
-  const reviewItem = (r: ReviewRow) => (
-    <li key={r.id} className="px-1 py-3.5 first:pt-0">
-                <Link href={`/loja/${r.store.slug}#avaliacoes`} className="group flex items-center gap-3">
-                  <StoreLogo name={r.store.name} logoUrl={r.store.logoUrl} color={r.store.brandColor} size={36} />
-                  <span className="grid min-w-0 flex-1 leading-tight">
-                    <b className="truncate text-[14.5px] font-semibold text-ink group-hover:underline">{r.store.name}</b>
-                    <span className="text-[12.5px] text-fg-3">{relative(r.createdAt)}</span>
-                  </span>
-                  <span className="flex shrink-0 gap-px" aria-label={`${r.rating} de 5 estrelas`}>
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <Star key={i} className={cn("size-4", i <= r.rating ? "fill-amber text-amber" : "fill-raised text-raised")} strokeWidth={0} />
-                    ))}
-                  </span>
-                </Link>
-                {r.comment && <p className="mt-2 pl-12 text-[14px] leading-relaxed text-fg">{r.comment}</p>}
-                {r.reply && (
-                  <p className="ml-12 mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
-                    <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
-                  </p>
-                )}
-              </li>
-  );
+  const reviewItem = (r: ReviewRow) => {
+    const open = openStores.has(r.store.id);
+    const head = (
+      <>
+        <StoreLogo name={r.store.name} logoUrl={r.store.logoUrl} color={r.store.brandColor} size={36} />
+        <span className="grid min-w-0 flex-1 leading-tight">
+          <b className="truncate text-[14.5px] font-semibold text-ink group-hover:underline">{r.store.name}</b>
+          <span className="text-[12.5px] text-fg-3">
+            {relative(r.createdAt)}
+            {!open && " · Loja indisponível"}
+          </span>
+        </span>
+        <span className="flex shrink-0 gap-px" aria-label={`${r.rating} de 5 estrelas`}>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Star key={i} className={cn("size-4", i <= r.rating ? "fill-amber text-amber" : "fill-raised text-raised")} strokeWidth={0} />
+          ))}
+        </span>
+      </>
+    );
+    return (
+      <li key={r.id} className="px-1 py-3.5 first:pt-0">
+        {open ? (
+          <Link href={`/loja/${r.store.slug}#avaliacoes`} className="group flex items-center gap-3">
+            {head}
+          </Link>
+        ) : (
+          <div className="flex items-center gap-3">{head}</div>
+        )}
+        {r.comment && <p className="mt-2 pl-12 text-[14px] leading-relaxed text-fg">{r.comment}</p>}
+        {r.reply && (
+          <p className="ml-12 mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
+            <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
+          </p>
+        )}
+      </li>
+    );
+  };
 
   const periods: { key: Periodo; label: string }[] = [
     { key: "7d", label: "7 dias" },
@@ -485,7 +508,7 @@ async function ActivityTab({
               return (
                 <UsageRow
                   key={t.storeId}
-                  href={`/loja/${s.slug}`}
+                  href={openStores.has(s.id) ? `/loja/${s.slug}` : undefined}
                   leading={<StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={34} />}
                   name={s.name}
                   sub={s.category.name}

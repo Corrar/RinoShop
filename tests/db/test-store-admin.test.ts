@@ -6,6 +6,13 @@ import { db } from "@/lib/db";
 let adminId = "";
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig<typeof import("@/lib/auth")>()), requireAdmin: async () => ({ id: adminId, role: "ADMIN" }) }));
 vi.mock("@/lib/public-cache", () => ({ revalidatePath: () => undefined }));
+// o ponto novo é procurado no mapa (fora da máquina): aqui só conta quem foi chamado
+const syncWalletPlace = vi.fn(async (id: string) => void id);
+vi.mock("@/lib/google-wallet-sync", async (orig) => ({
+  ...(await orig<typeof import("@/lib/google-wallet-sync")>()),
+  inBackground: (task: () => Promise<void>) => void task(),
+  syncWalletPlace,
+}));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { url });
@@ -14,6 +21,8 @@ vi.mock("next/navigation", () => ({
 
 const { createTestStore } = await import("@/app/admin/lojas/actions");
 const { inviteMerchant } = await import("@/app/admin/lojas/nova/actions");
+const { setStoreCity } = await import("@/app/admin/lojas/city-actions");
+const TRES_LAGOAS = "5008305";
 
 const TAG = `lt-${randomUUID().slice(0, 8)}`;
 const users: string[] = [];
@@ -35,6 +44,27 @@ const click = async () => {
 beforeAll(async () => {
   adminId = await newAdmin();
 });
+
+const invite = async (over: Record<string, string> = {}) => {
+  const categoryId = (await db.category.findFirstOrThrow({ where: { active: true }, select: { id: true } })).id;
+  const fd = new FormData();
+  for (const [k, v] of Object.entries({
+    ownerName: "Pessoa Testadora",
+    email: `${TAG}-${randomUUID().slice(0, 6)}@teste.vitraa`,
+    ownerPhone: "(18) 99777-1234",
+    storeName: "Teste da Pessoa",
+    categoryId,
+    cityId: "3543808",
+    address: "Rua de Teste, 10",
+    neighborhood: "Centro",
+    testStore: "on",
+    ...over,
+  }))
+    fd.set(k, v);
+  const r = (await inviteMerchant({ ok: false, message: "" }, fd))!;
+  if (r.invite) users.push((await db.store.findUniqueOrThrow({ where: { id: r.invite.storeId }, select: { ownerId: true } })).ownerId);
+  return r;
+};
 
 afterAll(async () => {
   const stores = await db.store.findMany({ where: { ownerId: { in: users } }, select: { id: true } });
@@ -78,25 +108,65 @@ describe("loja de teste pelo admin", () => {
   });
 
   it("\"Cadastrar loja\" com a opção de teste: loja de teste sem vaga do piloto", async () => {
-    const categoryId = (await db.category.findFirstOrThrow({ where: { active: true }, select: { id: true } })).id;
-    const fd = new FormData();
-    for (const [k, v] of Object.entries({
-      ownerName: "Pessoa Testadora",
-      email: `${TAG}-convite@teste.vitraa`,
-      ownerPhone: "(18) 99777-1234",
-      storeName: "Teste da Pessoa",
-      categoryId,
-      address: "Rua de Teste, 10",
-      neighborhood: "Centro",
-      testStore: "on",
-    }))
-      fd.set(k, v);
-    const r = (await inviteMerchant({ ok: false, message: "" }, fd))!;
+    const r = await invite();
     expect(r.ok).toBe(true);
-    const store = await db.store.findUniqueOrThrow({ where: { id: r.invite!.storeId }, select: { isTest: true, pilotNumber: true, ownerId: true } });
-    users.push(store.ownerId);
-    expect(store.isTest).toBe(true);
-    expect(store.pilotNumber).toBeNull();
+    const store = await db.store.findUniqueOrThrow({ where: { id: r.invite!.storeId }, select: { isTest: true, pilotNumber: true, city: true, state: true } });
+    expect(store).toEqual({ isTest: true, pilotNumber: null, city: "Rinópolis", state: "SP" });
     expect(r.invite!.pilotNumber).toBeNull();
+  });
+
+  it("a loja nasce na cidade escolhida; sem cidade ou fora do app, não cadastra", async () => {
+    const r = await invite({ cityId: TRES_LAGOAS });
+    expect(await db.store.findUniqueOrThrow({ where: { id: r.invite!.storeId }, select: { city: true, state: true } })).toEqual({ city: "Três Lagoas", state: "MS" });
+    // São Paulo (capital) existe, mas o app não atende
+    for (const cityId of ["", "3550308", "abc"]) {
+      const bad = await invite({ cityId });
+      expect(bad.ok).toBe(false);
+      expect(bad.errors?.cityId?.[0]).toBeTruthy();
+    }
+  });
+
+  it("e-mail de conta desativada: recusa antes de criar a loja", async () => {
+    const email = `${TAG}-inativa@teste.vitraa`;
+    const u = await db.user.create({ data: { email, name: "Conta Parada", passwordHash: "x", role: "CUSTOMER", active: false }, select: { id: true } });
+    users.push(u.id);
+    const r = await invite({ email });
+    expect(r.ok).toBe(false);
+    expect(r.errors?.email?.[0]).toMatch(/desativada/);
+    expect(await db.store.count({ where: { ownerId: u.id } })).toBe(0);
+    expect((await db.user.findUniqueOrThrow({ where: { id: u.id } })).role).toBe("CUSTOMER");
+  });
+});
+
+describe("corrigir a cidade de uma loja", () => {
+  const change = (id: string, cityId: string) => {
+    const fd = new FormData();
+    fd.set("id", id);
+    fd.set("cityId", cityId);
+    return setStoreCity(null, fd);
+  };
+  const place = (id: string) => db.store.findUniqueOrThrow({ where: { id }, select: { city: true, state: true, latitude: true, longitude: true, geocodedAt: true } });
+
+  it("troca cidade e estado e procura o ponto do mapa de novo", async () => {
+    const id = (await invite()).invite!.storeId;
+    await db.store.update({ where: { id }, data: { latitude: -21.7283, longitude: -50.7226, geocodedAt: new Date() } });
+
+    // cidade que o app não atende: nada muda
+    expect((await change(id, "3550308"))?.ok).toBe(false);
+    // a mesma cidade: o ponto certo não se perde
+    expect((await change(id, "3543808"))?.ok).toBe(true);
+    expect(await place(id)).toMatchObject({ city: "Rinópolis", latitude: -21.7283 });
+    expect(syncWalletPlace).not.toHaveBeenCalled();
+
+    expect((await change(id, TRES_LAGOAS))?.ok).toBe(true);
+    expect(await place(id)).toEqual({ city: "Três Lagoas", state: "MS", latitude: null, longitude: null, geocodedAt: null });
+    expect(syncWalletPlace).toHaveBeenCalledWith(id);
+  });
+
+  it("loja excluída não muda", async () => {
+    const id = (await invite()).invite!.storeId;
+    await db.store.update({ where: { id }, data: { status: "DELETED", deletedAt: new Date() } });
+    expect((await change(id, TRES_LAGOAS))?.ok).toBe(false);
+    expect((await place(id)).city).toBe("Rinópolis");
   });
 });

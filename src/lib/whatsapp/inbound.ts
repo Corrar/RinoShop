@@ -3,12 +3,28 @@ import { db } from "@/lib/db";
 import { NO_HOURS_LABEL, openState } from "@/lib/hours";
 import { storeZone } from "@/lib/store-zone";
 import { orderToken } from "@/lib/orders";
+import { acceptingNow, resumeText } from "@/lib/order-pause";
+import { isGarageOnly } from "@/lib/queries/vehicles";
 import { siteUrl } from "@/lib/site";
+import { storeKindOf } from "@/lib/verticals";
 import { WhatsAppAuthError, sendHealth, sendText } from "./api";
 import { botDecision, greetingText, orderAckText, orderRefFromText } from "./bot";
 import { sameWaId } from "./phone";
 import type { WebhookEvent } from "./webhook";
-import { type Connection, clearBotReply, clearSendBlocked, connByPhoneNumberId, markBotReplied, markDisconnected, markSendBlocked, markTokenError, recordEcho, recordInbound } from "./store";
+import {
+  type Connection,
+  claimGreeting,
+  clearBotReply,
+  clearSendBlocked,
+  connByPhoneNumberId,
+  markBotReplied,
+  markDisconnected,
+  markSendBlocked,
+  markTokenError,
+  recordEcho,
+  recordInbound,
+  releaseGreeting,
+} from "./store";
 
 /* O que o Vitraa faz com cada aviso da Meta (roda depois de responder 200). Nunca lança. */
 
@@ -34,7 +50,8 @@ export async function processEvents(events: WebhookEvent[]) {
 
 async function onInbound(ev: Extract<WebhookEvent, { kind: "inbound" }>) {
   const conn = await connByPhoneNumberId(ev.phoneNumberId);
-  if (!conn) return;
+  // loja excluída com a ligação ainda no banco: não responde nem guarda o contato do cliente
+  if (!conn || conn.store.deletedAt) return;
   const { duplicate, contact } = await recordInbound(conn.storeId, ev);
   if (duplicate) return;
 
@@ -55,27 +72,39 @@ async function onInbound(ev: Extract<WebhookEvent, { kind: "inbound" }>) {
   const decision = botDecision({ contact, now, autoReply: conn.autoReply, orderRef: claimed && mine ? mine.number : null });
   if (!decision) return;
 
-  let body: string;
   if (decision === "order-ack" && mine) {
-    body = orderAckText({ number: mine.number ?? 0, storeName: conn.store.name, link: trackingUrl(mine, conn.store.slug) });
-  } else {
-    const state = openState(conn.store.openingHours, now, storeZone(conn.store.state));
-    const unknown = state.label === NO_HOURS_LABEL;
-    body = greetingText({
-      storeName: conn.store.name,
-      customerName: ev.name,
-      custom: conn.greeting,
-      open: unknown ? null : state.open,
-      openLabel: unknown ? "" : state.label,
-      link: `${siteUrl()}/loja/${conn.store.slug}`,
-    });
+    const body = orderAckText({ number: mine.number ?? 0, storeName: conn.store.name, link: trackingUrl(mine, conn.store.slug), statusUpdates: conn.statusUpdates });
+    if (await send(conn, ev.waId, body)) await markBotReplied(contact.id, now);
+    return;
   }
-  if (await send(conn, ev.waId, body)) await markBotReplied(contact.id, now);
+  // suspensa ou ainda sem aprovação: a página não abre, então não manda o link
+  if (conn.store.status !== "ACTIVE") return;
+  const body = await greetingFor(conn, ev.name, now);
+  if (!(await claimGreeting(contact, now))) return;
+  if (!(await send(conn, ev.waId, body))) await releaseGreeting(contact, now);
+}
+
+async function greetingFor({ storeId, store, greeting }: Connection, customerName: string, now: Date) {
+  const tz = storeZone(store.state);
+  const state = openState(store.openingHours, now, tz);
+  const unknown = state.label === NO_HOURS_LABEL;
+  return greetingText({
+    storeName: store.name,
+    customerName,
+    custom: greeting,
+    open: unknown ? null : state.open,
+    openLabel: unknown ? "" : state.label,
+    link: `${siteUrl()}/loja/${store.slug}`,
+    kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }),
+    garage: await isGarageOnly({ id: storeId, sellsVehicles: store.sellsVehicles }),
+    accepting: acceptingNow(store, now),
+    resume: resumeText(store, now, tz),
+  });
 }
 
 async function onEcho(ev: Extract<WebhookEvent, { kind: "echo" }>) {
   const conn = await connByPhoneNumberId(ev.phoneNumberId);
-  if (conn) await recordEcho(conn.storeId, ev.waId, ev.at);
+  if (conn && !conn.store.deletedAt) await recordEcho(conn.storeId, ev.waId, ev.at);
 }
 
 /** a conta inteira não pode enviar: 131031 conta bloqueada, 368 suspensa por um tempo */
@@ -113,8 +142,9 @@ export async function send(conn: Connection, to: string, body: string) {
 }
 
 async function warnOwner(storeId: string) {
-  const s = await db.store.findUnique({ where: { id: storeId }, select: { ownerId: true } });
-  if (!s) return;
+  const s = await db.store.findUnique({ where: { id: storeId }, select: { ownerId: true, deletedAt: true } });
+  // loja excluída não tem mais painel para conectar de novo
+  if (!s || s.deletedAt) return;
   // import na hora: push.ts usa este módulo (avisos de status), e o ciclo ficaria no carregamento
   const { sendPushToUser } = await import("@/lib/push");
   await sendPushToUser(s.ownerId, {

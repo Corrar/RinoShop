@@ -18,6 +18,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=15", Vary: "Cookie" } });
   } catch (e) {
     console.error("suggest", e);
-    return NextResponse.json({ query: q, queries: [], categories: [], stores: [], products: [] });
+    // 503: a caixa de busca não guarda esta lista vazia como se fosse o resultado
+    return NextResponse.json({ query: q, queries: [], categories: [], stores: [], products: [] }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }

@@ -11,6 +11,7 @@ import {
   deliveryQuote,
   findCoupon,
   isUsedCoupon,
+  removeSent,
   resolveLines,
   resolveOptions,
   setLineNote,
@@ -95,7 +96,8 @@ type Ctx = {
   ) => boolean;
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
-  clear: () => void;
+  /** o pedido chegou: tira da sacola o que foi nele (itens e cupom de quando foi enviado) */
+  clearSent: (sent: StoredCart | null) => void;
   setMode: (mode: FulfillmentMode) => void;
   applyCoupon: (code: string) => { ok: boolean; message: string };
   removeCoupon: () => void;
@@ -442,7 +444,11 @@ export function StorePageProvider({
     (key: string, note: string) => write((c) => ({ ...c, lines: setLineNote(c.lines, key, note) })),
     [write],
   );
-  const clear = useCallback(() => write((c) => ({ ...c, lines: [] as StoredLine[], coupon: null })), [write]);
+  const clearSent = useCallback(
+    (sent: StoredCart | null) =>
+      write((c) => ({ ...c, lines: removeSent(c.lines, sent?.lines ?? []), coupon: c.coupon === (sent?.coupon ?? null) ? null : c.coupon })),
+    [write],
+  );
   const setMode = useCallback((m: FulfillmentMode) => write((c) => ({ ...c, mode: m })), [write]);
 
   const applyCoupon = useCallback(
@@ -498,7 +504,7 @@ export function StorePageProvider({
     add,
     setQty,
     setNote,
-    clear,
+    clearSent,
     setMode,
     applyCoupon,
     removeCoupon,

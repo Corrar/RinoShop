@@ -95,7 +95,7 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
             </>
           )}
         </div>
-        <p className="border-t border-dashed border-black pt-2 text-center">Status: {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}</p>
+        <p className="border-t border-dashed border-black pt-2 text-center">Status: {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}</p>
       </article>
     </div>
   );

@@ -282,6 +282,11 @@ export function setLineQty(lines: StoredLine[], key: string, qty: number): Store
   return q <= 0 ? lines.filter((l) => l.key !== key) : lines.map((l) => (l.key === key ? { ...l, qty: q } : l));
 }
 
+/** Pedido enviado: tira só o que foi nele. O que entrou na sacola durante um envio lento fica. */
+export function removeSent(lines: StoredLine[], sent: readonly StoredLine[]): StoredLine[] {
+  return sent.reduce((acc, s) => setLineQty(acc, s.key, (acc.find((l) => l.key === s.key)?.qty ?? 0) - s.qty), lines);
+}
+
 /** Troca a observação de uma linha (mesclando se já existir outra igual) */
 export function setLineNote(lines: StoredLine[], key: string, note: string): StoredLine[] {
   const line = lines.find((l) => l.key === key);

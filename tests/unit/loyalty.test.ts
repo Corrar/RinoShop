@@ -18,13 +18,14 @@ const order = (over: Partial<Parameters<typeof stampCheck>[1]> = {}) => ({
   ownerId: "owner_1",
   subtotal: 30_00,
   usedReward: false,
+  staff: false,
   completedAt: new Date("2026-12-15T15:00:00Z"),
   ...over,
 });
 
 describe("selo por avaliar", () => {
   const now = new Date("2026-12-20T15:00:00Z");
-  const o = { userId: "user_1", ownerId: "owner_1", subtotal: 30_00, usedReward: false };
+  const o = { userId: "user_1", ownerId: "owner_1", subtotal: 30_00, usedReward: false, staff: false };
   const days = (n: number) => new Date(now.getTime() - n * 86_400_000);
   it("vale no máximo 1 a cada 30 dias", () => {
     expect(reviewStampOk(rules, o, null, now)).toBe(true);
@@ -37,6 +38,7 @@ describe("selo por avaliar", () => {
     expect(reviewStampOk(rules, { ...o, subtotal: 19_99 }, null, now)).toBe(false);
     expect(reviewStampOk(rules, { ...o, usedReward: true }, null, now)).toBe(false);
     expect(reviewStampOk(rules, { ...o, userId: "owner_1" }, null, now)).toBe(false);
+    expect(reviewStampOk(rules, { ...o, staff: true }, null, now)).toBe(false);
   });
 });
 
@@ -73,6 +75,9 @@ describe("stampCheck", () => {
   it("o dono não junta selo na própria loja", () => {
     expect(stampCheck(rules, order({ userId: "owner_1" }), null)).toEqual({ ok: false, reason: "OWNER" });
   });
+  it("quem trabalha na loja também não junta selo nela", () => {
+    expect(stampCheck(rules, order({ staff: true }), null)).toEqual({ ok: false, reason: "STAFF" });
+  });
   it("pedido com prêmio não conta selo", () => {
     expect(stampCheck(rules, order({ usedReward: true }), null)).toEqual({ ok: false, reason: "REWARD_ORDER" });
   });
@@ -85,6 +90,13 @@ describe("stampCheck", () => {
     // 23:30 do dia 14 em Rinópolis já é dia 15 em UTC: continua sendo outro dia
     const yesterdayNight = new Date("2026-12-15T02:30:00Z");
     expect(stampCheck(rules, order(), yesterdayNight)).toEqual({ ok: true });
+  });
+  it("1 selo por dia no relógio da loja: MS vira o dia 1 hora depois de Brasília", () => {
+    const at = (iso: string) => new Date(`${iso}-04:00`);
+    // sexta 23:20 e sábado 20:00 em Três Lagoas são dois dias (em Brasília seriam o mesmo)
+    expect(stampCheck(rules, order({ completedAt: at("2026-12-19T20:00:00") }), at("2026-12-18T23:20:00"), "America/Campo_Grande")).toEqual({ ok: true });
+    // 22:30 e 23:20 da mesma noite são um dia só
+    expect(stampCheck(rules, order({ completedAt: at("2026-12-18T23:20:00") }), at("2026-12-18T22:30:00"), "America/Campo_Grande")).toEqual({ ok: false, reason: "SAME_DAY" });
   });
 });
 

@@ -1,5 +1,6 @@
 import { dayStart, localDayKey } from "./dates";
 import { number } from "./format";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import type { PushPayload } from "./push";
 import type { ChecklistItem } from "./store-readiness";
 
@@ -12,11 +13,11 @@ export type WeekStats = { views: number; contacts: number; orders: number };
 const DAY = 86_400_000;
 
 /**
- * Os 7 dias locais completos antes do envio: [segunda anterior 00:00, hoje 00:00).
+ * Os 7 dias completos no relógio da loja antes do envio: [segunda anterior 00:00, hoje 00:00).
  * `until` também marca a semana: loja com lembrete a partir de `until` já recebeu nesta rodada.
  */
-export function digestWeek(now = new Date()) {
-  const until = dayStart(localDayKey(now));
+export function digestWeek(now = new Date(), tz: StoreZone = DEFAULT_ZONE) {
+  const until = dayStart(localDayKey(now, tz), tz);
   return { since: new Date(until.getTime() - 7 * DAY), until };
 }
 

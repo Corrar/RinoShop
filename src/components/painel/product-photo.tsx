@@ -11,6 +11,7 @@ import { failureMessage } from "@/lib/safe-action";
 import { mergeRows, readPhotos, repeatedNames, rowIssue, shrinkPhoto } from "@/lib/product-photo/client";
 import type { PhotoRow } from "@/lib/product-photo/rows";
 import { cn, normalize } from "@/lib/utils";
+import { groupRows, type HeldRow } from "./photo-groups";
 
 type State = { ok: boolean; message: string } | null;
 type Step = "pick" | "reading" | "review" | "done";
@@ -52,14 +53,9 @@ export function ProductPhoto({
   const repeated = useMemo(() => repeatedNames(rows), [rows]);
   const issueOf = (r: PhotoRow) => rowIssue(r) ?? (repeated.has(normalize(r.name)) ? "Nome repetido" : null);
   const issues = rows.filter((r) => issueOf(r)).length;
-  const groups = useMemo(() => {
-    const map = new Map<string, PhotoRow[]>();
-    for (const r of rows) {
-      const k = r.section.trim() || "Cardápio";
-      map.set(k, [...(map.get(k) ?? []), r]);
-    }
-    return [...map];
-  }, [rows]);
+  // linha com o campo Seção em edição: só troca de grupo quando a pessoa sai dela
+  const [held, setHeld] = useState<HeldRow>(null);
+  const groups = useMemo(() => groupRows(rows, held), [rows, held]);
 
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -235,6 +231,9 @@ export function ProductPhoto({
                   <div
                     key={r.key}
                     data-row
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) setHeld(null);
+                    }}
                     className={cn(
                       "grid gap-2 rounded-[18px] border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_150px_170px_44px] sm:items-center",
                       issue ? "border-coral/60" : r.unsure ? "border-amber/50 bg-[#FFF8E6]" : "border-line",
@@ -269,7 +268,13 @@ export function ProductPhoto({
                           className="w-full min-w-0 bg-transparent text-[14px] tabular-nums text-ink outline-none placeholder:text-fg-3"
                         />
                       </label>
-                      <Input aria-label="Seção" value={r.section} maxLength={40} onChange={(e) => update(r.key, { section: e.target.value })} />
+                      <Input
+                        aria-label="Seção"
+                        value={r.section}
+                        maxLength={40}
+                        onFocus={() => setHeld((h) => (h?.key === r.key ? h : { key: r.key, section: r.section }))}
+                        onChange={(e) => update(r.key, { section: e.target.value })}
+                      />
                     </div>
                     <Input
                       aria-label="Descrição"

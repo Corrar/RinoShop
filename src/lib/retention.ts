@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { sweepClosedStores } from "./store-removal";
 import { pruneContacts } from "./whatsapp/store";
 
 /**
@@ -7,7 +8,8 @@ import { pruneContacts } from "./whatsapp/store";
  * - buscas: depois de SEARCH_ACCOUNT_DAYS perdem o vínculo com a conta e o código do
  *   visitante (ficam só para as estatísticas); depois de SEARCH_KEEP_DAYS são apagadas;
  * - limite de tentativas: janelas vencidas saem;
- * - WhatsApp da loja: contato (número e nome) sem mensagem há 90 dias sai.
+ * - WhatsApp da loja: contato (número e nome) sem mensagem há 90 dias sai;
+ * - loja excluída: pedido que ficou aberto é cancelado e as contas ligadas são desconectadas.
  */
 export const SEARCH_ACCOUNT_DAYS = 90;
 export const SEARCH_KEEP_DAYS = 365;
@@ -28,5 +30,6 @@ export async function purgeOldData(now = new Date()) {
   });
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const whatsappContacts = await pruneContacts(now);
-  return { searchesUnlinked: unlinked.count, searchesDeleted: deleted.count, rateWindows: windows.count, whatsappContacts };
+  const closedStores = await sweepClosedStores(now);
+  return { searchesUnlinked: unlinked.count, searchesDeleted: deleted.count, rateWindows: windows.count, whatsappContacts, closedStores };
 }

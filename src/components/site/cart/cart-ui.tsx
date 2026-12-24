@@ -225,6 +225,7 @@ export function CartLineRow({
         )}
         {editing && onNote ? (
           <form
+            data-note
             className="mt-2 flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();

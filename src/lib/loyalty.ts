@@ -1,4 +1,5 @@
 import { localDayKey } from "@/lib/dates";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 
 /* ==========================================================================
    Cartão fidelidade. Regras puras (servidor e tela usam as mesmas):
@@ -6,9 +7,9 @@ import { localDayKey } from "@/lib/dates";
    - o cliente ganha 1 selo quando a loja conclui um pedido feito pelo app,
      com conta (o cartão é da pessoa, não do telefone: ninguém usa o prêmio
      de outro digitando o número dele);
-   - no máximo 1 selo por dia na mesma loja e só pedidos a partir do valor
+   - no máximo 1 selo por dia (no relógio da loja) na mesma loja e só pedidos a partir do valor
      mínimo: dividir uma compra em várias não enche o cartão;
-   - o dono da loja não junta selo na própria loja;
+   - o dono e a equipe não juntam selo na própria loja (o prêmio já ganho continua valendo);
    - se a loja quiser, avaliar um pedido vale 1 selo (qualquer nota), no máximo
      1 a cada 30 dias por cliente;
    - completou a meta, ganha 1 prêmio, que a loja escolhe: desconto % nos itens
@@ -124,20 +125,22 @@ export function rewardDiscount(rules: Pick<LoyaltyRules, "rewardPercent" | "maxD
 
 export type StampCheck =
   | { ok: true }
-  | { ok: false; reason: "OFF" | "NO_ACCOUNT" | "OWNER" | "REWARD_ORDER" | "MIN_ORDER" | "SAME_DAY" };
+  | { ok: false; reason: "OFF" | "NO_ACCOUNT" | "OWNER" | "STAFF" | "REWARD_ORDER" | "MIN_ORDER" | "SAME_DAY" };
 
 /** Este pedido concluído vale selo? */
 export function stampCheck(
   rules: LoyaltyRules,
-  o: { userId: string | null; ownerId: string; subtotal: number; usedReward: boolean; completedAt: Date },
+  o: { userId: string | null; ownerId: string; staff: boolean; subtotal: number; usedReward: boolean; completedAt: Date },
   lastStampAt: Date | null,
+  tz: StoreZone = DEFAULT_ZONE,
 ): StampCheck {
   if (!rules.enabled) return { ok: false, reason: "OFF" };
   if (!o.userId) return { ok: false, reason: "NO_ACCOUNT" };
   if (o.userId === o.ownerId) return { ok: false, reason: "OWNER" };
+  if (o.staff) return { ok: false, reason: "STAFF" };
   if (o.usedReward) return { ok: false, reason: "REWARD_ORDER" };
   if (rules.minOrder && o.subtotal < rules.minOrder) return { ok: false, reason: "MIN_ORDER" };
-  if (lastStampAt && localDayKey(lastStampAt) === localDayKey(o.completedAt)) return { ok: false, reason: "SAME_DAY" };
+  if (lastStampAt && localDayKey(lastStampAt, tz) === localDayKey(o.completedAt, tz)) return { ok: false, reason: "SAME_DAY" };
   return { ok: true };
 }
 
@@ -147,7 +150,7 @@ export const REVIEW_STAMP_DAYS = 30;
 /** Avaliar este pedido vale selo? A nota não entra na conta: qualquer uma vale. */
 export function reviewStampOk(
   rules: LoyaltyRules,
-  o: { userId: string; ownerId: string; subtotal: number; usedReward: boolean },
+  o: { userId: string; ownerId: string; staff: boolean; subtotal: number; usedReward: boolean },
   lastReviewStampAt: Date | null,
   now: Date,
 ): boolean {

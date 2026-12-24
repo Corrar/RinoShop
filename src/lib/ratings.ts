@@ -4,6 +4,9 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { claimOrder } from "./claim-order";
 import { tokenMatches } from "./orders";
+import { isStaffOf } from "./store-team";
+
+export { isStaffOf };
 
 /**
  * Recalcula nota média e total da loja (sem as avaliações ocultas pela moderação).
@@ -76,9 +79,6 @@ export async function reviewableOrder(
   if (!order || order.review || old.some((r) => coversOrder(r, order))) return null;
   return { id: order.id, number: order.number, doneAt: order.completedAt ?? order.createdAt, tz: storeZone(order.store.state) };
 }
-
-/** Quem trabalha na loja não avalia a própria loja (igual ao dono) */
-export const isStaffOf = async (userId: string, storeId: string) => (await db.storeStaff.count({ where: { userId, storeId, removedAt: null } })) > 0;
 
 /**
  * "Como foi?" na tela do pedido: só pede avaliação se a loja está ativa, a pessoa não é a dona

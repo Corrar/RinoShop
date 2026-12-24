@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addLine, resolveLines, resolveOptions } from "@/lib/cart";
+import { splitCombo } from "@/components/painel/combo-lost";
 import { comboSaves, parseComboItems, saleView, type SaleRow } from "@/lib/combo";
 import { onSaleAt, parseSaleHours, saleText } from "@/lib/sale-hours";
 import { isScheduleTime, scheduleDays } from "@/lib/scheduled-order";
@@ -121,5 +122,19 @@ describe("dias e horário de venda", () => {
     expect(days[0]).toMatchObject({ day: "2026-12-31", times: ["11:00", "11:30", "12:00", "12:30"] });
     expect(isScheduleTime(hours, "2026-12-31|11:30", now, sells)).toBe(true);
     expect(isScheduleTime(hours, "2026-12-31|15:00", now, sells)).toBe(false);
+  });
+});
+
+describe("splitCombo (editor do combo)", () => {
+  const choices = [{ id: "burger", price: 2000 }, { id: "fries", price: 1500 }];
+  it("separa o item que não pode mais entrar e o deixa fora da conta e do limite", () => {
+    const items = [{ productId: "soda", qty: 2 }, { productId: "burger", qty: 1 }, { productId: "fries", qty: 2 }];
+    const r = splitCombo(items, choices);
+    expect(r.lost).toEqual([{ productId: "soda", qty: 2 }]);
+    expect(r.valid.map((i) => i.productId)).toEqual(["burger", "fries"]);
+    expect(r.apart).toBe(5000);
+  });
+  it("combo em ordem não tem item perdido", () => {
+    expect(splitCombo([{ productId: "burger", qty: 2 }], choices)).toMatchObject({ lost: [], apart: 4000 });
   });
 });

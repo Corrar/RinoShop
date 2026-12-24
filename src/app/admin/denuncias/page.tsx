@@ -60,10 +60,10 @@ export default async function ReportsPage() {
                   </p>
                   <p className="text-[14px] leading-relaxed text-fg">{r.comment || "Avaliou sem comentar."}</p>
                   <div className="flex flex-wrap gap-2">
-                    <ActionButton action={publishReviewPhoto} fields={{ id: r.id }} variant="ink" className="rounded-full">
+                    <ActionButton action={publishReviewPhoto} fields={{ id: r.id, photoUrl: r.photoUrl }} variant="ink" className="rounded-full">
                       Publicar foto
                     </ActionButton>
-                    <ActionButton action={removeReviewPhoto} fields={{ id: r.id }} variant="outline" confirm="Apagar esta foto?" confirmLabel="Apagar" className="rounded-full">
+                    <ActionButton action={removeReviewPhoto} fields={{ id: r.id, photoUrl: r.photoUrl }} variant="outline" confirm="Apagar esta foto?" confirmLabel="Apagar" className="rounded-full">
                       Apagar foto
                     </ActionButton>
                   </div>

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { slotDay } from "@/lib/preferred-slot";
 
 type U = { id: string; role: string; name: string };
 let me: U | null = null;
@@ -53,6 +54,8 @@ const { createAppOrder } = await import("@/lib/orders");
 const { GET } = await import("@/app/api/painel/pedidos/route");
 const { notifyNewOrder } = await import("@/lib/push");
 const { canAskReview, reviewCheck } = await import("@/lib/ratings");
+const { awardReviewStamp, getUserLoyaltyCards, reviewStampOffer } = await import("@/lib/loyalty-server");
+const { guestStampOffer } = await import("@/lib/claim-order");
 const { eraseAccount } = await import("@/lib/account-deletion");
 
 const TAG = `staff-${randomUUID().slice(0, 8)}`;
@@ -216,6 +219,73 @@ describe("atendente", () => {
     expect(await canAskReview(storeId, id, ana.id)).toBe(false);
     expect(await reviewCheck(id, null, ana.id)).toEqual({ kind: "no" });
   });
+
+  it("não junta selo na loja em que trabalha, mas o prêmio que já tinha continua valendo", async () => {
+    await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: true, loyaltyGoal: 5, loyaltyReviewStamp: true } });
+    const card = () => db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId, userId: ana.id } }, select: { stamps: true, rewards: true } });
+    const finish = async (id: string) => {
+      for (const from of ["NEW", "ACCEPTED", "READY"] as const) await desk.advanceOrderAction({ orderId: id, from, eta: 30 });
+    };
+    try {
+      as(ana);
+      const mine = await order("PICKUP", storeId, ana.id);
+      await finish(mine);
+      expect(await db.order.findUniqueOrThrow({ where: { id: mine }, select: { status: true, loyaltyStamped: true } })).toEqual({ status: "COMPLETED", loyaltyStamped: true });
+      expect((await card())?.stamps ?? 0).toBe(0);
+      // nem pela avaliação, nem a promessa na tela
+      expect(await reviewStampOffer(mine, ana.id)).toBe(false);
+      expect((await awardReviewStamp(mine))?.stamped).toBe(false);
+      const guest = await order("PICKUP");
+      expect(await guestStampOffer(guest, ana.id)).toBeNull();
+      expect(await guestStampOffer(guest, ze.id)).not.toBeNull();
+      // selos de antes de entrar na equipe não aparecem como "faltam X compras"; o prêmio aparece
+      await db.loyaltyCard.update({ where: { storeId_userId: { storeId, userId: ana.id } }, data: { stamps: 2 } });
+      expect(await getUserLoyaltyCards(ana.id)).toHaveLength(0);
+      await db.loyaltyCard.update({ where: { storeId_userId: { storeId, userId: ana.id } }, data: { rewards: 1 } });
+      expect(await getUserLoyaltyCards(ana.id)).toHaveLength(1);
+      // saiu da equipe: volta a juntar como qualquer cliente
+      const [row] = await staff.listStaff(storeId);
+      await staff.removeStaff(storeId, row.id);
+      as(owner);
+      await finish(await order("PICKUP", storeId, ana.id));
+      expect(await card()).toEqual({ stamps: 3, rewards: 1 });
+    } finally {
+      await db.loyaltyCard.deleteMany({ where: { storeId } });
+      await db.store.update({ where: { id: storeId }, data: { loyaltyEnabled: false } });
+    }
+  });
+});
+
+describe("agendado na hora de preparar", () => {
+  it("qualquer consulta do painel ou da equipe lembra a loja, uma vez só", async () => {
+    await join(ana, "ATTENDANT");
+    const o = await order("PICKUP");
+    const soon = new Date(Date.now() + 10 * 60_000);
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(soon);
+    await db.order.update({ where: { id: o }, data: { status: "ACCEPTED", acceptedAt: new Date(Date.now() - 8 * 3_600_000), preferredSlot: `${slotDay(soon)}|${time}` } });
+    const calls = () => pushes.filter((p) => p.title.startsWith("Hora de preparar"));
+    as(owner);
+    const { version } = await (await board("")).json();
+    await Promise.all(jobs.splice(0));
+    expect(calls().map((p) => p.userId).sort()).toEqual([owner.id, ana.id].sort());
+    // sem mudança no quadro e nas outras páginas: continua conferindo, sem repetir o aviso
+    await board(`?v=${version}`);
+    await board("?count=1");
+    as(ana);
+    await board(`?equipe=${TAG}&count=1`);
+    await Promise.all(jobs.splice(0));
+    expect(calls()).toHaveLength(2);
+    // o quadro que respondeu "nada mudou" também lembra
+    await db.order.update({ where: { id: o }, data: { storeRemindedAt: null } });
+    as(owner);
+    const now = await (await board("")).json();
+    await Promise.all(jobs.splice(0));
+    pushes.length = 0;
+    await db.order.updateMany({ where: { id: o }, data: { storeRemindedAt: null, updatedAt: new Date(Number(String(now.version).split(".")[0])) } });
+    expect(await (await board(`?v=${now.version}`)).json()).toMatchObject({ unchanged: true });
+    await Promise.all(jobs.splice(0));
+    expect(calls()).toHaveLength(2);
+  });
 });
 
 describe("entregador", () => {
@@ -249,6 +319,16 @@ describe("entregador", () => {
     const after = await staff.courierDeliveries(joaoId, storeId);
     expect(after.open).toEqual([]);
     expect(JSON.stringify(after.done)).not.toMatch(/Cliente|Rua B|1899/);
+  });
+
+  it("taxa de entrega a combinar: o valor a cobrar fica em aberto", async () => {
+    const [a, b] = [await order(), await order()];
+    for (const o of [a, b]) await staff.assignCourier(storeId, o, joaoId);
+    await db.order.updateMany({ where: { id: { in: [a, b] } }, data: { status: "ACCEPTED" } });
+    await db.order.update({ where: { id: a }, data: { deliveryCharged: null } });
+    const { open } = await staff.courierDeliveries(joaoId, storeId);
+    expect(Object.fromEntries(open.map((d) => [d.id, d.openPrice]))).toEqual({ [a]: true, [b]: false });
+    expect(open[0]).not.toHaveProperty("deliveryCharged");
   });
 
   it("não aceita pedido novo no lugar da loja", async () => {

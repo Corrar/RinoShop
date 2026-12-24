@@ -1,5 +1,6 @@
 import { dayStart, localDayKey } from "./dates";
 import { money, number } from "./format";
+import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import type { PushPayload } from "./push";
 
 /**
@@ -8,9 +9,9 @@ import type { PushPayload } from "./push";
  */
 const DAY = 86_400_000;
 
-/** O dia local anterior ao envio: [ontem 00:00, hoje 00:00) no horário de Brasília */
-export function summaryDay(now = new Date()) {
-  const until = dayStart(localDayKey(now));
+/** O dia local anterior ao envio: [ontem 00:00, hoje 00:00) no relógio da loja */
+export function summaryDay(now = new Date(), tz: StoreZone = DEFAULT_ZONE) {
+  const until = dayStart(localDayKey(now, tz), tz);
   return { since: new Date(until.getTime() - DAY), until };
 }
 

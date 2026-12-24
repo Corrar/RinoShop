@@ -46,6 +46,10 @@ export async function subscribeToPlan(planId: string) {
     return { ok: true, message: `Você agora está no plano ${plan.name}.` };
   }
 
+  // cortesia sem data para vencer: não há o que pagar
+  if (sub.planId === plan.id && sub.status === "ACTIVE" && !sub.currentPeriodEnd)
+    return { ok: false, message: "Seu plano já está ativo e sem data para vencer. Não há nada para pagar." };
+
   // reaproveita uma cobrança pendente do mesmo plano e valor, se houver
   const description = `Assinatura Vitraa — plano ${plan.name}, 30 dias (${plan.slug})`;
   const open = await db.transaction.findFirst({

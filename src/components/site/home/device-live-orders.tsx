@@ -9,7 +9,7 @@ import { useLocalStore } from "@/components/site/cart/local-store";
 import { myOrdersStore, trackingHref, type LocalOrder } from "@/components/site/cart/my-orders";
 import { LiveOrderCard } from "./live-order-card";
 
-type Live = { order: LocalOrder; status: string; mode: string | null; leadTimeDays: number | null; scheduledSlot: string | null; tz: StoreZone };
+type Live = { order: LocalOrder; status: string; mode: string | null; leadTimeDays: number | null; scheduledSlot: string | null; service: boolean; tz: StoreZone };
 const open = new Set<string>(OPEN_ORDER_STATUS);
 
 /**
@@ -31,8 +31,8 @@ export function DeviceLiveOrders({ className }: { className?: string }) {
     Promise.all(
       list.map((o) =>
         fetch(`/api/pedido/${o.id}?t=${encodeURIComponent(o.token)}`, { cache: "no-store", signal: ctrl.signal })
-          .then((r) => (r.ok ? (r.json() as Promise<{ status?: string; mode?: string | null; leadTimeDays?: number | null; scheduledSlot?: string | null; tz?: StoreZone }>) : null))
-          .then((s) => (s?.status && open.has(s.status) ? { order: o, status: s.status, mode: s.mode ?? null, leadTimeDays: s.leadTimeDays ?? null, scheduledSlot: s.scheduledSlot ?? null, tz: s.tz ?? DEFAULT_ZONE } : null))
+          .then((r) => (r.ok ? (r.json() as Promise<{ status?: string; mode?: string | null; leadTimeDays?: number | null; scheduledSlot?: string | null; service?: boolean; tz?: StoreZone }>) : null))
+          .then((s) => (s?.status && open.has(s.status) ? { order: o, status: s.status, mode: s.mode ?? null, leadTimeDays: s.leadTimeDays ?? null, scheduledSlot: s.scheduledSlot ?? null, service: s.service ?? false, tz: s.tz ?? DEFAULT_ZONE } : null))
           .catch(() => null),
       ),
     ).then((rows) => {
@@ -56,6 +56,7 @@ export function DeviceLiveOrders({ className }: { className?: string }) {
             mode={l.mode}
             leadTimeDays={l.leadTimeDays}
             scheduledWhen={slotText(l.scheduledSlot, undefined, { tz: l.tz }) || null}
+            service={l.service}
             href={trackingHref(l.order)}
           />
         ))}

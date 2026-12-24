@@ -241,7 +241,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoSuffix="empresas"
       logoHref="/painel"
     >
-      <OrderAlert initialCount={newOrders} />
+      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} />
       {children}
     </AppShell>
   );

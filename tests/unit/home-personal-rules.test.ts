@@ -70,6 +70,10 @@ describe("etapas e itens", () => {
     expect(orderStepLabels("PICKUP")[2]).toBe("Pronto");
     expect(orderStepLabels(null)[3]).toBe("Retirado");
   });
+  it("loja de serviço: sem preparo, entrega nem retirada, como na tela do pedido", () => {
+    expect(orderStepLabels("DELIVERY", true)).toEqual(["Enviado", "Confirmado", "A caminho", "Concluído"]);
+    expect(orderStepLabels("PICKUP", true)).toEqual(["Enviado", "Confirmado", "Pronto", "Concluído"]);
+  });
   it("resumo dos itens", () =>
     expect(itemsSummary([{ qty: 2, name: "X-Burguer" }, { qty: 1, name: "Coca" }])).toBe("2× X-Burguer, 1× Coca"));
 });

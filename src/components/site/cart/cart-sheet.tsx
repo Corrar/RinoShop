@@ -7,7 +7,8 @@ import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { track } from "@/components/site/track";
@@ -42,12 +43,19 @@ import { WhatsAppIcon } from "@/components/site/icons";
    loja abre com a mensagem pronta (sem WhatsApp cadastrado, "Fazer pedido").
    ========================================================================== */
 
+/** quanto a sacola segura aberta enquanto o pedido é enviado; internet muito lenta não prende ninguém */
+const SEND_LOCK_MS = 20_000;
+/** sem resposta da agenda nesse tempo, mostra "Tentar de novo" */
+const AGENDA_TIMEOUT_MS = 15_000;
+
 export function CartSheet() {
   const { cartOpen, closeCart, store } = useStorePage();
   const titleId = useId();
+  // pedido sendo enviado: fechar agora esconderia a confirmação e o WhatsApp
+  const [locked, setLocked] = useState(false);
   return (
-    <Sheet open={cartOpen} onClose={closeCart} labelledBy={titleId} size="md">
-      <CartBody titleId={titleId} key={store.id} />
+    <Sheet open={cartOpen} onClose={closeCart} labelledBy={titleId} size="md" busy={locked}>
+      <CartBody titleId={titleId} key={store.id} locked={locked} onLock={setLocked} />
     </Sheet>
   );
 }
@@ -58,9 +66,21 @@ const PAYMENTS: { id: PaymentMethod; label: string; icon: typeof QrCode }[] = [
   { id: "CASH", label: "Dinheiro", icon: Banknote },
 ];
 
-function CartBody({ titleId }: { titleId: string }) {
+function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolean; onLock: (v: boolean) => void }) {
   const ctx = useStorePage();
-  const { store, lines, totals, mode, modes, customer, setCustomer, productsById, closeCart } = ctx;
+  const { store, lines, totals, mode, modes, customer, setCustomer, productsById, cartOpen } = ctx;
+  const closeCart = () => {
+    if (!locked) ctx.closeCart();
+  };
+  // a pessoa ainda vê a sacola? fechada ou desmontada, a confirmação do pedido sai num aviso
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = cartOpen;
+    return () => {
+      onScreen.current = false;
+    };
+  }, [cartOpen]);
+  useEffect(() => () => onLock(false), [onLock]);
   // encomenda: maior prazo entre os itens da sacola
   const leadDays = orderLeadDays(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const saved = useLocalStore(addressStore);
@@ -94,14 +114,21 @@ function CartBody({ titleId }: { titleId: string }) {
   const [timeDays, setTimeDays] = useState<TimeDay[] | null>(null);
   const [timePro, setTimePro] = useState<string | null>(null);
   const [timePick, setTimePick] = useState<string | null>(null);
+  // a busca que falhou (rede, limite por minuto): vale só para ela, uma busca nova já começa limpa
+  const agendaReq = `${store.slug}|${agendaTick}|${bookMinutes}|${timePro ?? ""}`;
+  const [failedReq, setFailedReq] = useState<string | null>(null);
+  const agendaFailed = failedReq === agendaReq;
   useEffect(() => {
     if (store.kind !== "service") return;
     let alive = true;
+    const ctrl = new AbortController();
+    const timeout = window.setTimeout(() => ctrl.abort(), AGENDA_TIMEOUT_MS);
     const q = bookMinutes > 0 ? `?min=${bookMinutes}${timePro ? `&pro=${encodeURIComponent(timePro)}` : ""}` : "";
-    fetch(`/api/loja/${store.slug}/agenda${q}`, { cache: "no-store" })
+    fetch(`/api/loja/${store.slug}/agenda${q}`, { cache: "no-store", signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { agenda?: boolean; mode?: string; pros?: TimePro[]; days?: (DayAvailability & TimeDay)[] } | null) => {
-        if (!alive || !d) return;
+        if (!alive) return;
+        if (!d) return setFailedReq(agendaReq);
         const time = d.mode === "time";
         const pros = time && Array.isArray(d.pros) ? d.pros : [];
         setTimeMode(time);
@@ -114,12 +141,18 @@ function CartBody({ titleId }: { titleId: string }) {
         setTimeDays(time && d.agenda && Array.isArray(d.days) ? d.days : time ? [] : null);
         setAgenda(!time && d.agenda && Array.isArray(d.days) ? d.days : null);
       })
-      // sem rede: o seletor fica livre e o servidor confere no envio
-      .catch(() => undefined);
+      // sem rede: com horário marcado, o seletor oferece tentar de novo; por período, fica livre e o
+      // servidor confere no envio
+      .catch(() => {
+        if (alive) setFailedReq(agendaReq);
+      })
+      .finally(() => window.clearTimeout(timeout));
     return () => {
       alive = false;
+      window.clearTimeout(timeout);
+      ctrl.abort();
     };
-  }, [store.kind, store.slug, agendaTick, bookMinutes, timePro]);
+  }, [store.kind, store.slug, agendaReq, bookMinutes, timePro]);
   // a sacola tem serviço com duração e a loja marca horário: o horário é obrigatório
   const useTime = store.kind === "service" && timeMode && bookMinutes > 0;
   const timeOk = Boolean(slotDayPick && timePick && timeDays?.find((d) => d.day === slotDayPick)?.times.includes(timePick));
@@ -258,7 +291,15 @@ function CartBody({ titleId }: { titleId: string }) {
     // horário marcado: sem dia e hora o pedido não entra
     if (useTime && !timeOk) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast.error(timeFull || timeLong ? timeFullText : "Escolha o dia e o horário do atendimento.");
+      toast.error(
+        timeFull || timeLong
+          ? timeFullText
+          : timeDays === null
+            ? agendaFailed
+              ? "Não deu para buscar os horários. Toque em “Tentar de novo” e escolha um."
+              : "Ainda estamos buscando os horários livres. Só um instante."
+            : "Escolha o dia e o horário do atendimento.",
+      );
       blocked("horario");
       return;
     }
@@ -296,7 +337,20 @@ function CartBody({ titleId }: { titleId: string }) {
     // a mensagem usa os itens como estão agora (antes de limpar a sacola)
     const payment = onlyQuote ? null : customer.payment;
     const draft = { lines, totals, mode, payment, changeFor: payment === "CASH" ? customer.changeFor : null };
+    // pedido criado: mostra a confirmação aqui ou, com a sacola já fechada, num aviso com o link
+    const confirmPlaced = (p: Placed) => {
+      if (onScreen.current) return setPlaced(p);
+      toast.success(
+        p.notice ? `O pedido ${orderNumber(p.number)} já tinha chegado na ${store.name}. Confira como ele ficou.` : `Pedido ${orderNumber(p.number)} enviado! A ${store.name} já recebeu.`,
+        { href: p.href, label: "Acompanhar pedido" },
+      );
+    };
     setSending(true);
+    onLock(true);
+    const slow = window.setTimeout(() => {
+      onLock(false);
+      if (onScreen.current) toast("A internet está lenta, mas seu pedido continua sendo enviado. Se fechar a sacola, avisamos por aqui quando ele chegar.");
+    }, SEND_LOCK_MS);
     try {
       const res = await placeOrder({
         idemKey: idemKey.current,
@@ -353,7 +407,7 @@ function CartBody({ titleId }: { titleId: string }) {
       // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que
       // a loja recebeu, sem mensagem do WhatsApp montada com a sacola nova, e a sacola fica como está
       if (res.changed) {
-        setPlaced({
+        confirmPlaced({
           number: res.number,
           href,
           whatsapp: null,
@@ -377,13 +431,29 @@ function CartBody({ titleId }: { titleId: string }) {
         kind: store.kind,
         tz: store.tz,
       });
-      setPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
-      ctx.clear();
+      confirmPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
+      // `ctx` é o do momento do envio: o que a pessoa pôs na sacola depois continua lá
+      ctx.clearSent(ctx.cart);
     } catch {
       toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);
     } finally {
+      window.clearTimeout(slow);
+      onLock(false);
       setSending(false);
     }
+  }
+
+  // o envio com os itens da última tela: ver submit()
+  const sendNow = useRef(send);
+  useLayoutEffect(() => {
+    sendNow.current = send;
+  });
+
+  /** Observação digitada sem tocar em "Salvar" entra no pedido: guarda antes e envia com ela. */
+  function submit() {
+    const open = bodyRef.current?.querySelectorAll<HTMLFormElement>("form[data-note]") ?? [];
+    if (open.length > 0 && !sending) flushSync(() => open.forEach((f) => f.requestSubmit()));
+    void sendNow.current();
   }
 
   if (placed) return <PlacedView titleId={titleId} placed={placed} />;
@@ -413,7 +483,7 @@ function CartBody({ titleId }: { titleId: string }) {
 
   return (
     <>
-      <SheetHeader title={onlyQuote ? "Pedido de orçamento" : "Sua sacola"} titleId={titleId} eyebrow={store.name} onClose={closeCart} />
+      <SheetHeader title={onlyQuote ? "Pedido de orçamento" : "Sua sacola"} titleId={titleId} eyebrow={store.name} onClose={closeCart} busy={locked} />
       <div ref={bodyRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
         {closed && (
           <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
@@ -465,31 +535,35 @@ function CartBody({ titleId }: { titleId: string }) {
 
         {/* ITENS */}
         <Block field="items" error={errors.items}>
-          <ul className="divide-y divide-line">
-            {lines.map((l) => (
-              <CartLineRow
-                notePlaceholder={notePlaceholder(store.kind, true)}
-                single={store.kind === "service"}
-                key={l.key}
-                line={l}
-                product={productsById.get(l.productId)}
-                maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
-                color={store.brandColor}
-                onQty={(q) => ctx.setQty(l.key, q)}
-                onNote={(n) => ctx.setNote(l.key, n)}
-                onAnswer={() => {
-                  // tira o item sem resposta e abre a ficha para o cliente responder
-                  ctx.setQty(l.key, 0);
-                  ctx.closeCart();
-                  ctx.openProduct(l.productId);
-                }}
-              />
-            ))}
-          </ul>
+          {/* enviando: os itens ficam como foram no pedido (mudar agora não chegaria à loja) */}
+          <fieldset disabled={sending} className="min-w-0">
+            <ul className="divide-y divide-line">
+              {lines.map((l) => (
+                <CartLineRow
+                  notePlaceholder={notePlaceholder(store.kind, true)}
+                  single={store.kind === "service"}
+                  key={l.key}
+                  line={l}
+                  product={productsById.get(l.productId)}
+                  maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
+                  color={store.brandColor}
+                  onQty={(q) => ctx.setQty(l.key, q)}
+                  onNote={(n) => ctx.setNote(l.key, n)}
+                  onAnswer={() => {
+                    // tira o item sem resposta e abre a ficha para o cliente responder
+                    ctx.setQty(l.key, 0);
+                    ctx.closeCart();
+                    ctx.openProduct(l.productId);
+                  }}
+                />
+              ))}
+            </ul>
+          </fieldset>
           <button
             type="button"
             onClick={closeCart}
-            className="mt-1 inline-flex h-10 items-center gap-1.5 px-0.5 text-[14px] font-semibold text-coral hover:underline"
+            disabled={locked}
+            className="mt-1 inline-flex h-10 items-center gap-1.5 px-0.5 text-[14px] font-semibold text-coral hover:underline disabled:opacity-40"
           >
             <Plus className="size-4" /> Adicionar mais itens
           </button>
@@ -637,6 +711,8 @@ function CartBody({ titleId }: { titleId: string }) {
               }}
               time={timePick}
               onTime={setTimePick}
+              failed={agendaFailed}
+              onRetry={() => setAgendaTick((t) => t + 1)}
             />
           </Block>
         )}
@@ -829,7 +905,7 @@ function CartBody({ titleId }: { titleId: string }) {
       <div className="shrink-0 border-t border-line bg-card px-4 py-3 sm:px-5">
         <button
           type="button"
-          onClick={send}
+          onClick={submit}
           disabled={sending || closed}
           aria-busy={sending}
           className={cn(

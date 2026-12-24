@@ -1,6 +1,5 @@
 "use server";
 
-import { disconnectStore, syncOrderToGoogle } from "@/lib/google-calendar-sync";
 import { revalidatePath } from "@/lib/public-cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -8,8 +7,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SUBSCRIPTION_STATUS } from "@/lib/constants";
-import { closeStore } from "@/lib/store-removal";
-import { notifyOrderStatus } from "@/lib/push";
+import { closeStore, finishStoreRemoval } from "@/lib/store-removal";
 import type { ActionState } from "@/components/admin/action-state";
 import { fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 import { rateLimit, waitText } from "@/lib/rate-limit";
@@ -128,15 +126,10 @@ export async function deleteStore(_prev: ActionState, fd: FormData): Promise<Act
   const store = await db.store.findUnique({ where: { id: p.data.id }, select: { id: true, slug: true, status: true } });
   if (!store || store.status === "DELETED") return fail("Loja não encontrada.");
   // exclusão lógica: a loja some do app, mas pedidos, avaliações e o caixa ficam; os pedidos
-  // abertos são cancelados devolvendo cupom, prêmio e estoque, e o cliente fica sabendo
+  // abertos são cancelados devolvendo cupom, prêmio e estoque
   const cancelled = await closeStore(store);
-  if (cancelled.length) after(() => Promise.all(cancelled.map((id) => notifyOrderStatus(id))).then(() => undefined));
-  // loja saiu do Vitraa: os atendimentos cancelados saem do Google Agenda dela e o acesso
-  // do Vitraa à conta Google é desfeito (não fica um acesso guardado de ex-lojista)
-  after(async () => {
-    for (const id of cancelled) await syncOrderToGoogle(id);
-    await disconnectStore(store.id);
-  });
+  // cliente e entregador ficam sabendo; Google, WhatsApp e Instagram da loja são desconectados
+  after(() => finishStoreRemoval([store.id], cancelled));
   revalidateStore();
   revalidatePath("/admin");
   redirect("/admin/lojas");

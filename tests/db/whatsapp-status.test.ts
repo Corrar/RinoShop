@@ -79,6 +79,16 @@ describe("status do pedido no WhatsApp", () => {
     await db.storeWhatsApp.update({ where: { storeId }, data: { statusUpdates: true } });
   });
 
+  it("loja que acabou de ser excluída: o cliente ainda recebe o aviso de cancelamento", async () => {
+    await recordInbound(storeId, { waId: "5518990005555", name: "", messageId: "s5", at: new Date() });
+    const o = await order({ customerPhone: "18990005555", status: "CANCELLED", cancelledBy: "STORE" });
+    await db.store.update({ where: { id: storeId }, data: { status: "DELETED", deletedAt: new Date() } });
+    const ok = await sendOrderStatusWhatsApp(o.id, { title: "Pedido cancelado", body: "A loja saiu do Vitraa." });
+    await db.store.update({ where: { id: storeId }, data: { status: "ACTIVE", deletedAt: null } });
+    expect(ok).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+
   it("o aviso de status que já existe também manda pelo WhatsApp (mesmo sem push ativado no navegador)", async () => {
     await recordInbound(storeId, { waId: "5518990004444", name: "", messageId: "s4", at: new Date() });
     const o = await order({ customerPhone: "18990004444" });

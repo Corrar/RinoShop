@@ -39,15 +39,19 @@ export const listPendingPhotos = () =>
     select: { id: true, rating: true, comment: true, photoUrl: true, createdAt: true, user: { select: { name: true } }, store: { select: { id: true, name: true } } },
   });
 
-/** Decisão da equipe sobre a foto. Recusada: sai da avaliação e o arquivo é apagado; a nota e o texto ficam. */
-export async function decideReviewPhoto(reviewId: string, publish: boolean): Promise<{ slug: string } | null> {
-  const r = await db.review.findUnique({ where: { id: reviewId }, select: { photoUrl: true, store: { select: { slug: true } } } });
-  if (!r?.photoUrl) return null;
+/**
+ * Decisão da equipe sobre a foto que ela viu na tela (`photoUrl`): se o cliente trocou depois,
+ * nada acontece. Só publica a que ainda espera; tirar vale também para a que a IA já liberou.
+ * Recusada: sai da avaliação e o arquivo é apagado; a nota e o texto ficam.
+ */
+export async function decideReviewPhoto(reviewId: string, photoUrl: string, publish: boolean): Promise<{ slug: string } | null> {
+  const r = await db.review.findFirst({ where: { id: reviewId, photoUrl }, select: { store: { select: { slug: true } } } });
+  if (!r) return null;
   const { count } = await db.review.updateMany({
-    where: { id: reviewId, photoUrl: r.photoUrl },
+    where: { id: reviewId, photoUrl, ...(publish ? { photoStatus: "PENDING" } : {}) },
     data: publish ? { photoStatus: "OK" } : { photoUrl: null, photoStatus: null },
   });
   if (!count) return null;
-  if (!publish) await deleteUpload(r.photoUrl);
+  if (!publish) await deleteUpload(photoUrl);
   return { slug: r.store.slug };
 }

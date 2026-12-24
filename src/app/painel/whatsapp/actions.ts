@@ -4,9 +4,8 @@ import { revalidatePath } from "@/lib/public-cache";
 import { requireMerchant } from "@/lib/auth";
 import { rateLimit, waitText } from "@/lib/rate-limit";
 import { cleanGreeting } from "@/lib/whatsapp/bot";
-import { connectStoreWhatsApp, connectTestNumber, type ConnectResult } from "@/lib/whatsapp/connect";
-import { unsubscribeApp } from "@/lib/whatsapp/api";
-import { connByStore, disconnectStore, saveWhatsAppSettings } from "@/lib/whatsapp/store";
+import { connectStoreWhatsApp, connectTestNumber, disconnectStoreWhatsApp, type ConnectResult } from "@/lib/whatsapp/connect";
+import { saveWhatsAppSettings } from "@/lib/whatsapp/store";
 
 /** Fim do Cadastro Incorporado (chamado pelo navegador com o código e os ids da Meta) */
 export async function connectWhatsApp(input: { code?: unknown; wabaId?: unknown; phoneNumberId?: unknown }): Promise<ConnectResult> {
@@ -29,7 +28,7 @@ export async function connectTestWhatsApp(): Promise<ConnectResult> {
   return r;
 }
 
-export type SettingsState = { ok: boolean; message: string; at: number } | null;
+export type SettingsState = { ok: boolean; message?: string } | null;
 
 export async function saveWhatsAppSettingsAction(_: SettingsState, fd: FormData): Promise<SettingsState> {
   const { store } = await requireMerchant();
@@ -39,14 +38,11 @@ export async function saveWhatsAppSettingsAction(_: SettingsState, fd: FormData)
     greeting: cleanGreeting(fd.get("greeting")),
   });
   revalidatePath("/painel/whatsapp");
-  return { ok: true, message: "Pronto, salvo.", at: Date.now() };
+  return { ok: true, message: "Pronto, salvo." };
 }
 
 export async function disconnectWhatsAppAction(): Promise<void> {
   const { store } = await requireMerchant();
-  // tenta tirar a assinatura dos avisos na Meta; se falhar, a desconexão segue igual
-  const conn = await connByStore(store.id);
-  if (conn) await unsubscribeApp(conn.token, conn.wabaId);
-  await disconnectStore(store.id);
+  await disconnectStoreWhatsApp(store.id);
   revalidatePath("/painel/whatsapp");
 }

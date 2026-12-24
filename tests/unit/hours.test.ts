@@ -75,6 +75,17 @@ describe("aberto 24 horas", () => {
     expect(openState(raw, new Date("2026-12-14T00:00:00-03:00")).open).toBe(true);
     expect(openState(raw, new Date("2026-12-15T10:00:00-03:00")).open).toBe(false);
   });
+
+  it("par igual ao lado de outro turno é recusado, sem apagar o horário de verdade", async () => {
+    const { hoursSchema } = await import("@/components/painel/schemas");
+    const r = hoursSchema.safeParse(JSON.stringify({ "5": [["18:00", "23:00"], ["23:00", "23:00"]] }));
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0].message).toContain("Sexta");
+    // dois turnos de verdade seguem valendo, em ordem
+    expect(hoursSchema.parse(JSON.stringify({ "5": [["18:00", "23:00"], ["11:00", "14:00"]] }))).toEqual({
+      "5": [["11:00", "14:00"], ["18:00", "23:00"]],
+    });
+  });
 });
 
 describe("lojas sem horário não são 'fechadas'", () => {
@@ -94,5 +105,24 @@ describe("lojas sem horário não são 'fechadas'", () => {
   });
   it("closedByHours: sem horário não conta como fechada", () => {
     expect(closedByHours({ open: false, openLabel: NO_HOURS_LABEL })).toBe(false);
+  });
+});
+
+describe("nextShift (botão Intervalo)", () => {
+  it("sugere o turno seguinte, sem passar das 23:00", async () => {
+    const { nextShift } = await import("@/components/painel/hours-shift");
+    expect(nextShift([["08:00", "12:00"]])).toEqual(["13:00", "17:00"]);
+    expect(nextShift([["18:00", "21:30"]])).toEqual(["22:00", "23:00"]);
+  });
+
+  it("dia que fecha tarde ou de madrugada: sugere antes de abrir, nunca um par igual", async () => {
+    const { nextShift } = await import("@/components/painel/hours-shift");
+    expect(nextShift([["18:00", "23:00"]])).toEqual(["13:00", "17:00"]);
+    expect(nextShift([["18:00", "22:15"]])).toEqual(["13:00", "17:00"]);
+    expect(nextShift([["19:00", "02:00"]])).toEqual(["14:00", "18:00"]);
+    // o dia já está tomado, ou é 24 horas: não oferece
+    expect(nextShift([["08:00", "23:00"]])).toBeNull();
+    expect(nextShift([["11:00", "14:00"], ["18:00", "23:00"]])).toBeNull();
+    expect(nextShift([["00:00", "00:00"]])).toBeNull();
   });
 });

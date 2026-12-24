@@ -293,8 +293,9 @@ export function OnboardingWizard({
     const hood = p.neighborhood ? (exactHood(hoods, p.neighborhood) ?? p.neighborhood) : neighborhood;
     if (serverErrors.city) setServerErrors((e) => without(e, "city"));
     chooseCity({ id: here.id, name: here.name, uf: here.uf }, hood);
-    edit("neighborhood", setNeighborhood)(hood);
-    edit("address", setAddress)(line);
+    // o GPS pode demorar: só troca o que ele achou, sem devolver o valor antigo por cima do digitado
+    if (p.neighborhood) edit("neighborhood", setNeighborhood)(hood);
+    if (p.street) edit("address", setAddress)(line);
     setGps({ lat: p.lat, lng: p.lng, address: line, neighborhood: hood });
     if (!p.street) return { note: "Achamos a loja no mapa, mas não o nome da rua. Digite rua e número." };
     if (!p.number) return { note: "Confira o número: o mapa nem sempre sabe." };

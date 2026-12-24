@@ -17,10 +17,25 @@ export type Connection = {
   autoReply: boolean;
   statusUpdates: boolean;
   greeting: string;
-  store: { name: string; slug: string; openingHours: string; state: string };
+  store: {
+    name: string;
+    slug: string;
+    openingHours: string;
+    state: string;
+    status: string;
+    deletedAt: Date | null;
+    acceptingOrders: boolean;
+    pausedUntil: Date | null;
+    offersServices: boolean;
+    sellsVehicles: boolean;
+    category: { slug: string } | null;
+  };
 };
 
-/** Loja conectada dona deste número (o id vem em todo aviso da Meta); null = desconhecido ou desconectado */
+/**
+ * Loja conectada dona deste número (o id vem em todo aviso da Meta); null = desconhecido ou desconectado.
+ * Devolve também a loja já excluída: o aviso de cancelamento dos pedidos dela ainda sai por aqui.
+ */
 export async function connByPhoneNumberId(phoneNumberId: string): Promise<Connection | null> {
   const row = await db.storeWhatsApp.findUnique({
     where: { phoneNumberId },
@@ -33,7 +48,21 @@ export async function connByPhoneNumberId(phoneNumberId: string): Promise<Connec
       autoReply: true,
       statusUpdates: true,
       greeting: true,
-      store: { select: { name: true, slug: true, openingHours: true, state: true } },
+      store: {
+        select: {
+          name: true,
+          slug: true,
+          openingHours: true,
+          state: true,
+          status: true,
+          deletedAt: true,
+          acceptingOrders: true,
+          pausedUntil: true,
+          offersServices: true,
+          sellsVehicles: true,
+          category: { select: { slug: true } },
+        },
+      },
     },
   });
   if (!row || row.status !== "CONNECTED") return null;
@@ -48,14 +77,21 @@ export async function connByStore(storeId: string): Promise<Connection | null> {
   return row ? connByPhoneNumberId(row.phoneNumberId) : null;
 }
 
+/** A loja que hoje segura este número, se não for `storeId`. `free`: a ligação caiu ou a loja foi excluída, o número pode mudar */
+export async function otherHolder(phoneNumberId: string, storeId: string): Promise<{ storeId: string; free: boolean } | null> {
+  const row = await db.storeWhatsApp.findUnique({ where: { phoneNumberId }, select: { storeId: true, status: true, store: { select: { deletedAt: true } } } });
+  if (!row || row.storeId === storeId) return null;
+  return { storeId: row.storeId, free: row.status !== "CONNECTED" || row.store.deletedAt !== null };
+}
+
 export async function saveConnection(
   storeId: string,
   c: { wabaId: string; phoneNumberId: string; displayPhone: string; verifiedName: string; token: string },
 ) {
-  const other = await db.storeWhatsApp.findUnique({ where: { phoneNumberId: c.phoneNumberId }, select: { storeId: true, status: true } });
-  if (other && other.storeId !== storeId) {
-    if (other.status === "CONNECTED") throw new WhatsAppError("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
-    // a ligação antiga caiu (Meta desconectou): o número passa para esta loja
+  const other = await otherHolder(c.phoneNumberId, storeId);
+  if (other) {
+    if (!other.free) throw new WhatsAppError("Este número de WhatsApp já está ligado a outra loja do Vitraa.");
+    // a ligação antiga caiu (Meta desconectou) ou é de loja excluída: o número passa para esta loja
     await disconnectStore(other.storeId);
   }
   const data = {
@@ -128,6 +164,19 @@ export async function recordInbound(
   return { duplicate: res.count === 0, contact };
 }
 
+/**
+ * Reserva a saudação antes de mandar: duas mensagens quase juntas chegam em execuções diferentes
+ * e as duas veriam o cliente sem resposta. Só quem reservou manda.
+ */
+export async function claimGreeting(contact: InboundContact, at: Date): Promise<boolean> {
+  const res = await db.whatsAppContact.updateMany({ where: { id: contact.id, lastBotReplyAt: contact.lastBotReplyAt }, data: { lastBotReplyAt: at } });
+  return res.count === 1;
+}
+/** a saudação não saiu: devolve a vez, sem passar por cima de uma resposta mais nova */
+export async function releaseGreeting(contact: InboundContact, at: Date) {
+  await db.whatsAppContact.updateMany({ where: { id: contact.id, lastBotReplyAt: at }, data: { lastBotReplyAt: contact.lastBotReplyAt } });
+}
+
 export async function markBotReplied(contactId: string, at = new Date()) {
   await db.whatsAppContact.updateMany({ where: { id: contactId }, data: { lastBotReplyAt: at } });
 }
@@ -185,7 +234,13 @@ export async function contactInWindowIds(storeId: string, waIds: string[], now =
 }
 
 export async function pruneContacts(now = new Date()) {
-  const res = await db.whatsAppContact.deleteMany({ where: { lastInboundAt: { lt: new Date(now.getTime() - CONTACT_RETENTION_MS) } } });
+  const res = await db.whatsAppContact.deleteMany({
+    where: {
+      lastInboundAt: { lt: new Date(now.getTime() - CONTACT_RETENTION_MS) },
+      // o lojista está falando com ele agora: sem o contato, o robô entraria na conversa
+      OR: [{ pausedUntil: null }, { pausedUntil: { lt: now } }],
+    },
+  });
   return res.count;
 }
 

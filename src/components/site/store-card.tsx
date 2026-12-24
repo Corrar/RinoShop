@@ -88,8 +88,8 @@ export function MetaLine({ store, className }: { store: StoreCardData; className
   );
 }
 
-/** loja sem entrega: retirada no balcão; garagem não tem "retirar" */
-const noDeliveryText = (store: StoreCardData) => (store.sellsVehicles ? "Vende veículos" : "Pra retirar");
+/** loja sem entrega: retirada no balcão; garagem sem produtos não tem "retirar" */
+const noDeliveryText = (store: StoreCardData) => (store.sellsVehicles && !store.pickupAvailable ? "Vende veículos" : "Pra retirar");
 
 /** "40-50 min • R$ 4,00" | "• Grátis" (verde) | retirada | fechada */
 export function DeliveryLine({ store, className }: { store: StoreCardData; className?: string }) {

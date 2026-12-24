@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { saveWhatsAppSettingsAction, type SettingsState } from "@/app/painel/whatsapp/actions";
+import { useState } from "react";
+import { saveWhatsAppSettingsAction } from "@/app/painel/whatsapp/actions";
 import { GREETING_MAX, greetingText } from "@/lib/whatsapp/bot";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
+import { useActionForm } from "./fields";
 
 function Switch({ name, defaultChecked, title, hint }: { name: string; defaultChecked: boolean; title: string; hint: string }) {
   return (
@@ -26,28 +28,33 @@ function Switch({ name, defaultChecked, title, hint }: { name: string; defaultCh
 export function WhatsAppSettingsForm({
   storeName,
   storeLink,
+  kind,
+  garage,
   autoReply,
   statusUpdates,
   greeting,
 }: {
   storeName: string;
   storeLink: string;
+  kind: StoreKind;
+  /** garagem sem produtos: a página mostra os veículos */
+  garage: boolean;
   autoReply: boolean;
   statusUpdates: boolean;
   greeting: string;
 }) {
-  const [state, action, pending] = useActionState<SettingsState, FormData>(saveWhatsAppSettingsAction, null);
+  const { state, pending, onSubmit } = useActionForm(saveWhatsAppSettingsAction);
   const [text, setText] = useState(greeting);
-  const preview = greetingText({ storeName, customerName: "Maria", custom: text, openLabel: "", open: true, link: storeLink });
+  const preview = greetingText({ storeName, customerName: "Maria", custom: text, openLabel: "", open: true, link: storeLink, kind, garage });
 
   return (
-    <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8">
+    <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8">
       <div className="grid content-start gap-3">
         <Switch
           name="autoReply"
           defaultChecked={autoReply}
           title="Responder quem chamar"
-          hint="Na primeira mensagem do cliente, o Vitraa manda a saudação com o link do seu cardápio. Depois, no máximo uma vez a cada 12 horas."
+          hint={`Na primeira mensagem do cliente, o Vitraa manda a saudação com o link ${garage ? "dos seus veículos" : `do seu ${catalogWord(kind)}`}. Depois, no máximo uma vez a cada 12 horas.`}
         />
         <Switch
           name="statusUpdates"
@@ -70,14 +77,14 @@ export function WhatsAppSettingsForm({
             className="min-h-[88px] w-full resize-y rounded-[14px] border border-line bg-bg px-4 py-3 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink"
           />
           <p className="text-[12.5px] text-fg-2">
-            {text.length}/{GREETING_MAX}. Em branco, usamos a saudação padrão com o primeiro nome do cliente. O link do cardápio entra sempre.
+            {text.length}/{GREETING_MAX}. Em branco, usamos a saudação padrão com o primeiro nome do cliente. O link {garage ? "dos veículos" : `do ${catalogWord(kind)}`} entra sempre.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" variant="ink" size="lg" disabled={pending}>
             {pending ? "Salvando…" : "Salvar"}
           </Button>
-          <p role="status" className={cn("text-[13.5px]", state?.ok ? "text-mint" : "text-fg-2")}>
+          <p role="status" className={cn("text-[13.5px]", state?.ok ? "text-mint" : "text-danger")}>
             {state?.message ?? ""}
           </p>
         </div>

@@ -69,7 +69,7 @@ export function OrderDialog({
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
-  const next = orderNextLabel(o.status, o.mode);
+  const next = orderNextLabel(o.status, o.mode, service);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -109,7 +109,7 @@ export function OrderDialog({
             <p className="text-[13.5px] font-medium text-fg-3">
               Pedido {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)} ({ago(o.createdAt, now, o.tz)})
             </p>
-            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}</h2>
+            <h2 className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.03em] text-ink">{orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}</h2>
             {o.status === "CANCELLED" && o.cancelReason && (
               <p className="mt-0.5 text-[13.5px] font-medium text-coral">
                 {o.cancelledBy === "CUSTOMER" ? "Cancelado pelo cliente" : `Motivo: ${o.cancelReason}`}

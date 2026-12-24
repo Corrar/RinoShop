@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useVisibleViewport } from "@/components/site/use-visible-viewport";
-import { isNavigationClick, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
+import { isNavigationClick, popOutcome, pushSheetEntry, releaseSheetEntry, sheetEntryDepth } from "@/lib/sheet-history";
 
 /* ==========================================================================
    Sheet: "bottom sheet" no celular e modal centralizado no desktop.
@@ -53,6 +53,7 @@ export function Sheet({
   className,
   children,
   showHandle = true,
+  busy = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,6 +65,8 @@ export function Sheet({
   className?: string;
   children: ReactNode;
   showHandle?: boolean;
+  /** não deixa fechar pelo fundo, Esc, arrasto ou Voltar (o X é de quem usa: SheetHeader `busy`) */
+  busy?: boolean;
 }) {
   const [present, setPresent] = useState(open);
   // estado derivado: abrir monta imediatamente; fechar espera a transição
@@ -74,8 +77,10 @@ export function Sheet({
   const visible = useVisibleViewport(present);
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
   useEffect(() => {
     onCloseRef.current = onClose;
+    busyRef.current = busy;
   });
 
   // trava de rolagem + pilha + foco
@@ -94,7 +99,7 @@ export function Sheet({
         // Esc com a lista de um select aberta fecha só a lista
         if (e.target instanceof HTMLOptionElement) return;
         e.preventDefault();
-        onCloseRef.current();
+        if (!busyRef.current) onCloseRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -146,8 +151,15 @@ export function Sheet({
     // em modo estrito o efeito roda duas vezes: não cria a entrada de novo
     if (!entry.current || sheetEntryDepth(window.history.state) !== entry.current) entry.current = pushSheetEntry(window.history);
     const depth = entry.current;
+    const page = window.location.pathname;
     function onPop() {
-      if (!shouldCloseOnPop(depth, window.history.state)) return;
+      const outcome = popOutcome(depth, window.history.state, { busy: busyRef.current, samePage: window.location.pathname === page });
+      if (outcome === "stay") return;
+      if (outcome === "hold") {
+        // a entrada da janela ainda está logo à frente: volta para ela, sem criar outra
+        window.history.forward();
+        return;
+      }
       // o próprio Voltar já tirou a entrada
       entry.current = 0;
       onCloseRef.current();
@@ -186,7 +198,9 @@ export function Sheet({
     const velocity = d.dy / Math.max(1, performance.now() - d.t);
     panel.style.transition = "";
     panel.style.translate = "";
-    if (d.dy > 110 || (d.dy > 30 && velocity > 0.6)) onCloseRef.current();
+    if (d.dy > 110 || (d.dy > 30 && velocity > 0.6)) {
+      if (!busyRef.current) onCloseRef.current();
+    }
   }
 
   if (!present || typeof document === "undefined") return null;
@@ -200,7 +214,7 @@ export function Sheet({
     >
       <div
         aria-hidden
-        onClick={onClose}
+        onClick={busy ? undefined : onClose}
         className={cn(
           "absolute inset-0 bg-black/50 transition-opacity duration-300 ease-soft starting:opacity-0 motion-reduce:transition-none",
           closing && "opacity-0",
@@ -255,19 +269,22 @@ export function SheetClose({
   tone = "solid",
   className,
   label = "Fechar",
+  disabled,
 }: {
   onClick: () => void;
   tone?: "solid" | "glass";
   className?: string;
   label?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
+      disabled={disabled}
       className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-full transition-[transform,background-color] duration-200 ease-spring active:scale-90",
+        "grid size-9 shrink-0 place-items-center rounded-full transition-[transform,background-color] duration-200 ease-spring active:scale-90 disabled:pointer-events-none disabled:opacity-40",
         tone === "glass" ? "bg-card text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken" : "text-coral hover:bg-coral-soft",
         className,
       )}
@@ -284,12 +301,15 @@ export function SheetHeader({
   eyebrow,
   onClose,
   className,
+  busy,
 }: {
   title: ReactNode;
   titleId: string;
   eyebrow?: ReactNode;
   onClose: () => void;
   className?: string;
+  /** janela ocupada: o X fica desligado */
+  busy?: boolean;
 }) {
   return (
     <div className={cn("flex shrink-0 items-start gap-3 border-b border-line px-5 pb-3.5 pt-6 sm:pt-5", className)}>
@@ -299,7 +319,7 @@ export function SheetHeader({
           {title}
         </h2>
       </div>
-      <SheetClose onClick={onClose} />
+      <SheetClose onClick={onClose} disabled={busy} />
     </div>
   );
 }

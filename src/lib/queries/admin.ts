@@ -142,7 +142,7 @@ export async function getOverview(periodKey?: string | null, now: Date = new Dat
       db.user.groupBy({ by: ["role"], _count: true }),
       db.user.count({ where: { createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) } } }),
       db.store.count({ where: { createdAt: { lt: period.current.end, ...(period.current.start ? { gte: period.current.start } : {}) } } }),
-      db.promotion.groupBy({ by: ["adProductId"], where: liveWhere(now), _count: true }),
+      db.promotion.groupBy({ by: ["adProductId"], where: { ...liveWhere(now), store: { deletedAt: null } }, _count: true }),
       db.adProduct.findMany({ orderBy: { pricePerDay: "desc" } }),
       db.store.findMany({
         where: { status: "PENDING" },
@@ -453,7 +453,7 @@ export async function getPromotionsBoard(now: Date = new Date()) {
       },
     }),
     db.adProduct.findMany({ orderBy: { pricePerDay: "desc" }, include: { _count: { select: { promotions: true } } } }),
-    db.promotion.groupBy({ by: ["adProductId"], where: liveWhere(now), _count: true }),
+    db.promotion.groupBy({ by: ["adProductId"], where: { ...liveWhere(now), store: { deletedAt: null } }, _count: true }),
   ]);
   const withState = promos.map((p) => ({ ...p, state: promoState(p, now) }));
   const liveMap = new Map(live.map((l) => [l.adProductId, l._count]));

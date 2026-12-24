@@ -97,11 +97,13 @@ export function LoyaltyForm({
 
   const snapshot = JSON.stringify([enabled, goal, pct, maxDiscount, minOrder, rewardType, amount, productId, style, color, icon, name, reviewStamp]);
   const [saved, setSaved] = useState(snapshot);
+  // o que foi enviado: mudança feita durante o "Salvando…" continua como não salva
+  const [sent, setSent] = useState(snapshot);
   const [lastState, setLastState] = useState(state);
-  // salvou com sucesso: o que está na tela vira o "salvo"
+  // salvou com sucesso: o que foi enviado vira o "salvo"
   if (state !== lastState) {
     setLastState(state);
-    if (state?.ok) setSaved(snapshot);
+    if (state?.ok) setSaved(sent);
   }
   const dirty = snapshot !== saved;
   useUnsavedGuard(dirty);
@@ -159,7 +161,14 @@ export function LoyaltyForm({
   const sample = { stamps: Math.max(0, goal - 3), rewards: 0 };
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6">
+    <form
+      ref={formRef}
+      onSubmit={(e) => {
+        setSent(snapshot);
+        onSubmit(e);
+      }}
+      className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6"
+    >
       <div className="grid min-w-0 gap-5">
         {prizeGone && (
           <p role="alert" className="flex items-start gap-3 rounded-[22px] bg-[#FFF4E0] p-4 text-[13.5px] font-medium leading-snug text-[#7A4A00]">

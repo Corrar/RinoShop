@@ -9,7 +9,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
 import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
-import { suggestRequest } from "@/lib/suggest-request";
+import { readSuggestions, suggestRequest } from "@/lib/suggest-request";
 import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
 import { itemHref } from "./item-href";
@@ -101,7 +101,9 @@ export function SearchBox({
       setLoading(true);
       try {
         const res = await fetch(url, { signal });
-        const json = (await res.json()) as Suggestions;
+        const json = await readSuggestions(res);
+        // recusada ou com erro: não guarda, a próxima tentativa pergunta de novo
+        if (!json) return;
         cache.current.set(key, json);
         setData(json);
       } catch {

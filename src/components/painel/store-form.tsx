@@ -129,7 +129,8 @@ export type StoreFormData = {
   couponLabel?: string | null;
 };
 
-type Category = { id: string; slug: string; name: string; icon: string; keywords: string };
+/** active false: o admin escondeu a categoria, e a loja que está nela não aparece no app */
+type Category = { id: string; slug: string; name: string; icon: string; keywords: string; active: boolean };
 
 const TAG_FALLBACK = ["entrega", "retirada", "cartão", "pix", "delivery", "promoção"];
 
@@ -185,6 +186,8 @@ export function StoreForm({
   const [booking, setBooking] = useState<Booking>(store.booking);
   const [fee, setFee] = useState(centsToInput(store.deliveryFee));
   const [zones, setZones] = useState(store.deliveryZones);
+  // troca só quando o rascunho volta ou é descartado: o editor de taxas abre de novo com elas
+  const [zonesSeed, setZonesSeed] = useState(0);
   const [zonesOnly, setZonesOnly] = useState(store.deliveryZonesOnly);
   const [tMin, setTMin] = useState(store.deliveryTimeMin ? String(store.deliveryTimeMin) : "");
   const [tMax, setTMax] = useState(store.deliveryTimeMax ? String(store.deliveryTimeMax) : "");
@@ -267,8 +270,9 @@ export function StoreForm({
       return { error: `Você parece estar em ${here.name}, e a loja é de ${store.city}. Para mudar a cidade da loja, fale com o suporte.` };
     const line = p.street ? streetLine(p.street, p.number) : address;
     const hood = p.neighborhood ? (neighborhoods.find((n) => n.localeCompare(p.neighborhood, "pt-BR", { sensitivity: "base" }) === 0) ?? p.neighborhood) : neighborhood;
-    setAddress(line);
-    setNeighborhood(hood);
+    // o GPS pode demorar: só troca o que ele achou, sem devolver o valor antigo por cima do digitado
+    if (p.street) setAddress(line);
+    if (p.neighborhood) setNeighborhood(hood);
     setGps({ lat: p.lat, lng: p.lng, address: line, neighborhood: hood });
     if (!p.street) return { note: "Achamos a loja no mapa, mas não o nome da rua. Digite rua e número." };
     if (!p.number) return { note: "Confira o número: o mapa nem sempre sabe." };
@@ -277,21 +281,25 @@ export function StoreForm({
 
   const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
   const [baseline, setBaseline] = useState(snapshot);
-  const [touched, setTouched] = useState(false);
+  // quantas vezes mexeu (digitação) e quantas dessas já estão salvas
+  const [touches, setTouches] = useState(0);
+  const [savedTouches, setSavedTouches] = useState(0);
+  // o que foi enviado: mudança feita durante o "Salvando…" continua como não salva
+  const [sent, setSent] = useState({ snapshot, touches: 0 });
   const [seenState, setSeenState] = useState(state);
   if (state !== seenState) {
     setSeenState(state);
     if (state?.ok) {
-      setBaseline(snapshot);
-      setTouched(false);
+      setBaseline(sent.snapshot);
+      setSavedTouches(sent.touches);
     }
   }
-  const dirty = touched || snapshot !== baseline;
+  const dirty = touches !== savedTouches || snapshot !== baseline;
 
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -306,6 +314,9 @@ export function StoreForm({
       onRequest: store.catalogOnRequest,
       garage: store.sellsVehicles,
       scheduled: store.acceptsScheduled,
+      serviceKind: store.serviceKind,
+      agenda: store.serviceAgenda,
+      booking: store.booking,
       fee: centsToInput(store.deliveryFee),
       zones: store.deliveryZones,
       zonesOnly: store.deliveryZonesOnly,
@@ -341,8 +352,14 @@ export function StoreForm({
       onRequest: setOnRequest,
       garage: setGarage,
       scheduled: setScheduled,
+      serviceKind: setServiceKind,
+      agenda: setAgenda,
+      booking: setBooking,
       fee: setFee,
-      zones: setZones,
+      zones: (v) => {
+        setZones(v);
+        setZonesSeed((n) => n + 1);
+      },
       zonesOnly: setZonesOnly,
       tMin: setTMin,
       tMax: setTMax,
@@ -407,12 +424,13 @@ export function StoreForm({
       ref={formRef}
       onSubmit={(e) => {
         draft.clear();
+        setSent({ snapshot, touches });
         onSubmit(e);
       }}
       onInput={(e) => {
         const t = e.target as HTMLElement;
-        if (t instanceof HTMLInputElement && (t.dataset.touch === "1" || !t.type.match(/hidden|checkbox|radio|time/))) setTouched(true);
-        if (t instanceof HTMLTextAreaElement) setTouched(true);
+        if (t instanceof HTMLInputElement && (t.dataset.touch === "1" || !t.type.match(/hidden|checkbox|radio|time/))) setTouches((n) => n + 1);
+        if (t instanceof HTMLTextAreaElement) setTouches((n) => n + 1);
       }}
       className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
     >
@@ -512,7 +530,12 @@ export function StoreForm({
             />
           </Field>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field label="Categoria" htmlFor="categoryId" error={err("categoryId")}>
+            <Field
+              label="Categoria"
+              htmlFor="categoryId"
+              error={err("categoryId")}
+              hint={category && !category.active ? "Esta categoria saiu do app. Escolha outra para sua loja voltar a aparecer." : undefined}
+            >
               <Select id="categoryId" name="categoryId" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -725,6 +748,7 @@ export function StoreForm({
                   />
                 </Field>
                 <DeliveryZonesEditor
+                  key={zonesSeed}
                   neighborhoods={neighborhoods}
                   zones={zones}
                   only={zonesOnly}

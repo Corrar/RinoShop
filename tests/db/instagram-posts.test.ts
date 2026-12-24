@@ -6,7 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 vi.mock("@/lib/storage", () => ({
   saveImageBytes: vi.fn(async (bytes: Uint8Array) => `/api/uploads/teste-${bytes.length}-${Math.random().toString(36).slice(2, 8)}.webp`),
+  deleteUpload: vi.fn(async (url: string) => void deleted.push(url)),
 }));
+const deleted = vi.hoisted((): string[] => []);
 
 import { db } from "@/lib/db";
 import { openToken, sealToken } from "@/lib/oauth";
@@ -79,6 +81,8 @@ type Call = { url: string; redirect?: RequestRedirect };
 let calls: Call[] = [];
 let media: unknown[] = [];
 let failMedia: { status: number; json: unknown } | null = null;
+/** roda enquanto a lista de posts está sendo buscada na Meta */
+let duringMedia: ((url: string) => Promise<unknown>) | null = null;
 
 function stubFetch() {
   vi.stubGlobal(
@@ -88,6 +92,7 @@ function stubFetch() {
       calls.push({ url, redirect: init?.redirect });
       if (url.includes("cdninstagram.com")) return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), { status: 200, headers: { "content-type": "image/png" } });
       if (url.includes("/me/media")) {
+        await duringMedia?.(url);
         if (failMedia) return Response.json(failMedia.json, { status: failMedia.status });
         return Response.json({ data: media });
       }
@@ -122,7 +127,9 @@ describe("conta conectada", () => {
   beforeEach(async () => {
     await clean();
     calls = [];
+    deleted.length = 0;
     failMedia = null;
+    duringMedia = null;
     media = [item("1", "CApiPost001"), item("2", "CApiPost002")];
     vi.stubEnv("AUTH_SECRET", "segredo-de-teste-com-32-caracteres!!");
     vi.stubEnv("INSTAGRAM_APP_ID", "app");
@@ -187,6 +194,56 @@ describe("conta conectada", () => {
     expect(await db.instagramConnection.count({ where: { storeId } })).toBe(0);
     expect(await db.instagramPost.count({ where: { storeId, source: "API" } })).toBe(0);
     expect((await getStoreInstagram(storeId)).posts.map((p) => p.shortcode)).toEqual(["CLinkColado1"]);
+  });
+
+  const photos = async () => (await db.instagramPost.findMany({ where: { storeId, source: "API" }, orderBy: { sortOrder: "asc" }, select: { imageUrl: true } })).map((p) => p.imageUrl!);
+
+  it("desconectar apaga também as fotos copiadas", async () => {
+    await connect();
+    await syncInstagramStore(storeId);
+    const urls = await photos();
+    expect(urls).toHaveLength(2);
+    await disconnectInstagram(storeId);
+    expect([...deleted].sort()).toEqual([...urls].sort());
+  });
+
+  it("post que saiu da lista: a foto dele é apagada, e a do que ficou continua", async () => {
+    await connect();
+    await syncInstagramStore(storeId);
+    const [gone, kept] = await photos();
+    media = [item("3", "CApiPost003"), item("2", "CApiPost002")];
+    await syncInstagramStore(storeId);
+    expect(deleted).toEqual([gone]);
+    expect(await photos()).toContain(kept);
+  });
+
+  it("lojista desconecta no meio da sincronização: não quebra, não deixa posts nem fotos", async () => {
+    await connect();
+    duringMedia = () => disconnectInstagram(storeId);
+    expect(await syncInstagramStore(storeId)).toEqual({ ok: false, reason: "error" });
+    expect(await db.instagramPost.count({ where: { storeId, source: "API" } })).toBe(0);
+    expect(deleted).toHaveLength(2);
+  });
+
+  it("cron: uma loja que falha não para as seguintes", async () => {
+    await connect({ tokenExpiresAt: new Date(Date.now() + 40 * 86400_000) });
+    await db.instagramConnection.create({
+      data: { storeId: otherStoreId, igUserId: "17841400000002", username: "outra", accessToken: sealToken("token-outra"), tokenExpiresAt: new Date(Date.now() + 50 * 86400_000) },
+    });
+    duringMedia = async (url) => {
+      if (url.includes("token-original")) await disconnectInstagram(storeId);
+    };
+    expect(await maintainInstagram({ budgetMs: 30_000 })).toEqual({ refreshed: 0, synced: 1, failed: 1 });
+    expect(await db.instagramPost.count({ where: { storeId: otherStoreId, source: "API" } })).toBe(2);
+  });
+
+  it("cron: loja excluída não é sincronizada nem tem o token renovado", async () => {
+    const store = await db.store.findUniqueOrThrow({ where: { id: storeId }, select: { status: true } });
+    await connect({ tokenExpiresAt: new Date(Date.now() + 3 * 86400_000), createdAt: new Date(Date.now() - 40 * 86400_000), lastSyncAt: null });
+    await db.store.update({ where: { id: storeId }, data: { deletedAt: new Date() } });
+    const r = await maintainInstagram({ budgetMs: 30_000 }).finally(() => db.store.update({ where: { id: storeId }, data: { status: store.status, deletedAt: null } }));
+    expect(r).toEqual({ refreshed: 0, synced: 0, failed: 0 });
+    expect(calls).toEqual([]);
   });
 
   it("o cron renova o token perto de vencer e sincroniza quem está atrasado", async () => {

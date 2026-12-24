@@ -45,7 +45,10 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
   ]);
   const everything = all ?? inCategory;
   const coupons = tipo ? inCategory.filter(tipo.test) : inCategory;
-  const withCoupons = new Set(everything.map((c) => c.store.category.slug));
+  // principal e segunda categoria, como no filtro; a escolhida pelo link sempre aparece marcada
+  const withCoupons = new Set(everything.flatMap((c) => [c.store.category.slug, c.store.extraCategorySlug]));
+  if (categoria) withCoupons.add(categoria);
+  const chips = categories.filter((c) => withCoupons.has(c.slug));
   const stores = new Set(everything.map((c) => c.store.id)).size;
   const activeCat = categoria ? categories.find((c) => c.slug === categoria) : null;
   const filtered = Boolean(categoria || tipo);
@@ -150,10 +153,10 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
         )}
       </div>
 
-      {withCoupons.size > 1 && (
+      {(chips.length > 1 || activeCat) && (
         <div className="sticky top-[var(--site-header-h,112px)] z-30 -mx-4 bg-bg/90 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 md:top-[var(--site-header-h,72px)]">
           <CategoryChips
-            categories={categories.filter((c) => withCoupons.has(c.slug))}
+            categories={chips}
             active={categoria}
             hrefFor={(slug) => href({ categoria: slug })}
             allLabel="Todas"

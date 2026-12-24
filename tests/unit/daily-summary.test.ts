@@ -9,6 +9,12 @@ describe("resumo de ontem para o lojista", () => {
     expect(until.toISOString()).toBe("2026-12-21T03:00:00.000Z");
   });
 
+  it("loja de MS: ontem é o dia inteiro no relógio de lá", () => {
+    const { since, until } = summaryDay(new Date("2026-12-21T11:37:00Z"), "America/Campo_Grande");
+    expect(since.toISOString()).toBe("2026-12-20T04:00:00.000Z");
+    expect(until.toISOString()).toBe("2026-12-21T04:00:00.000Z");
+  });
+
   it("item mais pedido: soma as unidades de todos os pedidos", () => {
     const top = topItem([
       [{ productId: "a", name: "X-Burguer", qty: 2 }, { productId: "b", name: "Refri", qty: 1 }],

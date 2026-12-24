@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { documentKind, formatDocument, validCnpj, validCpf } from "@/lib/document";
 import { onlyDigits } from "@/lib/utils";
 import { cleanKind, KIND_LABEL, vehicleImages, vehiclePriceText, vehicleTitle } from "@/lib/vehicles";
+import { KEY_FIELDS, type KeyFields } from "./when";
 
 /**
  * Fatos conferidos sem IA antes do agente: documento, Receita (CNPJ), lojas repetidas,
@@ -40,6 +41,8 @@ export type CnpjInfo = {
 };
 
 export type StoreFacts = {
+  /** a loja como estava nesta leitura (não vai para o agente): serve para ver se mudou durante a conferência */
+  seen: KeyFields;
   store: {
     id: string;
     name: string;
@@ -383,6 +386,7 @@ export async function gatherFacts(storeId: string): Promise<StoreFacts | null> {
   ];
 
   return {
+    seen: Object.fromEntries(KEY_FIELDS.map((k) => [k, s[k]])) as KeyFields,
     store: {
       id: s.id,
       name: s.name,

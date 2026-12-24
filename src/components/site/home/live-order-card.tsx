@@ -3,12 +3,13 @@ import type { CSSProperties } from "react";
 import { ChevronRight } from "lucide-react";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { orderStepIndex, orderStepLabels } from "@/lib/home-personal-rules";
+import { deliveryLabel, pickupLabel } from "@/lib/verticals";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { cn } from "@/lib/utils";
 
 /** Barra de 4 etapas do pedido (a mesma em "Meus pedidos" e no início) */
-export function OrderSteps({ status, mode, className }: { status: string; mode: string | null; className?: string }) {
-  const steps = orderStepLabels(mode);
+export function OrderSteps({ status, mode, service, className }: { status: string; mode: string | null; service?: boolean; className?: string }) {
+  const steps = orderStepLabels(mode, service);
   const at = orderStepIndex(status);
   return (
     <ol className={cn("grid grid-cols-4 gap-1.5", className)} aria-label={`Etapa ${at + 1} de ${steps.length}`}>
@@ -36,16 +37,19 @@ export type LiveOrderCardProps = {
   leadTimeDays: number | null;
   /** pedido agendado: "amanhã, às 18:30" */
   scheduledWhen?: string | null;
+  /** loja de serviço: atendimento no lugar de entrega e retirada */
+  service?: boolean;
   href: string;
 };
 
 /** Pedido em andamento no topo do início: um toque abre o acompanhamento */
 export function LiveOrderCard(p: LiveOrderCardProps) {
+  const kind = p.service ? "service" : "retail";
   return (
     <Link
       href={p.href}
       className="block rounded-[26px] bg-card p-4 text-left shadow-float transition-transform active:scale-[.99] sm:p-5"
-      aria-label={`Pedido em andamento em ${p.storeName}: ${orderStatusLabel(p.status, p.mode, false, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}`}
+      aria-label={`Pedido em andamento em ${p.storeName}: ${orderStatusLabel(p.status, p.mode, p.service, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}`}
     >
       <span className="flex items-center gap-3">
         <StoreLogo name={p.storeName} logoUrl={p.logoUrl} color={p.brandColor ?? undefined} size={44} />
@@ -59,16 +63,16 @@ export function LiveOrderCard(p: LiveOrderCardProps) {
           </span>
           <small className="mt-0.5 truncate text-[12.5px] text-fg-2">
             {orderNumber(p.number)}
-            {p.mode && <> · {p.mode === "DELIVERY" ? "Entrega" : "Retirada"}</>}
+            {p.mode && <> · {p.mode === "DELIVERY" ? deliveryLabel(kind) : pickupLabel(kind)}</>}
             {p.scheduledWhen && <> · {p.scheduledWhen}</>}
           </small>
         </span>
         <ChevronRight className="size-5 shrink-0 text-fg-3" />
       </span>
       <span className="mt-3 block text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink">
-        {orderStatusLabel(p.status, p.mode, false, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}
+        {orderStatusLabel(p.status, p.mode, p.service, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}
       </span>
-      <OrderSteps status={p.status} mode={p.mode} className="mt-2.5" />
+      <OrderSteps status={p.status} mode={p.mode} service={p.service} className="mt-2.5" />
     </Link>
   );
 }

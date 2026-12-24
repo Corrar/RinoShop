@@ -84,6 +84,20 @@ describe("getHomePersonal", () => {
     expect(r.reorders[0].store.slug).toBe(store.slug);
   });
 
+  it("diz se a loja é de serviço: o cartão usa as palavras de atendimento", async () => {
+    const owner = await newUser("MERCHANT");
+    const idOf = async (slug: string) => (await db.category.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
+    const [servicos, lanches] = [await idOf("servicos"), await idOf("lanches")];
+    const byCategory = await newStore(owner.id, { categoryId: servicos });
+    const bySwitch = await newStore(owner.id, { categoryId: lanches, offersServices: true });
+    const food = await newStore(owner.id, { categoryId: lanches });
+    for (const [store, service] of [[byCategory, true], [bySwitch, true], [food, false]] as const) {
+      const u = await newUser();
+      await newOrder(store.id, u.id, { status: "READY", mode: "DELIVERY" });
+      expect((await getHomePersonal(u.id, rino)).live.map((x) => x.service)).toEqual([service]);
+    }
+  });
+
   it("pedido de outra conta não aparece", async () => {
     const owner = await newUser("MERCHANT");
     const store = await newStore(owner.id);

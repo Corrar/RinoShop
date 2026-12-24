@@ -35,6 +35,16 @@ export function shouldCloseOnPop(depth: number, landed: unknown): boolean {
 }
 
 /**
+ * O que fazer com a janela depois de um Voltar: "stay" = a entrada dela continua valendo,
+ * "close" = fecha, "hold" = está ocupada (ex.: enviando o pedido) e fica aberta, então quem
+ * chama avança de novo no histórico. Se o Voltar já saiu para outra página, não segura.
+ */
+export function popOutcome(depth: number, landed: unknown, opts: { busy: boolean; samePage: boolean }): "stay" | "close" | "hold" {
+  if (!shouldCloseOnPop(depth, landed)) return "stay";
+  return opts.busy && opts.samePage ? "hold" : "close";
+}
+
+/**
  * A janela fechou pelo X, arrastando, no fundo ou no Esc: tira a entrada dela, se ainda for a atual.
  * Se fechou porque um link dentro dela foi tocado (`navigating`), não volta no histórico: o Voltar
  * do navegador cancelaria a navegação do link no meio (o Next dá prioridade ao popstate). Só tira a

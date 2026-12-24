@@ -10,6 +10,7 @@ import type { ServedCity } from "@/lib/served-cities";
 import { memo } from "@/lib/public-cache";
 import { openState } from "@/lib/hours";
 import { storeZone } from "@/lib/store-zone";
+import { brokenCombos } from "@/lib/combo-server";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { normalize, splitTags } from "@/lib/utils";
 import { getTopProducts } from "./product-tiles";
@@ -55,9 +56,9 @@ export type StoreCardData = {
   /** segunda categoria (a loja também aparece no filtro dela) */
   extraCategorySlug: string | null;
   couponCount: number;
-  /** retirada no balcão */
+  /** retirada no balcão (garagem sem produto à venda não tem sacola: nunca) */
   pickupAvailable: boolean;
-  /** garagem: vende veículos (não tem retirada nem prazo no cartão) */
+  /** vende veículos (pode vender produtos também, aí a retirada vale) */
   sellsVehicles: boolean;
   /** tags da loja (para sub-filtros de categoria) */
   tags: string[];
@@ -114,7 +115,7 @@ export function storeCardSelect(now = new Date()) {
     address: true,
     latitude: true,
     longitude: true,
-    _count: { select: { coupons: { where: activeCouponWhere(now) } } },
+    _count: { select: { coupons: { where: activeCouponWhere(now) }, products: { where: { available: true } } } },
   } satisfies Prisma.StoreSelect;
 }
 
@@ -168,7 +169,8 @@ export function toStoreCard(row: StoreCardRow & CardExtras, now = new Date()): S
     category: row.category,
     extraCategorySlug: row.extraCategory?.slug ?? null,
     couponCount: row._count.coupons,
-    pickupAvailable: row.pickupAvailable,
+    // mesma regra do isGarageOnly: sem produto à venda, a garagem não tem o que retirar
+    pickupAvailable: row.pickupAvailable && !(row.sellsVehicles && row._count.products === 0),
     sellsVehicles: row.sellsVehicles,
     tags: splitTags(row.tags),
     topCoupon: row.coupons ? bestCoupon(row.coupons.filter(couponHasUses)) : null,
@@ -469,7 +471,18 @@ export type CouponCardData = {
   /** boas-vindas: só no primeiro pedido do cliente na loja */
   firstOrderOnly: boolean;
   endsAt: Date | null;
-  store: { id: string; slug: string; name: string; logoUrl: string | null; brandColor: string; category: CategoryLite };
+  store: {
+    id: string;
+    slug: string;
+    name: string;
+    logoUrl: string | null;
+    brandColor: string;
+    /** UF: o último dia do cupom é no relógio da loja (storeZone) */
+    state: string;
+    category: CategoryLite;
+    /** segunda categoria (o cupom também vale no filtro dela) */
+    extraCategorySlug: string | null;
+  };
 };
 
 export async function getActiveCoupons(take = 200, categorySlug?: string, city?: ServedCity): Promise<CouponCardData[]> {
@@ -513,7 +526,9 @@ async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise
           name: true,
           logoUrl: true,
           brandColor: true,
+          state: true,
           category: { select: { slug: true, name: true, color: true, icon: true } },
+          extraCategory: { select: { slug: true } },
         },
       },
     },
@@ -521,7 +536,7 @@ async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise
   return rows
     .filter(couponHasUses)
     .slice(0, take)
-    .map((c) => ({
+    .map(({ store: { extraCategory, ...store }, ...c }) => ({
       id: c.id,
       code: c.code,
       title: c.title,
@@ -531,7 +546,7 @@ async function couponCards(store: Prisma.StoreWhereInput, take: number): Promise
       minOrder: c.minOrder,
       firstOrderOnly: c.firstOrderOnly,
       endsAt: c.endsAt,
-      store: c.store,
+      store: { ...store, extraCategorySlug: extraCategory?.slug ?? null },
     }));
 }
 
@@ -556,7 +571,9 @@ export const getStorePage = cache(async (slug: string) => {
     },
   });
   if (!store) return null;
-  return { ...store, coupons: store.coupons.filter(couponHasUses) };
+  // combo com item em falta sai junto com os esgotados (prévia do link e dados do Google)
+  const broken = await brokenCombos(store.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store })));
+  return { ...store, products: store.products.filter((p) => !broken.has(p.id)), coupons: store.coupons.filter(couponHasUses) };
 });
 
 export type StorePageData = NonNullable<Awaited<ReturnType<typeof getStorePage>>>;

@@ -44,6 +44,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
       <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} />
       <OrderBoard
         team={store.slug}
+        slug={store.slug}
         initial={orders}
         tz={storeZone(store.state)}
         acceptingOrders={acceptingNow(store)}

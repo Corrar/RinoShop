@@ -20,6 +20,7 @@ import {
 import { notifyOrderStatus, orderStatusPush, remindStoreIfWaiting } from "@/lib/push";
 import { applyLowerGoal } from "@/lib/loyalty-server";
 import { slotDay } from "@/lib/preferred-slot";
+import type { StoreKind } from "@/lib/verticals";
 
 const NAME = "Teste Vitest";
 const allDay = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["00:00", "23:59"]]])));
@@ -364,6 +365,12 @@ describe("aviso ao cliente (push)", () => {
     expect(orderStatusPush({ ...base, status: "COMPLETED", loyalty: "Faltam 3 compras para ganhar 40% off" })?.body).toBe(
       "+1 selo no cartão fidelidade. Faltam 3 compras para ganhar 40% off.",
     );
+    // "Bom apetite" só em loja de comida; serviço não é "retirado"
+    const done = (kind: StoreKind) => orderStatusPush({ ...base, mode: "PICKUP", status: "COMPLETED", kind });
+    expect(done("food")).toEqual({ title: "Pedido retirado", body: "Bom apetite! Conte como foi a Açaí." });
+    expect(done("fashion")).toEqual({ title: "Pedido retirado", body: "Conte como foi a Açaí." });
+    expect(done("retail")?.body).not.toMatch(/apetite/);
+    expect(done("service")).toEqual({ title: "Atendimento concluído", body: "Conte como foi a Açaí." });
   });
 });
 

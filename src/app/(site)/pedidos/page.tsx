@@ -13,6 +13,7 @@ import { orderSlotText, slotDay } from "@/lib/preferred-slot";
 import { isScheduled } from "@/lib/scheduled-order";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
+import { deliveryLabel, pickupLabel, storeKindOf } from "@/lib/verticals";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
@@ -40,6 +41,9 @@ function dayLabel(d: Date, tz: StoreZone) {
 
 const isOpen = (o: Order) => o.channel === "APP" && OPEN_ORDER_STATUS.includes(o.status as OrderStatus);
 const hhmm = (d: Date, tz: StoreZone) => date(d, { hour: "2-digit", minute: "2-digit", timeZone: tz });
+const kindOf = (o: Order) => storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices });
+/** onde o pedido é atendido; em loja de serviço não é entrega nem retirada */
+const modeText = (o: Order) => (o.mode === "DELIVERY" ? deliveryLabel(kindOf(o)) : pickupLabel(kindOf(o)));
 const itemsLine = (o: Order) => o.items.map((it) => `${it.qty}× ${it.name}`).join(", ");
 
 /* ---------------------------------- página --------------------------------- */
@@ -214,7 +218,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 /* ------------------------------ pedido ao vivo ------------------------------ */
 
 function LiveCard({ order: o, d }: { order: Order; d: number }) {
-  const delivery = o.mode === "DELIVERY";
+  const service = kindOf(o) === "service";
   return (
     <article
       className="rise relative overflow-hidden rounded-[28px] bg-card p-5 shadow-float sm:p-6"
@@ -226,7 +230,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
           <p className="truncate text-[16px] font-semibold text-ink">{o.store.name}</p>
           <p className="mt-0.5 text-[13px] text-fg-2">
             {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
-            {o.mode && <> · {delivery ? "Entrega" : "Retirada"}</>}
+            {o.mode && <> · {modeText(o)}</>}
             {isScheduled(o) && <> · para {orderSlotText(o)}</>}
           </p>
         </div>
@@ -237,10 +241,10 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
       </div>
 
       <p className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
-        {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}
+        {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
       </p>
 
-      <OrderSteps status={o.status} mode={o.mode} className="mt-3" />
+      <OrderSteps status={o.status} mode={o.mode} service={service} className="mt-3" />
 
       <div className="mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-4">
         <p className="min-w-0 truncate text-[14px] text-fg-2">{itemsLine(o)}</p>
@@ -263,6 +267,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
   const live = o.store.status === "ACTIVE";
   const app = o.channel === "APP";
   const cancelled = o.status === "CANCELLED";
+  const service = kindOf(o) === "service";
   return (
     <li className={cn("group relative px-4 py-4 sm:px-5", app && "transition-colors hover:bg-sunken/50")}>
       {/* a linha toda abre o pedido; os botões ficam por cima */}
@@ -297,14 +302,14 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
                 Enviado às {hhmm(o.createdAt, o.tz)}
               </>
             )}
-            {o.mode && <> · {o.mode === "DELIVERY" ? "Entrega" : "Retirada"}</>}
-            {o.deliveryCharged == null && o.mode === "DELIVERY" && !cancelled && <> · + entrega</>}
+            {o.mode && <> · {modeText(o)}</>}
+            {o.deliveryCharged == null && o.mode === "DELIVERY" && !cancelled && <> · + {service ? "deslocamento" : "entrega"}</>}
           </p>
 
           <div className="mt-3 flex items-center gap-1.5 sm:gap-2">
             {app ? (
               <TagPill size="sm" muted={cancelled} className={cn("min-w-0", cancelled && "!border-coral/40 !text-coral")}>
-                {orderStatusLabel(o.status, o.mode, false, Boolean(o.leadTimeDays), isScheduled(o))}
+                {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
               </TagPill>
             ) : (
               <TagPill size="sm" muted>

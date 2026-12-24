@@ -11,6 +11,8 @@ import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import { ButtonLink } from "@/components/ui/button";
 import { centsToInput, date, money, number, parseMoney } from "@/lib/format";
+import { dayEnd } from "@/lib/dates";
+import type { StoreZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, useActionForm } from "./fields";
@@ -58,9 +60,6 @@ function addDays(day: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-/** fim do dia em Rinópolis (UTC-3) */
-const dayEnd = (day: string) => new Date(`${day}T23:59:59-03:00`);
-
 export function CouponForm({
   coupon,
   store,
@@ -70,7 +69,8 @@ export function CouponForm({
   deleteAction,
 }: {
   coupon: CouponFormData;
-  store: { name: string; brandColor: string; logoUrl: string | null };
+  /** tz: os dias do cupom são contados no relógio da loja */
+  store: { name: string; brandColor: string; logoUrl: string | null; tz: StoreZone };
   /** quantas vezes o código foi copiado no app (só ao editar) */
   copies?: number;
   /** modelo que originou o cupom (?modelo=), para marcar o cartão */
@@ -87,6 +87,7 @@ export function CouponForm({
   const [minOrder, setMinOrder] = useState(centsToInput(coupon.minOrder));
   const [startsAt, setStartsAt] = useState(coupon.startsAt);
   const [endsAt, setEndsAt] = useState(coupon.endsAt);
+  const [maxUses, setMaxUses] = useState(coupon.maxUses == null ? "" : String(coupon.maxUses));
   const [active, setActive] = useState(coupon.active);
   const [oncePerCustomer, setOncePerCustomer] = useState(coupon.oncePerCustomer);
   const [firstOrderOnly, setFirstOrderOnly] = useState(coupon.firstOrderOnly);
@@ -95,7 +96,7 @@ export function CouponForm({
   // rascunho: uma ligação ou a aba recarregando no meio não apaga o cupom em criação
   const draft = useFormDraft(
     `cupom:${coupon.id ?? "novo"}`,
-    { code, title, description, type, value, minOrder, startsAt, endsAt, active, oncePerCustomer, firstOrderOnly },
+    { code, title, description, type, value, minOrder, startsAt, endsAt, maxUses, active, oncePerCustomer, firstOrderOnly },
     {
       code: coupon.code,
       title: coupon.title,
@@ -105,6 +106,7 @@ export function CouponForm({
       minOrder: centsToInput(coupon.minOrder),
       startsAt: coupon.startsAt,
       endsAt: coupon.endsAt,
+      maxUses: coupon.maxUses == null ? "" : String(coupon.maxUses),
       active: coupon.active,
       oncePerCustomer: coupon.oncePerCustomer,
       firstOrderOnly: coupon.firstOrderOnly,
@@ -118,6 +120,7 @@ export function CouponForm({
       minOrder: setMinOrder,
       startsAt: setStartsAt,
       endsAt: setEndsAt,
+      maxUses: setMaxUses,
       active: setActive,
       oncePerCustomer: setOncePerCustomer,
       firstOrderOnly: setFirstOrderOnly,
@@ -127,7 +130,7 @@ export function CouponForm({
   const numeric = type === "FIXED" ? parseMoney(value) || 0 : Number.parseInt(value || "0", 10) || 0;
   const minCents = minOrder ? parseMoney(minOrder) || 0 : 0;
   const tone = couponTone(type);
-  const endsDate = endsAt ? dayEnd(endsAt) : null;
+  const endsDate = endsAt ? dayEnd(endsAt, store.tz) : null;
 
   function applyTemplate(t: CouponTemplate) {
     setTemplate(t.key);
@@ -187,7 +190,7 @@ export function CouponForm({
               <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
                 <span className={cn("inline-flex items-center gap-1", endsSoon(endsDate) && "font-medium text-coral")}>
                   <Clock className="size-3.5" />
-                  {expiresLabel(endsDate)}
+                  {expiresLabel(endsDate, undefined, store.tz)}
                 </span>
                 <span aria-hidden className="text-fg-3">•</span>
                 <span>{minCents > 0 ? `Mín. ${money(minCents)}` : "Sem mínimo"}</span>
@@ -432,7 +435,7 @@ export function CouponForm({
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label="Quantidade (opcional)" htmlFor="maxUses" error={err("maxUses")} hint="Quantos pedidos podem usar o cupom. Esgotou, ele sai do app. Em branco = sem limite.">
-              <Input id="maxUses" name="maxUses" inputMode="numeric" defaultValue={coupon.maxUses ?? ""} placeholder="Sem limite" />
+              <Input id="maxUses" name="maxUses" inputMode="numeric" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="Sem limite" />
             </Field>
             <OptionCard
               name="active"

@@ -113,20 +113,48 @@ describe("robô", () => {
     expect(orderRefFromText("Oi, quero fazer um pedido")).toBeNull();
   });
   it("textos", () => {
-    const g = greetingText({ storeName: "Pastelaria MMS", customerName: "Maria Souza", custom: "", openLabel: "Aberta agora", open: true, link: "https://vitraa.com.br/loja/pastelaria-mms" });
+    const g = greetingText({ storeName: "Pastelaria MMS", customerName: "Maria Souza", custom: "", openLabel: "Aberta agora", open: true, link: "https://vitraa.com.br/loja/pastelaria-mms", kind: "food" });
     expect(g).toContain("Maria");
     expect(g).not.toContain("Souza");
     expect(g).toContain("https://vitraa.com.br/loja/pastelaria-mms");
-    const closed = greetingText({ storeName: "P", customerName: "", custom: "Oi! Bem-vindo à Pastelaria.", openLabel: "Abre amanhã às 18:00", open: false, link: "L" });
+    const closed = greetingText({ storeName: "P", customerName: "", custom: "Oi! Bem-vindo à Pastelaria.", openLabel: "Abre amanhã às 18:00", open: false, link: "L", kind: "food" });
     expect(closed).toContain("Oi! Bem-vindo à Pastelaria.");
     expect(closed).toContain("Abre amanhã às 18:00");
-    const noHours = greetingText({ storeName: "P", customerName: "", custom: "", openLabel: "", open: null, link: "L" });
+    const noHours = greetingText({ storeName: "P", customerName: "", custom: "", openLabel: "", open: null, link: "L", kind: "food" });
     expect(noHours).not.toMatch(/abertos|fechados/);
     expect(noHours).toContain("Veja o cardápio");
-    expect(orderAckText({ number: 52, storeName: "P", link: "T" })).toContain("#0052");
+    expect(orderAckText({ number: 52, storeName: "P", link: "T", statusUpdates: true })).toBe("Recebemos seu pedido #0052 na P. Avisamos por aqui quando ele andar.\n\nAcompanhe: T");
     expect(statusText({ title: "P aceitou seu pedido", body: "Já está sendo preparado.", number: 52, link: "T" })).toBe(
       "*P aceitou seu pedido* (pedido #0052)\nJá está sendo preparado.\n\nAcompanhe: T",
     );
+  });
+
+  it("confirmação do pedido: com os avisos desligados não promete avisar, só entrega o link", () => {
+    expect(orderAckText({ number: 52, storeName: "P", link: "T", statusUpdates: false })).toBe("Recebemos seu pedido #0052 na P.\n\nAcompanhe: T");
+  });
+
+  const base = { storeName: "P", customerName: "", custom: "", openLabel: "Aberto até 22:00", open: true, link: "L", kind: "food" } as const;
+  it("pedidos pausados: avisa a pausa e não convida a pedir", () => {
+    const g = greetingText({ ...base, accepting: false, resume: "volta às 14:40" });
+    expect(g).toContain("Os pedidos pelo app estão pausados agora (volta às 14:40). Veja o cardápio por aqui:\nL");
+    expect(g).not.toMatch(/abertos agora|faça seu pedido/);
+    expect(greetingText({ ...base, accepting: false, resume: null })).toContain("pausados agora. Veja o cardápio por aqui:");
+    // fechada pelo horário: quando abre diz mais que a pausa, mas o convite para pedir também sai
+    const closed = greetingText({ ...base, open: false, openLabel: "Abre amanhã às 18:00", accepting: false, resume: null });
+    expect(closed).toContain("Estamos fechados agora. Abre amanhã às 18:00. Veja o cardápio por aqui:");
+  });
+
+  it("cardápio só para comida; garagem mostra os veículos", () => {
+    expect(greetingText(base)).toContain("Veja o cardápio e faça seu pedido por aqui:");
+    for (const kind of ["fashion", "service", "retail"] as const) {
+      const g = greetingText({ ...base, kind });
+      expect(g).toContain("Veja o catálogo e faça seu pedido por aqui:");
+      expect(g).not.toContain("cardápio");
+    }
+    // garagem sem produtos não tem sacola: nem pedido, nem pausa
+    const garage = greetingText({ ...base, kind: "retail", garage: true, accepting: false, resume: null });
+    expect(garage).toContain("Estamos abertos agora. Veja os veículos por aqui:");
+    expect(garage).not.toMatch(/pedido|catálogo/);
   });
 });
 

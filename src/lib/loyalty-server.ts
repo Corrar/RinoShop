@@ -2,6 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { localDayKey } from "@/lib/dates";
+import { storeZone } from "@/lib/store-zone";
+import { isStaffOf } from "@/lib/store-team";
 import { addStamp, LOYALTY_MAX_REWARDS, loyaltyRules, reviewStampOk, stampCheck, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 
 /* ==========================================================================
@@ -113,12 +115,14 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
         loyaltyDiscount: true,
         loyaltyStamped: true,
         completedAt: true,
-        store: { select: loyaltyStoreSelect },
+        store: { select: { ...loyaltyStoreSelect, state: true } },
       },
     });
     if (!o || o.status !== "COMPLETED" || o.channel !== "APP" || o.loyaltyStamped || !o.userId) return null;
     const rules = loyaltyRules(o.store);
     if (!rules.enabled) return null;
+    // "1 por dia" é o dia no relógio da loja
+    const tz = storeZone(o.store.state);
 
     const card = await tx.loyaltyCard.upsert({
       where: { storeId_userId: { storeId: o.storeId, userId: o.userId } },
@@ -147,7 +151,7 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
         },
         select: { completedAt: true },
       });
-      sameDay = near.find((n) => n.completedAt && localDayKey(n.completedAt) === localDayKey(completedAt))?.completedAt ?? null;
+      sameDay = near.find((n) => n.completedAt && localDayKey(n.completedAt, tz) === localDayKey(completedAt, tz))?.completedAt ?? null;
     }
 
     const check = stampCheck(
@@ -155,11 +159,13 @@ export async function awardStamp(orderId: string): Promise<StampResult> {
       {
         userId: o.userId,
         ownerId: o.store.ownerId,
+        staff: await isStaffOf(o.userId, o.storeId, tx),
         subtotal: o.subtotal,
         usedReward: o.loyaltyDiscount > 0,
         completedAt,
       },
       sameDay ?? lastStampAt,
+      tz,
     );
     // marca o pedido mesmo sem selo: a decisão vale para sempre (não reavalia depois)
     const claimed = await tx.order.updateMany({ where: { id: o.id, loyaltyStamped: false }, data: { loyaltyStamped: true } });
@@ -189,7 +195,7 @@ export async function reviewStampOffer(orderId: string, userId: string, now = ne
   const card = await db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId: o.storeId, userId } }, select: { lastReviewStampAt: true } });
   return reviewStampOk(
     loyaltyRules(o.store),
-    { userId, ownerId: o.store.ownerId, subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0 },
+    { userId, ownerId: o.store.ownerId, staff: await isStaffOf(userId, o.storeId), subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0 },
     card?.lastReviewStampAt ?? null,
     now,
   );
@@ -214,7 +220,7 @@ export async function awardReviewStamp(orderId: string, now = new Date()): Promi
     const [locked] = await tx.$queryRaw<{ stamps: number; rewards: number; lastReviewStampAt: Date | null }[]>`
       SELECT "stamps", "rewards", "lastReviewStampAt" FROM "LoyaltyCard" WHERE "id" = ${card.id} FOR UPDATE`;
     const state = { stamps: locked?.stamps ?? 0, rewards: locked?.rewards ?? 0 };
-    const order = { userId: o.userId, ownerId: o.store.ownerId, subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0 };
+    const order = { userId: o.userId, ownerId: o.store.ownerId, staff: await isStaffOf(o.userId, o.storeId, tx), subtotal: o.subtotal, usedReward: o.loyaltyDiscount > 0 };
     if (!reviewStampOk(rules, order, locked?.lastReviewStampAt ?? null, now))
       return { cardId: card.id, stamped: false, earned: false, ...state, goal: rules.goal };
     const next = addStamp(state, rules.goal);
@@ -271,7 +277,13 @@ export async function getLoyaltyCard(storeId: string, userId: string | null | un
 export async function getUserLoyaltyCards(userId: string) {
   const rows = await db.loyaltyCard.findMany({
     // cartão salvo na Carteira do Google aparece mesmo sem selo
-    where: { userId, OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }], store: { status: "ACTIVE" } },
+    where: {
+      userId,
+      OR: [{ stamps: { gt: 0 } }, { rewards: { gt: 0 } }, { walletGoogleAt: { not: null } }],
+      store: { status: "ACTIVE" },
+      // onde a pessoa trabalha ela não junta selo: o cartão só aparece se tiver prêmio para usar
+      AND: { OR: [{ rewards: { gt: 0 } }, { store: { staff: { none: { userId, removedAt: null } } } }] },
+    },
     orderBy: [{ rewards: "desc" }, { updatedAt: "desc" }],
     take: 30,
     select: {

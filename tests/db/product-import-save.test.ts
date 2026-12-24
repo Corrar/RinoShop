@@ -58,6 +58,14 @@ describe("saveImportRows", () => {
     expect(await db.product.findFirstOrThrow({ where: { storeId, name: "Corte" } })).toMatchObject({ price: 3600, priceType: "FIXED" });
   });
 
+  it("preço novo num item sob orçamento vira preço fixo e aparece na loja", async () => {
+    await saveImportRows(storeId, [row("Instalação", 100)], null);
+    const p = await db.product.findFirstOrThrow({ where: { storeId, name: "Instalação" } });
+    await db.product.update({ where: { id: p.id }, data: { priceType: "QUOTE" } });
+    await saveImportRows(storeId, [row("Instalação", 5000, { promoPrice: 4000, promoGiven: true })], null);
+    expect(await db.product.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ price: 5000, promoPrice: 4000, priceType: "FIXED" });
+  });
+
   it("promoção atual sai quando deixa de ser menor que o preço novo", async () => {
     const p = await db.product.findFirstOrThrow({ where: { storeId, name: "X-Burger" } });
     await db.product.update({ where: { id: p.id }, data: { promoPrice: 900, price: 1000 } });

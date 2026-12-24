@@ -35,10 +35,10 @@ let service: { id: string };
 let plain: { id: string };
 
 const extraProducts: string[] = [];
-const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[]; expectedMinutes?: number } = {}) =>
+const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[]; expectedMinutes?: number; idemKey?: string } = {}) =>
   createAppOrder(
     {
-      idemKey: randomUUID(),
+      idemKey: opts.idemKey ?? randomUUID(),
       ...(opts.expectedMinutes != null ? { expectedMinutes: opts.expectedMinutes } : {}),
       storeId: store.id,
       lines: [{ productId: opts.productId ?? service.id, qty: 1, note: "", ...(opts.options ? { options: opts.options } : {}) }],
@@ -124,6 +124,14 @@ describe("horário marcado no pedido", () => {
     await db.order.updateMany({ where: { customerName: NAME, preferredSlot: { in: [`${DAY}|16:00`, `${DAY}|16:30`] } }, data: { status: "CANCELLED" } });
   });
 
+  it("dois envios juntos do mesmo pedido no mesmo horário: um pedido só, sem dizer que o horário foi ocupado", async () => {
+    const idemKey = randomUUID();
+    const r = await Promise.all([1, 2, 3].map(() => book(`${DAY}|15:00`, { idemKey })));
+    expect(new Set(r.map((o) => o.id)).size).toBe(1);
+    expect(r.some((o) => o.changed)).toBe(false);
+    await db.order.deleteMany({ where: { idemKey } });
+  });
+
   it("sacola só com produto sem duração não pede horário", async () => {
     await setStore({ openingHours: OPEN_TODAY });
     const o = await book(null, { productId: plain.id });
@@ -140,6 +148,31 @@ describe("horário marcado no pedido", () => {
     await expect(book(`${DAY}|14:00`)).rejects.toThrow("Esse horário acabou de ser marcado");
     await expect(book(`${DAY}|14:30`, { professionalId: "ana" })).rejects.toThrow("Esse horário acabou de ser marcado");
     await expect(book(`${DAY}|16:00`, { professionalId: "zeca" })).rejects.toThrow("Essa profissional não está mais na agenda");
+  });
+
+  it("reenvio: outro horário ou outra profissional avisa; igual e sem preferência não", async () => {
+    await setStore({ booking: { mode: "TIME", step: 30, pros: [ANA, BIA] } });
+    const key = randomUUID();
+    const a = await book(`${DAY}|17:00`, { professionalId: "bia", idemKey: key });
+    const again = async (slot: string, professionalId: string | null) => {
+      const r = await book(slot, { professionalId, idemKey: key });
+      expect(r.id).toBe(a.id);
+      return Boolean(r.changed);
+    };
+    expect(await again(`${DAY}|17:00`, "bia")).toBe(false);
+    expect(await again(`${DAY}|17:00`, null)).toBe(false);
+    expect(await again(`${DAY}|17:00`, "ana")).toBe(true);
+    expect(await again(`${DAY}|11:00`, "bia")).toBe(true);
+    await db.order.delete({ where: { id: a.id } });
+  });
+
+  it("reenvio só de produto com um horário que não ocupa nada: é o mesmo pedido", async () => {
+    await setStore({ openingHours: OPEN_TODAY });
+    const key = randomUUID();
+    const a = await book(`${DAY}|10:00`, { productId: plain.id, idemKey: key });
+    expect((await saved(a.id)).preferredSlot).toBeNull();
+    expect((await book(`${DAY}|10:00`, { productId: plain.id, idemKey: key })).changed).toBeFalsy();
+    await setStore({ openingHours: HOURS });
   });
 
   it("loja fechada agora aceita horário marcado; a pausa bloqueia", async () => {

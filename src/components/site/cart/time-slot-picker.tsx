@@ -27,6 +27,8 @@ export function TimeSlotPicker({
   time,
   onTime,
   purpose = "atendimento",
+  failed = false,
+  onRetry,
 }: {
   /** o que o leitor de tela diz: horário do atendimento (serviço) ou do pedido (agendado) */
   purpose?: "atendimento" | "pedido";
@@ -39,6 +41,9 @@ export function TimeSlotPicker({
   onDay: (day: string) => void;
   time: string | null;
   onTime: (t: string) => void;
+  /** a busca dos horários falhou (só conta enquanto não há lista) */
+  failed?: boolean;
+  onRetry?: () => void;
 }) {
   const times = days?.find((d) => d.day === day)?.times ?? [];
   return (
@@ -53,7 +58,18 @@ export function TimeSlotPicker({
         </div>
       )}
 
-      {days === null ? (
+      {days === null && failed ? (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-[13.5px] text-fg-2">Não deu para buscar os horários agora.</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex h-10 items-center rounded-full border border-line-2 bg-card px-4 text-[14px] font-semibold text-ink transition-colors hover:border-fg-3/60"
+          >
+            Tentar de novo
+          </button>
+        </div>
+      ) : days === null ? (
         <p className="text-[13.5px] text-fg-2" role="status">
           Buscando horários livres…
         </p>

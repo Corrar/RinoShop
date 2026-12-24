@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { NOISE_SEARCH_SQL } from "./search-noise";
 import { pickPopular } from "./search-popular";
 import { currentCity, listingStoreWhere } from "./city";
+import { brokenCombos } from "./combo-server";
 import type { ServedCity } from "./served-cities";
 import { normalize, splitTags } from "./utils";
 import { onPublicCacheClear } from "./public-cache";
@@ -133,9 +134,10 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         extraCategoryId: true,
         extraCategory: { select: { slug: true, name: true, keywords: true } },
         categoryOther: true,
+        offersServices: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, requiresPrescription: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, requiresPrescription: true, comboItems: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -186,6 +188,9 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
     db.hiddenSearchTerm.findMany({ select: { normalized: true } }),
   ]);
 
+  // combo com item em falta não aparece como item (igual a um produto esgotado)
+  const broken = await brokenCombos(rows.flatMap((s) => s.products.map((p) => ({ id: p.id, comboItems: p.comboItems, store: s }))));
+
   const words = new Map<string, number>();
   const display = new Map<string, string>();
   const vocabSet = new Set<string>();
@@ -193,7 +198,8 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
 
   const stores: StoreDoc[] = rows.map((full) => {
     // separa os campos de card (StoreCardRow) dos campos usados só na indexação
-    const { products: rawProducts, vehicles: rawVehicles, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
+    const { products: allProducts, vehicles: rawVehicles, coupons: rawCoupons, description, tags: rawTags, categoryId, extraCategoryId, categoryOther, ...cardRow } = full;
+    const rawProducts = allProducts.filter((p) => !broken.has(p.id));
     const extraCategory = full.extraCategory;
     const r = { ...full, products: rawProducts, coupons: rawCoupons, description, tags: rawTags };
     const tags = splitTags(r.tags);

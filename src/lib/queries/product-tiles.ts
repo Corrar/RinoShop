@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listingStoreWhere } from "@/lib/city";
+import { brokenCombos } from "@/lib/combo-server";
 import { openState } from "@/lib/hours";
 import { storeZone } from "@/lib/store-zone";
 import type { CategoryLite } from "./category-lite";
@@ -45,6 +46,8 @@ export const tileSelect = {
   price: true,
   promoPrice: true,
   priceType: true,
+  // combo: some da vitrine quando falta um item (brokenCombos)
+  comboItems: true,
   store: {
     select: {
       id: true,
@@ -58,6 +61,7 @@ export const tileSelect = {
       deliveryFee: true,
       deliveryTimeMin: true,
       deliveryTimeMax: true,
+      offersServices: true,
       category: { select: { slug: true, name: true, color: true, icon: true } },
     },
   },
@@ -119,7 +123,9 @@ export async function getDailyDeals(take = 12): Promise<DealData[]> {
     select: tileSelect,
     take: 200,
   });
+  const broken = await brokenCombos(rows);
   const deals = rows
+    .filter((r) => !broken.has(r.id))
     .map((r) => toTile(r, now))
     .filter((d): d is DealData => d.promoPrice != null)
     .sort((a, b) => Number(b.store.open) - Number(a.store.open) || b.offPct - a.offPct);
@@ -143,10 +149,12 @@ export async function getTopProducts(
   const visible = await listingStoreWhere();
   const groups = await db.storeEvent.groupBy({
     by: ["refId"],
-    where: { type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null } },
+    // só lojas desta vitrine: os pedidos de uma cidade maior (ou de loja de teste) não tomam as vagas
+    where: { type: "PRODUCT_ORDER", createdAt: { gte: since }, refId: { not: null }, store: visible },
     _count: { _all: true },
     orderBy: { _count: { refId: "desc" } },
-    take: 60,
+    // folga: esgotado, apagado e remédio de receita saem da lista só depois
+    take: 200,
   });
   const orders = new Map(groups.map((g) => [g.refId as string, g._count._all]));
   const [orderedRows, fillRows] = await Promise.all([
@@ -163,12 +171,14 @@ export async function getTopProducts(
       take: 120,
     }),
   ]);
+  const broken = await brokenCombos([...orderedRows, ...fillRows]);
   const ranked = orderedRows
+    .filter((r) => !broken.has(r.id))
     .map((r) => ({ ...toTile(r, now), orders: orders.get(r.id) ?? 0 }))
     .sort((a, b) => b.orders - a.orders || Number(b.store.open) - Number(a.store.open));
   const seen = new Set(ranked.map((r) => r.id));
   const fill = fillRows
-    .filter((r) => !seen.has(r.id) && !exclude.has(r.id))
+    .filter((r) => !seen.has(r.id) && !broken.has(r.id) && !exclude.has(r.id))
     .map((r) => ({ tile: { ...toTile(r, now), orders: 0 }, featured: r.featured }))
     .sort(
       (a, b) =>

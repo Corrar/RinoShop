@@ -4,10 +4,13 @@ import { revalidatePath } from "@/lib/public-cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { remainingSlots } from "@/lib/ad-slots";
 import { requiredMoney } from "@/components/painel/schemas";
 import { expireDuePromotions } from "@/lib/queries/admin";
 import type { ActionState } from "@/components/admin/action-state";
 import { checkbox, fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
+
+const DAY = 86_400_000;
 
 function revalidatePromos() {
   revalidatePath("/", "layout"); // banners/vitrines do app público
@@ -24,33 +27,47 @@ export async function approvePromotion(_prev: ActionState, fd: FormData): Promis
   if (promo.status !== "PENDING_REVIEW") return fail("Este destaque não está aguardando análise.");
   // a análise demorou e a data de início passou: a loja não perde dias pagos (vai para agora)
   const now = new Date();
-  const shifted = promo.startsAt < now;
-  const window = shifted ? { startsAt: now, endsAt: new Date(now.getTime() + promo.days * 86_400_000) } : { startsAt: promo.startsAt, endsAt: promo.endsAt };
+  const bought = { startsAt: promo.startsAt, endsAt: promo.endsAt };
+  const late = promo.startsAt < now;
+  const window = late ? { startsAt: now, endsAt: new Date(now.getTime() + promo.days * DAY) } : bought;
+  // começou hoje: remarcar empurra o fim para dentro do dia seguinte ao período. Se for só ali que
+  // falta vaga, valem as datas compradas, que a loja já pagou
+  const options = late && now.getTime() - promo.startsAt.getTime() < DAY ? [window, bought] : [window];
   // respeita o limite de vagas simultâneas do produto no período que vai ao ar (já remarcado).
   // A linha do produto fica travada até o fim: duas aprovações juntas não pegam a mesma vaga.
   const result = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "AdProduct" WHERE "id" = ${promo.adProductId} FOR UPDATE`;
-    const overlapping = await tx.promotion.count({
+    const overlapping = await tx.promotion.findMany({
       where: {
         adProductId: promo.adProductId,
-        status: "ACTIVE",
+        status: { in: ["ACTIVE", "PENDING_REVIEW"] },
         id: { not: promo.id },
+        // loja excluída não aparece mais: o destaque dela não segura a vaga
+        store: { deletedAt: null },
         startsAt: { lt: window.endsAt },
         endsAt: { gt: window.startsAt },
       },
+      select: { startsAt: true, endsAt: true, status: true },
     });
-    if (overlapping >= promo.adProduct.maxActive) return { full: overlapping } as const;
+    const live = overlapping.filter((o) => o.status === "ACTIVE");
+    // vale o momento mais cheio, como na compra: dois destaques um depois do outro usam a mesma vaga.
+    // O que já passou não conta: um destaque encerrado hoje cedo não ocupa mais nada
+    // Quem ainda espera análise já pagou pelas suas datas: remarcar não pode avançar sobre elas
+    // enquanto as datas compradas servem.
+    const chosen = options.find((o) => remainingSlots(options.length > 1 && o === window ? overlapping : live, promo.adProduct.maxActive, o.startsAt < now ? now : o.startsAt, o.endsAt) > 0);
+    if (!chosen) return { full: true } as const;
     const done = await tx.promotion.updateMany({
       where: { id: promo.id, status: "PENDING_REVIEW" },
-      data: { status: "ACTIVE", rejectReason: null, ...window },
+      data: { status: "ACTIVE", rejectReason: null, ...chosen },
     });
-    return { changed: done.count > 0 } as const;
+    return { changed: done.count > 0, shifted: chosen !== bought } as const;
   });
   if ("full" in result)
-    return fail(`Sem vaga: ${promo.adProduct.name} já tem ${result.full}/${promo.adProduct.maxActive} destaques nesse período.`);
+    return fail(`Sem vaga: ${promo.adProduct.name} está com ${promo.adProduct.maxActive === 1 ? "a única vaga ocupada" : `as ${promo.adProduct.maxActive} vagas ocupadas`} em pelo menos um dia desse período.`);
   if (!result.changed) return fail("Este destaque acabou de mudar de situação. Atualize a página.");
   revalidatePromos();
-  return ok(shifted ? `Destaque aprovado e no ar a partir de agora, por ${promo.days} dia(s).` : "Destaque aprovado.");
+  if (result.shifted) return ok(`Destaque aprovado e no ar a partir de agora, por ${promo.days} dia(s).`);
+  return ok(late ? "Destaque aprovado e no ar, nas datas que a loja comprou." : "Destaque aprovado.");
 }
 
 const rejectSchema = z.object({
