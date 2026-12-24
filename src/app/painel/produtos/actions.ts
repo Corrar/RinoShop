@@ -8,7 +8,7 @@ import { requireMerchant } from "@/lib/auth";
 import { getStoreLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
-import { imageUrl, moneyField, requiredMoney } from "@/components/painel/schemas";
+import { imageUrl, moneyField, multilineText, requiredMoney } from "@/components/painel/schemas";
 import { parseProductSheet } from "@/lib/product-import";
 import { parseOptionGroups } from "@/lib/cart";
 import { cleanPriceType } from "@/lib/price-type";
@@ -27,7 +27,7 @@ import { productLimitMessage } from "@/lib/plan-rules";
 import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
-import { PRODUCT_DESCRIPTION_MAX, multilineText } from "@/lib/multiline";
+import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
 
 
 const schema = z

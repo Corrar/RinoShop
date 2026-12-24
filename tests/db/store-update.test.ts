@@ -67,6 +67,16 @@ describe("updateStore", () => {
     expect(await saved()).toBe("PIX,CASH");
   });
 
+  it("desmarcou o Pix com uma chave errada digitada: salva o resto e mantém a chave que valia", async () => {
+    const key = () => db.store.findUniqueOrThrow({ where: { id: storeId }, select: { pixKey: true } }).then((s) => s.pixKey);
+    const send = (over: Record<string, string>) => updateStore(null as never, form({ categoryId: cats.open, ...over }));
+    expect(await send({ payments: "PIX", pixKey: "loja@teste.vitraa" })).toMatchObject({ ok: true });
+    expect(await send({ payments: "CASH", pixKey: "minha chave" })).toMatchObject({ ok: true });
+    expect(await key()).toBe("loja@teste.vitraa");
+    // com Pix marcado, a chave errada continua sendo avisada
+    expect(await send({ payments: "PIX", pixKey: "minha chave" })).toMatchObject({ ok: false, errors: { pixKey: expect.any(Array) } });
+  });
+
   it("descrição guarda as linhas, e o Enter conta como um caractere", async () => {
     // o navegador envia cada quebra de linha como \r\n
     const text = Array.from({ length: 80 }, () => "polimento").join("\r\n"); // 799 com \n, 878 com \r\n

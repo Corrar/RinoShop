@@ -1,5 +1,4 @@
-/** Textos que a loja escreve em linhas (descrição da loja, do produto e do serviço). */
-import { z } from "zod";
+/** Textos que a loja escreve em linhas (descrição da loja, do produto e do serviço). Sem zod: vai para o navegador. */
 
 /** descrição do produto ou serviço (cabe a lista do que está incluso) */
 export const PRODUCT_DESCRIPTION_MAX = 1000;
@@ -12,16 +11,14 @@ export const cleanMultiline = (v: string) =>
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-/** O navegador envia cada Enter como dois caracteres (\r\n): limpa antes de conferir o limite */
-export const multilineText = (max: number) =>
-  z
-    .string()
-    .transform(cleanMultiline)
-    .pipe(z.string().max(max, `Use no máximo ${max} caracteres.`));
-
-/** o mesmo texto em uma linha só (prévia do link, busca do Google) */
-export const oneLine = (v: string) =>
-  v
-    .split(/\s*\n\s*/)
-    .filter(Boolean)
-    .join(" · ");
+/** O mesmo texto em uma linha só (cartão do produto, busca, prévia do link): "Lavagem · Aspiração · Cera" */
+export function oneLine(v: string) {
+  let out = "";
+  for (const raw of v.split(/\r\n?|\n/)) {
+    // o marcador da lista ("- ", "• ") não faz falta aqui
+    const line = raw.trim().replace(/^[-–•*·]\s+/, "");
+    if (!line) continue;
+    out += !out ? line : /[:.!?,;]$/.test(out) ? ` ${line}` : ` · ${line}`;
+  }
+  return out;
+}

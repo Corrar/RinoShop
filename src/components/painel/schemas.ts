@@ -4,6 +4,7 @@ import { onlyDigits } from "@/lib/utils";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
 import { isOwnImage } from "@/lib/images";
 import { WEEKDAYS } from "@/lib/constants";
+import { cleanMultiline } from "@/lib/multiline";
 
 /** Texto opcional: "" vira null */
 export const optionalText = (max: number) =>
@@ -13,6 +14,13 @@ export const optionalText = (max: number) =>
     .max(max, `Use no máximo ${max} caracteres.`)
     .optional()
     .transform((v) => (v ? v : null));
+
+/** Texto em linhas. O navegador envia cada Enter como dois caracteres (\r\n): limpa antes de conferir o limite */
+export const multilineText = (max: number) =>
+  z
+    .string()
+    .transform(cleanMultiline)
+    .pipe(z.string().max(max, `Use no máximo ${max} caracteres.`));
 
 /** Telefone/WhatsApp brasileiro opcional, guardado só com dígitos (DDD + número) */
 export const optionalPhone = z

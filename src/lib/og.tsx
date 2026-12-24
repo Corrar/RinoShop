@@ -7,6 +7,7 @@ import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { emojiAssetKey } from "@/lib/emoji-assets";
 import { siteUrl } from "@/lib/site";
+import { oneLine } from "@/lib/multiline";
 
 /* ==========================================================================
    Imagens de compartilhamento (prévia do link no WhatsApp, Instagram, etc.)
@@ -111,7 +112,7 @@ export async function remoteImage(url: string | null | undefined): Promise<Buffe
 
 /** Corta texto longo com reticências (o renderizador não faz line-clamp) */
 export function clip(text: string, max: number) {
-  const t = text.trim().replace(/\s+/g, " ");
+  const t = oneLine(text).replace(/\s+/g, " ");
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 

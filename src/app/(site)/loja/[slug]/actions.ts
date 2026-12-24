@@ -161,8 +161,12 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
         where: { id: prev.id, hiddenAt: null },
         data: {
           ...photoData,
+          // nota e texto vão sempre: sem nenhum campo, o banco responde "0 mudadas" e o envio
+          // repetido (ou salvar sem mudar nada) dizia que a avaliação tinha sido removida
+          rating,
+          comment,
           // mudou a avaliação: a resposta da loja era sobre o texto antigo, então sai
-          ...(changed ? { rating, comment, editedAt: new Date(), reply: null } : {}),
+          ...(changed ? { editedAt: new Date(), reply: null } : {}),
         },
       });
       if (count) id = prev.id;

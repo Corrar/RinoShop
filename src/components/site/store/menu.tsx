@@ -23,6 +23,7 @@ import { closedByHours } from "@/lib/hours";
 import { saleText } from "@/lib/sale-hours";
 import { comboSaves } from "@/lib/combo";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
+import { oneLine } from "@/lib/multiline";
 
 /* ==========================================================================
    Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, menu ☰
@@ -544,7 +545,7 @@ function ProductRow({
           <h4 className={cn("text-[15.5px] font-medium leading-snug", p.available ? "text-ink" : "text-fg-3")}>{p.name}</h4>
           {(p.description || p.combo.length > 0) && (
             <p className={cn("mt-1 line-clamp-2 text-[13.5px] leading-snug", p.available ? "text-fg-2" : "text-fg-3")}>
-              {p.description || p.combo.map((c) => (c.qty > 1 ? `${c.qty} ${c.name}` : c.name)).join(" + ")}
+              {oneLine(p.description) || p.combo.map((c) => (c.qty > 1 ? `${c.qty} ${c.name}` : c.name)).join(" + ")}
             </p>
           )}
           {p.available && p.leadTimeDays != null && (

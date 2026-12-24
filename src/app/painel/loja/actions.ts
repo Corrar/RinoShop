@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
-import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
+import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField, multilineText } from "@/components/painel/schemas";
 import { parsePayments, parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
 import { bookingSaveError } from "@/lib/booking";
@@ -21,7 +21,6 @@ import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verificationRunning, verifyStore } from "@/lib/store-verification/run";
 import { keyFieldsChanged, liveRecheckNeeded } from "@/lib/store-verification/when";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
-import { multilineText } from "@/lib/multiline";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
 const social = (key: SocialKey) =>
@@ -99,7 +98,11 @@ const MAX_EDIT_CHECKS = 5;
 
 export async function updateStore(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { store } = await requireMerchant();
-  const parsed = schema.safeParse(formToObject(fd));
+  const input = formToObject(fd);
+  // desmarcou o Pix com uma chave errada no campo, que some da tela: fica a chave que valia, sem travar o salvar
+  if (input.payments && !parsePayments(String(input.payments)).includes("PIX") && !storePixKeyInput(String(input.pixKey ?? "")).ok)
+    input.pixKey = store.pixKey ?? "";
+  const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
 

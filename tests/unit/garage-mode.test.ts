@@ -19,11 +19,14 @@ describe("garagem: ramo no cadastro", () => {
 
 describe("lava-jato e estética automotiva: ramo no cadastro", () => {
   it("reconhece quem lava e cuida do carro", () => {
-    for (const q of ["lava-jato", "Lava jato", "lavajato", "lava rápido", "lavagem de carros", "lavagem automotiva", "Estética automotiva", "auto detailing", "polimento", "polimento de faróis", "higienização interna", "vitrificação", "martelinho de ouro"])
+    for (const q of ["lava-jato", "Lava jato", "lavajato", "lava rápido", "lavagem de carros", "lavagem automotiva", "Estética automotiva", "auto detailing", "polimento", "polimento de faróis", "higienização interna", "vitrificação", "martelinho de ouro", "car wash", "lavagem a seco"])
       expect(isCarServiceNiche(q), q).toBe(true);
   });
+  it("reconhece no meio da digitação, no plural e com erro leve, como a pesquisa ao lado", () => {
+    for (const q of ["lava", "lava j", "lavagem", "lavagens", "lava jatos", "lavajatos", "lava a jato", "lava rapidos", "estetica auto", "esttica automotiva", "polimentos"]) expect(isCarServiceNiche(q), q).toBe(true);
+  });
   it("não liga para quem vende peça, carro ou outra coisa", () => {
-    for (const q of ["", "auto peças", "garagem", "estética", "lavanderia", "posto de combustível", "som automotivo", "produtos para lavagem de carros", "loja de produtos de estética automotiva"])
+    for (const q of ["", "auto peças", "garagem", "estética", "lavanderia", "posto de combustível", "som automotivo", "carros", "automotiva", "la", "produtos para lavagem de carros", "loja de produtos de estética automotiva"])
       expect(isCarServiceNiche(q), q).toBe(false);
   });
 });

@@ -35,7 +35,15 @@ export const isGarageNiche = (q: string) =>
 export const isCarServiceNiche = (q: string) => {
   const t = normalize(q).replace(/-/g, " ");
   if (/\b(loja|produtos?|venda|vendo|revenda|distribuidora)\b/.test(t)) return false;
-  return /\blava ?(jato|rapido|car)\b|\blavagem\b.*\b(carros?|motos?|veiculos?|automotiv[ao]|completa|simples)\b|\bestetica (automotiva|de carros?|veicular)\b|\b(car|auto) ?detail|\bdetailing\b|\bpolimento\b|\b(cristalizacao|vitrificacao|enceramento)\b|\bhigienizacao (interna|automotiva|de (bancos?|carros?))\b|\bmartelinho\b/.test(t);
+  return /\blava ?(jato|rapido|car)\b|\blavagem\b.*\b(carros?|motos?|veiculos?|automotiv[ao]|completa|simples)\b|\bestetica (automotiva|de carros?|veicular)\b|\b(car|auto) ?detail|\bdetailing\b|\bpolimento\b|\b(cristalizacao|vitrificacao|enceramento)\b|\bhigienizacao (interna|automotiva|de (bancos?|carros?))\b|\bmartelinho\b|\bcar wash\b|\blavagem a seco\b/.test(t) || typedCarService(t);
+};
+
+/** no meio da digitação ("lava", "estetica auto"), plural e erro leve: o mesmo acerto da pesquisa que aparece ao lado */
+const typedCarService = (t: string) => {
+  // só pelo começo do nome: "carros" e "automotiva" também acertam esses ramos
+  if (t.length < 3 || !/^(lav|est|pol)/.test(t)) return false;
+  const name = bestNiche(t)?.niche.name;
+  return name === "Lava-jato" || name === "Estética automotiva";
 };
 
 export const KNOWN_NICHES: Niche[] = [

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanMultiline, multilineText, oneLine, PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
+import { multilineText } from "@/components/painel/schemas";
+import { cleanMultiline, oneLine, PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
 
 describe("textos com linhas", () => {
   it("guarda as linhas e tira o exagero", () => {
@@ -14,6 +15,9 @@ describe("textos com linhas", () => {
 
   it("prévia do link sai em uma linha", () => {
     expect(oneLine("Lavagem externa\nAspiração\n\nCera")).toBe("Lavagem externa · Aspiração · Cera");
+    expect(oneLine("Incluso:\n- Lavagem\n• Cera.\nDura 1h")).toBe("Incluso: Lavagem · Cera. Dura 1h");
+    expect(oneLine("Texto antigo\r\nem duas linhas")).toBe("Texto antigo · em duas linhas");
+    expect(oneLine("X-salada - com bacon")).toBe("X-salada - com bacon");
   });
 
   it("descrição do serviço cabe a lista do que está incluso", () => {
