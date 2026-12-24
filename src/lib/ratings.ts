@@ -30,8 +30,28 @@ type Client = Prisma.TransactionClient | typeof db;
 
 const doneOrder = { channel: "APP", status: "COMPLETED" } satisfies Prisma.OrderWhereInput;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Só avalia quem comprou: pedido pelo app que chegou até o fim (COMPLETED). Pedido cancelado, em
+ * Esta avaliação sem pedido já vale para o pedido? A antiga (de antes de ser por pedido) vale para tudo
+ * que veio antes dela. A do QR code do balcão só para o pedido que estava sendo retirado: feita no
+ * último dia antes de a loja concluir (quem escaneou antes de o lojista tocar em "Concluir").
+ */
+export function coversOrder(
+  r: { orderId: string | null; visitKey: string | null; createdAt: Date },
+  order: { createdAt: Date; completedAt: Date | null },
+): boolean {
+  if (r.orderId) return false;
+  const doneAt = order.completedAt ?? order.createdAt;
+  if (!r.visitKey) return r.createdAt >= doneAt;
+  return r.createdAt >= order.createdAt && r.createdAt <= doneAt && doneAt.getTime() - r.createdAt.getTime() <= DAY_MS;
+}
+
+const coverSelect = { orderId: true, visitKey: true, createdAt: true } satisfies Prisma.ReviewSelect;
+
+/**
+ * Só avalia quem comprou: pedido pelo app que chegou até o fim (COMPLETED) ou, sem pedido, quem leu o
+ * QR code do balcão (visit-review.ts). Pedido cancelado, em
  * andamento ou só um clique no WhatsApp não contam — assim a nota da loja vem de clientes de
  * verdade, não de concorrente ou de conta criada para inflar.
  *
@@ -51,11 +71,10 @@ export async function reviewableOrder(
       orderBy: { createdAt: "desc" },
       select: { id: true, number: true, createdAt: true, completedAt: true, review: { select: { id: true } }, store: { select: { state: true } } },
     }),
-    client.review.findFirst({ where: { userId, storeId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    client.review.findMany({ where: { userId, storeId, orderId: null }, select: coverSelect }),
   ]);
-  if (!order || order.review) return null;
-  const doneAt = order.completedAt ?? order.createdAt;
-  return old && old.createdAt >= doneAt ? null : { id: order.id, number: order.number, doneAt, tz: storeZone(order.store.state) };
+  if (!order || order.review || old.some((r) => coversOrder(r, order))) return null;
+  return { id: order.id, number: order.number, doneAt: order.completedAt ?? order.createdAt, tz: storeZone(order.store.state) };
 }
 
 /** Quem trabalha na loja não avalia a própria loja (igual ao dono) */
@@ -74,8 +93,8 @@ export async function canAskReview(storeId: string, orderId: string, userId: str
   if (!order || order.review) return false;
   if (!userId) return true;
   if (await isStaffOf(userId, storeId)) return false;
-  const old = await db.review.findFirst({ where: { storeId, userId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-  return !old || old.createdAt < (order.completedAt ?? order.createdAt);
+  const old = await db.review.findMany({ where: { storeId, userId, orderId: null }, select: coverSelect });
+  return !old.some((r) => coversOrder(r, order));
 }
 
 /**

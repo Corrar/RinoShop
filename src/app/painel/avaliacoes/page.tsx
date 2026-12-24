@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCheck, MessageSquareText, Share2, Star } from "lucide-react";
+import { CheckCheck, ChevronRight, MessageSquareText, QrCode, Star } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { percent, relative } from "@/lib/format";
@@ -78,15 +78,15 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
           </span>
           <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Nenhuma avaliação ainda</p>
           <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
-            Peça para seus clientes avaliarem sua loja no Vitraa: basta abrir a sua página e tocar em “Avaliar”.
+            Imprima o QR code de avaliação e deixe no balcão: quem comprou na loja aponta a câmera e já dá a nota. Quem pede pelo app avalia
+            quando o pedido é concluído.
           </p>
           <Link
-            href={`/loja/${store.slug}`}
-            target="_blank"
+            href="/painel/divulgar#avaliacao"
             className="mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98]"
           >
-            <Share2 className="size-[18px]" />
-            Abrir minha página
+            <QrCode className="size-[18px]" />
+            Pegar meu QR code
           </Link>
         </section>
       ) : (
@@ -153,6 +153,20 @@ export default async function AvaliacoesPage({ searchParams }: PageProps<"/paine
               </Link>
             )}
           </section>
+
+          <Link
+            href="/painel/divulgar#avaliacao"
+            className={cn(SURFACE, "flex items-center gap-4 p-4 transition-shadow hover:shadow-pop sm:p-5")}
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink">
+              <QrCode className="size-[18px]" />
+            </span>
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="text-[15px] font-semibold leading-snug text-ink">QR code de avaliação para o balcão</span>
+              <span className="text-[13.5px] leading-snug text-fg-2">Quem compra na loja aponta a câmera e já dá a nota. Imprima o seu.</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden />
+          </Link>
 
           {/* filtros */}
           <nav aria-label="Filtrar avaliações" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:mx-0 lg:px-0">
@@ -227,6 +241,7 @@ function ReviewCard({ review: r, storeName }: { review: Review; storeName: strin
             <span className="text-[13px] text-fg-3">
               {relative(r.createdAt)}
               {r.order?.number && ` · pedido #${r.order.number}`}
+              {r.visitKey && " · pelo QR code da loja"}
               {r.editedAt && " · editada"}
             </span>
           </div>

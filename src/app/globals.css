@@ -889,6 +889,18 @@
     box-shadow: none;
     padding: 0;
   }
+  /* Cartaz do kit (/painel/divulgar/imprimir): a folha inteira */
+  .print-poster {
+    visibility: visible;
+    display: block;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
 
 /* Indicador "ao vivo" estilo Apple: ponto verde com halo que respira devagar */

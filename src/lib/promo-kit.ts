@@ -10,6 +10,7 @@ export const KIT_PIECES = [
   { id: "cartaz", label: "Cartaz com QR code", hint: "Folha A4 para imprimir e colar no balcão, na vitrine ou na sacola.", width: 1240, height: 1754 },
   { id: "status", label: "Imagem para status", hint: "Para o status do WhatsApp e os stories do Instagram.", width: 1080, height: 1920 },
   { id: "fidelidade", label: "Cartaz do cartão fidelidade", hint: "Folha A4 para o balcão: o cliente aponta a câmera e já cai no cartão da sua loja.", width: 1240, height: 1754 },
+  { id: "avaliacao", label: "QR code para avaliar a loja", hint: "Folha A4 para o balcão ou a mesa: quem comprou na loja aponta a câmera e já cai na avaliação.", width: 1240, height: 1754 },
 ] as const;
 export type KitPiece = (typeof KIT_PIECES)[number]["id"];
 
@@ -70,6 +71,9 @@ export function fitFont(text: string, maxWidth: number, maxSize: number, minSize
 
 /** Abre o WhatsApp com o texto pronto para escolher a conversa ou o status */
 export const whatsappShareUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+/** Endereço do QR code de avaliação do balcão: leva o código secreto da loja, por isso não é escrito por extenso no cartaz */
+export const reviewUrl = (base: string, slug: string, code: string) => `${trimBase(base)}/loja/${encodeURIComponent(slug)}/avaliar?c=${encodeURIComponent(code)}`;
 
 /** Página do cartão fidelidade da loja, com a origem "qr" (destino do cartaz do cartão) */
 export const cardUrl = (base: string, slug: string) => `${trimBase(base)}/loja/${encodeURIComponent(slug)}/cartao?from=qr`;

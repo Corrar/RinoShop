@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KIT_PIECES, cardShareText, cardUrl, fitFont, isKitPiece, kitCardCopy, kitCopy, kitDisplayUrl, kitFilename, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
+import { KIT_PIECES, cardShareText, cardUrl, fitFont, isKitPiece, kitCardCopy, kitCopy, kitDisplayUrl, kitFilename, kitShareText, kitUrl, reviewUrl, whatsappShareUrl } from "@/lib/promo-kit";
 import { EVENT_SOURCES, EVENT_SOURCE_LABEL } from "@/lib/constants";
 import { parseSource } from "@/lib/queries/public";
 
@@ -45,10 +45,13 @@ describe("textos por tipo de loja", () => {
 });
 
 describe("peças", () => {
-  it("só cartaz, status e cartaz do cartão fidelidade existem", () => {
-    expect(KIT_PIECES.map((p) => p.id)).toEqual(["cartaz", "status", "fidelidade"]);
+  it("só cartaz, status, cartaz do cartão fidelidade e o de avaliação existem", () => {
+    expect(KIT_PIECES.map((p) => p.id)).toEqual(["cartaz", "status", "fidelidade", "avaliacao"]);
     expect(isKitPiece("cartaz")).toBe(true);
     expect(isKitPiece("../etc")).toBe(false);
+  });
+  it("QR de avaliação leva o código da loja", () => {
+    expect(reviewUrl("https://vitraa.com.br/", "lava-rapido", "abc23defgh")).toBe("https://vitraa.com.br/loja/lava-rapido/avaliar?c=abc23defgh");
   });
   it("nome do arquivo seguro", () => {
     expect(kitFilename("lava-rapido", "cartaz")).toBe("vitraa-cartaz-lava-rapido.png");

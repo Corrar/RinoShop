@@ -16,6 +16,8 @@ type Review = {
   createdAt: Date;
   photoUrl: string | null;
   photoStatus: string | null;
+  /** feita pelo QR code do balcão, sem pedido no app */
+  visitKey: string | null;
   user: { name: string };
 };
 
@@ -55,6 +57,7 @@ export function StoreReviews({
   stampOffer = false,
   loginHref,
   initialRating = 0,
+  counterQr,
 }: {
   initialRating?: number;
   storeId: string;
@@ -71,6 +74,8 @@ export function StoreReviews({
   /** avaliar agora vale 1 selo no cartão fidelidade */
   stampOffer?: boolean;
   loginHref: string;
+  /** a loja tem o QR code de avaliação do balcão */
+  counterQr?: boolean;
 }) {
   const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
   const first = reviews.slice(0, VISIBLE);
@@ -152,6 +157,7 @@ export function StoreReviews({
             isOwner={isOwner}
             loginHref={loginHref}
             initialRating={initialRating}
+            counterQr={counterQr}
           />
         </div>
       )}
@@ -200,7 +206,10 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
             {mine && <span className="ml-1 font-normal text-fg-2">(você)</span>}
           </b>
           <Stars value={r.rating} size="size-3" />
-          <span className="text-fg-3">{relative(r.createdAt)}</span>
+          <span className="text-fg-3">
+            {relative(r.createdAt)}
+            {r.visitKey && " · Avaliou na loja"}
+          </span>
           {mine && (
             <Link href={`?mudar=${r.id}#avaliacoes`} className="ml-auto min-h-6 text-[12px] font-medium text-fg-2 underline underline-offset-2">
               Mudar

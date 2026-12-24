@@ -5,6 +5,7 @@ import { isKitPiece, kitFilename } from "@/lib/promo-kit";
 import { getKitCard } from "@/lib/queries/kit-card";
 import { kitImage } from "@/lib/promo-kit-image";
 import { loyaltyStoreSelect } from "@/lib/loyalty-server";
+import { ensureReviewCode } from "@/lib/visit-review";
 import { rateLimit } from "@/lib/rate-limit";
 import { siteUrl } from "@/lib/site";
 import { storeKindOf } from "@/lib/verticals";
@@ -12,8 +13,8 @@ import { isGarageOnly } from "@/lib/queries/vehicles";
 import { recordKitShare } from "@/lib/queries/readiness";
 
 /**
- * Peças do kit de divulgação da loja de quem está logado: /api/painel/kit/cartaz e
- * /api/painel/kit/status e /api/painel/kit/fidelidade (PNG; este só com o cartão ligado). `?baixar=1` devolve como arquivo para salvar.
+ * Peças do kit de divulgação da loja de quem está logado: /api/painel/kit/cartaz, status, avaliacao e
+ * fidelidade (PNG; a última só com o cartão ligado). `?baixar=1` devolve como arquivo para salvar.
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[piece]">) {
   const { piece } = await ctx.params;
@@ -34,7 +35,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
 
   const res = await kitImage(
     piece,
-    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), garage: await isGarageOnly(store), ...(card ? { card } : {}) },
+    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), garage: await isGarageOnly(store), ...(card ? { card } : {}), ...(piece === "avaliacao" ? { reviewCode: await ensureReviewCode(store.id) } : {}) },
     siteUrl(),
   );
   if (new URL(request.url).searchParams.get("baixar") === "1") {

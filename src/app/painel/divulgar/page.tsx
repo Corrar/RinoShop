@@ -1,16 +1,19 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, QrCode } from "lucide-react";
+import { Download, Printer, QrCode, RefreshCw, Star } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isGarageOnly } from "@/lib/queries/vehicles";
 import { KIT_PIECES, cardDisplayUrl, cardShareText, cardUrl, kitCopy, kitDisplayUrl, kitShareText, kitUrl, whatsappShareUrl } from "@/lib/promo-kit";
 import { getKitCard } from "@/lib/queries/kit-card";
 import { siteUrl } from "@/lib/site";
+import { cn } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 import { BigHeader } from "@/components/painel/surface";
 import { PromoKitShare } from "@/components/painel/promo-kit-share";
+import { ActionButton } from "@/components/painel/confirm-button";
+import { renewReviewCode } from "./actions";
 
 export const metadata: Metadata = { title: "Divulgar" };
 
@@ -27,7 +30,9 @@ export default async function DivulgarPage() {
   const garage = await isGarageOnly(store);
   const copy = kitCopy(kind, garage);
   const card = await getKitCard(store);
-  const pieces = KIT_PIECES.filter((p) => p.id !== "fidelidade");
+  const pieces = KIT_PIECES.filter((p) => p.id === "cartaz" || p.id === "status");
+  const reviewPiece = KIT_PIECES.find((p) => p.id === "avaliacao")!;
+  const byQr = await db.review.count({ where: { storeId: store.id, visitKey: { not: null }, hiddenAt: null } });
   const cardPiece = KIT_PIECES.find((p) => p.id === "fidelidade")!;
   const active = store.status === "ACTIVE";
 
@@ -88,9 +93,55 @@ export default async function DivulgarPage() {
             >
               <Download className="size-4" /> Baixar {p.id === "cartaz" ? "cartaz" : "imagem"}
             </a>
+            {p.id === "cartaz" && <PrintLink piece="cartaz" />}
           </section>
         ))}
       </div>
+
+      <section id="avaliacao" className="grid scroll-mt-24 gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
+        <div>
+          <h2 className="text-[18px] font-bold tracking-[-0.01em] text-ink">{reviewPiece.label}</h2>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{reviewPiece.hint}</p>
+        </div>
+        {byQr > 0 && (
+          <p className="flex items-center gap-2 text-[14px] text-fg">
+            <Star className="size-4 shrink-0 fill-amber text-amber" aria-hidden />
+            <span>
+              <b className="font-semibold text-ink">{byQr}</b> {byQr === 1 ? "avaliação veio" : "avaliações vieram"} deste QR code.{" "}
+              <Link href="/painel/avaliacoes" className="font-medium text-ink underline underline-offset-2">
+                Ver
+              </Link>
+            </span>
+          </p>
+        )}
+        <div className="grid place-items-center rounded-[20px] bg-sunken p-4">
+          <img
+            // código trocado: endereço novo, para a prévia não ficar com o antigo
+            src={`/api/painel/kit/${reviewPiece.id}?v=${store.reviewCode?.slice(0, 3) ?? 0}`}
+            width={reviewPiece.width}
+            height={reviewPiece.height}
+            alt={`${reviewPiece.label} de ${store.name}: “Como foi hoje?”, com o QR code que abre a avaliação`}
+            loading="lazy"
+            className="h-auto max-h-[460px] w-auto max-w-full rounded-[10px] shadow-pop"
+          />
+        </div>
+        <PrintLink piece="avaliacao" main />
+        <a
+          href={`/api/painel/kit/${reviewPiece.id}?baixar=1`}
+          download
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-full border-[1.5px] border-line-2 px-5 text-[14.5px] font-semibold text-ink hover:border-ink"
+        >
+          <Download className="size-4" /> Baixar cartaz
+        </a>
+        <ul className="grid gap-1.5 text-[13px] leading-snug text-fg-2">
+          <li>Cada conta avalia uma vez por este QR code. Se escanear de novo, muda a nota que já deu.</li>
+          <li>Na página da loja ela aparece como “Avaliou na loja”. Você e sua equipe não podem avaliar.</li>
+          <li>Deixe o cartaz só dentro da loja. Se alguém usar o código de fora, troque: os cartazes antigos param de funcionar.</li>
+        </ul>
+        <ActionButton action={renewReviewCode} confirm="Trocar o código? Os cartazes de avaliação já impressos param de funcionar." className="justify-self-start">
+          <RefreshCw className="size-4" /> Trocar o código
+        </ActionButton>
+      </section>
 
       <section id="fidelidade" className="grid scroll-mt-24 gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6">
         <div>
@@ -116,6 +167,7 @@ export default async function DivulgarPage() {
             >
               <Download className="size-4" /> Baixar cartaz do cartão
             </a>
+            <PrintLink piece="fidelidade" />
             <p className="text-[13px] leading-snug text-fg-2">Mudou o prêmio ou a quantidade de selos? Baixe e imprima de novo: o cartaz mostra a regra de hoje.</p>
             <PromoKitShare label="Link do cartão fidelidade" url={cardUrl(base, store.slug)} display={cardDisplayUrl(base, store.slug)} whatsappHref={whatsappShareUrl(cardShareText(store.name, card, cardUrl(base, store.slug)))} />
           </>
@@ -160,5 +212,20 @@ export default async function DivulgarPage() {
         </ul>
       </section>
     </div>
+  );
+}
+
+/** Abre o cartaz em folha inteira com a janela de impressão */
+function PrintLink({ piece, main = false }: { piece: string; main?: boolean }) {
+  return (
+    <Link
+      href={`/painel/divulgar/imprimir?peca=${piece}`}
+      className={cn(
+        "inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-[14.5px] font-semibold",
+        main ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-ink hover:border-ink",
+      )}
+    >
+      <Printer className="size-4" /> Imprimir
+    </Link>
   );
 }

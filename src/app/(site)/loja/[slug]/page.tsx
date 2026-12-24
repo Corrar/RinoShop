@@ -535,6 +535,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               stampOffer={reviewStamp}
               loginHref={loginHref}
               initialRating={nota}
+              counterQr={Boolean(store.reviewCode)}
             />
 
             {/* política de conteúdo: qualquer pessoa denuncia uma loja pelo próprio app */}

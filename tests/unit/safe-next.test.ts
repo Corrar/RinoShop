@@ -15,6 +15,9 @@ describe("destination", () => {
     expect(destination("ADMIN", "/pedido/abc?t=1")).toBe("/pedido/abc?t=1");
     expect(destination("ADMIN", "/")).toBe("/admin");
     expect(destination("MERCHANT", "/pedidos")).toBe("/painel");
+    // QR code de avaliação do balcão: dono de loja também compra nas outras
+    expect(destination("MERCHANT", "/loja/x/avaliar?c=abc&nota=4")).toBe("/loja/x/avaliar?c=abc&nota=4");
+    expect(destination("MERCHANT", "/loja/x/avaliarx")).toBe("/painel");
   });
 
   it("convite e página da equipe valem para todos os papéis", () => {

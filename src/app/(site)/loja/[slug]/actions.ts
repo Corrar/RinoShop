@@ -10,6 +10,7 @@ import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { isStaffOf, recalcStoreRating, reviewableOrder } from "@/lib/ratings";
+import { newVisitBlock, reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
 import { awardReviewStamp } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
 import { reviewPhotoCheck } from "@/lib/review-photo/server";
@@ -62,11 +63,14 @@ const reviewSchema = z.object({
   orderId: z.string().max(40).default(""),
   /** avaliação que a pessoa está mudando */
   reviewId: z.string().max(40).default(""),
+  /** código do QR code do balcão (avaliação sem pedido) */
+  visit: z.string().max(40).default(""),
   rating: z.coerce.number().int().min(1, "Escolha de 1 a 5 estrelas").max(5, "Escolha de 1 a 5 estrelas"),
   comment: z.string().trim().max(600, "Máximo de 600 caracteres").default(""),
 });
 
-const NOT_BUYER = "Só quem já comprou nesta loja pelo Vitraa pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
+const NOT_BUYER = "Só quem já comprou nesta loja pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
+const OLD_CODE = "Este QR code de avaliação não vale mais. Peça o novo para a loja.";
 const REMOVED = "Esta avaliação foi removida por não seguir as regras do Vitraa.";
 
 export async function submitReview(_prev: ReviewState, formData: FormData): Promise<ReviewState> {
@@ -77,13 +81,14 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     storeId: formData.get("storeId"),
     orderId: formData.get("orderId") ?? "",
     reviewId: formData.get("reviewId") ?? "",
+    visit: formData.get("visit") ?? "",
     rating: formData.get("rating") ?? 0,
     comment: formData.get("comment") ?? "",
   });
   if (!parsed.success) {
     return { ok: false, message: "Confira a avaliação.", errors: z.flattenError(parsed.error).fieldErrors };
   }
-  const { storeId, rating, comment } = parsed.data;
+  const { storeId, rating, comment, visit } = parsed.data;
   const store = await findVisibleStore(storeId);
   if (!store) return { ok: false, message: "Loja não encontrada." };
   if (store.ownerId === user.id || (await isStaffOf(user.id, store.id))) return { ok: false, message: "Você não pode avaliar a loja em que trabalha." };
@@ -93,13 +98,25 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 
   const own = { userId: user.id, storeId };
   // avaliação a mudar: a informada ou, se o pedido já foi avaliado (envio repetido), a dele
-  const which = parsed.data.reviewId ? { id: parsed.data.reviewId } : parsed.data.orderId ? { orderId: parsed.data.orderId } : null;
+  const which = parsed.data.reviewId
+    ? { id: parsed.data.reviewId }
+    : parsed.data.orderId
+      ? { orderId: parsed.data.orderId }
+      : visit
+        ? { visitKey: visitKey(storeId, user.id) }
+        : null;
   const prev = which ? await db.review.findFirst({ where: { ...own, ...which } }) : null;
   // avaliação tirada do ar pela moderação não volta editando
   if (prev?.hiddenAt) return { ok: false, message: REMOVED };
-  // avaliação nova exige um pedido concluído ainda sem nota
-  const order = prev || parsed.data.reviewId ? null : await reviewableOrder(user.id, storeId, parsed.data.orderId || null);
-  if (!prev && !order) return { ok: false, message: NOT_BUYER };
+  // avaliação nova exige um pedido concluído ainda sem nota ou o código do QR code do balcão
+  const byVisit = !prev && !parsed.data.reviewId && !parsed.data.orderId && Boolean(visit);
+  const order = prev || parsed.data.reviewId || byVisit ? null : await reviewableOrder(user.id, storeId, parsed.data.orderId || null);
+  if (byVisit) {
+    if (!(await reviewCodeOk(storeId, visit))) return { ok: false, message: OLD_CODE };
+    const block = await newVisitBlock(user.id, storeId);
+    if (block === "removed") return { ok: false, message: REMOVED };
+    if (block) return { ok: false, message: "Você já avaliou esta compra. Escaneie o QR code de novo para mudar a nota." };
+  } else if (!prev && !order) return { ok: false, message: NOT_BUYER };
 
   // foto: guardada só depois de saber que a pessoa pode avaliar
   const file = formData.get("photo");
@@ -114,6 +131,11 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
       if (e instanceof UploadError) return { ok: false, message: e.message };
       throw e;
     }
+  }
+  // por último: envio que não deu certo não gasta o limite de quem usa o mesmo Wi-Fi
+  if (byVisit && !(await rateLimit(`review-visit:${storeId}:${await clientIp()}`, VISIT_REVIEWS_PER_IP, 24 * 60 * 60)).ok) {
+    if (photo) await deleteUpload(photo.url);
+    return { ok: false, message: "Muitas avaliações desta mesma internet hoje. Tente pelos dados do celular ou amanhã." };
   }
   const photoData = photo ? { photoUrl: photo.url, photoStatus: "PENDING" } : dropPhoto ? { photoUrl: null, photoStatus: null } : {};
 
@@ -131,9 +153,9 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
       });
       if (count) id = prev.id;
     } else {
-      // orderId é único: dois toques ao mesmo tempo gravam uma avaliação só
+      // orderId e visitKey são únicos: dois toques ao mesmo tempo gravam uma avaliação só
       const [row] = await tx.review.createManyAndReturn({
-        data: [{ ...own, orderId: order!.id, rating, comment, ...photoData }],
+        data: [{ ...own, ...(order ? { orderId: order.id } : { visitKey: visitKey(storeId, user.id) }), rating, comment, ...photoData }],
         skipDuplicates: true,
         select: { id: true },
       });
@@ -156,10 +178,10 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   }
 
   // selo do cartão por avaliar (qualquer nota); erro aqui não desfaz a avaliação
-  const stamp = prev
+  const stamp = !order
     ? null
-    : await awardReviewStamp(order!.id).catch((e) => {
-        console.error(JSON.stringify({ level: "error", event: "loyalty_review_stamp", orderId: order!.id, message: String(e) }));
+    : await awardReviewStamp(order.id).catch((e) => {
+        console.error(JSON.stringify({ level: "error", event: "loyalty_review_stamp", orderId: order.id, message: String(e) }));
         return null;
       });
   if (stamp?.stamped) inBackground(() => syncWalletCard(stamp.cardId, stamp.earned ? "REWARD" : "STAMP"));
