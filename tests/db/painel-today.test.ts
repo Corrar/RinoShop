@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { getStoreToday } from "@/lib/queries/merchant";
+import { getBestSellers, getStoreToday, getWaitingOrders } from "@/lib/queries/merchant";
 
 const TAG = `hoje-${randomUUID().slice(0, 8)}`;
 let ownerId = "", storeId = "", otherId = "", pixId = "";
@@ -53,5 +53,40 @@ describe("getStoreToday", () => {
     const t = await getStoreToday(storeId, "America/Campo_Grande", now);
     expect(t.today).toEqual({ day: "2026-12-23", orders: 2, revenue: 3000 });
     expect(t.yesterday.revenue).toBe(9000);
+  });
+});
+
+describe("Início: pedidos esperando e mais vendidos", () => {
+  let bolo = "", torta = "";
+  beforeAll(async () => {
+    bolo = (await db.product.create({ data: { storeId, name: "Bolo", price: 3000, stock: 2 }, select: { id: true } })).id;
+    torta = (await db.product.create({ data: { storeId, name: "Torta", price: 5000 }, select: { id: true } })).id;
+    const sale = (at: string, productId: string | null, name: string, qty: number, over: object = {}) =>
+      db.order.create({
+        data: {
+          storeId, channel: "APP", items: [], itemCount: qty, subtotal: 100, total: 100, status: "COMPLETED", createdAt: new Date(at), ...over,
+          lines: { create: [{ productId, name, qty, unitPrice: 100 }] },
+        },
+      });
+    await sale("2026-12-23T12:00:00Z", bolo, "Bolo", 2);
+    await sale("2026-12-22T12:00:00Z", bolo, "Bolo", 1);
+    await sale("2026-12-22T12:00:00Z", torta, "Torta", 4);
+    await sale("2026-12-22T12:00:00Z", bolo, "Bolo", 50, { status: "CANCELLED" });
+    await sale("2026-12-10T12:00:00Z", bolo, "Bolo", 50); // fora dos 7 dias
+    await sale("2026-12-22T12:00:00Z", null, "Apagado", 9); // produto apagado
+    await sale("2026-12-24T02:00:00Z", torta, "Torta", 1, { status: "NEW", customerName: "Marina Souza", mode: "PICKUP", number: 7, total: 6800 });
+  });
+
+  it("mais vendidos: soma as unidades dos 7 dias, sem cancelados nem apagados", async () => {
+    const top = await getBestSellers(storeId, "America/Sao_Paulo", now);
+    expect(top.map((p) => [p.id, p.sold, p.stock])).toEqual([[torta, 5, null], [bolo, 3, 2]]);
+    expect(await getBestSellers(otherId, "America/Sao_Paulo", now)).toEqual([]);
+  });
+
+  it("esperando: o mais antigo primeiro, com o primeiro nome e o que pediu", async () => {
+    const list = await getWaitingOrders(storeId, now, 3);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ name: "Marina", number: 7, total: 6800, mode: "PICKUP", minutes: 90, items: "1× Torta" });
+    expect(await getWaitingOrders(storeId, now, 1)).toHaveLength(1);
   });
 });

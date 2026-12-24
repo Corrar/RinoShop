@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { PauseDialog } from "./pause-dialog";
 
 /**
- * "Recebendo pedidos" no cartão do dia (fundo preto): a chave desliga perguntando por quanto
+ * "Recebendo pedidos" no cartão de vendas: a chave desliga perguntando por quanto
  * tempo e liga na hora. O estado vem sempre do servidor (a ação atualiza a página), então a
  * pausa que venceu e a mudança feita em outro aparelho aparecem iguais aqui e no quadro.
  */
@@ -34,13 +34,13 @@ export function AcceptingSwitch({ accepting, resume }: { accepting: boolean; res
         className="flex min-h-[56px] w-full items-center gap-3 text-left disabled:opacity-60"
       >
         <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-          <b className="text-[15px] font-semibold text-white">{accepting ? "Recebendo pedidos" : "Pedidos pausados"}</b>
-          <span id="recebendo-nota" className={cn("text-[13px]", accepting ? "text-white/60" : "text-amber")}>
+          <b className="text-[15px] font-semibold text-ink">{accepting ? "Recebendo pedidos" : "Pedidos pausados"}</b>
+          <span id="recebendo-nota" className={cn("text-[13px]", accepting ? "text-fg-2" : "font-medium text-coral")}>
             {accepting ? "Desligue para pausar um pouco" : resume ? `A loja ${resume} sozinha` : "Ligue quando quiser voltar"}
           </span>
         </span>
-        {busy && <Loader2 className="size-4 shrink-0 animate-spin text-white/70" aria-hidden />}
-        <span aria-hidden className={cn("relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-300", accepting ? "bg-[#34a35f]" : "bg-white/20")}>
+        {busy && <Loader2 className="size-4 shrink-0 animate-spin text-fg-2" aria-hidden />}
+        <span aria-hidden className={cn("relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-300", accepting ? "bg-[#2f8f54]" : "bg-ink/20")}>
           <i
             className={cn(
               "absolute left-[2px] top-[2px] size-[27px] rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/.3)] transition-transform duration-300 ease-soft",

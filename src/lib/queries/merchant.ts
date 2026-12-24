@@ -71,6 +71,75 @@ export async function getStoreToday(storeId: string, tz: StoreZone = DEFAULT_ZON
   return { today: week[6], yesterday: week[5], week, waiting, preparing, ready, pixToCheck, pixOrderId: pixOrder?.id ?? null };
 }
 
+export type WaitingOrder = {
+  id: string;
+  number: number | null;
+  /** primeiro nome do cliente */
+  name: string;
+  /** "2× Bolo de pote, 1× Torta" */
+  items: string;
+  imageUrl: string | null;
+  mode: string | null;
+  total: number;
+  /** há quantos minutos chegou */
+  minutes: number;
+};
+
+/** Pedidos novos ainda sem aceite, o mais antigo primeiro (os primeiros `take`) */
+export async function getWaitingOrders(storeId: string, now = new Date(), take = 3): Promise<WaitingOrder[]> {
+  const rows = await db.order.findMany({
+    where: { storeId, channel: "APP", status: "NEW" },
+    orderBy: { createdAt: "asc" },
+    take,
+    select: {
+      id: true,
+      number: true,
+      customerName: true,
+      mode: true,
+      total: true,
+      createdAt: true,
+      items: true,
+      lines: { select: { name: true, qty: true, product: { select: { imageUrl: true } } } },
+    },
+  });
+  return rows.map((o) => {
+    const lines = o.lines.length ? o.lines : readOrderItems(o.items).map((i) => ({ name: i.name, qty: i.qty, product: null }));
+    return {
+      id: o.id,
+      number: o.number,
+      name: o.customerName.trim().split(/\s+/)[0] || "Cliente",
+      items: lines.map((l) => `${l.qty}× ${l.name}`).join(", "),
+      imageUrl: lines.find((l) => l.product?.imageUrl)?.product?.imageUrl ?? null,
+      mode: o.mode,
+      total: o.total,
+      minutes: Math.max(0, Math.floor((now.getTime() - o.createdAt.getTime()) / 60_000)),
+    };
+  });
+}
+
+/** O que mais saiu nos últimos 7 dias, em unidades (sem cancelados; produto apagado não entra) */
+export async function getBestSellers(storeId: string, tz: StoreZone = DEFAULT_ZONE, now = new Date(), take = 6) {
+  const since = periodStart(7, now, tz)!;
+  const sold = await db.orderItem.groupBy({
+    by: ["productId"],
+    where: { product: { storeId }, order: { storeId, channel: "APP", status: { not: "CANCELLED" }, createdAt: { gte: since } } },
+    _sum: { qty: true },
+    orderBy: [{ _sum: { qty: "desc" } }, { productId: "asc" }],
+    take,
+  });
+  const ids = sold.map((s) => s.productId).filter((id): id is string => id !== null);
+  if (!ids.length) return [];
+  const products = await db.product.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, section: true, tags: true, imageUrl: true, stock: true, available: true },
+  });
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return sold.flatMap((s) => {
+    const p = s.productId ? byId.get(s.productId) : undefined;
+    return p ? [{ ...p, sold: s._sum.qty ?? 0 }] : [];
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Resumo de eventos por canal
 // ---------------------------------------------------------------------------

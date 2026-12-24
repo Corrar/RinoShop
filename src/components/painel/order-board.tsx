@@ -14,6 +14,7 @@ import type { StoreZone } from "@/lib/store-zone";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
+import { GlassTabs } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { reportActionFailure, runAction } from "@/lib/safe-action";
@@ -98,12 +99,6 @@ export function OrderBoard({
     const o = openId ? initial.find((x) => x.id === openId) : undefined;
     return o && (o.status === "ACCEPTED" || o.status === "READY") ? o.status : (startTab ?? "NEW");
   });
-  const tabs = useRef<HTMLDivElement>(null);
-  // aberto direto em "Prontos": em tela estreita a aba escolhida ficava cortada na borda
-  const readyFirst = useRef(tab === "READY");
-  useEffect(() => {
-    if (readyFirst.current && tabs.current) tabs.current.scrollLeft = tabs.current.scrollWidth;
-  }, []);
   const [showDone, setShowDone] = useState(false);
   const sound = useLocalStore(soundStore);
   const [blocked, setBlocked] = useState(false);
@@ -540,31 +535,14 @@ export function OrderBoard({
       )}
 
       {/* abas no celular */}
-      <div ref={tabs} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:hidden" role="tablist" aria-label="Etapa">
-        {COLUMNS.map((c) => (
-          <button
-            key={c.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === c.key}
-            onClick={() => setTab(c.key)}
-            className={cn(
-              "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors",
-              tab === c.key ? "bg-ink text-on-ink" : "bg-card text-fg-2 shadow-float hover:text-ink",
-            )}
-          >
-            {c.short}
-            <span
-              className={cn(
-                "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums",
-                c.key === "NEW" && byCol.NEW.length ? "bg-coral text-white" : tab === c.key ? "bg-on-ink/20" : "bg-sunken",
-              )}
-            >
-              {byCol[c.key].length}
-            </span>
-          </button>
-        ))}
-      </div>
+      <GlassTabs
+        label="Etapa"
+        fill
+        className="lg:hidden"
+        value={tab}
+        onSelect={(k) => setTab(k as Column)}
+        items={COLUMNS.map((c) => ({ key: c.key, label: c.short, count: byCol[c.key].length, alert: c.key === "NEW" }))}
+      />
 
       {/* colunas */}
       <div className="grid items-start gap-5 lg:grid-cols-3">

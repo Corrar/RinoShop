@@ -31,7 +31,7 @@ import { openState } from "@/lib/hours";
 import { cn, whatsappLink } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { INSTAGRAM } from "@/lib/email-template";
-import { StoreLogo } from "@/components/brand/store-visuals";
+import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { OrderAlert } from "@/components/painel/order-alert";
@@ -172,7 +172,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />
         <span className="grid min-w-0 flex-1 gap-1 leading-tight">
           <b className="truncate text-[14px] font-semibold text-ink">{store.name}</b>
-          <small className={cn("flex items-center gap-1.5 text-[11.5px] font-medium leading-snug", status.text)}>
+          <small className={cn("flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium leading-snug", status.text)}>
             <i className={cn("size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
             <span className="truncate">{statusShort.short}</span>
           </small>
@@ -235,8 +235,18 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     </div>
   );
 
+  // Início: a capa da loja (ou a cor dela) atrás do topo, para o vidro ter o que mostrar
+  const hero = (
+    <div aria-hidden className="photo-fade relative h-[380px] overflow-hidden lg:h-[430px]">
+      {/* desfocada: muita capa tem texto, que brigaria com a saudação */}
+      <StoreCover coverUrl={store.coverUrl} color={store.brandColor} className="h-full scale-[1.12] blur-[14px] saturate-[1.35]" />
+      <div className="absolute inset-0 bg-[linear-gradient(rgb(0_0_0/.6),rgb(0_0_0/.5)_40%,rgb(0_0_0/.08)_75%)]" />
+    </div>
+  );
+
   return (
     <AppShell
+      hero={hero}
       groups={groups}
       footer={footer}
       top={top}

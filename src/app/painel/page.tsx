@@ -5,22 +5,24 @@ import { after } from "next/server";
 import { ArrowRight, Banknote, BellOff, Bike, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
-import { DayCard, type DayCell } from "@/components/painel/day-card";
 import { Ring } from "@/components/painel/ring";
+import { SalesCard, type QueueCell } from "@/components/painel/sales-card";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
 import { SURFACE } from "@/components/painel/surface";
 import { WeekBars } from "@/components/painel/week-bars";
+import { ItemArt } from "@/components/site/item-art";
 import { PilotCertificate } from "@/components/pilot/pilot";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { date, money, number } from "@/lib/format";
+import { date, elapsedText, money, number } from "@/lib/format";
 import { openState } from "@/lib/hours";
+import { orderPanelUrl } from "@/lib/order-details";
 import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { promoShortcut } from "@/lib/painel-app-mode";
 import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/painel-attention";
 import { pushPublicKey } from "@/lib/push";
-import { getDailySeries, getStoreChecklist, getStoreToday } from "@/lib/queries/merchant";
+import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, type WaitingOrder } from "@/lib/queries/merchant";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
@@ -29,6 +31,7 @@ import { needsVerification, verificationEnabled, verifyStore } from "@/lib/store
 import { storeZone } from "@/lib/store-zone";
 import { cn, whatsappLink } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
+import { productEmoji } from "@/lib/visuals";
 
 // mesmo segmento do layout: o template do painel não se aplica a esta página
 // a verificação da loja em análise pode rodar depois desta página (after): até 5 min
@@ -63,7 +66,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const now = new Date();
   const tz = storeZone(store.state);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey] = await Promise.all([
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers] = await Promise.all([
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
@@ -79,6 +82,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     db.product.count({ where: { storeId: store.id, imageUrl: null } }),
     db.pushSubscription.count({ where: { userId: user.id } }),
     pushPublicKey(),
+    getWaitingOrders(store.id, now, 3),
+    getBestSellers(store.id, tz, now),
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -93,6 +98,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const resume = resumeText(store, now, tz);
   const visits = week.reduce((n, d) => n + d.views, 0);
   const contacts = week.reduce((n, d) => n + d.contacts, 0);
+  const weekRevenue = today.week.reduce((n, d) => n + d.revenue, 0);
+  const weekOrders = today.week.reduce((n, d) => n + d.orders, 0);
   const photoStep = checklist.items.some((i) => i.key === "fotos" && !i.done);
 
   const attention = attentionItems({
@@ -127,7 +134,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   // "Tudo em dia" só quando é verdade: loja no ar, sem passo pendente e sem pedido esperando
   const allDone = live && checklist.done === checklist.total && today.waiting === 0;
-  const cells: DayCell[] = garageOnly
+  const cells: QueueCell[] = garageOnly
     ? [
         { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
         { label: visits === 1 ? "Visita em 7 dias" : "Visitas em 7 dias", value: visits, href: "/painel/desempenho?periodo=7" },
@@ -142,8 +149,19 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const dayText = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
+  // computador: os primeiros passos completam a coluna mais curta
+  const side = waitingOrders.length + attention.length > 3;
+  const steps = checklist.done < checklist.total && <Checklist {...checklist} />;
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
+      <header className="on-photo px-1">
+        <p className="text-[14px] font-medium first-letter:uppercase text-fg-2">{dayText}</p>
+        <h1 className="mt-0.5 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[40px]">
+          {greeting}, {firstName}
+        </h1>
+      </header>
+
       {welcome &&
         (store.pilotNumber ? (
           <PilotCertificate
@@ -168,48 +186,51 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         subscription={store.subscription}
       />
 
-      <header className="px-1">
-        <p className="text-[14px] font-medium first-letter:uppercase text-fg-3">{dayText}</p>
-        <h1 className="mt-0.5 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[40px]">
-          {greeting}, {firstName}
-        </h1>
-      </header>
-
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start">
-        {garageOnly ? (
-          <DayCard
-            label="Contatos em 7 dias"
-            value={number(contacts)}
-            note={contacts ? "Gente que chamou no WhatsApp ou ligou" : "Quando alguém chamar no WhatsApp ou ligar, aparece aqui"}
-            chart="Contatos por dia"
-            points={week.map((d) => ({ key: d.day, value: d.contacts, text: `${number(d.contacts)} ${d.contacts === 1 ? "contato" : "contatos"}` }))}
-            cells={cells}
-          />
-        ) : (
-          <DayCard
-            label="Vendas de hoje"
-            prefix="R$"
-            value={money(today.today.revenue).replace(/^R\$\s*/, "")}
-            note={[
-              today.today.orders ? `${number(today.today.orders)} ${today.today.orders === 1 ? "pedido" : "pedidos"}` : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
-              today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            chart="Vendas por dia"
-            points={today.week.map((d) => ({ key: d.day, value: d.revenue, text: money(d.revenue) }))}
-            cells={cells}
-          >
-            {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
-          </DayCard>
-        )}
-
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden">
+        {/* no celular, uma fila só (a ordem é a da urgência); no computador, duas colunas */}
+        <div className={COLUMN}>
+          <div className="order-1">
+            {garageOnly ? (
+              <SalesCard
+                title="Contatos"
+                days={week.map((d) => ({ key: d.day, value: d.contacts, figure: number(d.contacts), note: d.contacts ? "Gente que chamou no WhatsApp ou ligou" : "Ninguém chamou neste dia" }))}
+                week={{ figure: number(contacts), note: "Gente que chamou no WhatsApp ou ligou" }}
+                cells={cells}
+              />
+            ) : (
+              <SalesCard
+                title="Vendas"
+                prefix="R$"
+                days={today.week.map((d, i) => ({
+                  key: d.day,
+                  value: d.revenue,
+                  figure: bare(d.revenue),
+                  note:
+                    i < 6
+                      ? orderCount(d.orders)
+                      : [
+                          d.orders ? orderCount(d.orders) : queue > 0 ? "Nenhum pedido novo hoje. Os de baixo são de outros dias" : "Nenhum pedido ainda hoje",
+                          today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                }))}
+                week={{ figure: bare(weekRevenue), note: orderCount(weekOrders) }}
+                cells={cells}
+              >
+                {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
+              </SalesCard>
+            )}
+          </div>
+          {side && steps}
+        </div>
+        <div className={COLUMN}>
+          {waitingOrders.length > 0 && <Waiting orders={waitingOrders} total={today.waiting} service={service} />}
           {attention.length > 0 ? (
             <Attention items={attention} />
           ) : (
             allDone && (
-              <p className={cn(SURFACE, "flex items-center gap-3.5 p-5 text-[15px] text-fg-2")}>
+              <p className="glass glass-flat order-3 flex items-center gap-3.5 rounded-[28px] p-5 text-[15px] text-fg-2">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
                   <Check className="size-5" strokeWidth={2.6} aria-hidden />
                 </span>
@@ -217,25 +238,26 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
               </p>
             )
           )}
-          {checklist.done < checklist.total && <Checklist {...checklist} />}
+          {!side && steps}
         </div>
       </div>
 
-      <section className="grid gap-3" aria-labelledby="atalhos">
-        <h2 id="atalhos" className="px-1 text-[20px] font-bold tracking-[-0.025em] text-ink">
+      {bestSellers.length > 0 && <BestSellers items={bestSellers} category={store.category} />}
+
+      <section className={cn(SURFACE, "p-5 sm:p-6")} aria-labelledby="atalhos">
+        <h2 id="atalhos" className={HEADING}>
           Atalhos
         </h2>
-        <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
+        <ul className="mt-4 grid grid-cols-3 gap-x-1 gap-y-2 lg:grid-cols-6">
           {shortcuts.map((t) => (
             <li key={t.href}>
-              <Link
-                href={t.href}
-                className="flex h-full min-h-[116px] flex-col justify-between gap-3 rounded-[24px] bg-card p-3.5 shadow-float transition-[box-shadow,transform] hover:shadow-mat active:scale-[.97]"
-              >
-                <span className="text-ink [&_svg]:size-[22px] [&_svg]:stroke-[1.8]">{t.icon}</span>
-                <span className="grid min-w-0 gap-0.5">
+              <Link href={t.href} className="group flex h-full flex-col items-center gap-2 rounded-[20px] px-1 py-2.5 text-center">
+                <span className="grid size-[54px] place-items-center rounded-full bg-sunken text-ink transition-transform group-hover:scale-105 group-active:scale-95 [&_svg]:size-[22px] [&_svg]:stroke-[1.8]">
+                  {t.icon}
+                </span>
+                <span className="grid w-full min-w-0 gap-0.5">
                   <b className="truncate text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{t.label}</b>
-                  <span className={cn("line-clamp-2 text-[12px] leading-tight max-sm:min-h-[30px]", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
+                  <span className={cn("line-clamp-2 text-[12px] leading-tight", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
                 </span>
               </Link>
             </li>
@@ -268,6 +290,87 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   );
 }
 
+const COLUMN = "contents lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-6";
+const HEADING = "text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink";
+const bare = (cents: number) => money(cents).replace(/^R\$\s*/, "");
+const orderCount = (n: number) => (n === 0 ? "Nenhum pedido" : `${number(n)} ${n === 1 ? "pedido" : "pedidos"}`);
+
+/** Quem fez pedido e ainda não teve resposta: o toque abre o pedido no quadro, pronto para aceitar */
+function Waiting({ orders, total, service }: { orders: WaitingOrder[]; total: number; service: boolean }) {
+  return (
+    <section className="glass glass-flat order-2 overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="esperando">
+      <h2 id="esperando" className={cn(HEADING, "px-5")}>
+        {total === 1 ? "1 pedido esperando você" : `${number(total)} pedidos esperando você`}
+      </h2>
+      <ul className="mt-1.5">
+        {orders.map((o) => (
+          <li key={o.id} className="group/item">
+            <Link href={orderPanelUrl(o.id)} className="group flex items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5">
+              {o.imageUrl ? (
+                <ItemArt name="" imageUrl={o.imageUrl} emoji="" rounded="rounded-[14px]" className="size-[52px] shrink-0" />
+              ) : (
+                <span className="grid size-[52px] shrink-0 place-items-center rounded-[14px] bg-ink/[.07] text-[20px] font-bold text-ink" aria-hidden>
+                  {o.name[0].toUpperCase()}
+                </span>
+              )}
+              <span className="flex min-h-[78px] min-w-0 flex-1 items-center gap-3 border-line-2 py-3 pr-4 group-[:not(:last-child)]/item:border-b sm:pr-5">
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <b className="truncate text-[15.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">{o.name}</b>
+                  <span className="truncate text-[13px] leading-snug text-fg-2">{o.items}</span>
+                  <span className="truncate text-[13px] leading-snug text-fg-2">
+                    <Clock className="mr-1 inline size-3.5 -translate-y-px text-coral" strokeWidth={2.4} aria-hidden />
+                    <span className="font-semibold text-ink">há {elapsedText(o.minutes)}</span>
+                    {!service && o.mode && ` · ${o.mode === "PICKUP" ? "Retirada" : "Entrega"}`}
+                  </span>
+                </span>
+                <span className="grid shrink-0 justify-items-end gap-1.5">
+                  <b className="text-[15px] font-bold tracking-[-0.02em] text-ink tabular-nums">{money(o.total)}</b>
+                  <span className="rounded-full bg-[#c8371f] px-3 py-1.5 text-[12.5px] font-semibold leading-none text-white">Responder</span>
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {total > orders.length && (
+        <Link href="/painel/pedidos" className="flex h-12 items-center justify-center gap-1 text-[14px] font-semibold text-ink">
+          Ver todos <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      )}
+    </section>
+  );
+}
+
+/** O que mais saiu na semana, com foto: dá para ver num olhar o que não pode faltar */
+function BestSellers({ items, category }: { items: Awaited<ReturnType<typeof getBestSellers>>; category: { slug: string; icon: string } }) {
+  return (
+    <section aria-labelledby="mais-vendidos">
+      <div className="flex items-baseline justify-between gap-3 px-1">
+        <h2 id="mais-vendidos" className={HEADING}>
+          Mais vendidos
+        </h2>
+        <span className="text-[13px] text-fg-2">em 7 dias</span>
+      </div>
+      <ul className="no-scrollbar -mx-4 mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-6 lg:px-0">
+        {items.map((p) => (
+          <li key={p.id} className="w-[136px] shrink-0 snap-start lg:w-auto">
+            <Link href={`/painel/produtos/${p.id}`} className="group block">
+              <ItemArt name={p.name} imageUrl={p.imageUrl} emoji={productEmoji(p, category)} dim={!p.available} rounded="rounded-[24px]" className="aspect-square w-full transition-transform group-active:scale-[.97]" />
+              <b className="mt-2.5 block truncate px-1 text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{p.name}</b>
+              <span className="mt-0.5 block truncate px-1 text-[13px] leading-snug text-fg-2">
+                {p.sold === 1 ? "1 vendido" : `${number(p.sold)} vendidos`}
+              </span>
+              {!p.available || (p.stock != null && p.stock <= 3) ? (
+                <span className="block truncate px-1 text-[13px] font-semibold leading-snug text-coral">{!p.available || p.stock === 0 ? "Esgotado" : p.stock === 1 ? "Resta 1" : `Restam ${p.stock}`}</span>
+              ) : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   pix: <Banknote />,
   avisos: <BellOff />,
@@ -280,18 +383,18 @@ const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
 /** O que espera o lojista, do mais urgente para o que pode esperar */
 function Attention({ items }: { items: AttentionItem[] }) {
   return (
-    <section className="grid gap-3" aria-labelledby="resolver">
-      <h2 id="resolver" className="px-1 text-[20px] font-bold tracking-[-0.025em] text-ink">
+    <section className="glass glass-flat order-3 overflow-hidden rounded-[28px] pb-1.5 pt-5" aria-labelledby="resolver">
+      <h2 id="resolver" className={cn(HEADING, "px-5")}>
         Para resolver
       </h2>
-      <ul className={cn(SURFACE, "overflow-hidden py-1.5")}>
+      <ul className="mt-1.5">
         {items.map((it) => (
           <li key={it.key} className="group/item">
             <Link href={it.href} className="group flex items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5">
               <span
                 className={cn(
                   "grid size-10 shrink-0 place-items-center rounded-full [&_svg]:size-[19px]",
-                  it.urgent ? "bg-coral text-white" : "bg-sunken text-ink",
+                  it.urgent ? "bg-[#c8371f] text-white" : "bg-ink/[.07] text-ink",
                 )}
               >
                 {ATTENTION_ICON[it.key]}
@@ -318,7 +421,7 @@ function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChe
   const left = total - done;
   if (!next) return null;
   return (
-    <section className={cn(SURFACE, "p-4 sm:p-5")} aria-labelledby="checklist">
+    <section className={cn(SURFACE, "order-4 p-4 sm:p-5")} aria-labelledby="checklist">
       <div className="flex items-center gap-4 px-1 pt-1">
         <Ring value={done / total}>
           {done}/{total}
