@@ -54,7 +54,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
       items: [
         {
           q: "Como pago o pedido?",
-          a: `Direto para a loja, por Pix, cartão ou dinheiro, na entrega ou na retirada. O ${p} não cobra nada do cliente e não recebe o valor do pedido.`,
+          a: `Direto para a loja, por Pix, cartão ou dinheiro, na entrega ou na retirada. A sacola mostra só as formas que aquela loja aceita. O ${p} não cobra nada do cliente e não recebe o valor do pedido.`,
         },
         {
           q: "Quem faz a entrega?",

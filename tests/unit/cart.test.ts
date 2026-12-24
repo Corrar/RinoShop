@@ -19,6 +19,8 @@ import {
   resolveOptions,
   resolveLines,
   setLineQty,
+  parsePayments,
+  paymentsText,
   validateCheckout,
   type CartCoupon,
   type OptionGroup,
@@ -344,6 +346,26 @@ describe("validateCheckout", () => {
   it("troco menor que o total é recusado", () => {
     expect(validateCheckout({ ...base, payment: "CASH", changeFor: 5000 }).changeFor).toBeTruthy();
     expect(validateCheckout({ ...base, payment: "CASH", changeFor: 10_000 }).changeFor).toBeUndefined();
+  });
+});
+
+describe("formas de pagamento da loja", () => {
+  it("lê o que a loja aceita, na ordem fixa; vazio ou estragado vale tudo", () => {
+    expect(parsePayments("CASH,PIX")).toEqual(["PIX", "CASH"]);
+    expect(parsePayments("CARD,CARD,xyz")).toEqual(["CARD"]);
+    for (const v of ["", null, undefined, "xyz"]) expect(parsePayments(v)).toEqual(["PIX", "CARD", "CASH"]);
+  });
+
+  it("texto para o cliente", () => {
+    expect(paymentsText(["PIX", "CARD", "CASH"])).toBe("Pix, cartão ou dinheiro");
+    expect(paymentsText(["PIX", "CASH"])).toBe("Pix ou dinheiro");
+    expect(paymentsText(["CARD"])).toBe("Cartão");
+  });
+
+  it("a sacola recusa a forma que a loja não aceita", () => {
+    const o = { lines: cart(), modes: ["PICKUP"] as ("DELIVERY" | "PICKUP")[], mode: "PICKUP" as const, name: "Ana", address: "", changeFor: null, total: 8770 };
+    expect(validateCheckout({ ...o, payment: "CARD", payments: ["PIX", "CASH"] }).payment).toBe("Esta loja aceita Pix ou dinheiro. Escolha de novo.");
+    expect(validateCheckout({ ...o, payment: "PIX", payments: ["PIX", "CASH"] }).payment).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemHref } from "@/components/site/item-href";
-import { isGarageNiche } from "@/lib/niche-search";
+import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
 import { painelCreateActions } from "@/lib/painel-app-mode";
 import { kitCopy, kitShareText } from "@/lib/promo-kit";
 import { digestNumbers, nextStep } from "@/lib/weekly-digest";
@@ -14,6 +14,17 @@ describe("garagem: ramo no cadastro", () => {
   });
   it("não confunde com quem cuida de carros ou revende outra coisa", () => {
     for (const q of ["", "oficina", "lavagem de carros", "som automotivo", "auto peças", "revenda de cosméticos", "moto peças", "conserto de motos", "loja de moto peças", "loja de motopeças", "venda de moto peças", "loja de peças para carros"]) expect(isGarageNiche(q), q).toBe(false);
+  });
+});
+
+describe("lava-jato e estética automotiva: ramo no cadastro", () => {
+  it("reconhece quem lava e cuida do carro", () => {
+    for (const q of ["lava-jato", "Lava jato", "lavajato", "lava rápido", "lavagem de carros", "lavagem automotiva", "Estética automotiva", "auto detailing", "polimento", "polimento de faróis", "higienização interna", "vitrificação", "martelinho de ouro"])
+      expect(isCarServiceNiche(q), q).toBe(true);
+  });
+  it("não liga para quem vende peça, carro ou outra coisa", () => {
+    for (const q of ["", "auto peças", "garagem", "estética", "lavanderia", "posto de combustível", "som automotivo", "produtos para lavagem de carros", "loja de produtos de estética automotiva"])
+      expect(isCarServiceNiche(q), q).toBe(false);
   });
 });
 

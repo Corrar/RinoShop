@@ -57,6 +57,8 @@ import {
   cleanOptionMinutes,
   quoteOnly,
   PAYMENT_MISSING,
+  parsePayments,
+  paymentRefused,
   type CartCoupon,
   type ChosenOption,
   type CartProduct,
@@ -148,6 +150,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
       serviceAgenda: true,
       booking: true,
       pixKey: true,
+      payments: true,
       category: { select: { slug: true } },
       ...loyaltyStoreSelect,
     },
@@ -307,6 +310,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     storeId: store.id,
     /** chave Pix da loja (o pedido com Pix guarda uma cópia) */
     pixKey: store.pixKey,
+    /** formas de pagamento que a loja aceita agora */
+    accepted: parsePayments(store.payments),
     acceptingOrders: acceptingNow(store),
     openingHours: store.openingHours,
     /** fuso da cidade da loja: "hoje", aberta e horários são no relógio dela */
@@ -728,6 +733,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   // sem forma de pagamento só quando nada tem preço (pedido só de orçamento). Depois da conferência
   // de preço: serviço que deixou de ser "a combinar" avisa da mudança, não pede um pagamento escondido
   if (!input.payment && !quoteOnly(priced.items)) throw new OrderError(PAYMENT_MISSING);
+  if (input.payment && !priced.accepted.includes(input.payment)) throw new OrderError(paymentRefused(priced.accepted));
   if (priced.mode === "DELIVERY" && input.customer.address.length < 5) throw new OrderError("Informe o endereço de entrega.");
   // ", s/n — Centro": número ou bairro sem a rua não é endereço que a loja encontre
   if (priced.mode === "DELIVERY" && !/^[\p{L}\p{N}]/u.test(input.customer.address)) throw new OrderError("Informe a rua do endereço de entrega.");
@@ -746,7 +752,8 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, ...data } = priced;
+  void _ac;
   void _w;
   void _tz;
   void _sc;

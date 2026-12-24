@@ -24,6 +24,30 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   CASH: "Dinheiro",
 };
 
+/** nome curto, na ordem em que as formas aparecem */
+export const PAYMENT_NAME: Record<PaymentMethod, string> = { PIX: "Pix", CARD: "Cartão", CASH: "Dinheiro" };
+const PAYMENTS = Object.keys(PAYMENT_NAME) as PaymentMethod[];
+
+/** Formas de pagamento que a loja aceita ("PIX,CASH"), na ordem fixa. Vazio ou estragado = todas. */
+export function parsePayments(raw: string | null | undefined): PaymentMethod[] {
+  const has = new Set((raw ?? "").split(","));
+  const list = PAYMENTS.filter((p) => has.has(p));
+  return list.length ? list : [...PAYMENTS];
+}
+
+/** "Pix, cartão ou dinheiro" */
+export function paymentsText(list: PaymentMethod[]) {
+  const names = list.map((p) => (p === "PIX" ? "Pix" : PAYMENT_NAME[p].toLowerCase()));
+  const text = names.length > 1 ? `${names.slice(0, -1).join(", ")} ou ${names[names.length - 1]}` : (names[0] ?? "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** a loja mudou o que aceita com a página aberta, ou o aparelho lembrou da forma usada em outra loja */
+export const paymentRefused = (list: PaymentMethod[]) => {
+  const text = paymentsText(list);
+  return `Esta loja aceita ${list[0] === "PIX" ? text : text.toLowerCase()}. Escolha de novo.`;
+};
+
 /* ----------------------- opções do produto (adicionais) ----------------------- */
 
 /** Uma opção: "Bacon" +R$ 4,00, "Ao ponto" (sem custo), "Grande" +R$ 10,00 */
@@ -747,6 +771,8 @@ export function validateCheckout(o: {
   /** false = a loja não entrega no bairro escolhido */
   served?: boolean;
   payment: PaymentMethod | null;
+  /** formas que a loja aceita (omitido = todas) */
+  payments?: PaymentMethod[];
   changeFor: number | null;
   total: number;
 }): CheckoutErrors {
@@ -764,6 +790,7 @@ export function validateCheckout(o: {
     e.neighborhood = "Escolha o bairro.";
   else if (o.mode === "DELIVERY" && o.served === false) e.neighborhood = "A loja não entrega nesse bairro. Escolha retirada ou outro endereço.";
   if (!o.payment && !quoteOnly(o.lines)) e.payment = PAYMENT_MISSING;
+  else if (o.payment && o.payments && !o.payments.includes(o.payment)) e.payment = paymentRefused(o.payments);
   if (o.payment === "CASH" && o.changeFor && o.changeFor > 0 && o.changeFor < o.total)
     e.changeFor = `O troco precisa ser para um valor maior que ${brl(o.total)}.`;
   return e;

@@ -191,7 +191,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               <SheetClose onClick={closeProduct} className="hidden sm:grid" />
             </div>
           </div>
-          {p.description && <p className="mt-2 text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
+          {p.description && <p className="mt-2 whitespace-pre-line break-words text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" />
             {timeText && (

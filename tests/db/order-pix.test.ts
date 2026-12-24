@@ -91,6 +91,20 @@ describe("chave Pix congelada no pedido", () => {
   });
 });
 
+describe("formas de pagamento que a loja aceita", () => {
+  it("recusa a que a loja não aceita e não grava o pedido", async () => {
+    await db.store.update({ where: { id: store.id }, data: { payments: "PIX,CASH" } });
+    try {
+      const before = await db.order.count({ where: { storeId: store.id, customerName: NAME } });
+      await expect(order("CARD")).rejects.toThrow("Esta loja aceita Pix ou dinheiro. Escolha de novo.");
+      expect(await db.order.count({ where: { storeId: store.id, customerName: NAME } })).toBe(before);
+      expect((await order("CASH")).number).toBeTruthy();
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { payments: "PIX,CARD,CASH" } });
+    }
+  });
+});
+
 describe("Já paguei e Pix recebido", () => {
   it("cliente só avisa depois do aceite, uma vez, e com o link certo", async () => {
     const o = await order("PIX");

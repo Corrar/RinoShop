@@ -27,12 +27,13 @@ import { productLimitMessage } from "@/lib/plan-rules";
 import { setProductAvailable } from "@/lib/product-availability";
 import { nextWithoutPhoto } from "@/lib/photo-queue";
 import { alertBackInStockLater } from "@/lib/stock-alert";
+import { PRODUCT_DESCRIPTION_MAX, multilineText } from "@/lib/multiline";
 
 
 const schema = z
   .object({
     name: z.string().trim().min(2, "Informe o nome do produto.").max(80, "Use no máximo 80 caracteres."),
-    description: z.string().trim().max(400, "Use no máximo 400 caracteres."),
+    description: multilineText(PRODUCT_DESCRIPTION_MAX),
     price: requiredMoney({ label: "o preço" }),
     promoPrice: moneyField({ min: 1, label: "o preço promocional" }),
     imageUrl,

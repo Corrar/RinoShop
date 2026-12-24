@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useStorePage } from "@/components/site/cart/cart-context";
 import { deliveryLabel, pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "@/components/site/cart/cart-ui";
-import { deliveryFeeRange } from "@/lib/cart";
+import { deliveryFeeRange, paymentsText } from "@/lib/cart";
 import { SocialIcon, WhatsAppIcon } from "@/components/site/icons";
 import { copyText } from "@/components/site/copy-code-button";
 import { track, type TrackPayload } from "@/components/site/track";
@@ -73,7 +73,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
           <InfoTile
             icon={<CreditCard className="size-[18px]" />}
             title="Pagamento"
-            text={store.garage ? "As condições estão em cada veículo" : "Pix, cartão ou dinheiro — direto com a loja"}
+            text={store.garage ? "As condições estão em cada veículo" : `${paymentsText(store.payments)} — direto com a loja`}
           />
         </div>
 
@@ -164,7 +164,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
         {/* sobre */}
         {(info.description || tags.length > 0) && (
           <Section title="Sobre">
-            {info.description && <p className="text-[14px] leading-relaxed text-fg-2">{info.description}</p>}
+            {info.description && <p className="whitespace-pre-line break-words text-[14px] leading-relaxed text-fg-2">{info.description}</p>}
             {tags.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {tags.slice(0, 12).map((t) => (

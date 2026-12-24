@@ -22,7 +22,7 @@ import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { HOME_CITY, type City } from "@/lib/city-search";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
-import { isGarageNiche } from "@/lib/niche-search";
+import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
 import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
@@ -696,6 +696,7 @@ export function OnboardingWizard({
                         onClick={() => {
                           edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn));
                           if (c.slug === "automotivo" && garageChoice === null && isGarageNiche(nicheQuery)) setGarageChoice(true);
+                          if (c.slug === "automotivo" && !on && isCarServiceNiche(nicheQuery)) setServices(true);
                         }}
                         aria-pressed={on}
                         aria-disabled={off || undefined}

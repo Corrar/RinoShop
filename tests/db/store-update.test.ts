@@ -55,4 +55,22 @@ describe("updateStore", () => {
     // depois de trocar, a escondida não volta
     expect(await updateStore(null as never, form({ categoryId: cats.own }))).toMatchObject({ ok: false });
   });
+
+  it("formas de pagamento: guarda as marcadas, exige uma e não mexe quando a tela não mostrou", async () => {
+    const saved = () => db.store.findUniqueOrThrow({ where: { id: storeId }, select: { payments: true } }).then((s) => s.payments);
+    const send = (over: Record<string, string>) => updateStore(null as never, form({ categoryId: cats.open, ...over }));
+    expect(await saved()).toBe("PIX,CARD,CASH");
+    expect(await send({ payments: "CASH,PIX" })).toMatchObject({ ok: true });
+    expect(await saved()).toBe("PIX,CASH");
+    expect(await send({ payments: "" })).toMatchObject({ ok: false, errors: { payments: expect.any(Array) } });
+    expect(await send({})).toMatchObject({ ok: true });
+    expect(await saved()).toBe("PIX,CASH");
+  });
+
+  it("descrição guarda as linhas, e o Enter conta como um caractere", async () => {
+    // o navegador envia cada quebra de linha como \r\n
+    const text = Array.from({ length: 80 }, () => "polimento").join("\r\n"); // 799 com \n, 878 com \r\n
+    expect(await updateStore(null as never, form({ categoryId: cats.open, description: text }))).toMatchObject({ ok: true });
+    expect((await db.store.findUniqueOrThrow({ where: { id: storeId } })).description).toBe(text.replace(/\r/g, ""));
+  });
 });

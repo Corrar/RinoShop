@@ -8,7 +8,7 @@ import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 import { hoursSchema, imageUrl, optionalPhone, optionalText, intField, moneyField } from "@/components/painel/schemas";
-import { parseZones } from "@/lib/cart";
+import { parsePayments, parseZones } from "@/lib/cart";
 import { readStoreServiceFields } from "@/lib/service-product";
 import { bookingSaveError } from "@/lib/booking";
 import { newCalendarToken } from "@/lib/calendar-feed-server";
@@ -21,6 +21,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { verificationEnabled, verificationRunning, verifyStore } from "@/lib/store-verification/run";
 import { keyFieldsChanged, liveRecheckNeeded } from "@/lib/store-verification/when";
 import { deliveryFieldsOnSave } from "@/lib/store-delivery";
+import { multilineText } from "@/lib/multiline";
 
 /** @, link ou nome da rede social → valor limpo (ou o erro para o campo) */
 const social = (key: SocialKey) =>
@@ -47,7 +48,7 @@ const schema = z
   .object({
     name: z.string().trim().min(2, "Informe o nome da loja.").max(60, "Use no máximo 60 caracteres."),
     tagline: z.string().trim().max(80, "Use no máximo 80 caracteres."),
-    description: z.string().trim().max(800, "Use no máximo 800 caracteres."),
+    description: multilineText(800),
     categoryId: z.string().min(1, "Escolha uma categoria."),
     extraCategoryId: z
       .string()
@@ -114,6 +115,11 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
   )
     return { ok: false, message: "Categoria inválida.", errors: { extraCategoryId: ["Escolha outra categoria."] } };
 
+  // formas de pagamento: só muda quando a tela mostrou a opção
+  const paymentsRaw = fd.get("payments");
+  if (paymentsRaw === "") return { ok: false, message: "Escolha uma forma de pagamento.", errors: { payments: ["Marque pelo menos uma."] } };
+  const payments = typeof paymentsRaw === "string" ? parsePayments(paymentsRaw).join(",") : undefined;
+
   const deliveryAvailable = checked(fd, "deliveryAvailable");
   const zones = parseZones(safeJson(fd.get("deliveryZones")));
   const pickupAvailable = checked(fd, "pickupAvailable");
@@ -155,6 +161,7 @@ export async function updateStore(_prev: ActionState, fd: FormData): Promise<Act
       website: v.website,
       email: v.email,
       pixKey: v.pixKey,
+      payments,
       address: v.address,
       neighborhood: v.neighborhood,
       // endereço mudou: o pino do mapa é procurado de novo

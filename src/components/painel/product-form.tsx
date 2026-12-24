@@ -31,6 +31,7 @@ import { ComboEditor, type ComboChoice } from "./product-combo";
 import { SaleHoursEditor } from "./product-sale-hours";
 import type { ComboItem } from "@/lib/combo";
 import type { SaleWindow } from "@/lib/sale-hours";
+import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
 
 /** durações que o lojista escolhe (minutos); null = não informar */
 const DURATIONS: (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -305,15 +306,15 @@ export function ProductForm({
             label="Descrição"
             htmlFor="description"
             error={err("description")}
-            hint={`${services ? "O que está incluso, como funciona…" : "Ingredientes, tamanho, sabores…"} ${description.length}/400`}
+            hint={`${services ? "O que está incluso, uma coisa por linha." : "Ingredientes, tamanho, sabores…"} ${description.length}/${PRODUCT_DESCRIPTION_MAX}`}
           >
             <Textarea
               id="description"
               name="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              maxLength={400}
-              rows={3}
+              maxLength={PRODUCT_DESCRIPTION_MAX}
+              rows={services ? 6 : 4}
             />
           </Field>
           {showPriceType && (

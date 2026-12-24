@@ -22,6 +22,7 @@ import { CalendarClock,
   ShoppingBag,
   Sparkles,
   Store,
+  Wallet,
   Wrench,
 } from "lucide-react";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -43,7 +44,7 @@ import {
 } from "./fields";
 import { HoursEditor } from "./hours-editor";
 import { DeliveryZonesEditor } from "./delivery-zones";
-import type { DeliveryZone } from "@/lib/cart";
+import { PAYMENT_NAME, type DeliveryZone, type PaymentMethod } from "@/lib/cart";
 import { SOCIAL_NAMES, parseSocial, socialLabel, socialInputValue, socialUrl, type SocialKey } from "@/lib/socials";
 import { SocialIcon } from "@/components/site/icons";
 import { StoreHeaderPreview, StoreListingPreview } from "./store-preview";
@@ -81,6 +82,8 @@ export type StoreFormData = {
   email: string | null;
   /** chave Pix para receber pelo app (null = desligado) */
   pixKey: string | null;
+  /** formas de pagamento que a loja aceita */
+  payments: PaymentMethod[];
   address: string;
   neighborhood: string;
   /** "Rinópolis - SP" */
@@ -138,6 +141,7 @@ const SECTIONS = [
   { id: "sobre", label: "Sobre", icon: FileText },
   { id: "visual", label: "Visual", icon: Palette },
   { id: "contato", label: "Contato", icon: MessageCircle },
+  { id: "pagamento", label: "Pagamento", icon: Wallet },
   { id: "entrega", label: "Entrega", icon: Bike },
   { id: "horarios", label: "Horários", icon: Clock },
 ] as const;
@@ -206,6 +210,7 @@ export function StoreForm({
   const [website, setWebsite] = useState(store.website ?? "");
   const [email, setEmail] = useState(store.email ?? "");
   const [pixKey, setPixKey] = useState(store.pixKey ?? "");
+  const [payments, setPayments] = useState<PaymentMethod[]>(store.payments);
   const [address, setAddress] = useState(store.address);
   // ponto do GPS ("Usar a localização atual"): vira o pino da loja enquanto a rua e o bairro forem os achados
   const [gps, setGps] = useState<{ lat: number; lng: number; address: string; neighborhood: string } | null>(null);
@@ -279,7 +284,7 @@ export function StoreForm({
     return null;
   }
 
-  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, gpsPin?.lat ?? null]);
+  const snapshot = JSON.stringify([name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, logoUrl, coverUrl, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, payments, address, gpsPin?.lat ?? null]);
   const [baseline, setBaseline] = useState(snapshot);
   // quantas vezes mexeu (digitação) e quantas dessas já estão salvas
   const [touches, setTouches] = useState(0);
@@ -299,7 +304,7 @@ export function StoreForm({
   // rascunho: ligação, câmera ou aba fechada pelo celular no meio da edição não perde nada
   const draft = useFormDraft(
     `loja:${store.slug}`,
-    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, address, logo: logoUrl, cover: coverUrl },
+    { name, tagline, description, categoryId, extraCategoryId, color, neighborhood, delivery, pickup, services, onRequest, garage, scheduled, serviceKind, agenda, booking, fee, zones, zonesOnly, tMin, tMax, priceLevel, tags, hours, whatsapp, instagram, facebook, tiktok, youtube, phone, website, email, pixKey, payments, address, logo: logoUrl, cover: coverUrl },
     {
       name: store.name,
       tagline: store.tagline,
@@ -334,6 +339,7 @@ export function StoreForm({
       website: store.website ?? "",
       email: store.email ?? "",
       pixKey: store.pixKey ?? "",
+      payments: store.payments,
       address: store.address,
       logo: store.logoUrl ?? "",
       cover: store.coverUrl ?? "",
@@ -375,6 +381,7 @@ export function StoreForm({
       website: setWebsite,
       email: setEmail,
       pixKey: setPixKey,
+      payments: setPayments,
       address: setAddress,
       logo: setLogoSeed,
       cover: setCoverSeed,
@@ -518,7 +525,7 @@ export function StoreForm({
             label="Descrição"
             htmlFor="description"
             error={err("description")}
-            hint={`Conte o que você vende, diferenciais e formas de pagamento. ${description.length}/800`}
+            hint={`Conte o que você vende, diferenciais e o que a loja oferece (ex.: estacionamento). ${description.length}/800`}
           >
             <Textarea
               id="description"
@@ -615,14 +622,45 @@ export function StoreForm({
               <Input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@sualoja.com.br" />
             </Field>
           </div>
-          <Field
-            label="Chave Pix para receber pelo app"
-            htmlFor="pixKey"
-            error={err("pixKey")}
-            hint="E-mail, CPF, CNPJ, telefone ou chave aleatória. O cliente paga pelo app depois que você aceita o pedido; o dinheiro cai direto na sua conta e o Vitraa não cobra nada. Deixe vazio para não usar."
-          >
-            <Input id="pixKey" name="pixKey" value={pixKey} onChange={(e) => setPixKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder="sua chave Pix" />
+        </FormSection>
+
+        <FormSection id="pagamento" icon={<Wallet />} title="Pagamento" description="O que você aceita. Na sacola, o cliente só vê as formas marcadas aqui.">
+          <Field label="Formas de pagamento" error={err("payments")} hint="Toque para marcar ou desmarcar.">
+            <input type="hidden" name="payments" value={payments.join(",")} />
+            <div role="group" aria-label="Formas de pagamento" className="flex flex-wrap gap-2">
+              {(Object.keys(PAYMENT_NAME) as PaymentMethod[]).map((p) => {
+                const on = payments.includes(p);
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setPayments((Object.keys(PAYMENT_NAME) as PaymentMethod[]).filter((x) => (x === p ? !on : payments.includes(x))))}
+                    className={cn(
+                      "inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] px-4 text-[14.5px] font-semibold transition-colors focus-visible:ring-4 focus-visible:ring-ink/10",
+                      on ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg-2 hover:border-fg-3",
+                    )}
+                  >
+                    {on && <Check className="size-4" strokeWidth={2.6} aria-hidden />}
+                    {PAYMENT_NAME[p]}
+                  </button>
+                );
+              })}
+            </div>
           </Field>
+          {payments.includes("PIX") ? (
+            <Field
+              label="Chave Pix para receber pelo app"
+              htmlFor="pixKey"
+              error={err("pixKey")}
+              hint="E-mail, CPF, CNPJ, telefone ou chave aleatória. O cliente paga pelo app depois que você aceita o pedido; o dinheiro cai direto na sua conta e o Vitraa não cobra nada. Deixe vazio para não usar."
+            >
+              <Input id="pixKey" name="pixKey" value={pixKey} onChange={(e) => setPixKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder="sua chave Pix" />
+            </Field>
+          ) : (
+            // sem Pix marcado a chave continua guardada, só não é usada
+            <input type="hidden" name="pixKey" value={pixKey} />
+          )}
         </FormSection>
 
         <FormSection

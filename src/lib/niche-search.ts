@@ -28,6 +28,16 @@ const N = (slug: string | undefined, names: string[]): Niche[] =>
 export const isGarageNiche = (q: string) =>
   /^(carros?|motos?|veiculos?|caminh(ao|oes))( usad[oa]s?| nov[oa]s?|$)|\bgarag(em|ens|ista)|\bsemi ?novos?\b|\bconcession|\b(loja|venda|vendo|revenda)( de)? (carros?|motos?|veiculos?|caminh(ao|oes))\b(?! ?pecas)/.test(normalize(q));
 
+/**
+ * pesquisou "lava-jato", "estética automotiva", "polimento"…: presta serviço no carro
+ * (Automotivo também tem quem só vende peça ou veículo, então a categoria sozinha não diz)
+ */
+export const isCarServiceNiche = (q: string) => {
+  const t = normalize(q).replace(/-/g, " ");
+  if (/\b(loja|produtos?|venda|vendo|revenda|distribuidora)\b/.test(t)) return false;
+  return /\blava ?(jato|rapido|car)\b|\blavagem\b.*\b(carros?|motos?|veiculos?|automotiv[ao]|completa|simples)\b|\bestetica (automotiva|de carros?|veicular)\b|\b(car|auto) ?detail|\bdetailing\b|\bpolimento\b|\b(cristalizacao|vitrificacao|enceramento)\b|\bhigienizacao (interna|automotiva|de (bancos?|carros?))\b|\bmartelinho\b/.test(t);
+};
+
 export const KNOWN_NICHES: Niche[] = [
   ...N("acai-e-doces", ["Sorveteria|sorvete|gelateria", "Açaiteria|acai", "Confeitaria|bolos|doces finos", "Doceria|doces", "Bomboniere|bombonier", "Paleteria|paleta mexicana", "Casa de bolos"]),
   ...N("lanches", ["Lanchonete|lanche", "Hamburgueria|hamburguer|burger", "Pastelaria|pastel", "Dogueria|cachorro quente|hot dog", "Espetinho|espetaria", "Creperia|crepe", "Tapiocaria|tapioca", "Salgaderia|salgados"]),
