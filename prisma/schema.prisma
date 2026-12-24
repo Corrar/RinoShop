@@ -139,6 +139,8 @@ model Store {
   booking                Json        @default("{}")
   /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
   calendarToken          String?     @unique
+  /// segredo do QR code de avaliação que fica no balcão (só quem esteve na loja vê); trocar invalida os cartazes antigos
+  reviewCode             String?
   deliveryFee            Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
   deliveryZones          Json        @default("[]")
@@ -445,8 +447,10 @@ model Review {
   editedAt    DateTime?
   /// oculta pela moderação (denúncia aceita no admin): some da loja e da nota média
   hiddenAt    DateTime?
-  /// pedido avaliado (uma avaliação por pedido); null = avaliação antiga, da loja, ou pedido apagado
+  /// pedido avaliado (uma avaliação por pedido); null = QR code do balcão (visitKey), avaliação antiga, da loja, ou pedido apagado
   orderId     String?   @unique
+  /// avaliação feita pelo QR code do balcão, sem pedido no app: "loja:conta" (uma por conta em cada loja)
+  visitKey    String?   @unique
   /// foto enviada pelo cliente; só aparece para os outros com photoStatus OK
   photoUrl    String?
   photoStatus String? // PENDING | OK

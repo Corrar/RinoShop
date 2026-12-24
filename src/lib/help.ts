@@ -79,6 +79,10 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Como funciona o cartão fidelidade?",
           a: "Nas lojas com cartão fidelidade, cada pedido concluído vale um selo. Ao completar os selos, você ganha o prêmio da loja e usa no próximo pedido, direto na sacola. Para juntar selos, peça com a sua conta. Pediu sem entrar? Abra a tela do pedido e toque em “Guardar”: ele vai para a sua conta e vale o selo (até 30 dias depois de concluído).",
         },
+        {
+          q: "Como avalio uma loja?",
+          a: "Pediu pelo app? Quando o pedido for concluído, toque nas estrelas em Meus pedidos. Comprou no balcão? Aponte a câmera para o QR code de avaliação da loja, toque nas estrelas e entre na sua conta.",
+        },
         ...(walletEnabled
           ? [
               {
@@ -135,6 +139,11 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Como recebo os pedidos?",
           a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
           link: { href: "/painel", label: "Abrir o painel" },
+        },
+        {
+          q: "Como peço avaliação para quem compra no balcão?",
+          a: "No painel, abra Divulgar e imprima o QR code para avaliar a loja. Deixe no balcão ou na mesa: o cliente aponta a câmera e já cai na avaliação. Cada conta avalia uma vez pelo QR code.",
+          link: { href: "/painel/divulgar#avaliacao", label: "Abrir Divulgar" },
         },
         {
           q: "Tenho uma garagem. Como anuncio meus carros e motos?",

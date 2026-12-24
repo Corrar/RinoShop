@@ -147,6 +147,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
           latitude: null,
           longitude: null,
           calendarToken: null,
+          reviewCode: null,
           acceptingOrders: false,
         },
       });

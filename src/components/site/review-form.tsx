@@ -24,6 +24,8 @@ const safeSubmitReview = safeAction(async (prev: ReviewState, fd: FormData) => {
 
 export type ReviewFormTarget =
   | { kind: "new"; orderId: string; number: number | null; doneAt: Date; tz?: StoreZone }
+  /** pelo QR code do balcão, sem pedido no app */
+  | { kind: "visit"; code: string }
   | { kind: "edit"; reviewId: string; number: number | null; rating: number; comment: string; photoUrl: string | null; photoStatus: string | null };
 
 const LABELS = ["", "Ruim", "Poderia melhorar", "Bom", "Muito bom", "Excelente!"];
@@ -88,7 +90,7 @@ export function ReviewForm({
         </span>
         <div className="min-w-0">
           <p className="text-[16px] font-semibold leading-tight text-ink">Avalie depois do seu pedido</p>
-          <p className="mt-0.5 text-[14px] leading-snug text-fg-2">Só quem comprou aqui pelo Vitraa avalia. Assim a nota é de cliente de verdade.</p>
+          <p className="mt-0.5 text-[14px] leading-snug text-fg-2">Só quem comprou aqui avalia. Comprou no balcão? Aponte a câmera para o QR code de avaliação da loja.</p>
         </div>
       </div>
     );
@@ -104,12 +106,18 @@ export function ReviewForm({
       className="grid gap-3 rounded-[18px] bg-card shadow-float p-4"
     >
       <input type="hidden" name="storeId" value={storeId} />
-      {target.kind === "new" ? <input type="hidden" name="orderId" value={target.orderId} /> : <input type="hidden" name="reviewId" value={target.reviewId} />}
+      {target.kind === "new" ? (
+        <input type="hidden" name="orderId" value={target.orderId} />
+      ) : target.kind === "visit" ? (
+        <input type="hidden" name="visit" value={target.code} />
+      ) : (
+        <input type="hidden" name="reviewId" value={target.reviewId} />
+      )}
       <input type="hidden" name="rating" value={rating || ""} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[16px] font-semibold text-ink">
-          {existing ? "Mude sua avaliação" : "Como foi seu pedido?"}
-          {(target.number || target.kind === "new") && (
+          {existing ? "Mude sua avaliação" : target.kind === "visit" ? "Como foi na loja?" : "Como foi seu pedido?"}
+          {target.kind !== "visit" && (target.number || target.kind === "new") && (
             <span className="block text-[13px] font-normal text-fg-2">
               {target.number ? `Pedido #${target.number}` : "Pedido"}
               {target.kind === "new" && ` · ${date(target.doneAt, { day: "numeric", month: "long", timeZone: target.tz ?? DEFAULT_ZONE })}`}
@@ -145,7 +153,7 @@ export function ReviewForm({
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         maxLength={600}
-        placeholder="Conte como foi o atendimento, o produto, a entrega… (opcional)"
+        placeholder={target.kind === "visit" ? "Conte como foi o atendimento, o produto, o lugar… (opcional)" : "Conte como foi o atendimento, o produto, a entrega… (opcional)"}
         className="min-h-20"
       />
       <PhotoField photo={photo} pending={existing?.photoStatus === "PENDING"} />

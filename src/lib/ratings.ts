@@ -31,7 +31,8 @@ type Client = Prisma.TransactionClient | typeof db;
 const doneOrder = { channel: "APP", status: "COMPLETED" } satisfies Prisma.OrderWhereInput;
 
 /**
- * Só avalia quem comprou: pedido pelo app que chegou até o fim (COMPLETED). Pedido cancelado, em
+ * Só avalia quem comprou: pedido pelo app que chegou até o fim (COMPLETED) ou, sem pedido, quem leu o
+ * QR code do balcão (visit-review.ts). Pedido cancelado, em
  * andamento ou só um clique no WhatsApp não contam — assim a nota da loja vem de clientes de
  * verdade, não de concorrente ou de conta criada para inflar.
  *
@@ -51,7 +52,7 @@ export async function reviewableOrder(
       orderBy: { createdAt: "desc" },
       select: { id: true, number: true, createdAt: true, completedAt: true, review: { select: { id: true } }, store: { select: { state: true } } },
     }),
-    client.review.findFirst({ where: { userId, storeId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    client.review.findFirst({ where: { userId, storeId, orderId: null, visitKey: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
   if (!order || order.review) return null;
   const doneAt = order.completedAt ?? order.createdAt;
@@ -74,7 +75,7 @@ export async function canAskReview(storeId: string, orderId: string, userId: str
   if (!order || order.review) return false;
   if (!userId) return true;
   if (await isStaffOf(userId, storeId)) return false;
-  const old = await db.review.findFirst({ where: { storeId, userId, orderId: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const old = await db.review.findFirst({ where: { storeId, userId, orderId: null, visitKey: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   return !old || old.createdAt < (order.completedAt ?? order.createdAt);
 }
 

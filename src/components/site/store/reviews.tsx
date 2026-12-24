@@ -16,6 +16,8 @@ type Review = {
   createdAt: Date;
   photoUrl: string | null;
   photoStatus: string | null;
+  /** feita pelo QR code do balcão, sem pedido no app */
+  visitKey: string | null;
   user: { name: string };
 };
 
@@ -200,7 +202,10 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
             {mine && <span className="ml-1 font-normal text-fg-2">(você)</span>}
           </b>
           <Stars value={r.rating} size="size-3" />
-          <span className="text-fg-3">{relative(r.createdAt)}</span>
+          <span className="text-fg-3">
+            {relative(r.createdAt)}
+            {r.visitKey && " · Avaliou na loja"}
+          </span>
           {mine && (
             <Link href={`?mudar=${r.id}#avaliacoes`} className="ml-auto min-h-6 text-[12px] font-medium text-fg-2 underline underline-offset-2">
               Mudar

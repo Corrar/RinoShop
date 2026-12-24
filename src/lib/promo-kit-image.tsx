@@ -3,7 +3,7 @@ import "server-only";
 import type { ReactElement } from "react";
 import QRCode from "qrcode";
 import { brandLogoPng, clip, INK, pngResponse, RED, remotePng } from "./og";
-import { KIT_PIECES, cardDisplayUrl, cardUrl, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, type KitCardCopy, type KitPiece } from "./promo-kit";
+import { KIT_PIECES, cardDisplayUrl, cardUrl, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, reviewUrl, type KitCardCopy, type KitPiece } from "./promo-kit";
 import { initials, readableOn } from "./utils";
 import type { StoreKind } from "./verticals";
 
@@ -12,7 +12,7 @@ import type { StoreKind } from "./verticals";
  * cartaz A4 para imprimir e imagem para status/stories. O QR code leva à loja com a
  * origem "qr", para o painel contar as visitas.
  */
-export type KitStore = { name: string; slug: string; brandColor: string; logoUrl: string | null; kind: StoreKind; /** só vende veículos: não fala em pedido */ garage?: boolean; /** cartão fidelidade ligado (só para o cartaz dele) */ card?: KitCardCopy & { goal: number; color: string } };
+export type KitStore = { name: string; slug: string; brandColor: string; logoUrl: string | null; kind: StoreKind; /** só vende veículos: não fala em pedido */ garage?: boolean; /** cartão fidelidade ligado (só para o cartaz dele) */ card?: KitCardCopy & { goal: number; color: string }; /** código do QR de avaliação (só para o cartaz dele) */ reviewCode?: string };
 
 const validColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : RED);
 
@@ -147,10 +147,60 @@ async function renderCard(store: KitStore, card: NonNullable<KitStore["card"]>, 
   );
 }
 
+const STAR = "M12 2.2l3 6.2 6.8.9-5 4.7 1.3 6.8L12 17.5l-6.1 3.3 1.3-6.8-5-4.7 6.8-.9z";
+
+/** Cartaz A4 de avaliação: a pergunta, as estrelas e o código. Não pede nota alta: vale qualquer nota */
+async function renderReview(store: KitStore, code: string, base: string, showName: boolean): Promise<ReactElement> {
+  const color = validColor(store.brandColor);
+  const on = readableOn(color);
+  const [qr, logo, brand] = await Promise.all([qrPng(reviewUrl(base, store.slug, code), 680), remotePng(store.logoUrl, 170, 170), brandLogoPng("vermelho")]);
+  const name = showName ? clip(store.name, 60) : "";
+  return (
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#FFFFFF", fontFamily: "Inter" }}>
+      <div style={{ display: "flex", flexShrink: 0, flexDirection: "column", alignItems: "center", padding: "60px 60px 56px", background: color, color: on }}>
+        <Logo src={logo} name={store.name} size={170} color={color} onColor={on} />
+        {name ? <div style={{ ...line, marginTop: 24, fontSize: fitFont(name, 1100, 46, 24), fontWeight: 600 }}>{name}</div> : null}
+        <div style={{ ...line, marginTop: 18, fontSize: 112, fontWeight: 800, letterSpacing: -3, lineHeight: 1.05 }}>Como foi hoje?</div>
+        <div style={{ ...line, marginTop: 14, fontSize: 38 }}>Dê sua nota e ajude quem é da cidade a escolher.</div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, padding: "0 60px" }}>
+        <div style={{ display: "flex", flexShrink: 0 }}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <svg key={n} width={84} height={84} viewBox="0 0 24 24" style={{ margin: "0 8px" }}>
+              <path d={STAR} fill="#F5A300" />
+            </svg>
+          ))}
+        </div>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 30, padding: 16, borderRadius: 36, border: `8px solid ${INK}`, background: "#FFFFFF" }}>
+          <img src={qr.src} width={qr.size} height={qr.size} alt="" />
+        </div>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 40, width: "100%", justifyContent: "space-between" }}>
+          {["Aponte a câmera para o código", "Toque nas estrelas", "Entre na conta e publique"].map((s, i) => (
+            <div key={s} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 350 }}>
+              <div style={{ display: "flex", width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", background: INK, color: "#FFFFFF", fontSize: 30, fontWeight: 800 }}>
+                {i + 1}
+              </div>
+              <div style={{ display: "flex", marginTop: 14, fontSize: 29, color: INK, textAlign: "center", lineHeight: 1.25 }}>{s}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", flexShrink: 0, alignItems: "center", justifyContent: "center", padding: "0 0 44px" }}>
+        {brand ? <img src={brand} width={176} height={45} alt="vitraa" /> : <span style={{ fontSize: 38, fontWeight: 800, color: RED }}>vitraa</span>}
+        <span style={{ marginLeft: 18, fontSize: 26, color: "#6B6B6B" }}>o comércio da cidade no celular</span>
+      </div>
+    </div>
+  );
+}
+
 async function render(piece: KitPiece, store: KitStore, base: string, showName: boolean): Promise<Response> {
   if (piece === "fidelidade") {
     if (!store.card) throw new Error("cartaz do cartão sem cartão ligado");
     return toPng(piece, store, await renderCard(store, store.card, base, showName));
+  }
+  if (piece === "avaliacao") {
+    if (!store.reviewCode) throw new Error("cartaz de avaliação sem código");
+    return toPng(piece, store, await renderReview(store, store.reviewCode, base, showName));
   }
   const color = validColor(store.brandColor);
   const on = readableOn(color);
