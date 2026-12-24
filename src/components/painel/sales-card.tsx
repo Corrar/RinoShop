@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { GlassPill, GlassTabs, useGlassPill } from "@/components/ui/glass";
+import { RollingNumber } from "@/components/ui/rolling-number";
 import { cn } from "@/lib/utils";
 
 export type SalesDay = {
@@ -84,11 +85,11 @@ export function SalesCard({
       </div>
 
       <div aria-live="polite">
-        <p key={`${range}${day.key}`} className="figure-in mt-3 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums">
+        <p className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.05em] text-ink tabular-nums">
           {prefix && <span className="text-[min(26px,7.4cqi)] font-semibold tracking-[-0.02em] text-fg-2">{prefix}</span>}
-          <span className="text-[min(64px,17cqi)]">{shown.figure}</span>
+          <RollingNumber text={shown.figure} className="text-[min(64px,17cqi)]" />
         </p>
-        <p className="mt-2.5 text-[14px] leading-snug text-fg-2">{shown.note}</p>
+        <p className="mt-1 text-[14px] leading-snug text-fg-2">{shown.note}</p>
       </div>
 
       {chart && <DayBars label={`${title} por dia`} prefix={prefix} days={days} index={index} week={range === "semana"} onChoose={choose} />}

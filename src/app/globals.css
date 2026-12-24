@@ -1892,12 +1892,11 @@ body:has([data-search-pending]) .nav-loading {
 /* a pílula do dia, no cartão de vendas: alta, com a barra e a letra dentro */
 .glass-pill-day { border-radius: 22px; }
 .glass-pill-day[data-moving] { scale: 1.04 1.05; }
-/* número que troca: entra de baixo, com a borda macia */
-@keyframes figure-in {
-  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
-}
-.figure-in { animation: figure-in 260ms var(--ease-soft); }
-@media (prefers-reduced-motion: reduce) { .figure-in { animation: none; } }
+/* número que gira (RollingNumber): cada algarismo é um tambor; os vizinhos passam por fora da linha */
+.reel { display: inline-flex; isolation: isolate; height: 1.2em; line-height: 1.2em; white-space: pre; font-variant-numeric: tabular-nums; }
+.reel-col { position: relative; display: inline-block; }
+.reel-col > b { visibility: hidden; font: inherit; }
+.reel-col > i { position: absolute; inset: 0; font-style: normal; text-align: center; opacity: 0; will-change: transform, filter, opacity; }
 /* a foto do topo some no fundo da página */
 .photo-fade {
   -webkit-mask-image: linear-gradient(#000 58%, transparent);

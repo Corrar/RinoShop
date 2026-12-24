@@ -34,6 +34,10 @@ o menu misturava vender, atrair clientes e configurar.
   arrastada; no Chrome ela também entorta o que está embaixo.
 - O vidro só aparece com algo atrás: o Início tem a capa da loja desfocada (ou a cor dela) no topo.
   Longe da foto, no celular, o cartão é cheio (`.glass-flat`), sem gastar desfoque.
+- O número do cartão de vendas gira algarismo por algarismo ao trocar de dia (pedido do Bruno: igual ao
+  `GlassCounter` da referência). A conta, adaptada da biblioteca (MIT), fica em `lib/reel.ts`; quem desenha é
+  `components/ui/rolling-number.tsx`. Gira sempre para a frente, como lá, e segue de onde está se o valor muda
+  no meio.
 - Nada que envolva a página pode ter opacidade presa por animação: isola o vidro do que está atrás.
 - Vendas: toque ou arraste nas barras para ver outro dia; "7 dias" mostra a semana.
 - Pedidos esperando (até 3) com nome, itens, espera e valor; mais vendidos em 7 dias, com foto.
