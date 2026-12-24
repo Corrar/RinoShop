@@ -54,7 +54,8 @@ const coverSelect = { orderId: true, visitKey: true, createdAt: true } satisfies
 
 /**
  * Só avalia quem comprou: pedido pelo app que chegou até o fim (COMPLETED) ou, sem pedido, quem leu o
- * QR code do balcão (visit-review.ts). Pedido cancelado, em
+ * QR code do balcão (visit-review.ts). A exceção é a loja de serviço, que quase não recebe pedido pelo
+ * app: lá qualquer conta avalia uma vez (openReviewTarget). Pedido cancelado, em
  * andamento ou só um clique no WhatsApp não contam — assim a nota da loja vem de clientes de
  * verdade, não de concorrente ou de conta criada para inflar.
  *

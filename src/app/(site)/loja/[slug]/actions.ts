@@ -10,7 +10,8 @@ import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { isStaffOf, recalcStoreRating, reviewableOrder } from "@/lib/ratings";
-import { newVisitBlock, reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
+import { newVisitBlock, OPEN_REVIEWS_PER_IP, openReviewTarget, reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
+import { openReviewKey } from "@/lib/open-review";
 import { awardReviewStamp } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
 import { reviewPhotoCheck } from "@/lib/review-photo/server";
@@ -22,7 +23,7 @@ import { notifyNewOrder } from "@/lib/push";
 
 async function findVisibleStore(storeId: string) {
   const visible = await visibleStoreWhere();
-  return db.store.findFirst({ where: { AND: [visible, { id: storeId }] }, select: { id: true, slug: true, ownerId: true } });
+  return db.store.findFirst({ where: { AND: [visible, { id: storeId }] }, select: { id: true, slug: true, ownerId: true, offersServices: true, category: { select: { slug: true } } } });
 }
 
 export type FavoriteResult = { ok: boolean; favorited?: boolean; needLogin?: boolean; message?: string };
@@ -65,6 +66,8 @@ const reviewSchema = z.object({
   reviewId: z.string().max(40).default(""),
   /** código do QR code do balcão (avaliação sem pedido) */
   visit: z.string().max(40).default(""),
+  /** loja de serviço: avaliação sem pedido e sem QR code */
+  open: z.string().max(5).default(""),
   rating: z.coerce.number().int().min(1, "Escolha de 1 a 5 estrelas").max(5, "Escolha de 1 a 5 estrelas"),
   comment: z.string().trim().max(600, "Máximo de 600 caracteres").default(""),
 });
@@ -82,13 +85,14 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     orderId: formData.get("orderId") ?? "",
     reviewId: formData.get("reviewId") ?? "",
     visit: formData.get("visit") ?? "",
+    open: formData.get("open") ?? "",
     rating: formData.get("rating") ?? 0,
     comment: formData.get("comment") ?? "",
   });
   if (!parsed.success) {
     return { ok: false, message: "Confira a avaliação.", errors: z.flattenError(parsed.error).fieldErrors };
   }
-  const { storeId, rating, comment, visit } = parsed.data;
+  const { storeId, rating, comment, visit, open } = parsed.data;
   const store = await findVisibleStore(storeId);
   if (!store) return { ok: false, message: "Loja não encontrada." };
   if (store.ownerId === user.id || (await isStaffOf(user.id, store.id))) return { ok: false, message: "Você não pode avaliar a loja em que trabalha." };
@@ -103,19 +107,29 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     : parsed.data.orderId
       ? { orderId: parsed.data.orderId }
       : visit
-        ? { visitKey: visitKey(storeId, user.id) }
-        : null;
+        ? { visitKey: { in: [visitKey(storeId, user.id), openReviewKey(storeId, user.id)] } }
+        : open
+          ? { visitKey: openReviewKey(storeId, user.id) }
+          : null;
   const prev = which ? await db.review.findFirst({ where: { ...own, ...which } }) : null;
   // avaliação tirada do ar pela moderação não volta editando
   if (prev?.hiddenAt) return { ok: false, message: REMOVED };
   // avaliação nova exige um pedido concluído ainda sem nota ou o código do QR code do balcão
   const byVisit = !prev && !parsed.data.reviewId && !parsed.data.orderId && Boolean(visit);
-  const order = prev || parsed.data.reviewId || byVisit ? null : await reviewableOrder(user.id, storeId, parsed.data.orderId || null);
+  const byOpen = !prev && !parsed.data.reviewId && !parsed.data.orderId && !visit && Boolean(open);
+  const order = prev || parsed.data.reviewId || byVisit || byOpen ? null : await reviewableOrder(user.id, storeId, parsed.data.orderId || null);
   if (byVisit) {
     if (!(await reviewCodeOk(storeId, visit))) return { ok: false, message: OLD_CODE };
     const block = await newVisitBlock(user.id, storeId);
     if (block === "removed") return { ok: false, message: REMOVED };
     if (block) return { ok: false, message: "Você já avaliou esta compra. Escaneie o QR code de novo para mudar a nota." };
+  } else if (byOpen) {
+    if (!(await openReviewTarget(user.id, store))) {
+      const seen = await db.review.findFirst({ where: own, orderBy: { hiddenAt: { sort: "desc", nulls: "last" } }, select: { hiddenAt: true, visitKey: true } });
+      // dois toques juntos: o primeiro acabou de gravar esta mesma avaliação
+      if (seen && !seen.hiddenAt && seen.visitKey === openReviewKey(storeId, user.id)) return { ok: true, message: "Avaliação publicada." };
+      return { ok: false, message: seen ? (seen.hiddenAt ? REMOVED : "Você já avaliou esta loja. Toque em “Mudar” na sua avaliação.") : NOT_BUYER };
+    }
   } else if (!prev && !order) return { ok: false, message: NOT_BUYER };
 
   // foto: guardada só depois de saber que a pessoa pode avaliar
@@ -133,7 +147,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     }
   }
   // por último: envio que não deu certo não gasta o limite de quem usa o mesmo Wi-Fi
-  if (byVisit && !(await rateLimit(`review-visit:${storeId}:${await clientIp()}`, VISIT_REVIEWS_PER_IP, 24 * 60 * 60)).ok) {
+  if ((byVisit || byOpen) && !(await rateLimit(`review-${byOpen ? "open" : "visit"}:${storeId}:${await clientIp()}`, byOpen ? OPEN_REVIEWS_PER_IP : VISIT_REVIEWS_PER_IP, 24 * 60 * 60)).ok) {
     if (photo) await deleteUpload(photo.url);
     return { ok: false, message: "Muitas avaliações desta mesma internet hoje. Tente pelos dados do celular ou amanhã." };
   }
@@ -155,7 +169,7 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
     } else {
       // orderId e visitKey são únicos: dois toques ao mesmo tempo gravam uma avaliação só
       const [row] = await tx.review.createManyAndReturn({
-        data: [{ ...own, ...(order ? { orderId: order.id } : { visitKey: visitKey(storeId, user.id) }), rating, comment, ...photoData }],
+        data: [{ ...own, ...(order ? { orderId: order.id } : { visitKey: byOpen ? openReviewKey(storeId, user.id) : visitKey(storeId, user.id) }), rating, comment, ...photoData }],
         skipDuplicates: true,
         select: { id: true },
       });

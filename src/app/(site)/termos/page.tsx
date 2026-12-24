@@ -50,7 +50,7 @@ export default async function TermsPage() {
       <h2>4. Sua conta</h2>
       <ul>
         <li>Informe dados verdadeiros e mantenha sua senha em segredo. Você também pode entrar com a sua conta Google.</li>
-        <li>Avaliações devem refletir a sua experiência real, em um pedido pelo app ou em uma compra na loja; conteúdo ofensivo ou falso pode ser removido.</li>
+        <li>Avaliações devem refletir a sua experiência real, em um pedido pelo app, em uma compra ou em um atendimento na loja; conteúdo ofensivo ou falso pode ser removido.</li>
         <li>Contas usadas para fraude, abuso ou pedidos falsos podem ser desativadas.</li>
         <li>Você pode excluir a conta quando quiser em Perfil › Segurança.</li>
       </ul>

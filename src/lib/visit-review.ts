@@ -1,6 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { db } from "./db";
+import { acceptsOpenReviews, openReviewKey } from "./open-review";
 import { isStaffOf, reviewableOrder, reviewFormTarget, type ReviewTarget } from "./ratings";
 
 /**
@@ -17,6 +18,9 @@ const newReviewCode = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(
 
 /** avaliações novas pelo QR por loja e por internet em 24 h: folga para o Wi-Fi do balcão, trava para quem cria contas em série */
 export const VISIT_REVIEWS_PER_IP = 15;
+
+/** o mesmo para a avaliação sem QR nas lojas de serviço: menor, porque não há código que prove a visita */
+export const OPEN_REVIEWS_PER_IP = 5;
 
 export const visitKey = (storeId: string, userId: string) => `${storeId}:${userId}`;
 
@@ -73,7 +77,7 @@ export async function visitReviewTarget(userId: string, storeId: string, code: s
   const [order, recent, visit] = await Promise.all([
     reviewableOrder(userId, storeId),
     db.review.findFirst({ where: { userId, storeId, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, select: { id: true, hiddenAt: true } }),
-    db.review.findUnique({ where: { visitKey: visitKey(storeId, userId) }, select: { id: true, hiddenAt: true } }),
+    db.review.findFirst({ where: { visitKey: { in: [visitKey(storeId, userId), openReviewKey(storeId, userId)] } }, select: { id: true, hiddenAt: true } }),
   ]);
   if (order && order.doneAt >= since) return { kind: "new", orderId: order.id, number: order.number, doneAt: order.doneAt, tz: order.tz };
   // já avaliou hoje (pelo pedido ou pelo QR) ou já tinha avaliado pelo QR: muda a mesma
@@ -81,4 +85,18 @@ export async function visitReviewTarget(userId: string, storeId: string, code: s
   if (!mine) return (await newVisitBlock(userId, storeId)) === "removed" ? { kind: "blocked", why: "removed" } : { kind: "visit", code };
   if (mine.hiddenAt) return { kind: "blocked", why: "removed" };
   return (await reviewFormTarget(userId, storeId, null, mine.id)) ?? { kind: "blocked", why: "removed" };
+}
+
+/**
+ * Loja de serviço (barbearia, salão...): quem tem conta avalia direto na página da loja, sem pedido.
+ * Só a primeira nota; depois a pessoa muda a que já deu. Null: outro tipo de loja, dono, equipe ou
+ * quem já avaliou (mesmo que a nota tenha sido tirada do ar).
+ */
+export async function openReviewTarget(
+  userId: string,
+  store: { id: string; ownerId: string; offersServices: boolean; category: { slug: string } | null },
+): Promise<{ kind: "open" } | null> {
+  if (!acceptsOpenReviews(store) || store.ownerId === userId) return null;
+  const [staff, reviewed] = await Promise.all([isStaffOf(userId, store.id), db.review.count({ where: { userId, storeId: store.id } })]);
+  return staff || reviewed ? null : { kind: "open" };
 }

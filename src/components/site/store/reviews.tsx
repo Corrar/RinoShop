@@ -1,4 +1,5 @@
 import { ChevronDown, Star, Store as StoreIcon } from "lucide-react";
+import { cameFromCounterQr } from "@/lib/open-review";
 import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ratingText } from "@/components/site/bits";
@@ -16,7 +17,7 @@ type Review = {
   createdAt: Date;
   photoUrl: string | null;
   photoStatus: string | null;
-  /** feita pelo QR code do balcão, sem pedido no app */
+  /** feita sem pedido no app: pelo QR code do balcão ou direto na página (loja de serviço) */
   visitKey: string | null;
   user: { name: string };
 };
@@ -58,6 +59,7 @@ export function StoreReviews({
   loginHref,
   initialRating = 0,
   counterQr,
+  open = false,
 }: {
   initialRating?: number;
   storeId: string;
@@ -76,6 +78,8 @@ export function StoreReviews({
   loginHref: string;
   /** a loja tem o QR code de avaliação do balcão */
   counterQr?: boolean;
+  /** loja de serviço: avalia sem ter pedido pelo app */
+  open?: boolean;
 }) {
   const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
   const first = reviews.slice(0, VISIBLE);
@@ -96,7 +100,7 @@ export function StoreReviews({
           </span>
           <span className="min-w-0">
             <b className="block text-[15px] font-semibold text-ink">Ainda sem avaliações</b>
-            <span className="block text-[13px] text-fg-2">Quem comprar aqui pode dar a primeira nota.</span>
+            <span className="block text-[13px] text-fg-2">{open ? "Já foi cliente? Dê a primeira nota." : "Quem comprar aqui pode dar a primeira nota."}</span>
           </span>
         </div>
       ) : (
@@ -158,6 +162,7 @@ export function StoreReviews({
             loginHref={loginHref}
             initialRating={initialRating}
             counterQr={counterQr}
+            open={open}
           />
         </div>
       )}
@@ -208,7 +213,7 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
           <Stars value={r.rating} size="size-3" />
           <span className="text-fg-3">
             {relative(r.createdAt)}
-            {r.visitKey && " · Avaliou na loja"}
+            {cameFromCounterQr(r.visitKey) && " · Avaliou na loja"}
           </span>
           {mine && (
             <Link href={`?mudar=${r.id}#avaliacoes`} className="ml-auto min-h-6 text-[12px] font-medium text-fg-2 underline underline-offset-2">
