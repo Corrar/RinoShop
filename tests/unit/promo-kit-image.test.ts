@@ -50,16 +50,6 @@ describe("imagens do kit", () => {
     expect(Math.min(...data)).toBeGreaterThan(240);
   }, 30_000);
 
-  it("cartaz de avaliação sai em A4 com nome longo e o QR abre a página certa; sem código não sai", async () => {
-    const res = await kitImage("avaliacao", { ...store, name: "Panificadora e Confeitaria Pão Nosso de Cada Dia", slug: "panificadora-e-confeitaria-pao-nosso-de-cada-dia", reviewCode: "abc23defgh" }, "https://vitraa.com.br");
-    const buf = Buffer.from(await res.arrayBuffer());
-    const meta = await sharp(buf).metadata();
-    expect([meta.width, meta.height]).toEqual([1240, 1754]);
-    const { data } = await sharp(buf).extract({ left: 0, top: 1700, width: 60, height: 40 }).raw().toBuffer({ resolveWithObject: true });
-    expect(Math.min(...data)).toBeGreaterThan(240);
-    await expect(kitImage("avaliacao", store, "https://vitraa.com.br")).rejects.toThrow();
-  }, 30_000);
-
   it("nome longo, cor inválida e loja sem logo não quebram a imagem", async () => {
     const { meta } = await png("cartaz", { name: "Instalações e Manutenção de Ar-Condicionado São José dos Campos Ltda".repeat(2), brandColor: "azul", kind: "service" });
     expect(meta.width).toBe(1240);

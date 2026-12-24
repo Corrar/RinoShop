@@ -11,6 +11,8 @@ export function scrubUrl(raw: string): string {
   }
   // o convite da equipe leva o segredo no caminho
   url.pathname = url.pathname.replace(/^(\/equipe\/entrar\/).+/, "$1convite");
+  // e o cartaz de avaliação leva o código da loja
+  url.pathname = url.pathname.replace(/^(\/a\/).+/, "$1codigo");
   for (const p of PRIVATE_PARAMS) url.searchParams.delete(p);
   return url.toString();
 }

@@ -24,7 +24,8 @@ export function useModal(dialog: RefObject<HTMLElement | null>, onEscape: () => 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const box = dialog.current;
-      if (e.key === "Escape" && !busy) onEscape();
+      // Esc com a lista de um select aberta fecha só a lista
+      if (e.key === "Escape" && !busy && !(e.target instanceof HTMLOptionElement)) onEscape();
       if (e.key !== "Tab" || !box) return;
       const els = [...box.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),[tabindex="0"]')];
       if (!els.length) return;
