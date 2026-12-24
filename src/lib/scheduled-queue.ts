@@ -23,8 +23,11 @@ const SWEEP_S = 27 * 3600;
 
 export type ReminderMessage = { orderId: string };
 
-/** "follow" (padrão): a mensagem é entregue à versão do site que estiver no ar na hora, não à que enviou */
-export const reminderQueue = new Queue({ region: "iad1" });
+/**
+ * "pin": quem recebe é a versão do site que enviou, mesmo depois de outra publicação ("follow", que segue a
+ * versão no ar, não está liberado neste projeto: a fila responde 403). A passada diária remarca pela versão nova.
+ */
+export const reminderQueue = new Queue({ region: "iad1", routing: "pin" });
 
 type Send = (orderId: string, delaySeconds: number) => Promise<unknown>;
 
@@ -65,7 +68,8 @@ export async function handleReminder(orderId: string, now = new Date(), send: Se
 }
 
 /**
- * Passada diária: marca de novo os agendados das próximas horas. Cobre o pedido aceito com a fila fora do ar.
+ * Passada diária: marca de novo os agendados das próximas horas, pela versão do site que está no ar. Cobre o
+ * pedido aceito com a fila fora do ar e a mensagem presa a uma versão antiga ou já apagada.
  * Marcar duas vezes não duplica o aviso (a marca no pedido garante um só).
  */
 export async function queueDueReminders(now = new Date(), send: Send = sendToQueue): Promise<{ queued: number; failed: number }> {
