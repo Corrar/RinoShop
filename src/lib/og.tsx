@@ -74,25 +74,36 @@ export function emojiPng(char: string, px = 240): Promise<string | null> {
   return pngCache.get(id)!;
 }
 
-/** Logotipo "vitraa" em PNG (vermelho para fundo claro, branco para fundo vermelho/escuro) */
-export function brandLogoPng(color: "vermelho" | "branco"): Promise<string | null> {
+/** Logotipo "vitraa" em PNG (vermelho para fundo claro, branco para fundo vermelho/escuro, cinza para assinatura discreta) */
+export function brandLogoPng(color: "vermelho" | "branco" | "cinza"): Promise<string | null> {
   const id = `logo-${color}`;
   if (!pngCache.has(id)) {
-    const file = `vitraa-logo-${color}.png`;
-    pngCache.set(id, asset(join(process.cwd(), "public", "brand", file), `/brand/${file}`).then((b) => toPngDataUri(b)));
+    const file = `vitraa-logo-${color === "cinza" ? "vermelho" : color}.png`;
+    pngCache.set(
+      id,
+      asset(join(process.cwd(), "public", "brand", file), `/brand/${file}`)
+        // cinza: a mesma forma, para assinar uma peça sem disputar com a cor da loja
+        .then((b) => (b && color === "cinza" ? sharp(b).ensureAlpha().linear([0, 0, 0, 1], [174, 174, 178, 0]).png().toBuffer() : b))
+        .then((b) => toPngDataUri(b)),
+    );
   }
   return pngCache.get(id)!;
 }
 
 /** Foto externa (logo/capa da loja, foto do produto), já recortada; null se falhar */
 export async function remotePng(url: string | null | undefined, width: number, height: number): Promise<string | null> {
+  return toPngDataUri(await remoteImage(url), { width, height });
+}
+
+/** Arquivo de uma foto externa, como veio; null se falhar */
+export async function remoteImage(url: string | null | undefined): Promise<Buffer | null> {
   if (!url) return null;
   try {
     const abs = url.startsWith("/") ? `${siteUrl()}${url}` : url;
     if (!/^https?:\/\//.test(abs)) return null;
     const res = await fetch(abs, { signal: AbortSignal.timeout(3500) });
     if (!res.ok) return null;
-    return toPngDataUri(Buffer.from(await res.arrayBuffer()), { width, height });
+    return Buffer.from(await res.arrayBuffer());
   } catch {
     return null;
   }

@@ -2,7 +2,9 @@
 import "server-only";
 import type { ReactElement } from "react";
 import QRCode from "qrcode";
-import { brandLogoPng, clip, INK, pngResponse, RED, remotePng } from "./og";
+import sharp from "sharp";
+import { brandLogoPng, clip, INK, pngResponse, RED, remoteImage, remotePng } from "./og";
+import { QR_HOLE, qrSvg, storeMark } from "./store-qr";
 import { KIT_PIECES, cardDisplayUrl, cardUrl, fitFont, kitCopy, kitDisplayUrl, kitFilename, kitUrl, reviewUrl, type KitCardCopy, type KitPiece } from "./promo-kit";
 import { initials, readableOn } from "./utils";
 import type { StoreKind } from "./verticals";
@@ -52,7 +54,7 @@ function Logo({ src, name, size, color, onColor }: { src: string | null; name: s
         fontWeight: 800,
       }}
     >
-      {initials(name) || "V"}
+      {name ? initials(name) : "V"}
     </div>
   );
 }
@@ -149,45 +151,58 @@ async function renderCard(store: KitStore, card: NonNullable<KitStore["card"]>, 
 
 const STAR = "M12 2.2l3 6.2 6.8.9-5 4.7 1.3 6.8L12 17.5l-6.1 3.3 1.3-6.8-5-4.7 6.8-.9z";
 
-/** Cartaz A4 de avaliação: a pergunta, as estrelas e o código. Não pede nota alta: vale qualquer nota */
+const QR_SIDE = 1520;
+
+/**
+ * Cartaz A4 de avaliação, em 300 dpi: uma pergunta, uma instrução e o código na cor da logo, com a logo no
+ * centro. Sem moldura nem passo a passo, para a loja ser a única coisa que chama atenção. Não pede nota
+ * alta: vale qualquer nota.
+ */
 async function renderReview(store: KitStore, code: string, base: string, showName: boolean): Promise<ReactElement> {
-  const color = validColor(store.brandColor);
-  const on = readableOn(color);
-  const [qr, logo, brand] = await Promise.all([qrPng(reviewUrl(base, store.slug, code), 680), remotePng(store.logoUrl, 170, 170), brandLogoPng("vermelho")]);
-  const name = showName ? clip(store.name, 60) : "";
+  const [file, brand] = await Promise.all([remoteImage(store.logoUrl), brandLogoPng("cinza")]);
+  const mark = await storeMark(file, validColor(store.brandColor));
+  const side = Math.round(QR_SIDE * QR_HOLE);
+  const [qr, logo] = await Promise.all([
+    sharp(Buffer.from(qrSvg(reviewUrl(base, code), mark.color)), { density: 72 }).resize(QR_SIDE, QR_SIDE).png().toBuffer(),
+    file
+      ? sharp(file).resize(side, side, { fit: "cover" }).png().toBuffer().catch(() => null)
+      : null,
+  ]);
+  const uri = (b: Buffer) => `data:image/png;base64,${b.toString("base64")}`;
+  // "Loja da Ana - Papelaria personalizada": aqui basta o nome
+  const name = showName ? clip(store.name.length > 28 ? store.name.split(/\s[-–|]\s/)[0] : store.name, 60) : "";
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#FFFFFF", fontFamily: "Inter" }}>
-      <div style={{ display: "flex", flexShrink: 0, flexDirection: "column", alignItems: "center", padding: "60px 60px 56px", background: color, color: on }}>
-        <Logo src={logo} name={store.name} size={170} color={color} onColor={on} />
-        {name ? <div style={{ ...line, marginTop: 24, fontSize: fitFont(name, 1100, 46, 24), fontWeight: 600 }}>{name}</div> : null}
-        <div style={{ ...line, marginTop: 18, fontSize: 112, fontWeight: 800, letterSpacing: -3, lineHeight: 1.05 }}>Como foi hoje?</div>
-        <div style={{ ...line, marginTop: 14, fontSize: 38 }}>Dê sua nota e ajude quem é da cidade a escolher.</div>
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", background: "#FFFFFF", fontFamily: "Inter" }}>
+      <div style={{ ...line, height: 90, marginTop: 236, fontSize: fitFont(name, 2000, 72, 44), fontWeight: 600, color: mark.color }}>{name}</div>
+      <div style={{ ...line, marginTop: 34, fontSize: 280, fontWeight: 600, letterSpacing: -14, lineHeight: 1.05, color: INK }}>Como foi hoje?</div>
+      <div style={{ ...line, marginTop: 40, fontSize: 84, color: "#6E6E73" }}>Aponte a câmera e dê sua nota.</div>
+      <div style={{ display: "flex", flex: 1 }} />
+      <div style={{ display: "flex", flexShrink: 0, position: "relative", width: QR_SIDE, height: QR_SIDE, alignItems: "center", justifyContent: "center" }}>
+        <img src={uri(qr)} width={QR_SIDE} height={QR_SIDE} alt="" style={{ position: "absolute", top: 0, left: 0 }} />
+        {logo ? (
+          <img src={uri(logo)} width={side} height={side} alt="" style={{ borderRadius: side / 2, background: mark.background }} />
+        ) : (
+          <div style={{ display: "flex", width: side, height: side, borderRadius: side / 2, alignItems: "center", justifyContent: "center", background: mark.color, color: "#FFFFFF", fontSize: side * 0.38, fontWeight: 600 }}>
+            {store.name ? (
+              initials(store.name)
+            ) : (
+              <svg width={side * 0.44} height={side * 0.44} viewBox="0 0 24 24">
+                <path d={STAR} fill="#FFFFFF" />
+              </svg>
+            )}
+          </div>
+        )}
       </div>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, padding: "0 60px" }}>
-        <div style={{ display: "flex", flexShrink: 0 }}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <svg key={n} width={84} height={84} viewBox="0 0 24 24" style={{ margin: "0 8px" }}>
-              <path d={STAR} fill="#F5A300" />
-            </svg>
-          ))}
-        </div>
-        <div style={{ display: "flex", flexShrink: 0, marginTop: 30, padding: 16, borderRadius: 36, border: `8px solid ${INK}`, background: "#FFFFFF" }}>
-          <img src={qr.src} width={qr.size} height={qr.size} alt="" />
-        </div>
-        <div style={{ display: "flex", flexShrink: 0, marginTop: 40, width: "100%", justifyContent: "space-between" }}>
-          {["Aponte a câmera para o código", "Toque nas estrelas", "Entre na conta e publique"].map((s, i) => (
-            <div key={s} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 350 }}>
-              <div style={{ display: "flex", width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", background: INK, color: "#FFFFFF", fontSize: 30, fontWeight: 800 }}>
-                {i + 1}
-              </div>
-              <div style={{ display: "flex", marginTop: 14, fontSize: 29, color: INK, textAlign: "center", lineHeight: 1.25 }}>{s}</div>
-            </div>
-          ))}
-        </div>
+      <div style={{ display: "flex", flex: 1 }} />
+      <div style={{ display: "flex", flexShrink: 0 }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <svg key={n} width={84} height={84} viewBox="0 0 24 24" style={{ margin: "0 20px" }}>
+            <path d={STAR} fill={mark.color} />
+          </svg>
+        ))}
       </div>
-      <div style={{ display: "flex", flexShrink: 0, alignItems: "center", justifyContent: "center", padding: "0 0 44px" }}>
-        {brand ? <img src={brand} width={176} height={45} alt="vitraa" /> : <span style={{ fontSize: 38, fontWeight: 800, color: RED }}>vitraa</span>}
-        <span style={{ marginLeft: 18, fontSize: 26, color: "#6B6B6B" }}>o comércio da cidade no celular</span>
+      <div style={{ display: "flex", flexShrink: 0, marginTop: 170, marginBottom: 160 }}>
+        {brand ? <img src={brand} width={234} height={60} alt="vitraa" /> : <span style={{ fontSize: 60, fontWeight: 800, color: "#AEAEB2" }}>vitraa</span>}
       </div>
     </div>
   );
@@ -290,8 +305,18 @@ async function toPng(piece: KitPiece, store: KitStore, node: ReactElement): Prom
  * de o lojista ficar sem cartaz.
  */
 export async function kitImage(piece: KitPiece, store: KitStore, base: string): Promise<Response> {
+  // letra que a fonte das peças não tem sairia como um quadradinho: fica só a parte que dá para ler
+  // ("Sushi Yama 寿司" sai "Sushi Yama")
+  const foreign = /(?!\p{Script=Latin})\p{L}/u;
+  const name = foreign.test(store.name)
+    ? store.name
+        .split(/\s+/)
+        .filter((w) => !foreign.test(w))
+        .join(" ")
+        .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})!.]+$/gu, "")
+    : store.name;
   try {
-    return await render(piece, store, base, true);
+    return await render(piece, { ...store, name }, base, name !== "");
   } catch (e) {
     console.error(JSON.stringify({ event: "kit_image_retry", piece, error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
     const latin = (s: string) => s.replace(/[^\p{Script=Latin}\p{N}\s.,%$&'-]/gu, "").trim();

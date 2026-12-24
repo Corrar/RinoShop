@@ -91,6 +91,8 @@ export function Sheet({
     function onKey(e: KeyboardEvent) {
       if (stack[stack.length - 1] !== id || !panelRef.current) return;
       if (e.key === "Escape") {
+        // Esc com a lista de um select aberta fecha só a lista
+        if (e.target instanceof HTMLOptionElement) return;
         e.preventDefault();
         onCloseRef.current();
         return;

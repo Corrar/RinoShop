@@ -32,9 +32,17 @@ export async function rotateReviewCode(storeId: string): Promise<string> {
   return reviewCode;
 }
 
+const isCode = (code: unknown): code is string => typeof code === "string" && /^[a-z0-9]{10}$/.test(code);
+
+/** Loja dona do código, para o endereço curto do cartaz (/a/<código>); null se o código foi trocado */
+export async function storeSlugByReviewCode(code: unknown): Promise<string | null> {
+  if (!isCode(code)) return null;
+  return (await db.store.findUnique({ where: { reviewCode: code }, select: { slug: true } }))?.slug ?? null;
+}
+
 /** O código lido no QR é o da loja agora? */
 export async function reviewCodeOk(storeId: string, code: unknown): Promise<boolean> {
-  if (typeof code !== "string" || !/^[a-z0-9]{10}$/.test(code)) return false;
+  if (!isCode(code)) return false;
   return (await db.store.count({ where: { id: storeId, reviewCode: code } })) > 0;
 }
 

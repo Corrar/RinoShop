@@ -140,7 +140,7 @@ model Store {
   /// segredo do link da agenda (.ics) que o lojista assina no Google Agenda; null = desativado
   calendarToken          String?     @unique
   /// segredo do QR code de avaliação que fica no balcão (só quem esteve na loja vê); trocar invalida os cartazes antigos
-  reviewCode             String?
+  reviewCode             String?     @unique
   deliveryFee            Int? // centavos
   /// taxa por bairro [{ neighborhood, fee }] (centavos); bairro fora da lista paga deliveryFee
   deliveryZones          Json        @default("[]")

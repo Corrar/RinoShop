@@ -12,7 +12,7 @@ vi.mock("@/lib/rate-limit", async (orig) => ({ ...(await orig<typeof import("@/l
 
 const { submitReview } = await import("@/app/(site)/loja/[slug]/actions");
 const { reviewFormTarget, reviewableOrder, canAskReview } = await import("@/lib/ratings");
-const { ensureReviewCode, rotateReviewCode, visitReviewTarget, VISIT_REVIEWS_PER_IP } = await import("@/lib/visit-review");
+const { ensureReviewCode, rotateReviewCode, storeSlugByReviewCode, visitReviewTarget, VISIT_REVIEWS_PER_IP } = await import("@/lib/visit-review");
 const { hideReview } = await import("@/lib/reports");
 
 const TAG = `visita-${randomUUID().slice(0, 8)}`;
@@ -75,6 +75,9 @@ describe("código do QR", () => {
     expect(next).not.toBe(old);
     expect(await visitReviewTarget(ana, other, old)).toEqual({ kind: "blocked", why: "code" });
     expect(await visitReviewTarget(ana, other, next)).toEqual({ kind: "visit", code: next });
+    // endereço curto do cartaz
+    expect(await storeSlugByReviewCode(next)).toBe(`${TAG}-b`);
+    for (const bad of [old, "", "x", next.toUpperCase(), undefined]) expect(await storeSlugByReviewCode(bad)).toBeNull();
   });
 });
 

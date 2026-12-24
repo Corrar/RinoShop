@@ -50,8 +50,8 @@ describe("peças", () => {
     expect(isKitPiece("cartaz")).toBe(true);
     expect(isKitPiece("../etc")).toBe(false);
   });
-  it("QR de avaliação leva o código da loja", () => {
-    expect(reviewUrl("https://vitraa.com.br/", "lava-rapido", "abc23defgh")).toBe("https://vitraa.com.br/loja/lava-rapido/avaliar?c=abc23defgh");
+  it("QR de avaliação leva só o código da loja (endereço curto, QR mais limpo)", () => {
+    expect(reviewUrl("https://vitraa.com.br/", "abc23defgh")).toBe("https://vitraa.com.br/a/abc23defgh");
   });
   it("nome do arquivo seguro", () => {
     expect(kitFilename("lava-rapido", "cartaz")).toBe("vitraa-cartaz-lava-rapido.png");

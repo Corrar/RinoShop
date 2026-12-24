@@ -128,7 +128,7 @@ export function StoreVehicles({ vehicles, siteUrl }: { vehicles: PublicVehicle[]
               <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                 <label className="relative shrink-0">
                   <span className="sr-only">Ordenar</span>
-                  <select value={sort} onChange={(e) => setSort(e.target.value as VehicleSort)} className="h-10 rounded-full border border-line-2 bg-card pl-3.5 pr-8 text-[14px] font-medium text-ink">
+                  <select value={sort} onChange={(e) => setSort(e.target.value as VehicleSort)} className="h-10 rounded-full border border-line-2 bg-card pl-3.5 pr-10 text-[14px] font-medium text-ink">
                     <option value="new">Mais novos</option>
                     <option value="price-asc">Menor preço</option>
                     <option value="price-desc">Maior preço</option>

@@ -1,7 +1,7 @@
 "use client";
 
 import { daysText } from "@/lib/made-to-order";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bike, Check, Gift, Plus, Store as StoreIcon, TicketPercent, X } from "lucide-react";
 import { ItemArt } from "@/components/site/item-art";
@@ -290,6 +290,17 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
   const match = list.find((n) => hoodKey(n) === hoodKey(value));
   // bairro fora da lista (digitado antes ou vindo do endereço salvo): já abre no campo livre
   const [other, setOther] = useState(() => Boolean(value) && !match);
+  // no meio da digitação o campo não some, mesmo batendo com a lista ("Centro" antes de "Centro Novo")
+  const [typing, setTyping] = useState(false);
+  // escolheu "Outro bairro": o cursor vai para o campo. A lista devolve o foco ao select quando fecha,
+  // então foca de novo no quadro seguinte (senão o que a pessoa digita escolhe outro bairro na lista)
+  const toInput = useRef(false);
+  const focusOther = useCallback((el: HTMLInputElement | null) => {
+    if (!el || !toInput.current) return;
+    toInput.current = false;
+    el.focus();
+    requestAnimationFrame(() => el.focus());
+  }, []);
   const label = (n: string) => {
     if (!zoned) return n;
     const q = deliveryQuote(rules, n);
@@ -300,7 +311,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
       <TextField field="neighborhood" label="Bairro" value={value} onChange={onChange} placeholder="Ex.: Centro" error={error} maxLength={60} />
     );
   const allowOther = !(zoned && store.deliveryZonesOnly);
-  const freeText = allowOther && other && !match;
+  const freeText = allowOther && other && (!match || typing);
   return (
     <div data-field="neighborhood" className="grid gap-1.5">
       <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
@@ -311,6 +322,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
         value={freeText ? OTHER : (match ?? "")}
         onChange={(e) => {
           if (e.target.value === OTHER) {
+            toInput.current = true;
             setOther(true);
             onChange("");
           } else {
@@ -320,11 +332,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
         }}
         aria-invalid={Boolean(error) && !freeText}
         aria-describedby={error && !freeText ? `${id}-erro` : undefined}
-        className="h-12 w-full min-w-0 appearance-none rounded-[14px] border border-line-2 bg-card bg-[right_14px_center] bg-no-repeat px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
-        style={{
-          backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236f6d69' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
-        }}
+        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
       >
         <option value="" disabled>
           {value && !match && !allowOther ? `${value} (escolha da lista)` : "Escolha o bairro"}
@@ -339,7 +347,10 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
       </select>
       {freeText && (
         <input
+          ref={focusOther}
           value={value}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
           onChange={(e) => onChange(e.target.value)}
           aria-label="Nome do bairro"
           aria-invalid={Boolean(error)}
@@ -347,7 +358,6 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
           placeholder="Digite o nome do bairro"
           autoComplete="address-level3"
           maxLength={60}
-          autoFocus
           className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         />
       )}

@@ -197,6 +197,102 @@
   select {
     font: inherit;
   }
+  /* Lista de opções (select): seta em todos os campos e, onde o navegador permite (Chrome e Android
+     atuais), a lista abre com o desenho do app. Sem isso, o Android abre a janela dele, que segue o modo
+     escuro do celular mesmo com o app claro. Onde não há suporte, fica a lista do próprio aparelho. */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23807d78' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+    background-size: 16px;
+    text-overflow: ellipsis;
+  }
+  @supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+      appearance: base-select;
+    }
+    select {
+      align-items: center;
+      align-content: center;
+      /* nome comprido: corta antes da seta */
+      overflow: clip;
+      overflow-clip-margin: content-box;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    select::picker-icon {
+      display: none;
+    }
+    ::picker(select) {
+      box-sizing: border-box;
+      /* da largura do campo; em campo pequeno, abre até caber a opção */
+      max-width: max(anchor-size(width), min(280px, 100vw - 24px));
+      max-height: min(56dvh, 400px);
+      margin-block: 6px;
+      padding: 6px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border: 0;
+      border-radius: 20px;
+      background: var(--color-card);
+      color: var(--color-ink);
+      box-shadow: var(--shadow-pop);
+      font-size: 15px;
+      font-weight: 400;
+      opacity: 0;
+      transition:
+        opacity 0.16s ease,
+        display 0.16s allow-discrete,
+        overlay 0.16s allow-discrete;
+    }
+    select:open::picker(select) {
+      opacity: 1;
+    }
+    @starting-style {
+      select:open::picker(select) {
+        opacity: 0;
+      }
+    }
+    option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 46px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      line-height: 1.35;
+      white-space: normal;
+      cursor: pointer;
+    }
+    option:hover,
+    option:focus-visible {
+      outline: none;
+      background: var(--color-sunken);
+    }
+    option:checked {
+      font-weight: 600;
+    }
+    /* "Escolha o bairro": aparece no campo, não como opção */
+    option[value=""]:disabled {
+      display: none;
+    }
+    option:disabled {
+      color: var(--color-fg-3);
+      cursor: default;
+    }
+    option::checkmark {
+      order: 1;
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      content: "";
+      background: var(--color-coral);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+  }
   /* inputs de cor/data no tema escuro */
   input[type="date"]::-webkit-calendar-picker-indicator,
   input[type="time"]::-webkit-calendar-picker-indicator {
