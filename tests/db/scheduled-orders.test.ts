@@ -9,6 +9,7 @@ import { TERMS_VERSION } from "@/lib/legal";
 import { advanceOrder, createAppOrder, getTrackedOrder, trackingSnapshot } from "@/lib/orders";
 import { remindDueScheduled, remindStoreIfWaiting } from "@/lib/push";
 import { slotDay } from "@/lib/preferred-slot";
+import { handleReminder, MAX_DELAY_S, queueDueReminders, queueReminder } from "@/lib/scheduled-queue";
 
 const mark = `ag-${randomUUID().slice(0, 8)}`;
 const tomorrow = slotDay(new Date(), 1);
@@ -167,5 +168,92 @@ describe("lembrar a loja", () => {
     // aceito já na hora de preparar: a loja acabou de ver, não precisa do aviso
     await db.order.update({ where: { id: fresh }, data: { status: "ACCEPTED", acceptedAt: at("18:55") } });
     expect(await remindDueScheduled(shop, at("18:56"))).toBe(0);
+  });
+});
+
+describe("lembrar com o painel fechado (fila)", () => {
+  const accepted = async (slot: string) => {
+    const o = await place(slot);
+    await advanceOrder(store.id, o.id, "NEW");
+    return o.id;
+  };
+  const box = () => {
+    const sent: { orderId: string; delay: number }[] = [];
+    return { sent, send: async (orderId: string, delay: number) => void sent.push({ orderId, delay }) };
+  };
+  it("ao aceitar, marca o aviso para 45 min antes", async () => {
+    const id = await accepted(`${tomorrow}|19:00`);
+    const q = box();
+    expect(await queueReminder(id, at("12:15"), q.send)).toBe(true);
+    expect(q.sent).toEqual([{ orderId: id, delay: 6 * 3600 }]);
+  });
+  it("não marca: ainda não aceito, já na hora, já cancelado, sem horário ou pedido que não existe", async () => {
+    const fresh = await place(`${tomorrow}|19:00`);
+    const due = await accepted(`${tomorrow}|19:00`);
+    const gone = await accepted(`${tomorrow}|19:00`);
+    await db.order.update({ where: { id: gone }, data: { status: "CANCELLED" } });
+    const plain = await accepted(`${tomorrow}|19:00`);
+    await db.order.update({ where: { id: plain }, data: { preferredSlot: null } });
+    const q = box();
+    expect(await queueReminder(fresh.id, at("12:00"), q.send)).toBe(false);
+    expect(await queueReminder(due, at("18:20"), q.send)).toBe(false);
+    for (const id of [gone, plain, "nao-existe"]) expect(await queueReminder(id, at("12:00"), q.send)).toBe(false);
+    expect(q.sent).toEqual([]);
+  });
+  it("na hora: lembra uma vez, e não repete o que o painel aberto já lembrou", async () => {
+    await db.order.deleteMany({ where: { storeId: store.id } });
+    const id = await accepted(`${tomorrow}|19:00`);
+    const q = box();
+    expect(await handleReminder(id, at("18:15"), q.send)).toBe("sent");
+    expect(await handleReminder(id, at("18:16"), q.send)).toBe("skipped");
+    expect(await remindDueScheduled({ id: store.id, state: "SP" }, at("18:16"))).toBe(0);
+    const other = await accepted(`${tomorrow}|20:00`);
+    expect(await remindDueScheduled({ id: store.id, state: "SP" }, at("19:15"))).toBe(1);
+    expect(await handleReminder(other, at("19:15"), q.send)).toBe("skipped");
+    expect(q.sent).toEqual([]);
+  });
+  it("não lembra pedido que saiu do preparo nem o que ficou muito para trás", async () => {
+    const q = box();
+    const ready = await accepted(`${tomorrow}|19:00`);
+    await db.order.update({ where: { id: ready }, data: { status: "READY" } });
+    const late = await accepted(`${tomorrow}|19:00`);
+    expect(await handleReminder(ready, at("18:15"), q.send)).toBe("skipped");
+    expect(await handleReminder(late, new Date(at("19:00").getTime() + 7 * 3600_000), q.send)).toBe("skipped");
+    expect(await handleReminder("nao-existe", at("18:15"), q.send)).toBe("skipped");
+  });
+  it("horário longe demais para a fila: espera o máximo e marca de novo", async () => {
+    const id = await accepted(`${tomorrow}|19:00`);
+    const far = slotDay(new Date(), 11);
+    await db.order.update({ where: { id }, data: { preferredSlot: `${far}|19:00` } });
+    const q = box();
+    const start = at("12:00");
+    expect(await queueReminder(id, start, q.send)).toBe(true);
+    expect(q.sent[0].delay).toBe(MAX_DELAY_S);
+    expect(await handleReminder(id, new Date(start.getTime() + MAX_DELAY_S * 1000), q.send)).toBe("requeued");
+    expect(q.sent[1].delay).toBeLessThan(MAX_DELAY_S);
+    expect(q.sent[1].delay).toBeGreaterThan(0);
+  });
+  it("passada diária: marca só os das próximas horas, e uma falha não para as outras", async () => {
+    await db.order.deleteMany({ where: { storeId: store.id } });
+    const a = await accepted(`${tomorrow}|19:00`);
+    const b = await accepted(`${tomorrow}|19:30`);
+    const far = await accepted(`${tomorrow}|20:00`);
+    await db.order.update({ where: { id: far }, data: { preferredSlot: `${slotDay(new Date(), 4)}|19:00` } });
+    await place(`${tomorrow}|19:00`);
+    const mine = new Set([a, b, far]);
+    const ok: string[] = [];
+    await queueDueReminders(at("03:13"), async (id) => {
+      if (id === a) throw new Error("fora do ar");
+      if (mine.has(id)) ok.push(id);
+    });
+    expect(ok).toEqual([b]);
+  });
+  it("fila fora do ar: aceitar o pedido não falha", async () => {
+    const id = await accepted(`${tomorrow}|19:00`);
+    await expect(queueReminder(id, at("12:00"), async () => Promise.reject(new Error("fora do ar")))).resolves.toBe(false);
+  });
+  it("erro ao processar sobe, para a fila tentar de novo", async () => {
+    const id = await accepted(`${tomorrow}|19:00`);
+    await expect(handleReminder(id, at("12:00"), async () => Promise.reject(new Error("fora do ar")))).rejects.toThrow("fora do ar");
   });
 });

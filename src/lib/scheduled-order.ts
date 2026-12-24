@@ -13,7 +13,7 @@ const STEP = 30;
 const LEAD = 30;
 /** quantos dias abertos a sacola oferece */
 const DAYS = 3;
-/** o painel chama a loja para preparar 45 min antes */
+/** a loja é chamada para preparar 45 min antes */
 export const SCHEDULE_PREP_MIN = 45;
 
 export type ScheduleDay = { day: string; label: string; times: string[] };
@@ -78,4 +78,21 @@ export function slotInstant(raw: string | null | undefined, tz: StoreZone = DEFA
 export function scheduleDue(o: Slotted & { tz?: StoreZone }, now = new Date()): boolean {
   const at = isScheduled(o) ? slotInstant(o.preferredSlot, o.tz) : null;
   return at !== null && at.getTime() - now.getTime() <= SCHEDULE_PREP_MIN * 60_000;
+}
+
+/** passou tanto da hora combinada: o aviso já não ajuda */
+const TOO_LATE_MS = 6 * 3600_000;
+
+/** Vale lembrar agora? Já é hora, a loja não aceitou em cima da hora (acabou de ver) e o horário não ficou para trás */
+export function reminderOpen(o: Slotted & { tz?: StoreZone; acceptedAt: Date | null }, now = new Date()): boolean {
+  const at = slotInstant(o.preferredSlot, o.tz);
+  return at !== null && scheduleDue(o, now) && now.getTime() - at.getTime() <= TOO_LATE_MS && !(o.acceptedAt && scheduleDue(o, o.acceptedAt));
+}
+
+/** Segundos até a hora de lembrar a loja; null se já chegou ou se o pedido não é agendado */
+export function reminderDelay(o: Slotted & { tz?: StoreZone }, now = new Date()): number | null {
+  const at = isScheduled(o) ? slotInstant(o.preferredSlot, o.tz) : null;
+  if (!at) return null;
+  const wait = Math.ceil((at.getTime() - SCHEDULE_PREP_MIN * 60_000 - now.getTime()) / 1000);
+  return wait > 0 ? wait : null;
 }

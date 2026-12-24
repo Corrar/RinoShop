@@ -3,7 +3,7 @@ import { orderButtonLabel } from "@/lib/order-whatsapp";
 import { orderNextLabel, orderStatusLabel } from "@/lib/constants";
 import { liveOrders } from "@/lib/home-personal-rules";
 import { orderStatusPush } from "@/lib/push";
-import { canSchedule, isScheduled, isScheduleTime, scheduleDays, scheduleDue, slotInstant } from "@/lib/scheduled-order";
+import { canSchedule, isScheduled, isScheduleTime, reminderDelay, scheduleDays, scheduleDue, slotInstant } from "@/lib/scheduled-order";
 
 /** quarta-feira 23/12/2026 no horário de Brasília */
 const at = (hhmm: string, day = "2026-12-23") => new Date(`${day}T${hhmm}:00-03:00`);
@@ -126,5 +126,27 @@ describe("textos", () => {
     expect(orderButtonLabel({ ...b, scheduled: true })).toBe("Agendar pelo WhatsApp");
     expect(orderButtonLabel({ ...b, viaWhatsApp: false, scheduled: true })).toBe("Agendar pedido");
     expect(orderButtonLabel({ ...b, paused: true, scheduled: true })).toBe("Pedidos pausados");
+  });
+});
+
+describe("espera até o lembrete", () => {
+  const slot = "2026-12-23|19:00";
+  it("vai até 45 min antes, no relógio da cidade", () => {
+    expect(reminderDelay({ preferredSlot: slot }, at("12:15"))).toBe(6 * 3600);
+    // Três Lagoas está uma hora atrás de Brasília
+    expect(reminderDelay({ preferredSlot: slot, tz: "America/Campo_Grande" }, at("12:15"))).toBe(7 * 3600);
+  });
+  it("arredonda para cima: nunca chega antes da hora", () => {
+    const now = new Date(at("18:14").getTime() + 100);
+    const wait = reminderDelay({ preferredSlot: slot }, now)!;
+    expect(wait).toBe(60);
+    expect(scheduleDue({ preferredSlot: slot }, new Date(now.getTime() + wait * 1000))).toBe(true);
+  });
+  it("sem espera quando já está na hora, não é agendado ou é atendimento marcado", () => {
+    expect(reminderDelay({ preferredSlot: slot }, at("18:15"))).toBeNull();
+    expect(reminderDelay({ preferredSlot: slot }, at("20:00"))).toBeNull();
+    expect(reminderDelay({ preferredSlot: null }, at("12:00"))).toBeNull();
+    expect(reminderDelay({ preferredSlot: "2026-12-23|NIGHT" }, at("12:00"))).toBeNull();
+    expect(reminderDelay({ preferredSlot: slot, slotMinutes: 60 }, at("12:00"))).toBeNull();
   });
 });

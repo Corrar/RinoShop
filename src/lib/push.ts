@@ -1,6 +1,6 @@
 import "server-only";
 import { orderSlotText, slotDay } from "./preferred-slot";
-import { isScheduled, SCHEDULE_PREP_MIN, scheduleDue } from "./scheduled-order";
+import { isScheduled, reminderOpen, SCHEDULE_PREP_MIN } from "./scheduled-order";
 import { storeClosedMessage } from "./orders";
 import { etaText } from "./made-to-order";
 import { DEFAULT_ZONE, storeZone, type StoreZone } from "./store-zone";
@@ -15,7 +15,7 @@ import { siteUrl } from "./site";
 import { loyaltyRules, progressText, rewardLabel } from "./loyalty";
 import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { money } from "./format";
-import { buttonEmail, sendEmail } from "./email";
+import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { newOrderItemsText, orderPanelUrl } from "./order-details";
 import { sendOrderStatusWhatsApp } from "./whatsapp/status";
 import { storeKindOf, type StoreKind } from "./verticals";
@@ -150,13 +150,13 @@ async function sendPushToDesk(storeId: string, payload: PushPayload) {
     where: { id: storeId },
     select: { ownerId: true, slug: true, staff: { where: { role: "ATTENDANT", removedAt: null, userId: { not: null } }, select: { userId: true } } },
   });
-  if (!s) return { sent: 0 };
+  if (!s) return { sent: 0, errors: 0 };
   const url = payload.url?.replace(/^\/painel\/pedidos/, `/equipe/${s.slug}`);
   const all = await Promise.all([
     sendPushToUser(s.ownerId, payload),
-    ...s.staff.map((m) => sendPushToUser(m.userId!, { ...payload, url }).catch(() => ({ sent: 0 }))),
+    ...s.staff.map((m) => sendPushToUser(m.userId!, { ...payload, url }).catch(() => ({ sent: 0, errors: 1 }))),
   ]);
-  return { sent: all.reduce((n, r) => n + r.sent, 0) };
+  return { sent: all.reduce((n, r) => n + r.sent, 0), errors: all.reduce((n, r) => n + r.errors, 0) };
 }
 
 /** Avisa o entregador: entrega nova para ele, ou a que estava com ele foi cancelada. Nunca lança. */
@@ -399,27 +399,59 @@ export async function notifyPixClaimed(orderId: string) {
 
 /**
  * Pedido agendado já aceito que chegou na hora de preparar: lembra a loja uma vez. A marca é a mesma
- * do pedido parado; uma marca de antes do aceite não conta.
+ * do pedido parado; uma marca de antes do aceite não conta. Sem aparelho inscrito, vai por e-mail.
+ * `retry` (fila): se nada saiu, desfaz a marca e lança, para a fila tentar de novo.
  */
-async function remindScheduledDue(orderId: string, now: Date): Promise<boolean> {
+export async function remindScheduledDue(orderId: string, now: Date, { retry = false } = {}): Promise<boolean> {
   const o = await db.order.findUnique({
     where: { id: orderId },
-    select: { number: true, customerName: true, status: true, preferredSlot: true, slotMinutes: true, items: true, storeId: true, store: { select: { name: true, state: true } } },
+    select: {
+      number: true,
+      customerName: true,
+      status: true,
+      acceptedAt: true,
+      storeRemindedAt: true,
+      preferredSlot: true,
+      slotMinutes: true,
+      items: true,
+      storeId: true,
+      store: { select: { name: true, state: true, owner: { select: { email: true } } } },
+    },
   });
   const tz = storeZone(o?.store.state);
-  if (!o || o.status !== "ACCEPTED" || !scheduleDue({ ...o, tz }, now)) return false;
+  if (!o || o.status !== "ACCEPTED" || !reminderOpen({ ...o, tz }, now)) return false;
   const claimed = await db.order.updateMany({
     where: { id: orderId, status: "ACCEPTED", OR: [{ storeRemindedAt: null }, { storeRemindedAt: { lt: db.order.fields.acceptedAt } }] },
     data: { storeRemindedAt: now },
   });
   if (claimed.count === 0) return false;
-  const what = newOrderItemsText(readOrderItems(o.items));
-  await sendPushToDesk(o.storeId, {
-    title: `Hora de preparar o pedido ${orderNumber(o.number)} · ${o.store.name}`,
-    body: `${o.customerName} · agendado para ${orderSlotText({ ...o, tz }, now)}${what ? `\n${what}` : ""}`,
-    url: orderPanelUrl(orderId),
-    tag: "rinoshop-order-wait",
-  });
+  try {
+    const what = newOrderItemsText(readOrderItems(o.items));
+    const when = orderSlotText({ ...o, tz }, now);
+    const title = `Hora de preparar o pedido ${orderNumber(o.number)}`;
+    const push = await sendPushToDesk(o.storeId, {
+      title: `${title} · ${o.store.name}`,
+      body: `${o.customerName} · agendado para ${when}${what ? `\n${what}` : ""}`,
+      url: orderPanelUrl(orderId),
+      // um por pedido: dois agendados para a mesma hora não podem se substituir na tela do celular
+      tag: `hora-${orderId}`,
+    });
+    if (push.sent === 0 && o.store.owner.email) {
+      const mail = buttonEmail({
+        eyebrow: o.store.name,
+        title,
+        intro: `${o.customerName} agendou este pedido para ${when}. Abra o painel para ver os itens e começar a preparar.`,
+        button: "Abrir pedidos",
+        url: `${siteUrl()}/painel/pedidos`,
+        outro: "Dica: ative os avisos no celular em Painel → Pedidos para ser lembrado por lá.",
+      });
+      const mailed = await sendEmail(o.store.owner.email, title, mail.html, mail.text);
+      if (!mailed && retry && (push.errors > 0 || emailEnabled())) throw new Error("lembrete de pedido agendado: nenhum aviso saiu");
+    }
+  } catch (e) {
+    if (retry) await db.order.updateMany({ where: { id: orderId, storeRemindedAt: now }, data: { storeRemindedAt: o.storeRemindedAt } });
+    throw e;
+  }
   return true;
 }
 
@@ -500,8 +532,7 @@ export async function remindDueScheduled(store: { id: string; state: string }, n
     let sent = 0;
     // um por vez: a marca no banco garante um lembrete só, mesmo com dois aparelhos consultando juntos
     for (const o of rows) {
-      // aceito já em cima da hora: a loja acabou de ver
-      if (!scheduleDue({ ...o, tz }, now) || (o.acceptedAt && scheduleDue({ ...o, tz }, o.acceptedAt))) continue;
+      if (!reminderOpen({ ...o, tz }, now)) continue;
       if (await remindStoreIfWaiting(o.id, now)) sent++;
     }
     return sent;
@@ -525,7 +556,8 @@ export function remindStoreLater(o: {
   slotMinutes?: number | null;
   tz: StoreZone;
 }) {
-  if (o.status === "ACCEPTED" && scheduleDue({ preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes, tz: o.tz })) {
+  if (o.status === "ACCEPTED") {
+    if (!reminderOpen({ preferredSlot: o.preferredSlot ?? null, slotMinutes: o.slotMinutes, tz: o.tz, acceptedAt: o.acceptedAt ?? null })) return;
     if (!o.storeRemindedAt || (o.acceptedAt && o.storeRemindedAt < o.acceptedAt)) after(() => remindStoreIfWaiting(o.id));
     return;
   }
