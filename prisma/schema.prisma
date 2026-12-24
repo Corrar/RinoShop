@@ -449,7 +449,8 @@ model Review {
   hiddenAt    DateTime?
   /// pedido avaliado (uma avaliação por pedido); null = QR code do balcão (visitKey), avaliação antiga, da loja, ou pedido apagado
   orderId     String?   @unique
-  /// avaliação feita pelo QR code do balcão, sem pedido no app: "loja:conta" (uma por conta em cada loja)
+  /// avaliação feita pelo QR code do balcão, sem pedido no app: "loja:conta" (uma por conta em cada loja).
+  /// Loja de serviço avaliada direto na página, sem QR: "livre:loja:conta" (open-review.ts)
   visitKey    String?   @unique
   /// foto enviada pelo cliente; só aparece para os outros com photoStatus OK
   photoUrl    String?

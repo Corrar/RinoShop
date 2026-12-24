@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cameFromCounterQr } from "@/lib/open-review";
 import { CheckCheck, ChevronRight, MessageSquareText, QrCode, Star } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -241,7 +242,7 @@ function ReviewCard({ review: r, storeName }: { review: Review; storeName: strin
             <span className="text-[13px] text-fg-3">
               {relative(r.createdAt)}
               {r.order?.number && ` · pedido #${r.order.number}`}
-              {r.visitKey && " · pelo QR code da loja"}
+              {r.visitKey && (cameFromCounterQr(r.visitKey) ? " · pelo QR code da loja" : " · sem pedido no app")}
               {r.editedAt && " · editada"}
             </span>
           </div>

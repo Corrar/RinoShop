@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OPEN_REVIEW_PREFIX } from "@/lib/open-review";
 import { Download, Printer, QrCode, RefreshCw, Star } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -32,7 +33,7 @@ export default async function DivulgarPage() {
   const card = await getKitCard(store);
   const pieces = KIT_PIECES.filter((p) => p.id === "cartaz" || p.id === "status");
   const reviewPiece = KIT_PIECES.find((p) => p.id === "avaliacao")!;
-  const byQr = await db.review.count({ where: { storeId: store.id, visitKey: { not: null }, hiddenAt: null } });
+  const byQr = await db.review.count({ where: { storeId: store.id, visitKey: { not: null }, NOT: { visitKey: { startsWith: OPEN_REVIEW_PREFIX } }, hiddenAt: null } });
   const cardPiece = KIT_PIECES.find((p) => p.id === "fidelidade")!;
   const active = store.status === "ACTIVE";
 

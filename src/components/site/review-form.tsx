@@ -27,6 +27,8 @@ export type ReviewFormTarget =
   | { kind: "new"; orderId: string; number: number | null; doneAt: Date; tz?: StoreZone }
   /** pelo QR code do balcão, sem pedido no app */
   | { kind: "visit"; code: string }
+  /** loja de serviço: sem pedido e sem QR code */
+  | { kind: "open" }
   | { kind: "edit"; reviewId: string; number: number | null; rating: number; comment: string; photoUrl: string | null; photoStatus: string | null };
 
 const LABELS = ["", "Ruim", "Poderia melhorar", "Bom", "Muito bom", "Excelente!"];
@@ -41,6 +43,7 @@ export function ReviewForm({
   initialRating = 0,
   doneHref,
   counterQr = false,
+  open = false,
 }: {
   storeId: string;
   /** pedido a avaliar ou avaliação a mudar; null = ainda não comprou aqui */
@@ -56,6 +59,8 @@ export function ReviewForm({
   doneHref?: string;
   /** a loja tem o QR code de avaliação do balcão */
   counterQr?: boolean;
+  /** loja de serviço: qualquer cliente com conta avalia, sem pedido */
+  open?: boolean;
 }) {
   const router = useRouter();
   const existing = target?.kind === "edit" ? target : null;
@@ -74,8 +79,10 @@ export function ReviewForm({
     return (
       <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[16px] font-semibold text-ink">Já comprou aqui?</p>
-          <p className="text-[14px] text-fg-2">Entre na conta em que você fez o pedido para deixar sua avaliação.</p>
+          <p className="text-[16px] font-semibold text-ink">{open ? "Já foi cliente aqui?" : "Já comprou aqui?"}</p>
+          <p className="text-[14px] text-fg-2">
+            {open ? "Entre na sua conta e conte como foi. Não precisa ter pedido pelo app." : "Entre na conta em que você fez o pedido para deixar sua avaliação."}
+          </p>
         </div>
         <Link
           href={loginHref}
@@ -90,6 +97,14 @@ export function ReviewForm({
     return (
       <p className="rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2">
         Esta é a sua loja — as avaliações são feitas pelos clientes. Responda pelo painel do lojista.
+      </p>
+    );
+  }
+
+  if (!target && open) {
+    return (
+      <p className="rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2">
+        Esta conta não pode avaliar esta loja: ou faz parte da equipe, ou teve uma avaliação tirada do ar.
       </p>
     );
   }
@@ -126,14 +141,16 @@ export function ReviewForm({
         <input type="hidden" name="orderId" value={target.orderId} />
       ) : target.kind === "visit" ? (
         <input type="hidden" name="visit" value={target.code} />
+      ) : target.kind === "open" ? (
+        <input type="hidden" name="open" value="1" />
       ) : (
         <input type="hidden" name="reviewId" value={target.reviewId} />
       )}
       <input type="hidden" name="rating" value={rating || ""} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[16px] font-semibold text-ink">
-          {existing ? "Mude sua avaliação" : target.kind === "visit" ? "Como foi na loja?" : "Como foi seu pedido?"}
-          {target.kind !== "visit" && (target.number || target.kind === "new") && (
+          {existing ? "Mude sua avaliação" : target.kind === "visit" ? "Como foi na loja?" : target.kind === "open" ? "Como foi o atendimento?" : "Como foi seu pedido?"}
+          {target.kind !== "visit" && target.kind !== "open" && (target.number || target.kind === "new") && (
             <span className="block text-[13px] font-normal text-fg-2">
               {target.number ? `Pedido #${target.number}` : "Pedido"}
               {target.kind === "new" && ` · ${date(target.doneAt, { day: "numeric", month: "long", timeZone: target.tz ?? DEFAULT_ZONE })}`}
@@ -169,7 +186,7 @@ export function ReviewForm({
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         maxLength={600}
-        placeholder={target.kind === "visit" ? "Conte como foi o atendimento, o produto, o lugar… (opcional)" : "Conte como foi o atendimento, o produto, a entrega… (opcional)"}
+        placeholder={target.kind === "open" || open ? "Conte como foi o atendimento, o resultado, o lugar… (opcional)" : target.kind === "visit" ? "Conte como foi o atendimento, o produto, o lugar… (opcional)" : "Conte como foi o atendimento, o produto, a entrega… (opcional)"}
         className="min-h-20"
       />
       <PhotoField photo={photo} pending={existing?.photoStatus === "PENDING"} />

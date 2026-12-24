@@ -81,7 +81,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como avalio uma loja?",
-          a: "Pediu pelo app? Quando o pedido for concluído, toque nas estrelas em Meus pedidos. Comprou no balcão? Aponte a câmera para o QR code de avaliação da loja, toque nas estrelas e entre na sua conta.",
+          a: "Pediu pelo app? Quando o pedido for concluído, toque nas estrelas em Meus pedidos. Comprou no balcão? Aponte a câmera para o QR code de avaliação da loja, toque nas estrelas e entre na sua conta. Em barbearia, salão e outros serviços não precisa de pedido: abra a página da loja, vá em Avaliações e dê sua nota.",
         },
         ...(walletEnabled
           ? [

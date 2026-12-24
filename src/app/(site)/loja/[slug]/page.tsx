@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
 import { reviewFormTarget } from "@/lib/ratings";
+import { openReviewTarget } from "@/lib/visit-review";
 import { isStaffOf } from "@/lib/store-team";
 import { date, money } from "@/lib/format";
 import { openState, parseHours, zonedClock } from "@/lib/hours";
@@ -194,8 +195,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       ? db.order.findFirst({ where: { id: pedidoId, userId: user.id, storeId: store.id }, select: { id: true, items: true } })
       : null,
     getLoyaltyCard(store.id, user?.id),
-    // só quem comprou avalia: libera o formulário de avaliação
-    user && user.id !== store.ownerId ? reviewFormTarget(user.id, store.id, rateOrderId, editReviewId) : null,
+    // só quem comprou avalia; em loja de serviço, qualquer conta avalia uma vez
+    user && user.id !== store.ownerId
+      ? reviewFormTarget(user.id, store.id, rateOrderId, editReviewId).then(async (t) => t ?? (await openReviewTarget(user.id, store)))
+      : null,
     // cupom de boas-vindas: já tem pedido (não cancelado) nesta loja? Só consulta se a loja tem um
     user && hasWelcome
       ? db.order.count({ where: { storeId: store.id, userId: user.id, status: { not: "CANCELLED" } }, take: 1 })
@@ -538,9 +541,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               target={reviewTarget}
               editing={Boolean(editReviewId)}
               stampOffer={reviewStamp}
-              loginHref={loginHref}
+              loginHref={isServiceStore ? `/entrar?next=${encodeURIComponent(`/loja/${store.slug}#avaliacoes`)}` : loginHref}
               initialRating={nota}
               counterQr={Boolean(store.reviewCode)}
+              open={isServiceStore}
             />
 
             {/* política de conteúdo: qualquer pessoa denuncia uma loja pelo próprio app */}
