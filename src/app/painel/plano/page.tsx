@@ -63,7 +63,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
   return (
     <div className="grid gap-6 sm:gap-8">
       <BigHeader
-        eyebrow="Crescer"
+        eyebrow="Acompanhar"
         title="Seu plano"
         description={view.description}
       />

@@ -8,7 +8,7 @@ import { money } from "./format";
 
 export type PainelLink = { href: string; label: string; badge?: number };
 
-/** Grupo "Crescer" do menu. No app: sem Destaques e sem selo de pagamento pendente. */
+/** Divulgar, Destaques e Plano no menu. No app: sem Destaques e sem selo de pagamento pendente. */
 export function growthLinks(inApp: boolean, pendingPayments: number): PainelLink[] {
   return [
     { href: "/painel/divulgar", label: "Divulgar" },

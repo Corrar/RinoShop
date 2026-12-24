@@ -33,12 +33,14 @@ const SAVED: Record<string, string> = {
   ordem: "Cardápio salvo: ordem, seções e destaques. A sua página já mostra assim.",
 };
 
-type Product = Awaited<ReturnType<typeof db.product.findMany>>[number];
+type Product = Awaited<ReturnType<typeof db.product.findMany>>[number] & { stockAlerts: { id: string }[] };
 
 const FILTERS = [
   { key: "todos", label: "Todos", test: () => true },
   { key: "venda", label: "À venda", test: (p: Product) => p.available },
   { key: "esgotados", label: "Esgotados", test: (p: Product) => !p.available },
+  // acabou o estoque ou tem cliente esperando voltar: é o que o Início conta (o que a loja só tirou do ar fica fora)
+  { key: "repor", label: "Para repor", test: (p: Product) => !p.available && ((p.stock != null && p.stock <= 0) || p.stockAlerts.length > 0) },
   { key: "promo", label: "Em promoção", test: (p: Product) => p.promoPrice != null && p.promoPrice < p.price },
   { key: "destaques", label: "Destaques", test: (p: Product) => p.featured },
   { key: "semfoto", label: "Sem foto", test: (p: Product) => !p.imageUrl },
@@ -53,6 +55,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       where: { storeId: store.id },
       // a mesma ordem da vitrine: o lojista vê aqui o que o cliente vê lá
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { stockAlerts: { select: { id: true }, take: 1 } },
     }),
     getStoreLimits(store.id),
   ]);
@@ -200,7 +203,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           </div>
 
           {/* fotos faltando: produtos com foto chamam mais atenção */}
-          {noPhoto.length > 0 && filterKey === "todos" && !q && (
+          {noPhoto.length > 0 && (filterKey === "todos" || filterKey === "semfoto") && !q && (
             <Link
               href={`/painel/produtos/${noPhoto[0].id}?proximo=semfoto`}
               className={cn(SURFACE, "group flex items-center gap-4 p-4 pr-5 transition-transform active:scale-[.99] sm:p-5")}
@@ -384,7 +387,7 @@ function OnRequestNote({ withOffers }: { withOffers: boolean }) {
             <Link href="/painel/produtos/novo" className={btn("line")}>
               <Plus /> Destacar uma oferta
             </Link>
-            <Link href="/painel/loja?secao=entrega" className={btn("line")}>
+            <Link href="/painel/loja?secao=tipo" className={btn("line")}>
               Mudar em Minha loja
             </Link>
           </div>

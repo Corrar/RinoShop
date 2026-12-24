@@ -1,43 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { Check, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { StoreSection } from "@/lib/store-sections";
+import { Ring } from "./ring";
 
 export type QualityItem = { key: string; icon: LucideIcon; label: string; section: StoreSection; done: boolean };
-
-/** Anel de progresso (0–1) */
-function Ring({ value }: { value: number }) {
-  const r = 26;
-  const c = 2 * Math.PI * r;
-  return (
-    <span className="relative grid size-16 shrink-0 place-items-center">
-      <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={r} fill="none" stroke="var(--color-sunken)" strokeWidth="6" />
-        <circle
-          cx="32"
-          cy="32"
-          r={r}
-          fill="none"
-          stroke={value >= 1 ? "var(--color-mint)" : "var(--color-ink)"}
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - value)}
-          className="transition-[stroke-dashoffset] duration-500"
-        />
-      </svg>
-      <b className="text-[15px] font-bold tracking-[-0.02em] tabular-nums text-ink">{Math.round(value * 100)}%</b>
-    </span>
-  );
-}
 
 /**
  * "Qualidade da vitrine": o quanto o perfil da loja está completo.
  * Lojas completas convertem mais — cada pendência leva direto à seção certa.
  */
 export function StoreQuality({ items, onOpen }: { items: QualityItem[]; onOpen: (s: StoreSection) => void }) {
-  const done = items.filter((i) => i.done).length;
-  const value = items.length ? done / items.length : 1;
   const pending = items.filter((i) => !i.done);
+  const value = items.length ? 1 - pending.length / items.length : 1;
   const title = value >= 1 ? "Vitrine caprichada" : value >= 0.7 ? "Quase lá" : "Dá pra caprichar mais";
   const text =
     value >= 1
@@ -47,7 +21,7 @@ export function StoreQuality({ items, onOpen }: { items: QualityItem[]; onOpen: 
   return (
     <section className="rounded-[28px] bg-card p-5 shadow-float" aria-label="Qualidade da vitrine">
       <div className="flex items-center gap-4">
-        <Ring value={value} />
+        <Ring value={value}>{Math.round(value * 100)}%</Ring>
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-fg-3">Qualidade da vitrine</p>
           <p className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">{title}</p>
@@ -73,12 +47,6 @@ export function StoreQuality({ items, onOpen }: { items: QualityItem[]; onOpen: 
           ))}
         </ul>
       )}
-      <p className="mt-4 flex items-center gap-2 border-t border-line pt-3.5 text-[12.5px] text-fg-2">
-        <span className="grid size-[18px] place-items-center rounded-full bg-mint text-white">
-          <Check className="size-2.5" strokeWidth={3.5} />
-        </span>
-        {done} de {items.length} itens completos
-      </p>
     </section>
   );
 }

@@ -40,7 +40,7 @@ export default async function DivulgarPage() {
   return (
     <div className="grid gap-6 sm:gap-8">
       <BigHeader
-        eyebrow="Crescer"
+        eyebrow="Atrair clientes"
         title="Divulgue sua loja"
         description="Peças prontas com o QR code da sua loja. Imprima o cartaz, poste a imagem no status e mande o link para os clientes."
       />

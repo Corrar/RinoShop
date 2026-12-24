@@ -59,7 +59,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <BigHeader
-        eyebrow="Crescer"
+        eyebrow="Atrair clientes"
         title="Destaques"
         description={
           inApp

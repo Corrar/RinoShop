@@ -1,12 +1,15 @@
+import { orderPanelUrl } from "./order-details";
+
 /**
  * "Para resolver", no início do painel: o que espera uma ação do lojista, do que faz perder venda
- * agora para o que pode esperar. Função pura: quem chama conta no banco.
+ * agora para o que pode esperar. Pedido novo não entra: ele fica no cartão do dia, logo acima.
+ * Função pura: quem chama conta no banco.
  */
 export type AttentionInput = {
-  /** pedidos novos sem aceite */
-  newOrders: number;
   /** cliente tocou "Já paguei" e a loja ainda não conferiu o Pix */
   pixToCheck: number;
+  /** o mais antigo deles */
+  pixOrderId: string | null;
   unanswered: number;
   soldOut: number;
   noPhoto: number;
@@ -19,24 +22,18 @@ export type AttentionInput = {
   live: boolean;
 };
 
-export type AttentionItem = { key: string; label: string; hint: string; href: string; urgent?: boolean };
+export type AttentionKey = "pix" | "avisos" | "avaliacoes" | "esgotados" | "pagamento" | "fotos";
+export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 export function attentionItems(c: AttentionInput): AttentionItem[] {
   const items: (AttentionItem | false)[] = [
-    c.newOrders > 0 && {
-      key: "pedidos",
-      label: many(c.newOrders, "pedido novo esperando", "pedidos novos esperando"),
-      hint: "Aceite para o cliente saber que você viu.",
-      href: "/painel/pedidos",
-      urgent: true,
-    },
     c.pixToCheck > 0 && {
       key: "pix",
       label: many(c.pixToCheck, "Pix para conferir", "Pix para conferir"),
       hint: "O cliente disse que pagou. Veja se caiu na sua conta.",
-      href: "/painel/pedidos",
+      href: c.pixOrderId ? orderPanelUrl(c.pixOrderId) : "/painel/pedidos",
       urgent: true,
     },
     c.live && c.alertsOff && {
@@ -54,8 +51,8 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
     c.soldOut > 0 && {
       key: "esgotados",
       label: many(c.soldOut, "item esgotado", "itens esgotados"),
-      hint: "Já chegou? Ligue de novo para voltar a vender.",
-      href: "/painel/produtos?filtro=esgotados",
+      hint: "Já chegou? Abra o item e atualize o estoque.",
+      href: "/painel/produtos?filtro=repor",
     },
     !c.inApp && c.pendingPayments > 0 && {
       key: "pagamento",

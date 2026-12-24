@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Bike, CalendarClock, Check, ChevronRight, Clock, Gift, Megaphone, QrCode, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, Banknote, BellOff, Bike, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
+import { DayCard, type DayCell } from "@/components/painel/day-card";
+import { Ring } from "@/components/painel/ring";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
-import { SURFACE, StatCell as Stat } from "@/components/painel/surface";
+import { SURFACE } from "@/components/painel/surface";
+import { WeekBars } from "@/components/painel/week-bars";
 import { PilotCertificate } from "@/components/pilot/pilot";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { requireMerchant } from "@/lib/auth";
@@ -15,9 +18,9 @@ import { date, money, number } from "@/lib/format";
 import { openState } from "@/lib/hours";
 import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { promoShortcut } from "@/lib/painel-app-mode";
-import { attentionItems } from "@/lib/painel-attention";
+import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/painel-attention";
 import { pushPublicKey } from "@/lib/push";
-import { getChannelSummary, getStoreChecklist, getStoreToday } from "@/lib/queries/merchant";
+import { getDailySeries, getStoreChecklist, getStoreToday } from "@/lib/queries/merchant";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
@@ -62,7 +65,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const tz = storeZone(store.state);
   const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey] = await Promise.all([
     getStoreToday(store.id, tz, now),
-    getChannelSummary(store.id, 7, tz),
+    getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
     db.product.count({ where: { storeId: store.id } }),
     db.coupon.count({ where: { storeId: store.id, ...activeCouponWhere(now) } }),
@@ -86,12 +89,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const garageOnly = store.sellsVehicles && productCount === 0;
   const accepting = acceptingNow(store, now);
   const resume = resumeText(store, now, tz);
-  const contacts = week.totals.whatsapp + week.totals.phone;
+  const visits = week.reduce((n, d) => n + d.views, 0);
+  const contacts = week.reduce((n, d) => n + d.contacts, 0);
   const photoStep = checklist.items.some((i) => i.key === "fotos" && !i.done);
 
   const attention = attentionItems({
-    newOrders: today.waiting,
     pixToCheck: today.pixToCheck,
+    pixOrderId: today.pixOrderId,
     unanswered,
     soldOut,
     // serviço vende sem foto, e os primeiros passos já pedem as fotos
@@ -106,10 +110,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const shortcuts: { href: string; icon: ReactNode; label: string; caption: string; alert?: boolean }[] = [
     { href: sectionHref("horarios"), icon: <Clock />, label: "Horários", caption: hours.label },
     service
-      ? { href: sectionHref("servico"), icon: <CalendarClock />, label: "Agenda", caption: "Como o cliente marca" }
+      ? { href: sectionHref("servico"), icon: <CalendarClock />, label: "Agenda", caption: "Dias e vagas" }
       : { href: sectionHref("entrega"), icon: <Bike />, label: "Entrega", caption: store.deliveryAvailable ? "Taxa e tempo" : "Só retirada" },
     { href: "/painel/cupons", icon: <TicketPercent />, label: "Cupons", caption: activeCoupons ? `${activeCoupons} ${activeCoupons === 1 ? "ativo" : "ativos"}` : "Criar cupom" },
-    { href: "/painel/fidelidade", icon: <Gift />, label: "Cartão fidelidade", caption: store.loyaltyEnabled ? `Ligado: ${store.loyaltyGoal} compras` : "Desligado" },
+    { href: "/painel/fidelidade", icon: <Gift />, label: "Fidelidade", caption: store.loyaltyEnabled ? `${store.loyaltyGoal} compras` : "Desligado" },
     { href: "/painel/divulgar", icon: <QrCode />, label: "Divulgar", caption: "Cartaz e link" },
     // app da Play Store: sem "a pagar" nem convite para anunciar
     promo
@@ -118,6 +122,21 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   ];
 
   const firstName = user.name.split(" ")[0];
+
+  // "Tudo em dia" só quando é verdade: loja no ar, sem passo pendente e sem pedido esperando
+  const allDone = live && checklist.done === checklist.total && today.waiting === 0;
+  const cells: DayCell[] = garageOnly
+    ? [
+        { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
+        { label: visits === 1 ? "Visita em 7 dias" : "Visitas em 7 dias", value: visits, href: "/painel/desempenho?periodo=7" },
+      ]
+    : [
+        { label: "Novos", value: today.waiting, href: "/painel/pedidos", alert: today.waiting > 0 },
+        { label: "Em preparo", value: today.preparing, href: "/painel/pedidos?aba=ACCEPTED" },
+        { label: "Prontos", value: today.ready, href: "/painel/pedidos?aba=READY" },
+      ];
+  const hour = Number(date(now, { hour: "2-digit", hourCycle: "h23", timeZone: tz }).replace(/\D/g, ""));
+  const greeting = hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde";
 
   const dayText = date(now, { weekday: "long", day: "numeric", month: "long", timeZone: tz });
 
@@ -147,98 +166,74 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         subscription={store.subscription}
       />
 
-      <header>
-        <p className="text-[13.5px] font-medium first-letter:uppercase text-fg-3">{dayText}</p>
-        <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Olá, {firstName}</h1>
+      <header className="px-1">
+        <p className="text-[14px] font-medium first-letter:uppercase text-fg-3">{dayText}</p>
+        <h1 className="mt-0.5 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[40px]">
+          {greeting}, {firstName}
+        </h1>
       </header>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8 lg:grid-cols-2 lg:items-start">
-        {/* hoje na loja */}
-        <section className="grid gap-3" aria-labelledby="hoje">
-          <h2 id="hoje" className="px-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
-            Hoje
-          </h2>
-          <div className={cn(SURFACE, "overflow-hidden")}>
-            <div className="grid grid-cols-2 gap-px bg-line">
-              {garageOnly ? (
-                <>
-                  <Stat label="Veículos à venda" value={number(vehicleCount)} caption="na sua garagem" />
-                  <Stat label="Contatos" value={number(contacts)} caption="nos últimos 7 dias" />
-                </>
-              ) : (
-                <>
-                  <Stat label="Vendas de hoje" value={money(today.revenue)} caption={`Ontem: ${money(today.revenueYesterday)}`} />
-                  <Stat
-                    label="Pedidos de hoje"
-                    value={number(today.orders)}
-                    caption={today.inProgress ? `${number(today.inProgress)} em andamento` : `Ontem: ${number(today.ordersYesterday)}`}
-                  />
-                </>
-              )}
-            </div>
-            {live && !garageOnly && (
-              <div className="border-t border-line">
-                <AcceptingSwitch accepting={accepting} resume={resume} />
-              </div>
-            )}
-            <Link
-              href={garageOnly ? "/painel/veiculos" : "/painel/pedidos"}
-              className="flex min-h-[52px] items-center justify-between border-t border-line px-4 text-[14.5px] font-semibold text-ink transition-colors hover:bg-hover sm:px-5"
-            >
-              {garageOnly ? "Ver veículos" : "Ver pedidos"}
-              <ChevronRight className="size-[18px] text-fg-3" aria-hidden />
-            </Link>
-          </div>
-        </section>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:items-start">
+        {garageOnly ? (
+          <DayCard
+            label="Contatos em 7 dias"
+            value={number(contacts)}
+            note={contacts ? "Gente que chamou no WhatsApp ou ligou" : "Quando alguém chamar no WhatsApp ou ligar, aparece aqui"}
+            chart="Contatos por dia"
+            points={week.map((d) => ({ key: d.day, value: d.contacts, text: `${number(d.contacts)} ${d.contacts === 1 ? "contato" : "contatos"}` }))}
+            cells={cells}
+          />
+        ) : (
+          <DayCard
+            label="Vendas de hoje"
+            prefix="R$"
+            value={money(today.today.revenue).replace(/^R\$\s*/, "")}
+            note={[
+              today.today.orders ? `${number(today.today.orders)} ${today.today.orders === 1 ? "pedido" : "pedidos"}` : "Nenhum pedido ainda hoje",
+              today.yesterday.revenue > 0 && `ontem ${money(today.yesterday.revenue)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            chart="Vendas por dia"
+            points={today.week.map((d) => ({ key: d.day, value: d.revenue, text: money(d.revenue) }))}
+            cells={cells}
+          >
+            {live && <AcceptingSwitch accepting={accepting} resume={resume} />}
+          </DayCard>
+        )}
 
-        {/* o que espera o lojista */}
-        <section className="grid gap-3" aria-labelledby="resolver">
-          <h2 id="resolver" className="px-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
-            Para resolver
-          </h2>
-          {attention.length === 0 ? (
-            <p className={cn(SURFACE, "flex items-center gap-3 p-4 text-[14.5px] text-fg-2 sm:p-5")}>
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-mint/15 text-mint">
-                <Check className="size-[18px]" strokeWidth={2.6} aria-hidden />
-              </span>
-              Tudo em dia. Nada esperando por você.
-            </p>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 empty:hidden">
+          {attention.length > 0 ? (
+            <Attention items={attention} />
           ) : (
-            <ul className={cn(SURFACE, "overflow-hidden")}>
-              {attention.map((it, i) => (
-                <li key={it.key} className={cn(i > 0 && "border-t border-line")}>
-                  <Link href={it.href} className="group flex min-h-[64px] items-center gap-3 px-4 py-3 transition-colors hover:bg-hover active:bg-hover sm:px-5">
-                    <span className={cn("size-2.5 shrink-0 rounded-full", it.urgent ? "bg-coral" : "bg-line-2")} aria-hidden />
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <b className="text-[15px] font-semibold leading-tight text-ink">{it.label}</b>
-                      <span className="text-[13px] leading-snug text-fg-2">{it.hint}</span>
-                    </span>
-                    <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            allDone && (
+              <p className={cn(SURFACE, "flex items-center gap-3.5 p-5 text-[15px] text-fg-2")}>
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
+                  <Check className="size-5" strokeWidth={2.6} aria-hidden />
+                </span>
+                Tudo em dia. Nada esperando por você.
+              </p>
+            )
           )}
-        </section>
+          {checklist.done < checklist.total && <Checklist {...checklist} />}
+        </div>
       </div>
 
-      {checklist.done < checklist.total && <Checklist {...checklist} />}
-
       <section className="grid gap-3" aria-labelledby="atalhos">
-        <h2 id="atalhos" className="px-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
+        <h2 id="atalhos" className="px-1 text-[20px] font-bold tracking-[-0.025em] text-ink">
           Atalhos
         </h2>
-        <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+        <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
           {shortcuts.map((t) => (
             <li key={t.href}>
               <Link
                 href={t.href}
-                className="flex h-full min-h-[68px] items-center gap-3 rounded-[22px] bg-card px-3.5 py-3 shadow-float transition-[box-shadow,transform] hover:shadow-mat active:scale-[.98]"
+                className="flex h-full min-h-[116px] flex-col justify-between gap-3 rounded-[24px] bg-card p-3.5 shadow-float transition-[box-shadow,transform] hover:shadow-mat active:scale-[.97]"
               >
-                <span className="shrink-0 text-ink [&_svg]:size-5">{t.icon}</span>
-                <span className="grid min-w-0 gap-0.5 leading-tight">
-                  <b className="text-[14.5px] font-semibold text-ink">{t.label}</b>
-                  <span className={cn("line-clamp-2 text-[12.5px]", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
+                <span className="text-ink [&_svg]:size-[22px] [&_svg]:stroke-[1.8]">{t.icon}</span>
+                <span className="grid min-w-0 gap-0.5">
+                  <b className="truncate text-[14px] font-semibold leading-tight tracking-[-0.01em] text-ink">{t.label}</b>
+                  <span className={cn("line-clamp-2 text-[12px] leading-tight", t.alert ? "font-semibold text-coral" : "text-fg-2")}>{t.caption}</span>
                 </span>
               </Link>
             </li>
@@ -246,68 +241,124 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         </ul>
       </section>
 
-      <Link
-        href="/painel/desempenho?periodo=7"
-        className={cn(SURFACE, "group flex items-center gap-4 p-4 transition-shadow hover:shadow-mat sm:p-5")}
-      >
-        <span className="grid min-w-0 flex-1 gap-1">
-          <b className="text-[15.5px] font-semibold leading-tight text-ink">Desempenho</b>
-          <span className="text-[13.5px] leading-snug text-fg-2">
-            {week.totals.views > 0
-              ? `Em 7 dias: ${number(week.totals.views)} ${week.totals.views === 1 ? "visita" : "visitas"} e ${number(contacts)} ${contacts === 1 ? "contato" : "contatos"}.`
-              : "Nenhuma visita em 7 dias. Compartilhe o link da sua loja."}
-          </span>
-        </span>
-        <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
-      </Link>
-
-      {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2 lg:gap-6">
+        {!garageOnly && (
+          <Link href="/painel/desempenho?periodo=7" className={cn(SURFACE, "group flex items-center justify-between gap-5 p-5 transition-shadow hover:shadow-mat sm:p-6")}>
+            <span className="grid min-w-0 flex-1">
+              <span className="flex items-center gap-1 text-[14px] font-medium text-fg-2">
+                Visitas em 7 dias <ChevronRight className="size-4 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+              <b className="mt-1.5 text-[34px] font-bold leading-none tracking-[-0.04em] text-ink tabular-nums">{number(visits)}</b>
+              <span className="mt-2 text-[13px] leading-snug text-fg-2">
+                {visits === 0 ? "Compartilhe o link da sua loja" : `${number(contacts)} ${contacts === 1 ? "contato" : "contatos"} por WhatsApp ou telefone`}
+              </span>
+            </span>
+            <WeekBars
+              label="Visitas por dia"
+              points={week.map((d) => ({ key: d.day, value: d.views, text: `${number(d.views)} ${d.views === 1 ? "visita" : "visitas"}` }))}
+              className="h-[76px] w-[44%] max-w-[180px] shrink-0"
+            />
+          </Link>
+        )}
+        {activePromos === 0 && !inApp && <PromoBanner city={store.city} fromPrice={minAdPrice} />}
+      </div>
     </div>
   );
 }
 
-function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChecklist>>) {
-  const pct = Math.round((done / total) * 100);
+const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
+  pix: <Banknote />,
+  avisos: <BellOff />,
+  avaliacoes: <Star />,
+  esgotados: <PackageX />,
+  pagamento: <Megaphone />,
+  fotos: <ImageOff />,
+};
+
+/** O que espera o lojista, do mais urgente para o que pode esperar */
+function Attention({ items }: { items: AttentionItem[] }) {
   return (
-    <section className={cn(SURFACE, "p-5 sm:p-6")} aria-labelledby="checklist">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-coral">Primeiros passos</p>
-          <h2 id="checklist" className="mt-1 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[22px]">
-            Sua loja pronta para vender
-          </h2>
-          <p className="mt-1 text-[13.5px] text-fg-2">Cada passo deixa a loja mais perto do primeiro pedido.</p>
-        </div>
-        <div className="shrink-0 text-right">
-          <b className="block text-[34px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums">{pct}%</b>
-          <span className="mt-1 block text-[12.5px] text-fg-3">
-            {done} de {total} passos
-          </span>
-        </div>
-      </div>
-      <div className="mt-4 flex gap-1.5" aria-hidden>
+    <section className="grid gap-3" aria-labelledby="resolver">
+      <h2 id="resolver" className="px-1 text-[20px] font-bold tracking-[-0.025em] text-ink">
+        Para resolver
+      </h2>
+      <ul className={cn(SURFACE, "overflow-hidden py-1.5")}>
         {items.map((it) => (
-          <i key={it.key} className={cn("h-1.5 flex-1 rounded-full", it.done ? "bg-ink" : "bg-sunken")} />
+          <li key={it.key} className="group/item">
+            <Link href={it.href} className="group flex items-center gap-3.5 pl-4 transition-colors hover:bg-hover active:bg-hover sm:pl-5">
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-full [&_svg]:size-[19px]",
+                  it.urgent ? "bg-coral text-white" : "bg-sunken text-ink",
+                )}
+              >
+                {ATTENTION_ICON[it.key]}
+              </span>
+              {/* a linha começa no texto, não no ícone */}
+              <span className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 border-line py-3 pr-4 group-[:not(:last-child)]/item:border-b sm:pr-5">
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <b className="text-[15.5px] font-semibold leading-tight tracking-[-0.01em] text-ink">{it.label}</b>
+                  <span className="text-[13px] leading-snug text-fg-2">{it.hint}</span>
+                </span>
+                <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </Link>
+          </li>
         ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Primeiros passos: só o próximo aparece grande; os outros abrem com um toque */
+function Checklist({ items, done, total }: Awaited<ReturnType<typeof getStoreChecklist>>) {
+  const [next, ...rest] = items.filter((i) => !i.done);
+  const left = total - done;
+  if (!next) return null;
+  return (
+    <section className={cn(SURFACE, "p-4 sm:p-5")} aria-labelledby="checklist">
+      <div className="flex items-center gap-4 px-1 pt-1">
+        <Ring value={done / total}>
+          {done}/{total}
+        </Ring>
+        <div className="min-w-0">
+          <h2 id="checklist" className="text-[19px] font-bold leading-tight tracking-[-0.025em] text-ink">
+            Deixe a loja pronta
+          </h2>
+          <p className="mt-0.5 text-[13.5px] leading-snug text-fg-2">{left === 1 ? "Falta só um passo." : `Faltam ${left} passos. O próximo é este:`}</p>
+        </div>
       </div>
-      <ol className="mt-3 divide-y divide-line">
-        {items.map((it, i) =>
-          it.done ? null : (
-            <li key={it.key}>
-              <Link href={it.href} className="group flex items-center gap-3.5 py-3.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-[13px] font-semibold text-fg-2 transition-colors group-hover:border-ink group-hover:text-ink">
-                  {i + 1}
-                </span>
-                <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-                  <span className="text-[15px] font-semibold text-ink">{it.label}</span>
-                  <span className="text-[13px] text-fg-2">{it.hint}</span>
-                </span>
-                <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
-              </Link>
-            </li>
-          ),
-        )}
-      </ol>
+      <Link href={next.href} className="group mt-4 flex items-center gap-4 rounded-[22px] bg-sunken/70 p-4 transition-colors hover:bg-sunken active:scale-[.99]">
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <b className="text-[15.5px] font-semibold leading-tight text-ink">{next.label}</b>
+          <span className="text-[13px] leading-snug text-fg-2">{next.hint}</span>
+        </span>
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
+          <ArrowRight className="size-[18px]" strokeWidth={2.2} aria-hidden />
+        </span>
+      </Link>
+      {rest.length > 0 && (
+        <details className="group/more">
+          <summary className="-mb-2 mt-1 flex h-12 cursor-pointer list-none items-center justify-center gap-1 text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            <span className="group-open/more:hidden">{rest.length === 1 ? "Ver o outro passo" : `Ver os outros ${rest.length} passos`}</span>
+            <span className="hidden group-open/more:inline">Mostrar menos</span>
+            <ChevronDown className="size-4 transition-transform group-open/more:rotate-180" aria-hidden />
+          </summary>
+          <ul className="mt-2 divide-y divide-line px-1">
+            {rest.map((it) => (
+              <li key={it.key}>
+                <Link href={it.href} className="group flex min-h-[60px] items-center gap-3 py-2.5">
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <b className="text-[15px] font-semibold leading-tight text-ink">{it.label}</b>
+                    <span className="text-[13px] leading-snug text-fg-2">{it.hint}</span>
+                  </span>
+                  <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }
@@ -317,20 +368,16 @@ function PromoBanner({ fromPrice, city }: { fromPrice: number | null; city: stri
   return (
     <Link
       href="/painel/destaques/novo"
-      className="group relative isolate block overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-5 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] transition-transform active:scale-[.99] sm:px-8 sm:py-7"
+      className="group flex items-center gap-4 rounded-[28px] bg-coral-soft p-5 transition-transform active:scale-[.99] sm:p-6"
     >
-      <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-[radial-gradient(closest-side,rgb(233_69_47/.42),transparent)]" />
-      <p className="text-[13px] font-semibold text-[#ff8a70]">Destaques Vitraa</p>
-      <span className="mt-1 flex items-end justify-between gap-4">
-        <span className="grid min-w-0 gap-1.5">
-          <b className="text-[22px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[28px]">Apareça no topo pra toda {city}</b>
-          <span className="text-[14px] leading-snug text-white/60">
-            {fromPrice ? `A partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
-          </span>
+      <span className="grid min-w-0 flex-1 gap-1">
+        <b className="text-balance text-[19px] font-bold leading-[1.15] tracking-[-0.025em] text-ink">Apareça no topo para toda {city}</b>
+        <span className="text-[13.5px] leading-snug text-fg">
+          {fromPrice ? `Destaques a partir de ${money(fromPrice)} por dia.` : "Escolha onde e por quantos dias."} Sem contrato.
         </span>
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-ink transition-transform group-hover:translate-x-0.5">
-          <ArrowRight className="size-[18px]" strokeWidth={2.2} />
-        </span>
+      </span>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c8371f] text-white transition-transform group-hover:translate-x-0.5">
+        <ArrowRight className="size-[18px]" strokeWidth={2.2} aria-hidden />
       </span>
     </Link>
   );

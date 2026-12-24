@@ -307,9 +307,12 @@ export function FormSection({
   children,
   className,
   hidden,
+  label,
 }: {
   id?: string;
-  title: ReactNode;
+  /** sem título: a página já mostra (use `label` para o leitor de tela) */
+  title?: ReactNode;
+  label?: string;
   description?: ReactNode;
   /** fora da tela, mas ainda no formulário (os campos vão junto no salvar) */
   hidden?: boolean;
@@ -323,9 +326,10 @@ export function FormSection({
     <section
       id={id}
       hidden={hidden}
+      aria-label={label}
       className={cn("scroll-mt-32 rounded-[28px] bg-card shadow-float p-5 sm:p-6", className)}
     >
-      <div className={cn("mb-5", (emoji || icon) && "flex items-center gap-3.5")}>
+      {title && <div className={cn("mb-5", (emoji || icon) && "flex items-center gap-3.5")}>
         {icon ? (
           <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink text-ink [&_svg]:size-[18px]">
             {icon}
@@ -339,7 +343,7 @@ export function FormSection({
           <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
           {description && <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{description}</p>}
         </div>
-      </div>
+      </div>}
       <div className="grid gap-4">{children}</div>
     </section>
   );

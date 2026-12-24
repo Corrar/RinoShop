@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { orderNumber } from "@/lib/constants";
 import { toast } from "@/components/ui/toast";
 import { raiseSeen, seedSeen, seenNumber } from "./order-seen";
+import { pauseKey } from "@/lib/order-pause";
 import { notify, playChime, unlockSound } from "./order-sound";
 
 /**
@@ -17,6 +18,7 @@ export function OrderAlert({
   initialCount,
   slug,
   lastNumber,
+  pause,
   team,
 }: {
   initialCount: number;
@@ -24,12 +26,15 @@ export function OrderAlert({
   slug: string;
   /** número do último pedido da loja quando a página foi montada */
   lastNumber: number;
+  /** "recebendo|volta às" de quando a página foi montada: mudou (a pausa venceu ou foi mexida em outro aparelho), a página atualiza */
+  pause?: string;
   /** página da equipe: endereço da loja */
   team?: string;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const last = useRef(initialCount);
+  const lastPause = useRef(pause);
   const home = team ? `/equipe/${team}` : "/painel/pedidos";
   const onBoard = pathname === home;
 
@@ -38,6 +43,11 @@ export function OrderAlert({
     window.addEventListener("pointerdown", unlock, { once: true });
     return () => window.removeEventListener("pointerdown", unlock);
   }, []);
+
+  // pausou ou retomou aqui mesmo: a página já veio atualizada
+  useEffect(() => {
+    lastPause.current = pause;
+  }, [pause]);
 
   useEffect(() => seedSeen(slug, lastNumber), [slug, lastNumber]);
 
@@ -49,7 +59,7 @@ export function OrderAlert({
       try {
         const r = await fetch(`/api/painel/pedidos?count=1${team ? `&equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
         if (r.ok) {
-          const data = (await r.json()) as { newCount: number; newest: { id: string; number: number | null } | null };
+          const data = (await r.json()) as { newCount: number; newest: { id: string; number: number | null } | null; acceptingOrders: boolean; pausedUntil: string | null };
           if ((data.newest?.number ?? 0) > seenNumber(slug)) {
             raiseSeen(slug, [data.newest?.number]);
             playChime();
@@ -57,7 +67,9 @@ export function OrderAlert({
             toast.success(`${label}! Abra Pedidos para aceitar.`);
             if (document.visibilityState !== "visible") void notify(label, "Toque para abrir o quadro de pedidos.", home);
           }
-          if (data.newCount !== last.current) router.refresh();
+          const pauseNow = pauseKey(data.acceptingOrders, data.pausedUntil);
+          if (data.newCount !== last.current || (lastPause.current !== undefined && pauseNow !== lastPause.current)) router.refresh();
+          if (lastPause.current !== undefined) lastPause.current = pauseNow;
           last.current = data.newCount;
         }
       } catch {

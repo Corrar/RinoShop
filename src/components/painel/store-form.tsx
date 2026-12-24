@@ -13,7 +13,6 @@ import {
   Car,
   Check,
   ChevronLeft,
-  ChevronRight,
   ClipboardList,
   Clock,
   ExternalLink,
@@ -47,7 +46,8 @@ import {
   useActionForm,
   useHiddenInputValue,
 } from "./fields";
-import { BigHeader, SURFACE } from "./surface";
+import { BigHeader } from "./surface";
+import { StoreHub } from "./store-hub";
 import { HoursEditor } from "./hours-editor";
 import { DeliveryZonesEditor } from "./delivery-zones";
 import { PAYMENT_NAME, type DeliveryZone, type PaymentMethod } from "@/lib/cart";
@@ -153,11 +153,6 @@ const SECTION_ICON: Record<StoreSection, typeof FileText> = {
   servico: CalendarClock,
   tipo: Store,
 };
-const HUB_GROUPS = [
-  { id: "pagina", title: "Sua página" },
-  { id: "rotina", title: "Como você atende" },
-] as const;
-
 function formatPhone(d: string | null) {
   const s = (d ?? "").replace(/\D/g, "");
   if (s.length === 11) return `(${s.slice(0, 2)}) ${s.slice(2, 7)}-${s.slice(7)}`;
@@ -402,31 +397,37 @@ export function StoreForm({
 
   // um assunto por tela: o endereço (?secao=…) diz qual está aberto e, sem ele, aparece a lista.
   // O formulário é um só: trocar de assunto não perde o que foi digitado nos outros.
-  const asked = cleanSection(useSearchParams().get("secao"));
+  // A troca é na hora (estado daqui); esperar o roteador deixaria o Voltar lento logo depois de salvar.
+  const param = useSearchParams().get("secao");
+  const [asked, setAsked] = useState(() => cleanSection(param));
+  const [seenParam, setSeenParam] = useState(param);
+  if (param !== seenParam) {
+    setSeenParam(param);
+    setAsked(cleanSection(param));
+  }
   // "Agenda e serviço" só existe para quem presta serviço: quem ainda não ligou cai onde se liga
   const section = asked === "servico" && !isService ? "tipo" : asked;
   const sections = STORE_SECTIONS.filter((x) => x.id !== "servico" || isService);
-  /** a tela aberta agora veio da lista: o Voltar do topo usa o histórico, como o do celular */
-  const fromHub = useRef(false);
+  /** `lista`: a tela anterior do histórico é a lista, então o Voltar do topo faz o mesmo que o do celular */
   const go = useCallback((id: StoreSection | null, how: "push" | "replace") => {
     const url = id ? `/painel/loja?secao=${id}` : "/painel/loja";
-    if (how === "push") window.history.pushState(null, "", url);
-    else window.history.replaceState(null, "", url);
+    if (how === "push") window.history.pushState({ lista: true }, "", url);
+    else window.history.replaceState({ lista: id !== null && window.history.state?.lista === true }, "", url);
+    setAsked(id);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
-  const open = useCallback(
-    (id: StoreSection) => {
-      fromHub.current = section === null || fromHub.current;
-      go(id, section === null ? "push" : "replace");
-    },
-    [go, section],
-  );
+  const open = useCallback((id: StoreSection) => go(id, section === null ? "push" : "replace"), [go, section]);
   const backToHub = () => {
-    if (fromHub.current) {
-      fromHub.current = false;
-      window.history.back();
-    } else go(null, "replace");
+    if (window.history.state?.lista === true) window.history.back();
+    else go(null, "replace");
   };
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname === "/painel/loja") setAsked(cleanSection(new URLSearchParams(window.location.search).get("secao")));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // o endereço acompanha: ligar "presta serviços" ali não pode trocar de tela debaixo do dedo
   useEffect(() => {
@@ -456,7 +457,9 @@ export function StoreForm({
     if (handled.current === state) return;
     handled.current = state;
     const target = state && !state.ok ? sectionOfErrors(state.errors, section) : null;
-    if (target) open(target);
+    if (!target) return;
+    const t = window.setTimeout(() => open(target), 0);
+    return () => window.clearTimeout(t);
   }, [state, section, open]);
   const withError = new Set(state && !state.ok ? sectionsWithError(state.errors) : []);
 
@@ -496,40 +499,45 @@ export function StoreForm({
 
   useUnsavedGuard(dirty, { samePage: true });
 
-  /** título, ícone e explicação do assunto, visível só quando é o aberto */
-  const at = (id: StoreSection) => {
-    const x = STORE_SECTIONS.find((v) => v.id === id)!;
-    const Icon = SECTION_ICON[id];
-    return { id, icon: <Icon />, title: x.label, description: x.hint, hidden: section !== id };
-  };
+  /** visível só quando é o assunto aberto (título e explicação ficam no topo da tela) */
+  const at = (id: StoreSection) => ({ id, label: STORE_SECTIONS.find((v) => v.id === id)!.label, hidden: section !== id });
+  const current = STORE_SECTIONS.find((v) => v.id === section);
+
+  // "Pronto!" aparece e some; erro fica até salvar de novo
+  const [hushed, setHushed] = useState(state);
+  useEffect(() => {
+    if (!state?.ok) return;
+    const t = window.setTimeout(() => setHushed(state), 3500);
+    return () => window.clearTimeout(t);
+  }, [state]);
+  const message = state?.message && state !== hushed ? state : null;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
-      {section === null ? (
-        <BigHeader
-          eyebrow="Configurações"
-          title="Minha loja"
-          description="Toque no que você quer mudar. Embaixo de cada nome está o que vale hoje."
-        >
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {!current ? (
+        <div className="px-1">
+        <BigHeader eyebrow="Configurações" title="Minha loja">
           <Link
             href={`/loja/${store.slug}`}
             target="_blank"
-            className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full border-[1.5px] border-ink px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink max-lg:hidden"
+            className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-card px-5 text-[14px] font-semibold text-ink shadow-float transition-colors hover:bg-hover max-lg:hidden"
           >
             Ver minha loja <ExternalLink className="size-4" />
           </Link>
         </BigHeader>
+        </div>
       ) : (
-        <div className="-mb-2 flex items-center gap-3 sm:-mb-4">
-          <h1 className="sr-only">Minha loja</h1>
+        <header className="px-1">
           <button
             type="button"
             onClick={backToHub}
-            className="inline-flex h-11 items-center gap-1 rounded-full bg-card pl-3 pr-5 text-[14.5px] font-semibold text-ink shadow-float transition-colors hover:bg-hover active:scale-[.98]"
+            className="-ml-2 inline-flex h-11 items-center gap-0.5 rounded-full pl-1 pr-3 text-[15px] font-semibold text-fg-2 transition-colors hover:text-ink active:opacity-60"
           >
-            <ChevronLeft className="size-[18px]" /> Minha loja
+            <ChevronLeft className="size-5" /> Minha loja
           </button>
-        </div>
+          <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-[38px]">{current.label}</h1>
+          <p className="mt-2 max-w-xl text-[15px] leading-snug text-fg-2">{current.hint}</p>
+        </header>
       )}
     <form
       ref={formRef}
@@ -560,6 +568,7 @@ export function StoreForm({
         <div className={cn(section !== null && "max-lg:hidden")}>
           <StoreQuality items={quality} onOpen={open} />
         </div>
+        <div className={cn("grid gap-3", section === null && "max-lg:hidden")}>
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
           <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-ink">
             <span className="live-pulse" aria-hidden /> Prévia ao vivo
@@ -598,52 +607,20 @@ export function StoreForm({
         >
           Ver minha loja <ExternalLink className="size-3.5" />
         </Link>
+        </div>
       </aside>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
         {section === null ? (
-          HUB_GROUPS.map((g) => (
-            <section key={g.id} className="grid gap-2.5" aria-labelledby={`grupo-${g.id}`}>
-              <h2 id={`grupo-${g.id}`} className="px-1 text-[13.5px] font-semibold text-fg-2">
-                {g.title}
-              </h2>
-              <ul className={cn(SURFACE, "overflow-hidden")}>
-                {sections
-                  .filter((x) => x.group === g.id)
-                  .map((x, i) => {
-                    const Icon = SECTION_ICON[x.id];
-                    const sum = summaries[x.id];
-                    const wrong = withError.has(x.id);
-                    return (
-                      <li key={x.id} className={cn(i > 0 && "border-t border-line")}>
-                        <button
-                          type="button"
-                          id={`abrir-${x.id}`}
-                          onClick={() => open(x.id)}
-                          className="group flex min-h-[72px] w-full items-center gap-3.5 px-4 py-3 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover active:bg-hover sm:px-5"
-                        >
-                          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken text-ink">
-                            <Icon className="size-5" />
-                          </span>
-                          <span className="grid min-w-0 flex-1 gap-0.5">
-                            <b className="text-[15.5px] font-semibold leading-tight text-ink">{x.label}</b>
-                            <span className={cn("line-clamp-2 text-[13px] leading-snug", wrong ? "font-medium text-danger" : "text-fg-2")}>
-                              {wrong ? "Confira os campos deste assunto" : sum.text}
-                            </span>
-                          </span>
-                          {(wrong || sum.todo) && (
-                            <span className={cn("size-2.5 shrink-0 rounded-full", wrong ? "bg-coral" : "bg-amber")}>
-                              <span className="sr-only">{wrong ? "Com erro" : "Falta preencher"}</span>
-                            </span>
-                          )}
-                          <ChevronRight className="size-[18px] shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </section>
-          ))
+          <StoreHub
+            sections={sections}
+            icons={SECTION_ICON}
+            summaries={summaries}
+            wrong={withError}
+            look={{ name, logoUrl: logoUrl || null, coverUrl: coverUrl || null, color }}
+            hours={hours}
+            onOpen={open}
+          />
         ) : (
           // computador: troca de assunto sem voltar para a lista
           <nav className="flex flex-wrap gap-1.5 max-lg:hidden" aria-label="Assuntos">
@@ -1004,7 +981,11 @@ export function StoreForm({
               onChange={setServices}
               icon={<Wrench />}
               title="Minha loja presta serviços"
-              text="Lavajato, salão, instalação, conserto, aulas… O cliente escolhe o serviço sem quantidade e diz o melhor dia e horário."
+              text={
+                SERVICE_CATEGORY_SLUGS.has(category?.slug ?? "") && !services
+                  ? "Sua categoria já é de serviços: não precisa ligar."
+                  : "Lavajato, salão, instalação, conserto, aulas… O cliente escolhe o serviço sem quantidade e diz o melhor dia e horário."
+              }
             />
             <OptionCard
               name="catalogOnRequest"
@@ -1028,31 +1009,25 @@ export function StoreForm({
         </FormSection>
         </div>
 
-        {/* na lista, a barra só aparece quando há o que salvar ou um aviso */}
+        {/* a barra só aparece quando há o que salvar ou um aviso */}
         <div
-          hidden={section === null && !dirty && !pending && !state?.message}
-          className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-[26px] bg-card p-2 pl-5 shadow-pop lg:bottom-4"
+          hidden={!dirty && !pending && !message}
+          className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex min-h-16 items-center gap-3 rounded-[28px] bg-card p-2 pl-5 shadow-pop motion-safe:animate-[fade-up_.35s_var(--ease-soft)_both] lg:bottom-4"
         >
           <div className="min-w-0 flex-1">
-            {state?.message && (!state.ok || !dirty) ? (
-              <FormMessage state={state} />
-            ) : dirty ? (
-              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+            {message && (!message.ok || !dirty) ? (
+              <FormMessage state={message} />
+            ) : (
+              <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
                 <span className="size-2 shrink-0 rounded-full bg-amber" aria-hidden />
                 Alterações não salvas
-              </p>
-            ) : (
-              <p className="flex items-center gap-2 text-[13px] text-fg-2">
-                <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-mint text-white">
-                  <Check className="size-2.5" strokeWidth={3.5} />
-                </span>
-                Tudo salvo
               </p>
             )}
           </div>
           <button
             type="submit"
             disabled={pending || !dirty}
+            hidden={!pending && !dirty}
             className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink transition-[transform,opacity] active:scale-[.98] disabled:opacity-35"
           >
             {pending ? (

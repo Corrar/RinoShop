@@ -62,7 +62,8 @@ const SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 // a semana do comércio começa na segunda
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
-const slotText = (slots: [string, string][]) =>
+/** "08:00 às 11:00 e 13:00 às 18:00" */
+export const slotText = (slots: [string, string][]) =>
   slots.some(([a, b]) => a === b) ? "24 horas" : slots.map(([a, b]) => `${a} às ${b}`).join(" e ");
 
 /** "Seg a sex, 08:00 às 18:00 · Sáb, 08:00 às 12:00"; null = sem horário */

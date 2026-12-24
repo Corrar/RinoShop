@@ -27,8 +27,10 @@ export function DeliveryZonesEditor({
   onChange: (zones: DeliveryZone[], only: boolean) => void;
 }) {
   // bairros da cidade + os que a loja já tinha (mesmo que tenham saído da lista)
+  // guardados desde o começo: apagar a taxa para digitar outra não pode tirar o bairro do que é salvo
+  const [own] = useState(() => zones.map((z) => z.neighborhood));
   const names = [...neighborhoods];
-  for (const z of zones) if (!names.some((n) => hoodKey(n) === hoodKey(z.neighborhood))) names.push(z.neighborhood);
+  for (const o of own) if (!names.some((n) => hoodKey(n) === hoodKey(o))) names.push(o);
   const [text, setText] = useState<Record<string, string>>(() =>
     Object.fromEntries(zones.map((z) => [hoodKey(z.neighborhood), centsToInput(z.fee)])),
   );

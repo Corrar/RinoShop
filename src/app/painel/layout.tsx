@@ -36,6 +36,7 @@ import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
+import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
 import { logout } from "./conta/actions";
@@ -246,7 +247,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoSuffix="empresas"
       logoHref="/painel"
     >
-      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} />
+      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
       {children}
     </AppShell>
   );

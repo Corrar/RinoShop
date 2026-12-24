@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attentionItems, type AttentionInput } from "@/lib/painel-attention";
 
 const calm: AttentionInput = {
-  newOrders: 0, pixToCheck: 0, unanswered: 0, soldOut: 0, noPhoto: 0, pendingPayments: 0, alertsOff: false, inApp: false, live: true,
+  pixToCheck: 0, pixOrderId: null, unanswered: 0, soldOut: 0, noPhoto: 0, pendingPayments: 0, alertsOff: false, inApp: false, live: true,
 };
 const keys = (over: Partial<AttentionInput>) => attentionItems({ ...calm, ...over }).map((i) => i.key);
 
@@ -10,15 +10,16 @@ describe("Para resolver (início do painel)", () => {
   it("nada pendente: lista vazia", () => expect(keys({})).toEqual([]));
 
   it("o que faz perder venda vem primeiro", () => {
-    expect(keys({ noPhoto: 3, unanswered: 1, newOrders: 2, pixToCheck: 1, soldOut: 1, pendingPayments: 1, alertsOff: true})).toEqual([
-      "pedidos", "pix", "avisos", "avaliacoes", "esgotados", "pagamento", "fotos",
+    expect(keys({ noPhoto: 3, unanswered: 1, pixToCheck: 1, soldOut: 1, pendingPayments: 1, alertsOff: true })).toEqual([
+      "pix", "avisos", "avaliacoes", "esgotados", "pagamento", "fotos",
     ]);
   });
 
   it("textos no singular e no plural, com destino certo", () => {
-    expect(attentionItems({ ...calm, newOrders: 1 })[0]).toMatchObject({ label: "1 pedido novo esperando", href: "/painel/pedidos", urgent: true });
-    expect(attentionItems({ ...calm, newOrders: 3 })[0].label).toBe("3 pedidos novos esperando");
-    expect(attentionItems({ ...calm, soldOut: 2 })[0]).toMatchObject({ label: "2 itens esgotados", href: "/painel/produtos?filtro=esgotados" });
+    expect(attentionItems({ ...calm, pixToCheck: 1, pixOrderId: "abc" })[0]).toMatchObject({ label: "1 Pix para conferir", href: "/painel/pedidos?pedido=abc", urgent: true });
+    expect(attentionItems({ ...calm, unanswered: 1 })[0].label).toBe("1 avaliação sem resposta");
+    expect(attentionItems({ ...calm, unanswered: 3 })[0].label).toBe("3 avaliações sem resposta");
+    expect(attentionItems({ ...calm, soldOut: 2 })[0]).toMatchObject({ label: "2 itens esgotados", href: "/painel/produtos?filtro=repor" });
   });
 
   it("app da Play Store: nada de pagamento pendente", () => expect(keys({ inApp: true, pendingPayments: 2 })).toEqual([]));

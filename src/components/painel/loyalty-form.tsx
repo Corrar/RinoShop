@@ -265,7 +265,7 @@ export function LoyaltyForm({
               value={style}
               onChange={setStyle}
             />
-            {!coverUrl && <p className="mt-2 text-[12.5px] text-fg-3">Envie uma foto de capa em Loja para usar este visual.</p>}
+            {!coverUrl && <p className="mt-2 text-[12.5px] text-fg-3">Envie uma foto de capa em Minha loja para usar este visual.</p>}
           </Field>
 
           <Field label="Cor" error={err("cardColor")}>

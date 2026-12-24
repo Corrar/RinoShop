@@ -18,11 +18,20 @@ o menu misturava vender, atrair clientes e configurar.
      apontar um campo escondido e travaria o salvar sem explicar.
    - "Presta serviços", "sob consulta" e "garagem" saíram de Entrega para "O que você vende".
    - Taxa por bairro: só os bairros com taxa, e um seletor para colocar outro.
-2. **Início:** vendas e pedidos de hoje, pausar e retomar, "Para resolver" (`lib/painel-attention.ts`),
-   primeiros passos, atalhos e uma linha de desempenho.
+2. **Início:** o cartão do dia (`day-card.tsx`, o único preto da tela) com vendas de hoje, a semana em
+   barras, a fila de pedidos (cada número abre a coluna dele, `?aba=READY`) e a chave de receber pedidos;
+   "Para resolver" (`lib/painel-attention.ts`); o próximo passo; atalhos e visitas da semana.
 3. **Desempenho** (`/painel/desempenho`): os números que estavam no Início. `/painel?ver=…&periodo=…`
    redireciona para lá.
 4. **Menu:** dia a dia (Início, Pedidos, Veículos, Produtos), Loja, Atrair clientes, Acompanhar.
+
+## Visual
+
+- Um destaque por tela: no Início, o cartão do dia; o vermelho cheio só marca pedido esperando.
+- Cada linha mostra a própria coisa: a capa e o logo de verdade, os sete dias da semana.
+- Horários: a semana inteira cabe na tela, e tocar em um dia abre os horários dele.
+- A barra de salvar só aparece quando há o que salvar.
+- "Tudo em dia" só com a loja no ar, sem passo pendente e sem pedido esperando.
 
 ## Regras
 

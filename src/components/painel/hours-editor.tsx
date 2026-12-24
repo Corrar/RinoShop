@@ -1,16 +1,18 @@
 "use client";
 
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import { WEEKDAYS } from "@/lib/constants";
 import type { OpeningHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
+import { slotText } from "@/lib/store-sections";
 import { nextShift } from "./hours-shift";
 
 // Segunda primeiro (como o lojista pensa a semana); domingo por último
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const timeClass =
-  "h-10 w-full min-w-0 rounded-[12px] border border-line-2 bg-card px-2 text-[14px] tabular-nums text-ink outline-none focus:border-ink focus:ring-4 focus:ring-ink/[.06] [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
+  "h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3 text-[16px] tabular-nums text-ink outline-none focus:border-ink focus:ring-4 focus:ring-ink/[.06] [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-50";
 
 export function HoursEditor({
   name,
@@ -21,6 +23,8 @@ export function HoursEditor({
   value: OpeningHours;
   onChange: (v: OpeningHours) => void;
 }) {
+  // a semana inteira cabe na tela; tocar em um dia abre os horários dele
+  const [editing, setEditing] = useState<number | null>(null);
   const setDay = (d: number, slots: [string, string][]) => {
     const next = { ...value };
     if (slots.length) next[String(d)] = slots;
@@ -43,126 +47,126 @@ export function HoursEditor({
     onChange(next);
   };
 
-  return (
-    <div className="grid gap-2">
-      <input type="hidden" name={name} value={JSON.stringify(value)} />
-      {ORDER.map((d) => {
-        const slots = value[String(d)] ?? [];
-        const open = slots.length > 0;
-        const same = slots.some(([a, b]) => a === b);
-        const shift = slots.length < 3 ? nextShift(slots) : null;
-        return (
-          <div
-            key={d}
-            className={cn(
-              "grid gap-3 rounded-[18px] border-[1.5px] px-3.5 py-3 transition-colors sm:grid-cols-[140px_1fr] sm:items-start",
-              open ? "border-line-2 bg-card" : "grid-cols-[minmax(0,1fr)_auto] border-transparent bg-sunken/70",
-            )}
-          >
-            <label className="flex h-10 cursor-pointer items-center gap-3">
-              <span className="relative inline-flex shrink-0">
-                <input
-                  type="checkbox"
-                  className="peer sr-only"
-                  checked={open}
-                  onChange={(e) => setDay(d, e.target.checked ? [["08:00", "18:00"]] : [])}
-                />
-                <span className="h-6 w-10 rounded-full bg-black/15 transition-colors peer-checked:bg-ink" />
-                <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-spring peer-checked:translate-x-4" />
-              </span>
-              <span className="text-[14px] font-medium text-ink">{WEEKDAYS[d]}</span>
-            </label>
+  const chip = "inline-flex h-10 items-center gap-1.5 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-raised active:scale-[.98]";
 
-            <div className="grid gap-2">
-              {!open && <p className="flex h-10 items-center text-[13.5px] text-fg-3">Fechado</p>}
-              {same &&
-                (slots.length === 1 ? (
-                  <p className="text-[12.5px] font-medium text-mint">Aberto 24 horas (abre e fecha no mesmo horário)</p>
-                ) : (
-                  <p role="status" className="text-[12.5px] font-medium text-danger">
-                    Um dos horários abre e fecha na mesma hora, e isso quer dizer aberto 24 horas. Corrija ou apague esse horário.
-                  </p>
-                ))}
-              {slots.map(([a, b], i) => (
-                <div
-                  key={i}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:max-w-[360px] sm:gap-2"
-                >
-                  <input
-                    type="time"
-                    value={a}
-                    aria-label={`${WEEKDAYS[d]} abre às`}
-                    onChange={(e) => setDay(d, slots.map((s, j) => (j === i ? [e.target.value, s[1]] : s)))}
-                    className={timeClass}
-                  />
-                  <span className="text-xs text-fg-3">até</span>
-                  <input
-                    type="time"
-                    value={b}
-                    aria-label={`${WEEKDAYS[d]} fecha às`}
-                    onChange={(e) => setDay(d, slots.map((s, j) => (j === i ? [s[0], e.target.value] : s)))}
-                    className={timeClass}
-                  />
+  return (
+    <div className="grid gap-3">
+      <input type="hidden" name={name} value={JSON.stringify(value)} />
+      <ul className="-my-2 divide-y divide-line">
+        {ORDER.map((d) => {
+          const slots = value[String(d)] ?? [];
+          const open = slots.length > 0;
+          const day = WEEKDAYS[d];
+          const allDay = slots.length === 1 && slots[0][0] === slots[0][1];
+          // com mais de uma faixa, abrir e fechar na mesma hora é engano: sozinho, quer dizer 24 horas
+          const wrong = slots.length > 1 && slots.some(([a, b]) => a === b);
+          const shift = slots.length < 3 && !allDay ? nextShift(slots) : null;
+          const editingDay = editing === d && open;
+          return (
+            <li key={d} className="py-1">
+              <div className="flex min-h-[56px] items-center gap-3">
+                <label className="flex h-11 shrink-0 cursor-pointer items-center">
+                  <span className="relative inline-flex">
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      checked={open}
+                      aria-label={`${day}: loja abre`}
+                      onChange={(e) => {
+                        setDay(d, e.target.checked ? [["08:00", "18:00"]] : []);
+                        setEditing(e.target.checked ? d : null);
+                      }}
+                    />
+                    <span className="h-7 w-[46px] rounded-full bg-ink/15 transition-colors peer-checked:bg-ink peer-focus-visible:ring-4 peer-focus-visible:ring-ink/15" />
+                    <span className="absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/.25)] transition-transform duration-300 ease-soft peer-checked:translate-x-[18px] peer-checked:bg-on-ink" />
+                  </span>
+                </label>
+                {open ? (
                   <button
                     type="button"
-                    onClick={() => setDay(d, slots.filter((_, j) => j !== i))}
-                    className="grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-danger"
-                    aria-label="Remover horário"
+                    aria-expanded={editingDay}
+                    aria-controls={`horario-${d}`}
+                    onClick={() => setEditing(editingDay ? null : d)}
+                    className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    <Trash2 className="size-4" />
+                    <span className="min-w-0 flex-1 text-[15.5px] font-semibold text-ink">{day}</span>
+                    <span className={cn("max-w-[60%] text-right text-[14.5px] leading-snug tabular-nums", wrong ? "font-semibold text-danger" : "text-fg-2 group-hover:text-ink")}>
+                      {wrong ? "Corrija o horário" : slotText(slots)}
+                    </span>
+                    <ChevronDown className={cn("size-[18px] shrink-0 text-fg-3 transition-transform duration-300 ease-soft", editingDay && "rotate-180")} aria-hidden />
                   </button>
-                </div>
-              ))}
-              {open && (
-                <div className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-0.5">
+                ) : (
+                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-[26px]">
+                    <span className="text-[15.5px] font-medium text-fg-2">{day}</span>
+                    <span className="text-[14.5px] text-fg-3">Fechado</span>
+                  </span>
+                )}
+              </div>
+
+              <div id={`horario-${d}`} hidden={!editingDay} className="grid gap-3 pb-4 pt-1 motion-safe:animate-[fade-up_.3s_var(--ease-soft)_both]">
+                {wrong && (
+                  <p role="status" className="text-[13px] font-medium leading-snug text-danger">
+                    Um dos horários abre e fecha na mesma hora, e isso quer dizer aberto 24 horas. Corrija ou apague esse horário.
+                  </p>
+                )}
+                {slots.map(([a, b], i) => (
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 sm:max-w-[420px]">
+                    <input
+                      type="time"
+                      value={a}
+                      aria-label={`${day} abre às`}
+                      onChange={(e) => setDay(d, slots.map((s, j) => (j === i ? [e.target.value, s[1]] : s)))}
+                      className={timeClass}
+                    />
+                    <span className="text-[13.5px] text-fg-2">até</span>
+                    <input
+                      type="time"
+                      value={b}
+                      aria-label={`${day} fecha às`}
+                      onChange={(e) => setDay(d, slots.map((s, j) => (j === i ? [s[0], e.target.value] : s)))}
+                      className={timeClass}
+                    />
+                    {slots.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setDay(d, slots.filter((_, j) => j !== i))}
+                        className="grid size-10 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-hover hover:text-danger"
+                        aria-label={`Tirar o horário das ${a} às ${b}`}
+                      >
+                        <X className="size-[18px]" />
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-2">
                   {shift && (
-                    <button
-                      type="button"
-                      onClick={() => setDay(d, [...slots, shift].sort((x, y) => x[0].localeCompare(y[0])))}
-                      className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink hover:bg-hover"
-                    >
-                      <Plus className="size-3.5" /> Intervalo
+                    <button type="button" onClick={() => setDay(d, [...slots, shift].sort((x, y) => x[0].localeCompare(y[0])))} className={chip}>
+                      <Plus className="size-4" aria-hidden /> Outro horário
                     </button>
                   )}
-                  {!(same && slots.length === 1) && (
-                    <button
-                      type="button"
-                      onClick={() => setDay(d, [["00:00", "00:00"]])}
-                      aria-label={`${WEEKDAYS[d]}: aberto 24 horas`}
-                      className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink hover:bg-hover"
-                    >
+                  {!allDay && (
+                    <button type="button" onClick={() => setDay(d, [["00:00", "00:00"]])} aria-label={`${day}: aberto 24 horas`} className={chip}>
                       24 horas
                     </button>
                   )}
-                  <span className="inline-flex h-8 items-center gap-1 pl-2 text-xs text-fg-3">
-                    <Copy className="size-3.5" /> Copiar:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => copyToAll(d)}
-                    aria-label={`Copiar horário de ${WEEKDAYS[d]} para todos os dias`}
-                    className="inline-flex h-8 items-center rounded-full px-1.5 text-xs font-semibold text-fg-2 hover:bg-hover hover:text-fg"
-                  >
-                    todos
-                  </button>
                   {d >= 1 && d <= 5 && (
-                    <button
-                      type="button"
-                      onClick={() => copyToWeekdays(d)}
-                      aria-label={`Copiar horário de ${WEEKDAYS[d]} para segunda a sexta`}
-                      className="inline-flex h-8 items-center rounded-full px-1.5 text-xs font-semibold text-fg-2 hover:bg-hover hover:text-fg"
-                    >
-                      seg–sex
+                    <button type="button" onClick={() => copyToWeekdays(d)} aria-label={`Repetir o horário de ${day} de segunda a sexta`} className={chip}>
+                      Repetir seg a sex
                     </button>
                   )}
+                  <button type="button" onClick={() => copyToAll(d)} aria-label={`Repetir o horário de ${day} todos os dias`} className={chip}>
+                    Repetir todo dia
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-      <p className="text-xs text-fg-3">
-        Fecha depois da meia-noite? Coloque, por exemplo, 18:00 até 00:30 — entendemos que vira a madrugada.
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="border-t border-line pt-3.5 text-[13px] leading-snug text-fg-2">
+        Fecha depois da meia-noite? Coloque, por exemplo, 18:00 até 00:30. O app entende que vira a madrugada.
       </p>
     </div>
   );

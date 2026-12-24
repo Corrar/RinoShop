@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getStoreToday } from "@/lib/queries/merchant";
 
 const TAG = `hoje-${randomUUID().slice(0, 8)}`;
-let ownerId = "", storeId = "", otherId = "";
+let ownerId = "", storeId = "", otherId = "", pixId = "";
 const now = new Date("2026-12-24T03:30:00Z"); // 00:30 em SP; ainda 23:30 do dia 23 em MS
 
 beforeAll(async () => {
@@ -24,6 +24,9 @@ beforeAll(async () => {
   await order("2026-12-20T12:00:00Z", 100, { status: "ACCEPTED", payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now }); // na fila, Pix a conferir
   await order("2026-12-20T12:00:00Z", 100, { status: "CANCELLED", payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now });
   await order("2026-12-20T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now, paidAt: now });
+  // concluído, e o cliente disse que pagou: conta enquanto está no quadro (12 h)
+  pixId = (await order("2026-12-19T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now, updatedAt: new Date("2026-12-24T01:00:00Z") })).id;
+  await order("2026-12-10T12:00:00Z", 100, { payment: "PIX", pixKey: "x@y.z", pixClaimedAt: now, updatedAt: new Date("2026-12-22T01:00:00Z") });
   await order("2026-12-24T03:10:00Z", 8000, { storeId: otherId });
 });
 afterAll(async () => {
@@ -34,10 +37,21 @@ afterAll(async () => {
 });
 
 describe("getStoreToday", () => {
-  it("conta o dia no relógio da loja, sem cancelados, e separa fila e Pix a conferir", async () => {
-    expect(await getStoreToday(storeId, "America/Sao_Paulo", now)).toEqual({ orders: 1, revenue: 1000, ordersYesterday: 1, revenueYesterday: 2000, waiting: 1, inProgress: 1, pixToCheck: 1 });
+  it("conta o dia no relógio da loja, sem cancelados, e separa a fila", async () => {
+    const t = await getStoreToday(storeId, "America/Sao_Paulo", now);
+    expect(t).toMatchObject({ waiting: 1, preparing: 1, ready: 0 });
+    expect(t.today).toEqual({ day: "2026-12-24", orders: 1, revenue: 1000 });
+    expect(t.yesterday).toEqual({ day: "2026-12-23", orders: 1, revenue: 2000 });
+    expect(t.week.map((d) => [d.day, d.revenue])).toEqual([
+      ["2026-12-18", 0], ["2026-12-19", 100], ["2026-12-20", 200], ["2026-12-21", 0], ["2026-12-22", 9000], ["2026-12-23", 2000], ["2026-12-24", 1000],
+    ]);
+  });
+  it("Pix a conferir: na fila ou concluído há pouco, e abre o mais antigo", async () => {
+    expect(await getStoreToday(storeId, "America/Sao_Paulo", now)).toMatchObject({ pixToCheck: 2, pixOrderId: pixId });
   });
   it("em MS ainda é ontem: tudo cai no dia 23", async () => {
-    expect(await getStoreToday(storeId, "America/Campo_Grande", now)).toMatchObject({ orders: 2, revenue: 3000, ordersYesterday: 1, revenueYesterday: 9000 });
+    const t = await getStoreToday(storeId, "America/Campo_Grande", now);
+    expect(t.today).toEqual({ day: "2026-12-23", orders: 2, revenue: 3000 });
+    expect(t.yesterday.revenue).toBe(9000);
   });
 });

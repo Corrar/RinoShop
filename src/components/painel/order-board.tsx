@@ -57,6 +57,7 @@ export function OrderBoard({
   storeCity = "Rinópolis - SP",
   service = false,
   openId = null,
+  startTab,
   couriers = [],
   team,
 }: {
@@ -80,6 +81,8 @@ export function OrderBoard({
   renderedAt: number;
   /** "Piacatu - SP": completa o endereço no link do mapa */
   storeCity?: string;
+  /** aba aberta no celular (?aba=…); sem ela, Novos */
+  startTab?: "NEW" | "ACCEPTED" | "READY";
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
   service?: boolean;
 }) {
@@ -93,7 +96,7 @@ export function OrderBoard({
   const [selected, setSelected] = useState<string | null>(() => (openId && initial.some((o) => o.id === openId) ? openId : null));
   const [tab, setTab] = useState<Column>(() => {
     const o = openId ? initial.find((x) => x.id === openId) : undefined;
-    return o && (o.status === "ACCEPTED" || o.status === "READY") ? o.status : "NEW";
+    return o && (o.status === "ACCEPTED" || o.status === "READY") ? o.status : (startTab ?? "NEW");
   });
   const [showDone, setShowDone] = useState(false);
   const sound = useLocalStore(soundStore);
@@ -656,6 +659,8 @@ function OrderCard({
 }: {
   o: BoardOrder;
   now: number;
+  /** aba aberta no celular (?aba=…); sem ela, Novos */
+  startTab?: "NEW" | "ACCEPTED" | "READY";
   /** loja de serviço: "No endereço" e "No local" no lugar de entrega e retirada */
   service?: boolean;
   onOpen: () => void;
