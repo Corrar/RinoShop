@@ -32,7 +32,7 @@ export function DayCard({
   return (
     <section
       aria-labelledby="hoje"
-      className="theme-ink @container relative isolate rounded-[32px] bg-ink p-5 text-white shadow-[0_24px_48px_-28px_rgb(0_0_0/.6)] sm:p-7"
+      className="theme-ink @container relative isolate rounded-[32px] bg-ink p-5 text-on-ink shadow-[0_24px_48px_-28px_rgb(0_0_0/.6)] sm:p-7"
     >
       <h2 id="hoje" className="text-[14px] font-medium tracking-normal text-white/65">
         {label}
