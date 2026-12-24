@@ -15,6 +15,9 @@ describe("quando a verificação automática roda", () => {
   it("loja no ar: reconfere quando muda logo, capa, nome, frase ou descrição", () => {
     const base = { name: "Doceria", tagline: "Doces", description: "", logoUrl: "/a.png", coverUrl: null };
     expect(liveRecheckNeeded(base, { ...base })).toBe(false);
+    // descrição antiga guardada com \r\n: salvar limpa a quebra de linha, e isso não é mudança
+    expect(liveRecheckNeeded({ ...base, description: "a\r\nb" }, { ...base, description: "a\nb" })).toBe(false);
+    expect(liveRecheckNeeded({ ...base, description: "a\r\nb" }, { ...base, description: "a\nc" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, logoUrl: "/b.png" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, coverUrl: "/c.png" })).toBe(true);
     expect(liveRecheckNeeded(base, { ...base, name: "Doceria da Ana" })).toBe(true);

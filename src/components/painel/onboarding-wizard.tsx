@@ -22,7 +22,7 @@ import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { HOME_CITY, type City } from "@/lib/city-search";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
-import { isGarageNiche } from "@/lib/niche-search";
+import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
 import { NicheSearchInput, NicheSearchStatus, useNicheSearch } from "./niche-search-box";
 import {
   ACCOUNT_FIELDS,
@@ -229,7 +229,10 @@ export function OnboardingWizard({
   const [categoryOther, setCategoryOther] = useState("");
   // pesquisa de ramo no topo das categorias (não entra no rascunho)
   const [nicheQuery, setNicheQuery] = useState("");
-  const [services, setServices] = useState(false);
+  // presta serviço: null = a pessoa ainda não mexeu na chave, e vale a sugestão do ramo pesquisado
+  // ("lava-jato" → Automotivo já vem ligado). A sugestão só conta com Automotivo escolhido
+  const [servicesChoice, setServicesChoice] = useState<boolean | null>(null);
+  const [servicesHint, setServicesHint] = useState(false);
   // produtos sob consulta: null = segue a sugestão do ramo (mercado, farmácia…); o lojista pode trocar
   const [onRequestChoice, setOnRequestChoice] = useState<boolean | null>(null);
   // garagem: null = ainda não respondeu; quem pesquisa "garagem" ou "seminovos" já vem com a chave ligada
@@ -375,7 +378,7 @@ export function OnboardingWizard({
   // (a senha nunca entra no rascunho; quem volta digita de novo)
   const draft = useFormDraft(
     "cadastro-empresa",
-    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, services, onRequestChoice, garageChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
+    { ownerName, email, ownerPhone, storeName, categoryIds, otherOn, categoryOther, servicesChoice, servicesHint, onRequestChoice, garageChoice, document, sameNumber, whatsappOwn, address, neighborhood, city },
     {
       ownerName: "",
       email: "",
@@ -384,7 +387,8 @@ export function OnboardingWizard({
       categoryIds: [] as string[],
       otherOn: false,
       categoryOther: "",
-      services: false,
+      servicesChoice: null as boolean | null,
+      servicesHint: false,
       onRequestChoice: null as boolean | null,
       garageChoice: null as boolean | null,
       document: "",
@@ -402,7 +406,8 @@ export function OnboardingWizard({
       categoryIds: setCategoryIds,
       otherOn: setOtherOn,
       categoryOther: setCategoryOther,
-      services: setServices,
+      servicesChoice: setServicesChoice,
+      servicesHint: setServicesHint,
       onRequestChoice: setOnRequestChoice,
       garageChoice: setGarageChoice,
       document: setDocument,
@@ -419,13 +424,14 @@ export function OnboardingWizard({
   const primary = chosen[0];
   const picked = categoryIds.length + (otherOn ? 1 : 0);
   const full = picked >= MAX_CATEGORIES;
-  // Beleza, Saúde e Serviços já são serviço; nas outras (Automotivo, Casa...) a pessoa diz se presta serviço
-  const serviceCategory = chosen.some((c) => c.slug && SERVICE_CATEGORY_SLUGS.has(c.slug));
+  // Beleza, Saúde e Serviços já são serviço (vale a primeira escolhida, como no servidor); nas outras (Automotivo, Casa...) a pessoa diz se presta serviço
+  const serviceCategory = Boolean(primary?.slug && SERVICE_CATEGORY_SLUGS.has(primary.slug));
   const bigCatalog = chosen.some((c) => c.slug && ON_REQUEST_SUGGESTED.has(c.slug));
   const onRequest = bigCatalog && (onRequestChoice ?? true);
   // só o ramo automotivo vê a pergunta
   const automotive = chosen.some((c) => c.slug === "automotivo");
   const garage = automotive && garageChoice === true;
+  const services = servicesChoice ?? (automotive && servicesHint);
   const nicheView = useNicheSearch(nicheQuery, categories);
   const shownCategories = nicheView.ids
     ? nicheView.ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c))
@@ -696,6 +702,7 @@ export function OnboardingWizard({
                         onClick={() => {
                           edit("categories", setCategoryIds)(toggleCategory(categoryIds, c.id, otherOn));
                           if (c.slug === "automotivo" && garageChoice === null && isGarageNiche(nicheQuery)) setGarageChoice(true);
+                          if (c.slug === "automotivo" && !on && !off) setServicesHint(isCarServiceNiche(nicheQuery));
                         }}
                         aria-pressed={on}
                         aria-disabled={off || undefined}
@@ -743,7 +750,7 @@ export function OnboardingWizard({
                   type="button"
                   role="switch"
                   aria-checked={services}
-                  onClick={() => setServices((v) => !v)}
+                  onClick={() => setServicesChoice(!services)}
                   className={cn(
                     "flex items-center gap-3 rounded-[18px] border-[1.5px] p-3.5 text-left transition-colors",
                     services ? "border-ink bg-card" : "border-line-2 hover:border-ink/40",

@@ -124,6 +124,8 @@ model Store {
   /// com dia e horário preferido no pedido. As categorias Beleza, Saúde e Serviços já contam como serviço.
   /// chave Pix para o cliente pagar pelo app, direto para a loja (normalizada; null = desligado)
   pixKey                 String?
+  /// formas de pagamento que a loja aceita no pedido ("PIX,CARD,CASH"; ver parsePayments)
+  payments               String      @default("PIX,CARD,CASH")
   offersServices         Boolean     @default(false)
   /// "produtos sob consulta": loja com muitos itens (mercado, farmácia) que não cadastra o estoque;
   /// a página mostra como perguntar e a caixa "Mande sua lista" (WhatsApp) no lugar do catálogo

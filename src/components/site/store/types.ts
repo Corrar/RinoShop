@@ -3,7 +3,7 @@ import type { StoreSocialLink } from "@/lib/socials";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 import type { CardLook } from "@/lib/loyalty-look";
 import type { StoreKind } from "@/lib/verticals";
-import type { DeliveryZone, OptionGroup } from "@/lib/cart";
+import type { DeliveryZone, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
 import type { EventSource } from "@/lib/constants";
 import type { ServiceQuestion } from "@/lib/service-questions";
@@ -98,6 +98,8 @@ export type StoreBasics = {
   garage?: boolean;
   /** loja de serviço com horário marcado ligado: serviço com duração pode ser marcado com a loja fechada */
   timeBooking?: boolean;
+  /** formas de pagamento que a loja aceita */
+  payments: PaymentMethod[];
   /** a loja recebe Pix pelo app (só o sim/não: a chave nunca vai para a página) */
   pixEnabled?: boolean;
   /** quem está vendo entrou na conta (cupom de uso único só vale com conta) */

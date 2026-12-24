@@ -17,7 +17,8 @@ import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
 import { cleanPriceType, priceText, showQuoteAction } from "@/lib/price-type";
-import { hoodKey, parseZones } from "@/lib/cart";
+import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
+import { oneLine } from "@/lib/multiline";
 import { saleView } from "@/lib/combo";
 import { onSaleAt } from "@/lib/sale-hours";
 import { storeCityNeighborhoods } from "@/lib/neighborhoods";
@@ -66,7 +67,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const store = await getStorePage(slug);
   // sem loja: 404 aqui, antes do streaming, para robôs e checagens receberem o status certo
   if (!store) notFound();
-  const description = (store.tagline ? `${store.tagline}. ` : "") + (store.description || `${store.category.name} em ${store.city}.`);
+  const description = (store.tagline ? `${store.tagline}. ` : "") + (oneLine(store.description) || `${store.category.name} em ${store.city}.`);
   // loja de teste: abre pelo link, mas o Google não indexa
   const robots = store.isTest ? { robots: { index: false, follow: false } } : {};
 
@@ -77,7 +78,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   if (product) {
     const price = priceText({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice });
     const title = `${product.name} · ${price} — ${store.name}`;
-    const text = (product.description || `${product.name} na ${store.name}, em ${store.city}.`).slice(0, 160);
+    const text = (oneLine(product.description) || `${product.name} na ${store.name}, em ${store.city}.`).slice(0, 160);
     // a versão muda com o preço, a foto e o estoque: a imagem guardada na rede não fica velha
     const image = { url: `/og/produto/${product.id}?v=${product.updatedAt.getTime()}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
     return {
@@ -308,6 +309,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     timeBooking:
       storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" &&
       timeBookingOn(parseBooking(store.booking), store.openingHours),
+    payments: parsePayments(store.payments),
     pixEnabled: Boolean(store.pixKey),
     loggedIn: Boolean(user),
     returning,

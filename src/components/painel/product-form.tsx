@@ -31,6 +31,7 @@ import { ComboEditor, type ComboChoice } from "./product-combo";
 import { SaleHoursEditor } from "./product-sale-hours";
 import type { ComboItem } from "@/lib/combo";
 import type { SaleWindow } from "@/lib/sale-hours";
+import { PRODUCT_DESCRIPTION_MAX, oneLine } from "@/lib/multiline";
 
 /** durações que o lojista escolhe (minutos); null = não informar */
 const DURATIONS: (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -246,7 +247,7 @@ export function ProductForm({
               <p className={available ? "line-clamp-2 text-[14.5px] font-semibold text-ink" : "line-clamp-2 text-[14.5px] font-semibold text-fg-2"}>
                 {name || "Nome do produto"}
               </p>
-              {description && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-fg-2">{description}</p>}
+              {description && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-fg-2">{oneLine(description)}</p>}
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[14px]">
                 <b className="font-semibold text-ink">
                   {priceType === "FIXED" ? money(hasPromo ? promoCents : priceCents) : priceText({ price: priceCents, promoPrice: hasPromo ? promoCents : null, priceType })}
@@ -305,15 +306,15 @@ export function ProductForm({
             label="Descrição"
             htmlFor="description"
             error={err("description")}
-            hint={`${services ? "O que está incluso, como funciona…" : "Ingredientes, tamanho, sabores…"} ${description.length}/400`}
+            hint={`${services ? "O que está incluso, uma coisa por linha." : "Ingredientes, tamanho, sabores…"} ${description.length}/${PRODUCT_DESCRIPTION_MAX}`}
           >
             <Textarea
               id="description"
               name="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              maxLength={400}
-              rows={3}
+              maxLength={PRODUCT_DESCRIPTION_MAX}
+              rows={services ? 6 : 4}
             />
           </Field>
           {showPriceType && (

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getCityNeighborhoods } from "@/lib/settings";
 import { findCityByName } from "@/lib/cities";
 import { neighborhoodsFor, withOwnNeighborhood } from "@/lib/neighborhoods";
-import { parseZones } from "@/lib/cart";
+import { parsePayments, parseZones } from "@/lib/cart";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { BigHeader } from "@/components/painel/surface";
@@ -96,6 +96,7 @@ export default async function LojaPage({ searchParams }: PageProps<"/painel/loja
           website: store.website,
           email: store.email,
           pixKey: store.pixKey,
+          payments: parsePayments(store.payments),
           address: store.address,
           neighborhood: store.neighborhood,
           city: `${store.city} - ${store.state}`,

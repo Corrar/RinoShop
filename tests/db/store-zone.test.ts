@@ -93,13 +93,16 @@ describe("pedido na loja de MS", () => {
   });
   it("histórico do cliente, prévia da sacola e relatório levam o fuso da loja", async () => {
     clock(br("15:20"));
+    // os pedidos dos testes acima têm a hora real do banco: compara com o que já havia
+    const hours = async () => (await getOrderInsights(stores.MS.id, null, "America/Campo_Grande")).byHour;
+    const before = await hours();
     const o = await place("MS", null, owner.id);
     await db.order.update({ where: { id: o.id }, data: { createdAt: br("15:20") } });
     expect((await getUserOrders(owner.id)).find((x) => x.id === o.id)?.tz).toBe("America/Campo_Grande");
     expect((await getCartPreview(stores.MS.id, [{ productId: stores.MS.product, qty: 1, options: [] }]))?.store.tz).toBe("America/Campo_Grande");
-    const ms = await getOrderInsights(stores.MS.id, null, "America/Campo_Grande");
-    expect(ms.byHour[14]).toBeGreaterThan(0);
-    expect(ms.byHour[15]).toBe(0);
+    const after = await hours();
+    expect(after[14] - before[14]).toBe(1);
+    expect(after[15] - before[15]).toBe(0);
   });
   it("cartão fidelidade: 1 selo por dia no relógio de lá, também guardando pedido fora de ordem", async () => {
     const customer = await db.user.create({ data: { name: mark, email: `${mark}-selo@teste.local`, passwordHash: "x" }, select: { id: true } });

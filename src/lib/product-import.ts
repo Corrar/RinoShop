@@ -1,3 +1,4 @@
+import { PRODUCT_DESCRIPTION_MAX } from "./multiline";
 import { parseMoney } from "@/lib/format";
 import { normalize } from "@/lib/utils";
 
@@ -135,7 +136,7 @@ export function parseProductSheet(text: string, defaultSection = "Cardápio"): I
       price,
       promoPrice,
       promoGiven: has("promoPrice"),
-      description: get("description").slice(0, 400),
+      description: get("description").slice(0, PRODUCT_DESCRIPTION_MAX),
       section: get("section").replace(/\s+/g, " ").slice(0, 40) || defaultSection,
     });
   });

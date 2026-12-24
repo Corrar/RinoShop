@@ -87,6 +87,12 @@ describe("avaliação sem pedido em loja de serviço", () => {
     expect((await mine()).map((r) => r.rating)).toEqual([3]);
   });
 
+  it("segundo envio igual, com o primeiro já gravado: continua valendo, não diz que foi removida", async () => {
+    expect(await send(barber, { open: "1", rating: "5", comment: "Ótimo" })).toMatchObject({ ok: true });
+    expect(await send(barber, { open: "1", rating: "5", comment: "Ótimo" })).toMatchObject({ ok: true });
+    expect((await mine()).map((r) => r.rating)).toEqual([5]);
+  });
+
   it("quem já avaliou pelo QR não soma uma segunda nota", async () => {
     await send(barber, { visit: await ensureReviewCode(barber), rating: "4" });
     await db.review.updateMany({ where: { userId: ana }, data: { createdAt: new Date(Date.now() - 40 * 86_400_000) } });

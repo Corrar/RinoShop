@@ -1,3 +1,5 @@
+import { cleanMultiline } from "../multiline";
+
 /**
  * Quando a verificação automática roda (sem banco: decidido aqui e testado à parte).
  * - Cadastro: com o agente ligado, espera o passo 3 (logo e frase) para o parecer já ver a
@@ -20,11 +22,15 @@ export function signupVerification(status: string, agentOn: boolean): SignupVeri
   return agentOn ? "after-look" : "now";
 }
 
+/** quebra de linha guardada do jeito antigo (\r\n) não é mudança de texto */
+const same = (k: string, a: string | null, b: string | null) =>
+  k === "description" ? cleanMultiline(a ?? "") === cleanMultiline(b ?? "") : (a ?? "") === (b ?? "");
+
 type Look = { name: string | null; tagline: string | null; description: string | null; logoUrl: string | null; coverUrl: string | null };
 const LIVE_FIELDS = ["name", "tagline", "description", "logoUrl", "coverUrl"] as const;
 
 export function liveRecheckNeeded(before: Look, after: Look): boolean {
-  return LIVE_FIELDS.some((k) => (before[k] ?? "") !== (after[k] ?? ""));
+  return LIVE_FIELDS.some((k) => !same(k, before[k], after[k]));
 }
 
 /**
@@ -37,5 +43,5 @@ export const KEY_FIELDS = [
 export type KeyFields = Record<(typeof KEY_FIELDS)[number], string | null>;
 
 export function keyFieldsChanged(before: KeyFields, after: KeyFields): boolean {
-  return KEY_FIELDS.some((k) => (before[k] ?? null) !== (after[k] ?? null));
+  return KEY_FIELDS.some((k) => !same(k, before[k], after[k]));
 }

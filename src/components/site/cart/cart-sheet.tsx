@@ -105,6 +105,10 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   // (porte grande, pelo longo: as opções escolhidas somam tempo)
   // pedido só de orçamento (projeto, laudo…): sem preço, não pergunta forma de pagamento
   const onlyQuote = quoteOnly(lines);
+  // a escolha fica guardada no aparelho e vale para todas as lojas: aqui só conta se esta aceita.
+  // Loja com uma forma só já vem marcada
+  const payment =
+    store.payments.length === 1 ? store.payments[0] : customer.payment && store.payments.includes(customer.payment) ? customer.payment : null;
   // loja com WhatsApp: o mesmo toque cria o pedido e abre o WhatsApp dela com a mensagem pronta
   const viaWhatsApp = Boolean(whatsappLink(store.whatsapp));
   const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
@@ -214,8 +218,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       neighborhood: checkoutNeighborhood(parts.neighborhood, store.cityNeighborhoods, store.deliveryZones.length > 0 && store.deliveryZonesOnly),
       neighborhoods: store.cityNeighborhoods,
       served: ctx.deliveryServed,
-      payment: onlyQuote ? null : customer.payment,
-      changeFor: !onlyQuote && customer.payment === "CASH" ? customer.changeFor : null,
+      payment: onlyQuote ? null : payment,
+      changeFor: !onlyQuote && payment === "CASH" ? customer.changeFor : null,
       total: totals.total,
     });
   const errors: CheckoutErrors = tried ? checkout() : {};
@@ -335,8 +339,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     if (!idemKey.current) idemKey.current = pendingKey(store.id) || newKey();
     setPendingKey(store.id, idemKey.current);
     // a mensagem usa os itens como estão agora (antes de limpar a sacola)
-    const payment = onlyQuote ? null : customer.payment;
-    const draft = { lines, totals, mode, payment, changeFor: payment === "CASH" ? customer.changeFor : null };
+    const paid = onlyQuote ? null : payment;
+    const draft = { lines, totals, mode, payment: paid, changeFor: paid === "CASH" ? customer.changeFor : null };
     // pedido criado: mostra a confirmação aqui ou, com a sacola já fechada, num aviso com o link
     const confirmPlaced = (p: Placed) => {
       if (onScreen.current) return setPlaced(p);
@@ -361,7 +365,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         useReward: ctx.reward.applied,
         neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
-        payment,
+        payment: paid,
         changeFor: draft.changeFor,
         expectedTotal: totals.total,
         ...(useTime ? { expectedMinutes: bookMinutes } : {}),
@@ -793,9 +797,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         {/* PAGAMENTO (o pedido só de orçamento combina depois, com o valor) */}
         {!onlyQuote && (
         <Block title="Pagamento" field="payment" error={errors.payment} hint={store.kind === "service" ? "Pago direto para a loja, no atendimento." : "Pago direto para a loja, na entrega ou retirada."}>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Forma de pagamento">
-            {PAYMENTS.map((p) => {
-              const active = customer.payment === p.id;
+          <div className={cn("grid gap-2", ["grid-cols-1", "grid-cols-2", "grid-cols-3"][store.payments.length - 1])} role="radiogroup" aria-label="Forma de pagamento">
+            {PAYMENTS.filter((p) => store.payments.includes(p.id)).map((p) => {
+              const active = payment === p.id;
               return (
                 <button
                   key={p.id}
@@ -815,7 +819,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   )}
                   <p.icon className={cn("mb-1.5 size-5", active ? "text-ink" : "text-fg-2")} strokeWidth={2} />
                   {p.label}
-                  {/* a linha de baixo existe nos três para os nomes ficarem na mesma altura */}
+                  {/* a linha de baixo existe em todos para os nomes ficarem na mesma altura */}
                   <span className="mt-0.5 h-[14px] text-[11px] font-medium leading-[14px] text-fg-2">
                     {p.id === "CARD" ? (mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega") : p.id === "PIX" && store.pixEnabled ? "pelo app" : ""}
                   </span>
@@ -823,12 +827,12 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
               );
             })}
           </div>
-          {customer.payment === "PIX" && store.pixEnabled && (
+          {payment === "PIX" && store.pixEnabled && (
             <p className="mt-3 rounded-[14px] bg-sunken p-3.5 text-[13px] leading-snug text-fg-2">
               Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja.
             </p>
           )}
-          {customer.payment === "CASH" && (
+          {payment === "CASH" && (
             <div data-field="changeFor" className="mt-3 rounded-[14px] bg-sunken p-3.5">
               <label className="text-[13px] font-medium text-fg-2" htmlFor="rs-change">
                 Troco para quanto?
