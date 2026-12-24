@@ -15,6 +15,10 @@ describe("scrubUrl", () => {
     expect(scrubUrl("https://vitraa.com.br/equipe/loja")).toBe("https://vitraa.com.br/equipe/loja");
   });
 
+  it("o código do QR code de avaliação da loja também sai", () => {
+    expect(scrubUrl("https://vitraa.com.br/loja/x/avaliar?c=ab23cd45ef&mudar=1")).toBe("https://vitraa.com.br/loja/x/avaliar?mudar=1");
+  });
+
   it("URL estranha passa sem quebrar", () => {
     expect(scrubUrl("não é url")).toBe("não é url");
   });

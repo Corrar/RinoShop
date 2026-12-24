@@ -10,7 +10,7 @@ import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
 import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
 import { isStaffOf, recalcStoreRating, reviewableOrder } from "@/lib/ratings";
-import { reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
+import { newVisitBlock, reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
 import { awardReviewStamp } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
 import { reviewPhotoCheck } from "@/lib/review-photo/server";
@@ -69,7 +69,7 @@ const reviewSchema = z.object({
   comment: z.string().trim().max(600, "Máximo de 600 caracteres").default(""),
 });
 
-const NOT_BUYER = "Só quem já comprou nesta loja pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada. Comprou no balcão? Use o QR code de avaliação da loja.";
+const NOT_BUYER = "Só quem já comprou nesta loja pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
 const OLD_CODE = "Este QR code de avaliação não vale mais. Peça o novo para a loja.";
 const REMOVED = "Esta avaliação foi removida por não seguir as regras do Vitraa.";
 
@@ -113,8 +113,9 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
   const order = prev || parsed.data.reviewId || byVisit ? null : await reviewableOrder(user.id, storeId, parsed.data.orderId || null);
   if (byVisit) {
     if (!(await reviewCodeOk(storeId, visit))) return { ok: false, message: OLD_CODE };
-    const perIp = await rateLimit(`review-visit:${storeId}:${await clientIp()}`, VISIT_REVIEWS_PER_IP, 24 * 60 * 60);
-    if (!perIp.ok) return { ok: false, message: "Muitas avaliações desta mesma internet hoje. Tente pelos dados do celular ou amanhã." };
+    const block = await newVisitBlock(user.id, storeId);
+    if (block === "removed") return { ok: false, message: REMOVED };
+    if (block) return { ok: false, message: "Você já avaliou esta compra. Escaneie o QR code de novo para mudar a nota." };
   } else if (!prev && !order) return { ok: false, message: NOT_BUYER };
 
   // foto: guardada só depois de saber que a pessoa pode avaliar
@@ -130,6 +131,11 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
       if (e instanceof UploadError) return { ok: false, message: e.message };
       throw e;
     }
+  }
+  // por último: envio que não deu certo não gasta o limite de quem usa o mesmo Wi-Fi
+  if (byVisit && !(await rateLimit(`review-visit:${storeId}:${await clientIp()}`, VISIT_REVIEWS_PER_IP, 24 * 60 * 60)).ok) {
+    if (photo) await deleteUpload(photo.url);
+    return { ok: false, message: "Muitas avaliações desta mesma internet hoje. Tente pelos dados do celular ou amanhã." };
   }
   const photoData = photo ? { photoUrl: photo.url, photoStatus: "PENDING" } : dropPhoto ? { photoUrl: null, photoStatus: null } : {};
 

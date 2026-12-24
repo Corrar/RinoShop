@@ -36,7 +36,9 @@ export default async function StoreVisitReviewPage(props: PageProps<"/loja/[slug
 
   const target = user ? await visitReviewTarget(user.id, store.id, code) : (await reviewCodeOk(store.id, code)) ? null : ({ kind: "blocked", why: "code" } as const);
   const blocked = target?.kind === "blocked" ? BLOCKED[target.why] : null;
-  const done = target?.kind === "edit" && sp.mudar !== "1" ? target : null;
+  // já tinha avaliado e tocou em outra nota antes de entrar: abre para mudar, com a nota nova escolhida
+  const changing = target?.kind === "edit" && nota > 0 && nota !== target.rating;
+  const done = target?.kind === "edit" && sp.mudar !== "1" && !changing ? target : null;
   const stamp = Boolean(user && target?.kind === "new" && (await reviewStampOffer(target.orderId, user.id)));
 
   return (
@@ -67,14 +69,15 @@ export default async function StoreVisitReviewPage(props: PageProps<"/loja/[slug
           </div>
         ) : target ? (
           <ReviewForm
-            key={target.kind === "new" ? target.orderId : target.kind === "edit" ? target.reviewId : "visit"}
+            key={target.kind === "new" ? target.orderId : JSON.stringify(target)}
             storeId={store.id}
-            target={target as Exclude<typeof target, { kind: "blocked" }>}
+            target={(changing ? { ...target, rating: nota } : target) as Exclude<typeof target, { kind: "blocked" }>}
             stampOffer={stamp}
             loggedIn
             isOwner={false}
             loginHref={login()}
             initialRating={nota}
+            doneHref={here({})}
           />
         ) : (
           <div className="grid justify-items-center gap-2 rounded-[22px] bg-card p-6 text-center shadow-float">

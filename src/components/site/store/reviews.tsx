@@ -57,6 +57,7 @@ export function StoreReviews({
   stampOffer = false,
   loginHref,
   initialRating = 0,
+  counterQr,
 }: {
   initialRating?: number;
   storeId: string;
@@ -73,6 +74,8 @@ export function StoreReviews({
   /** avaliar agora vale 1 selo no cartão fidelidade */
   stampOffer?: boolean;
   loginHref: string;
+  /** a loja tem o QR code de avaliação do balcão */
+  counterQr?: boolean;
 }) {
   const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
   const first = reviews.slice(0, VISIBLE);
@@ -154,6 +157,7 @@ export function StoreReviews({
             isOwner={isOwner}
             loginHref={loginHref}
             initialRating={initialRating}
+            counterQr={counterQr}
           />
         </div>
       )}

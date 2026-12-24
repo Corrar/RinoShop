@@ -43,6 +43,16 @@ export type VisitTarget = ReviewTarget | { kind: "visit"; code: string } | { kin
 const RECENT_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * A conta pode gravar uma avaliação NOVA pelo QR? Quem teve avaliação desta loja tirada do ar não volta
+ * por aqui, e a compra que acabou de ser avaliada pelo pedido não ganha uma segunda nota.
+ */
+export async function newVisitBlock(userId: string, storeId: string): Promise<"removed" | "recent" | null> {
+  if (await db.review.count({ where: { userId, storeId, hiddenAt: { not: null } } })) return "removed";
+  const since = new Date(Date.now() - RECENT_MS);
+  return (await db.review.count({ where: { userId, storeId, visitKey: null, createdAt: { gte: since } } })) ? "recent" : null;
+}
+
+/**
  * O que esta conta faz ao escanear o QR: avaliar a visita, avaliar o pedido do app que acabou de
  * retirar (é a mesma compra), mudar o que já avaliou ou nada.
  */
@@ -60,7 +70,7 @@ export async function visitReviewTarget(userId: string, storeId: string, code: s
   if (order && order.doneAt >= since) return { kind: "new", orderId: order.id, number: order.number, doneAt: order.doneAt, tz: order.tz };
   // já avaliou hoje (pelo pedido ou pelo QR) ou já tinha avaliado pelo QR: muda a mesma
   const mine = recent ?? visit;
-  if (!mine) return { kind: "visit", code };
+  if (!mine) return (await newVisitBlock(userId, storeId)) === "removed" ? { kind: "blocked", why: "removed" } : { kind: "visit", code };
   if (mine.hiddenAt) return { kind: "blocked", why: "removed" };
   return (await reviewFormTarget(userId, storeId, null, mine.id)) ?? { kind: "blocked", why: "removed" };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Camera, Loader2, ShoppingBag, Stamp, Star, X } from "lucide-react";
 import { submitReview, type ReviewState } from "@/app/(site)/loja/[slug]/actions";
@@ -38,6 +39,8 @@ export function ReviewForm({
   isOwner,
   loginHref,
   initialRating = 0,
+  doneHref,
+  counterQr = false,
 }: {
   storeId: string;
   /** pedido a avaliar ou avaliação a mudar; null = ainda não comprou aqui */
@@ -49,9 +52,18 @@ export function ReviewForm({
   loginHref: string;
   /** nota já escolhida em "Meus pedidos" (?nota=) */
   initialRating?: number;
+  /** para onde ir depois de publicar ou mudar (padrão: fica na mesma página) */
+  doneHref?: string;
+  /** a loja tem o QR code de avaliação do balcão */
+  counterQr?: boolean;
 }) {
+  const router = useRouter();
   const existing = target?.kind === "edit" ? target : null;
-  const [state, action] = useActionState<ReviewState, FormData>(safeSubmitReview, null);
+  const [state, action] = useActionState<ReviewState, FormData>(async (prev, fd) => {
+    const r = await safeSubmitReview(prev, fd);
+    if (r?.ok && doneHref) router.replace(doneHref, { scroll: false });
+    return r;
+  }, null);
   const [comment, setComment] = useState(existing?.comment ?? "");
   const photo = usePhoto(existing?.photoUrl ?? null);
   const [rating, setRating] = useState(existing?.rating ?? initialRating);
@@ -90,7 +102,11 @@ export function ReviewForm({
         </span>
         <div className="min-w-0">
           <p className="text-[16px] font-semibold leading-tight text-ink">Avalie depois do seu pedido</p>
-          <p className="mt-0.5 text-[14px] leading-snug text-fg-2">Só quem comprou aqui avalia. Comprou no balcão? Aponte a câmera para o QR code de avaliação da loja.</p>
+          <p className="mt-0.5 text-[14px] leading-snug text-fg-2">
+            {counterQr
+              ? "Só quem comprou aqui avalia. Comprou no balcão? Aponte a câmera para o QR code de avaliação da loja."
+              : "Só quem comprou aqui pelo Vitraa avalia. Assim a nota é de cliente de verdade."}
+          </p>
         </div>
       </div>
     );

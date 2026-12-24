@@ -5,6 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, Printer } from "lucide-react";
 import { markKitShared } from "@/app/painel/divulgar/actions";
 
+function print() {
+  // conta como divulgação da loja no checklist do painel
+  markKitShared("print").catch(() => undefined);
+  window.print();
+}
+
 /** Cartaz em folha inteira: abre a impressão quando a imagem termina de carregar */
 export function PrintPoster({ src, downloadHref, alt, width, height }: { src: string; downloadHref: string; alt: string; width: number; height: number }) {
   const img = useRef<HTMLImageElement>(null);
@@ -16,14 +22,10 @@ export function PrintPoster({ src, downloadHref, alt, width, height }: { src: st
     if (img.current?.complete) setState(img.current.naturalWidth ? "ready" : "error");
   }, []);
 
-  function print() {
-    markKitShared("print").catch(() => undefined);
-    window.print();
-  }
   useEffect(() => {
     if (state !== "ready" || opened.current) return;
     opened.current = true;
-    const id = window.setTimeout(() => window.print(), 400);
+    const id = window.setTimeout(print, 400);
     return () => window.clearTimeout(id);
   }, [state]);
 

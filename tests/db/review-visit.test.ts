@@ -30,9 +30,10 @@ const order = async (userId: string, at: Date) =>
     data: { storeId: store, channel: "APP", status: "COMPLETED", number: ++seq, userId, items: [], itemCount: 1, subtotal: 3000, total: 3000, createdAt: at, completedAt: at },
     select: { id: true },
   })).id;
-const send = async (fields: Record<string, string>) => {
+const send = async (fields: Record<string, string>, photo?: File) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries({ storeId: store, ...fields })) fd.set(k, v);
+  if (photo) fd.set("photo", photo);
   return submitReview(null, fd);
 };
 const mine = (userId: string) => db.review.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { rating: true, orderId: true, visitKey: true, comment: true } });
@@ -128,9 +129,54 @@ describe("avaliar pelo balcão", () => {
     expect(await send({ visit: code, rating: "5" })).toMatchObject({ ok: false });
     expect(await mine(ana)).toEqual([]);
   });
+
+  it("foto que não serve não gasta o limite da internet da loja", async () => {
+    for (let i = 0; i < 2; i++) {
+      current = { id: await user(`F${i}`), role: "CUSTOMER" };
+      for (let j = 0; j < 8; j++) expect(await send({ visit: code, rating: "5" }, new File(["isto não é foto"], "x.jpg", { type: "image/jpeg" }))).toMatchObject({ ok: false });
+    }
+    current = { id: ana, role: "CUSTOMER" };
+    expect(await send({ visit: code, rating: "5" })).toMatchObject({ ok: true });
+  });
 });
 
 describe("junto com os pedidos do app", () => {
+  it("avaliação de pedido tirada do ar não volta pelo QR, mesmo dias depois", async () => {
+    const o = await order(ana, new Date(Date.now() - 3 * DAY));
+    await send({ orderId: o, rating: "1", comment: "ofensa" });
+    const { id } = await db.review.findFirstOrThrow({ where: { userId: ana }, select: { id: true } });
+    await hideReview(id);
+    await db.review.update({ where: { id }, data: { createdAt: new Date(Date.now() - 2 * DAY) } });
+    expect(await visitReviewTarget(ana, store, code)).toEqual({ kind: "blocked", why: "removed" });
+    expect(await send({ visit: code, rating: "1", comment: "ofensa" })).toMatchObject({ ok: false });
+    expect(await mine(ana)).toHaveLength(1);
+  });
+
+  it("formulário do balcão aberto antes não grava uma segunda nota da compra já avaliada", async () => {
+    const o = await order(ana, new Date(Date.now() - 3_600_000));
+    await send({ orderId: o, rating: "5" });
+    expect(await send({ visit: code, rating: "5" })).toMatchObject({ ok: false });
+    expect(await mine(ana)).toHaveLength(1);
+  });
+
+  it("avaliou no balcão com o pedido do app ainda aberto: concluído, o pedido não pede outra nota", async () => {
+    const o = await order(ana, new Date(Date.now() - 3_600_000));
+    await db.order.update({ where: { id: o }, data: { status: "READY", completedAt: null } });
+    await send({ visit: code, rating: "4" });
+    await db.order.update({ where: { id: o }, data: { status: "COMPLETED", completedAt: new Date() } });
+    expect(await reviewableOrder(ana, store)).toBeNull();
+    expect(await canAskReview(store, o, ana)).toBe(false);
+    expect(await visitReviewTarget(ana, store, code)).toMatchObject({ kind: "edit", rating: 4 });
+  });
+
+  it("encomenda feita dias antes continua com a sua avaliação", async () => {
+    const o = await order(ana, new Date(Date.now() - 5 * DAY));
+    await send({ visit: code, rating: "4" });
+    await db.review.updateMany({ where: { userId: ana }, data: { createdAt: new Date(Date.now() - 3 * DAY) } });
+    await db.order.update({ where: { id: o }, data: { completedAt: new Date() } });
+    expect(await canAskReview(store, o, ana)).toBe(true);
+  });
+
   it("quem acabou de retirar um pedido do app avalia o pedido, e não uma segunda vez a mesma compra", async () => {
     const o = await order(ana, new Date(Date.now() - 3_600_000));
     expect(await visitReviewTarget(ana, store, code)).toMatchObject({ kind: "new", orderId: o });

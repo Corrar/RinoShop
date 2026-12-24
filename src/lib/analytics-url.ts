@@ -1,5 +1,5 @@
-/** Parâmetros que nunca vão para as métricas de visita: o código do pedido e o destino do login (que o carrega) */
-const PRIVATE_PARAMS = ["t", "next"];
+/** Parâmetros que nunca vão para as métricas de visita: o código do pedido, o destino do login (que o carrega) e o código do QR de avaliação da loja */
+const PRIVATE_PARAMS = ["t", "next", "c"];
 
 /** URL sem os parâmetros privados (para o beforeSend do Analytics e do Speed Insights) */
 export function scrubUrl(raw: string): string {

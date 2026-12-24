@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { OPEN_ORDER_STATUS, orderNumber, orderStatusLabel, type OrderStatus } from "@/lib/constants";
 import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
+import { coversOrder } from "@/lib/ratings";
 import { date, money } from "@/lib/format";
 import { orderSlotText, slotDay } from "@/lib/preferred-slot";
 import { isScheduled } from "@/lib/scheduled-order";
@@ -60,8 +61,7 @@ export default async function OrdersPage() {
   for (const o of orders) {
     if (seen.has(o.storeId) || o.channel !== "APP" || o.status !== "COMPLETED") continue;
     seen.add(o.storeId);
-    // avaliação antiga (da loja, sem pedido) vale para o que foi comprado antes dela
-    const covered = reviews.some((r) => !r.orderId && !r.visitKey && r.storeId === o.storeId && r.createdAt >= (o.completedAt ?? o.createdAt));
+    const covered = reviews.some((r) => r.storeId === o.storeId && coversOrder(r, o));
     if (!rated.has(o.id) && !covered && o.store.status === "ACTIVE") askReview.add(o.id);
   }
 
