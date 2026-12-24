@@ -36,6 +36,34 @@ export function periodStart(days: number | null, now = new Date(), tz: StoreZone
 }
 
 // ---------------------------------------------------------------------------
+// Hoje na loja (início do painel)
+// ---------------------------------------------------------------------------
+/** Pedidos e vendas de hoje e de ontem (relógio da loja, sem cancelados) e o que está na fila agora */
+export async function getStoreToday(storeId: string, tz: StoreZone = DEFAULT_ZONE, now = new Date()) {
+  const today = dayStart(localDayKey(now, tz), tz);
+  const yesterday = new Date(today.getTime() - DAY);
+  const app = { storeId, channel: "APP" };
+  const sold = (createdAt: { gte: Date; lt?: Date }) =>
+    db.order.aggregate({ where: { ...app, status: { not: "CANCELLED" }, createdAt }, _count: { _all: true }, _sum: { total: true } });
+  const [t, y, waiting, inProgress, pixToCheck] = await Promise.all([
+    sold({ gte: today }),
+    sold({ gte: yesterday, lt: today }),
+    db.order.count({ where: { ...app, status: "NEW" } }),
+    db.order.count({ where: { ...app, status: { in: ["ACCEPTED", "READY"] } } }),
+    db.order.count({ where: { ...app, status: { in: ["ACCEPTED", "READY"] }, pixClaimedAt: { not: null }, paidAt: null } }),
+  ]);
+  return {
+    orders: t._count._all,
+    revenue: t._sum.total ?? 0,
+    ordersYesterday: y._count._all,
+    revenueYesterday: y._sum.total ?? 0,
+    waiting,
+    inProgress,
+    pixToCheck,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Resumo de eventos por canal
 // ---------------------------------------------------------------------------
 export type ChannelKey = "HOME" | "SEARCH" | "CATEGORY" | "AD" | "COUPONS" | "DIRECT";

@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronRight } from "lucide-react";
+import type { StoreSection } from "@/lib/store-sections";
 
-export type QualityItem = { key: string; icon: LucideIcon; label: string; href: string; done: boolean };
+export type QualityItem = { key: string; icon: LucideIcon; label: string; section: StoreSection; done: boolean };
 
 /** Anel de progresso (0–1) */
 function Ring({ value }: { value: number }) {
@@ -33,7 +34,7 @@ function Ring({ value }: { value: number }) {
  * "Qualidade da vitrine": o quanto o perfil da loja está completo.
  * Lojas completas convertem mais — cada pendência leva direto à seção certa.
  */
-export function StoreQuality({ items }: { items: QualityItem[] }) {
+export function StoreQuality({ items, onOpen }: { items: QualityItem[]; onOpen: (s: StoreSection) => void }) {
   const done = items.filter((i) => i.done).length;
   const value = items.length ? done / items.length : 1;
   const pending = items.filter((i) => !i.done);
@@ -57,16 +58,17 @@ export function StoreQuality({ items }: { items: QualityItem[] }) {
         <ul className="mt-4 grid gap-1">
           {pending.map((i) => (
             <li key={i.key}>
-              <a
-                href={i.href}
-                className="group flex items-center gap-3 rounded-[16px] py-1.5 pl-1.5 pr-2 text-[13.5px] font-medium text-ink transition-colors hover:bg-hover"
+              <button
+                type="button"
+                onClick={() => onOpen(i.section)}
+                className="group flex w-full items-center gap-3 rounded-[16px] py-1.5 pl-1.5 pr-2 text-left text-[13.5px] font-medium text-ink transition-colors hover:bg-hover"
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-line-2 text-fg-2 transition-colors group-hover:border-ink group-hover:text-ink">
                   <i.icon className="size-[15px]" />
                 </span>
                 <span className="min-w-0 flex-1">{i.label}</span>
                 <ChevronRight className="size-4 text-fg-3 transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-ink" />
-              </a>
+              </button>
             </li>
           ))}
         </ul>

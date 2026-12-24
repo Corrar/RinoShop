@@ -384,7 +384,7 @@ function OnRequestNote({ withOffers }: { withOffers: boolean }) {
             <Link href="/painel/produtos/novo" className={btn("line")}>
               <Plus /> Destacar uma oferta
             </Link>
-            <Link href="/painel/loja#entrega" className={btn("line")}>
+            <Link href="/painel/loja?secao=entrega" className={btn("line")}>
               Mudar em Minha loja
             </Link>
           </div>

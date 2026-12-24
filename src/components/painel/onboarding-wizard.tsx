@@ -1134,7 +1134,7 @@ export function OnboardingLook({
             <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
           </p>
         </div>
-        <StepTitle title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Como aparece”." />
+        <StepTitle title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Minha loja”." />
         <WField label="Frase de destaque" htmlFor="tagline" error={err("tagline")?.[0]} optional hint={`Resume sua loja em poucas palavras · ${tagline.length}/80`}>
           <WInput
             id="tagline"

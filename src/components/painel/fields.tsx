@@ -306,10 +306,13 @@ export function FormSection({
   icon,
   children,
   className,
+  hidden,
 }: {
   id?: string;
   title: ReactNode;
   description?: ReactNode;
+  /** fora da tela, mas ainda no formulário (os campos vão junto no salvar) */
+  hidden?: boolean;
   /** ilustração 3D ao lado do título; prefira `icon` (traço) nas telas novas */
   emoji?: string;
   icon?: ReactNode;
@@ -319,6 +322,7 @@ export function FormSection({
   return (
     <section
       id={id}
+      hidden={hidden}
       className={cn("scroll-mt-32 rounded-[28px] bg-card shadow-float p-5 sm:p-6", className)}
     >
       <div className={cn("mb-5", (emoji || icon) && "flex items-center gap-3.5")}>

@@ -38,9 +38,9 @@ export const STALLED_DAYS = 14;
 export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
   const hours = parseHours(store.openingHours);
   const items: ChecklistItem[] = [
-    { key: "logo", short: "o logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja#visual" },
-    { key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja#visual" },
-    { key: "horarios", short: "os horários", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja#horarios" },
+    { key: "logo", short: "o logo", label: "Envie o logo", hint: "Lojas com logo recebem mais cliques.", done: Boolean(store.logoUrl), href: "/painel/loja?secao=visual" },
+    { key: "capa", short: "a foto de capa", label: "Coloque uma foto de capa", hint: "A fachada ajuda o cliente a te achar.", done: Boolean(store.coverUrl), href: "/painel/loja?secao=visual" },
+    { key: "horarios", short: "os horários", label: "Informe os horários", hint: "Mostramos “Aberto agora” automaticamente.", done: Object.values(hours).some((d) => d.length > 0), href: "/painel/loja?secao=horarios" },
     ...(store.sellsVehicles
       ? [
           {
@@ -74,7 +74,7 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
             href: "/painel/produtos",
           },
         ]),
-    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja#sobre" },
+    { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja?secao=sobre" },
     // cupom vale na sacola, e veículo não passa por ela
     ...(store.sellsVehicles ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
     { key: "divulgar", short: "divulgar a loja (cartaz, status e link)", label: "Divulgue sua loja", hint: "Baixe o cartaz, poste no status ou mande o link.", done: c.shared, href: "/painel/divulgar" },

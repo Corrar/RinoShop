@@ -102,7 +102,7 @@ describe("lembrete semanal", () => {
     expect(p.body).toMatch(/^3 visitas, 2 contatos e 1 pedido\. Próximo passo: /);
     // loja nova sem logo: o primeiro passo que falta do checklist
     expect(p.body).toContain("envie o logo");
-    expect(p).toMatchObject({ url: "/painel/loja#visual", tag: `vitraa-semana-${main}`, quiet: true });
+    expect(p).toMatchObject({ url: "/painel/loja?secao=visual", tag: `vitraa-semana-${main}`, quiet: true });
     // aviso de rotina: urgência normal e validade longa (o celular pode estar desligado)
     expect(sent[0].opts).toMatchObject({ urgency: "normal", TTL: 12 * 3600, timeout: 10_000 });
     expect((await db.store.findUniqueOrThrow({ where: { id: main }, select: { weeklyDigestAt: true } })).weeklyDigestAt).toEqual(NOW);

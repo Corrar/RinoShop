@@ -44,7 +44,7 @@ loja ou conta de demonstração**.
 ## 3. Montar a loja com o lojista
 
 No painel do lojista (`/painel`):
-- **Como aparece**: logo, capa, cor, horários, entrega ou retirada, taxa e tempo de entrega.
+- **Minha loja** (um assunto por tela): logo, capa, cor, horários, entrega ou retirada, taxa e tempo de entrega.
 - **Produtos → Importar planilha**: copie as colunas do Excel/Google Planilhas (Nome, Preço,
   Descrição, Seção, Preço promocional) e cole. Reimportar atualiza preços sem duplicar. Depois,
   coloque as fotos dos mais vendidos.

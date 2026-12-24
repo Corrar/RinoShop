@@ -32,7 +32,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
           {gcal.needsReconnect
             ? "O Google parou de aceitar a conexão, e os atendimentos novos não estão indo para a sua agenda."
             : "O último envio falhou. O Vitraa reenvia no próximo pedido; por enquanto, confira os atendimentos por aqui."}{" "}
-          <Link href="/painel/loja#servico" className="font-semibold text-ink underline underline-offset-2">
+          <Link href="/painel/loja?secao=servico" className="font-semibold text-ink underline underline-offset-2">
             {gcal.needsReconnect ? "Conectar de novo" : "Ver a conexão"}
           </Link>
         </p>

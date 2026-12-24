@@ -126,7 +126,7 @@ digitais pagos por PIX. Por isso, quando o Vitraa abre pelo app Android:
 - as ações de assinar, comprar destaque e gerar novo PIX recusam o pedido
   (voltar para um plano grátis continua liberado: não é compra);
 - o menu e a barra de abas não mostram Destaques nem o selo de pagamento
-  pendente, e a Visão geral troca o atalho de Destaques por Divulgar;
+  pendente, e o Início troca o atalho de Destaques por Divulgar;
 - a tela Plano mostra só o plano atual e o uso, sem lista de planos, preços,
   pagamentos ou aviso de lançamento; o cadastro de empresa não mostra o preço;
 - o lojista continua vendo o plano atual, os limites e os números dos destaques.
