@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { pill } from "../bits";
+import { chip } from "../bits";
 
 export type SortLink = { value: string; label: string; hint?: string; href: string; active: boolean };
 
@@ -48,7 +48,7 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
             aria-selected={o.active}
             onClick={() => setOpen(false)}
             className={cn(
-              "flex items-center gap-3 rounded-[12px] px-3 py-3 transition-colors hover:bg-hover",
+              "flex min-h-11 items-center gap-3 rounded-[12px] px-3 py-2 transition-colors hover:bg-hover md:min-h-0 md:py-3",
             )}
           >
             <span
@@ -60,7 +60,7 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
               {o.active && <Check className="size-3" strokeWidth={3} />}
             </span>
             <span className="grid min-w-0 leading-tight">
-              <span className={cn("text-[15px]", o.active ? "font-medium text-ink" : "text-fg")}>{o.label}</span>
+              <span className={cn("text-[14px] md:text-[15px]", o.active ? "font-medium text-ink" : "text-fg")}>{o.label}</span>
               {o.hint && <span className="truncate text-[12px] text-fg-3">{o.hint}</span>}
             </span>
           </Link>
@@ -77,12 +77,12 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          pill(custom || open),
-          "h-9 gap-1 pl-3.5 pr-2.5",
+          chip(custom || open),
+          "pl-3 pr-2 sm:pl-3.5 sm:pr-2.5",
         )}
       >
         {custom ? current!.label : "Ordenar"}
-        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} strokeWidth={2} />
+        <ChevronDown className={cn("size-3.5 transition-transform sm:size-4", open && "rotate-180")} strokeWidth={2} />
       </button>
 
       {open && (
@@ -98,15 +98,15 @@ export function SortMenu({ options, className }: { options: SortLink[]; classNam
               <div className="absolute inset-0 bg-black/45" />
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute inset-x-0 bottom-0 rounded-t-[16px] bg-card px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3 shadow-pop animate-fade-up [animation-duration:.28s]"
+                className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-card px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3 shadow-pop animate-fade-up [animation-duration:.28s]"
               >
                 <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-2" />
                 <div className="flex items-center justify-between px-3 pb-2">
-                  <b className="text-[18px] font-semibold text-ink">Ordenar por</b>
+                  <b className="text-[16px] font-semibold text-ink">Ordenar por</b>
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="grid size-9 place-items-center rounded-full text-coral hover:bg-coral-soft"
+                    className="hit relative grid size-9 place-items-center rounded-full text-coral hover:bg-coral-soft"
                     aria-label="Fechar"
                   >
                     <X className="size-4" />

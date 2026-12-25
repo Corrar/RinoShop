@@ -12,15 +12,15 @@ export function OrderSteps({ status, mode, service, className }: { status: strin
   const steps = orderStepLabels(mode, service);
   const at = orderStepIndex(status);
   return (
-    <ol className={cn("grid grid-cols-4 gap-1.5", className)} aria-label={`Etapa ${at + 1} de ${steps.length}`}>
+    <ol className={cn("grid grid-cols-4 gap-1 sm:gap-1.5", className)} aria-label={`Etapa ${at + 1} de ${steps.length}`}>
       {steps.map((s, i) => (
         <li key={s} aria-current={i === at ? "step" : undefined}>
-          <span className="block h-[6px] overflow-hidden rounded-full bg-sunken">
+          <span className="block h-[5px] overflow-hidden rounded-full bg-sunken sm:h-[6px]">
             {i <= at && (
               <span className={cn("grow-x block h-full rounded-full", i === at ? "bg-mint" : "bg-ink")} style={{ "--d": i } as CSSProperties} />
             )}
           </span>
-          <span className={cn("mt-1.5 block truncate text-[11.5px]", i === at ? "font-semibold text-ink" : "text-fg-3")}>{s}</span>
+          <span className={cn("mt-1 block truncate text-[11px] max-[359px]:tracking-tight sm:mt-1.5 sm:text-[11.5px]", i === at ? "font-semibold text-ink" : "text-fg-3")}>{s}</span>
         </li>
       ))}
     </ol>
@@ -48,31 +48,31 @@ export function LiveOrderCard(p: LiveOrderCardProps) {
   return (
     <Link
       href={p.href}
-      className="block rounded-[26px] bg-card p-4 text-left shadow-float transition-transform active:scale-[.99] sm:p-5"
+      className="block rounded-[20px] bg-card p-3.5 text-left shadow-float transition-transform active:scale-[.99] sm:rounded-[26px] sm:p-5"
       aria-label={`Pedido em andamento em ${p.storeName}: ${orderStatusLabel(p.status, p.mode, p.service, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}`}
     >
       <span className="flex items-center gap-3">
-        <StoreLogo name={p.storeName} logoUrl={p.logoUrl} color={p.brandColor ?? undefined} size={44} />
+        <StoreLogo name={p.storeName} logoUrl={p.logoUrl} color={p.brandColor ?? undefined} size={44} className="max-sm:size-10! max-sm:text-[14.5px]!" />
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="flex items-center gap-2">
-            <b className="truncate text-[15px] font-semibold text-ink">{p.storeName}</b>
-            <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-mint-soft px-2.5 text-[11.5px] font-semibold text-mint">
+            <b className="truncate text-[14px] font-semibold text-ink sm:text-[15px]">{p.storeName}</b>
+            <span className="inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full bg-mint-soft px-2 text-[11px] font-semibold text-mint sm:h-6 sm:px-2.5 sm:text-[11.5px]">
               <span className="live-pulse" aria-hidden />
               Ao vivo
             </span>
           </span>
-          <small className="mt-0.5 truncate text-[12.5px] text-fg-2">
+          <small className="mt-0.5 truncate text-[12px] text-fg-2 sm:text-[12.5px]">
             {orderNumber(p.number)}
             {p.mode && <> · {p.mode === "DELIVERY" ? deliveryLabel(kind) : pickupLabel(kind)}</>}
             {p.scheduledWhen && <> · {p.scheduledWhen}</>}
           </small>
         </span>
-        <ChevronRight className="size-5 shrink-0 text-fg-3" />
+        <ChevronRight className="size-[18px] shrink-0 text-fg-3 sm:size-5" />
       </span>
-      <span className="mt-3 block text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink">
+      <span className="mt-2.5 block text-[16px] font-bold leading-tight tracking-[-0.02em] text-ink sm:mt-3 sm:text-[19px]">
         {orderStatusLabel(p.status, p.mode, p.service, Boolean(p.leadTimeDays), Boolean(p.scheduledWhen))}
       </span>
-      <OrderSteps status={p.status} mode={p.mode} service={p.service} className="mt-2.5" />
+      <OrderSteps status={p.status} mode={p.mode} service={p.service} className="mt-2 sm:mt-2.5" />
     </Link>
   );
 }

@@ -85,30 +85,30 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
         aria-labelledby={titleId}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[28px] bg-bg text-left shadow-2xl outline-none sm:rounded-[28px]"
+        className="flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[20px] bg-bg text-left shadow-2xl outline-none sm:rounded-[28px]"
       >
-        <header className="flex items-start gap-3 px-5 pb-2 pt-5 sm:px-6">
+        <header className="flex items-start gap-3 px-4 pb-1.5 pt-4 sm:px-6 sm:pb-2 sm:pt-5">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+            <h2 id={titleId} className="text-[16px] font-semibold sm:text-[20px] leading-tight tracking-[-0.02em] text-ink">
               {TITLES[target]}
             </h2>
-            {!done && <p className="mt-1 text-[13.5px] leading-snug text-fg-2">Por que {what} não deveria estar no Vitraa?</p>}
+            {!done && <p className="mt-0.5 text-[12.5px] leading-snug sm:mt-1 sm:text-[13.5px] text-fg-2">Por que {what} não deveria estar no Vitraa?</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={pending}
             aria-label="Fechar"
-            className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink"
+            className="hit relative grid size-9 shrink-0 sm:size-10 place-items-center rounded-full border-[1.5px] border-line-2 text-ink transition-colors hover:border-ink"
           >
-            <X className="size-5" />
+            <X className="size-[18px] sm:size-5" />
           </button>
         </header>
 
         {done ? (
           <div className="grid justify-items-center gap-3 px-6 pb-7 pt-4 text-center">
             <CheckCircle2 className="size-10 text-mint" aria-hidden />
-            <p role="status" className="max-w-sm text-[15px] leading-snug text-ink">
+            <p role="status" className="max-w-sm text-[14px] sm:text-[15px] leading-snug text-ink">
               {state.message}
             </p>
             <button
@@ -120,16 +120,16 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
             </button>
           </div>
         ) : (
-          <form ref={formRef} action={action} className="min-h-0 overflow-y-auto px-5 pb-5 sm:px-6">
+          <form ref={formRef} action={action} className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-5">
             <input type="hidden" name="target" value={target} />
             <input type="hidden" name="id" value={id} />
-            <fieldset className="mt-2 grid gap-1.5">
+            <fieldset className="mt-1.5 grid gap-1 sm:mt-2 sm:gap-1.5">
               <legend className="sr-only">Motivo</legend>
               {REPORT_REASONS.map((r) => (
                 <label
                   key={r.code}
                   className={cn(
-                    "flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2 text-[14.5px] text-ink transition-colors",
+                    "flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2 text-[13.5px] text-ink sm:text-[14.5px] transition-colors",
                     reason === r.code ? "bg-sunken font-semibold" : "hover:bg-hover",
                   )}
                 >
@@ -146,7 +146,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
                 </label>
               ))}
             </fieldset>
-            <label className="mt-4 block text-[13.5px] font-medium text-fg-2" htmlFor={`${titleId}-details`}>
+            <label className="mt-3 block text-[12.5px] sm:mt-4 sm:text-[13.5px] font-medium text-fg-2" htmlFor={`${titleId}-details`}>
               {reason === "OTHER" ? "Conte o que aconteceu" : "Quer contar mais? (opcional)"}
             </label>
             <Textarea
@@ -157,7 +157,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
               className="mt-1.5 min-h-20"
               aria-invalid={Boolean(state?.errors?.details)}
             />
-            <p className="mt-2 text-[12.5px] leading-snug text-fg-3">
+            <p className="mt-2 text-[12px] leading-snug sm:text-[12.5px] text-fg-3">
               Quem foi denunciado não fica sabendo quem denunciou. Denúncia falsa de propósito também quebra as regras.
             </p>
             {state && !state.ok && (
@@ -165,7 +165,7 @@ function ReportDialog({ target, id, onClose }: { target: ReportTarget; id: strin
                 <FormMessage state={state} />
               </div>
             )}
-            <SubmitButton variant="ink" size="lg" className="mt-4 w-full" pendingText="Enviando…">
+            <SubmitButton variant="ink" size="lg" className="mt-3 w-full sm:mt-4" pendingText="Enviando…">
               Enviar denúncia
             </SubmitButton>
           </form>

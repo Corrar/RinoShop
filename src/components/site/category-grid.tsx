@@ -5,7 +5,7 @@ import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { CategoryPager } from "./category-pager";
 import { Emoji } from "@/components/brand/emoji";
-import { pill } from "./bits";
+import { CHIP_RAIL, chip } from "./bits";
 
 type Cat = Pick<CategoryWithCount, "slug" | "name" | "color" | "icon">;
 
@@ -19,8 +19,8 @@ export function CategoryArt({ category, className }: { category: Cat; className?
 }
 
 const tile =
-  "grid aspect-square w-full max-w-[64px] place-items-center rounded-[18px] bg-card shadow-float transition-[box-shadow,transform] duration-200 group-hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] group-active:scale-95 sm:max-w-[72px]";
-const label = "line-clamp-2 text-center text-[11.5px] leading-[1.2] text-fg sm:text-[12px]";
+  "grid aspect-square w-full max-w-[54px] place-items-center rounded-[16px] bg-card shadow-float transition-[box-shadow,transform] duration-200 group-hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] group-active:scale-95 sm:max-w-[72px] sm:rounded-[18px]";
+const label = "line-clamp-3 text-center text-[11px] leading-[1.2] text-fg sm:line-clamp-2 sm:text-[12px]";
 
 /**
  * Grade de categorias estilo iFood: ilustração sobre quadrado cinza-claro
@@ -44,7 +44,7 @@ export function CategoryGrid({
   return (
     <div
       className={cn(
-        "grid grid-cols-5 gap-x-1.5 gap-y-3.5 sm:grid-cols-[repeat(auto-fill,minmax(84px,1fr))] sm:gap-x-2",
+        "grid grid-cols-5 gap-x-1.5 gap-y-3 sm:gap-y-3.5 sm:grid-cols-[repeat(auto-fill,minmax(84px,1fr))] sm:gap-x-2",
         className,
       )}
     >
@@ -56,7 +56,7 @@ export function CategoryGrid({
           className={cn("group flex flex-col items-center gap-1.5", cut != null && i >= cut && "max-sm:hidden")}
         >
           <span className={cn(tile, active === c.slug && "ring-[1.5px] ring-ink")}>
-            <CategoryArt category={c} className="text-[30px] sm:text-[34px]" />
+            <CategoryArt category={c} className="text-[26px] sm:text-[34px]" />
           </span>
           <span className={label}>{c.name}</span>
         </Link>
@@ -64,7 +64,7 @@ export function CategoryGrid({
       {cut != null && (
         <Link href={moreHref} className="group flex flex-col items-center gap-1.5 sm:hidden">
           <span className={tile}>
-            <LayoutGrid className="size-6 text-fg-2" strokeWidth={2} />
+            <LayoutGrid className="size-5 text-fg-2" strokeWidth={2} />
           </span>
           <span className={label}>Ver mais</span>
         </Link>
@@ -83,7 +83,7 @@ export function shortCategoryName(name: string) {
 /**
  * Atalhos de categoria: blocos claros flutuantes com a ilustração 3D
  * grande. No celular a 1ª página abre com 2 blocos largos (nome à esquerda,
- * ilustração grande à direita) + 4 quadrados; as próximas, 8 quadrados,
+ * ilustração grande à direita) + 4 menores; as próximas, 8 menores,
  * paginadas com bolinhas. No desktop vira uma grade simples.
  */
 export function CategoryTiles({ categories, className }: { categories: Cat[]; className?: string }) {
@@ -104,23 +104,23 @@ export function CategoryTiles({ categories, className }: { categories: Cat[]; cl
                 href={`/categoria/${c.slug}`}
                 title={c.name}
                 className={cn(
-                  "press group relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-[18px] bg-card px-1 pb-1.5 pt-2 shadow-float transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] sm:aspect-[1/0.9]",
-                  big
-                    ? "max-sm:col-span-2 max-sm:aspect-[2.1/1] max-sm:items-start max-sm:justify-start max-sm:px-3 max-sm:pt-2.5"
-                    : "aspect-square",
+                  "press group relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[16px] bg-card px-0.5 pb-1 pt-1.5 shadow-float transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] max-sm:min-h-[68px] sm:aspect-[1/0.9] sm:gap-1 sm:rounded-[18px] sm:px-1 sm:pb-1.5 sm:pt-2",
+                  big && "max-sm:col-span-2 max-sm:items-start max-sm:justify-start max-sm:px-3 max-sm:pt-2",
                 )}
               >
                 <CategoryArt
                   category={c}
                   className={cn(
                     "transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[44px]",
-                    big ? "text-[36px] max-sm:absolute max-sm:-bottom-1 max-sm:right-1 max-sm:text-[58px] max-sm:rotate-[-6deg]" : "text-[36px]",
+                    big ? "max-sm:absolute max-sm:-bottom-1 max-sm:right-1 max-sm:rotate-[-6deg] max-sm:text-[46px]" : "max-sm:text-[28px]",
                   )}
                 />
                 <span
                   className={cn(
-                    "line-clamp-1 w-full text-center text-[11px] font-medium leading-tight text-ink sm:text-[12.5px]",
-                    big && "max-sm:relative max-sm:w-auto max-sm:text-left max-sm:text-[14px] max-sm:font-semibold",
+                    "w-full text-center font-medium text-ink sm:line-clamp-1 sm:text-[12.5px] sm:leading-tight",
+                    big
+                      ? "max-sm:relative max-sm:line-clamp-2 max-sm:w-auto max-sm:text-left max-sm:text-[13.5px] max-sm:font-semibold max-sm:leading-tight"
+                      : "max-sm:line-clamp-2 max-sm:shrink-0 max-sm:text-[11px] max-sm:leading-[1.15]",
                   )}
                 >
                   {big ? c.name : shortCategoryName(c.name)}
@@ -151,14 +151,13 @@ export function CategoryChips({
   wrap?: boolean;
   className?: string;
 }) {
-  const chip = "h-10 px-4";
   return (
-    <div className={cn("no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", wrap && "lg:flex-wrap", className)}>
+    <div className={cn("no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0", CHIP_RAIL, wrap && "lg:flex-wrap", className)}>
       {allLabel && (
         <Link
           href={hrefFor(null)}
           scroll={false}
-          className={cn(pill(!active), chip)}
+          className={cn(chip(!active), "px-3.5 sm:h-10 sm:px-4")}
         >
           {allLabel}
         </Link>
@@ -171,9 +170,9 @@ export function CategoryChips({
             href={hrefFor(on ? null : c.slug)}
             scroll={false}
             aria-current={on ? "true" : undefined}
-            className={cn(pill(on), chip, "pl-2")}
+            className={cn(chip(on), "pl-2 pr-3.5 sm:h-10 sm:pr-4")}
           >
-            <CategoryArt category={c} className="text-[22px]" />
+            <CategoryArt category={c} className="text-[19px] sm:text-[22px]" />
             {c.name}
           </Link>
         );

@@ -22,23 +22,23 @@ export function StoreInstagram({ posts, username, profileUrl }: Props) {
   if (posts.length === 0) return null;
   const native = posts.every((p) => p.source === "API" && p.imageUrl);
   return (
-    <section id="instagram" aria-labelledby="instagram-title" className="mt-10 scroll-mt-24">
-      <div className="mb-3 flex items-end justify-between gap-3">
+    <section id="instagram" aria-labelledby="instagram-title" className="mt-8 scroll-mt-24 sm:mt-10">
+      <div className="mb-2.5 flex sm:mb-3 items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="instagram-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
+          <h2 id="instagram-title" className="text-[16px] sm:text-[20px] font-semibold tracking-[-0.01em] text-ink">
             No Instagram
           </h2>
           {/* nos links, cada quadro já traz a conta no cabeçalho */}
-          {native && username && <p className="truncate text-[14px] text-fg-2">@{username}</p>}
+          {native && username && <p className="truncate text-[12.5px] text-fg-2 sm:text-[14px]">@{username}</p>}
         </div>
         {profileUrl && (
           <a
             href={profileUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-95"
+            className="hit relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 text-[12.5px] sm:h-9 sm:px-3.5 sm:text-[13.5px] font-semibold text-on-ink transition-transform active:scale-95"
           >
-            <InstagramIcon className="size-4" />
+            <InstagramIcon className="size-[15px] sm:size-4" />
             Seguir
           </a>
         )}
@@ -171,7 +171,7 @@ function Embed({ post, title, position }: { post: PublicInstagramPost; title: st
           href={instagramPostUrl(post.kind, post.shortcode)}
           target="_blank"
           rel="noopener noreferrer"
-          className="absolute inset-0 grid place-items-center content-center gap-2 bg-sunken text-[13.5px] font-medium text-fg-2"
+          className="absolute inset-0 grid place-items-center content-center gap-2 bg-sunken text-[12.5px] sm:text-[13.5px] font-medium text-fg-2"
         >
           <InstagramIcon className="size-7 text-fg-3" />
           Carregando post…

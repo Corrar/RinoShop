@@ -37,7 +37,7 @@ export function CartBar() {
         type="button"
         onClick={openCart}
         aria-label={`${quoteOnly(lines) ? "Ver pedido de orçamento" : "Ver sacola"}: ${items}, total ${estimateText(totals.total, totals.estimate)}`}
-        className="mx-auto flex h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full theme-ink bg-ink px-4 text-on-ink transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.99] md:shadow-pop"
+        className="mx-auto flex h-12 sm:h-[52px] w-full max-w-[560px] items-center gap-3 rounded-full theme-ink bg-ink px-4 text-on-ink transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.99] md:shadow-pop"
       >
         <span ref={bag} data-cart-target className="relative grid size-7 shrink-0 place-items-center">
           <ShoppingBag className="size-[22px]" strokeWidth={2} />
@@ -48,11 +48,11 @@ export function CartBar() {
             {Math.max(1, count)}
           </i>
         </span>
-        <span className="min-w-0 flex-1 text-center text-[15px] font-semibold">
+        <span className="min-w-0 flex-1 text-center text-[14.5px] sm:text-[15px] font-semibold">
           {quoteOnly(lines) ? "Ver orçamento" : "Ver sacola"}
           {!store.open && <span className="font-normal text-white/80"> · loja fechada</span>}
         </span>
-        <b className="w-[84px] shrink-0 text-right text-[15px] font-semibold tabular-nums">{estimateText(total, totals.estimate, true)}</b>
+        <b className="w-[84px] shrink-0 text-right text-[14.5px] sm:text-[15px] font-semibold tabular-nums">{estimateText(total, totals.estimate, true)}</b>
       </button>
     </div>
   );

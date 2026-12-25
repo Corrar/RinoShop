@@ -30,7 +30,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
   // a página da loja tem a barra "Ver sacola" no lugar (como no iFood)
   if (realPath.startsWith("/loja/")) return null;
 
-  const iconCls = "size-[25px]";
+  const iconCls = "size-[22px]";
   const tabs: Tab[] = [
     { key: "home", href: "/", label: "Início", match: (p) => p === "/", icon: (on) => <HomeLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} /> },
     {
@@ -55,7 +55,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
       match: (p) => p.startsWith("/perfil") || p.startsWith("/favoritos") || p.startsWith("/entrar") || p.startsWith("/cadastro"),
       icon: (on) =>
         user ? (
-          <Avatar name={user.name} className={cn("size-[25px] text-[11px] transition-shadow", on && "ring-2 ring-ink")} />
+          <Avatar name={user.name} className={cn("size-[22px] text-[11px] transition-shadow", on && "ring-2 ring-ink")} />
         ) : (
           <UserLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} />
         ),
@@ -68,15 +68,15 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
       className="fixed inset-x-0 bottom-0 z-40 bg-bg/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--color-line)] backdrop-blur-md md:hidden"
       aria-label="Navegação principal"
     >
-      <div className="relative flex h-[60px] items-stretch">
+      <div className="relative flex h-[54px] items-stretch">
         {/* traço da aba ativa: desliza entre as abas */}
         <span
           aria-hidden
           className={cn(
-            "absolute top-0 h-[3px] w-7 rounded-b-full bg-ink transition-[left,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
+            "absolute top-0 h-[2.5px] w-6 rounded-b-full bg-ink transition-[left,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
             activeIndex < 0 && "opacity-0",
           )}
-          style={{ left: `calc(${(Math.max(activeIndex, 0) + 0.5) * (100 / tabs.length)}% - 14px)` }}
+          style={{ left: `calc(${(Math.max(activeIndex, 0) + 0.5) * (100 / tabs.length)}% - 12px)` }}
         />
         {tabs.map((t) => {
           const on = t.match(pathname);
@@ -90,7 +90,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
                 setTap({ from: realPath, to: t.href });
               }}
               className={cn(
-                "press relative flex flex-1 flex-col items-center justify-center gap-[5px] text-[11px] leading-none transition-colors duration-200",
+                "press relative flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors duration-200",
                 on ? "font-semibold text-ink" : "text-fg-2",
               )}
             >

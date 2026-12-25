@@ -12,12 +12,12 @@ export function FavoriteRail({ stores }: { stores: StoreCardData[] }) {
         <Link
           key={s.id}
           href={storeHref(s.slug, "FAVORITES")}
-          className="group flex w-[84px] shrink-0 snap-start flex-col items-center gap-1.5 text-center"
+          className="group flex w-[70px] shrink-0 snap-start flex-col items-center gap-1 sm:w-[84px] sm:gap-1.5 text-center"
         >
-          <StoreAvatar store={s} size={64} dim={closedByHours(s)} />
+          <StoreAvatar store={s} size={64} dim={closedByHours(s)} className="max-sm:size-[52px]! max-sm:text-[19px]!" />
           <span className="grid w-full leading-tight">
-            <span className="truncate text-[12.5px] text-fg">{s.name}</span>
-            <span className="truncate text-[11.5px] text-fg-3">
+            <span className="truncate text-[12px] text-fg sm:text-[12.5px]">{s.name}</span>
+            <span className="truncate text-[11px] text-fg-3 sm:text-[11.5px]">
               {s.open && s.deliveryAvailable && s.deliveryTimeMin ? `${s.deliveryTimeMin} min` : openWord(s)}
             </span>
           </span>

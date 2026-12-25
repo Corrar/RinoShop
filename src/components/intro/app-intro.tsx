@@ -5,7 +5,7 @@ import { WORDMARK_BODY_PATH, WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT, WORDMARK_VIE
 import { Onboarding } from "./onboarding";
 import { OnboardingDesktop } from "./onboarding-desktop";
 import { DesktopSplash } from "./desktop-splash";
-import { ONBOARD_KEY, THEME_COLOR } from "./keys";
+import { ONBOARD_KEY } from "./keys";
 
 /** Tempo da tela vermelha (o balanço da etiqueta termina pouco antes) */
 const SPLASH_MS = 1650;
@@ -50,8 +50,8 @@ export function AppIntro() {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       timers.push(
         window.setTimeout(() => {
+          // a barra do sistema sai do vermelho junto (components/theme/bar-color observa esta marca)
           html.setAttribute("data-splash-out", "");
-          document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", m.getAttribute("data-c") || THEME_COLOR));
           timers.push(
             window.setTimeout(
               () => {

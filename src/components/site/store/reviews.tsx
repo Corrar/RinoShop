@@ -87,46 +87,46 @@ export function StoreReviews({
   const positive = Math.round(((dist[5] + dist[4]) / total) * 100);
 
   return (
-    <section id="avaliacoes" aria-labelledby="avaliacoes-titulo" className="mt-10 scroll-mt-[calc(var(--rs-header,0px)+16px)]">
-      <h2 id="avaliacoes-titulo" className="mb-3 text-[20px] font-semibold text-ink">
+    <section id="avaliacoes" aria-labelledby="avaliacoes-titulo" className="mt-8 scroll-mt-[calc(var(--rs-header,0px)+16px)] sm:mt-10">
+      <h2 id="avaliacoes-titulo" className="mb-2.5 text-[16px] sm:mb-3 sm:text-[20px] font-semibold text-ink">
         Avaliações
       </h2>
 
       {ratingCount === 0 ? (
         // sem avaliações: nada de "— / 5" e barras zeradas
-        <div className="flex items-center gap-3.5 rounded-[22px] bg-card p-5 shadow-float">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-amber/15">
-            <Star className="size-5 fill-amber text-amber" />
+        <div className="flex items-center gap-3 rounded-[20px] bg-card p-3.5 sm:gap-3.5 sm:rounded-[22px] sm:p-5 shadow-float">
+          <span className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-full bg-amber/15">
+            <Star className="size-[18px] fill-amber text-amber sm:size-5" />
           </span>
           <span className="min-w-0">
-            <b className="block text-[15px] font-semibold text-ink">Ainda sem avaliações</b>
-            <span className="block text-[13px] text-fg-2">{open ? "Já foi cliente? Dê a primeira nota." : "Quem comprar aqui pode dar a primeira nota."}</span>
+            <b className="block text-[14px] font-semibold text-ink sm:text-[15px]">Ainda sem avaliações</b>
+            <span className="block text-[12.5px] text-fg-2 sm:text-[13px]">{open ? "Já foi cliente? Dê a primeira nota." : "Quem comprar aqui pode dar a primeira nota."}</span>
           </span>
         </div>
       ) : (
-        <div className="grid gap-4 rounded-[22px] bg-card p-5 shadow-float sm:grid-cols-[200px_1fr]">
+        <div className="grid gap-3 rounded-[20px] bg-card p-3.5 shadow-float sm:grid-cols-[200px_1fr] sm:gap-4 sm:rounded-[22px] sm:p-5">
           <div className="flex flex-col items-center justify-center text-center">
             <div className="flex items-end gap-1.5">
-              <span className="text-[48px] font-bold leading-none tracking-[-0.04em] text-ink">
+              <span className="text-[34px] font-bold sm:text-[48px] leading-none tracking-[-0.04em] text-ink">
                 {ratingCount ? ratingText(ratingAvg) : "—"}
               </span>
-              <span className="pb-1 text-[14px] text-fg-2">/ 5</span>
+              <span className="pb-0.5 text-[13px] text-fg-2 sm:pb-1 sm:text-[14px]">/ 5</span>
             </div>
-            <span className="mt-2 inline-flex gap-0.5" role="img" aria-label={`${ratingText(ratingAvg)} de 5`}>
+            <span className="mt-1.5 inline-flex gap-0.5 sm:mt-2" role="img" aria-label={`${ratingText(ratingAvg)} de 5`}>
               {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} className={cn("size-[18px]", n <= Math.round(ratingAvg) ? "fill-amber text-amber" : "fill-line-2 text-line-2")} />
+                <Star key={n} className={cn("size-4 sm:size-[18px]", n <= Math.round(ratingAvg) ? "fill-amber text-amber" : "fill-line-2 text-line-2")} />
               ))}
             </span>
-            <div className="mt-1 text-[13px] text-fg-2">
+            <div className="mt-1 text-[12.5px] text-fg-2 sm:text-[13px]">
               {ratingCount} {ratingCount === 1 ? "avaliação" : "avaliações"}
             </div>
           </div>
   
-          <div className="grid content-center gap-2">
+          <div className="grid content-center gap-1.5 sm:gap-2">
             {([5, 4, 3, 2, 1] as const).map((n) => {
               const pct = Math.round((dist[n] / total) * 100);
               return (
-                <div key={n} className="flex items-center gap-3 text-[13px]">
+                <div key={n} className="flex items-center gap-3 text-[12.5px] sm:text-[13px]">
                   <span className="inline-flex w-7 items-center gap-0.5 text-fg-2">
                     {n}
                     <Star className="size-3 fill-amber text-amber" />
@@ -142,7 +142,7 @@ export function StoreReviews({
               );
             })}
             {ratingCount > 0 && (
-              <p className="mt-1.5 text-[13px] text-fg-2">
+              <p className="mt-1 text-[12.5px] text-fg-2 sm:mt-1.5 sm:text-[13px]">
                 <b className="font-semibold text-mint">{positive}%</b> dos clientes deram 4 ou 5 estrelas
               </p>
             )}
@@ -151,7 +151,7 @@ export function StoreReviews({
       )}
 
       {(target?.kind !== "edit" || editing) && (
-        <div className="mt-4">
+        <div className="mt-3 sm:mt-4">
           <ReviewForm
             key={target ? (target.kind === "new" ? target.orderId : JSON.stringify(target)) : "none"}
             storeId={storeId}
@@ -169,14 +169,14 @@ export function StoreReviews({
 
       {reviews.length > 0 && (
         <>
-          <ul className="mt-4 grid gap-x-8 md:grid-cols-2">
+          <ul className="mt-3 grid sm:mt-4 gap-x-8 md:grid-cols-2">
             {first.map((r) => (
               <ReviewItem key={r.id} r={r} mine={r.userId === userId} />
             ))}
           </ul>
           {rest.length > 0 && (
             <details className="group mt-2.5">
-              <summary className="mx-auto flex h-10 w-fit cursor-pointer list-none items-center gap-1.5 rounded-full bg-card px-5 text-[14px] font-medium text-ink shadow-float transition-shadow hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] group-open:hidden [&::-webkit-details-marker]:hidden">
+              <summary className="hit relative mx-auto flex h-9 w-fit cursor-pointer list-none items-center gap-1.5 rounded-full bg-card px-4 text-[13px] sm:h-10 sm:px-5 sm:text-[14px] font-medium text-ink shadow-float transition-shadow hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] group-open:hidden [&::-webkit-details-marker]:hidden">
                 Ver mais {rest.length} {rest.length === 1 ? "avaliação" : "avaliações"} <ChevronDown className="size-4" />
               </summary>
               <ul className="grid gap-x-8 md:grid-cols-2">
@@ -196,16 +196,16 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
   const first = r.user.name.split(" ")[0] || "Cliente";
   const tone = hash(r.user.name) % AVATAR.length;
   return (
-    <li className="flex gap-3 py-2.5">
+    <li className="flex gap-2.5 py-2 sm:gap-3 sm:py-2.5">
       <span
-        className="mt-5 grid size-9 shrink-0 place-items-center rounded-full text-[14px] font-semibold text-ink"
+        className="mt-5 grid size-8 shrink-0 place-items-center rounded-full text-[13px] sm:size-9 sm:text-[14px] font-semibold text-ink"
         style={{ background: AVATAR[tone] }}
         aria-hidden
       >
         {first.slice(0, 1).toUpperCase()}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="mb-1 flex flex-wrap items-center gap-x-2 pl-1 text-[12.5px] leading-tight">
+        <div className="mb-1 flex flex-wrap items-center gap-x-2 pl-1 text-[12px] leading-tight sm:text-[12.5px]">
           <b className="font-semibold" style={{ color: NAME[tone] }}>
             {first}
             {mine && <span className="ml-1 font-normal text-fg-2">(você)</span>}
@@ -216,17 +216,17 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
             {cameFromCounterQr(r.visitKey) && " · Avaliou na loja"}
           </span>
           {mine && (
-            <Link href={`?mudar=${r.id}#avaliacoes`} className="ml-auto min-h-6 text-[12px] font-medium text-fg-2 underline underline-offset-2">
+            <Link href={`?mudar=${r.id}#avaliacoes`} className="hit relative ml-auto min-h-6 text-[12px] font-medium text-fg-2 underline underline-offset-2">
               Mudar
             </Link>
           )}
-          {!mine && <ReportButton target="REVIEW" id={r.id} className="ml-auto min-h-6 text-[12px]" />}
+          {!mine && <ReportButton target="REVIEW" id={r.id} className="hit relative ml-auto min-h-6 text-[12px]" />}
         </div>
         {/* comentário num balão cinza, como as mensagens do chat */}
         <p
           className={cn(
-            "w-fit max-w-full rounded-[20px] bg-sunken px-4 py-2.5 leading-relaxed",
-            r.comment ? "text-[14.5px] text-fg" : "text-[13.5px] text-fg-2",
+            "w-fit max-w-full rounded-[18px] bg-sunken px-3.5 py-2 leading-relaxed sm:rounded-[20px] sm:px-4 sm:py-2.5",
+            r.comment ? "text-[13px] text-fg sm:text-[14.5px]" : "text-[12.5px] text-fg-2 sm:text-[13.5px]",
           )}
         >
           {r.comment || "Avaliou sem comentar."}
@@ -238,7 +238,7 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Abrir a foto de ${first}`}
-              className="relative block size-28 shrink-0 overflow-hidden rounded-[18px] bg-sunken"
+              className="relative block size-24 shrink-0 overflow-hidden rounded-[18px] sm:size-28 bg-sunken"
             >
               <UploadedImage src={r.photoUrl} alt={`Foto enviada por ${first}`} sizes="112px" className="object-cover" />
             </a>
@@ -247,10 +247,10 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
         )}
         {r.reply && (
           <div className="mt-2 pl-4">
-            <div className="mb-1 flex items-center gap-1.5 pl-1 text-[12.5px] font-semibold text-coral">
+            <div className="mb-1 flex items-center gap-1.5 pl-1 text-[12px] font-semibold text-coral sm:text-[12.5px]">
               <StoreIcon className="size-3.5" /> Resposta da loja
             </div>
-            <p className="w-fit max-w-full rounded-[20px] bg-card px-4 py-2.5 text-[14px] leading-relaxed text-fg shadow-float">{r.reply}</p>
+            <p className="w-fit max-w-full rounded-[18px] bg-card px-3.5 py-2 text-[13px] leading-relaxed text-fg sm:rounded-[20px] sm:px-4 sm:py-2.5 sm:text-[14px] shadow-float">{r.reply}</p>
           </div>
         )}
       </div>

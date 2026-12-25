@@ -50,14 +50,14 @@ export function QuoteSection({ title, rows }: { title: string; rows: readonly Qu
   const more = closed.slice(CLOSED_SHOWN);
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label={title}>
-      <h2 className="px-1 text-[14px] font-semibold text-fg-2">{title}</h2>
+      <h2 className="px-1 text-[13px] sm:text-[14px] font-semibold text-fg-2">{title}</h2>
       {answered.map((q) => (
         <AnsweredCard key={q.id} q={q} />
       ))}
       {list.length > 0 && <Rows rows={list} />}
       {more.length > 0 && (
         <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 px-1 text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 px-1 text-[13px] sm:text-[14px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
             Ver mais {more.length} {more.length === 1 ? "orçamento" : "orçamentos"}
             <ChevronRight className="size-4 text-fg-3 transition-transform group-open:rotate-90" />
           </summary>
@@ -71,18 +71,18 @@ export function QuoteSection({ title, rows }: { title: string; rows: readonly Qu
 /** A loja respondeu e a pessoa ainda não escolheu */
 function AnsweredCard({ q }: { q: QuoteRow }) {
   return (
-    <article className="rise rounded-[26px] bg-card p-5 shadow-float">
+    <article className="rise rounded-[20px] sm:rounded-[26px] bg-card p-3.5 sm:p-5 shadow-float">
       <div className="flex items-center gap-3">
-        <StoreLogo name={q.storeName} logoUrl={q.logoUrl} color={q.brandColor} size={46} />
+        <StoreLogo name={q.storeName} logoUrl={q.logoUrl} color={q.brandColor} size={46} className="max-sm:!size-10" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15.5px] font-semibold text-ink">{q.storeName}</p>
-          <p className="truncate text-[13px] text-fg-2">{q.text}</p>
+          <p className="truncate text-[14px] sm:text-[15.5px] font-semibold text-ink">{q.storeName}</p>
+          <p className="truncate text-[12.5px] sm:text-[13px] text-fg-2">{q.text}</p>
         </div>
       </div>
-      <p className="mt-4 text-[13.5px] font-semibold text-mint">A loja respondeu seu orçamento</p>
-      <p className="mt-0.5 text-[24px] font-bold tabular-nums leading-tight tracking-[-0.03em] text-ink">{priceOf(q)}</p>
-      <Link href={q.href} className="press mt-4 inline-flex min-h-12 w-full items-center justify-center gap-1 rounded-full bg-ink px-4 text-[15px] font-semibold text-on-ink">
-        Ver e escolher <ChevronRight className="size-[18px]" />
+      <p className="mt-3 sm:mt-4 text-[12.5px] sm:text-[13.5px] font-semibold text-mint">A loja respondeu seu orçamento</p>
+      <p className="mt-0.5 text-[20px] sm:text-[24px] font-bold tabular-nums leading-tight tracking-[-0.03em] text-ink">{priceOf(q)}</p>
+      <Link href={q.href} className="press mt-3 sm:mt-4 inline-flex min-h-11 sm:min-h-12 w-full items-center justify-center gap-1 rounded-full bg-ink px-4 text-[14.5px] sm:text-[15px] font-semibold text-on-ink">
+        Ver e escolher <ChevronRight className="size-4 sm:size-[18px]" />
       </Link>
     </article>
   );
@@ -92,15 +92,15 @@ const priceOf = (q: QuoteRow) => quotePriceText({ priceMin: q.priceMin ?? null, 
 
 function Rows({ rows }: { rows: readonly QuoteRow[] }) {
   return (
-    <ul className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
+    <ul className="rise divide-y divide-line overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
       {rows.map((q) => (
         <li key={q.id}>
-          <Link href={q.href} className="flex min-h-[72px] items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-sunken/50 active:bg-sunken sm:px-5">
-            <StoreLogo name={q.storeName} logoUrl={q.logoUrl} color={q.brandColor} size={46} />
-            <span className="grid min-w-0 flex-1 gap-1 leading-tight">
-              <b className="truncate text-[15.5px] font-semibold text-ink">{q.storeName}</b>
-              <span className="truncate text-[13px] text-fg-2">{q.text}</span>
-              <small className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-fg-2">
+          <Link href={q.href} className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5 sm:min-h-[72px] sm:gap-3.5 sm:py-3.5 transition-colors hover:bg-sunken/50 active:bg-sunken sm:px-5">
+            <StoreLogo name={q.storeName} logoUrl={q.logoUrl} color={q.brandColor} size={46} className="max-sm:!size-10" />
+            <span className="grid min-w-0 flex-1 gap-0.5 sm:gap-1 leading-tight">
+              <b className="truncate text-[14px] sm:text-[15.5px] font-semibold text-ink">{q.storeName}</b>
+              <span className="truncate text-[12.5px] sm:text-[13px] text-fg-2">{q.text}</span>
+              <small className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] sm:text-[12.5px] text-fg-2">
                 {date(new Date(q.createdAt), { day: "numeric", month: "short" })}
                 {q.status && (
                   <span
@@ -115,7 +115,7 @@ function Rows({ rows }: { rows: readonly QuoteRow[] }) {
                 {(q.status === "ACCEPTED" || q.status === "DECLINED") && <span className="tabular-nums">{priceOf(q)}</span>}
               </small>
             </span>
-            <ChevronRight className="size-5 shrink-0 text-fg-3" />
+            <ChevronRight className="size-[18px] sm:size-5 shrink-0 text-fg-3" />
           </Link>
         </li>
       ))}

@@ -44,10 +44,10 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
     <div className="relative">
     <Link
       href={itemHref(p.store.slug, from, p)}
-      className="press group flex items-start gap-4 py-4"
+      className="press group flex items-start gap-3 py-3 sm:gap-4 sm:py-4"
     >
-      <span className="grid min-w-0 flex-1 gap-1">
-        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-2">
+      <span className="grid min-w-0 flex-1 gap-0.5 sm:gap-1">
+        <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-fg-2 sm:text-[12.5px]">
           <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={18} />
           <span className="truncate">{p.store.name}</span>
           <Dot className="px-0" />
@@ -55,10 +55,10 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
             {openWord(p.store)}
           </span>
         </span>
-        <Highlight parts={p.parts} className="line-clamp-2 text-[15px] leading-snug text-ink" />
-        {p.description && <span className="line-clamp-2 text-[13px] leading-snug text-fg-2">{oneLine(p.description)}</span>}
+        <Highlight parts={p.parts} className="line-clamp-2 text-[14px] leading-snug text-ink sm:text-[15px]" />
+        {p.description && <span className="line-clamp-2 text-[12.5px] leading-snug text-fg-2 sm:text-[13px]">{oneLine(p.description)}</span>}
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[15px]" />
+          <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[14px] sm:text-[15px]" />
           <OffPill pct={off} />
         </span>
       </span>
@@ -66,7 +66,7 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
         name={p.name}
         imageUrl={p.imageUrl}
         emoji={p.emoji ?? productEmoji(p, p.store.category)}
-        className="zoom-media size-[108px] sm:size-[116px]"
+        className="zoom-media size-[88px] sm:size-[116px]"
         rounded="rounded-[12px]"
         dim={closedByHours(p.store)}
       />
@@ -76,9 +76,9 @@ export function ProductRow({ product: p, from = "SEARCH" }: { product: ProductRo
       <Link
         href={storeHref(p.store.slug, from, `add-${p.id}`)}
         aria-label={`Adicionar ${p.name}`}
-        className="hit press absolute right-1.5 top-[84px] grid size-8 place-items-center rounded-full bg-card text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-colors hover:bg-coral hover:text-white sm:top-[92px]"
+        className="hit press absolute right-1.5 top-[64px] grid size-[30px] place-items-center rounded-full bg-card text-coral shadow-[0_2px_8px_rgb(0_0_0/.18)] transition-colors hover:bg-coral hover:text-white sm:top-[92px] sm:size-8"
       >
-        <Plus className="size-[18px]" strokeWidth={2.6} />
+        <Plus className="size-4 sm:size-[18px]" strokeWidth={2.6} />
       </Link>
     )}
     </div>

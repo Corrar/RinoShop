@@ -39,18 +39,18 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
   return (
     <Sheet open={infoOpen} onClose={closeInfo} labelledBy={titleId} size="md">
       <SheetHeader title={store.name} titleId={titleId} eyebrow="Informações da loja" onClose={closeInfo} />
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-7">
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-5 sm:pb-7">
         {/* status + atendimento */}
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid gap-1.5 sm:mt-4 sm:grid-cols-2 sm:gap-2">
           <InfoTile
-            icon={<Clock className="size-[18px]" />}
+            icon={<Clock className="size-[17px] sm:size-[18px]" />}
             tone={store.open ? "mint" : "muted"}
             title={store.open ? "Aberto agora" : unknownHours(store) ? "Horário não informado" : "Fechado agora"}
             text={unknownHours(store) ? "A loja ainda não informou. Chame no WhatsApp para confirmar." : store.openLabel}
           />
           {store.garage ? null : store.deliveryAvailable ? (
             <InfoTile
-              icon={<Bike className="size-[18px]" />}
+              icon={<Bike className="size-[17px] sm:size-[18px]" />}
               tone={!store.deliveryZones.length && store.deliveryFee === 0 ? "mint" : "default"}
               title={deliveryLabel(store.kind)}
               text={[
@@ -63,15 +63,15 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                 .join(" · ")}
             />
           ) : (
-            <InfoTile icon={<Bike className="size-[18px]" />} tone="muted" title="Sem entrega" text="Atendimento no local" />
+            <InfoTile icon={<Bike className="size-[17px] sm:size-[18px]" />} tone="muted" title="Sem entrega" text="Atendimento no local" />
           )}
           {store.garage ? (
-            <InfoTile icon={<StoreIcon className="size-[18px]" />} title="Visite a loja" text="Veja os veículos de perto" />
+            <InfoTile icon={<StoreIcon className="size-[17px] sm:size-[18px]" />} title="Visite a loja" text="Veja os veículos de perto" />
           ) : (
-            store.pickupAvailable && <InfoTile icon={<StoreIcon className="size-[18px]" />} title={pickupLabel(store.kind)} text={pickupHint(store.kind)} />
+            store.pickupAvailable && <InfoTile icon={<StoreIcon className="size-[17px] sm:size-[18px]" />} title={pickupLabel(store.kind)} text={pickupHint(store.kind)} />
           )}
           <InfoTile
-            icon={<CreditCard className="size-[18px]" />}
+            icon={<CreditCard className="size-[17px] sm:size-[18px]" />}
             title="Pagamento"
             text={store.garage ? "As condições estão em cada veículo" : `${paymentsText(store.payments)} — direto com a loja`}
           />
@@ -79,7 +79,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
 
         {/* horários */}
         <Section title="Horário de funcionamento">
-          <dl className="grid gap-0.5 text-[14px]">
+          <dl className="grid gap-0.5 text-[13px] sm:text-[14px]">
             {Object.keys(info.hours).length === 0 && <p className="px-3 py-2 text-fg-3">Horário não informado pela loja.</p>}
             {Object.keys(info.hours).length > 0 &&
               order.map((d) => {
@@ -90,7 +90,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                     key={d}
                     aria-current={today ? "date" : undefined}
                     className={cn(
-                      "flex items-center justify-between gap-3 rounded-[8px] px-3 py-2",
+                      "flex items-center justify-between gap-3 rounded-[8px] px-3 py-1.5 sm:py-2",
                       today && "bg-sunken font-semibold",
                     )}
                   >
@@ -107,7 +107,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                         </span>
                       )}
                     </dt>
-                    <dd className={cn("text-[13.5px] tabular-nums", slots.length ? "text-ink" : "text-fg-3")}>
+                    <dd className={cn("text-[13px] tabular-nums sm:text-[13.5px]", slots.length ? "text-ink" : "text-fg-3")}>
                       {slots.length ? slots.map(([a, b]) => (a === b ? "24 horas" : `${a}–${b}`)).join(" · ") : "Fechado"}
                     </dd>
                   </div>
@@ -138,19 +138,19 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
                 source={store.source}
               />
             ) : (
-              <div className="flex items-start gap-3 rounded-[22px] bg-card p-4 shadow-float">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken">
-                  <MapPin className="size-[18px] text-coral" />
+              <div className="flex items-start gap-3 rounded-[20px] bg-card p-3.5 shadow-float sm:rounded-[22px] sm:p-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken sm:size-10">
+                  <MapPin className="size-[17px] sm:size-[18px] text-coral" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[14px] leading-snug text-ink">{info.address}</p>
+                  <p className="text-[13px] leading-snug text-ink sm:text-[14px]">{info.address}</p>
                   {c.maps && (
                     <a
                       href={c.maps}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => track({ storeId: store.id, type: "MAP_CLICK", source: store.source })}
-                      className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-on-ink"
+                      className="hit relative mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-on-ink"
                     >
                       <Navigation className="size-3.5" /> Como chegar
                     </a>
@@ -164,14 +164,14 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
         {/* sobre */}
         {(info.description || tags.length > 0) && (
           <Section title="Sobre">
-            {info.description && <p className="whitespace-pre-line break-words text-[14px] leading-relaxed text-fg-2">{info.description}</p>}
+            {info.description && <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-fg-2 sm:text-[14px]">{info.description}</p>}
             {tags.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {tags.slice(0, 12).map((t) => (
                   <a
                     key={t}
                     href={`/buscar?q=${encodeURIComponent(t)}`}
-                    className="rounded-full border border-line-2 px-3 py-1 text-[13px] text-fg-2 transition-colors hover:border-coral hover:text-coral"
+                    className="rounded-full border border-line-2 px-2.5 py-1 text-[12px] text-fg-2 sm:px-3 sm:text-[13px] transition-colors hover:border-coral hover:text-coral"
                   >
                     #{t}
                   </a>
@@ -180,7 +180,7 @@ export function InfoSheet({ info, tags }: { info: StoreInfoData; tags: string[] 
             )}
           </Section>
         )}
-        <p className="mt-6 text-[12.5px] text-fg-2">
+        <p className="mt-5 text-[12px] text-fg-2 sm:mt-6 sm:text-[12.5px]">
           No Vitraa desde {info.since} · Faixa de preço{" "}
           <span className="tracking-wider text-ink">
             {"$".repeat(info.priceLevel)}
@@ -200,11 +200,11 @@ function ContactCard({ storeId, source, c }: { storeId: string; source: EventSou
     ...c.socials.map((s) => ({ key: s.key, icon: <SocialIcon network={s.key} className="size-[17px]" />, label: s.name, value: s.label, href: s.href, type: "INSTAGRAM_CLICK" as const, refId: s.key, external: true })),
     c.website && { key: "web", icon: <Globe className="size-[17px]" />, label: "Site", value: c.websiteLabel ?? c.website, href: c.website, external: true },
   ].filter(Boolean) as { key: string; icon: React.ReactNode; label: string; value: string; href: string; type?: TrackPayload["type"]; refId?: string; external?: boolean; copy?: string }[];
-  if (!rows.length && !c.whatsapp && !c.phone) return <p className="text-[14px] text-fg-3">A loja ainda não informou os contatos.</p>;
+  if (!rows.length && !c.whatsapp && !c.phone) return <p className="text-[13px] text-fg-3 sm:text-[14px]">A loja ainda não informou os contatos.</p>;
   const ping = (type?: TrackPayload["type"], refId?: string) => type && track({ storeId, type, source, refId });
 
   return (
-    <div className="grid gap-2.5">
+    <div className="grid gap-2 sm:gap-2.5">
       {(c.whatsapp || c.phone) && (
         <div className={cn("grid gap-2", c.whatsapp && c.phone && "grid-cols-2")}>
           {c.whatsapp && (
@@ -213,24 +213,24 @@ function ContactCard({ storeId, source, c }: { storeId: string; source: EventSou
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => ping("WHATSAPP_CLICK")}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[15px] font-semibold text-[#06301A] shadow-[0_8px_18px_-8px_rgb(37_211_102/.7)] transition-transform active:scale-[.97]"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[14.5px] sm:h-12 sm:text-[15px] font-semibold text-[#06301A] shadow-[0_8px_18px_-8px_rgb(37_211_102/.7)] transition-transform active:scale-[.97]"
             >
-              <WhatsAppIcon className="size-[19px]" /> WhatsApp
+              <WhatsAppIcon className="size-[18px] sm:size-[19px]" /> WhatsApp
             </a>
           )}
           {c.phone && (
             <a
               href={c.phone}
               onClick={() => ping("PHONE_CLICK")}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-card text-[15px] font-medium text-ink shadow-float transition-transform active:scale-[.97]"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-card text-[14.5px] sm:h-12 sm:text-[15px] font-medium text-ink shadow-float transition-transform active:scale-[.97]"
             >
-              <Phone className="size-[18px]" /> Ligar
+              <Phone className="size-[17px] sm:size-[18px]" /> Ligar
             </a>
           )}
         </div>
       )}
       {rows.length > 0 && (
-        <ul className="overflow-hidden rounded-[22px] bg-card shadow-float">
+        <ul className="overflow-hidden rounded-[20px] bg-card shadow-float sm:rounded-[22px]">
           {rows.map((r, i) => (
             <li key={r.key} className={cn("flex items-center gap-1 pr-2", i > 0 && "border-t border-line")}>
               <a
@@ -238,12 +238,12 @@ function ContactCard({ storeId, source, c }: { storeId: string; source: EventSou
                 target={r.external ? "_blank" : undefined}
                 rel={r.external ? "noopener noreferrer" : undefined}
                 onClick={() => ping(r.type, r.refId)}
-                className="group flex min-w-0 flex-1 items-center gap-3 py-3 pl-3.5"
+                className="group flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 sm:py-3 sm:pl-3.5"
               >
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink">{r.icon}</span>
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-ink sm:size-10">{r.icon}</span>
                 <span className="grid min-w-0 leading-tight">
                   <small className="text-[12px] text-fg-2">{r.label}</small>
-                  <b className="truncate text-[15px] font-semibold tabular-nums text-ink group-hover:underline">{r.value}</b>
+                  <b className="truncate text-[14px] font-semibold tabular-nums sm:text-[15px] text-ink group-hover:underline">{r.value}</b>
                 </span>
               </a>
               {r.copy ? <CopyChip text={r.copy} /> : <ChevronRight className="mr-2 size-4 shrink-0 text-fg-3" />}
@@ -268,7 +268,7 @@ function CopyChip({ text }: { text: string }) {
       }}
       aria-label={`Copiar ${text}`}
       className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors",
+        "hit relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] sm:h-9 sm:text-[12.5px] font-medium transition-colors",
         done ? "bg-mint-soft text-mint" : "bg-sunken text-fg-2 hover:bg-raised hover:text-ink",
       )}
     >
@@ -280,8 +280,8 @@ function CopyChip({ text }: { text: string }) {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-6">
-      <h3 className="mb-2.5 text-[16px] font-semibold text-ink">{title}</h3>
+    <section className="mt-5 sm:mt-6">
+      <h3 className="mb-2 text-[15px] sm:mb-2.5 sm:text-[16px] font-semibold text-ink">{title}</h3>
       {children}
     </section>
   );
@@ -299,18 +299,18 @@ function InfoTile({
   tone?: "default" | "mint" | "muted";
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-[18px] bg-card p-3.5">
+    <div className="flex items-start gap-2.5 rounded-[18px] bg-card p-3 sm:gap-3 sm:p-3.5">
       <span
         className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-full",
+          "grid size-8 shrink-0 place-items-center rounded-full sm:size-9",
           tone === "mint" ? "bg-mint-soft text-mint" : tone === "muted" ? "bg-sunken text-fg-3" : "bg-sunken text-fg-2",
         )}
       >
         {icon}
       </span>
       <div className="min-w-0 leading-tight">
-        <p className="text-[14px] font-medium text-ink">{title}</p>
-        <p className={cn("mt-0.5 text-[13px]", tone === "mint" ? "text-mint" : "text-fg-2")}>{text}</p>
+        <p className="text-[13px] font-medium text-ink sm:text-[14px]">{title}</p>
+        <p className={cn("mt-0.5 text-[12.5px] sm:text-[13px]", tone === "mint" ? "text-mint" : "text-fg-2")}>{text}</p>
       </div>
     </div>
   );

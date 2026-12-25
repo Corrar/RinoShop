@@ -17,7 +17,7 @@ export function TagTabs({ tabs, label = "Filtrar", className }: { tabs: TagTab[]
           scroll={false}
           aria-current={t.active ? "true" : undefined}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-[14.5px] transition-[background-color,color,box-shadow] duration-200",
+            "hit-y relative inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[13px] transition-[background-color,color,box-shadow] duration-200 sm:px-3.5 sm:text-[14.5px]",
             t.active ? "bg-card font-semibold text-ink shadow-float" : "text-fg-2 hover:text-ink",
           )}
         >

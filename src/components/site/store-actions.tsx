@@ -79,7 +79,7 @@ export function StoreActions({
         className,
       )}
     >
-      {quote && <QuoteButton className="h-11 px-4 text-[14px]" />}
+      {quote && <QuoteButton className="h-9 px-3.5 text-[13px] sm:h-11 sm:px-4 sm:text-[14px]" />}
       {actions.map((a) => (
         <ActionLink
           key={a.key}
@@ -87,7 +87,7 @@ export function StoreActions({
           compact={layout === "scroll"}
           onClick={() => a.type && track({ storeId, type: a.type, source, refId: a.refId })}
         >
-          {a.network ? <SocialIcon network={a.network} className="size-[18px]" /> : a.icon && <a.icon className="size-[18px]" />}
+          {a.network ? <SocialIcon network={a.network} className="size-[17px] sm:size-[18px]" /> : a.icon && <a.icon className="size-4 sm:size-[18px]" />}
           {/* redes e site: só o ícone (universal), o nome fica para leitores de tela */}
           <span className={a.iconOnly ? "sr-only" : undefined}>{a.label}</span>
         </ActionLink>
@@ -115,8 +115,8 @@ function ActionLink({
       rel={action.external ? "noopener noreferrer" : undefined}
       title={action.iconOnly ? action.label : undefined}
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[transform,background-color,box-shadow] duration-200 active:scale-[.97]",
-        action.iconOnly ? "size-10 px-0" : compact ? "h-10 px-3.5 text-[14px]" : "h-10 px-4 text-[14px]",
+        "hit relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full sm:gap-2 font-medium whitespace-nowrap transition-[transform,background-color,box-shadow] duration-200 active:scale-[.97]",
+        action.iconOnly ? "size-9 px-0 sm:size-10" : cn("h-9 px-3.5 text-[13px] sm:h-10 sm:text-[14px]", !compact && "sm:px-4"),
         action.primary
           ? "bg-[#25D366] font-semibold text-[#06301A] hover:bg-[#1fbe5b]"
           : "bg-card text-ink shadow-float hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",

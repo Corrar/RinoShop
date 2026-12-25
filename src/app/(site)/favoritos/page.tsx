@@ -88,13 +88,13 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
   return (
     <Page caption={`${plural(stores.length, "loja salva", "lojas salvas")} · ${plural(openCount, "aberta", "abertas")} agora`}>
       {/* acesso rápido: logos redondos com o status, abertas primeiro */}
-      <section aria-label="Acesso rápido" className="rise overflow-hidden rounded-[26px] bg-card py-4 shadow-float">
-        <Rail className="!mx-0 gap-3 !scroll-px-4 !px-4 sm:gap-4 sm:!scroll-px-5 sm:!px-5">
+      <section aria-label="Acesso rápido" className="rise overflow-hidden rounded-[20px] bg-card py-3 shadow-float sm:rounded-[26px] sm:py-4">
+        <Rail className="!mx-0 gap-2 !scroll-px-3.5 !px-3.5 sm:gap-4 sm:!scroll-px-5 sm:!px-5">
           {quick.map((s) => (
             <Link
               key={s.id}
               href={storeHref(s.slug, "FAVORITES")}
-              className="group grid w-[68px] shrink-0 snap-start justify-items-center gap-1.5 text-center"
+              className="group grid w-[62px] shrink-0 snap-start justify-items-center gap-1 text-center sm:w-[68px] sm:gap-1.5"
             >
               <span className="relative">
                 <span
@@ -103,16 +103,16 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
                     s.open ? "ring-mint" : "ring-line-2",
                   )}
                 >
-                  <StoreAvatar store={s} size={56} dim={!s.open} />
+                  <StoreAvatar store={s} size={56} dim={!s.open} className="max-sm:size-[46px]! max-sm:text-[16.5px]!" />
                 </span>
                 {s.couponCount > 0 && (
-                  <span className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-card shadow-[0_2px_6px_rgb(0_0_0/.18)]">
-                    <TicketPercent aria-label="Tem cupom" className="size-3.5 text-mint" />
+                  <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-card shadow-[0_2px_6px_rgb(0_0_0/.18)] sm:size-6">
+                    <TicketPercent aria-label="Tem cupom" className="size-3 sm:size-3.5 text-mint" />
                   </span>
                 )}
               </span>
-              <span className="line-clamp-2 text-[12px] font-medium leading-tight text-ink">{s.name}</span>
-              <span className={cn("-mt-1 text-[11px]", s.open ? "font-semibold text-mint" : "text-fg-3")}>
+              <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-ink sm:text-[12px]">{s.name}</span>
+              <span className={cn("-mt-0.5 text-[11px] sm:-mt-1", s.open ? "font-semibold text-mint" : "text-fg-3")}>
                 {s.open ? "Aberta" : "Fechada"}
               </span>
             </Link>
@@ -127,13 +127,13 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
           </Label>
           <Rail>
             {favCoupons.map((c) => (
-              <CouponCard key={c.id} coupon={c} source="FAVORITES" className="w-[300px] shrink-0 snap-start sm:w-[320px]" />
+              <CouponCard key={c.id} coupon={c} source="FAVORITES" className="w-[272px] shrink-0 snap-start sm:w-[320px]" />
             ))}
           </Rail>
         </section>
       )}
 
-      <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-labelledby="suas-lojas">
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:gap-3" aria-labelledby="suas-lojas">
         <Label id="suas-lojas">Suas lojas</Label>
         <div className="sticky top-[var(--site-header-h,0px)] z-30 -mx-4 bg-bg/90 px-4 py-1.5 backdrop-blur-md sm:-mx-6 sm:px-6">
           <Segmented
@@ -148,19 +148,19 @@ export default async function FavoritesPage(props: PageProps<"/favoritos">) {
           />
         </div>
         {visible.length > 0 ? (
-          <ul className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
+          <ul className="rise divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float sm:rounded-[26px]" style={{ "--d": 1 } as CSSProperties}>
             {visible.map((s) => (
               <StoreRowItem key={s.id} store={s} favorite />
             ))}
           </ul>
         ) : (
-          <div className="rise rounded-[26px] bg-card px-5 py-8 text-center shadow-float">
-            <p className="text-[16px] font-semibold text-ink">Nenhuma favorita com esse filtro</p>
-            <p className="mt-1 text-[13.5px] text-fg-2">Tente outro filtro ou veja todas as suas lojas salvas.</p>
+          <div className="rise rounded-[20px] bg-card px-4 py-6 text-center shadow-float sm:rounded-[26px] sm:px-5 sm:py-8">
+            <p className="text-[15px] font-semibold text-ink sm:text-[16px]">Nenhuma favorita com esse filtro</p>
+            <p className="mt-1 text-[12.5px] text-fg-2 sm:text-[13.5px]">Tente outro filtro ou veja todas as suas lojas salvas.</p>
             <Link
               href="/favoritos"
               scroll={false}
-              className="mt-4 inline-flex h-10 items-center rounded-full bg-sunken px-5 text-[14px] font-semibold text-ink transition-colors hover:bg-raised"
+              className="hit relative mt-3 inline-flex h-9 items-center rounded-full bg-sunken px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised sm:mt-4 sm:h-10 sm:px-5 sm:text-[14px]"
             >
               Ver todas
             </Link>
@@ -205,10 +205,10 @@ async function GuestFavorites() {
 
 function Page({ caption, children }: { caption: string; children: ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-12 pt-5 sm:px-6 md:pt-10">
+    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-10 pt-3 sm:gap-5 sm:px-6 sm:pb-12 sm:pt-5 md:pt-10">
       <header className="px-1">
-        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Favoritos</h1>
-        <p className="mt-1 text-[14px] text-fg-2">{caption}</p>
+        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px] md:text-[32px]">Favoritos</h1>
+        <p className="mt-0.5 text-[13px] text-fg-2 sm:mt-1 sm:text-[14px]">{caption}</p>
       </header>
       {children}
     </div>
@@ -218,19 +218,19 @@ function Page({ caption, children }: { caption: string; children: ReactNode }) {
 function Label({ children, caption, id }: { children: ReactNode; caption?: string; id?: string }) {
   return (
     <div className="px-1">
-      <h2 id={id} className="text-[19px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[20px]">
+      <h2 id={id} className="text-[16px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[20px]">
         {children}
       </h2>
-      {caption && <p className="mt-0.5 text-[13.5px] text-fg-2">{caption}</p>}
+      {caption && <p className="mt-0.5 text-[12.5px] text-fg-2 sm:text-[13.5px]">{caption}</p>}
     </div>
   );
 }
 
 function StoreGroup({ label, caption, d, children }: { label: string; caption?: string; d: number; children: ReactNode }) {
   return (
-    <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-label={label}>
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:gap-3" aria-label={label}>
       <Label caption={caption}>{label}</Label>
-      <ul className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": d } as CSSProperties}>
+      <ul className="rise divide-y divide-line overflow-hidden rounded-[20px] bg-card shadow-float sm:rounded-[26px]" style={{ "--d": d } as CSSProperties}>
         {children}
       </ul>
     </section>
@@ -240,7 +240,7 @@ function StoreGroup({ label, caption, d, children }: { label: string; caption?: 
 /** Linha da lista agrupada: a mesma linha de loja do resto do site, com o coração à direita */
 function StoreRowItem({ store, favorite }: { store: StoreCardData; favorite: boolean }) {
   return (
-    <li className="px-4 py-1 transition-colors hover:bg-sunken/40 sm:px-5">
+    <li className="px-3.5 py-0.5 transition-colors hover:bg-sunken/40 sm:px-5 sm:py-1">
       <StoreListRow store={store} from="FAVORITES" favorite={favorite} />
     </li>
   );

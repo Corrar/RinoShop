@@ -82,19 +82,30 @@ export function HeaderShell({
 
   return (
     <>
-      {/* espaçador = altura do cabeçalho aberto (celular: 52 + 60 no "home", 64 no "search"; desktop 72) */}
+      {/* espaçador = altura do cabeçalho aberto (celular: 48 + 56 no "home", 60 no "search"; desktop 72),
+          mais a margem da barra do sistema quando o app desenha por trás dela */}
       <div
         aria-hidden
         className={cn(
-          "shrink-0 md:h-[72px]",
-          mode === "home" ? "h-[112px]" : mode === "search" ? "h-[64px]" : "h-0",
+          "shrink-0 md:h-[calc(72px+env(safe-area-inset-top))]",
+          mode === "home"
+            ? "h-[calc(104px+env(safe-area-inset-top))]"
+            : mode === "search"
+              ? "h-[calc(60px+env(safe-area-inset-top))]"
+              : pathname.startsWith("/categoria/")
+                ? "h-[env(safe-area-inset-top)]"
+                : "h-0",
         )}
       />
+      {/* categoria não tem cabeçalho no celular: a faixa da barra do sistema fica coberta (com margem 0, some) */}
+      {mode === "none" && pathname.startsWith("/categoria/") && (
+        <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-bg/90 backdrop-blur-md md:hidden" />
+      )}
       <header
         ref={ref}
         data-collapsed={isCollapsed || undefined}
         className={cn(
-          "fixed inset-x-0 top-0 z-40 bg-bg/90 backdrop-blur-md lg:left-[232px]",
+          "fixed inset-x-0 top-0 z-40 bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:left-[232px]",
           mode === "none" && "max-md:hidden",
           isCollapsed && "shadow-[0_1px_0_var(--color-line)]",
         )}
@@ -110,7 +121,7 @@ export function HeaderShell({
             inert={isCollapsed}
           >
             <div className={cn("min-h-0", isCollapsed && "overflow-hidden")}>
-              <div className={cn("px-4", mode === "search" ? "py-2" : "pb-3 pt-1")}>{search}</div>
+              <div className={cn("px-4", mode === "search" ? "py-2" : "pb-2 pt-1")}>{search}</div>
             </div>
           </div>
         </div>

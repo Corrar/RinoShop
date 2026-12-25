@@ -129,7 +129,7 @@ export function PilotBadge({ number, className, soft = false }: { number: number
       title={`Uma das ${PILOT_SEATS} primeiras empresas do Vitraa`}
       className={cn(
         soft
-          ? "inline-flex h-6 items-center gap-1 rounded-full bg-coral/10 pl-1.5 pr-2.5 text-[12px] font-semibold text-coral"
+          ? "inline-flex h-[22px] items-center gap-1 rounded-full bg-coral/10 pl-1.5 pr-2 text-[11.5px] font-semibold text-coral sm:h-6 sm:pr-2.5 sm:text-[12px]"
           : "inline-flex h-7 items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#ff6a4d,#c8371f)] pl-2 pr-3 text-[12.5px] font-semibold text-white shadow-[0_6px_14px_-8px_rgb(200_55_31/.9)]",
         className,
       )}

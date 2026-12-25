@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check, Clock, Copy, Tag, X } from "lucide-react";
 import { couponScope } from "@/lib/cart";
 import { money } from "@/lib/format";
@@ -11,38 +11,222 @@ import { toast as notice } from "@/components/ui/toast";
 import { couponPillText } from "@/components/site/bits";
 import { track } from "@/components/site/track";
 import { expiresLabel } from "@/components/site/coupon-stub";
+import { Sheet, SheetHeader } from "./sheet";
 import type { StoreCoupon } from "./types";
 
-/** Cupons da loja em cartões verdes compactos (estilo iFood): copiar código e aplicar na sacola */
+/**
+ * Cupons da loja (estilo iFood). No celular, cartões baixos lado a lado: o toque abre a folha com
+ * todas as regras, o código e o Aplicar (ninguém aplica sem ver a condição). Do tablet para cima,
+ * o cartão completo, com copiar e aplicar à vista.
+ */
 export function CouponStrip() {
   const { coupons } = useStorePage();
+  // o cupom fica guardado ao fechar: a folha some com animação ainda mostrando as regras
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
   if (!coupons.length) return null;
+  const viewing = coupons.find((c) => c.id === viewId) ?? null;
   return (
-    <section aria-labelledby="cupons-loja" className="mt-5">
-      <h2 id="cupons-loja" className="mb-2.5 text-[18px] font-semibold text-ink">
+    <section aria-labelledby="cupons-loja" className="mt-4 sm:mt-5">
+      <h2 id="cupons-loja" className="mb-2 text-[16px] font-semibold text-ink sm:mb-2.5 sm:text-[18px]">
         Cupons da loja
       </h2>
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 pt-0.5 sm:hidden">
+        {coupons.map((c) => (
+          <CouponCardlet
+            key={c.id}
+            c={c}
+            onOpen={() => {
+              setViewId(c.id);
+              setOpen(true);
+            }}
+          />
+        ))}
+      </div>
+      <div className="hidden flex-wrap gap-2.5 pb-1 sm:flex">
         {coupons.map((c) => (
           <CouponTicket key={c.id} c={c} />
         ))}
       </div>
+      <Sheet open={open && viewing !== null} onClose={() => setOpen(false)} labelledBy={titleId} size="sm">
+        {viewing && <CouponDetails key={viewing.id} c={viewing} titleId={titleId} onClose={() => setOpen(false)} />}
+      </Sheet>
     </section>
   );
 }
 
-function CouponTicket({ c }: { c: StoreCoupon }) {
+/** "Cupom de 5%", "Cupom de entrega grátis"… */
+const couponName = (c: StoreCoupon) => couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1).replace(" disponível", "");
+const minText = (c: StoreCoupon) => (c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo");
+
+/** A condição que cabe no cartão baixo; o resto está na folha */
+function shortRule(c: StoreCoupon) {
+  const min = c.minOrder ? `mín. ${money(c.minOrder).replace(",00", "")}` : null;
+  if (c.mine) return `Só seu • ${c.firstOrderOnly ? "1º pedido" : (min ?? "sem mínimo")}`;
+  if (c.firstOrderOnly) return min ? `1º pedido • ${min}` : "Primeiro pedido";
+  return min ? min.replace("mín.", "Mínimo") : "Sem pedido mínimo";
+}
+
+/** Copiar o código e aplicar (ou tirar) da sacola: a mesma regra no cartão grande e na folha */
+function useCoupon(c: StoreCoupon) {
   const { store, enabled, coupon, applyCoupon, removeCoupon, toast, totals } = useStorePage();
   const [copied, setCopied] = useState(false);
+  const label = expiresLabel(c.endsAt ? new Date(c.endsAt) : null, undefined, store.tz);
+  return {
+    enabled,
+    applied: coupon?.id === c.id,
+    copied,
+    label,
+    soon: /hoje|amanhã|em [1-2] dias/.test(label),
+    accountOnly: (c.oncePerCustomer || c.firstOrderOnly) && store.loggedIn === false,
+    async copy() {
+      if (!(await copyText(c.code))) {
+        notice.error(`Não deu para copiar automaticamente. O código é ${c.code}.`);
+        return;
+      }
+      track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    },
+    // o cupom só entra por toque do cliente e fica salvo com a sacola
+    apply() {
+      const res = applyCoupon(c.code);
+      track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
+      if (res.ok) toast(totals.count ? `${c.code} aplicado na sacola` : `${c.code} guardado — vale quando você adicionar itens`, "ok");
+      return res;
+    },
+    remove() {
+      removeCoupon();
+      toast(`${c.code} removido da sacola`, "info");
+    },
+    toast,
+  };
+}
+
+/** Cartão baixo do celular: o que o cupom dá e a condição principal; o toque abre as regras */
+function CouponCardlet({ c, onOpen }: { c: StoreCoupon; onOpen: () => void }) {
+  const { coupon, totals } = useStorePage();
   const applied = coupon?.id === c.id;
-  const ends = c.endsAt ? new Date(c.endsAt) : null;
-  const label = expiresLabel(ends, undefined, store.tz);
-  const soon = /hoje|amanhã|em [1-2] dias/.test(label);
+  // aplicado, mas ainda sem valer (falta o mínimo ou entrar na conta): a condição continua à vista
+  const pending = applied && !totals.coupon?.valid;
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      className={cn(
+        "press relative flex min-h-14 w-[172px] shrink-0 snap-start items-center gap-2 rounded-[16px] bg-card p-2.5 text-left shadow-float",
+        applied && "shadow-[0_0_0_1.5px_var(--color-mint),var(--shadow-float)]",
+      )}
+    >
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-mint-soft text-mint">
+        {applied ? <Check className="size-[17px]" strokeWidth={2.6} aria-hidden /> : <Tag className="size-4" strokeWidth={2} aria-hidden />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-[13px] font-semibold leading-[1.2] text-mint">{couponName(c)}</span>
+        <span className="sr-only">, </span>
+        <span className={cn("mt-0.5 line-clamp-2 text-[11.5px] leading-tight", applied && !pending ? "font-semibold text-mint" : "text-fg-2")}>
+          {!applied ? shortRule(c) : !pending ? "Aplicado" : totals.count > 0 && totals.coupon?.needsLogin ? "Aplicado • falta entrar" : `Aplicado • ${shortRule(c).replace(/^./, (l) => l.toLowerCase())}`}
+        </span>
+        <span className="sr-only">. {c.title}. Ver regras do cupom {c.code}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Folha do cupom no celular: regras completas, código para copiar e Aplicar */
+function CouponDetails({ c, titleId, onClose }: { c: StoreCoupon; titleId: string; onClose: () => void }) {
+  const { enabled, applied, copied, label, soon, accountOnly, copy, apply, remove } = useCoupon(c);
+  const [error, setError] = useState<string | null>(null);
+  const rules = [minText(c), couponScope(c.discountType), c.firstOrderOnly && "Primeiro pedido", accountOnly && "Só com conta"].filter(Boolean) as string[];
+  return (
+    <>
+      <SheetHeader
+        title={
+          <>
+            {couponName(c)}
+            {c.mine && <span className="ml-1.5 inline-block rounded-full bg-mint-soft px-2 py-0.5 align-[1px] text-[11.5px] text-mint">Só seu</span>}
+          </>
+        }
+        titleId={titleId}
+        onClose={onClose}
+      />
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-3">
+        <p className="text-[14px] font-medium leading-snug text-ink [overflow-wrap:anywhere]">{c.title}</p>
+        <ul className="mt-2 grid gap-1.5 text-[13px] leading-snug text-fg-2">
+          {rules.map((r) => (
+            <li key={r} className="flex items-start gap-2">
+              <Check aria-hidden className="mt-px size-4 shrink-0 text-mint" strokeWidth={2.2} />
+              {r}
+            </li>
+          ))}
+          <li className={cn("flex items-start gap-2", soon && "font-medium text-coral")}>
+            <Clock aria-hidden className="mt-px size-4 shrink-0" strokeWidth={2.2} />
+            {label}
+          </li>
+        </ul>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          aria-label={`Copiar código ${c.code}`}
+          className={cn(
+            "mt-3.5 flex h-11 w-full items-center justify-between gap-2 rounded-full px-4 text-[14px] transition-colors",
+            copied ? "bg-mint-soft text-mint" : "bg-sunken text-ink hover:bg-raised",
+          )}
+        >
+          <span className="truncate font-semibold tracking-[.03em]">{c.code}</span>
+          <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium", !copied && "text-fg-2")}>
+            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+            {copied ? "Copiado" : "Copiar"}
+          </span>
+        </button>
+        {error && (
+          <p role="alert" className="mt-2.5 text-[12.5px] leading-snug text-danger">
+            {error}
+          </p>
+        )}
+        {enabled && (
+          <button
+            type="button"
+            onClick={() => {
+              if (applied) remove();
+              else {
+                const res = apply();
+                // não valeu: o motivo aparece aqui, sem fechar a folha
+                if (!res.ok) return setError(res.message);
+              }
+              onClose();
+            }}
+            aria-label={applied ? `Cupom ${c.code} aplicado. Toque para remover da sacola` : `Aplicar ${c.code} na sacola`}
+            className={cn(
+              "press mt-2.5 flex h-11 w-full items-center justify-center gap-1.5 rounded-full px-5 text-[14.5px] font-semibold",
+              applied ? "bg-mint-soft text-mint" : "bg-coral text-white",
+            )}
+          >
+            {applied ? (
+              <>
+                <Check className="size-4" aria-hidden /> Aplicado
+                <X aria-hidden className="size-4 opacity-70" />
+              </>
+            ) : (
+              "Aplicar"
+            )}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Cartão completo (tablet e computador) */
+function CouponTicket({ c }: { c: StoreCoupon }) {
+  const { enabled, applied, copied, label, soon, accountOnly, copy, apply, remove, toast } = useCoupon(c);
 
   return (
     <div
       className={cn(
-        "flex w-[296px] shrink-0 snap-start flex-col rounded-[20px] bg-card p-3.5 shadow-float sm:w-[320px]",
+        "flex w-[320px] shrink-0 flex-col rounded-[20px] bg-card p-3.5 shadow-float",
         applied && "shadow-[0_0_0_1.5px_var(--color-mint),var(--shadow-float)]",
       )}
     >
@@ -52,13 +236,13 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-semibold text-mint">
-            {couponPillText({ discountType: c.discountType, discountValue: c.discountValue }, 1).replace(" disponível", "")}
+            {couponName(c)}
             {c.mine && <span className="ml-1.5 rounded-full bg-mint-soft px-2 py-0.5 text-[11.5px]">Só seu</span>}
           </p>
           <p className="line-clamp-1 text-[13px] text-fg">{c.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
             {/* o "•" vai junto do item seguinte: ao quebrar a linha não sobra bolinha no fim */}
-            <span>{c.minOrder ? `Pedido mín. ${money(c.minOrder)}` : "Sem pedido mínimo"}</span>
+            <span>{minText(c)}</span>
             {couponScope(c.discountType) && (
               <span className="whitespace-nowrap">
                 <span aria-hidden className="mr-1.5">•</span>
@@ -71,7 +255,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
                 Primeiro pedido
               </span>
             )}
-            {(c.oncePerCustomer || c.firstOrderOnly) && store.loggedIn === false && (
+            {accountOnly && (
               <span className="whitespace-nowrap">
                 <span aria-hidden className="mr-1.5">•</span>
                 Só com conta
@@ -88,15 +272,7 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
       <div className="mt-2.5 flex items-center gap-2">
         <button
           type="button"
-          onClick={async () => {
-            if (!(await copyText(c.code))) {
-              notice.error(`Não deu para copiar automaticamente. O código é ${c.code}.`);
-              return;
-            }
-            track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1800);
-          }}
+          onClick={() => void copy()}
           aria-label={`Copiar código ${c.code}`}
           className={cn(
             "inline-flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-full px-3.5 text-[13px] transition-colors",
@@ -113,22 +289,10 @@ function CouponTicket({ c }: { c: StoreCoupon }) {
             aria-label={applied ? `Cupom ${c.code} aplicado. Toque para remover da sacola` : `Aplicar ${c.code} na sacola`}
             title={applied ? "Você aplicou este cupom. Toque para remover." : undefined}
             onClick={() => {
-              // o cupom só entra por toque do cliente e fica salvo com a sacola; tocar de novo remove
-              if (applied) {
-                removeCoupon();
-                toast(`${c.code} removido da sacola`, "info");
-                return;
-              }
-              const res = applyCoupon(c.code);
-              track({ storeId: store.id, type: "COUPON_COPY", source: store.source, refId: c.id });
-              toast(
-                res.ok
-                  ? totals.count
-                    ? `${c.code} aplicado na sacola`
-                    : `${c.code} guardado — vale quando você adicionar itens`
-                  : res.message,
-                res.ok ? "ok" : "info",
-              );
+              // tocar de novo remove
+              if (applied) return remove();
+              const res = apply();
+              if (!res.ok) toast(res.message, "info");
             }}
             className={cn(
               "inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,color,transform] active:scale-[.97]",

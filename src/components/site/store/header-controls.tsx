@@ -30,13 +30,13 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
   }
 
   return (
-    <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-4">
-      <BackLink href="/" aria-label="Voltar" className={COVER_BUTTON}>
+    <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-4 pt-[calc(16px+env(safe-area-inset-top))] md:pt-4">
+      <BackLink href="/" aria-label="Voltar" className={cn("hit relative", COVER_BUTTON)}>
         <ChevronLeft className="size-[23px] -translate-x-px md:size-[26px]" strokeWidth={2.4} />
       </BackLink>
       <div className="flex items-center gap-2 md:gap-2.5">
-        <FavoriteButton storeId={store.id} initial={favorite} source={store.source} variant="dark" />
-        <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={COVER_BUTTON}>
+        <FavoriteButton storeId={store.id} initial={favorite} source={store.source} variant="dark" className="hit relative" />
+        <button type="button" onClick={share} aria-label="Compartilhar loja" title="Compartilhar" className={cn("hit relative", COVER_BUTTON)}>
           <Share className="size-[17px] -translate-y-px md:size-[20px]" strokeWidth={2.2} />
         </button>
       </div>
@@ -48,8 +48,9 @@ export function CoverControls({ favorite }: { favorite: boolean }) {
  *  para o leitor de tela anunciar o nome da loja como título da página. */
 export function InfoTitle({ name, verified = false }: { name: string; verified?: boolean }) {
   const { openInfo } = useStorePage();
-  const title = "relative mt-3 text-[24px] font-bold leading-[1.15] tracking-[-0.02em] text-ink [overflow-wrap:anywhere] sm:text-[30px]";
-  const nameButton = "inline rounded-[8px] text-left group-hover:opacity-80";
+  const title = "relative mt-2 text-[18px] font-bold leading-[1.2] tracking-[-0.015em] text-ink [overflow-wrap:anywhere] sm:mt-3 sm:text-[30px] sm:leading-[1.15] sm:tracking-[-0.02em]";
+  // no celular a letra é pequena: o toque chega a 44px crescendo mais para cima, longe da linha da nota
+  const nameButton = "inline rounded-[8px] text-left group-hover:opacity-80 relative before:absolute before:inset-x-0 before:-bottom-1 before:-top-[23px] before:content-[''] sm:before:hidden";
   if (!verified) {
     return (
       <h1 className={title}>
@@ -103,27 +104,27 @@ function VerifiedButton() {
     };
   }, [open]);
   return (
-    <span ref={wrap} className="ml-1.5 inline-block align-[-0.12em]">
+    <span ref={wrap} className="ml-1 inline-block align-[-0.12em] sm:ml-1.5">
       <button
         type="button"
         aria-expanded={open}
         aria-label="Loja verificada: o que isso quer dizer"
         onClick={() => setOpen((v) => !v)}
-        className="grid place-items-center rounded-full transition-transform active:scale-90"
+        className="relative grid place-items-center rounded-full transition-transform before:absolute before:-bottom-5 before:-left-1 before:-right-6 before:-top-2 before:content-[''] active:scale-90 sm:before:hidden"
       >
-        <VerifiedBadge title={null} className="size-[22px] sm:size-[26px]" />
+        <VerifiedBadge title={null} className="size-[17px] sm:size-[26px]" />
       </button>
       {open && (
         <span
           role="dialog"
           aria-label="Loja verificada"
-          className="absolute left-0 top-full z-30 mt-2 block w-[min(320px,calc(100vw-32px))] popover-in origin-top-left rounded-[20px] bg-card p-4 text-left shadow-[0_18px_40px_-12px_rgb(30_28_24/.35)] ring-1 ring-line"
+          className="absolute left-0 top-full z-30 mt-2 block w-[min(320px,calc(100vw-32px))] popover-in origin-top-left rounded-[20px] bg-card p-3.5 text-left shadow-[0_18px_40px_-12px_rgb(30_28_24/.35)] ring-1 ring-line sm:p-4"
         >
           <span className="flex items-center gap-2.5">
-            <VerifiedBadge title={null} className="size-8" />
-            <b className="text-[16px] font-semibold tracking-normal text-ink">Loja verificada</b>
+            <VerifiedBadge title={null} className="size-7 sm:size-8" />
+            <b className="text-[15px] font-semibold tracking-normal text-ink sm:text-[16px]">Loja verificada</b>
           </span>
-          <span className="mt-2 block text-[13.5px] font-normal leading-snug tracking-normal text-fg-2">
+          <span className="mt-1.5 block text-[12.5px] font-normal leading-snug tracking-normal text-fg-2 sm:mt-2 sm:text-[13.5px]">
             O Vitraa conferiu os dados desta empresa e confirmou que a página é cuidada pelo próprio negócio.
           </span>
         </span>
@@ -144,14 +145,14 @@ export function ClosedNotice({ className }: { className?: string }) {
     <button
       type="button"
       onClick={openInfo}
-      className={cn("flex w-full items-center gap-3 rounded-[14px] bg-sunken px-3.5 py-3 text-left md:max-w-[460px]", className)}
+      className={cn("relative flex w-full items-center gap-2.5 rounded-[14px] bg-sunken px-3 py-2 text-left sm:gap-3 sm:px-3.5 sm:py-3 md:max-w-[460px]", className)}
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-fg-2 shadow-[0_1px_3px_rgb(0_0_0/.08)]">
-        <MoonStar className="size-[18px]" strokeWidth={2} />
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-fg-2 sm:size-9 shadow-[0_1px_3px_rgb(0_0_0/.08)]">
+        <MoonStar className="size-4 sm:size-[18px]" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
-        <b className="block text-[14px] font-semibold text-ink">{agendable ? "Fechada, mas dá para agendar" : store.quoteRequest ? "Fechada, mas recebe pedido de orçamento" : "Loja fechada no momento"}</b>
-        <span className="block truncate text-[13px] text-fg-2">{when}
+        <b className="block text-[13px] font-semibold text-ink sm:text-[14px]">{agendable ? "Fechada, mas dá para agendar" : store.quoteRequest ? "Fechada, mas recebe pedido de orçamento" : "Loja fechada no momento"}</b>
+        <span className="block truncate text-[12.5px] text-fg-2 sm:text-[13px]">{when}
           {!agendable && !empty && ` · veja ${store.garage ? "os veículos" : `o ${catalogWord(store.kind)}`}`}
         </span>
       </span>
@@ -184,12 +185,16 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
   // o aviso "Loja fechada" (logo acima) já diz quando abre: aqui não repete
   const closedNoticeShown = !store.open && store.openLabel !== "Horário não informado";
   const row =
-    "flex w-full items-center gap-3 px-3.5 py-3 text-left text-[14px] transition-colors hover:bg-sunken first:rounded-t-[10px] last:rounded-b-[10px]";
+    cn(
+    "flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-[13px] max-[350px]:gap-2 max-[350px]:text-[12.5px] transition-colors hover:bg-sunken first:rounded-t-[10px] last:rounded-b-[10px] sm:gap-3 sm:py-3 sm:text-[14px]",
+    // 40px de altura no celular; o toque chega a 44 crescendo só para fora (uma linha não invade a outra)
+    "relative max-sm:min-h-10 before:absolute before:inset-x-0 before:content-[''] first:before:-top-1 first:before:bottom-0 last:before:-bottom-1 last:before:top-0 sm:before:hidden",
+  );
 
   return (
     <div className={className}>
       {!store.garage && modes.length > 1 && (
-        <div role="radiogroup" aria-label="Como você quer receber" className="mb-2.5 inline-flex rounded-full bg-sunken p-1">
+        <div role="radiogroup" aria-label="Como você quer receber" className="mb-2 inline-flex rounded-full bg-sunken p-1 sm:mb-2.5">
           {modes.map((m) => {
             const on = m === mode;
             return (
@@ -200,11 +205,11 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
                 aria-checked={on}
                 onClick={() => setMode(m)}
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200",
+                  "hit-y relative inline-flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium sm:h-9 sm:px-4 sm:text-[13.5px] transition-[background-color,color,box-shadow] duration-200",
                   on ? "bg-card text-ink shadow-[0_1px_4px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
                 )}
               >
-                {m === "DELIVERY" ? <Bike className="size-4" strokeWidth={1.9} /> : <StoreIcon className="size-4" strokeWidth={1.9} />}
+                {m === "DELIVERY" ? <Bike className="size-[15px] sm:size-4" strokeWidth={1.9} /> : <StoreIcon className="size-[15px] sm:size-4" strokeWidth={1.9} />}
                 {m === "DELIVERY" ? deliveryLabel(store.kind) : pickupLabel(store.kind)}
               </button>
             );
@@ -214,14 +219,14 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
       <div
         className={cn(
           "divide-y divide-line rounded-[18px] bg-card shadow-float",
-          flat && "max-md:-mx-4 max-md:rounded-none max-md:border-t max-md:border-line max-md:bg-transparent max-md:shadow-none max-md:[&>button]:px-4",
+          flat && "max-sm:-mx-3.5 sm:max-md:-mx-4 max-md:rounded-none max-md:border-t max-md:border-line max-md:bg-transparent max-md:shadow-none sm:max-md:[&>button]:px-4",
         )}
       >
         <button type="button" onClick={openInfo} className={row}>
           {pickup || store.garage ? (
-            <StoreIcon className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
+            <StoreIcon className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
           ) : (
-            <Bike className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
+            <Bike className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
           )}
           {/* duas linhas no máximo: a taxa é o que o cliente procura e não pode sumir no "…" */}
           <span className="line-clamp-2 min-w-0 flex-1 leading-snug text-fg">
@@ -257,8 +262,8 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
           <ChevronRight className="size-4 shrink-0 text-coral" />
         </button>
         <button type="button" onClick={openInfo} className={row}>
-          <Clock className="size-5 shrink-0 text-fg-2" strokeWidth={2} />
-          <span className="min-w-0 flex-1 truncate">
+          <Clock className="size-[18px] shrink-0 text-fg-2 sm:size-5" strokeWidth={2} />
+          <span className="line-clamp-2 min-w-0 flex-1 leading-snug sm:line-clamp-1 sm:leading-normal">
             {store.open && !store.acceptingOrders && !store.garage ? (
               <>
                 <span className="font-medium text-[#b7791f]">Pedidos pausados</span>
@@ -274,7 +279,7 @@ export function InfoPills({ className, flat = false }: { className?: string; /**
               <span className="text-fg-2">Horários de funcionamento</span>
             )}
           </span>
-          <span className="shrink-0 text-[13px] font-medium text-fg-2">Ver horários</span>
+          <span className="shrink-0 text-[12.5px] font-medium text-fg-2 sm:text-[13px]">Ver horários</span>
         </button>
       </div>
     </div>

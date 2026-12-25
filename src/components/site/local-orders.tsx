@@ -34,23 +34,23 @@ export function LocalOrders({
   return (
     <>
       <section className="grid gap-2" aria-label={title ?? "Pedidos neste aparelho"}>
-        {title && <h2 className="px-1 text-[14px] font-semibold text-fg-2">{title}</h2>}
-        <ul className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
+        {title && <h2 className="px-1 text-[13px] sm:text-[14px] font-semibold text-fg-2">{title}</h2>}
+        <ul className="rise divide-y divide-line overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
           {list.map((o) => (
             <li key={o.id}>
               <Link
                 href={trackingHref(o)}
-                className="flex min-h-[72px] items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-sunken/50 active:bg-sunken sm:px-5"
+                className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5 sm:min-h-[72px] sm:gap-3.5 sm:py-3.5 transition-colors hover:bg-sunken/50 active:bg-sunken sm:px-5"
               >
-                <span className="grid size-[46px] shrink-0 place-items-center rounded-full bg-sunken text-[12.5px] font-bold tabular-nums text-ink">
+                <span className="grid size-10 sm:size-[46px] shrink-0 place-items-center rounded-full bg-sunken text-[12px] sm:text-[12.5px] font-bold tabular-nums text-ink">
                   {orderNumber(o.number).slice(1)}
                 </span>
                 <span className="grid min-w-0 flex-1 leading-tight">
                   <span className="flex items-baseline justify-between gap-3">
-                    <b className="min-w-0 truncate text-[15.5px] font-semibold text-ink">{o.storeName}</b>
-                    <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{estimateText(o.total, o.estimate ?? null, true)}</span>
+                    <b className="min-w-0 truncate text-[14px] sm:text-[15.5px] font-semibold text-ink">{o.storeName}</b>
+                    <span className="shrink-0 text-[14px] sm:text-[15px] font-semibold tabular-nums text-ink">{estimateText(o.total, o.estimate ?? null, true)}</span>
                   </span>
-                  <small className="mt-1 flex min-w-0 items-center gap-2 text-[12.5px] text-fg-2">
+                  <small className="mt-1 flex min-w-0 items-center gap-2 text-[12px] sm:text-[12.5px] text-fg-2">
                     <span className="truncate">
                       {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: o.tz ?? DEFAULT_ZONE })}
                     </span>
@@ -70,7 +70,7 @@ export function LocalOrders({
                     )}
                   </small>
                 </span>
-                <ChevronRight className="size-5 shrink-0 text-fg-3" />
+                <ChevronRight className="size-[18px] sm:size-5 shrink-0 text-fg-3" />
               </Link>
             </li>
           ))}

@@ -387,6 +387,7 @@
    curtos (6–16px) e tudo desligado com "reduzir movimento".
    ========================================================================== */
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
   --motion-fast: 160ms;
   --motion-base: 260ms;
   --motion-slow: 420ms;

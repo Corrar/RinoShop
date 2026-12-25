@@ -9,7 +9,7 @@ import { heroToBanner } from "@/components/site/promo-banner";
 import { CategoryTiles, shortCategoryName } from "@/components/site/category-grid";
 import { greeting } from "@/components/site/site-header";
 import { StoreCard } from "@/components/site/store-card";
-import { Rail, SectionHeader, pill } from "@/components/site/bits";
+import { Rail, SectionHeader, chip } from "@/components/site/bits";
 import { ProductTile, TopTenCover } from "@/components/site/discovery/product-tile";
 import { TagTabs } from "@/components/site/discovery/tag-tabs";
 import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
@@ -96,20 +96,20 @@ export default async function HomePage(props: PageProps<"/">) {
       {/* quem é o Vitraa para o Google: logo, perfis oficiais (Google Meu Negócio) e a busca do site */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(siteJsonLd(siteUrl())) }} />
       {one(sp, "conta") === "excluida" && (
-        <p role="status" className="mx-auto mt-4 max-w-md rounded-full bg-mint-soft px-4 py-2.5 text-center text-[13.5px] font-medium text-mint">
+        <p role="status" className="mx-auto mt-4 max-w-md rounded-full bg-mint-soft px-4 py-2 text-center text-[12.5px] font-medium text-mint sm:py-2.5 sm:text-[13.5px]">
           Sua conta foi excluída. Obrigado por ter usado o Vitraa.
         </p>
       )}
       {/* TOPO: pergunta grande em cinza com a palavra-chave em preto */}
-      <section className="rise pt-5 text-center md:pt-10 lg:pt-12" aria-labelledby="home-title">
+      <section className="rise pt-3 text-center sm:pt-5 md:pt-10 lg:pt-12" aria-labelledby="home-title">
         <h1
           id="home-title"
-          className="mx-auto max-w-[13ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[16ch] md:mt-6 md:text-[52px]"
+          className="mx-auto text-[21px] font-bold leading-[1.15] tracking-[-0.04em] text-muted sm:max-w-[16ch] sm:text-[34px] sm:leading-[1.02] sm:tracking-[-0.05em] md:mt-6 md:text-[52px]"
         >
           {greeting()}
           {first ? `, ${first}` : ""}. O que {first ? "você" : "a Região"} <span className="text-ink">pede</span> hoje?
         </h1>
-        <p className="mx-auto mt-3 max-w-[40ch] text-[14px] text-fg-2 md:text-[15px]">
+        <p className="mx-auto mt-1 max-w-[46ch] text-[13px] text-fg-2 sm:mt-3 sm:max-w-[40ch] sm:text-[14px] md:text-[15px]">
           {open > 0 ? (
             <>
               {open === 1 ? "Há " : "São "}
@@ -132,10 +132,10 @@ export default async function HomePage(props: PageProps<"/">) {
           )}
         </p>
         {shortcuts.length > 0 && (
-          <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
+          <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:mt-5 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
             {shortcuts.map((s) => (
-              <Link key={s.href} href={s.href} className={cn(pill(), "h-10 pl-3.5 pr-4 font-medium text-ink max-sm:first:ml-auto max-sm:last:mr-auto")}>
-                <span aria-hidden className="text-coral [&>svg]:size-[18px]">
+              <Link key={s.href} href={s.href} className={cn(chip(), "pl-3 pr-3.5 sm:h-10 sm:pl-3.5 sm:pr-4 font-medium text-ink max-sm:first:ml-auto max-sm:last:mr-auto")}>
+                <span aria-hidden className="text-coral [&>svg]:size-4 sm:[&>svg]:size-[18px]">
                   {s.icon}
                 </span>
                 {s.label}
@@ -146,12 +146,12 @@ export default async function HomePage(props: PageProps<"/">) {
       </section>
 
       {/* SACOLA ESPERANDO: a sacola deste aparelho, com ou sem login */}
-      <CartWaitingCard className="rise mt-5 md:mt-7" />
+      <CartWaitingCard className="rise mt-3 sm:mt-5 md:mt-7" />
 
       {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
       {user ? (
         personal.live.length > 0 && (
-          <section className="rise mx-auto mt-5 grid max-w-xl gap-2.5 md:mt-7" aria-label="Pedido em andamento">
+          <section className="rise mx-auto mt-3 grid max-w-xl gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
             {personal.live.map((o) => (
               <LiveOrderCard
                 key={o.id}
@@ -170,17 +170,17 @@ export default async function HomePage(props: PageProps<"/">) {
           </section>
         )
       ) : (
-        <DeviceLiveOrders className="rise mt-5 md:mt-7" />
+        <DeviceLiveOrders className="rise mt-3 sm:mt-5 md:mt-7" />
       )}
 
       {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
-      <section className="rise mt-6 md:mt-10 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
+      <section className="rise mt-3 sm:mt-6 md:mt-10 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
         <CategoryTiles categories={data.categories} />
       </section>
 
       {/* PEÇA DE NOVO (pedidos da conta): antes dos banners, é o que quem volta mais quer */}
       {personal.reorders.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
+        <section className="reveal mt-6 sm:mt-8 md:mt-10">
           <SectionHeader title="Peça de novo" caption="A sacola volta montada" href="/pedidos" linkLabel="Meus pedidos" />
           <ReorderRail items={personal.reorders} />
         </section>
@@ -188,14 +188,14 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* BANNERS PAGOS (HOME_HERO) */}
       {data.slides.length > 0 && (
-        <section className="rise mt-8 md:mt-10" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
+        <section className="rise mt-6 sm:mt-8 md:mt-10" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
           <HeroCarousel banners={data.slides.map((s) => heroToBanner(s))} label="Destaques patrocinados" />
         </section>
       )}
 
       {/* TOP 10 (mais pedidos pelo WhatsApp; completa com destaques das lojas) */}
       {data.top.items.length >= 4 && (
-        <section className="reveal mt-8 md:mt-10">
+        <section className="reveal mt-6 sm:mt-8 md:mt-10">
           <SectionHeader
             title={data.top.ranked >= 3 ? "Top 10 mais pedidos" : "Top 10 da Região"}
             caption={data.top.ranked >= 3 ? `O que ${city.name} mais pediu nos últimos 30 dias` : "Os destaques e as promoções das lojas"}
@@ -212,13 +212,13 @@ export default async function HomePage(props: PageProps<"/">) {
       {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado).
           Fica abaixo da primeira tela: o navegador só libera a instalação depois de
           carregar, e o cartão surgindo no topo empurrava a página (layout shift). */}
-      <InstallCard className="mt-8 md:hidden" />
+      <InstallCard className="mt-6 sm:mt-8 md:hidden" />
 
       {/* LOJAS EM DESTAQUE (só patrocinadas) */}
       {highlights.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
+        <section className="reveal mt-6 sm:mt-8 md:mt-10">
           <SectionHeader title="Lojas em destaque" caption="Patrocinadas" />
-          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:px-0 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[max(42%,152px)] grid-flow-col grid-rows-2 gap-2 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:gap-2.5 sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:px-0 md:grid-cols-4 lg:grid-cols-5">
             {highlights.map((h) => (
               <StoreCard
                 key={h.store.id}
@@ -235,14 +235,14 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* SUAS FAVORITAS (logado; sem as que já estão em Peça de novo) */}
       {favoriteRail.length > 0 && (
-        <section className="reveal mt-8 md:mt-10">
+        <section className="reveal mt-6 sm:mt-8 md:mt-10">
           <SectionHeader title="Suas favoritas" href="/favoritos" />
           <FavoriteRail stores={favoriteRail.slice(0, 16)} />
         </section>
       )}
 
       {/* LISTA PRINCIPAL */}
-      <section id="lojas" className="mt-8 scroll-mt-[calc(var(--site-header-h,64px)+8px)] md:mt-10">
+      <section id="lojas" className="mt-6 scroll-mt-[calc(var(--site-header-h,64px)+8px)] sm:mt-8 md:mt-10">
         <SectionHeader title="Lojas" className="!mb-0" />
         {!(emptyCity && !filtered) && (
           <FilterBar

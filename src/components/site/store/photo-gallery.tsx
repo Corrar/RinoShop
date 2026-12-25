@@ -46,7 +46,7 @@ export function PhotoGallery({ images, title, className, thumbs }: { images: str
         )}
         {many && (
           <>
-            <span className="absolute left-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[12.5px] font-semibold text-white" aria-live="polite">
+            <span className="absolute left-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-semibold sm:text-[12.5px] text-white" aria-live="polite">
               {at + 1} de {images.length}
             </span>
             <ArrowButton side="left" onClick={() => go(-1)} />
@@ -83,11 +83,11 @@ function ArrowButton({ side, onClick }: { side: "left" | "right"; onClick: () =>
       onClick={onClick}
       aria-label={side === "left" ? "Foto anterior" : "Próxima foto"}
       className={cn(
-        "absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-card/90 text-ink shadow-float hover:bg-card",
+        "hit absolute top-1/2 grid size-9 -translate-y-1/2 sm:size-10 place-items-center rounded-full bg-card/90 text-ink shadow-float hover:bg-card",
         side === "left" ? "left-3" : "right-3",
       )}
     >
-      <Icon className="size-5" />
+      <Icon className="size-[18px] sm:size-5" />
     </button>
   );
 }

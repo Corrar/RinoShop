@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { CityJump } from "@/components/site/city-jump";
 import { CategoryArt, CategoryTiles } from "@/components/site/category-grid";
 import { StoreRow } from "@/components/site/store-card";
-import { SectionHeader } from "@/components/site/bits";
+import { CHIP_RAIL, SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
 import { StoreList } from "@/components/site/discovery/store-list";
 import { ProductRow, type ProductRowData } from "@/components/site/discovery/product-row";
@@ -219,7 +219,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             aria-selected={on}
             aria-label={`${label} (${n})`}
             className={cn(
-              "relative inline-flex h-12 flex-1 items-center justify-center text-[16px] transition-colors",
+              "relative inline-flex h-11 flex-1 items-center justify-center text-[14.5px] transition-colors sm:h-12 sm:text-[16px]",
               on ? "font-medium text-coral" : "text-fg-2 hover:text-fg",
             )}
           >
@@ -252,21 +252,21 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         )}
 
         {elsewhere && found && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-sunken px-4 py-3">
-            <p className="text-[14px] text-fg-2">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] bg-sunken px-3.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+            <p className="text-[13px] text-fg-2 sm:text-[14px]">
               Você está vendo as lojas de {city.name}. Quer ver as de <b className="font-semibold text-ink">{elsewhere.name}</b>?
             </p>
             <CityJump slug={elsewhere.slug} className={pillButton("light")} />
           </div>
         )}
         {result.correctedFrom && (
-          <p className="mt-3 rounded-[14px] bg-sunken px-4 py-3 text-[14px] text-fg-2">
+          <p className="mt-3 rounded-[14px] bg-sunken px-3.5 py-2.5 text-[13px] text-fg-2 sm:px-4 sm:py-3 sm:text-[14px]">
             Mostrando resultados para <b className="font-semibold text-ink">{result.query}</b>. Nenhum resultado para{" "}
             <span className="text-fg-3 line-through">{result.correctedFrom}</span>.
           </p>
         )}
         {result.didYouMean && (
-          <p className="mt-3 text-[15px] text-fg-2">
+          <p className="mt-3 text-[14px] text-fg-2 sm:text-[15px]">
             Você quis dizer{" "}
             <Link href={hrefWith(p, { q: result.didYouMean })} className="font-semibold text-coral hover:underline">
               {result.didYouMean}
@@ -281,12 +281,12 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         <>
           {popular.length > 0 && (
             <section className="mt-1 md:mt-5">
-              <h2 className="mb-3 text-[18px] font-semibold text-ink">Buscas em alta</h2>
-              <TrendingChips popular={popular} className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" />
+              <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Buscas em alta</h2>
+              <TrendingChips popular={popular} className={cn("no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0", CHIP_RAIL)} />
             </section>
           )}
-          <section id="categorias" className="mt-7 scroll-mt-24" aria-label="Categorias">
-            <h2 className="mb-3 text-[18px] font-semibold text-ink">Categorias</h2>
+          <section id="categorias" className="mt-5 scroll-mt-24 sm:mt-7" aria-label="Categorias">
+            <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Categorias</h2>
             <CategoryTiles categories={visibleCats} />
           </section>
         </>
@@ -299,14 +299,14 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             <Link
               key={c.slug}
               href={`/categoria/${c.slug}`}
-              className="group inline-flex shrink-0 items-center gap-2.5 rounded-[14px] bg-sunken py-1.5 pl-1.5 pr-3 transition-colors hover:bg-raised"
+              className="group inline-flex shrink-0 items-center gap-2 rounded-[12px] bg-sunken py-1.5 pl-1.5 pr-2.5 transition-colors hover:bg-raised sm:gap-2.5 sm:rounded-[14px] sm:pr-3"
             >
-              <span className="grid size-10 place-items-center rounded-[8px] bg-card">
-                <CategoryArt category={c} className="text-[22px]" />
+              <span className="grid size-8 place-items-center rounded-[8px] bg-card sm:size-10">
+                <CategoryArt category={c} className="text-[18px] sm:text-[22px]" />
               </span>
               <span className="grid leading-tight">
-                <b className="text-[14px] font-medium text-ink">{c.name}</b>
-                <span className="text-[12px] text-fg-2">
+                <b className="text-[13px] font-medium text-ink sm:text-[14px]">{c.name}</b>
+                <span className="text-[11.5px] text-fg-2 sm:text-[12px]">
                   {c.count === 1 ? "Ver a loja da categoria" : `Ver as ${c.count} lojas`}
                 </span>
               </span>
@@ -317,7 +317,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
       )}
 
       {!p.q && (
-        <SectionHeader className="!mb-0 mt-8" title="Todas as lojas" caption={`${storeTotal} em ${city.name} · abertas primeiro`} />
+        <SectionHeader className="!mb-0 mt-6 sm:mt-8" title="Todas as lojas" caption={`${storeTotal} em ${city.name} · abertas primeiro`} />
       )}
 
       {/* filtros fixos (+ abas Lojas | Itens) */}
@@ -332,7 +332,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         forceOn={{ aberto: result.intents.open, entrega: result.intents.delivery, cupom: result.intents.coupon }}
       >
         {activeCategory && (
-          <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-2.5")}>
+          <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-2.5 sm:pl-2.5")}>
             <CategoryArt category={activeCategory} className="text-[16px]" />
             {activeCategory.name}
             <X className="-mr-1 size-3.5" strokeWidth={2.4} />
@@ -369,19 +369,19 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         <>
           <StoreList stores={primary} from="SEARCH" columns={2} renderRow={storeRow} />
           {related.length > 0 && (
-            <section className="mt-8">
-              <h2 className="mb-1 text-[18px] font-semibold text-ink">Também pode te interessar</h2>
+            <section className="mt-6 sm:mt-8">
+              <h2 className="mb-1 text-[16px] font-semibold text-ink sm:text-[18px]">Também pode te interessar</h2>
               <StoreList stores={related} from="SEARCH" columns={2} renderRow={storeRow} />
             </section>
           )}
           {wanted && (
-            <section className="mt-8 grid justify-items-center gap-3 rounded-[20px] bg-sunken px-5 py-6 text-center">
+            <section className="mt-6 grid justify-items-center gap-2.5 rounded-[20px] bg-sunken px-4 py-5 text-center sm:mt-8 sm:gap-3 sm:px-5 sm:py-6">
               {/* com loja na tela, "ainda não temos" poderia ser injusto com ela */}
-              <h2 className="text-[16px] font-semibold text-ink">
+              <h2 className="text-[15px] font-semibold text-ink sm:text-[16px]">
                 {found ? "Não achou o que procurava?" : `Ainda não temos “${shortTerm(wanted.label)}” em ${askCity.name}`}
               </h2>
               {found && (
-                <p className="-mt-1 max-w-sm text-[14px] text-fg-2">
+                <p className="-mt-1 max-w-sm text-[13px] text-fg-2 sm:text-[14px]">
                   Toque e a gente anota que falta “{shortTerm(wanted.label)}” em {askCity.name}.
                 </p>
               )}
@@ -394,9 +394,9 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
             </section>
           )}
           {suggestions.length > 0 && (
-            <section className="mt-10">
-              <h2 className="text-[18px] font-semibold text-ink">Outras lojas pra você</h2>
-              <p className="mb-1 text-[13px] text-fg-2">As mais bem avaliadas de {city.name}</p>
+            <section className="mt-7 sm:mt-10">
+              <h2 className="text-[16px] font-semibold text-ink sm:text-[18px]">Outras lojas pra você</h2>
+              <p className="mb-1 text-[12.5px] text-fg-2 sm:text-[13px]">As mais bem avaliadas de {city.name}</p>
               <StoreList stores={suggestions} from="SEARCH" columns={2} favoriteIds={favoriteIds} />
             </section>
           )}
@@ -428,7 +428,7 @@ function EmptyResults({
 }) {
   const filtered = activeFilterCount(params) > 0 || Boolean(params.categoria);
   return (
-    <div className="mt-2 grid grid-cols-1 gap-8">
+    <div className="mt-1 grid grid-cols-1 gap-6 sm:mt-2 sm:gap-8">
       <IllustratedEmpty
         emoji="🔍"
         side={["🍕", "💊"]}
@@ -462,13 +462,13 @@ function EmptyResults({
 
       {popular.length > 0 && (
         <section>
-          <h2 className="mb-3 text-[18px] font-semibold text-ink">O que a Região está buscando</h2>
+          <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">O que a Região está buscando</h2>
           <TrendingChips popular={popular} className="flex-wrap" />
         </section>
       )}
 
       <section>
-        <h2 className="mb-3 text-[18px] font-semibold text-ink">Ou navegue por categoria</h2>
+        <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Ou navegue por categoria</h2>
         <CategoryTiles categories={categories} />
       </section>
     </div>
@@ -485,12 +485,12 @@ function TrendingChips({ popular, className }: { popular: { query: string; norma
         <Link
           key={s.normalized}
           href={`/buscar?q=${encodeURIComponent(s.query)}`}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-sunken px-3.5 text-[14px] text-fg transition-[background-color,transform] duration-200 hover:bg-raised active:scale-[.96] motion-reduce:active:scale-100"
+          className="hit-y relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-sunken px-3 text-[13px] text-fg transition-[background-color,transform] duration-200 hover:bg-raised active:scale-[.96] motion-reduce:active:scale-100 sm:px-3.5 sm:text-[14px]"
         >
           {i < 3 ? (
-            <Flame aria-hidden className="size-4 text-coral" />
+            <Flame aria-hidden className="size-3.5 text-coral sm:size-4" />
           ) : (
-            <Search aria-hidden className="size-4 text-fg-3" />
+            <Search aria-hidden className="size-3.5 text-fg-3 sm:size-4" />
           )}
           {s.query}
         </Link>

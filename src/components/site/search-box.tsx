@@ -237,7 +237,7 @@ export function SearchBox({
         }}
         className={cn(
           "group/search relative flex items-center rounded-full bg-card shadow-float transition-[box-shadow] duration-200 focus-within:ring-[1.5px] focus-within:ring-ink",
-          hero ? "h-14 pl-2 pr-2 sm:h-16" : "h-12 pl-1.5 pr-1.5",
+          hero ? "h-12 pl-1.5 pr-1.5 sm:h-16 sm:pl-2 sm:pr-2" : "h-11 pl-1.5 pr-1.5 md:h-12",
           open && "shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
         )}
       >
@@ -245,10 +245,10 @@ export function SearchBox({
           aria-hidden
           className={cn(
             "grid shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors group-focus-within/search:text-ink",
-            hero ? "size-10 sm:size-11" : "size-9",
+            hero ? "size-9 sm:size-11" : "size-8 md:size-9",
           )}
         >
-          <Search className={hero ? "size-[19px]" : "size-[17px]"} strokeWidth={2} />
+          <Search className={hero ? "size-[17px] sm:size-[19px]" : "size-4 md:size-[17px]"} strokeWidth={2} />
         </span>
         <input
           ref={inputRef}
@@ -277,7 +277,7 @@ export function SearchBox({
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           className={cn(
-            "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-fg-2 [&::-webkit-search-cancel-button]:hidden",
+            "h-full min-w-0 flex-1 bg-transparent px-2.5 text-ink outline-none placeholder:text-fg-2 md:px-3 [&::-webkit-search-cancel-button]:hidden",
             hero ? "text-[16px] sm:text-[17px]" : "text-[16px] md:text-[15px]",
           )}
         />
@@ -290,17 +290,17 @@ export function SearchBox({
               setActive(-1);
               inputRef.current?.focus();
             }}
-            className="hit relative mr-1 grid size-8 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg-2"
+            className="hit relative mr-1 grid size-7 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg-2 md:size-8"
             aria-label="Limpar busca"
           >
-            <CircleX className="size-5 fill-fg-3/80 text-card" strokeWidth={2} />
+            <CircleX className="size-[18px] fill-fg-3/80 text-card md:size-5" strokeWidth={2} />
           </button>
         )}
         {trailing}
         {hero && (
           <button
             type="submit"
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink px-4 text-[14px] font-medium text-on-ink transition-opacity hover:opacity-85 sm:h-11 sm:px-5"
+            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-ink px-3.5 text-[13px] font-medium text-on-ink transition-opacity hover:opacity-85 sm:h-11 sm:px-5 sm:text-[14px]"
           >
             <span className="hidden sm:inline">Buscar</span>
             <Search className="size-4 sm:hidden" />
@@ -313,14 +313,14 @@ export function SearchBox({
           id={listId}
           role="listbox"
           className={cn(
-            "absolute inset-x-0 z-50 mt-2 max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain rounded-[20px] bg-card p-2 shadow-pop animate-fade-up [animation-duration:.2s]",
+            "absolute inset-x-0 z-50 mt-1.5 max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain rounded-[18px] bg-card p-1.5 shadow-pop animate-fade-up [animation-duration:.2s] md:mt-2 md:rounded-[20px] md:p-2",
           )}
         >
           {!q && recent.length > 0 && (
             <div className="flex justify-end px-2 pt-1">
               <button
                 type="button"
-                className="text-[13px] font-medium text-fg-2 hover:text-ink"
+                className="text-[12.5px] font-medium text-fg-2 hover:text-ink md:text-[13px]"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   localStorage.removeItem(RECENT_KEY);
@@ -337,7 +337,7 @@ export function SearchBox({
             lastGroup = g || lastGroup;
             return (
               <div key={`${it.kind}-${i}`}>
-                {header && <div className="px-3 pb-1 pt-3 text-[13px] font-semibold text-ink">{header}</div>}
+                {header && <div className="px-2.5 pb-1 pt-2.5 text-[12.5px] font-semibold text-ink md:px-3 md:pt-3 md:text-[13px]">{header}</div>}
                 <button
                   id={optionId(i)}
                   type="button"
@@ -347,7 +347,7 @@ export function SearchBox({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => go(it)}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-[12px] px-3 py-2 text-left text-[14px] text-fg transition-colors",
+                    "flex min-h-11 w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[13.5px] text-fg transition-colors md:min-h-0 md:gap-3 md:px-3 md:py-2 md:text-[14px]",
                     i === active ? "bg-hover" : "hover:bg-hover",
                   )}
                 >
@@ -374,7 +374,7 @@ function SuggestionRow({ item }: { item: Item }) {
     const Icon = item.kind === "recent" ? Clock : TrendingUp;
     return (
       <>
-        <Icon className="size-[18px] shrink-0 text-fg-3" strokeWidth={2} />
+        <Icon className="size-4 shrink-0 text-fg-3 md:size-[18px]" strokeWidth={2} />
         <span className="flex-1 truncate">{item.label}</span>
         <ArrowUpLeft className="size-4 text-fg-3" />
       </>
@@ -383,7 +383,7 @@ function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "search") {
     return (
       <>
-        <Search className="size-[18px] shrink-0 text-fg-2" strokeWidth={2.2} />
+        <Search className="size-4 shrink-0 text-fg-2 md:size-[18px]" strokeWidth={2.2} />
         <span className="flex-1 truncate">
           Buscar por <b className="font-semibold text-ink">“{item.label}”</b>
         </span>
@@ -394,11 +394,11 @@ function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "category") {
     return (
       <>
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[14px] bg-sunken text-[20px] leading-none">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[18px] leading-none md:size-9 md:rounded-[14px] md:text-[20px]">
           <Emoji char={categoryEmoji({ slug: item.slug, icon: item.icon })} />
         </span>
         <span className="flex-1 truncate text-ink">{item.label}</span>
-        <span className="text-[12px] text-fg-3">{item.count} {item.count === 1 ? "loja" : "lojas"}</span>
+        <span className="text-[11.5px] text-fg-3 md:text-[12px]">{item.count} {item.count === 1 ? "loja" : "lojas"}</span>
       </>
     );
   }
@@ -406,10 +406,10 @@ function SuggestionRow({ item }: { item: Item }) {
     const s = item.data;
     return (
       <>
-        <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={36} />
+        <StoreLogo name={s.name} logoUrl={s.logoUrl} color={s.brandColor} size={36} className="max-md:size-8! max-md:text-[11.5px]!" />
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-ink">{s.name}</span>
-          <span className="truncate text-[12px] text-fg-2">
+          <span className="truncate text-[11.5px] text-fg-2 md:text-[12px]">
             {s.category} · {openWord(s)}
           </span>
         </span>
@@ -424,13 +424,13 @@ function SuggestionRow({ item }: { item: Item }) {
     <>
       <span
         aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-[14px] bg-sunken text-[13px] font-semibold text-fg-2"
+        className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[12.5px] font-semibold text-fg-2 md:size-9 md:rounded-[14px] md:text-[13px]"
       >
         {p.name.slice(0, 1)}
       </span>
       <span className="grid min-w-0 flex-1 leading-tight">
         <Highlight parts={p.parts} className="truncate" />
-        <span className="truncate text-[12px] text-fg-2">{p.store.name}</span>
+        <span className="truncate text-[11.5px] text-fg-2 md:text-[12px]">{p.store.name}</span>
       </span>
       <span className={cn("shrink-0 text-[13px] font-semibold", p.priceType !== "QUOTE" && p.priceType !== "ASK" && (promo || price === 0) ? "text-mint" : "text-ink")}>
         {p.priceType === "ASK" ? "A combinar" : p.priceType === "QUOTE" ? "Orçamento" : price === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(price)}+` : money(price)}

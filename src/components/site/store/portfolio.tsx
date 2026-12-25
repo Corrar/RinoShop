@@ -78,16 +78,16 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
   const rail = items.slice(0, RAIL_MAX);
 
   return (
-    <section id="trabalhos" aria-labelledby="trabalhos-titulo" className="mt-8 scroll-mt-24">
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <h2 id="trabalhos-titulo" className="text-[20px] font-semibold text-ink">
+    <section id="trabalhos" aria-labelledby="trabalhos-titulo" className="mt-6 scroll-mt-24 sm:mt-8">
+      <div className="mb-2.5 flex sm:mb-3 items-end justify-between gap-3">
+        <h2 id="trabalhos-titulo" className="text-[16px] sm:text-[20px] font-semibold text-ink">
           {title}
         </h2>
         {items.length > RAIL_MAX && (
           <button
             type="button"
             onClick={() => setAllOpen(true)}
-            className="shrink-0 rounded-full px-3 py-1.5 text-[14px] font-semibold text-ink underline-offset-4 hover:underline"
+            className="hit relative shrink-0 rounded-full px-2 text-[13px] font-semibold sm:px-3 sm:py-1.5 sm:text-[14px] text-ink underline-offset-4 hover:underline"
           >
             Ver todos ({items.length})
           </button>
@@ -96,20 +96,20 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
 
       <Rail>
         {rail.map((it) => (
-          <div key={it.id} className="w-[min(62vw,230px)] shrink-0 snap-start">
+          <div key={it.id} className="w-[min(44vw,180px)] shrink-0 snap-start sm:w-[min(62vw,230px)]">
             <WorkCard item={it} onOpen={() => open(it.id)} />
           </div>
         ))}
       </Rail>
 
       <Sheet open={allOpen} onClose={() => setAllOpen(false)} labelledBy={gridTitleId} size="lg">
-        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-6">
-          <h2 id={gridTitleId} className="text-[19px] font-semibold text-ink">
+        <div className="flex items-center justify-between gap-3 px-4 pb-1.5 pt-5 sm:px-5 sm:pb-2 sm:pt-6">
+          <h2 id={gridTitleId} className="text-[16px] sm:text-[19px] font-semibold text-ink">
             {title}
           </h2>
-          <SheetClose onClick={() => setAllOpen(false)} />
+          <SheetClose onClick={() => setAllOpen(false)} className="hit relative -mr-1.5 sm:mr-0" />
         </div>
-        <ul className="grid grid-cols-2 gap-3 overflow-y-auto overscroll-contain p-5 pt-2 sm:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 overflow-y-auto overscroll-contain p-4 pt-2 sm:grid-cols-3 sm:p-5 sm:pt-2">
           {items.map((it) => (
             <li key={it.id}>
               {/* abre por cima da grade: fechar o trabalho volta para a grade */}
@@ -138,7 +138,7 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
 function WorkCard({ item, onOpen }: { item: PublicPortfolioItem; onOpen: () => void }) {
   const ba = item.kind === "BEFORE_AFTER";
   return (
-    <button type="button" onClick={onOpen} className="group grid w-full gap-2 text-left">
+    <button type="button" onClick={onOpen} className="group grid w-full gap-1.5 text-left sm:gap-2">
       <span className="relative block aspect-[4/5] overflow-hidden rounded-[18px] bg-sunken">
         {ba ? (
           <>
@@ -169,8 +169,8 @@ function WorkCard({ item, onOpen }: { item: PublicPortfolioItem; onOpen: () => v
         )}
       </span>
       <span className="min-w-0 px-0.5">
-        <span className="block truncate text-[15px] font-semibold text-ink">{item.title}</span>
-        {item.details && <span className="block truncate text-[13.5px] text-fg-2">{item.details}</span>}
+        <span className="block truncate text-[14px] font-semibold sm:text-[15px] text-ink">{item.title}</span>
+        {item.details && <span className="block truncate text-[12.5px] text-fg-2 sm:text-[13.5px]">{item.details}</span>}
       </span>
     </button>
   );
@@ -178,7 +178,7 @@ function WorkCard({ item, onOpen }: { item: PublicPortfolioItem; onOpen: () => v
 
 function Chip({ children }: { children: ReactNode }) {
   return (
-    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-semibold text-white backdrop-blur-sm">
+    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm sm:px-2.5 sm:py-1 sm:text-[12px]">
       {children}
     </span>
   );
@@ -210,23 +210,23 @@ function Viewer({
             type="button"
             onClick={onShare}
             aria-label="Compartilhar este trabalho"
-            className="grid size-9 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken"
+            className="hit relative grid size-9 place-items-center rounded-full bg-card text-ink shadow-[0_2px_8px_rgb(0_0_0/.18)] hover:bg-sunken"
           >
-            <Share2 className="size-[18px]" />
+            <Share2 className="size-[17px] sm:size-[18px]" />
           </button>
-          <SheetClose onClick={onClose} tone="glass" />
+          <SheetClose onClick={onClose} tone="glass" className="hit relative" />
         </div>
       </div>
 
-      <div className="grid gap-1.5 p-5">
-        <h3 className="text-[19px] font-semibold leading-tight tracking-[-0.01em] text-ink">{item.title}</h3>
-        {item.details && <p className="text-[14px] font-medium text-fg-2">{item.details}</p>}
-        {item.description && <p className="mt-1 whitespace-pre-line text-[15px] leading-relaxed text-fg">{item.description}</p>}
+      <div className="grid gap-1 p-4 sm:gap-1.5 sm:p-5">
+        <h3 className="text-[16px] sm:text-[19px] font-semibold leading-tight tracking-[-0.01em] text-ink">{item.title}</h3>
+        {item.details && <p className="text-[13px] font-medium text-fg-2 sm:text-[14px]">{item.details}</p>}
+        {item.description && <p className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-fg sm:text-[15px]">{item.description}</p>}
         {item.product && (
           <button
             type="button"
             onClick={() => item.product && onProduct(item.product.id)}
-            className="mt-3 inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 text-[15px] font-semibold text-on-ink hover:bg-ink/90"
+            className="mt-2.5 inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 py-2 text-center text-[14.5px] font-semibold leading-snug sm:mt-3 sm:min-h-12 sm:px-6 sm:text-[15px] text-on-ink hover:bg-ink/90"
           >
             {service ? "Ver serviço" : "Ver produto"}: {item.product.name}
           </button>
@@ -276,8 +276,8 @@ export function BeforeAfter({ before, after }: { before: string; after: string }
       <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - v}% 0 0)` }}>
         <UploadedImage src={before} alt="Antes" sizes="(max-width: 560px) 100vw, 540px" className="size-full object-cover" priority />
       </div>
-      <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/65 px-2.5 py-1 text-[12.5px] font-semibold text-white">Antes</span>
-      <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-black/65 px-2.5 py-1 text-[12.5px] font-semibold text-white">Depois</span>
+      <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-semibold text-white sm:text-[12.5px]">Antes</span>
+      <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-semibold text-white sm:text-[12.5px]">Depois</span>
       <input
         type="range"
         min={0}

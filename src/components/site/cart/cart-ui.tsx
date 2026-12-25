@@ -53,7 +53,7 @@ export function TotalsList({
   const row = "flex items-center justify-between gap-3";
   const c = totals.coupon;
   return (
-    <dl className={cn("grid gap-1.5 text-[13.5px]", compact && "text-[13px]", className)}>
+    <dl className={cn("grid gap-1.5", compact ? "text-[13px]" : "text-[13px] sm:text-[13.5px]", className)}>
       <div className={row}>
         <dt className="text-fg-2">Subtotal</dt>
         <dd className="tabular-nums text-ink">{money(totals.subtotal)}</dd>
@@ -101,7 +101,7 @@ export function TotalsList({
       )}
       <div className={cn(row, "mt-1.5 border-t border-line pt-2.5")}>
         <dt className="font-semibold text-ink">Total</dt>
-        <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[19px]")}>
+        <dd className={cn("font-bold tabular-nums text-ink", compact ? "text-[17px]" : "text-[16px] sm:text-[19px]")}>
           {estimateText(totals.total, totals.estimate)}
           {mode === "DELIVERY" && totals.deliveryFee == null && (
             <span className="ml-1 text-[11.5px] font-medium text-fg-2">{kind === "service" ? "+ deslocamento" : "+ entrega"}</span>
@@ -109,7 +109,7 @@ export function TotalsList({
         </dd>
       </div>
       {totals.estimate && (
-        <p className="mt-1 text-right text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
+        <p className="mt-1 text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
       )}
     </dl>
   );
@@ -158,14 +158,14 @@ export function CartLineRow({
   const room = noteRoom(said.choices);
   const undecided = missingChoice(product?.asks, line.note);
   return (
-    <li className={cn("flex gap-3", compact ? "py-2.5" : "py-3.5")}>
+    <li className={cn("flex gap-3", compact ? "py-2.5" : "py-3 sm:py-3.5")}>
       {!compact && product && (
-        <ItemArt name={line.name} imageUrl={product.imageUrl} emoji={product.emoji} className="size-14" />
+        <ItemArt name={line.name} imageUrl={product.imageUrl} emoji={product.emoji} className="size-12 sm:size-14" />
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <p className={cn("font-medium leading-snug text-ink", compact ? "text-[14px]" : "text-[15px]")}>{line.name}</p>
-          <span className={cn("shrink-0 font-semibold tabular-nums text-ink", compact ? "text-[13.5px]" : "text-[14px]")}>
+          <p className={cn("font-medium leading-snug text-ink", compact ? "text-[14px]" : "text-[14px] sm:text-[15px]")}>{line.name}</p>
+          <span className={cn("shrink-0 font-semibold tabular-nums text-ink", compact ? "text-[13.5px]" : "text-[13px] sm:text-[14px]")}>
             {line.priceType === "QUOTE"
               ? line.lineTotal > 0
                 ? `${money(line.lineTotal)} + orçamento`
@@ -176,15 +176,15 @@ export function CartLineRow({
           </span>
         </div>
         {line.chosen.length > 0 && (
-          <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug text-fg-2">{optionsText(line.chosen)}</p>
+          <p className="mt-0.5 line-clamp-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">{optionsText(line.chosen)}</p>
         )}
         {line.windows && (
-          <p className={cn("mt-1 text-[12.5px] leading-snug", product?.offHours ? "font-medium text-coral" : "text-fg-2")}>
+          <p className={cn("mt-1 text-[12px] sm:text-[12.5px] leading-snug", product?.offHours ? "font-medium text-coral" : "text-fg-2")}>
             Só {saleText(line.windows)}
           </p>
         )}
         {(line.answered?.length ?? 0) > 0 && (
-          <ul className="mt-0.5 grid gap-0.5 text-[13px] leading-snug text-fg-2">
+          <ul className="mt-0.5 grid gap-0.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
             {line.answered!.map((a) => (
               <li key={a.q} className="line-clamp-2">
                 {answerLabel(a.q)} <span className="text-ink">{a.a}</span>
@@ -193,17 +193,17 @@ export function CartLineRow({
           </ul>
         )}
         {line.needsAnswers && (
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[13px] leading-snug text-coral">
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13px] leading-snug text-coral">
             <span>A loja precisa de uma informação para este serviço.</span>
             {onAnswer && (
-              <button type="button" onClick={onAnswer} className="font-semibold underline underline-offset-2">
+              <button type="button" onClick={onAnswer} className="hit relative font-semibold underline underline-offset-2">
                 Responder
               </button>
             )}
           </p>
         )}
         {said.choices.map((c) => (
-          <p key={c.key} className="mt-0.5 text-[13px] leading-snug text-fg-2">
+          <p key={c.key} className="mt-0.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
             {c.key}: <b className="font-semibold text-ink">{c.value}</b>
           </p>
         ))}
@@ -216,10 +216,10 @@ export function CartLineRow({
               onSave={(value) => onNote(choiceNote([...said.choices, { key: undecided.key, value }], said.rest))}
             />
           ) : (
-            <p className="mt-1.5 rounded-[12px] bg-coral-soft px-3 py-2 text-[13px] leading-snug text-coral">Falta escolher: {undecided.label}</p>
+            <p className="mt-1.5 rounded-[12px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13px] leading-snug text-coral">Falta escolher: {undecided.label}</p>
           ))}
         {line.unitPrice < line.listPrice && !compact && (
-          <p className="text-[12.5px] text-fg-2 tabular-nums">
+          <p className="text-[12px] sm:text-[12.5px] text-fg-2 tabular-nums">
             {line.qty} × <span className="text-mint">{money(line.unitPrice)}</span>
           </p>
         )}
@@ -242,12 +242,12 @@ export function CartLineRow({
               aria-label={`Observação de ${line.name}`}
               className="h-9 min-w-0 flex-1 rounded-[18px] bg-card shadow-float px-3 text-[13.5px] outline-none focus:ring-[1.5px] focus:ring-ink"
             />
-            <button type="submit" className="h-9 shrink-0 rounded-full bg-coral px-3.5 text-[13px] font-semibold text-white">
+            <button type="submit" className="h-9 shrink-0 rounded-full bg-coral px-3.5 text-[12.5px] sm:text-[13px] font-semibold text-white">
               Salvar
             </button>
           </form>
         ) : said.rest ? (
-          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-fg-2">“{said.rest}”</p>
+          <p className="mt-0.5 line-clamp-2 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">“{said.rest}”</p>
         ) : null}
         <div className={cn("flex items-center justify-between gap-2", compact ? "mt-1.5" : "mt-2")}>
           {single && line.qty === 1 ? (
@@ -255,7 +255,7 @@ export function CartLineRow({
               type="button"
               onClick={() => onQty(0)}
               aria-label={`Remover ${line.name}`}
-              className="-ml-2 inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+              className="hit relative -ml-2 inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[12.5px] sm:text-[13px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
             >
               <Trash2 className="size-3.5" />
               Remover
@@ -277,7 +277,7 @@ export function CartLineRow({
                 setDraft(said.rest);
                 setEditing(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium text-coral transition-colors hover:bg-coral-soft"
+              className="hit relative inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12.5px] sm:text-[13px] font-medium text-coral transition-colors hover:bg-coral-soft"
             >
               <Pencil className="size-3.5" />
               {said.rest ? "Editar obs." : "Observação"}
@@ -295,7 +295,7 @@ function MissingChoice({ ask, asks, onSave }: { ask: ChoiceAsk; asks: number; on
   const id = useId();
   return (
     <div data-choice className="mt-2 rounded-[16px] bg-coral-soft p-3">
-      <p id={id} className="mb-2 text-[13.5px] font-semibold text-ink">
+      <p id={id} className="mb-2 text-[12.5px] sm:text-[13.5px] font-semibold text-ink">
         {ask.label} <span className="font-medium text-coral">Falta escolher</span>
       </p>
       <ChoiceField ask={ask} asks={asks} labelledBy={id} onChange={setValue} />
@@ -303,7 +303,7 @@ function MissingChoice({ ask, asks, onSave }: { ask: ChoiceAsk; asks: number; on
         type="button"
         disabled={!value}
         onClick={() => onSave(value)}
-        className="mt-2.5 h-10 rounded-full bg-ink px-5 text-[13.5px] font-semibold text-on-ink transition-opacity disabled:opacity-40"
+        className="hit relative mt-2.5 h-9 sm:h-10 rounded-full bg-ink px-5 text-[13px] sm:text-[13.5px] font-semibold text-on-ink transition-opacity disabled:opacity-40"
       >
         Confirmar
       </button>

@@ -64,7 +64,7 @@ export function OffBadge({ percent, className }: { percent: number; className?: 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full bg-mint-soft px-1.5 py-[1px] text-[11.5px] font-semibold tabular-nums text-mint",
+        "inline-flex items-center rounded-full bg-mint-soft px-1.5 py-[1px] text-[11px] font-semibold sm:text-[11.5px] tabular-nums text-mint",
         className,
       )}
     >
@@ -92,14 +92,15 @@ export function PriceTag({
 }) {
   const u = unitPrice({ price, promoPrice });
   const off = discountPercent({ price, promoPrice });
-  const main = size === "lg" ? "text-[20px]" : size === "sm" ? "text-[14px]" : "text-[15px]";
+  const minor = size === "lg" ? "text-[13px] sm:text-[14px]" : "text-[12px] sm:text-[13px]";
+  const main = size === "lg" ? "text-[18px] sm:text-[20px]" : size === "sm" ? "text-[14px]" : "text-[14px] sm:text-[15px]";
   if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", main, className)}>Sob orçamento</span>;
   if (u === 0) return <span className={cn("font-semibold text-mint", main, className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5", className)}>
-      {priceType === "FROM" && <span className={cn("text-fg-2", size === "lg" ? "text-[14px]" : "text-[13px]")}>a partir de</span>}
+      {priceType === "FROM" && <span className={cn("text-fg-2", minor)}>a partir de</span>}
       <b className={cn("font-semibold tabular-nums", off ? "text-mint" : "text-ink", main)}>{money(u)}</b>
-      {off > 0 && <s className={cn("tabular-nums text-fg-3", size === "lg" ? "text-[14px]" : "text-[13px]")}>{money(price)}</s>}
+      {off > 0 && <s className={cn("tabular-nums text-fg-3", minor)}>{money(price)}</s>}
       {badge && <OffBadge percent={off} />}
     </span>
   );
@@ -150,7 +151,7 @@ export function QtyStepper({
       </button>
       <output
         aria-live="polite"
-        className={cn("text-center font-medium tabular-nums text-ink", size === "sm" ? "w-6 text-[14px]" : "w-8 text-[16px]")}
+        className={cn("text-center font-medium tabular-nums text-ink", size === "sm" ? "w-6 text-[14px]" : "w-8 text-[15px] sm:text-[16px]")}
       >
         {value}
       </output>

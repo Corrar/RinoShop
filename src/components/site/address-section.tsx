@@ -201,22 +201,22 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
   if (mode === "form") {
     const set = (k: keyof AddressParts) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
     return (
-      <form onSubmit={submit} className="grid shrink-0 gap-3 rounded-[22px] bg-sunken/60 p-3.5" noValidate>
+      <form onSubmit={submit} className="grid shrink-0 gap-3 rounded-[20px] sm:rounded-[22px] bg-sunken/60 p-3 sm:p-3.5" noValidate>
         <div className="flex items-center justify-between gap-3 px-0.5">
-          <b className="text-[15px] font-semibold text-ink">Endereço de entrega</b>
+          <b className="text-[14px] sm:text-[15px] font-semibold text-ink">Endereço de entrega</b>
           <button
             type="button"
             onClick={() => {
               dropLocate();
               setMode("idle");
             }}
-            className="text-[13px] font-medium text-fg-2 hover:text-ink"
+            className="hit relative text-[12.5px] sm:text-[13px] font-medium text-fg-2 hover:text-ink"
           >
             Cancelar
           </button>
         </div>
         {note && (
-          <p className="flex items-start gap-2 rounded-[14px] bg-amber/15 px-3 py-2.5 text-[12.5px] leading-snug text-ink">
+          <p className="flex items-start gap-2 rounded-[14px] bg-amber/15 px-3 py-2.5 text-[12px] sm:text-[12.5px] leading-snug text-ink">
             <TriangleAlert className="mt-px size-4 shrink-0 text-amber" />
             {note}
           </p>
@@ -246,11 +246,11 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           placeholder="Ex.: casa azul, próximo à praça"
         />
         {userId && <LabelPicker value={label} onChange={setLabel} />}
-        {error && <p className="px-0.5 text-[12.5px] text-danger">{error}</p>}
+        {error && <p className="px-0.5 text-[12px] sm:text-[12.5px] text-danger">{error}</p>}
         <button
           type="submit"
           disabled={busy}
-          className="mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98] disabled:opacity-70"
+          className="mt-1 inline-flex h-11 sm:h-12 items-center justify-center gap-2 rounded-full bg-ink text-[14.5px] sm:text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98] disabled:opacity-70"
         >
           {busy && <Loader2 className="size-4 animate-spin" />}
           Salvar endereço
@@ -263,7 +263,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
     <section aria-label="Endereço de entrega" className="grid shrink-0 gap-2">
       {userId && list && list.length > 0 && (
         <div className="grid gap-1.5">
-          <h3 className="px-1 text-[13px] font-semibold text-fg-2">Seus endereços</h3>
+          <h3 className="px-1 text-[12.5px] sm:text-[13px] font-semibold text-fg-2">Seus endereços</h3>
           <ul className="grid gap-1.5">
             {list.map((a) => {
               const current = a.id === inUse?.id;
@@ -274,7 +274,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
                     onClick={() => choose(a)}
                     aria-current={current || undefined}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-[18px] px-3 py-2.5 text-left transition-colors",
+                      "flex w-full items-center gap-3 rounded-[18px] px-3 py-2 sm:py-2.5 text-left transition-colors",
                       current ? "bg-card shadow-float ring-[1.5px] ring-ink" : "bg-sunken/60 hover:bg-hover",
                     )}
                   >
@@ -282,7 +282,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
                       {current ? <Check className="size-[17px]" /> : <MapPin className="size-[17px]" />}
                     </span>
                     <span className="grid min-w-0 flex-1 leading-tight">
-                      <b className="truncate text-[14.5px] font-semibold text-ink">{a.label}</b>
+                      <b className="truncate text-[14px] sm:text-[14.5px] font-semibold text-ink">{a.label}</b>
                       <small className="truncate text-[12px] text-fg-2">
                         {shortAddress(formatAddress(a))}
                         {a.city !== city.slug ? ` · ${servedCityBySlug(a.city)?.name ?? ""}` : ""}
@@ -295,31 +295,31 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           </ul>
         </div>
       )}
-      <h3 className="px-1 text-[13px] font-semibold text-fg-2">Endereço de entrega</h3>
+      <h3 className="px-1 text-[12.5px] sm:text-[13px] font-semibold text-fg-2">Endereço de entrega</h3>
 
       <button
         type="button"
         onClick={locate}
         disabled={mode === "locating"}
-        className="flex h-14 w-full items-center gap-3 rounded-[18px] bg-coral-soft px-3 text-left transition-colors hover:brightness-[.98] disabled:opacity-80"
+        className="flex h-12 sm:h-14 w-full items-center gap-3 rounded-[18px] bg-coral-soft px-3 text-left transition-colors hover:brightness-[.98] disabled:opacity-80"
       >
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-coral text-white">
           {mode === "locating" ? <Loader2 className="size-[17px] animate-spin" /> : <LocateFixed className="size-[17px]" />}
         </span>
         <span className="grid min-w-0 flex-1 leading-tight">
-          <b className="text-[15px] font-semibold text-ink">{mode === "locating" ? "Procurando você…" : "Usar minha localização"}</b>
+          <b className="text-[14px] sm:text-[15px] font-semibold text-ink">{mode === "locating" ? "Procurando você…" : "Usar minha localização"}</b>
           <small className="truncate text-[12px] text-fg-2">Preenche rua, número e bairro pelo GPS</small>
         </span>
         <ChevronRight className="size-4 shrink-0 text-fg-2" />
       </button>
 
       {saved ? (
-        <div className="flex items-center gap-3 rounded-[18px] bg-card px-3 py-2.5 shadow-float">
+        <div className="flex items-center gap-3 rounded-[18px] bg-card px-3 py-2 sm:py-2.5 shadow-float">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken">
             <MapsPin className="h-[18px] w-auto" />
           </span>
           <span className="grid min-w-0 flex-1 leading-tight">
-            <b className="truncate text-[14.5px] font-semibold text-ink">{shortAddress(saved)}</b>
+            <b className="truncate text-[14px] sm:text-[14.5px] font-semibold text-ink">{shortAddress(saved)}</b>
             <small className="truncate text-[12px] text-fg-2">
               {[saved.split(" — ")[1], customer.reference].filter(Boolean).join(" · ") || `${city.name}, ${city.uf}`}
             </small>
@@ -327,7 +327,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
           <button
             type="button"
             onClick={edit}
-            className="h-8 shrink-0 rounded-full bg-sunken px-3 text-[12.5px] font-semibold text-ink transition-colors hover:bg-raised"
+            className="hit relative h-8 shrink-0 rounded-full bg-sunken px-3 text-[12px] sm:text-[12.5px] font-semibold text-ink transition-colors hover:bg-raised"
           >
             Editar
           </button>
@@ -338,7 +338,7 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
               toast(inUse ? "Endereço removido deste aparelho. Ele continua na sua conta." : "Endereço removido.");
             }}
             aria-label="Remover endereço"
-            className="grid size-8 shrink-0 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-ink"
+            className="hit relative grid size-8 shrink-0 place-items-center rounded-full text-fg-3 transition-colors hover:bg-hover hover:text-ink"
           >
             <X className="size-4" />
           </button>
@@ -350,18 +350,18 @@ export function AddressSection({ onSaved }: { onSaved: () => void }) {
             dropLocate();
             openForm(EMPTY_ADDRESS);
           }}
-          className="flex h-12 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors hover:bg-hover"
+          className="flex h-11 sm:h-12 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors hover:bg-hover"
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2">
             <PenLine className="size-[16px]" />
           </span>
-          <span className="flex-1 text-[14.5px] font-medium text-ink">Digitar endereço</span>
+          <span className="flex-1 text-[14px] sm:text-[14.5px] font-medium text-ink">Digitar endereço</span>
           <ChevronRight className="size-4 shrink-0 text-fg-3" />
         </button>
       )}
 
       {error && (
-        <p role="alert" className="flex items-start gap-2 px-1 text-[12.5px] leading-snug text-danger">
+        <p role="alert" className="flex items-start gap-2 px-1 text-[12px] sm:text-[12.5px] leading-snug text-danger">
           <MapPin className="mt-px size-3.5 shrink-0" />
           {error}
         </p>
@@ -376,8 +376,8 @@ function LabelPicker({ value, onChange }: { value: string; onChange: (v: string)
   const [other, setOther] = useState(custom);
   return (
     <div className="grid gap-1.5">
-      <span className="px-0.5 text-[12.5px] font-semibold text-ink">Nome do endereço</span>
-      <div className="flex flex-wrap gap-1.5">
+      <span className="px-0.5 text-[12px] sm:text-[12.5px] font-semibold text-ink">Nome do endereço</span>
+      <div className="flex flex-wrap gap-2 sm:gap-1.5">
         {LABELS.map((l) => (
           <button
             key={l}
@@ -388,7 +388,7 @@ function LabelPicker({ value, onChange }: { value: string; onChange: (v: string)
               onChange(l);
             }}
             className={cn(
-              "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+              "hit relative h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
               !other && value === l ? "bg-ink text-on-ink" : "bg-card text-fg-2 hover:text-ink",
             )}
           >
@@ -402,7 +402,7 @@ function LabelPicker({ value, onChange }: { value: string; onChange: (v: string)
             setOther(true);
             if (!custom) onChange("");
           }}
-          className={cn("h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors", other ? "bg-ink text-on-ink" : "bg-card text-fg-2 hover:text-ink")}
+          className={cn("hit relative h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors", other ? "bg-ink text-on-ink" : "bg-card text-fg-2 hover:text-ink")}
         >
           Outro
         </button>
@@ -420,7 +420,7 @@ function Input({
 }: React.ComponentProps<"input"> & { label: string; optional?: boolean }) {
   return (
     <label className="grid gap-1.5">
-      <span className="flex items-center gap-2 px-0.5 text-[12.5px] font-semibold text-ink">
+      <span className="flex items-center gap-2 px-0.5 text-[12px] sm:text-[12.5px] font-semibold text-ink">
         {label}
         {optional && <span className="rounded-full border border-line-2 px-1.5 text-[10.5px] font-medium text-fg-2">opcional</span>}
       </span>

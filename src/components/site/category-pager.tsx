@@ -32,7 +32,7 @@ export function CategoryPager({ children, pages, className }: { children: ReactN
         {children}
       </div>
       {pages > 1 && (
-        <div className="mt-3 flex justify-center gap-1.5 sm:hidden" aria-hidden>
+        <div className="mt-2.5 flex justify-center gap-1.5 sm:hidden" aria-hidden>
           {Array.from({ length: pages }, (_, i) => (
             <span
               key={i}

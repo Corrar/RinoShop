@@ -66,30 +66,30 @@ function ConflictDialog() {
   const titleId = useId();
   return (
     <Sheet open={Boolean(conflict)} onClose={() => resolveConflict(false)} labelledBy={titleId} size="sm" showHandle={false}>
-      <div className="px-6 pb-6 pt-7 text-center">
-        <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-coral-soft text-coral">
-          <ShoppingBag className="size-6" />
+      <div className="px-4 pb-4 pt-6 text-center sm:px-6 sm:pb-6 sm:pt-7">
+        <span className="mx-auto mb-3 grid size-11 sm:mb-4 sm:size-14 place-items-center rounded-full bg-coral-soft text-coral">
+          <ShoppingBag className="size-5 sm:size-6" />
         </span>
-        <h2 id={titleId} className="text-[20px] font-semibold text-ink">
+        <h2 id={titleId} className="text-[16px] font-semibold text-ink sm:text-[20px]">
           Começar uma nova sacola?
         </h2>
-        <p className="mx-auto mt-2 max-w-[320px] text-[14px] leading-relaxed text-fg-2">
+        <p className="mx-auto mt-1.5 max-w-[320px] text-[13px] sm:mt-2 sm:text-[14px] leading-relaxed text-fg-2">
           Sua sacola tem itens de <b className="font-semibold text-ink">{conflict?.otherName}</b>. Para{" "}
           {conflict?.reorder ? "repetir o pedido" : "pedir"} na {store.name}, a sacola anterior será limpa.
         </p>
-        <div className="mt-6 grid gap-2">
+        <div className="mt-4 grid gap-2 sm:mt-6">
           <button
             type="button"
             data-autofocus
             onClick={() => resolveConflict(true)}
-            className="h-12 rounded-full bg-coral text-[15px] font-semibold text-white transition-colors hover:brightness-95"
+            className="h-11 rounded-full bg-coral text-[14.5px] sm:h-12 sm:text-[15px] font-semibold text-white transition-colors hover:brightness-95"
           >
             Limpar e adicionar
           </button>
           <button
             type="button"
             onClick={() => resolveConflict(false)}
-            className="h-12 rounded-[8px] text-[15px] font-semibold text-coral hover:bg-coral-soft"
+            className="h-11 rounded-[8px] text-[14.5px] sm:h-12 sm:text-[15px] font-semibold text-coral hover:bg-coral-soft"
           >
             Manter sacola atual
           </button>
@@ -116,19 +116,19 @@ function Toasts() {
         <div
           key={t.id}
           className={cn(
-            "inline-flex max-w-full items-center gap-2 rounded-[8px] bg-ink py-2.5 pl-2.5 pr-4 text-[14px] font-medium text-on-ink shadow-pop",
+            "inline-flex max-w-full items-center gap-2 rounded-[8px] bg-ink py-2 pl-2 pr-3.5 text-[13px] sm:py-2.5 sm:pl-2.5 sm:pr-4 sm:text-[14px] font-medium text-on-ink shadow-pop",
             "animate-[rs-toast_.35s_var(--ease-spring)_both]",
           )}
         >
           <span
             className={cn(
-              "grid size-6 shrink-0 place-items-center rounded-full",
+              "grid size-5 shrink-0 place-items-center rounded-full sm:size-6",
               t.tone === "ok" ? "bg-mint text-white" : "bg-white/15 text-white",
             )}
           >
-            {t.tone === "ok" ? <Check className="size-3.5" strokeWidth={3} /> : <Info className="size-3.5" />}
+            {t.tone === "ok" ? <Check className="size-3 sm:size-3.5" strokeWidth={3} /> : <Info className="size-3 sm:size-3.5" />}
           </span>
-          <span className="truncate">{t.text}</span>
+          <span className="line-clamp-2 leading-snug">{t.text}</span>
         </div>
         ),
       )}

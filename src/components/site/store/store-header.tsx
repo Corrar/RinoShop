@@ -7,6 +7,7 @@ import { Dot, Rating } from "@/components/site/bits";
 import { promoBg } from "@/components/site/promo-banner";
 import { StoreActions } from "@/components/site/store-actions";
 import type { EventSource } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import { ClosedNotice, CoverControls, InfoPills, InfoTitle } from "./header-controls";
 import type { StoreContacts } from "./types";
 import { Emoji } from "@/components/brand/emoji";
@@ -51,11 +52,13 @@ export function StoreHeader({
   quoteRequest: boolean;
 }) {
   const bg = promoBg(store.brandColor);
+  // links da linha de apoio no celular: o toque cresce para baixo, sem invadir o nome
+  const metaTap = "relative before:absolute before:inset-x-0 before:-bottom-5 before:-top-1 before:content-[''] sm:before:hidden";
   return (
     <div>
       {/* capa: foto da loja ou composição 3D (ilustração principal + itens do cardápio) sobre a cor da marca */}
       <div
-        className="relative -mx-4 h-[168px] overflow-hidden sm:-mx-6 sm:h-[210px] md:mx-0 md:mt-5 md:rounded-[16px] lg:h-[240px]"
+        className="relative -mx-4 h-[calc(140px+env(safe-area-inset-top))] overflow-hidden sm:-mx-6 sm:h-[calc(210px+env(safe-area-inset-top))] md:mx-0 md:mt-5 md:h-[210px] md:rounded-[16px] lg:h-[240px]"
         style={
           store.coverUrl
             ? undefined
@@ -68,7 +71,7 @@ export function StoreHeader({
         {store.coverUrl ? (
           <>
             <img src={store.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
-            <span aria-hidden className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
+            <span aria-hidden className="absolute inset-x-0 top-0 h-[calc(80px+env(safe-area-inset-top))] bg-gradient-to-b from-black/35 to-transparent" />
           </>
         ) : store.logoUrl ? (
           // sem foto de capa: o próprio logo, ampliado e desfocado, vira a capa
@@ -90,14 +93,14 @@ export function StoreHeader({
             />
             <span
               aria-hidden
-              className="absolute right-[8%] top-[44%] -translate-y-1/2 rotate-[-8deg] select-none text-[100px] leading-none drop-shadow-[0_16px_18px_rgb(0_0_0/.32)] sm:right-[12%] sm:top-1/2 sm:text-[136px] lg:text-[156px]"
+              className="absolute right-[9%] top-[40%] -translate-y-1/2 rotate-[-8deg] select-none text-[80px] leading-none drop-shadow-[0_16px_18px_rgb(0_0_0/.32)] sm:right-[12%] sm:top-1/2 sm:text-[136px] lg:text-[156px]"
             >
               <Emoji char={emoji} />
             </span>
             {extraEmojis[0] && (
               <span
                 aria-hidden
-                className="absolute bottom-[26px] right-[42%] rotate-[14deg] select-none text-[54px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] sm:bottom-4 sm:right-[calc(12%+140px)] sm:text-[64px] lg:right-[calc(12%+164px)]"
+                className="absolute bottom-[34px] right-[42%] rotate-[14deg] select-none text-[44px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] sm:bottom-4 sm:right-[calc(12%+140px)] sm:text-[64px] lg:right-[calc(12%+164px)]"
               >
                 <Emoji char={extraEmojis[0]} />
               </span>
@@ -105,7 +108,7 @@ export function StoreHeader({
             {extraEmojis[1] && (
               <span
                 aria-hidden
-                className="absolute right-[46%] top-[14%] -rotate-[16deg] select-none text-[38px] leading-none opacity-95 drop-shadow-[0_8px_10px_rgb(0_0_0/.25)] sm:right-[calc(12%+168px)] sm:top-[16%] sm:text-[50px] lg:right-[calc(12%+200px)]"
+                className="absolute right-[46%] top-[14%] -rotate-[16deg] select-none text-[32px] leading-none opacity-95 drop-shadow-[0_8px_10px_rgb(0_0_0/.25)] sm:right-[calc(12%+168px)] sm:top-[16%] sm:text-[50px] lg:right-[calc(12%+200px)]"
               >
                 <Emoji char={extraEmojis[1]} />
               </span>
@@ -118,15 +121,15 @@ export function StoreHeader({
       {/* flow-root: a margem negativa do logo não "vaza" para este bloco (sem isso o
           bloco inteiro subia e cobria o pé da capa, e o logo parecia encostado nela).
           Celular: cartão branco por cima do pé da capa, com o logo à esquerda na borda. */}
-      <div className="relative -mt-[58px] flow-root md:-mx-0 md:mt-0 md:px-6">
-        <div className="rounded-[28px] bg-card px-4 pb-1 shadow-[0_10px_30px_-14px_rgb(30_28_24/.28)] ring-1 ring-black/[.06] md:rounded-none md:bg-transparent md:p-0 md:shadow-none md:ring-0">
+      <div className="relative -mt-11 flow-root sm:-mt-[58px] md:-mx-0 md:mt-0 md:px-6">
+        <div className="rounded-[20px] bg-card px-3.5 pb-1 shadow-[0_10px_30px_-14px_rgb(30_28_24/.28)] ring-1 ring-black/[.06] sm:rounded-[28px] sm:px-4 md:rounded-none md:bg-transparent md:p-0 md:shadow-none md:ring-0">
         <div className="flex">
           <StoreLogo
             name={store.name}
             logoUrl={store.logoUrl}
             color={store.brandColor}
             size={88}
-            className="relative -mt-11 shadow-[0_6px_18px_-6px_rgb(30_28_24/.3)] ring-4 ring-card max-md:!size-[80px] max-md:!text-[28px] md:ring-bg"
+            className="relative -mt-8 shadow-[0_6px_18px_-6px_rgb(30_28_24/.3)] ring-[3px] ring-card max-sm:!size-16 max-sm:!text-[23px] sm:-mt-11 sm:ring-4 sm:max-md:!size-[80px] sm:max-md:!text-[28px] md:ring-bg"
           />
         </div>
 
@@ -137,13 +140,13 @@ export function StoreHeader({
                 <InfoTitle name={store.name} verified={store.verified} />
               </div>
               {/* o nome abre as informações da loja: a seta mostra isso no celular */}
-              <ChevronRight aria-hidden className="mt-[18px] size-5 shrink-0 text-fg-3 md:hidden" />
+              <ChevronRight aria-hidden className="mt-[9px] size-[18px] shrink-0 text-fg-3 sm:mt-[18px] sm:size-5 md:hidden" />
             </div>
 
             {/* uma linha só: nota • categoria • bairro • faixa de preço */}
-            <p className="mt-1.5 flex flex-wrap items-center gap-y-0.5 text-[14px] text-fg-2">
+            <p className="mt-1 flex flex-wrap items-center gap-y-0.5 text-[12.5px] text-fg-2 sm:mt-1.5 sm:text-[14px]">
               {store.ratingCount > 0 ? (
-                <a href="#avaliacoes" className="inline-flex items-center gap-1 font-medium text-ink hover:underline">
+                <a href="#avaliacoes" className={cn("inline-flex items-center gap-1 font-medium text-ink hover:underline", metaTap)}>
                   <Rating value={store.ratingAvg} count={store.ratingCount} />
                   <span className="font-normal text-fg-2">({store.ratingCount})</span>
                 </a>
@@ -153,7 +156,7 @@ export function StoreHeader({
               {/* o "•" anda junto com o item seguinte: nunca sobra no fim da linha */}
               <span className="inline-flex items-center">
                 <Dot />
-                <Link href={`/categoria/${store.category.slug}?from=CATEGORY`} className="hover:text-coral">
+                <Link href={`/categoria/${store.category.slug}?from=CATEGORY`} className={cn("hover:text-coral", metaTap)}>
                   {store.category.name}
                 </Link>
               </span>
@@ -171,8 +174,8 @@ export function StoreHeader({
                 </span>
               )}
             </p>
-            {store.pilotNumber ? <PilotBadge number={store.pilotNumber} soft className="mt-2.5" /> : null}
-            {store.tagline && <p className="mt-1.5 text-[14px] text-fg-2">{store.tagline}</p>}
+            {store.pilotNumber ? <PilotBadge number={store.pilotNumber} soft className="mt-2 sm:mt-2.5" /> : null}
+            {store.tagline && <p className="mt-1.5 text-[13px] leading-snug text-fg-2 sm:text-[14px] sm:leading-normal">{store.tagline}</p>}
 
             <div className="mt-5 hidden xl:block">
               <StoreActions
@@ -187,8 +190,8 @@ export function StoreHeader({
             </div>
           </div>
 
-          <div className="mt-4 xl:mt-3">
-            <ClosedNotice className="mb-3" />
+          <div className="mt-3 sm:mt-4 xl:mt-3">
+            <ClosedNotice className="mb-2.5 sm:mb-3" />
             <InfoPills flat />
           </div>
         </div>
@@ -204,7 +207,7 @@ export function StoreHeader({
             socials={contacts.socials}
             quote={quoteRequest}
             layout="scroll"
-            className="-mx-4 mt-3 px-4 sm:-mx-6 sm:px-6"
+            className="-mx-4 -mb-1 mt-2 px-4 py-1 sm:-mx-6 sm:mb-0 sm:mt-3 sm:px-6 sm:py-0"
           />
         </div>
       </div>

@@ -23,7 +23,7 @@ export function StoreRequest({ term, city, tone = "coral" }: { term: string; cit
         // o botão some: o foco vem para a resposta (e o leitor de tela lê)
         ref={focusOnce}
         tabIndex={-1}
-        className="flex max-w-sm items-start gap-2 rounded-[14px] bg-mint-soft px-4 py-3 text-left text-[14px] leading-relaxed text-ink outline-none"
+        className="flex max-w-sm items-start gap-2 rounded-[14px] bg-mint-soft px-3.5 py-2.5 text-left text-[13px] leading-relaxed text-ink outline-none sm:px-4 sm:py-3 sm:text-[14px]"
       >
         <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-mint" strokeWidth={2.6} />
         <span>

@@ -77,10 +77,10 @@ export function QuotePhotoField({ state, lost }: { state: Pick<QuotePhotosState,
   const { photos, preparing, error } = state;
   return (
     <div role="group" aria-labelledby="orcamento-fotos">
-      <p id="orcamento-fotos" className="text-[14px] font-medium text-fg">
+      <p id="orcamento-fotos" className="text-[13px] sm:text-[14px] font-medium text-fg">
         Fotos <span className="font-normal text-fg-2">(opcional)</span>
       </p>
-      <p className="mt-0.5 text-[13px] text-fg-2">Até {QUOTE_PHOTOS_MAX}. Só a loja vê.</p>
+      <p className="mt-0.5 text-[12.5px] sm:text-[13px] text-fg-2">Até {QUOTE_PHOTOS_MAX}. Só a loja vê.</p>
       <input
         ref={input}
         type="file"
@@ -97,7 +97,7 @@ export function QuotePhotoField({ state, lost }: { state: Pick<QuotePhotosState,
       />
       <div className="mt-2 flex flex-wrap gap-2">
         {photos.map((p, i) => (
-          <span key={p.url} className="relative block size-[84px] overflow-hidden rounded-[14px] bg-sunken ring-1 ring-line">
+          <span key={p.url} className="relative block size-[76px] sm:size-[84px] overflow-hidden rounded-[14px] bg-sunken ring-1 ring-line">
             {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) */}
             <img src={p.url} alt={`Foto ${i + 1}`} className="size-full object-cover" />
             <button type="button" onClick={() => state.remove(p.url)} aria-label={`Tirar a foto ${i + 1}`} className="absolute right-0 top-0 grid size-11 place-items-center">
@@ -112,19 +112,19 @@ export function QuotePhotoField({ state, lost }: { state: Pick<QuotePhotosState,
             type="button"
             onClick={() => input.current?.click()}
             disabled={preparing}
-            className="press grid size-[84px] place-content-center justify-items-center gap-1 rounded-[14px] bg-sunken text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-60"
+            className="press grid size-[76px] sm:size-[84px] place-content-center justify-items-center gap-1 rounded-[14px] bg-sunken text-[12.5px] sm:text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-60"
           >
-            {preparing ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" aria-hidden />}
+            {preparing ? <Loader2 className="size-[18px] sm:size-5 animate-spin" aria-hidden /> : <Camera className="size-[18px] sm:size-5" aria-hidden />}
             {preparing ? "Abrindo" : photos.length ? "Mais uma" : "Pôr foto"}
           </button>
         )}
       </div>
       {error ? (
-        <p role="alert" className="mt-2 text-[13px] text-danger">
+        <p role="alert" className="mt-2 text-[12.5px] sm:text-[13px] text-danger">
           {error}
         </p>
       ) : (
-        lost && photos.length === 0 && <p className="mt-2 text-[13px] text-fg-2">A página foi atualizada. Escolha as fotos de novo.</p>
+        lost && photos.length === 0 && <p className="mt-2 text-[12.5px] sm:text-[13px] text-fg-2">A página foi atualizada. Escolha as fotos de novo.</p>
       )}
     </div>
   );

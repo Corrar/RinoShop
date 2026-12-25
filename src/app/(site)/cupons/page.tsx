@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getActiveCoupons, getCategories, type CouponCardData } from "@/lib/queries/public";
 import { CouponCard, CouponSpotlight, endsSoon } from "@/components/site/coupon-card";
 import { CategoryChips } from "@/components/site/category-grid";
-import { pill } from "@/components/site/bits";
+import { chip } from "@/components/site/bits";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
 import { BadgePercent, Bike, Copy, Gift, Hourglass, Percent, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -70,14 +70,14 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
       {/* TOPO: título grande em cinza com a palavra-chave em preto */}
-      <section className="rise pt-5 text-center md:pt-10 lg:pt-12" aria-labelledby="cupons-title">
+      <section className="rise pt-3 text-center sm:pt-5 md:pt-10 lg:pt-12" aria-labelledby="cupons-title">
         <h1
           id="cupons-title"
-          className="mx-auto max-w-[14ch] text-[34px] font-bold leading-[1.02] tracking-[-0.05em] text-muted sm:max-w-[18ch] md:mt-6 md:text-[52px]"
+          className="mx-auto text-[21px] font-bold leading-[1.15] tracking-[-0.04em] text-muted sm:max-w-[18ch] sm:text-[34px] sm:leading-[1.02] sm:tracking-[-0.05em] md:mt-6 md:text-[52px]"
         >
           Cupons para <span className="text-ink">economizar</span> na Região.
         </h1>
-        <p className="mx-auto mt-3 max-w-[42ch] text-[14px] text-fg-2 md:text-[15px]">
+        <p className="mx-auto mt-1 max-w-[42ch] text-[13px] text-fg-2 sm:mt-3 sm:text-[14px] md:text-[15px]">
           {everything.length > 0 ? (
             <>
               <b className="font-semibold text-ink">{everything.length}</b> {everything.length === 1 ? "cupom ativo" : "cupons ativos"} em{" "}
@@ -89,10 +89,10 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
         </p>
 
         {everything.length > 0 && (
-          <nav aria-label="Tipo de cupom" className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
-            <Link href={href({ tipo: null })} scroll={false} aria-current={!tipo ? "true" : undefined} className={cn(pill(!tipo), "h-10 px-4 max-sm:ml-auto")}>
+          <nav aria-label="Tipo de cupom" className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:mt-5 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
+            <Link href={href({ tipo: null })} scroll={false} aria-current={!tipo ? "true" : undefined} className={cn(chip(!tipo), "px-3.5 max-sm:ml-auto sm:h-10 sm:px-4")}>
               Todos
-              <span className="text-[12.5px] tabular-nums text-fg-3">{inCategory.length}</span>
+              <span className="text-[12px] tabular-nums text-fg-3 sm:text-[12.5px]">{inCategory.length}</span>
             </Link>
             {TYPES.map((t) => {
               const n = inCategory.filter(t.test).length;
@@ -104,11 +104,11 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
                   href={href({ tipo: on ? null : t.key })}
                   scroll={false}
                   aria-current={on ? "true" : undefined}
-                  className={cn(pill(on), "h-10 pl-3.5 pr-4 last:max-sm:mr-auto")}
+                  className={cn(chip(on), "pl-3 pr-3.5 last:max-sm:mr-auto sm:h-10 sm:pl-3.5 sm:pr-4")}
                 >
-                  <t.Icon aria-hidden className="size-[18px] text-coral" />
+                  <t.Icon aria-hidden className="size-4 text-coral sm:size-[18px]" />
                   {t.label}
-                  <span className="text-[12.5px] tabular-nums text-fg-3">{n}</span>
+                  <span className="text-[12px] tabular-nums text-fg-3 sm:text-[12.5px]">{n}</span>
                 </Link>
               );
             })}
@@ -118,20 +118,20 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
 
       {/* DESTAQUE + COMO USAR */}
       {spotlight && (
-        <section className="rise mt-6 grid gap-3 md:mt-10 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" style={{ "--d": 1 } as React.CSSProperties}>
+        <section className="rise mt-3 grid gap-3 sm:mt-6 md:mt-10 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" style={{ "--d": 1 } as React.CSSProperties}>
           <CouponSpotlight coupon={spotlight} />
-          <div className="flex flex-col rounded-[30px] bg-sunken p-5 sm:p-6">
+          <div className="flex flex-col rounded-[22px] bg-sunken p-3.5 sm:rounded-[30px] sm:p-6">
             <p className="eyebrow">Como usar</p>
-            <ol className="mt-4 grid flex-1 content-center gap-2.5">
+            <ol className="mt-2.5 grid flex-1 content-center gap-1.5 sm:mt-4 sm:gap-2.5">
               {STEPS.map(([StepIcon, title, hint], i) => (
-                <li key={title} className="flex items-center gap-3.5 rounded-[22px] bg-card/70 p-3 pr-4">
-                  <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-card shadow-float">
-                    <StepIcon aria-hidden className="size-[22px] text-ink" strokeWidth={1.75} />
-                    <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-on-ink">{i + 1}</span>
+                <li key={title} className="flex items-center gap-3 rounded-[16px] bg-card/70 p-2 pr-3 sm:gap-3.5 sm:rounded-[22px] sm:p-3 sm:pr-4">
+                  <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-card shadow-float sm:size-12">
+                    <StepIcon aria-hidden className="size-[18px] text-ink sm:size-[22px]" strokeWidth={1.75} />
+                    <span className="absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full bg-ink text-[11px] font-bold text-on-ink sm:size-5">{i + 1}</span>
                   </span>
                   <span className="grid min-w-0 leading-tight">
-                    <b className="text-[15px] font-semibold text-ink">{title}</b>
-                    <span className="mt-0.5 text-[13px] text-fg-2">{hint}</span>
+                    <b className="text-[14px] font-semibold text-ink sm:text-[15px]">{title}</b>
+                    <span className="mt-0.5 text-[12.5px] text-fg-2 sm:text-[13px]">{hint}</span>
                   </span>
                 </li>
               ))}
@@ -141,20 +141,20 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
       )}
 
       {/* LISTA */}
-      <div className="mt-9 flex items-baseline justify-between gap-3 md:mt-12">
-        <h2 className="text-[22px] font-semibold tracking-[-0.03em] text-ink md:text-[26px]">
+      <div className="mt-6 flex items-baseline justify-between gap-3 sm:mt-9 md:mt-12">
+        <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-ink sm:text-[22px] sm:tracking-[-0.03em] md:text-[26px]">
           {tipo ? tipo.label : spotlight ? "Mais cupons" : "Todos os cupons"}
           {activeCat && <span className="text-muted"> em {activeCat.name}</span>}
         </h2>
         {filtered && (
-          <Link href="/cupons" scroll={false} className="shrink-0 text-[13.5px] font-medium text-fg-2 underline-offset-4 hover:text-ink hover:underline">
+          <Link href="/cupons" scroll={false} className="shrink-0 text-[12.5px] max-sm:-mb-1 max-sm:-mt-[21px] max-sm:pb-1 max-sm:pt-[21px] font-medium text-fg-2 underline-offset-4 hover:text-ink hover:underline sm:text-[13.5px]">
             Limpar filtros
           </Link>
         )}
       </div>
 
       {(chips.length > 1 || activeCat) && (
-        <div className="sticky top-[var(--site-header-h,112px)] z-30 -mx-4 bg-bg/90 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 md:top-[var(--site-header-h,72px)]">
+        <div className="sticky top-[var(--site-header-h,104px)] z-30 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md sm:-mx-6 sm:px-6 sm:pb-3 sm:pt-3 md:top-[var(--site-header-h,72px)]">
           <CategoryChips
             categories={chips}
             active={categoria}
@@ -180,7 +180,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
           }
         />
       ) : (
-        <div className="stagger mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger mt-1 grid grid-cols-1 gap-2.5 sm:mt-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
           {grid.map((c) => (
             <CouponCard key={c.id} coupon={c} source="COUPONS" />
           ))}
@@ -189,12 +189,12 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
 
       {/* sem destaque (filtrado ou poucos cupons): o passo a passo vai para o fim, discreto */}
       {!spotlight && grid.length > 0 && (
-        <ol className="mt-8 grid gap-2 rounded-[26px] bg-sunken p-3 sm:grid-cols-3">
+        <ol className="mt-6 grid gap-1 rounded-[20px] bg-sunken p-2 sm:mt-8 sm:grid-cols-3 sm:gap-2 sm:rounded-[26px] sm:p-3">
           {STEPS.map(([StepIcon, title, hint], i) => (
             <li key={title} className="flex items-center gap-3 rounded-[20px] p-2">
-              <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-card">
-                <StepIcon aria-hidden className="size-5 text-ink" strokeWidth={1.75} />
-                <span className="absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full bg-ink text-[10px] font-bold text-on-ink">{i + 1}</span>
+              <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-card sm:size-11">
+                <StepIcon aria-hidden className="size-[18px] text-ink sm:size-5" strokeWidth={1.75} />
+                <span className="absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full bg-ink text-[11px] font-bold text-on-ink sm:text-[10px]">{i + 1}</span>
               </span>
               <span className="grid min-w-0 leading-tight">
                 <b className="text-[14px] font-semibold text-ink">{title}</b>

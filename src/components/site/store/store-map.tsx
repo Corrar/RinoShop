@@ -110,7 +110,7 @@ export function StoreMap({
         ref={box}
         role="img"
         aria-label={`Mapa com a localização de ${name}${street ? `: ${street}, ${neighborhood}` : ""}`}
-        className="relative h-[260px] cursor-grab touch-pan-y select-none active:cursor-grabbing overflow-hidden rounded-[26px] bg-[#e4dfd7] shadow-float sm:h-[300px]"
+        className="relative h-[220px] cursor-grab touch-pan-y select-none active:cursor-grabbing overflow-hidden rounded-[20px] bg-[#e4dfd7] shadow-float sm:rounded-[26px] sm:h-[300px]"
         onPointerDown={(e) => {
           if (e.pointerType !== "mouse" || (e.target as HTMLElement).closest("a,button")) return;
           drag.current = { x: e.clientX, y: e.clientY, ox: off.x, oy: off.y };
@@ -149,7 +149,7 @@ export function StoreMap({
             <span className="absolute left-0 top-0 size-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-coral/45 bg-coral/[.10]" />
             <span className="map-ring absolute left-0 top-0 size-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-coral/30" />
             <span className="absolute left-0 top-0 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-coral shadow-[0_2px_6px_rgb(0_0_0/.3)]" />
-            <span className="absolute bottom-[18px] left-0 flex max-w-[260px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-2 pl-3 pr-3.5 text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
+            <span className="absolute bottom-[18px] left-0 flex max-w-[260px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-1.5 pl-2.5 pr-3 text-[12px] sm:py-2 sm:pl-3 sm:pr-3.5 sm:text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
               <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />
               <b className="truncate font-semibold text-ink">{name}</b>
               <span className="shrink-0 text-fg-2">· aprox.</span>
@@ -164,7 +164,7 @@ export function StoreMap({
             <span className="absolute left-0 top-0 size-[44px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/20" />
             <span className="absolute left-0 top-0 h-2 w-5 -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-black/25 blur-[2px]" />
             <MapsPin className="absolute bottom-0 left-0 h-[46px] w-auto -translate-x-1/2 drop-shadow-[0_6px_8px_rgb(0_0_0/.28)]" />
-            <span className="absolute bottom-[54px] left-0 flex max-w-[240px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-2 pl-3 pr-3.5 text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
+            <span className="absolute bottom-[54px] left-0 flex max-w-[240px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-1.5 pl-2.5 pr-3 text-[12px] sm:py-2 sm:pl-3 sm:pr-3.5 sm:text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
               <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />
               <b className="truncate font-semibold text-ink">{name}</b>
               <span className="shrink-0 text-fg-2">{open ? "Aberto" : "Fechado"}</span>
@@ -174,8 +174,8 @@ export function StoreMap({
 
         {/* endereço (canto superior) */}
         {street && (
-          <span className="absolute left-3 top-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full bg-card py-2 pl-2.5 pr-3.5 text-[13px] shadow-float">
-            <MapPin className="size-4 shrink-0 text-fg-2" />
+          <span className="absolute left-3 top-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full bg-card py-1.5 pl-2.5 pr-3 text-[12px] sm:py-2 sm:pr-3.5 sm:text-[13px] shadow-float">
+            <MapPin className="size-3.5 shrink-0 text-fg-2 sm:size-4" />
             <span className="truncate font-medium text-ink">
               {street}
               <span className="font-normal text-fg-2"> · {neighborhood}</span>
@@ -190,7 +190,7 @@ export function StoreMap({
             target="_blank"
             rel="noopener noreferrer"
             onClick={go}
-            className="absolute bottom-3 left-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink pl-3.5 pr-4 text-[13.5px] font-medium text-on-ink shadow-[0_8px_20px_-6px_rgb(0_0_0/.45)] transition-transform active:scale-[.96]"
+            className="hit absolute bottom-3 left-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink pl-3 pr-3.5 text-[13px] sm:h-10 sm:gap-2 sm:pl-3.5 sm:pr-4 sm:text-[13.5px] font-medium text-on-ink shadow-[0_8px_20px_-6px_rgb(0_0_0/.45)] transition-transform active:scale-[.96]"
           >
             <Navigation className="size-4" />
             Como chegar
@@ -201,11 +201,11 @@ export function StoreMap({
         <div className="absolute bottom-3 right-3 grid gap-1.5">
           <div className="grid overflow-hidden rounded-[14px] bg-card shadow-float">
             <MapButton label="Aproximar" onClick={() => zoom(1)} disabled={z >= MAX_Z}>
-              <Plus className="size-[18px]" />
+              <Plus className="size-[17px] sm:size-[18px]" />
             </MapButton>
             <span className="mx-2 h-px bg-line" />
             <MapButton label="Afastar" onClick={() => zoom(-1)} disabled={z <= MIN_Z}>
-              <Minus className="size-[18px]" />
+              <Minus className="size-[17px] sm:size-[18px]" />
             </MapButton>
           </div>
           <div className="overflow-hidden rounded-[14px] bg-card shadow-float">

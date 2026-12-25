@@ -1308,3 +1308,11 @@ model QuoteWatch {
 
   @@unique([quoteId, endpoint])
 }
+
+/// Cor do alto da capa (ou do logo) de uma foto, já calculada: a barra do sistema na página da loja
+/// (lib/cover-color). A chave leva o endereço da foto, que é único por envio.
+model CoverTone {
+  key       String   @id
+  color     String
+  createdAt DateTime @default(now())
+}

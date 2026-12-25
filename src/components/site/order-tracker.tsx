@@ -240,18 +240,18 @@ export function OrderTracker({
   );
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
       {/* cabeçalho */}
       <header className="flex items-center gap-3">
         <Link href={`/loja/${order.store.slug}`} className="press shrink-0">
-          <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} />
+          <StoreLogo name={order.store.name} logoUrl={order.store.logoUrl} color={order.store.brandColor} size={52} className="max-sm:!size-11" />
         </Link>
         <div className="min-w-0 flex-1">
-          <p className="text-[12.5px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {order.number}</p>
-          <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">
+          <p className="text-[12px] sm:text-[12.5px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {order.number}</p>
+          <h1 className="truncate text-[18px] sm:text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">
             {order.store.name}
           </h1>
-          <p className="text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}</p>
+          <p className="text-[12.5px] sm:text-[13px] text-fg-2">Feito {date(order.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz })}</p>
         </div>
       </header>
 
@@ -265,15 +265,15 @@ export function OrderTracker({
         />
       )}
 
-      <section className="rounded-[22px] bg-card p-5 shadow-float" aria-live="polite">
+      <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float" aria-live="polite">
         {snap.status === "CANCELLED" ? (
           <div className="flex items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
-              <X className="size-5" strokeWidth={2.6} />
+            <span className="grid size-10 sm:size-11 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
+              <X className="size-[18px] sm:size-5" strokeWidth={2.6} />
             </span>
             <div>
               <p className="text-[18px] font-semibold text-ink">Pedido cancelado</p>
-              <p className="mt-0.5 text-[13.5px] text-fg-2">
+              <p className="mt-0.5 text-[12.5px] sm:text-[13.5px] text-fg-2">
                 {snap.cancelledBy === "CUSTOMER" ? "Você cancelou este pedido." : `A loja cancelou${snap.cancelReason ? `: ${snap.cancelReason}` : "."}`}
                 {snap.cancelledAt && <> · {time(snap.cancelledAt)}</>}
               </p>
@@ -282,11 +282,11 @@ export function OrderTracker({
         ) : (
           <>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due)}</p>
+              <p className="text-[18px] sm:text-[19px] font-semibold tracking-[-0.01em] text-ink">{orderStatusLabel(snap.status, order.mode, order.service, Boolean(lead), scheduled !== null && !due)}</p>
               {open && <span className="live-pulse mr-1" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
             </div>
             {snap.status === "NEW" && !stalled && (
-              <p className="mt-1 text-[13.5px] text-fg-2">
+              <p className="mt-1 text-[12.5px] sm:text-[13.5px] text-fg-2">
                 {lead
                   ? `A loja confirma a encomenda assim que puder (se estiver fechada, quando abrir). Depois disso, fica pronta em até ${daysText(lead)}.`
                   : scheduled
@@ -295,7 +295,7 @@ export function OrderTracker({
               </p>
             )}
             {stalled && (
-              <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg" role="status">
+              <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg" role="status">
                 <Clock className="mt-px size-4 shrink-0 text-[#b7791f]" />
                 <span>
                   <b className="font-semibold text-ink">A loja ainda não viu seu pedido.</b> Ele chegou há {elapsedText(waitedMin)} e{" "}
@@ -303,13 +303,13 @@ export function OrderTracker({
                 </span>
               </p>
             )}
-            <ol className="mt-5 grid gap-0">
+            <ol className="mt-4 sm:mt-5 grid gap-0">
               {steps.map((s, i) => {
                 const done = i <= current;
                 const active = i === current && open;
                 const Icon = s.icon;
                 return (
-                  <li key={s.key} className="relative flex gap-3 pb-5 last:pb-0">
+                  <li key={s.key} className="relative flex gap-3 pb-4 last:pb-0 sm:pb-5">
                     {i < steps.length - 1 && (
                       <span
                         aria-hidden
@@ -323,12 +323,12 @@ export function OrderTracker({
                         active && "ring-4 ring-mint/20",
                       )}
                     >
-                      <Icon className="size-[18px]" strokeWidth={2.2} />
+                      <Icon className="size-4 sm:size-[18px]" strokeWidth={2.2} />
                     </span>
                     <div className="min-w-0 pt-1.5">
-                      <p className={cn("text-[14.5px] font-medium", done ? "text-ink" : "text-fg-3")}>{s.label}</p>
-                      {done && s.at && <p className="text-[12.5px] text-fg-2">{time(s.at)}</p>}
-                      {s.hint && <p className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-mint"><Clock className="size-3.5" />{s.hint}</p>}
+                      <p className={cn("text-[14px] sm:text-[14.5px] font-medium", done ? "text-ink" : "text-fg-3")}>{s.label}</p>
+                      {done && s.at && <p className="text-[12px] sm:text-[12.5px] text-fg-2">{time(s.at)}</p>}
+                      {s.hint && <p className="mt-0.5 inline-flex items-center gap-1 text-[12px] sm:text-[12.5px] font-medium text-mint"><Clock className="size-3.5" />{s.hint}</p>}
                     </div>
                   </li>
                 );
@@ -336,19 +336,19 @@ export function OrderTracker({
             </ol>
             {stampOffer && <StampOffer href={saveHref(order.id, token)} offer={stampOffer} />}
             {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
-            {!stampOffer && accountInvite && <AccountInvite orderId={order.id} token={token} loggedIn={accountInvite === "logged"} className="mt-5" />}
+            {!stampOffer && accountInvite && <AccountInvite orderId={order.id} token={token} loggedIn={accountInvite === "logged"} className="mt-4 sm:mt-5" />}
             {snap.status === "COMPLETED" && invite && <ReferralCard offer={invite} className="mt-4 bg-sunken/70 shadow-none" />}
           </>
         )}
 
-        <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+        <div className="mt-4 sm:mt-5 flex flex-wrap gap-2 border-t border-line pt-3.5 sm:pt-4">
           {wa && (
             <a
               href={stalled && waNudge ? waNudge : wa}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(
-                "press inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold",
+                "hit relative press inline-flex h-9 sm:h-10 items-center gap-2 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold",
                 stalled ? "bg-ink text-on-ink hover:bg-ink/90" : "bg-sunken text-ink hover:bg-raised",
               )}
             >
@@ -358,7 +358,7 @@ export function OrderTracker({
           {order.store.phone && (
             <a
               href={`tel:${order.store.phone.replace(/\D/g, "")}`}
-              className="press inline-flex h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised"
+              className="hit relative press inline-flex h-9 sm:h-10 items-center gap-2 rounded-full bg-sunken px-4 text-[13px] sm:text-[13.5px] font-semibold text-ink hover:bg-raised"
             >
               <Phone className="size-4" /> Ligar
             </a>
@@ -388,7 +388,7 @@ export function OrderTracker({
                   }
                 })
               }}
-              className="press ml-auto inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-50"
+              className="hit relative press ml-auto inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-50"
             >
               Cancelar pedido
             </button>
@@ -399,46 +399,46 @@ export function OrderTracker({
       {snap.pix && !pixPending && <OrderPixCard pix={snap.pix} orderId={order.id} token={token} onClaimed={() => undefined} />}
 
       {/* detalhes */}
-      <section className="rounded-[22px] bg-card p-5 shadow-float">
-        <h2 className="text-[16px] font-semibold text-ink">Resumo</h2>
+      <section className="rounded-[20px] sm:rounded-[22px] bg-card p-3.5 sm:p-5 shadow-float">
+        <h2 className="text-[15px] sm:text-[16px] font-semibold text-ink">Resumo</h2>
         <ul className="mt-3 grid gap-2.5">
           {order.items.map((it, i) => (
-            <li key={`${it.productId}-${i}`} className="flex items-start gap-3 text-[14px]">
-              <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-[6px] bg-sunken px-1 text-[12.5px] font-semibold tabular-nums text-fg-2">
+            <li key={`${it.productId}-${i}`} className="flex items-start gap-3 text-[13px] sm:text-[14px]">
+              <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-[6px] bg-sunken px-1 text-[12px] sm:text-[12.5px] font-semibold tabular-nums text-fg-2">
                 {it.qty}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="text-fg">{it.name}</span>
                 {it.options.length > 0 && (
-                  <span className="block text-[12.5px] text-fg-2">{it.options.map((o) => o.name).join(", ")}</span>
+                  <span className="block text-[12px] sm:text-[12.5px] text-fg-2">{it.options.map((o) => o.name).join(", ")}</span>
                 )}
                 {it.answers?.map((a) => (
-                  <span key={a.q} className="block text-[12.5px] text-fg-2">
+                  <span key={a.q} className="block text-[12px] sm:text-[12.5px] text-fg-2">
                     {answerText(a)}
                   </span>
                 ))}
                 {splitChoiceNote(it.note).choices.map((c) => (
-                  <span key={c.key} className="block text-[12.5px] text-fg-2">
+                  <span key={c.key} className="block text-[12px] sm:text-[12.5px] text-fg-2">
                     {c.key}: {c.value}
                   </span>
                 ))}
-                {splitChoiceNote(it.note).rest && <span className="block text-[12.5px] text-fg-3">Obs.: {splitChoiceNote(it.note).rest}</span>}
+                {splitChoiceNote(it.note).rest && <span className="block text-[12px] sm:text-[12.5px] text-fg-3">Obs.: {splitChoiceNote(it.note).rest}</span>}
               </span>
               <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
             </li>
           ))}
         </ul>
-        <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[13.5px]">
+        <dl className="mt-4 grid gap-1.5 border-t border-line pt-3 text-[12.5px] sm:text-[13.5px]">
           <Row label="Subtotal" value={money(order.subtotal)} />
           {off.items > 0 && <Row label={`Desconto${order.couponCode ? ` (${order.couponCode})` : ""}`} value={`-${money(off.items)}`} tone="mint" />}
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={orderTotalText(order)} strong />
           {order.items.some((i) => i.priceType) && (
-            <p className="text-right text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
+            <p className="text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
           )}
         </dl>
-        <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3.5 text-[13.5px] text-fg">
+        <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] text-fg">
           <p className="flex items-start gap-2">
             {delivery ? <MapPin className="mt-0.5 size-4 shrink-0 text-fg-3" /> : <StoreIcon className="mt-0.5 size-4 shrink-0 text-fg-3" />}
             <span>
@@ -492,7 +492,7 @@ export function OrderTracker({
         </div>
       </section>
 
-      <p className="text-center text-[12.5px] text-fg-3">
+      <p className="text-center text-[12px] sm:text-[12.5px] text-fg-3">
         Guarde este link: é por ele que você acompanha o pedido{token ? " (também fica em Meus pedidos neste aparelho)" : ""}.
       </p>
     </div>
@@ -503,7 +503,7 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className={cn(strong ? "font-semibold text-ink" : "text-fg-2")}>{label}</dt>
-      <dd className={cn("tabular-nums", strong ? "text-[15.5px] font-semibold text-ink" : tone === "mint" ? "text-mint" : "text-fg")}>{value}</dd>
+      <dd className={cn("tabular-nums", strong ? "text-[14px] sm:text-[15.5px] font-semibold text-ink" : tone === "mint" ? "text-mint" : "text-fg")}>{value}</dd>
     </div>
   );
 }
@@ -514,13 +514,13 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
  */
 function StampOffer({ href, offer }: { href: string; offer: { goal: number; label: string } }) {
   return (
-    <a href={href} className="press mt-5 flex items-center gap-3 rounded-[14px] bg-coral-soft py-3 pl-3.5 pr-3">
-      <Stamp className="size-5 shrink-0 text-coral" />
-      <span className="min-w-0 flex-1 text-[13.5px] leading-snug text-fg-2">
+    <a href={href} className="press mt-4 sm:mt-5 flex items-center gap-3 rounded-[14px] bg-coral-soft py-3 pl-3.5 pr-3">
+      <Stamp className="size-[18px] sm:size-5 shrink-0 text-coral" />
+      <span className="min-w-0 flex-1 text-[12.5px] sm:text-[13.5px] leading-snug text-fg-2">
         <b className="block font-semibold text-ink">Este pedido vale 1 selo</b>
         Junte {offer.goal} e ganhe {offer.label}.
       </span>
-      <span className="shrink-0 rounded-full bg-ink px-3.5 py-2 text-[13px] font-semibold text-on-ink">Guardar</span>
+      <span className="shrink-0 rounded-full bg-ink px-3.5 py-2 text-[12.5px] sm:text-[13px] font-semibold text-on-ink">Guardar</span>
     </a>
   );
 }
@@ -533,8 +533,8 @@ function StampOffer({ href, offer }: { href: string; offer: { goal: number; labe
 function RateCard({ orderId, token, storeName, needsLogin }: { orderId: string; token: string | null; storeName: string; needsLogin: boolean }) {
   const href = (n: number) => `/pedido/${orderId}/avaliar?${new URLSearchParams({ ...(token ? { t: token } : {}), nota: String(n) })}`;
   return (
-    <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-sunken/70 py-2 pl-3.5 pr-1.5">
-      <p className="min-w-0 text-[13.5px] leading-snug text-fg-2">
+    <div className="mt-4 sm:mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-sunken/70 py-2 pl-3.5 pr-1.5">
+      <p className="min-w-0 text-[12.5px] sm:text-[13.5px] leading-snug text-fg-2">
         <b className="font-semibold text-ink">Como foi?</b> {needsLogin ? "Entre na sua conta e dê sua nota." : "Sua nota ajuda outros clientes."}
       </p>
       <span className="flex shrink-0" role="group" aria-label={`Avaliar ${storeName}`}>
@@ -543,7 +543,7 @@ function RateCard({ orderId, token, storeName, needsLogin }: { orderId: string; 
             key={n}
             href={href(n)}
             aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
-            className="group/star grid size-9 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
+            className="hit-y group/star relative grid size-9 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
           >
             <Star className="size-5 fill-transparent text-amber transition-colors group-hover/star:fill-amber" strokeWidth={2} />
           </a>

@@ -46,7 +46,7 @@ export function StoreList<T extends Listed>({
   const open = [...shownGroups.open, ...shownGroups.unknown];
   const closed = shownGroups.closed;
   const closedTotal = all.closed.length;
-  const grid = cn("stagger grid grid-cols-1 gap-x-10 gap-y-2 md:grid-cols-2", columns === 3 && "xl:grid-cols-3");
+  const grid = cn("stagger grid grid-cols-1 gap-x-10 gap-y-0.5 sm:gap-y-2 md:grid-cols-2", columns === 3 && "xl:grid-cols-3");
   const row = (s: T) =>
     renderRow ? (
       <div key={s.id} className="min-w-0">
@@ -67,18 +67,18 @@ export function StoreList<T extends Listed>({
       {open.length > 0 && <div className={grid}>{open.map(row)}</div>}
       {closed.length > 0 && (
         <>
-          <h3 className={cn("text-[15px] font-semibold text-fg-2", open.length > 0 ? "mb-1 mt-6" : "mb-1")}>
+          <h3 className={cn("mb-1 text-[14px] font-semibold text-fg-2 sm:text-[15px]", open.length > 0 && "mt-4 sm:mt-6")}>
             Fechadas no momento <span className="font-normal text-fg-3">({closedTotal})</span>
           </h3>
           <div className={grid}>{closed.map(row)}</div>
         </>
       )}
       {hidden > 0 && moreHref && limit != null && (
-        <div className="mt-6 flex justify-center">
+        <div className="mt-4 flex justify-center sm:mt-6">
           <Link
             href={moreHref(limit + Math.min(hidden, LIST_STEP))}
             scroll={false}
-            className="inline-flex h-11 items-center rounded-full border-[1.5px] border-ink px-5 text-[14.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink"
+            className="hit relative inline-flex h-10 items-center rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink sm:h-11 sm:px-5 sm:text-[14.5px]"
           >
             Ver mais lojas ({hidden})
           </Link>
