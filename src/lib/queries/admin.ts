@@ -8,6 +8,7 @@
  */
 import { Prisma, Role, StoreStatus } from "@prisma/client";
 import { NOISE_SEARCH_SQL } from "@/lib/search-noise";
+import { groupStoreDemand, type DemandRow } from "@/lib/store-request";
 import { db } from "@/lib/db";
 import { AD_TYPES, EXPENSE_CATEGORIES, ROLES, STORE_STATUS, TRANSACTION_TYPES } from "@/lib/constants";
 import {
@@ -566,7 +567,7 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
   const since = new Date(now.getTime() - days * DAY);
   // tudo agregado no banco: a tabela de buscas cresce sem limite, não dá para trazer linha a linha
   type Row = { term: string; display: string; count: bigint; zero: bigint; avgResults: number | null; lastAt: Date };
-  const termSql = (orderBy: "top" | "zero") => db.$queryRawUnsafe<Row[]>(
+  const topTerms = db.$queryRawUnsafe<Row[]>(
     `SELECT "normalized" AS term,
             (array_agg("query" ORDER BY "createdAt" DESC))[1] AS display,
             COUNT(*) AS count,
@@ -576,18 +577,12 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
        FROM "SearchLog"
       WHERE "createdAt" >= $1 AND "normalized" <> '' AND NOT ${NOISE_SEARCH_SQL}
       GROUP BY "normalized"
-      ${orderBy === "zero" ? `HAVING COUNT(*) FILTER (WHERE "resultsCount" = 0) > 0` : ""}
-      ORDER BY ${
-        orderBy === "zero"
-          ? `(COUNT(*) FILTER (WHERE "resultsCount" = 0) = COUNT(*)) DESC, COUNT(*) FILTER (WHERE "resultsCount" = 0) DESC`
-          : `COUNT(*) DESC`
-      }
+      ORDER BY COUNT(*) DESC
       LIMIT 15`,
     since,
   );
-  const [top, zero, totals, daily] = await Promise.all([
-    termSql("top"),
-    termSql("zero"),
+  const [top, totals, daily] = await Promise.all([
+    topTerms,
     db.$queryRaw<{ total: bigint; zero: bigint; uniq: bigint }[]>`
       SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "resultsCount" = 0) AS zero, COUNT(DISTINCT "normalized") AS uniq
         FROM "SearchLog" WHERE "createdAt" >= ${since} AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}`,
@@ -627,10 +622,55 @@ export async function getSearchInsights(days = 30, now: Date = new Date()) {
     zeroCount,
     zeroRate: total ? zeroCount / total : 0,
     top: top.map(toTerm),
-    // termos que nunca retornaram nada = oportunidade pura; depois, os que zeraram com frequência
-    zero: zero.map(toTerm),
     daily: [...perDay.entries()].map(([day, v]) => ({ day, label: `${day.slice(8, 10)}/${day.slice(5, 7)}`, ...v })),
   };
+}
+
+/** Teto de termos (por cidade) lidos para montar "Lojas que a cidade pede" */
+const DEMAND_MAX_TERMS = 1000;
+/** Termos que um visitante só consegue pôr na conta: robô com termo inventado não toma a lista */
+const DEMAND_TERMS_PER_PERSON = 100;
+
+/**
+ * "Lojas que a cidade pede" (/admin/buscas): por termo e cidade, quantas pessoas distintas
+ * pediram a loja ou buscaram sem achar nada no período. O banco já entrega uma linha por
+ * pessoa, termo e cidade; as variações ("pizza", "pizzaria") são juntadas em lib/store-request.
+ * Se passar do teto, ficam os de mais gente (no empate, os pedidos pelo botão).
+ */
+export async function getStoreDemand(days = 30, now: Date = new Date()) {
+  const since = new Date(now.getTime() - days * DAY);
+  // sem o código do visitante, cada linha conta como uma pessoa
+  const rows = await db.$queryRaw<(DemandRow & { pos: number })[]>`
+    WITH "wanted" AS (
+      SELECT "normalized" AS "term", "query" AS "label", "citySlug", COALESCE("visitor", "id") AS "person", false AS "asked", "createdAt" AS "at"
+        FROM "SearchLog"
+       WHERE "createdAt" >= ${since} AND "resultsCount" = 0 AND "normalized" <> '' AND NOT ${Prisma.raw(NOISE_SEARCH_SQL)}
+      UNION ALL
+      SELECT "term", "label", "citySlug", COALESCE("visitor", "id"), true, "createdAt"
+        FROM "StoreRequest"
+       WHERE "createdAt" >= ${since}
+    ), "people" AS (
+      SELECT "term", "citySlug", "person", bool_or("asked") AS "asked", MAX("at") AS "lastAt",
+             (array_agg("label" ORDER BY "at" DESC))[1] AS "label",
+             ROW_NUMBER() OVER (PARTITION BY "person" ORDER BY bool_or("asked") DESC, MAX("at") DESC) AS "nth"
+        FROM "wanted"
+       GROUP BY "term", "citySlug", "person"
+    ), "top" AS (
+      SELECT "term", "citySlug", (ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, bool_or("asked") DESC, MAX("lastAt") DESC))::int AS "pos"
+        FROM "people"
+       WHERE "nth" <= ${DEMAND_TERMS_PER_PERSON}
+       GROUP BY "term", "citySlug"
+       ORDER BY "pos"
+       LIMIT ${DEMAND_MAX_TERMS + 1}
+    )
+    SELECT p."term", p."citySlug", p."person", p."asked", p."lastAt", p."label", t."pos"
+      FROM "people" p
+      JOIN "top" t ON t."term" = p."term" AND t."citySlug" IS NOT DISTINCT FROM p."citySlug"
+     WHERE p."nth" <= ${DEMAND_TERMS_PER_PERSON}`;
+  const kept = rows.filter((r) => r.pos <= DEMAND_MAX_TERMS);
+  const capped = kept.length < rows.length;
+  if (capped) console.warn(`[buscas] "Lojas que a cidade pede" passou de ${DEMAND_MAX_TERMS} termos em ${days} dias: ficaram os de mais gente`);
+  return { items: groupStoreDemand(kept), capped };
 }
 
 /** Erros registrados (/admin/erros) */

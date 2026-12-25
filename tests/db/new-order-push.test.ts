@@ -1,6 +1,6 @@
-/** Pedido novo: o aviso do lojista traz os itens (com sabor e observação) e abre o pedido certo. */
+/** Pedido novo: o aviso do lojista traz os itens (com sabor e observação) e abre o pedido certo. Sem aparelho, vai por e-mail. */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 
 const sent: { endpoint: string; body: string }[] = [];
@@ -13,7 +13,20 @@ vi.mock("web-push", () => {
   return { default: { sendNotification, generateVAPIDKeys: () => ({ publicKey: "p", privateKey: "k" }) }, WebPushError };
 });
 
+const mail = vi.hoisted(() => ({ sent: [] as { to: string; subject: string; html: string; text: string; key?: string }[], enabled: true, breaks: false, ok: true }));
+vi.mock("@/lib/email", async (original) => ({
+  ...(await original<typeof import("@/lib/email")>()),
+  emailEnabled: () => mail.enabled,
+  sendEmail: async (to: string, subject: string, html: string, text: string, key?: string) => {
+    if (mail.breaks) throw new Error("provedor fora do ar");
+    mail.sent.push({ to, subject, html, text, key });
+    return mail.ok;
+  },
+}));
+
 const { notifyNewOrder } = await import("@/lib/push");
+const { rateLimitStoreKey, resetRateLimit } = await import("@/lib/rate-limit");
+const { slotDay } = await import("@/lib/preferred-slot");
 
 const TAG = `novo-${randomUUID().slice(0, 8)}`;
 let owner: { id: string };
@@ -35,6 +48,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.unstubAllEnvs();
+  await resetRateLimit(`order-email:${storeId}`);
+  const orders = await db.order.findMany({ where: { storeId }, select: { id: true } });
+  await db.rateLimit.deleteMany({ where: { key: { in: orders.map((o) => rateLimitStoreKey(`order-email-once:${o.id}`)) } } });
   await db.order.deleteMany({ where: { storeId } });
   await db.store.delete({ where: { id: storeId } });
   await db.user.delete({ where: { id: owner.id } });
@@ -69,5 +85,119 @@ describe("aviso de pedido novo", () => {
     expect(msg.title).toContain("Pedido novo #0007");
     expect(msg.body).toContain("2× Crepes no palito (Sabor: frango) · 1× Batata frita (Cheddar)");
     expect(msg.url).toBe(`/painel/pedidos?pedido=${o.id}`);
+    expect(mail.sent).toEqual([]); // o push chegou: nada de e-mail
+  });
+});
+
+describe("pedido novo sem nenhum aparelho com avisos", () => {
+  beforeEach(async () => {
+    await db.pushSubscription.deleteMany({ where: { userId: owner.id } });
+    await resetRateLimit(`order-email:${storeId}`);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://vitraa.teste");
+    mail.sent.length = sent.length = 0;
+    mail.enabled = true;
+    mail.breaks = false;
+    mail.ok = true;
+  });
+  let n = 100;
+  const order = async (data: Partial<Parameters<typeof db.order.create>[0]["data"]> = {}) =>
+    (
+      await db.order.create({
+        data: {
+          storeId,
+          channel: "APP",
+          status: "NEW",
+          number: n++,
+          mode: "DELIVERY",
+          items: [
+            { productId: "p1", name: "Pastel <b>grande</b>", qty: 2, unitPrice: 1400, note: "Sabor: <i>queijo</i>", options: [] },
+            { productId: "p2", name: "Caldo de cana", qty: 1, unitPrice: 2000, note: "", options: [] },
+          ],
+          itemCount: 3,
+          subtotal: 4800,
+          total: 4800,
+          customerName: "Ana <script> Souza",
+          customerPhone: "18991234567",
+          address: "Rua das Flores, 45, Centro",
+          ...data,
+        } as Parameters<typeof db.order.create>[0]["data"],
+        select: { id: true, number: true },
+      })
+    );
+
+  it("manda e-mail ao dono com itens, total, modo e o link do pedido; nunca telefone, endereço ou sobrenome", async () => {
+    const o = await order();
+    await notifyNewOrder(o.id);
+    expect(mail.sent).toHaveLength(1);
+    const [m] = mail.sent;
+    expect(m.to).toBe(`${TAG}@teste.vitraa`);
+    expect(m.subject).toBe(`Pedido novo #0${o.number} · Pastelaria Teste`);
+    expect(m.text).toContain("Ana fez um pedido para entrega.");
+    expect(m.text).toMatch(/Total: R\$\s48,00\./);
+    expect(m.text).toContain("- 2× Pastel <b>grande</b> (Sabor: <i>queijo</i>)\n- 1× Caldo de cana");
+    expect(m.text).toContain(`https://vitraa.teste/painel/pedidos?pedido=${o.id}`);
+    expect(m.text).toContain("ligue os avisos");
+    for (const body of [m.html, m.text]) for (const secret of ["18991234567", "Rua das Flores", "Souza"]) expect(body).not.toContain(secret);
+    for (const tag of ["<b>grande", "<i>queijo"]) expect(m.html).not.toContain(tag);
+  });
+
+  it("agendado e encomenda: assunto e texto dizem", async () => {
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    await notifyNewOrder((await order({ mode: "PICKUP", preferredSlot: `${day}|19:00` })).id);
+    await notifyNewOrder((await order({ leadTimeDays: 3 })).id);
+    expect(mail.sent[0].subject).toContain("Pedido agendado #");
+    expect(mail.sent[0].text).toMatch(/para retirada\. Agendado para .*19:00/);
+    expect(mail.sent[1].subject).toContain("Encomenda nova #");
+    expect(mail.sent[1].text).toContain("confirme o prazo");
+  });
+
+  it("inscrição vencida também cai no e-mail", async () => {
+    await db.pushSubscription.create({ data: { userId: owner.id, endpoint: `https://exemplo.invalido/${TAG}`, p256dh: "k", auth: "a" } });
+    await notifyNewOrder((await order()).id);
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("dono desativado ou e-mail desligado no servidor: nada sai", async () => {
+    mail.enabled = false;
+    await notifyNewOrder((await order()).id);
+    mail.enabled = true;
+    await db.user.update({ where: { id: owner.id }, data: { active: false } });
+    await notifyNewOrder((await order()).id);
+    await db.user.update({ where: { id: owner.id }, data: { active: true } });
+    expect(mail.sent).toEqual([]);
+  });
+
+  it("agendado: o e-mail diz a data, não 'hoje' ou 'amanhã' (pode ser lido no dia seguinte)", async () => {
+    const day = slotDay(new Date(), 1);
+    await notifyNewOrder((await order({ preferredSlot: `${day}|10:00` })).id);
+    expect(mail.sent[0].text).toMatch(new RegExp(`Agendado para (domingo|segunda|terça|quarta|quinta|sexta|sábado), ${day.slice(8)}/${day.slice(5, 7)}, às 10:00`));
+    expect(mail.sent[0].text).not.toMatch(/hoje|amanhã/);
+  });
+
+  it("um e-mail por pedido: o reenvio não repete nem gasta o limite da loja", async () => {
+    const o = await order();
+    for (let i = 0; i < 22; i++) await notifyNewOrder(o.id);
+    expect(mail.sent.map((m) => m.key)).toEqual([`pedido-${o.id}`]);
+    await notifyNewOrder((await order()).id);
+    expect(mail.sent).toHaveLength(2);
+  });
+
+  it("o e-mail não saiu: o reenvio do pedido tenta de novo, com a mesma chave", async () => {
+    const o = await order();
+    mail.ok = false;
+    await notifyNewOrder(o.id);
+    mail.ok = true;
+    for (let i = 0; i < 2; i++) await notifyNewOrder(o.id);
+    expect(mail.sent.map((m) => m.key)).toEqual([`pedido-${o.id}`, `pedido-${o.id}`]);
+  });
+
+  it("no máximo 20 por loja por hora", async () => {
+    for (let i = 0; i < 22; i++) await notifyNewOrder((await order()).id);
+    expect(mail.sent).toHaveLength(20);
+  });
+
+  it("falha do e-mail não chega ao pedido", async () => {
+    mail.breaks = true;
+    await expect(notifyNewOrder((await order()).id)).resolves.toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { getSearchIndex, search } from "@/lib/search";
 import { clearPublicCache } from "@/lib/public-cache";
-import { getSearchInsights } from "@/lib/queries/admin";
+import { getSearchInsights, getStoreDemand } from "@/lib/queries/admin";
 
 const WORD = "zabumbaburguer";
 let product: { id: string; name: string } | null = null;
@@ -91,9 +91,10 @@ describe("insights de busca", () => {
     await db.searchLog.deleteMany({ where: { id: { startsWith: "tst-noise-" } } });
     await db.searchLog.createMany({ data: rows.map(([id, query, normalized]) => ({ id, query, normalized, resultsCount: 0 })) });
     try {
-      const s = await getSearchInsights(1);
-      const terms = [...s.zero, ...s.top].map((t) => t.term);
-      expect(terms).toContain("chaveiro teste zumbido");
+      const [s, demand] = await Promise.all([getSearchInsights(1), getStoreDemand(1)]);
+      const labels = demand.items.map((d) => d.label);
+      const terms = [...s.top.map((t) => t.term), ...labels.map((l) => l.toLowerCase())];
+      expect(labels).toContain("Chaveiro teste zumbido");
       expect(terms).not.toContain("asdfgh");
       expect(terms.some((t) => t.startsWith("aaaa"))).toBe(false);
     } finally {

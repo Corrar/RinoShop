@@ -74,6 +74,17 @@ export async function claimOrder(orderId: string, token: string | null, userId: 
   return { ok: true, slug: o.store.slug };
 }
 
+/**
+ * Convite para a conta: pedido feito sem conta que quem está vendo (com ou sem login) poderia guardar. Só
+ * confere. A equipe da loja abre este link pelo WhatsApp da loja, então não vê o convite. claimCheck e
+ * claimOrder não a barram: quem trabalha lá e comprou sem conta ainda guarda o próprio pedido (sem selo).
+ */
+export async function guestCanClaim(orderId: string, token: string | null, viewerId: string | null): Promise<boolean> {
+  const o = await load(orderId);
+  if (!o || judge(o, token, viewerId ?? "") !== "claimable") return false;
+  return !viewerId || !(await isStaffOf(viewerId, o.storeId));
+}
+
 /** Convite na tela do pedido sem conta: o que o cartão desta loja dá (null = este pedido não valeria selo) */
 export async function guestStampOffer(orderId: string, viewerId: string | null): Promise<{ goal: number; label: string } | null> {
   const o = await load(orderId);

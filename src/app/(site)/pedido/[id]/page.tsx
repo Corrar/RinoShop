@@ -9,7 +9,7 @@ import { pushPublicKey, remindStoreLater } from "@/lib/push";
 import { storeKindOf } from "@/lib/verticals";
 import { referralOffer } from "@/lib/referral";
 import { canAskReview } from "@/lib/ratings";
-import { guestStampOffer } from "@/lib/claim-order";
+import { guestCanClaim, guestStampOffer } from "@/lib/claim-order";
 import { getLoyaltyCard } from "@/lib/loyalty-server";
 
 export const metadata: Metadata = { title: "Acompanhar pedido", robots: { index: false, follow: false } };
@@ -28,6 +28,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   const reviewUnavailable = sp.avaliar === "indisponivel";
   // pedido sem conta numa loja com cartão fidelidade: convida a guardar e ganhar o selo
   const stampOffer = await guestStampOffer(order.id, user?.id ?? null);
+  // sem selo a oferecer: convida a guardar o pedido numa conta (um convite só, nunca os dois)
+  const canSave = !stampOffer && (await guestCanClaim(order.id, token, user?.id ?? null));
   const saved = sp.guardado === "sim" && user ? { card: await getLoyaltyCard(order.store.id, user.id) } : null;
   // pedido da própria conta: convida a indicar um amigo quando ele terminar
   const invite = user && order.status !== "CANCELLED" ? await referralOffer(order.store.id, user.id, true) : null;
@@ -54,6 +56,7 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
       )}
       <OrderTracker
         stampOffer={stampOffer}
+        accountInvite={canSave ? (user ? "logged" : "guest") : null}
         invite={invite}
         token={token}
         pushKey={pushKey}

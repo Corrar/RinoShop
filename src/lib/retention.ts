@@ -7,6 +7,8 @@ import { pruneContacts } from "./whatsapp/store";
  * Faxina diária (cron de /api/cron/verificacao), para guardar só o necessário (LGPD):
  * - buscas: depois de SEARCH_ACCOUNT_DAYS perdem o vínculo com a conta e o código do
  *   visitante (ficam só para as estatísticas); depois de SEARCH_KEEP_DAYS são apagadas;
+ * - pedidos de loja ("Quero essa loja no Vitraa"): os mesmos dois prazos das buscas,
+ *   contados do último pedido (pedir de novo renova a data);
  * - limite de tentativas: janelas vencidas saem;
  * - WhatsApp da loja: contato (número e nome) sem mensagem há 90 dias sai;
  * - loja excluída: pedido que ficou aberto é cancelado e as contas ligadas são desconectadas.
@@ -28,8 +30,21 @@ export async function purgeOldData(now = new Date()) {
     },
     data: { userId: null, visitor: null },
   });
+  const requestsDeleted = await db.storeRequest.deleteMany({ where: { createdAt: { lt: new Date(t - SEARCH_KEEP_DAYS * DAY_MS) } } });
+  const requestsUnlinked = await db.storeRequest.updateMany({
+    where: { createdAt: { lt: new Date(t - SEARCH_ACCOUNT_DAYS * DAY_MS) }, visitor: { not: null } },
+    data: { visitor: null },
+  });
   const windows = await db.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
   const whatsappContacts = await pruneContacts(now);
   const closedStores = await sweepClosedStores(now);
-  return { searchesUnlinked: unlinked.count, searchesDeleted: deleted.count, rateWindows: windows.count, whatsappContacts, closedStores };
+  return {
+    searchesUnlinked: unlinked.count,
+    searchesDeleted: deleted.count,
+    storeRequestsUnlinked: requestsUnlinked.count,
+    storeRequestsDeleted: requestsDeleted.count,
+    rateWindows: windows.count,
+    whatsappContacts,
+    closedStores,
+  };
 }

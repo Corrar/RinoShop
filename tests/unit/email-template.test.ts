@@ -38,4 +38,24 @@ describe("renderEmail", () => {
     expect(text).toContain("Criar nova senha: https://vitraa.com.br/redefinir?t=abc&x=1");
     expect(text).toContain("suporte@vitraa.com.br");
   });
+
+  it("lista opcional: itens no HTML (escapados, com link quando houver) e no texto", () => {
+    const { html, text } = renderEmail({
+      ...base,
+      list: { title: "O que falta", items: [{ text: "Envie o logo", url: "https://vitraa.com.br/painel/loja?a=1&b=2" }, { text: "2× <b>Pastel</b>" }] },
+    });
+    expect(html).toContain("O que falta");
+    expect(html).toContain('href="https://vitraa.com.br/painel/loja?a=1&#38;b=2"');
+    expect(html).toContain("2× &#60;b&#62;Pastel&#60;/b&#62;");
+    expect(html).not.toContain("<b>");
+    expect(text).toContain("O que falta\n- Envie o logo: https://vitraa.com.br/painel/loja?a=1&b=2\n- 2× <b>Pastel</b>");
+    expect(renderEmail(base).html).not.toContain("<ul");
+  });
+
+  it("link de rodapé opcional (não receber mais), nas duas versões", () => {
+    const { html, text } = renderEmail({ ...base, footerLink: { text: "Não quero mais receber este e-mail", url: "https://vitraa.com.br/email/x?loja=a&t=b" } });
+    expect(html).toContain('href="https://vitraa.com.br/email/x?loja=a&#38;t=b"');
+    expect(html).toContain(">Não quero mais receber este e-mail</a>");
+    expect(text).toContain("Não quero mais receber este e-mail: https://vitraa.com.br/email/x?loja=a&t=b");
+  });
 });

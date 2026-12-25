@@ -13,8 +13,8 @@ import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { track } from "@/components/site/track";
 import type { BlockReason } from "@/lib/funnel";
-import { Banknote, Check, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
-import { buildOrderMessage, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quoteOnly, validateCheckout, type CheckoutErrors, type PaymentMethod } from "@/lib/cart";
+import { Banknote, Check, ChevronRight, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { buildOrderMessage, CHECKOUT_FIELDS, checkoutDataTag, checkoutGapText, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quoteOnly, timeSlotGap, validateCheckout, type CheckoutErrors, type CheckoutGap, type PaymentMethod } from "@/lib/cart";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
 import { periodOver, SLOT_PERIODS, slotDays, slotText, type SlotPeriod } from "@/lib/preferred-slot";
@@ -161,11 +161,15 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const useTime = store.kind === "service" && timeMode && bookMinutes > 0;
   const timeOk = Boolean(slotDayPick && timePick && timeDays?.find((d) => d.day === slotDayPick)?.times.includes(timePick));
   const timeFull = useTime && Array.isArray(timeDays) && timeDays.length > 0 && timeDays.every((d) => d.times.length === 0);
+  // os horários são os da profissional escolhida: se ela está lotada, outra ainda pode ter vaga
+  const canSwitchPro = Boolean(timePro) && timePros.length > 1;
   // mais tempo do que cabe num turno da loja: nenhum dia vai ter horário, e o motivo é outro
   const timeLong = useTime && bookingTooLong(bookMinutes, store.openingHours);
   const timeFullText = timeLong
     ? `Esse atendimento leva ${durationText(bookMinutes).replace("≈ ", "cerca de ")}, mais do que a loja atende num turno. Tire algum item ou combine pelo WhatsApp.`
-    : "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp.";
+    : canSwitchPro
+      ? "Sem horário livre com essa pessoa nos próximos dias. Escolha outra ou “Sem preferência”."
+      : "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp.";
   // nenhuma vaga nos próximos dias
   const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
   // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
@@ -222,13 +226,45 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       changeFor: !onlyQuote && payment === "CASH" ? customer.changeFor : null,
       total: totals.total,
     });
-  const errors: CheckoutErrors = tried ? checkout() : {};
+  const issues = checkout();
+  // vermelho nos campos só depois de tentar enviar
+  const errors: CheckoutErrors = tried ? issues : {};
   // encomenda (todos os itens) entra mesmo com a loja fechada: ela confirma quando abrir
   const onlyMadeToOrder = allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   // horário marcado também entra com a loja fechada: o horário é para depois; e o pedido só de orçamento
   const closed = closedNow && !onlyMadeToOrder && !useTime && !onlyQuote && !scheduling;
 
   const sendLabel = orderButtonLabel({ sending: false, paused: false, closed: false, onlyQuote, viaWhatsApp, openLabel: "", scheduled: scheduling });
+
+  // horário: conferido à parte da validação (as mesmas condições valem no envio)
+  const noTime = useTime && !timeOk;
+  const noSchedule = scheduling && !scheduleOk;
+  const noPeriod = Boolean(agenda) && !slotDayPick;
+  const badPeriod = Boolean(slotDayPick) && !slotOk;
+  // agenda sem nenhuma vaga: não há o que escolher (o próprio bloco explica)
+  const slotGap = timeSlotGap({ noTime, full: timeFull, tooLong: timeLong, canSwitch: canSwitchPro }) || noSchedule || (noPeriod && !agendaFull) || badPeriod;
+  const gaps: Partial<Record<CheckoutGap, unknown>> = { ...issues, slot: slotGap };
+  const filled: Partial<Record<CheckoutGap, boolean>> = {
+    name: Boolean(customer.name.trim()),
+    phone: Boolean(customer.phone.trim()),
+    address: Boolean(parts.street.trim()),
+    neighborhood: Boolean(parts.neighborhood.trim()),
+    slot: badPeriod,
+  };
+  // "Falta: seu nome e WhatsApp", acima do botão; só quando a loja pode receber o pedido
+  const gapText = closed || paused || sending ? null : checkoutGapText(gaps, filled, store.kind === "service");
+
+  /** Rola até o campo e põe o cursor nele (envio com erro e a linha "Falta: …") */
+  function goToField(field: CheckoutGap) {
+    const el = bodyRef.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // o campo de texto vem antes: em "Outro bairro" ele fica depois da lista
+    (el?.querySelector<HTMLElement>("input:not([disabled])") ?? el?.querySelector<HTMLElement>("select, button:not([disabled])"))?.focus({ preventScroll: true });
+  }
+  const goToGap = () => {
+    const first = [...CHECKOUT_FIELDS, "slot" as const].find((k) => gaps[k]);
+    if (first) goToField(first);
+  };
 
   /** funil do primeiro pedido (admin): onde o envio travou */
   const blocked = (reason: BlockReason) => track({ storeId: store.id, type: "CHECKOUT_BLOCK", source: store.source, refId: reason });
@@ -244,12 +280,10 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     setTried(true);
     track({ storeId: store.id, type: "CHECKOUT_TRY", source: store.source });
     const errs = checkout();
-    const first = (["items", "mode", "name", "phone", "address", "neighborhood", "payment", "changeFor"] as const).find((k) => errs[k]);
+    const first = CHECKOUT_FIELDS.find((k) => errs[k]);
     if (first) {
       blocked(`campo:${first}`);
-      const el = bodyRef.current?.querySelector<HTMLElement>(`[data-field="${first}"]`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      el?.querySelector<HTMLElement>("input,button")?.focus({ preventScroll: true });
+      goToField(first);
       return;
     }
     // cupom de uso único sem conta: avisa aqui em vez de o servidor recusar o pedido
@@ -293,7 +327,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       return;
     }
     // horário marcado: sem dia e hora o pedido não entra
-    if (useTime && !timeOk) {
+    if (noTime) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(
         timeFull || timeLong
@@ -307,20 +341,20 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       blocked("horario");
       return;
     }
-    if (scheduling && !scheduleOk) {
+    if (noSchedule) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error("Escolha o horário do pedido.");
       blocked("horario");
       return;
     }
     // loja com agenda: o dia e o período entram na contagem das vagas, então são obrigatórios
-    if (agenda && !slotDayPick) {
+    if (noPeriod) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(agendaFull ? "A agenda da loja está cheia nos próximos dias. Fale com a loja pelo WhatsApp." : "Escolha o dia e o período do atendimento.");
       blocked("horario");
       return;
     }
-    if (slotDayPick && !slotOk) {
+    if (badPeriod) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error("Esse período não está disponível. Escolha outro dia ou horário.");
       blocked("horario");
@@ -408,12 +442,15 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         ...(accountId ? { account: accountId } : {}),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
+      // sem conta: a tela do pedido enviado convida a criar uma
+      const guest = accountId || store.loggedIn ? null : { id: res.orderId, token: res.token };
       // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que
       // a loja recebeu, sem mensagem do WhatsApp montada com a sacola nova, e a sacola fica como está
       if (res.changed) {
         confirmPlaced({
           number: res.number,
           href,
+          guest,
           whatsapp: null,
           notice:
             "Este pedido já tinha chegado na loja no primeiro envio, antes da internet cair, sem as mudanças que você fez depois. Confira em “Acompanhar pedido”. Sua sacola continua aqui: para mudar o pedido, cancele esse e envie de novo.",
@@ -435,7 +472,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         kind: store.kind,
         tz: store.tz,
       });
-      confirmPlaced({ number: res.number, href, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
+      confirmPlaced({ number: res.number, href, guest, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
       // `ctx` é o do momento do envio: o que a pessoa pôs na sacola depois continua lá
       ctx.clearSent(ctx.cart);
     } catch {
@@ -622,12 +659,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           )}
         </Block>
 
-        {/* CUPOM */}
-        <LoyaltyBlock />
-        <CouponBlock />
-
         {/* DADOS */}
-        <Block title={mode === "DELIVERY" ? "Seus dados e endereço" : "Seus dados"}>
+        <Block title={mode === "DELIVERY" ? "Seus dados e endereço" : "Seus dados"} tag={checkoutDataTag(issues, filled)}>
           <div className="grid gap-3">
             <TextField
               field="name"
@@ -686,6 +719,10 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             <p className="text-[12.5px] text-fg-2">Guardamos esses dados só neste aparelho para o próximo pedido.</p>
           </div>
         </Block>
+
+        {/* CUPOM */}
+        <LoyaltyBlock />
+        <CouponBlock />
 
         {/* SERVIÇO: HORÁRIO MARCADO */}
         {useTime && (
@@ -907,6 +944,18 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
       {/* ENVIAR */}
       <div className="shrink-0 border-t border-line bg-card px-4 py-3 sm:px-5">
+        {/* sem aria-live: muda a cada tecla e o leitor de tela falaria por cima da digitação */}
+        {gapText && (
+          <button
+            type="button"
+            onClick={goToGap}
+            className="mb-2.5 flex min-h-11 w-full items-center gap-2 rounded-[14px] bg-sunken px-3.5 py-2 text-left text-[13.5px] font-medium leading-snug text-ink transition-colors hover:bg-raised"
+          >
+            <span className="min-w-0 flex-1">{gapText}</span>
+            <span className="sr-only">. Ir para o campo</span>
+            <ChevronRight className="size-4 shrink-0 text-coral" strokeWidth={2.4} aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           onClick={submit}

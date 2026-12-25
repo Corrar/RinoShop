@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { track } from "@/components/site/track";
 import { SheetHeader } from "@/components/site/store/sheet";
+import { AccountInvite } from "@/components/site/account-invite";
 import { useStorePage } from "./cart-context";
 import { orderNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,8 @@ export type Placed = {
   scheduledWhen?: string;
   /** abre o WhatsApp da loja sozinho assim que a tela aparece (o toque em "Enviar pedido pelo WhatsApp") */
   autoOpen?: boolean;
+  /** pedido feito sem conta: convida a criar uma e guardar este pedido */
+  guest?: { id: string; token: string } | null;
 };
 
 /**
@@ -73,7 +76,8 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
   return (
     <>
       <SheetHeader title="Pedido enviado!" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
-      <div className="grid justify-items-center gap-2 px-6 pb-8 pt-8 text-center">
+      {/* tela baixa: rola dentro da folha em vez de cortar os botões */}
+      <div className="no-scrollbar grid min-h-0 justify-items-center gap-2 overflow-y-auto overscroll-contain px-6 pb-8 pt-8 text-center">
         <span className="pop-in mb-2 grid size-20 place-items-center rounded-full bg-mint text-white">
           <Check className="size-10" strokeWidth={2.6} />
         </span>
@@ -123,6 +127,8 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
           </Link>
           <p className="mt-1 text-[12.5px] text-fg-3">O link do pedido também fica salvo em Meus pedidos.</p>
         </div>
+        {/* secundário: o que a pessoa precisa fazer agora são os botões de cima */}
+        {placed.guest && <AccountInvite orderId={placed.guest.id} token={placed.guest.token} loggedIn={false} onNavigate={closeCart} className="mt-4 w-full max-w-[360px]" />}
       </div>
     </>
   );

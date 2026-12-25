@@ -101,6 +101,12 @@ describe("vitrine por cidade", () => {
     expect((await search("zimbabuca")).stores[0]?.id).toBe(storeId);
   });
 
+  it("cidade escrita na busca: dá para procurar nela sem trocar a do app", async () => {
+    await getSearchIndex(PIACATU);
+    expect((await search("zimbabuca em Piacatu")).stores.some((s) => s.id === storeId)).toBe(false);
+    expect((await search("zimbabuca em Piacatu", { city: PIACATU })).stores[0]?.id).toBe(storeId);
+  });
+
   it("cookie inválido volta para a cidade padrão; link direto da loja abre de qualquer cidade", async () => {
     cookieCity = "atlantida";
     expect((await getAllStoreCards()).some((c) => c.id === storeId)).toBe(false);

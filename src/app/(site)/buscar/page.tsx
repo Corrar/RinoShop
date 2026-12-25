@@ -14,9 +14,11 @@ import {
   sortStores,
 } from "@/lib/queries/public";
 import { clientIp } from "@/lib/rate-limit";
-import { logSearch, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
+import { logSearch, parseIntents, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
 import { isSearchFromPerson } from "@/lib/search-popular";
+import { elsewhereCity, storeRequestTerm } from "@/lib/store-request";
 import { cn } from "@/lib/utils";
+import { CityJump } from "@/components/site/city-jump";
 import { CategoryArt, CategoryTiles } from "@/components/site/category-grid";
 import { StoreRow } from "@/components/site/store-card";
 import { SectionHeader } from "@/components/site/bits";
@@ -25,6 +27,7 @@ import { StoreList } from "@/components/site/discovery/store-list";
 import { ProductRow, type ProductRowData } from "@/components/site/discovery/product-row";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
 import { SearchPending } from "@/components/site/discovery/search-pending";
+import { StoreRequest } from "@/components/site/discovery/store-request";
 import {
   NO_FILTERS,
   activeFilterCount,
@@ -83,10 +86,14 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
 
   // registra a busca (só a busca "pura", não cada clique em filtro; ignora prefetch)
   const pure = !p.categoria && activeFilterCount(p) === 0;
+  // "chaveiro em Piacatu" com o app em Rinópolis: o que vale é o que existe em Piacatu
+  const elsewhere = pure ? elsewhereCity(p.q, city, result.stores) : null;
+  const there = elsewhere ? await search(p.q, { city: elsewhere }) : null;
+  const askCity = elsewhere ?? city;
   // imagem/iframe de outro site apontando para cá, robô ou prévia de link não entram (inflariam as populares)
   if (p.q.trim() && pure && !h.get("next-router-prefetch") && isSearchFromPerson({ dest: h.get("sec-fetch-dest"), ua: h.get("user-agent") })) {
     const ip = await clientIp();
-    after(() => logSearch(p.q, result.total, user?.id, ip));
+    after(() => logSearch(p.q, (there ?? result).total, { userId: user?.id, ip, citySlug: askCity.slug }));
   }
 
   // completa os resultados com os campos do card (tags, melhor cupom) e aplica os filtros extras
@@ -166,6 +173,13 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   const hrefFor = (patch: Partial<DiscoveryFilters>) => hrefWith(p, patch);
   const clearHref = hrefWith(p, { ...NO_FILTERS, categoria: null });
   const nothing = stores.length === 0;
+  // achou de verdade? Só "relacionadas" não conta
+  let found = there ? there.stores.some((s) => !s.related) : primary.length > 0;
+  const { rest, intents } = parseIntents(p.q);
+  // "farmácia aberta agora" também filtra: a loja pode existir e estar só fechada
+  if (pure && !found && (intents.open || intents.delivery || intents.coupon)) found = (await search(rest, { city: askCity })).total > 0;
+  // "Quero essa loja no Vitraa": busca sem filtro em que nenhuma loja casou
+  const wanted = pure && hasQuery && !found ? storeRequestTerm(p.q) : null;
   const storeRow = (s: StoreHit) => <StoreRow hit={s} favorite={favoriteIds.includes(s.id)} />;
 
   // poucos resultados: completa a página com outras lojas bem avaliadas (abertas primeiro)
@@ -229,6 +243,14 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           <h1 className="sr-only text-[24px] font-semibold text-ink md:not-sr-only">Buscar em {city.name}</h1>
         )}
 
+        {elsewhere && found && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-sunken px-4 py-3">
+            <p className="text-[14px] text-fg-2">
+              Você está vendo as lojas de {city.name}. Quer ver as de <b className="font-semibold text-ink">{elsewhere.name}</b>?
+            </p>
+            <CityJump slug={elsewhere.slug} className={pillButton("light")} />
+          </div>
+        )}
         {result.correctedFrom && (
           <p className="mt-3 rounded-[14px] bg-sunken px-4 py-3 text-[14px] text-fg-2">
             Mostrando resultados para <b className="font-semibold text-ink">{result.query}</b>. Nenhum resultado para{" "}
@@ -312,7 +334,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
 
       <SearchPending>
       {nothing ? (
-        <EmptyResults result={result} params={p} popular={popular} categories={visibleCats} />
+        <EmptyResults result={result} params={p} popular={popular} categories={visibleCats} canRequest={wanted !== null} city={askCity} />
       ) : tab === "produtos" ? (
         products.length > 0 ? (
           <div className="stagger grid grid-cols-1 gap-x-10 md:grid-cols-2">
@@ -344,6 +366,12 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
               <StoreList stores={related} from="SEARCH" columns={2} renderRow={storeRow} />
             </section>
           )}
+          {wanted && (
+            <section className="mt-8 grid justify-items-center gap-3 rounded-[20px] bg-sunken px-5 py-6 text-center">
+              <h2 className="text-[16px] font-semibold text-ink">Ainda não temos “{shortTerm(wanted.label)}” em {askCity.name}</h2>
+              <StoreRequest key={`${askCity.slug}:${wanted.term}`} term={p.q} city={askCity.name} tone={result.didYouMean ? "light" : "coral"} />
+            </section>
+          )}
           {suggestions.length > 0 && (
             <section className="mt-10">
               <h2 className="text-[18px] font-semibold text-ink">Outras lojas pra você</h2>
@@ -365,11 +393,17 @@ function EmptyResults({
   params,
   popular,
   categories,
+  canRequest,
+  city,
 }: {
   result: SearchResult;
   params: Params;
   popular: { query: string; normalized: string }[];
   categories: Awaited<ReturnType<typeof getCategories>>;
+  /** mostra "Quero essa loja no Vitraa" */
+  canRequest: boolean;
+  /** cidade do pedido: a escrita na busca ou a do app */
+  city: { slug: string; name: string };
 }) {
   const filtered = activeFilterCount(params) > 0 || Boolean(params.categoria);
   return (
@@ -396,6 +430,10 @@ function EmptyResults({
               <Link href={hrefWith(params, { q: result.didYouMean })} className={pillButton("coral")}>
                 Buscar “{result.didYouMean}”
               </Link>
+            )}
+            {/* com sugestão de grafia, ela continua sendo o botão principal */}
+            {canRequest && (
+              <StoreRequest key={`${city.slug}:${params.q}`} term={params.q} city={city.name} tone={result.didYouMean ? "light" : "coral"} />
             )}
           </>
         }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { db } from "@/lib/db";
+import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
+import { storeRequestTerm } from "@/lib/store-request";
 import { BackLink } from "@/components/ui/back-link";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -28,6 +30,7 @@ import { SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
 import { StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
+import { StoreRequest } from "@/components/site/discovery/store-request";
 import {
   NO_FILTERS,
   activeFilterCount,
@@ -99,6 +102,8 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   // lista vazia com filtro: diz qual filtro esvaziou (e não só "nenhuma loja" sob "3 lojas")
   const withoutOpen = f.aberto ? applyStoreFilters(ranked, toStoreFilters({ ...f, aberto: false }, { tag })).length : 0;
   const allClosed = stores.length === 0 && withoutOpen > 0;
+  // categoria sem loja: dá para pedir ("Outros" não diz que loja falta)
+  const canRequest = all.length === 0 && slug !== OTHER_CATEGORY_SLUG && storeRequestTerm(cat.name) !== null;
   // a próxima a abrir: hoje antes de amanhã; no mesmo dia, pelo horário ("HH:MM" ordena como texto)
   const nextRank = (l: string) => (l.startsWith("Abre hoje") ? 0 : l.startsWith("Abre amanhã") ? 1 : 2);
   const nextStore = allClosed
@@ -280,7 +285,9 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
                 ? `${nextStore ? `${nextStore.name} ${nextStore.openLabel.replace(/^Abre/, "abre")}. ` : ""}Dá para ver as lojas e o catálogo mesmo fechadas.`
                 : all.length
                   ? "Tente remover algum filtro para ver mais opções."
-                  : "Conhece algum comércio dessa área? Convide para entrar no Vitraa."
+                  : canRequest
+                    ? "Peça essa loja ou, se o negócio é seu, cadastre no Vitraa."
+                    : "Conhece algum comércio dessa área? Convide para entrar no Vitraa."
             }
             action={
               allClosed ? (
@@ -292,9 +299,12 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
                   Limpar filtros ({all.length} {all.length === 1 ? "loja" : "lojas"})
                 </Link>
               ) : (
-                <Link href="/cadastro/empresa" className={pillButton("coral")}>
-                  Cadastrar um negócio
-                </Link>
+                <>
+                  {canRequest && <StoreRequest key={`${city.slug}:${slug}`} term={cat.name} city={city.name} />}
+                  <Link href="/cadastro/empresa" className={pillButton(canRequest ? "light" : "coral")}>
+                    Cadastrar um negócio
+                  </Link>
+                </>
               )
             }
           />

@@ -18,12 +18,15 @@ import { deliveryFeeText, deliveryTime, feeRangeText } from "./cart-ui";
 
 export function Block({
   title,
+  tag,
   field,
   error,
   hint,
   children,
 }: {
   title?: string;
+  /** etiqueta ao lado do título (ex.: "Falta preencher") */
+  tag?: string | null;
   field?: string;
   error?: string;
   hint?: string;
@@ -33,7 +36,10 @@ export function Block({
     <section data-field={field} className="mt-6 first:mt-4">
       {title && (
         <div className="mb-3">
-          <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
+            {tag && <span className="inline-flex h-6 items-center rounded-full bg-coral-soft px-2.5 text-[12px] font-semibold text-coral">{tag}</span>}
+          </div>
           {hint && <p className="text-[13px] text-fg-2">{hint}</p>}
         </div>
       )}

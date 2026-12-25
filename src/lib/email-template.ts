@@ -34,6 +34,10 @@ export type EmailContent = {
   preheader?: string;
   /** e-mail de suporte para o rodapé */
   support?: string;
+  /** lista curta entre o texto e o botão (itens do pedido, passos que faltam) */
+  list?: { title?: string; items: readonly { text: string; url?: string }[] };
+  /** link pequeno no rodapé (ex.: não receber mais) */
+  footerLink?: { text: string; url: string };
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,6 +49,8 @@ export function renderEmail(opts: EmailContent): { html: string; text: string } 
   const site = host(base);
   const pre = opts.preheader ?? opts.intro;
   const support = opts.support?.trim();
+  const list = opts.list?.items.length ? opts.list : null;
+  const footerLink = opts.footerLink;
   // espaçadores invisíveis: o app de e-mail não puxa o começo do corpo para a prévia
   const filler = "&#8199;&#847; ".repeat(60);
 
@@ -84,6 +90,10 @@ a{color:${C.coral}}
 ${opts.eyebrow ? `<p style="margin:0 0 16px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${C.coral}">${esc(opts.eyebrow)}</p>` : ""}
 <h1 class="h1" style="margin:0;font-family:${DISPLAY};font-size:28px;line-height:1.12;font-weight:900;letter-spacing:-0.035em;color:${C.ink}">${esc(opts.title)}</h1>
 <p style="margin:18px 0 0;font-family:${SANS};font-size:16px;line-height:26px;color:${C.text}">${esc(opts.intro)}</p>
+${list ? `${list.title ? `<p style="margin:24px 0 0;font-family:${SANS};font-size:15px;line-height:22px;font-weight:700;color:${C.ink}">${esc(list.title)}</p>` : ""}
+<ul style="margin:${list.title ? 8 : 18}px 0 0;padding:0 0 0 20px;font-family:${SANS};font-size:16px;line-height:24px;color:${C.text}">
+${list.items.map((i) => `<li style="margin:0 0 6px">${i.url ? `<a href="${esc(i.url)}" style="color:${C.coral};font-weight:600">${esc(i.text)}</a>` : esc(i.text)}</li>`).join("\n")}
+</ul>` : ""}
 <table role="presentation" class="btn" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px"><tr>
 <td style="border-radius:999px;background:${C.coral}"><a href="${esc(opts.url)}" style="display:inline-block;padding:16px 30px;font-family:${SANS};font-size:16px;line-height:20px;font-weight:600;color:${C.white};text-decoration:none;border-radius:999px">${esc(opts.button)}&nbsp;&nbsp;&rarr;</a></td>
 </tr></table>
@@ -96,6 +106,7 @@ ${opts.eyebrow ? `<p style="margin:0 0 16px;font-family:${SANS};font-size:12px;l
 <p style="margin:14px 0 0;font-size:13px;line-height:20px;color:${C.muted}">O comércio da Região. Num só lugar.</p>
 ${support ? `<p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C.muted}">Dúvidas? Responda este e-mail ou escreva para <a href="mailto:${esc(support)}" style="color:${C.coral};text-decoration:none;font-weight:600">${esc(support)}</a>.</p>` : ""}
 <p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C.muted}"><a href="${base}" style="color:${C.ink};text-decoration:none;font-weight:600">${esc(site)}</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://instagram.com/${INSTAGRAM}" style="color:${C.ink};text-decoration:none;font-weight:600">@${INSTAGRAM}</a></p>
+${footerLink ? `<p style="margin:14px 0 0;font-size:13px;line-height:20px"><a href="${esc(footerLink.url)}" style="color:${C.muted};text-decoration:underline">${esc(footerLink.text)}</a></p>` : ""}
 </td></tr>
 
 </table>
@@ -109,6 +120,7 @@ ${support ? `<p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C
     "",
     opts.intro,
     "",
+    ...(list ? [...(list.title ? [list.title] : []), ...list.items.map((i) => `- ${i.text}${i.url ? `: ${i.url}` : ""}`), ""] : []),
     `${opts.button}: ${opts.url}`,
     "",
     opts.outro,
@@ -117,6 +129,7 @@ ${support ? `<p style="margin:10px 0 0;font-size:13px;line-height:20px;color:${C
     "Vitraa · O comércio da Região. Num só lugar.",
     ...(support ? [`Dúvidas? Responda este e-mail ou escreva para ${support}.`] : []),
     `${site} · @${INSTAGRAM}`,
+    ...(footerLink ? ["", `${footerLink.text}: ${footerLink.url}`] : []),
   ].join("\n");
 
   return { html, text };

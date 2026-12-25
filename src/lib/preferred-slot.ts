@@ -131,3 +131,6 @@ export const orderSlotText = (
   o: { preferredSlot: string | null; slotMinutes?: number | null; professionalName?: string | null; tz?: StoreZone },
   now = new Date(),
 ) => slotText(o.preferredSlot, now, { minutes: o.slotMinutes, professional: o.professionalName, tz: o.tz });
+
+/** O mesmo, sempre com a data ("sábado, 26/12, às 10:00"): para e-mail, que pode ser lido no dia seguinte */
+export const orderSlotDateText = (o: Parameters<typeof orderSlotText>[0]) => orderSlotText(o, new Date(0));
