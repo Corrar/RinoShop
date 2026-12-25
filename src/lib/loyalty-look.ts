@@ -23,6 +23,8 @@ export const LIGHT_BG = "#FFFFFF";
 const DEFAULT_TITLE = "Cartão fidelidade";
 
 export type LookInput = {
+  /** nome da loja: cartão com o mesmo nome vira "Cartão fidelidade" (senão o nome aparece duas vezes) */
+  name?: string;
   loyaltyCardStyle: string | null;
   loyaltyCardColor: string | null;
   loyaltyStampIcon: string | null;
@@ -90,9 +92,11 @@ function pushUntil(color: string, toward: string, bg: string, min: number) {
 
 const better = (bg: string) => (contrastRatio(WHITE, bg) >= contrastRatio(INK, bg) ? WHITE : INK);
 
-function cleanName(name: string | null) {
+const plain = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+
+function cleanName(name: string | null, storeName = "") {
   const n = (name ?? "").replace(/\s+/g, " ").trim().slice(0, CARD_NAME_MAX).trim();
-  return n || DEFAULT_TITLE;
+  return n && plain(n) !== plain(storeName) ? n : DEFAULT_TITLE;
 }
 
 export function resolveLook(s: LookInput): CardLook {
@@ -102,7 +106,7 @@ export function resolveLook(s: LookInput): CardLook {
   const asked = (STAMP_ICONS as readonly string[]).includes(s.loyaltyStampIcon ?? "") ? (s.loyaltyStampIcon as StampIcon) : null;
   const want: StampIcon = asked ?? (s.logoUrl ? "logo" : "check");
   const icon: StampIcon = want === "logo" && !s.logoUrl ? "check" : want;
-  const title = cleanName(s.loyaltyCardName);
+  const title = cleanName(s.loyaltyCardName, s.name);
 
   if (style === "light") {
     const stampFill = pushUntil(color, INK, LIGHT_BG, 2);
@@ -155,4 +159,45 @@ export function darkGlow(look: Pick<CardLook, "color" | "text" | "stampEmpty">):
     if (contrastRatio(c, look.text) >= 4.5 && contrastRatio(c, look.stampEmpty) >= 3) return c;
   }
   return DARK_BG;
+}
+
+function toHsl(hex: string): [number, number, number] {
+  const [r, g, b] = channels(hex).map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  const l = max - d / 2;
+  if (!d) return [0, 0, l];
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+}
+
+function fromHsl(h: number, s: number, l: number) {
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+}
+
+/**
+ * Cores na Carteira do Google. Lá quem escolhe a cor do texto é o Google, e em cima de cor média
+ * (azul claro, rosa) ele põe branco: difícil de ler. Então a cor do cartão desce no mesmo tom até o
+ * branco contrastar 4,5:1. Branco e cinza claro ficam como estão, com selos escuros.
+ */
+export function walletLook(look: CardLook): CardLook {
+  if (look.style === "light" || look.style === "dark") return look;
+  const [h, s, l] = toHsl(look.color);
+  // quanto há de cor de verdade: perto do branco a saturação engana (creme viraria marrom)
+  const c = channels(look.color);
+  if (Math.max(...c) - Math.min(...c) < 32 && luminance(look.color) > 0.6)
+    return { ...look, background: look.color, text: INK, subtext: INK, stampFill: INK, stampGlyph: WHITE, stampEmpty: INK };
+  let background = look.color;
+  for (let t = l; contrastRatio(WHITE, background) < 4.5 && t > 0; t -= 0.01) background = fromHsl(h, Math.min(s, 0.85), t);
+  return { ...look, background, text: WHITE, subtext: WHITE, stampFill: WHITE, stampGlyph: background, stampEmpty: WHITE };
+}
+
+/** Selos da faixa da Carteira, por linha: poucos e grandes */
+export function walletStampGrid(goal: number): { rows: number; perRow: number } {
+  const perRow = goal <= 5 ? goal : goal <= 8 ? Math.ceil(goal / 2) : goal <= 15 ? 5 : goal <= 24 ? 6 : 8;
+  return { rows: Math.ceil(goal / perRow), perRow };
 }

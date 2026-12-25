@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 let me: { id: string; role: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => me }));
 
-import { POST } from "@/app/api/wallet/google/route";
+import { GET, POST } from "@/app/api/wallet/google/route";
 import { resetWalletToken } from "@/lib/google-wallet";
 
 let pem = "";
@@ -93,5 +93,23 @@ describe("POST /api/wallet/google", () => {
     let last = 0;
     for (let i = 0; i < 10; i++) last = (await call({ storeId: store.id })).status;
     expect(last).toBe(429);
+  });
+});
+
+describe("GET /api/wallet/google (o cartão está na Carteira?)", () => {
+  const ask = (q: string) => GET(new Request(`http://localhost/api/wallet/google${q}`));
+  it("sem login → 401; sem loja → 400; recurso fechado → 503", async () => {
+    me = null;
+    expect((await ask(`?loja=${store.id}`)).status).toBe(401);
+    me = { id: user.id, role: "CUSTOMER" };
+    expect((await ask("")).status).toBe(400);
+    vi.stubEnv("GOOGLE_WALLET_PUBLIC", "");
+    expect((await ask(`?loja=${store.id}`)).status).toBe(503);
+  });
+  it("ainda não salvou → saved: false, sem cache", async () => {
+    const res = await ask(`?loja=${off.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: false });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 });

@@ -262,14 +262,21 @@ export async function applyLowerGoal(tx: Prisma.TransactionClient, storeId: stri
     WHERE "storeId" = ${storeId} AND "stamps" >= ${goal}`;
 }
 
-export type CustomerCard = { stamps: number; rewards: number; totalStamps: number; lastStampAt: Date | null };
+export type CustomerCard = {
+  stamps: number;
+  rewards: number;
+  totalStamps: number;
+  lastStampAt: Date | null;
+  walletGoogleAt: Date | null;
+  walletSavedAt: Date | null;
+};
 
 /** Cartão do cliente nesta loja (null = ainda não tem selo nenhum) */
 export async function getLoyaltyCard(storeId: string, userId: string | null | undefined): Promise<CustomerCard | null> {
   if (!userId) return null;
   return db.loyaltyCard.findUnique({
     where: { storeId_userId: { storeId, userId } },
-    select: { stamps: true, rewards: true, totalStamps: true, lastStampAt: true },
+    select: { stamps: true, rewards: true, totalStamps: true, lastStampAt: true, walletGoogleAt: true, walletSavedAt: true },
   });
 }
 
@@ -290,6 +297,7 @@ export async function getUserLoyaltyCards(userId: string) {
       stamps: true,
       rewards: true,
       walletGoogleAt: true,
+      walletSavedAt: true,
       store: {
         select: {
           id: true,

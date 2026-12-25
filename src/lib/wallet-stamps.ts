@@ -10,12 +10,15 @@ import { siteUrl } from "./site";
    Link velho ou adulterado não abre (404). A imagem não tem dado pessoal.
    ========================================================================== */
 
-export type StampsVersionInput = { stamps: number; rewards: number; goal: number; look: CardLook; logoUrl: string | null };
+export type StampsVersionInput = { stamps: number; rewards: number; goal: number; look: CardLook; logoUrl: string | null; coverUrl: string | null };
+
+/** mudou o desenho da faixa no código? troque: os cartões já salvos buscam a imagem nova */
+const DESIGN = "2";
 
 /** 12 caracteres de sha256 de tudo o que muda o desenho da faixa */
 export function stampsVersion(v: StampsVersionInput): string {
   const l = v.look;
-  const parts = [v.stamps, v.rewards, v.goal, l.style, l.color, l.background, l.icon, l.stampFill, l.stampGlyph, l.stampEmpty, v.logoUrl ?? ""];
+  const parts = [DESIGN, v.stamps, v.rewards, v.goal, l.style, l.color, l.background, l.icon, l.stampFill, l.stampGlyph, l.stampEmpty, v.logoUrl ?? "", l.style === "photo" ? (v.coverUrl ?? "") : ""];
   return createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 12);
 }
 

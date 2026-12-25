@@ -4,8 +4,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { money } from "./format";
 import { buildClass, buildObject, saveUrl, walletClassId, walletEnabled, WalletError, walletObjectId, walletRequest } from "./google-wallet";
-import { loyaltyRules, rewardLabel, rulesText } from "./loyalty";
-import { resolveLook } from "./loyalty-look";
+import { loyaltyRules, progressText, rewardLabel, rulesText } from "./loyalty";
+import { resolveLook, walletLook } from "./loyalty-look";
 import { getRewardProduct, loyaltyLookSelect, loyaltyStoreSelect } from "./loyalty-server";
 import { ensureStoreGeo } from "./geo";
 import { recordError } from "./monitoring";
@@ -48,6 +48,9 @@ const NOTIFY_LIMIT = 3;
 const NOTIFY_WINDOW = 24 * 60 * 60;
 /** objetos reenviados ao mesmo tempo quando a loja muda */
 const BATCH = 5;
+/** cartão com a faixa antiga: a loja toda é reenviada no máximo 1 vez por hora; o cartão de quem viu, a cada 10 min */
+const RESYNC_STORE = 60 * 60;
+const RESYNC_CARD = 10 * 60;
 
 /** Roda depois da resposta (after); fora de uma requisição (testes, scripts) roda solto */
 export function inBackground(task: () => Promise<void>) {
@@ -83,7 +86,7 @@ async function storeTexts(s: StoreRow) {
 }
 
 function walletStore(s: StoreRow, paused: boolean) {
-  const look = resolveLook(s);
+  const look = walletLook(resolveLook(s));
   return {
     id: s.id,
     name: s.name,
@@ -98,9 +101,15 @@ function walletStore(s: StoreRow, paused: boolean) {
   };
 }
 
+/** endereço da faixa de selos como ela é agora (muda junto com selos, regra e visual) */
+function heroUrl(c: CardRow, goal: number) {
+  const s = c.store;
+  const look = walletLook(resolveLook(s));
+  return stampsUrl(c.id, stampsVersion({ stamps: c.stamps, rewards: c.rewards, goal, look, logoUrl: s.logoUrl, coverUrl: s.coverUrl }));
+}
+
 async function walletObject(c: CardRow, texts: Awaited<ReturnType<typeof storeTexts>>) {
   const s = c.store;
-  const look = resolveLook(s);
   const goal = texts.rules.goal;
   return buildObject({
     id: c.id,
@@ -110,8 +119,9 @@ async function walletObject(c: CardRow, texts: Awaited<ReturnType<typeof storeTe
     goal,
     rewards: c.rewards,
     rewardLine: texts.label,
+    progressLine: progressText(c, texts.rules, texts.label),
     rulesLine: texts.rulesLine,
-    heroUrl: stampsUrl(c.id, stampsVersion({ stamps: c.stamps, rewards: c.rewards, goal, look, logoUrl: s.logoUrl })),
+    heroUrl: heroUrl(c, goal),
     storeUrl: `${siteUrl()}/loja/${s.slug}`,
     active: live(s),
   });
@@ -126,7 +136,15 @@ function fail(what: string, status: number): never {
 async function putClass(s: StoreRow, paused: boolean) {
   const body = buildClass(walletStore(s, paused));
   const got = await walletRequest("GET", `/loyaltyClass/${walletClassId(s.id)}`);
-  const res = got.status === 404 ? await walletRequest("POST", "/loyaltyClass", body) : await walletRequest("PUT", `/loyaltyClass/${walletClassId(s.id)}`, body);
+  const send = (b: Record<string, unknown>) =>
+    got.status === 404 ? walletRequest("POST", "/loyaltyClass", b) : walletRequest("PUT", `/loyaltyClass/${walletClassId(s.id)}`, b);
+  let res = await send(body);
+  if (res.status === 400) {
+    // a lista de detalhes é só enfeite: se o Google recusar, o cartão vai sem ela
+    await report(new WalletError("Detalhes do cartão recusados pelo Google (400)."));
+    const { cardTemplateOverride } = body.classTemplateInfo as Record<string, unknown>;
+    res = await send({ ...body, classTemplateInfo: { cardTemplateOverride } });
+  }
   if (!ok(res.status)) fail("Classe do cartão", res.status);
 }
 
@@ -164,6 +182,36 @@ export async function addCardToGoogleWallet(userId: string, storeId: string): Pr
   }
   await db.loyaltyCard.update({ where: { id }, data: { walletGoogleAt: new Date() } });
   return { url: await saveUrl([walletObjectId(id)]) };
+}
+
+/** Cartão com o desenho antigo. Com limite: muitos clientes abrindo a loja juntos não reenviam tudo várias vezes */
+async function refreshOld(storeId: string, cardId: string) {
+  if ((await rateLimit(`wallet-resync:${storeId}`, 1, RESYNC_STORE)).ok) await syncWalletStore(storeId);
+  else if ((await rateLimit(`wallet-resync-card:${cardId}`, 1, RESYNC_CARD)).ok) await syncWalletCard(cardId);
+}
+
+/**
+ * O cartão está mesmo na Carteira do cliente? `walletGoogleAt` só diz que ele abriu a página de
+ * salvar; quem sabe é o Google (`hasUsers`). A resposta fica guardada em `walletSavedAt`, que vale
+ * quando o Google não responde. De quebra, cartão com a faixa antiga é atualizado. Nunca lança.
+ */
+export async function walletCardSaved(userId: string, storeId: string): Promise<boolean> {
+  const c = await db.loyaltyCard.findUnique({ where: { storeId_userId: { storeId, userId } }, select: { ...cardSelect, walletSavedAt: true } });
+  if (!c?.walletGoogleAt) return false;
+  const before = Boolean(c.walletSavedAt);
+  try {
+    if (!walletEnabled()) return before;
+    const res = await walletRequest("GET", `/loyaltyObject/${walletObjectId(c.id)}`);
+    if (!ok(res.status) && res.status !== 404) fail("Consulta do cartão", res.status);
+    const object = res.json as { hasUsers?: boolean; heroImage?: { sourceUri?: { uri?: string } } } | null;
+    const saved = ok(res.status) && object?.hasUsers === true;
+    if (saved !== before) await db.loyaltyCard.update({ where: { id: c.id }, data: { walletSavedAt: saved ? new Date() : null } });
+    if (saved && object?.heroImage?.sourceUri?.uri !== heroUrl(c, loyaltyRules(c.store).goal)) inBackground(() => refreshOld(storeId, c.id));
+    return saved;
+  } catch (e) {
+    await report(e);
+    return before;
+  }
 }
 
 /** Texto do aviso; null = não avisa (cartão cheio, parado na meta esperando o cliente usar um prêmio) */

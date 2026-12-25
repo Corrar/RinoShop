@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { GET } from "@/app/api/wallet/stamps/[token]/route";
-import { resolveLook } from "@/lib/loyalty-look";
+import { resolveLook, walletLook } from "@/lib/loyalty-look";
 import { stampsToken, stampsVersion } from "@/lib/wallet-stamps";
 
 const SLUG = "cantina-da-nonna";
@@ -21,8 +21,8 @@ async function currentToken() {
     select: { loyaltyGoal: true, loyaltyCardStyle: true, loyaltyCardColor: true, loyaltyStampIcon: true, loyaltyCardName: true, brandColor: true, coverUrl: true, logoUrl: true },
   });
   const c = await db.loyaltyCard.findUniqueOrThrow({ where: { id: card.id }, select: { stamps: true, rewards: true } });
-  const look = resolveLook(s);
-  return stampsToken(card.id, stampsVersion({ stamps: c.stamps, rewards: c.rewards, goal: s.loyaltyGoal, look, logoUrl: s.logoUrl }));
+  const look = walletLook(resolveLook(s));
+  return stampsToken(card.id, stampsVersion({ stamps: c.stamps, rewards: c.rewards, goal: s.loyaltyGoal, look, logoUrl: s.logoUrl, coverUrl: s.coverUrl }));
 }
 
 beforeAll(async () => {

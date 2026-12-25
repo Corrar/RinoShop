@@ -14,6 +14,12 @@ Carteira na página /ajuda também só aparece a partir daí.
   (só aparece no Android e no computador; no iPhone fica escondido, porque lá não existe a Carteira do Google).
 - O cartão vai para a Carteira com a cor, o logo e o nome do cartão da loja, os selos ("5 de 8"),
   quanto falta, os prêmios guardados e uma **faixa de selos** (imagem) igual à do app.
+- O desenho: a cor do cartão é escurecida no mesmo tom quando o texto branco do Google ficaria difícil de ler, a
+  frente mostra **Selos** e **Prêmio**, e os detalhes mostram o progresso, a regra e os atalhos para o Vitraa.
+  Mudou o desenho da faixa no código? Troque `DESIGN` em `src/lib/wallet-stamps.ts`: os cartões salvos se atualizam
+  quando o cliente ganha selo, abre a página da loja ou o lojista muda algo.
+- Depois de salvo, o botão vira **"Salvo na Carteira do Google"**. Quem confirma é o próprio Google (campo
+  `hasUsers` do cartão); se o cliente tirar o cartão da Carteira, o botão de adicionar volta.
 - A cada selo novo a Carteira atualiza e mostra um aviso ("Novo selo! Faltam 2 pedidos para ganhar …").
   Prêmio liberado também avisa. No máximo 3 avisos por cartão a cada 24 horas; passou disso, o cartão
   atualiza sem aviso.

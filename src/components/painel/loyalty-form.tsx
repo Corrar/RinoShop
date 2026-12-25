@@ -141,6 +141,7 @@ export function LoyaltyForm({
     loyaltyReviewStamp: reviewStamp,
   });
   const look = resolveLook({
+    name: storeName,
     loyaltyCardStyle: style,
     loyaltyCardColor: color || null,
     loyaltyStampIcon: icon,

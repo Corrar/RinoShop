@@ -56,6 +56,7 @@ const card: WalletCard = {
   goal: 8,
   rewards: 0,
   rewardLine: "1 Bolo de pote de ninho",
+  progressLine: "Faltam 3 compras para ganhar 1 Bolo de pote de ninho",
   rulesLine: "A cada 8 compras, ganhe 1 Bolo de pote de ninho.",
   heroUrl: "https://vitraa.com.br/api/wallet/stamps/abc.png",
   storeUrl: "https://vitraa.com.br/loja/doceria-da-ana",
@@ -114,9 +115,25 @@ describe("buildClass", () => {
     });
     expect(JSON.stringify(c.messages ?? [])).not.toContain("Programa pausado");
   });
-  it("loja pausou: avisa na classe", () => {
+  it("loja pausou: avisa na classe, no alto dos detalhes", () => {
     const c = json(buildClass({ ...store, paused: true }));
     expect(c.messages[0].body).toBe("Programa pausado pela loja");
+    expect(c.textModulesData[0]).toMatchObject({ id: "aviso", body: "Programa pausado pela loja" });
+    expect(c.classTemplateInfo.detailsTemplateOverride.detailsItemInfos[0].item.firstValue.fields[0].fieldPath).toBe("class.textModulesData['aviso']");
+    expect(json(buildClass(store)).textModulesData).toEqual([]);
+  });
+  it("todo campo que o cartão mostra existe, e nenhum aparece duas vezes", () => {
+    for (const paused of [false, true]) {
+      const c = json(buildClass({ ...store, paused }));
+      const o = json(buildObject(card));
+      const paths = [...JSON.stringify(c.classTemplateInfo).matchAll(/"fieldPath":"(object|class)\.(\w+)(?:\.(uris))?\['(\w+)'\]"/g)];
+      expect(paths.length).toBe(JSON.stringify(c.classTemplateInfo).split("fieldPath").length - 1);
+      expect(new Set(paths.map((p) => p[0])).size).toBe(paths.length);
+      for (const [, where, mod, uris, id] of paths) {
+        const box = (where === "class" ? c : o)[mod];
+        expect((uris ? box.uris : box).some((x: { id: string }) => x.id === id), `${where}.${mod}.${id}`).toBe(true);
+      }
+    }
   });
   it("aviso perto da loja: manda o ponto da loja; sem ponto ou pausada, manda a lista vazia (apaga o que havia)", () => {
     const location = { lat: -21.7241, lng: -50.71986 };
@@ -141,11 +158,17 @@ describe("buildObject", () => {
     expect(o.textModulesData).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ header: "Prêmio", body: card.rewardLine }),
+        expect.objectContaining({ header: "Seu progresso", body: card.progressLine }),
         expect.objectContaining({ header: "Como funciona", body: card.rulesLine }),
       ]),
     );
     expect(o.linksModuleData.uris[0]).toMatchObject({ uri: card.storeUrl, description: "Fazer pedido no Vitraa" });
     expect(JSON.stringify(o)).not.toMatch(/@|\+55|Souza/);
+  });
+  it("prêmio guardado: o cartão diz que está liberado", () => {
+    const t = json(buildObject({ ...card, stamps: 1, rewards: 2 })).textModulesData;
+    expect(t.find((x: { id: string }) => x.id === "selos").body).toBe("8 de 8");
+    expect(t.find((x: { id: string }) => x.id === "premio")).toMatchObject({ header: "2 prêmios liberados", body: card.rewardLine });
   });
   it("cartão encerrado fica inativo", () => {
     expect(json(buildObject({ ...card, active: false })).state).toBe("INACTIVE");

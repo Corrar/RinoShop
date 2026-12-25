@@ -876,8 +876,10 @@ model LoyaltyCard {
   lastStampAt       DateTime?
   /// último selo ganho por avaliar um pedido (no máximo 1 a cada 30 dias)
   lastReviewStampAt DateTime?
-  /// quando o cliente pôs o cartão na Carteira do Google (null = nunca)
+  /// quando o cliente pediu para pôr o cartão na Carteira do Google (null = nunca): daí em diante ele é atualizado lá
   walletGoogleAt    DateTime?
+  /// o Google confirmou que o cartão está na Carteira (null = não está, ou ainda não confirmou)
+  walletSavedAt     DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

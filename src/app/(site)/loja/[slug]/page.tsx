@@ -511,7 +511,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                   // Carteira do Google: só para cliente logado, com o programa ligado
                   user && walletOpenTo(user.role) && !isOwner && !isStaff && loyaltyOn.enabled ? (
                     <>
-                      <GoogleWalletButton storeId={store.id} className="mt-4" />
+                      <GoogleWalletButton storeId={store.id} asked={Boolean(loyaltyCard?.walletGoogleAt)} saved={Boolean(loyaltyCard?.walletSavedAt)} className="mt-4" />
                       {store.latitude != null && store.address.trim() && <NearbyHint className="mt-3" />}
                     </>
                   ) : null
