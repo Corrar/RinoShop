@@ -208,7 +208,7 @@ export function Sheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6"
+      className="fixed inset-0 z-[70] flex items-end justify-center pt-[env(safe-area-inset-top)] sm:items-center sm:p-6"
       style={visible}
       data-state={closing ? "closed" : "open"}
     >
@@ -289,7 +289,7 @@ export function SheetClose({
         className,
       )}
     >
-      <X className="size-[22px]" strokeWidth={2} />
+      <X className="size-5 sm:size-[22px]" strokeWidth={2} />
     </button>
   );
 }
@@ -312,14 +312,14 @@ export function SheetHeader({
   busy?: boolean;
 }) {
   return (
-    <div className={cn("flex shrink-0 items-start gap-3 border-b border-line px-5 pb-3.5 pt-6 sm:pt-5", className)}>
+    <div className={cn("flex shrink-0 items-center gap-3 border-b border-line px-4 pb-2.5 pt-5 sm:items-start sm:px-5 sm:pb-3.5", className)}>
       <div className="min-w-0 flex-1">
-        {eyebrow && <div className="mb-0.5 text-[13px] text-fg-2">{eyebrow}</div>}
-        <h2 id={titleId} className="text-[18px] font-semibold leading-tight text-ink">
+        {eyebrow && <div className="mb-0.5 text-[12.5px] sm:text-[13px] text-fg-2">{eyebrow}</div>}
+        <h2 id={titleId} className="text-[16px] sm:text-[18px] font-semibold leading-tight text-ink">
           {title}
         </h2>
       </div>
-      <SheetClose onClick={onClose} disabled={busy} />
+      <SheetClose onClick={onClose} disabled={busy} className="hit relative z-30 -mr-1.5 sm:mr-0" />
     </div>
   );
 }

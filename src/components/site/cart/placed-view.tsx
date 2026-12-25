@@ -77,24 +77,24 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
     <>
       <SheetHeader title="Pedido enviado!" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
       {/* tela baixa: rola dentro da folha em vez de cortar os botões */}
-      <div className="no-scrollbar grid min-h-0 justify-items-center gap-2 overflow-y-auto overscroll-contain px-6 pb-8 pt-8 text-center">
-        <span className="pop-in mb-2 grid size-20 place-items-center rounded-full bg-mint text-white">
-          <Check className="size-10" strokeWidth={2.6} />
+      <div className="no-scrollbar grid min-h-0 justify-items-center gap-2 overflow-y-auto overscroll-contain px-5 pb-6 pt-6 sm:px-6 sm:pb-8 sm:pt-8 text-center">
+        <span className="pop-in mb-2 grid size-16 sm:size-20 place-items-center rounded-full bg-mint text-white">
+          <Check className="size-9 sm:size-10" strokeWidth={2.6} />
         </span>
-        <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {orderNumber(placed.number)}</p>
-        <p className="text-[21px] font-semibold tracking-[-0.02em] text-ink">A {store.name} já recebeu</p>
+        <p className="text-[12.5px] sm:text-[13px] font-semibold uppercase tracking-[.08em] text-fg-3">Pedido {orderNumber(placed.number)}</p>
+        <p className="text-[18px] sm:text-[21px] font-semibold tracking-[-0.02em] text-ink">A {store.name} já recebeu</p>
         {placed.notice && (
-          <p role="status" className="max-w-[360px] rounded-[14px] bg-[#FFF4DB] p-3.5 text-left text-[13.5px] leading-snug text-fg">
+          <p role="status" className="max-w-[360px] rounded-[14px] bg-[#FFF4DB] p-3 sm:p-3.5 text-left text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             {placed.notice}
           </p>
         )}
         {wa && (
-          <p className="max-w-[340px] rounded-[14px] bg-mint-soft p-3 text-[13.5px] leading-snug text-fg">
+          <p className="max-w-[340px] rounded-[14px] bg-mint-soft p-3 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             <b className="font-semibold text-ink">Agora toque em Enviar no WhatsApp</b> para a loja receber o pedido lá também.
             Se ele não abriu, use o botão abaixo.
           </p>
         )}
-        <p className="max-w-[340px] text-[13.5px] leading-relaxed text-fg-2">
+        <p className="max-w-[340px] text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
           {placed.scheduledWhen
             ? `Agendado para ${placed.scheduledWhen}. A loja confirma quando abrir e você acompanha tudo aqui.`
             : store.kind === "food"
@@ -103,29 +103,29 @@ export function PlacedView({ titleId, placed }: { titleId: string; placed: Place
               ? "Assim que a loja aceitar, você acompanha aqui. Ela fala com você para combinar o atendimento."
               : "Assim que a loja aceitar, você vê aqui quando o pedido sair para entrega ou ficar pronto para retirar."}
         </p>
-        <div className="mt-5 grid w-full max-w-[360px] gap-2">
+        <div className="mt-4 sm:mt-5 grid w-full max-w-[360px] gap-2">
           {wa && (
             <a
               href={wa}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "order" })}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#0E7A3C] text-[15px] font-semibold text-white transition-[filter] hover:brightness-110"
+              className="inline-flex h-11 sm:h-12 items-center justify-center gap-2 rounded-full bg-[#0E7A3C] text-[14.5px] sm:text-[15px] font-semibold text-white transition-[filter] hover:brightness-110"
             >
-              <WhatsAppIcon className="size-5" /> Enviar no WhatsApp da loja
+              <WhatsAppIcon className="size-[18px] sm:size-5" /> Enviar no WhatsApp da loja
             </a>
           )}
           <Link
             href={placed.href}
             onClick={closeCart}
             className={cn(
-              "grid h-12 place-items-center rounded-full text-[15px] font-semibold transition-[filter,background-color]",
+              "grid h-11 sm:h-12 place-items-center rounded-full text-[14.5px] sm:text-[15px] font-semibold transition-[filter,background-color]",
               wa ? "bg-card text-ink shadow-float hover:bg-hover" : "bg-ink text-on-ink hover:brightness-110",
             )}
           >
             Acompanhar pedido
           </Link>
-          <p className="mt-1 text-[12.5px] text-fg-3">O link do pedido também fica salvo em Meus pedidos.</p>
+          <p className="mt-1 text-[12px] sm:text-[12.5px] text-fg-3">O link do pedido também fica salvo em Meus pedidos.</p>
         </div>
         {/* secundário: o que a pessoa precisa fazer agora são os botões de cima */}
         {placed.guest && <AccountInvite orderId={placed.guest.id} token={placed.guest.token} loggedIn={false} onNavigate={closeCart} className="mt-4 w-full max-w-[360px]" />}

@@ -53,16 +53,16 @@ export function ThemePicker({ className }: { className?: string }) {
   }
 
   return (
-    <div className={cn("grid gap-3 px-4 py-3.5", className)}>
+    <div className={cn("grid gap-2.5 px-3.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5", className)}>
       <span className="flex min-w-0 items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink [&_svg]:size-[18px]" aria-hidden>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-ink sm:size-10 [&_svg]:size-[17px] sm:[&_svg]:size-[18px]" aria-hidden>
           <Moon />
         </span>
         <span className="min-w-0">
-          <span id="tema-label" className="block text-[15px] font-semibold text-ink">
+          <span id="tema-label" className="block text-[14px] font-semibold text-ink sm:text-[15px]">
             Tema
           </span>
-          <span className="block text-[13px] text-fg-2">Vale para este aparelho</span>
+          <span className="block text-[12.5px] text-fg-2 sm:text-[13px]">Vale para este aparelho</span>
         </span>
       </span>
       <div role="radiogroup" aria-labelledby="tema-label" className="flex w-full items-center gap-0.5 rounded-full bg-sunken p-1">
@@ -76,7 +76,7 @@ export function ThemePicker({ className }: { className?: string }) {
               aria-checked={on}
               onClick={() => pick(o.value)}
               className={cn(
-                "inline-flex h-9 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-[13.5px] font-medium transition-colors",
+                "hit relative inline-flex h-9 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-[13px] font-medium sm:text-[13.5px] transition-colors",
                 on ? "bg-card text-ink shadow-[0_1px_3px_rgb(0_0_0/.12)]" : "text-fg-2 hover:text-ink",
               )}
             >

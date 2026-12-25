@@ -219,6 +219,13 @@ function LoadingScreen({
   onRetry: () => void;
   onClose: () => void;
 }) {
+  // a barra do sistema fica no fundo do app enquanto esta tela cobre a página (theme/bar-color)
+  useEffect(() => {
+    if (leaving) return;
+    const html = document.documentElement;
+    html.setAttribute("data-nav-loading", "");
+    return () => html.removeAttribute("data-nav-loading");
+  }, [leaving]);
   return (
     <div
       className="nav-loading pointer-events-auto fixed inset-0 z-[190] grid place-items-center px-8"

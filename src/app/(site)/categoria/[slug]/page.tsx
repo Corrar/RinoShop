@@ -26,7 +26,7 @@ import { HeroCarousel } from "@/components/site/hero-carousel";
 import { heroToBanner, type PromoBannerData } from "@/components/site/promo-banner";
 import { SearchBox } from "@/components/site/search-box";
 import { StoreCard } from "@/components/site/store-card";
-import { SectionHeader } from "@/components/site/bits";
+import { CHIP_RAIL, SectionHeader } from "@/components/site/bits";
 import { FilterBar, chipClass } from "@/components/site/discovery/filter-bar";
 import { StoreList } from "@/components/site/discovery/store-list";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
@@ -157,9 +157,9 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
       {/* topo no celular: voltar + "Buscar em {categoria}" */}
-      <div className="flex items-center gap-1 pt-2 md:hidden">
-        <BackLink href="/" aria-label="Voltar" className="-ml-2 grid size-10 shrink-0 place-items-center rounded-full text-coral active:bg-sunken">
-          <ChevronLeft className="size-6" strokeWidth={2} />
+      <div className="flex items-center gap-1 pt-[calc(8px+env(safe-area-inset-top))] md:hidden">
+        <BackLink href="/" aria-label="Voltar" className="hit relative -ml-1.5 grid size-9 shrink-0 place-items-center rounded-full text-coral active:bg-sunken">
+          <ChevronLeft className="size-[22px]" strokeWidth={2} />
         </BackLink>
         <SearchBox scope={{ slug, name: cat.name }} placeholder={`Buscar em ${shortName}`} className="min-w-0 flex-1" />
       </div>
@@ -185,7 +185,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
 
       {/* categorias (a atual em destaque) */}
       <CategoryChips
-        className="mt-3 md:mt-5"
+        className="mt-1.5 sm:mt-3 md:mt-5"
         categories={visibleCats}
         active={slug}
         allLabel={null}
@@ -195,7 +195,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
 
       {/* sub-categorias: tags mais comuns */}
       {tags.length > 1 && (
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div className={cn("no-scrollbar -mx-4 mt-1.5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:mt-3 sm:flex-wrap sm:px-0", CHIP_RAIL)}>
           <Link href={href({ tag: null })} scroll={false} className={chipClass(!tag)}>
             Tudo
           </Link>
@@ -218,7 +218,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
 
       {/* banners */}
       {banners.length > 0 && (
-        <section className="mt-4 md:mt-6" aria-label={`Promoções em ${cat.name}`}>
+        <section className="mt-3 sm:mt-4 md:mt-6" aria-label={`Promoções em ${cat.name}`}>
           <HeroCarousel banners={banners} label={`Promoções em ${cat.name}`} />
         </section>
       )}
@@ -228,7 +228,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
         <Link
           href={href({ gratis: true }, "#lojas")}
           scroll={false}
-          className="mt-4 flex h-11 items-center justify-center gap-1.5 rounded-full border border-mint/70 px-4 text-[14px] text-fg transition-colors hover:bg-mint-soft sm:inline-flex sm:justify-start"
+          className="hit-y relative mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full border border-mint/70 px-4 text-[13px] text-fg transition-colors hover:bg-mint-soft sm:mt-4 sm:inline-flex sm:h-11 sm:text-[14px] sm:justify-start"
         >
           <span aria-hidden>🛵</span>
           <span>
@@ -240,9 +240,9 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
 
       {/* lojas em destaque */}
       {highlights.length > 1 && (
-        <section className="mt-7 md:mt-10">
+        <section className="mt-6 sm:mt-7 md:mt-10">
           <SectionHeader title="Lojas em destaque" href="#lojas" />
-          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[45%] grid-flow-col gap-2.5 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:px-0 md:grid-cols-4 lg:grid-cols-5">
+          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[max(42%,152px)] grid-flow-col gap-2 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:gap-2.5 sm:grid-flow-row sm:grid-cols-3 sm:px-0 md:grid-cols-4 lg:grid-cols-5">
             {highlights.map((h) => (
               <StoreCard
                 key={h.store.id}
@@ -258,7 +258,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
       )}
 
       {/* todas as lojas */}
-      <section id="lojas" className="mt-7 scroll-mt-4 md:mt-10 md:scroll-mt-[calc(var(--site-header-h,72px)+8px)]">
+      <section id="lojas" className="mt-6 scroll-mt-4 sm:mt-7 md:mt-10 md:scroll-mt-[calc(var(--site-header-h,72px)+8px)]">
         <SectionHeader title={`Lojas de ${cat.name.toLowerCase()}`} className="!mb-0" />
         <FilterBar
           filters={f}
@@ -314,7 +314,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
       </section>
 
       {others.length > 0 && (
-        <section className="mt-12">
+        <section className="mt-8 sm:mt-12">
           <SectionHeader title="Outras categorias" />
           <CategoryGrid categories={others} />
         </section>

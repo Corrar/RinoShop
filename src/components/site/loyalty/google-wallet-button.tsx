@@ -68,11 +68,11 @@ export function GoogleWalletButton({ storeId, className }: { storeId: string; cl
         aria-label="Adicionar à Carteira do Google"
         className="rounded-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
       >
-        <img src="/wallet/adicionar-a-carteira-do-google.svg" alt="" width={372} height={50} className="block h-auto w-[300px] max-w-full" />
+        <img src="/wallet/adicionar-a-carteira-do-google.svg" alt="" width={372} height={50} className="block h-auto w-[264px] sm:w-[300px] max-w-full" />
       </button>
-      {busy ? <p className="text-[13px] text-fg-2">Abrindo a Carteira…</p> : null}
+      {busy ? <p className="text-[12.5px] sm:text-[13px] text-fg-2">Abrindo a Carteira…</p> : null}
       {error ? (
-        <p role="alert" className="text-center text-[13px] text-red-700">
+        <p role="alert" className="text-center text-[12.5px] sm:text-[13px] text-red-700">
           {error}
         </p>
       ) : null}

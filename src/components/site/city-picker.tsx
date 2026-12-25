@@ -103,11 +103,11 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full px-2 py-1 text-[15px] font-semibold text-ink transition-colors active:bg-hover"
+          className="hit-y relative inline-flex min-w-0 max-w-full items-center gap-1 rounded-full px-2 py-1 text-[14px] font-semibold text-ink transition-colors active:bg-hover"
         >
-          <MapsPin className="h-[16px] w-auto shrink-0" />
+          <MapsPin className="h-[15px] w-auto shrink-0" />
           <span className="truncate">{street || `${city.name}, ${city.uf}`}</span>
-          <ChevronDown className="size-4 shrink-0 text-fg-2" strokeWidth={2.2} />
+          <ChevronDown className="size-3.5 shrink-0 text-fg-2" strokeWidth={2.2} />
         </button>
       )}
 
@@ -133,7 +133,7 @@ export function CityPicker({ variant }: { variant: "chip" | "title" }) {
                 <CityPanel
                   onClose={() => setOpen(false)}
                   sheet
-                  className={cn("min-h-0 rounded-t-[28px]", visible ? "pb-3" : "pb-[max(16px,env(safe-area-inset-bottom))]")}
+                  className={cn("min-h-0 rounded-t-[22px]", visible ? "pb-3" : "pb-[max(16px,env(safe-area-inset-bottom))]")}
                 />
               </div>
             </div>
@@ -175,27 +175,27 @@ function CityPanel({
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("flex flex-col gap-3 bg-card p-4", className)}>
-      {sheet && <span aria-hidden className="mx-auto -mt-1 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-line-2" />}
+      {sheet && <span aria-hidden className="mx-auto -mt-1 mb-0 h-1 w-9 shrink-0 rounded-full bg-line-2" />}
       <div className="flex shrink-0 items-start justify-between gap-3 px-1">
         <div className="grid gap-0.5">
-          <h2 id={titleId} className="text-[19px] font-semibold tracking-[-0.02em] text-ink">
+          <h2 id={titleId} className={cn("font-semibold tracking-[-0.02em] text-ink", sheet ? "text-[16px]" : "text-[19px]")}>
             Onde você está?
           </h2>
-          <p className="text-[13px] leading-snug text-fg-2">Por enquanto o Vitraa funciona em {SERVED_CITIES_TEXT}.</p>
+          <p className={cn("leading-snug text-fg-2", sheet ? "text-[12.5px]" : "text-[13px]")}>Por enquanto o Vitraa funciona em {SERVED_CITIES_TEXT}.</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar"
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:bg-raised hover:text-ink"
+          className={cn("hit relative grid shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors hover:bg-raised hover:text-ink", sheet ? "size-8" : "size-9")}
         >
-          <X className="size-[18px]" />
+          <X className={sheet ? "size-4" : "size-[18px]"} />
         </button>
       </div>
 
       <AddressSection onSaved={onClose} />
 
-      <h3 className="-mb-1 shrink-0 px-1 text-[13px] font-semibold text-fg-2">Cidade</h3>
+      <h3 className="-mb-1 shrink-0 px-1 text-[12.5px] font-semibold text-fg-2 md:text-[13px]">Cidade</h3>
       <label className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-sunken px-3.5 text-fg-2 focus-within:text-ink focus-within:ring-[1.5px] focus-within:ring-ink">
         <Search className="size-4 shrink-0" />
         <input
@@ -203,7 +203,7 @@ function CityPanel({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar cidade"
           aria-label="Buscar cidade"
-          className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-fg-3"
+          className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-fg-3 md:text-[15px]"
         />
       </label>
 
@@ -219,28 +219,30 @@ function CityPanel({
                 aria-current={current ? "location" : undefined}
                 onClick={() => (c.served ? choose(c.served) : setTried(c.name))}
                 className={cn(
-                  "flex h-14 w-full items-center gap-3 rounded-[18px] px-3 text-left transition-colors",
+                  "flex w-full items-center rounded-[18px] text-left transition-colors",
+                  sheet ? "h-12 gap-2.5 px-2.5" : "h-14 gap-3 px-3",
                   current ? "bg-sunken" : available ? "hover:bg-hover" : "cursor-not-allowed hover:bg-hover/60",
                 )}
               >
                 <span
                   className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-full",
+                    "grid shrink-0 place-items-center rounded-full",
+                    sheet ? "size-8" : "size-9",
                     current ? "bg-card shadow-float" : "bg-sunken",
                   )}
                 >
-                  {available ? <MapsPin className="h-[18px] w-auto" /> : <MapPin className="size-[17px] text-fg-3" strokeWidth={2} />}
+                  {available ? <MapsPin className={cn("w-auto", sheet ? "h-4" : "h-[18px]")} /> : <MapPin className={cn("text-fg-3", sheet ? "size-4" : "size-[17px]")} strokeWidth={2} />}
                 </span>
                 <span className={cn("grid min-w-0 flex-1 leading-tight", !available && "opacity-45")}>
-                  <b className="truncate text-[15px] font-semibold text-ink">{c.name}</b>
-                  <small className="text-[12px] text-fg-2">{c.uf}</small>
+                  <b className={cn("truncate font-semibold text-ink", sheet ? "text-[14px]" : "text-[15px]")}>{c.name}</b>
+                  <small className={cn("text-fg-2", sheet ? "text-[11.5px]" : "text-[12px]")}>{c.uf}</small>
                 </span>
                 {available && !current ? (
                   <span className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-[12px] font-semibold text-on-ink">
                     {switching ? "Trocando…" : "Ver lojas"}
                   </span>
                 ) : available ? (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium text-ink">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-ink md:text-[12.5px]">
                     <span className="live-pulse" aria-hidden />
                     Você está aqui
                     <span className="grid size-5 place-items-center rounded-full bg-ink text-on-ink">
@@ -255,11 +257,11 @@ function CityPanel({
           );
         })}
         {list.length === 0 && (
-          <li className="px-3 py-6 text-center text-[13.5px] text-fg-3">Ainda não chegamos aí. Novas cidades em breve.</li>
+          <li className="px-3 py-6 text-center text-[12.5px] text-fg-3 md:text-[13.5px]">Ainda não chegamos aí. Novas cidades em breve.</li>
         )}
       </ul>
 
-      <p aria-live="polite" className={cn("min-h-[18px] shrink-0 px-1 text-center text-[12.5px]", tried ? "text-ink" : "text-fg-3")}>
+      <p aria-live="polite" className={cn("min-h-[18px] shrink-0 px-1 text-center text-[12px] md:text-[12.5px]", tried ? "text-ink" : "text-fg-3")}>
         {tried ? `Ainda não chegamos em ${tried}. Em breve!` : "Novas cidades da região em breve."}
       </p>
     </div>

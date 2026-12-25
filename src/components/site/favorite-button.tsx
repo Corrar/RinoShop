@@ -116,12 +116,12 @@ export function FavoriteButton({
         aria-label={label}
         title={label}
         className={cn(
-          "grid size-10 place-items-center rounded-full transition-transform duration-200 ease-spring active:scale-90",
+          "grid size-9 place-items-center rounded-full transition-transform duration-200 ease-spring active:scale-90 sm:size-10",
           fav ? "text-coral" : "text-fg-3 hover:text-fg-2",
           className,
         )}
       >
-        <Heart key={fav ? "on" : "off"} className={cn("size-[22px]", fav && "pop-in fill-current")} strokeWidth={2} />
+        <Heart key={fav ? "on" : "off"} className={cn("size-[19px] sm:size-[22px]", fav && "pop-in fill-current")} strokeWidth={2} />
       </button>
     );
   }

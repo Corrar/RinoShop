@@ -43,6 +43,7 @@ export function CopyCodeButton({
   source: EventSource;
   /** mantido por compatibilidade */
   tone?: "dark" | "light";
+  /** traz a altura do botão (h-*) */
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -61,15 +62,15 @@ export function CopyCodeButton({
         setTimeout(() => setCopied(false), 2000);
       }}
       className={cn(
-        "inline-flex h-10 items-center justify-between gap-2 rounded-full min-[380px]:gap-3 pl-4 pr-3 text-[14px] transition-colors",
+        "inline-flex items-center justify-between gap-2 rounded-full min-[380px]:gap-3 pl-3.5 pr-3 text-[13px] sm:pl-4 sm:text-[14px] transition-colors",
         copied ? "bg-mint-soft" : "bg-sunken hover:bg-raised",
         className,
       )}
       aria-label={`Copiar código ${code}`}
     >
       <span className="min-w-0 truncate font-semibold tracking-[.04em] text-ink">{code}</span>
-      <span className={cn("inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold", copied ? "text-mint" : "text-coral")}>
-        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      <span className={cn("inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold sm:text-[13px]", copied ? "text-mint" : "text-coral")}>
+        {copied ? <Check className="size-3.5 sm:size-4" /> : <Copy className="size-3.5 sm:size-4" />}
         {/* em telas bem estreitas o código tem prioridade: fica só o ícone */}
         <span className="max-[379px]:sr-only">{copied ? "Copiado!" : "Copiar"}</span>
       </span>

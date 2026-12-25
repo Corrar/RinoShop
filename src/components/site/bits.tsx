@@ -16,21 +16,31 @@ export const RATING_TEXT = "text-[#865C00]";
  * Pílula clara flutuante (chips, atalhos, filtros) — desenho do fivebot:
  * fundo claro com sombra suave; ativa ganha contorno escuro.
  */
-export const pill = (on = false) =>
+const pillBase = (on: boolean) =>
   cn(
-    "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-card text-[14px] shadow-float",
+    "inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-card shadow-float",
     "transition-[box-shadow,color,transform] duration-200 active:scale-[.96] motion-reduce:active:scale-100",
     on
       ? "font-medium text-ink shadow-[0_0_0_1.5px_var(--color-ink),var(--shadow-float)]"
       : "text-fg hover:text-ink hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
   );
+export const pill = (on = false) => cn(pillBase(on), "gap-2 text-[14px]");
+
+/**
+ * A mesma pílula nas telas do cliente: menor no celular (36px de altura), com toque de 44px.
+ * Dentro de um trilho que rola, o trilho precisa de 4px de folga em cima e embaixo (CHIP_RAIL).
+ */
+export const chip = (on = false) => cn(pillBase(on), "hit-y relative h-9 gap-1.5 text-[13px] sm:gap-2 sm:text-[14px]");
+
+/** folga para a área de toque das pílulas: sem ela o trilho ganharia rolagem na vertical (soma 4px em cima) */
+export const CHIP_RAIL = "max-sm:-mb-1 max-sm:py-1";
 
 /** ★ 4,8 (estrela âmbar + número âmbar escuro) */
 export function Rating({ value, count, className }: { value: number; count?: number; className?: string }) {
   if (!count) return <span className={cn("font-medium text-lavender", className)}>Novidade</span>;
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-[3px]", className)}>
-      <Star className="size-[13px] fill-amber text-amber" strokeWidth={0} />
+      <Star className="size-3 fill-amber text-amber sm:size-[13px]" strokeWidth={0} />
       <span className={cn("font-medium", RATING_TEXT)}>{ratingText(value)}</span>
     </span>
   );
@@ -67,7 +77,7 @@ export function Highlight({ parts, className }: { parts: HighlightPart[]; classN
   );
 }
 
-/** Cabeçalho de seção estilo iFood: título 18–20px semibold + "Ver mais" vermelho */
+/** Cabeçalho de seção estilo iFood: título 16px no celular (22px no computador) + "Ver mais" */
 export function SectionHeader({
   title,
   caption,
@@ -82,13 +92,13 @@ export function SectionHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-4 flex items-end justify-between gap-4", className)}>
+    <div className={cn("mb-2.5 flex items-end justify-between gap-4 sm:mb-4", className)}>
       <div className="min-w-0">
-        <h2 className="text-[19px] font-semibold leading-tight tracking-[-0.025em] text-ink sm:text-[22px]">{title}</h2>
-        {caption && <p className="mt-0.5 text-[13px] text-fg-2">{caption}</p>}
+        <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[22px] sm:tracking-[-0.025em]">{title}</h2>
+        {caption && <p className="mt-0.5 text-[12.5px] text-fg-2 sm:text-[13px]">{caption}</p>}
       </div>
       {href && (
-        <Link href={href} className="inline-flex h-8 shrink-0 items-center rounded-full bg-sunken px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-raised">
+        <Link href={href} className="hit relative inline-flex h-7 shrink-0 items-center rounded-full bg-sunken px-3 text-[12px] font-medium text-ink transition-colors hover:bg-raised sm:h-8 sm:px-3.5 sm:text-[13px]">
           {linkLabel}
         </Link>
       )}
@@ -162,9 +172,9 @@ export function Price({
   if (price === 0 && !promo) return <span className={cn("font-semibold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5", className)}>
-      {priceType === "FROM" && <span className="text-[12px] font-normal text-fg-2">a partir de</span>}
+      {priceType === "FROM" && <span className="text-[11.5px] font-normal text-fg-2 sm:text-[12px]">a partir de</span>}
       <b className={cn("font-semibold", promo ? "text-mint" : "text-ink")}>{money(promo ? promoPrice : price)}</b>
-      {promo && <s className="text-[12px] text-fg-3">{money(price)}</s>}
+      {promo && <s className="text-[11.5px] text-fg-3 sm:text-[12px]">{money(price)}</s>}
     </span>
   );
 }

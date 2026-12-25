@@ -81,7 +81,7 @@ export function ChoiceField({
           aria-invalid={error}
           placeholder={ask.placeholder}
           className={cn(
-            "block h-12 w-full rounded-[18px] bg-card px-3.5 text-[14px] text-ink shadow-float outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink",
+            "block h-11 sm:h-12 w-full rounded-[18px] bg-card px-3.5 text-[14px] text-ink shadow-float outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink",
             ask.choices.length > 0 && "mt-2.5",
             error && "ring-[1.5px] ring-coral",
           )}
@@ -99,7 +99,7 @@ function Chip({ on, dim, onClick, children }: { on: boolean; dim: boolean; onCli
       aria-disabled={dim || undefined}
       onClick={onClick}
       className={cn(
-        "press inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-left text-[14px] font-semibold leading-tight transition-colors",
+        "hit relative press inline-flex min-h-9 sm:min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-left text-[13px] sm:text-[14px] font-semibold leading-tight transition-colors",
         on ? "bg-ink text-on-ink" : "bg-card text-ink shadow-float hover:bg-hover",
         dim && "opacity-45",
       )}

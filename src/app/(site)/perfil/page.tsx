@@ -118,7 +118,7 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
         <div className="min-w-0">
           {/* celular: título + abas em pílula */}
           <div className="pt-5 md:hidden">
-            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink">Perfil</h1>
+            <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink">Perfil</h1>
             <Segmented
               className="mt-3"
               items={TABS.map((t) => ({ label: t.label, href: href({ aba: t.key }), active: t.key === tab }))}
@@ -126,13 +126,13 @@ export default async function ProfilePage(props: PageProps<"/perfil">) {
           </div>
 
           {tab !== "voce" && (
-            <header className="mt-6 md:mt-10">
+            <header className="mt-5 sm:mt-6 md:mt-10">
               <h2 className="hidden text-[30px] font-bold leading-tight tracking-[-0.03em] text-ink md:block">{current.label}</h2>
-              <p className="text-[14px] text-fg-2 md:mt-1">{current.caption}</p>
+              <p className="text-[13px] sm:text-[14px] text-fg-2 md:mt-1">{current.caption}</p>
             </header>
           )}
 
-          <div key={tab} className="mt-5 grid gap-4 md:mt-6">
+          <div key={tab} className="mt-4 sm:mt-5 grid gap-3 sm:gap-4 md:mt-6">
             {tab === "voce" && <YouTab user={user} counts={counts} cards={cards} addresses={addresses} teams={teams} gifts={gifts} />}
             {tab === "atividade" && <ActivityTab user={user} counts={counts} sp={sp} />}
             {tab === "seguranca" && <SecurityTab user={user} />}
@@ -186,26 +186,26 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
   return (
     <>
       {/* quem é você */}
-      <section className="rise relative overflow-hidden rounded-[26px] bg-card p-5 shadow-float sm:p-7 md:mt-4">
-        <div className="flex items-center gap-4 pr-20 max-[359px]:gap-3 max-[359px]:pr-14 sm:gap-5 sm:pr-24">
-          <Avatar name={user.name} className="size-[64px] text-[26px] font-bold max-[359px]:size-[52px] max-[359px]:text-[22px] sm:size-[76px] sm:text-[32px]" />
+      <section className="rise relative overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card p-3.5 shadow-float sm:p-7 md:mt-4">
+        <div className="flex items-center gap-3 pr-16 max-[359px]:pr-14 sm:gap-5 sm:pr-24">
+          <Avatar name={user.name} className="size-[56px] text-[22px] font-bold max-[359px]:size-[48px] max-[359px]:text-[20px] sm:size-[76px] sm:text-[32px]" />
           <div className="min-w-0">
-            <h2 className="truncate text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink max-[359px]:text-[21px] sm:text-[30px]">{user.name}</h2>
-            <p className="truncate text-[14px] text-fg-2">{user.email}</p>
+            <h2 className="truncate text-[18px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">{user.name}</h2>
+            <p className="truncate text-[13px] sm:text-[14px] text-fg-2">{user.email}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {role && <TagPill size="sm">{role}</TagPill>}
-              <span className="text-[12.5px] text-fg-3">desde {date(user.createdAt, { month: "long", year: "numeric" })}</span>
+              <span className="text-[12px] sm:text-[12.5px] text-fg-3">desde {date(user.createdAt, { month: "long", year: "numeric" })}</span>
             </div>
           </div>
         </div>
         <Peek className="bottom-auto top-3 sm:top-5" />
 
-        <ul className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5">
+        <ul className="mt-4 sm:mt-6 grid grid-cols-3 gap-2 border-t border-line pt-3.5 sm:pt-5">
           {stats.map((s) => (
             <li key={s.label}>
-              <Link href={s.href} className="group grid gap-0.5 rounded-[14px] px-1 transition-opacity active:opacity-70">
-                <span className="text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">{s.n}</span>
-                <span className="text-[13px] text-fg-2 group-hover:text-ink">{s.label}</span>
+              <Link href={s.href} className="hit-y group relative grid gap-0.5 rounded-[14px] px-1 transition-opacity active:opacity-70">
+                <span className="text-[21px] sm:text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">{s.n}</span>
+                <span className="text-[12.5px] sm:text-[13px] text-fg-2 group-hover:text-ink">{s.label}</span>
               </Link>
             </li>
           ))}
@@ -213,7 +213,7 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
       </section>
 
       {teams.length > 0 && (
-        <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float">
+        <div className="rise overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float">
           <RowLink href="/equipe" icon={<UsersRound />} title="Meu trabalho" hint={teams.map((t) => t.store.name).join(", ")} />
         </div>
       )}
@@ -235,12 +235,12 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
                 <Link href={`/loja/${c.store.slug}`} className="-mx-2 flex items-center gap-3 rounded-[16px] px-2 py-2 transition-colors hover:bg-sunken/60">
                   <StoreLogo name={c.store.name} logoUrl={c.store.logoUrl} color={c.store.brandColor} size={40} />
                   <span className="grid min-w-0 flex-1 leading-tight">
-                    <b className="truncate text-[15px] font-semibold text-ink">{c.store.name}</b>
-                    <span className="text-[13px] leading-snug text-fg-2">
+                    <b className="truncate text-[14px] sm:text-[15px] font-semibold text-ink">{c.store.name}</b>
+                    <span className="text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
                       {c.title} · <span className="whitespace-nowrap">{expiresLabel(c.endsAt, undefined, storeZone(c.store.state)).toLowerCase()}</span>
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-mint-soft px-3 py-1.5 text-[13.5px] font-bold text-mint">{couponHeadline(c)}</span>
+                  <span className="shrink-0 rounded-full bg-mint-soft px-3 py-1.5 text-[12.5px] sm:text-[13.5px] font-bold text-mint">{couponHeadline(c)}</span>
                 </Link>
               </li>
             ))}
@@ -256,9 +256,9 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
           <Link
             key={s.label}
             href={s.href}
-            className="group flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[22px] bg-card px-1 shadow-float transition-[box-shadow,transform] duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[112px]"
+            className="group flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[20px] sm:rounded-[22px] bg-card px-1 shadow-float transition-[box-shadow,transform] duration-200 hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)] active:scale-95 motion-reduce:active:scale-100 sm:aspect-auto sm:h-[112px]"
           >
-            <Emoji char={s.emoji} className="text-[32px] drop-shadow-[0_6px_6px_rgb(0_0_0/.12)] transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110 sm:text-[38px]" />
+            <Emoji char={s.emoji} className="text-[28px] drop-shadow-[0_6px_6px_rgb(0_0_0/.12)] transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-110 sm:text-[38px]" />
             <span className="text-[12px] font-medium text-ink sm:text-[13px]">{s.label}</span>
           </Link>
         ))}
@@ -307,7 +307,7 @@ function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; user
                   rewardLabel={label}
                   className="transition-transform group-active:scale-[.99]"
                 />
-                <p className={cn("mt-2 px-1 text-[13px] leading-snug", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
+                <p className={cn("mt-2 px-1 text-[12.5px] sm:text-[13px] leading-snug", c.rewards > 0 ? "font-semibold text-coral" : "text-fg-2")}>
                   {progressText(c, c.rules, label)}
                 </p>
               </Link>
@@ -441,8 +441,8 @@ async function ActivityTab({
       <>
         <StoreLogo name={r.store.name} logoUrl={r.store.logoUrl} color={r.store.brandColor} size={36} />
         <span className="grid min-w-0 flex-1 leading-tight">
-          <b className="truncate text-[14.5px] font-semibold text-ink group-hover:underline">{r.store.name}</b>
-          <span className="text-[12.5px] text-fg-3">
+          <b className="truncate text-[14px] sm:text-[14.5px] font-semibold text-ink group-hover:underline">{r.store.name}</b>
+          <span className="text-[12px] sm:text-[12.5px] text-fg-3">
             {relative(r.createdAt)}
             {!open && " · Loja indisponível"}
           </span>
@@ -463,9 +463,9 @@ async function ActivityTab({
         ) : (
           <div className="flex items-center gap-3">{head}</div>
         )}
-        {r.comment && <p className="mt-2 pl-12 text-[14px] leading-relaxed text-fg">{r.comment}</p>}
+        {r.comment && <p className="mt-2 pl-12 text-[13px] sm:text-[14px] leading-relaxed text-fg">{r.comment}</p>}
         {r.reply && (
-          <p className="ml-12 mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[13px] text-fg-2">
+          <p className="ml-12 mt-2 rounded-[14px] bg-sunken px-3 py-2 text-[12.5px] sm:text-[13px] text-fg-2">
             <b className="font-medium text-ink">Resposta da loja:</b> {r.reply}
           </p>
         )}
@@ -521,7 +521,7 @@ async function ActivityTab({
             })}
           </ul>
         ) : (
-          <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[14px] text-fg-2">
+          <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[13px] sm:text-[14px] text-fg-2">
             {por === "pedidos" ? "Nenhum pedido" : "Nenhuma avaliação"} {periodo === "tudo" ? "ainda" : "nesse período"}.{" "}
             {periodo !== "tudo" ? (
               <Link href={href({ aba: "atividade", por })} className="font-medium text-ink underline">
@@ -534,14 +534,14 @@ async function ActivityTab({
             )}
           </p>
         )}
-        <p className="mt-3 text-[12.5px] leading-snug text-fg-3">
+        <p className="mt-3 text-[12px] sm:text-[12.5px] leading-snug text-fg-3">
           Contado {por === "pedidos" ? "nos seus pedidos feitos pelo app" : "nas suas avaliações"}
           {since ? (periodo === "7d" ? " dos últimos 7 dias" : " dos últimos 30 dias") : ""}. Toque numa loja para abrir.
         </p>
       </Card>
 
       <Card className="rise overflow-hidden" title="O que a gente notou">
-        <ul className="grid max-w-[440px] gap-5 pb-20 sm:pb-6">
+        <ul className="grid max-w-[440px] gap-4 sm:gap-5 pb-16 sm:pb-6">
           {insights.length ? (
             insights.map((it, i) => <Insight key={it.tag} tag={it.tag} title={it.title} caption={it.caption} d={i} />)
           ) : (
@@ -553,7 +553,7 @@ async function ActivityTab({
 
       <Card id="avaliacoes" title="Minhas avaliações" caption={counts.reviewCount ? plural(counts.reviewCount, "avaliação", "avaliações") : undefined}>
         {reviews.length === 0 ? (
-          <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[14px] text-fg-2">
+          <p className="rounded-[18px] bg-sunken/70 px-4 py-6 text-center text-[13px] sm:text-[14px] text-fg-2">
             Depois de comprar, conte como foi na página da loja. Sua avaliação ajuda o comércio da Região.
           </p>
         ) : (
@@ -561,7 +561,7 @@ async function ActivityTab({
             <ul className="-mx-1 divide-y divide-line">{reviews.slice(0, REVIEWS_SHOWN).map(reviewItem)}</ul>
             {reviews.length > REVIEWS_SHOWN && (
               <details className="group -mx-1 border-t border-line">
-                <summary className="flex h-11 cursor-pointer list-none items-center justify-center gap-1.5 text-[13.5px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                <summary className="flex h-11 cursor-pointer list-none items-center justify-center gap-1.5 text-[13px] sm:text-[13.5px] font-medium text-ink [&::-webkit-details-marker]:hidden">
                   <span className="group-open:hidden">Ver todas as {plural(reviews.length, "avaliação", "avaliações")}</span>
                   <span className="hidden group-open:inline">Mostrar menos</span>
                 </summary>
@@ -591,9 +591,9 @@ function SecurityTab({ user }: { user: CurrentUser }) {
       )}
       <Card className="rise" title="Sessão">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="flex min-w-0 items-center gap-3 text-[14px] text-fg-2">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
-              <ShieldCheck className="size-[19px]" />
+          <p className="flex min-w-0 items-center gap-3 text-[13px] sm:text-[14px] text-fg-2">
+            <span className="grid size-9 sm:size-10 shrink-0 place-items-center rounded-full bg-mint-soft text-mint">
+              <ShieldCheck className="size-[17px] sm:size-[19px]" />
             </span>
             <span className="min-w-0">
               Conectado como <b className="block truncate font-semibold text-ink">{user.email}</b>
@@ -605,12 +605,12 @@ function SecurityTab({ user }: { user: CurrentUser }) {
       </Card>
       <Card id="excluir" className="rise" title="Excluir conta" caption="Seus dados saem do Vitraa. Não dá para desfazer.">
         {user.role === "ADMIN" ? (
-          <p className="text-[13.5px] leading-relaxed text-fg-2">
+          <p className="text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
             Conta de administrador não se exclui por aqui: peça a outro admin para desativá-la em Usuários.
           </p>
         ) : (
           <div className="grid gap-4">
-            <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
+            <ul className="grid gap-1.5 text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
               <li>· Apagamos seu cadastro, favoritas, avaliações, pedidos de orçamento e os avisos no celular.</li>
               <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço, observações e respostas.</li>
               {user.role === "MERCHANT" && (
@@ -619,7 +619,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
               <li>· Pedidos em andamento{user.role === "MERCHANT" ? ", seus ou da loja," : ""} precisam terminar antes.</li>
             </ul>
             <DeleteAccountForm hasPassword={user.passwordSet} withStore={user.role === "MERCHANT"} />
-            <p className="text-[12.5px] text-fg-3">
+            <p className="text-[12px] sm:text-[12.5px] text-fg-3">
               Prefere pedir por e-mail? Veja{" "}
               <Link href="/excluir-conta" className="font-medium text-ink underline underline-offset-2">
                 como excluir sua conta
@@ -639,7 +639,7 @@ function AppTab({ user, storeLink, teamLink }: { user: CurrentUser; storeLink: b
   return (
     <>
       <InstallCard dismissible={false} />
-      <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float">
+      <div className="rise overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float">
         <div className="divide-y divide-line">
           <ThemePicker />
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />
@@ -665,7 +665,7 @@ function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
       <button
         type="submit"
         className={cn(
-          "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition-colors",
+          "hit relative inline-flex h-9 sm:h-10 items-center gap-2 rounded-full px-4 text-[13px] sm:text-[14px] font-medium transition-colors",
           variant === "outline" ? "border border-line-2 text-coral hover:bg-coral-soft" : "text-fg hover:bg-hover hover:text-ink",
         )}
       >
@@ -679,10 +679,10 @@ function LogoutButton({ variant = "text" }: { variant?: "text" | "outline" }) {
 function EverywhereForm() {
   return (
     <form action={logoutEverywhere} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-      <p className="min-w-0 text-[13px] text-fg-2">Perdeu o celular ou entrou em outro aparelho?</p>
+      <p className="min-w-0 text-[12.5px] sm:text-[13px] text-fg-2">Perdeu o celular ou entrou em outro aparelho?</p>
       <button
         type="submit"
-        className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink underline-offset-4 transition-colors hover:bg-hover hover:underline"
+        className="hit relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] sm:text-[13px] font-semibold text-ink underline-offset-4 transition-colors hover:bg-hover hover:underline"
       >
         Sair de todos os aparelhos
       </button>
@@ -692,11 +692,11 @@ function EverywhereForm() {
 
 function Footer({ logout: showLogout }: { logout: boolean }) {
   return (
-    <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
+    <div className="mt-6 sm:mt-8 flex items-center justify-between gap-3 border-t border-line pt-4 sm:pt-5">
       <p className="hidden text-[12px] text-fg-3 sm:block">Vitraa · o comércio da Região num só lugar</p>
       <div className="flex w-full items-center justify-end gap-1 whitespace-nowrap sm:w-auto">
         {showLogout && <LogoutButton />}
-        <Link href="/" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-transform active:scale-[.97]">
+        <Link href="/" className="hit relative inline-flex h-9 sm:h-10 items-center rounded-full bg-ink px-5 text-[13px] sm:text-[14px] font-semibold text-on-ink transition-transform active:scale-[.97]">
           Pronto
         </Link>
       </div>
@@ -714,28 +714,28 @@ function GuestProfile() {
     { tag: "Avaliações", title: "Conte como foi e ajude a Região", caption: "sua nota aparece na página da loja" },
   ];
   return (
-    <div className="mx-auto grid max-w-[620px] gap-4 px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:px-6 md:pt-10">
-      <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Perfil</h1>
+    <div className="mx-auto grid max-w-[620px] gap-3 sm:gap-4 px-4 pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:px-6 md:pt-10">
+      <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px]">Perfil</h1>
 
-      <section className="rise relative overflow-hidden rounded-[28px] bg-card px-5 pb-6 pt-7 text-center shadow-float sm:px-8 sm:pb-8">
+      <section className="rise relative overflow-hidden rounded-[20px] sm:rounded-[28px] bg-card px-4 pb-4 pt-5 text-center shadow-float sm:px-8 sm:pb-8 sm:pt-7">
         <div aria-hidden className="dots pointer-events-none absolute inset-x-0 top-0 h-28 opacity-60 [mask-image:linear-gradient(#000,transparent)]" />
         <span className="relative inline-block">
-          <Mascot priority className="w-[128px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
+          <Mascot priority className="w-[104px] drop-shadow-[0_14px_14px_rgb(120_40_10/.18)] sm:w-[148px]" />
         </span>
-        <h2 className="relative mt-4 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">Você ainda não entrou</h2>
-        <p className="relative mx-auto mt-1.5 max-w-[340px] text-[14.5px] leading-snug text-fg-2">
+        <h2 className="relative mt-3 sm:mt-4 text-[18px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[28px]">Você ainda não entrou</h2>
+        <p className="relative mx-auto mt-1.5 max-w-[340px] text-[13px] sm:text-[14.5px] leading-snug text-fg-2">
           Entre para salvar suas lojas favoritas, avaliar e acompanhar seus pedidos.
         </p>
-        <div className="relative mt-6 grid gap-2.5 sm:grid-cols-2">
+        <div className="relative mt-4 sm:mt-6 grid gap-2.5 sm:grid-cols-2">
           <Link
             href="/entrar?next=%2Fperfil"
-            className="inline-flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.97]"
+            className="inline-flex h-11 sm:h-12 items-center justify-center rounded-full bg-ink text-[14.5px] sm:text-[15px] font-semibold text-on-ink transition-transform active:scale-[.97]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro?next=%2Fperfil"
-            className="inline-flex h-12 items-center justify-center rounded-full bg-sunken text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
+            className="inline-flex h-11 sm:h-12 items-center justify-center rounded-full bg-sunken text-[14.5px] sm:text-[15px] font-semibold text-ink transition-[background-color,transform] hover:bg-raised active:scale-[.97]"
           >
             Criar conta grátis
           </Link>
@@ -743,7 +743,7 @@ function GuestProfile() {
       </section>
 
       <Card className="rise overflow-hidden" title="Com sua conta você pode">
-        <ul className="grid max-w-[420px] gap-5 pb-20 sm:pb-2">
+        <ul className="grid max-w-[420px] gap-4 sm:gap-5 pb-16 sm:pb-2">
           {perks.map((p, i) => (
             <Insight key={p.tag} tag={p.tag} title={p.title} caption={p.caption} d={i + 1} />
           ))}
@@ -751,7 +751,7 @@ function GuestProfile() {
         <Peek />
       </Card>
 
-      <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
+      <div className="rise overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
         <div className="divide-y divide-line">
           <ThemePicker />
           <RowLink href="/baixar" icon={<Smartphone />} title="Baixe o app" hint="Instale no celular ou no computador" />

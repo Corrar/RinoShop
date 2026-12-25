@@ -359,10 +359,10 @@ export function StoreLoyaltyCard({
       />
       <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5 px-1">
         <div className="min-w-0 flex-1 basis-[220px]">
-          <p className="text-[15px] font-semibold leading-snug text-ink" aria-live="polite">
+          <p className="text-[14px] sm:text-[15px] font-semibold leading-snug text-ink" aria-live="polite">
             {headline}
           </p>
-          <p className="mt-1 text-[13px] leading-snug text-fg-2">
+          <p className="mt-1 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
             {ready
               ? "Use o prêmio na sacola: ele entra no lugar do cupom."
               : isStaff
@@ -377,7 +377,7 @@ export function StoreLoyaltyCard({
         {!loggedIn && rules.enabled && (
           <Link
             href={loginHref}
-            className="inline-flex h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-[.97]"
+            className="hit relative inline-flex h-9 sm:h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[13px] sm:text-[13.5px] font-semibold text-on-ink transition-transform active:scale-[.97]"
           >
             Entrar e juntar selos
           </Link>

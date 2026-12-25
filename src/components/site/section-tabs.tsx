@@ -52,7 +52,7 @@ export function SectionTabs({
               onSelect(s.id);
             }}
             className={cn(
-              "relative my-1.5 inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-[14.5px] whitespace-nowrap transition-[background-color,color,box-shadow] duration-200",
+              "hit-y relative my-1.5 inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[13px] whitespace-nowrap sm:h-9 sm:px-3.5 sm:text-[14.5px] transition-[background-color,color,box-shadow] duration-200",
               on ? "bg-card font-medium text-ink shadow-float" : "text-fg-2 hover:text-ink",
             )}
           >

@@ -142,7 +142,7 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
           </span>
           <span
             aria-hidden
-            className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[78px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none sm:right-[10%] sm:text-[96px] lg:text-[104px]"
+            className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[66px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none sm:right-[10%] sm:text-[96px] lg:text-[104px]"
           >
             <Emoji char={b.emoji} />
           </span>
@@ -158,12 +158,12 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
         />
       )}
       {sponsored && (
-        <span className="absolute bottom-[19px] right-[50px] rounded-[4px] bg-black/45 px-1.5 py-px text-[10px] font-medium text-white sm:bottom-[23px] sm:right-[54px]">Patrocinado</span>
+        <span className="absolute bottom-[19px] right-[50px] rounded-[4px] bg-black/45 px-1.5 py-px text-[11px] font-medium text-white sm:text-[10px] sm:bottom-[23px] sm:right-[54px]">Patrocinado</span>
       )}
 
-      <span className="flex min-w-0 max-w-[62%] flex-col justify-center px-4 py-3.5 sm:max-w-[58%] sm:px-6">
+      <span className="flex min-w-0 max-w-[62%] flex-col justify-center px-3.5 py-2 sm:max-w-[58%] sm:px-6 sm:py-3.5">
         {b.subtitle && (
-          <span className="mb-1 line-clamp-2 shrink-0 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:text-[12px]">
+          <span className="mb-0.5 line-clamp-2 shrink-0 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:mb-1 sm:text-[12px]">
             {b.subtitle}
           </span>
         )}
@@ -171,12 +171,12 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
           <>
             {lead && (
               // shrink-0: com line-clamp o item flex podia encolher e cortar a 2ª linha no meio
-              <span className="line-clamp-2 shrink-0 text-[19px] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[24px]">
+              <span className="line-clamp-2 shrink-0 text-[15.5px] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[24px]">
                 {lead}
               </span>
             )}
             {kicker && (
-              <span className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-white/90 sm:text-[12px]">
+              <span className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-white/90 sm:mt-1.5 sm:text-[12px]">
                 <i aria-hidden className="h-px w-3 bg-white/70" />
                 {kicker}
                 <i aria-hidden className="h-px w-3 bg-white/70" />
@@ -184,26 +184,26 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
             )}
             {big.kind === "price" ? (
               <span className="mt-0.5 flex items-start font-extrabold leading-none tracking-[-0.05em]">
-                <span className="mr-0.5 mt-[0.95em] text-[16px] tracking-normal sm:text-[18px]">R$</span>
-                <span className="text-[50px] sm:text-[60px]">{big.int}</span>
-                {big.cents && <span className="mt-[0.2em] text-[22px] sm:text-[26px]">,{big.cents}</span>}
+                <span className="mr-0.5 mt-[0.95em] text-[12px] tracking-normal sm:text-[18px]">R$</span>
+                <span className="text-[36px] sm:text-[60px]">{big.int}</span>
+                {big.cents && <span className="mt-[0.2em] text-[17px] sm:text-[26px]">,{big.cents}</span>}
               </span>
             ) : (
               <span className="mt-0.5 flex items-start font-extrabold leading-none tracking-[-0.05em]">
-                <span className="text-[50px] sm:text-[60px]">{big.n}</span>
-                <span className="ml-0.5 mt-[0.22em] grid text-[20px] leading-[0.95] sm:text-[24px]">
+                <span className="text-[36px] sm:text-[60px]">{big.n}</span>
+                <span className="ml-0.5 mt-[0.22em] grid text-[15px] leading-[0.95] sm:text-[24px]">
                   <span>%</span>
-                  <span className="text-[16px] tracking-normal sm:text-[18px]">OFF</span>
+                  <span className="text-[12px] tracking-normal sm:text-[18px]">OFF</span>
                 </span>
               </span>
             )}
           </>
         ) : (
-          <span className="line-clamp-3 shrink-0 text-[24px] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[30px]">{lead}</span>
+          <span className="line-clamp-3 shrink-0 text-[19px] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[30px]">{lead}</span>
         )}
         {b.cta && (
           <span
-            className="mt-2.5 inline-flex h-7 shrink-0 items-center self-start rounded-[6px] bg-white px-3 text-[12px] font-bold sm:h-8 sm:text-[13px]"
+            className="mt-1.5 inline-flex h-6 shrink-0 items-center self-start rounded-[6px] bg-white px-2.5 text-[12px] font-bold sm:mt-2.5 sm:h-8 sm:px-3 sm:text-[13px]"
             style={{ color: bg }}
           >
             {b.cta.toLowerCase()}

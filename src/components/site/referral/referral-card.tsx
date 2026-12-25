@@ -11,7 +11,7 @@ import { copyText } from "@/components/site/copy-code-button";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { toast } from "@/components/ui/toast";
 
-const pill = "inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-[opacity,background-color] disabled:opacity-60";
+const pill = "hit relative inline-flex h-9 sm:h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] sm:text-[14px] font-semibold transition-[opacity,background-color] disabled:opacity-60";
 
 /** "Indique um amigo": cria o link da pessoa e oferece mandar no WhatsApp ou copiar */
 export function ReferralCard({ offer, className }: { offer: ReferralOffer; className?: string }) {
@@ -20,18 +20,18 @@ export function ReferralCard({ offer, className }: { offer: ReferralOffer; class
   const [busy, start] = useTransition();
   const { rules, invited, ordered } = offer;
   return (
-    <section aria-label="Indique um amigo" className={cn("rounded-[20px] bg-card p-4 shadow-float", className)}>
+    <section aria-label="Indique um amigo" className={cn("rounded-[20px] bg-card p-3 sm:p-4 shadow-float", className)}>
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
-          <Gift className="size-5" />
+        <span className="grid size-9 sm:size-10 shrink-0 place-items-center rounded-full bg-coral-soft text-coral">
+          <Gift className="size-[18px] sm:size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-semibold leading-tight text-ink">Indique um amigo: {referralValueText(rules)} para cada um</h2>
-          <p className="mt-1 text-[13.5px] leading-snug text-fg-2">
+          <h2 className="text-[15px] sm:text-[16px] font-semibold leading-tight text-ink">Indique um amigo: {referralValueText(rules)} para cada um</h2>
+          <p className="mt-1 text-[12.5px] sm:text-[13.5px] leading-snug text-fg-2">
             Seu amigo usa no primeiro pedido na {offer.storeName}{referralMinText(rules)}. O seu cupom chega quando o pedido dele for concluído.
           </p>
           {invited > 0 && (
-            <p className="mt-1.5 text-[13px] font-medium text-ink">
+            <p className="mt-1.5 text-[12.5px] sm:text-[13px] font-medium text-ink">
               {invited === 1 ? "1 amigo aceitou" : `${invited} amigos aceitaram`}
               {ordered > 0 && ` · ${ordered === 1 ? "1 já pediu" : `${ordered} já pediram`}`}
             </p>

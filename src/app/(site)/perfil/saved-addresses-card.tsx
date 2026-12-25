@@ -11,7 +11,7 @@ import { deleteMyAddress, renameMyAddress } from "./address-actions";
 /** Endereços da conta no perfil: renomear e apagar (adicionar é pelo endereço no topo do app) */
 export function SavedAddressesList({ addresses }: { addresses: SavedAddressView[] }) {
   if (!addresses.length)
-    return <p className="text-[14px] leading-snug text-fg-2">Seus endereços aparecem aqui depois do primeiro pedido com entrega.</p>;
+    return <p className="text-[13px] sm:text-[14px] leading-snug text-fg-2">Seus endereços aparecem aqui depois do primeiro pedido com entrega.</p>;
   return (
     <ul className="grid gap-2">
       {addresses.map((a) => (
@@ -40,7 +40,7 @@ function Row({ a }: { a: SavedAddressView }) {
   };
 
   return (
-    <li className="flex items-center gap-3 rounded-[18px] bg-sunken/60 px-3 py-2.5">
+    <li className="flex items-center gap-3 rounded-[18px] bg-sunken/60 px-3 py-2 sm:py-2.5">
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-fg-2">
         <MapPin className="size-[17px]" />
       </span>
@@ -60,15 +60,15 @@ function Row({ a }: { a: SavedAddressView }) {
             aria-label="Nome do endereço"
             className="h-10 min-w-0 flex-1 rounded-[12px] border border-line-2 bg-card px-3 text-[14.5px] text-ink outline-none focus:border-ink"
           />
-          <button type="submit" disabled={pending} className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink disabled:opacity-60">
+          <button type="submit" disabled={pending} className="hit relative h-10 shrink-0 rounded-full bg-ink px-4 text-[13px] sm:text-[13.5px] font-semibold text-on-ink disabled:opacity-60">
             Salvar
           </button>
         </form>
       ) : (
         <>
           <span className="grid min-w-0 flex-1 leading-tight">
-            <b className="truncate text-[14.5px] font-semibold text-ink">{a.label}</b>
-            <small className="truncate text-[12.5px] text-fg-2">
+            <b className="truncate text-[14px] sm:text-[14.5px] font-semibold text-ink">{a.label}</b>
+            <small className="truncate text-[12px] sm:text-[12.5px] text-fg-2">
               {formatAddress(a)}
               {city ? ` · ${city.name}` : ""}
             </small>
@@ -77,7 +77,7 @@ function Row({ a }: { a: SavedAddressView }) {
             type="button"
             onClick={() => setEditing(true)}
             aria-label={`Renomear ${a.label}`}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+            className="hit relative grid size-9 shrink-0 place-items-center rounded-full text-fg-2 transition-colors hover:bg-hover hover:text-ink"
           >
             <Pencil className="size-4" />
           </button>
@@ -86,7 +86,7 @@ function Row({ a }: { a: SavedAddressView }) {
             onClick={remove}
             disabled={pending}
             aria-label={`Apagar ${a.label}`}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-fg-2 transition-colors hover:bg-coral-soft hover:text-coral disabled:opacity-60"
+            className="hit relative grid size-9 shrink-0 place-items-center rounded-full text-fg-2 transition-colors hover:bg-coral-soft hover:text-coral disabled:opacity-60"
           >
             <Trash2 className="size-4" />
           </button>

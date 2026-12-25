@@ -22,11 +22,11 @@ export function DeleteOrderButton({ orderId, className }: { orderId: string; cla
         });
       }}
       className={cn(
-        "press grid size-9 place-items-center rounded-full text-fg-3 transition-colors hover:bg-sunken hover:text-fg-2 disabled:opacity-50",
+        "hit press grid size-9 place-items-center rounded-full text-fg-3 transition-colors hover:bg-sunken hover:text-fg-2 disabled:opacity-50",
         className,
       )}
     >
-      <Trash2 className="size-[18px]" strokeWidth={2} />
+      <Trash2 className="size-4 sm:size-[18px]" strokeWidth={2} />
     </button>
   );
 }
@@ -44,7 +44,7 @@ export function ClearOrdersButton() {
           await runAction(() => clearOrders());
         });
       }}
-      className="text-[13.5px] font-medium text-fg-2 underline-offset-2 hover:text-coral hover:underline disabled:opacity-50"
+      className="hit relative text-[12.5px] sm:text-[13.5px] font-medium text-fg-2 underline-offset-2 hover:text-coral hover:underline disabled:opacity-50"
     >
       {pending ? "Apagando…" : "Apagar histórico"}
     </button>

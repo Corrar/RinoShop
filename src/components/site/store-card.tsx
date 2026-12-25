@@ -75,7 +75,7 @@ export function VerifiedMark({ className }: { className?: string }) {
 /** "★ 4,8 • Pizza • 750 m • Centro" (distância só quando o aparelho sabe onde está) */
 export function MetaLine({ store, className }: { store: StoreCardData; className?: string }) {
   return (
-    <p className={cn("flex min-w-0 items-center text-[13px] leading-[1.35] text-fg-2", className)}>
+    <p className={cn("flex min-w-0 items-center text-[12.5px] leading-[1.35] text-fg-2 sm:text-[13px]", className)}>
       <Rating value={store.ratingAvg} count={store.ratingCount} />
       <Dot />
       {/* a categoria diz o que a loja é: fica inteira; o bairro é que encurta */}
@@ -93,7 +93,7 @@ const noDeliveryText = (store: StoreCardData) => (store.sellsVehicles && !store.
 
 /** "40-50 min • R$ 4,00" | "• Grátis" (verde) | retirada | fechada */
 export function DeliveryLine({ store, className }: { store: StoreCardData; className?: string }) {
-  const base = cn("flex min-w-0 items-center text-[13px] leading-[1.35] text-fg-2", className);
+  const base = cn("flex min-w-0 items-center text-[12.5px] leading-[1.35] text-fg-2 sm:text-[13px]", className);
   if (closedByHours(store)) {
     return (
       <p className={base}>
@@ -142,12 +142,12 @@ export function CouponPill({ store, className }: { store: StoreCardData; classNa
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 text-[12.5px] font-medium leading-none text-mint",
+        "inline-flex max-w-full items-center gap-1 text-[12px] font-medium leading-none text-mint sm:text-[12.5px]",
         closedByHours(store) && "opacity-70",
         className,
       )}
     >
-      <Tag className="size-3.5 shrink-0" strokeWidth={2} />
+      <Tag className="size-3 shrink-0 sm:size-3.5" strokeWidth={2} />
       <span className="truncate">{couponPillText(store.topCoupon, store.couponCount)}</span>
     </span>
   );
@@ -175,7 +175,7 @@ export function StoreCard({
     <Tracked sponsored={sponsored} promotionId={promotionId} storeId={store.id} from={from} className={className}>
       <Link
         href={storeHref(store.slug, sponsored ? "AD" : from)}
-        className="press lift group relative flex h-full flex-col items-center rounded-[20px] bg-card px-2.5 pb-3 pt-4 text-center shadow-float"
+        className="press lift group relative flex h-full flex-col items-center rounded-[20px] bg-card px-1.5 pb-2.5 pt-3.5 text-center shadow-float sm:px-2.5 sm:pb-3 sm:pt-4"
       >
         {store.topCoupon && (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-mint-soft py-[3px] pl-1.5 pr-2 text-[11px] font-semibold leading-none text-mint">
@@ -183,17 +183,18 @@ export function StoreCard({
             {couponShort(store.topCoupon.discountType, store.topCoupon.discountValue)}
           </span>
         )}
-        {sponsored && <SponsoredTag className="absolute right-2 top-1.5 !text-[10px]" />}
-        <StoreAvatar store={store} size={52} dim={closedByHours(store)} className="mt-1" />
-        <h3 className="mt-2 flex w-full min-w-0 items-center justify-center gap-1 text-[14px] font-medium leading-snug text-ink">
-          <span className="truncate">{store.name}</span>
-          {store.verified && <VerifiedMark className="size-3.5" />}
+        {sponsored && <SponsoredTag className="absolute right-2 top-1.5 max-sm:text-[11px] sm:!text-[10px]" />}
+        <StoreAvatar store={store} size={52} dim={closedByHours(store)} className="mt-2.5 max-sm:size-11! max-sm:text-[16px]! sm:mt-1" />
+        <h3 className="mt-1.5 flex w-full min-w-0 items-center justify-center gap-1 text-[13.5px] font-medium leading-snug text-ink sm:mt-2 sm:text-[14px]">
+          {/* cartão estreito no celular: nome comprido usa duas linhas em vez de cortar */}
+          <span className="max-sm:line-clamp-2 sm:truncate">{store.name}</span>
+          {store.verified && <VerifiedMark className="size-3.5 max-sm:size-3.5" />}
         </h3>
-        <p className="mt-0.5 flex max-w-full items-center justify-center text-[12px] leading-snug text-fg-2">
+        <p className="mt-0.5 flex max-w-full items-center justify-center text-[11.5px] leading-snug text-fg-2 sm:text-[12px]">
           {unknownHours(store) ? (
             <span className="truncate">Horário não informado</span>
           ) : !store.open ? (
-            <span className="truncate">Fechada · {store.openLabel.replace(/^Abre /, "abre ")}</span>
+            <span className="max-sm:line-clamp-2 sm:truncate">Fechada · {store.openLabel.replace(/^Abre /, "abre ")}</span>
           ) : store.deliveryAvailable ? (
             <>
               <span className="shrink-0">{d.time ?? "Entrega"}</span>
@@ -208,8 +209,8 @@ export function StoreCard({
             <span className="truncate">{noDeliveryText(store)}</span>
           )}
         </p>
-        <p className="mt-0.5 flex max-w-full items-center justify-center text-[12px] leading-snug text-fg-3">
-          <Rating value={store.ratingAvg} count={store.ratingCount} className="text-[12px]" />
+        <p className="mt-0.5 flex max-w-full items-center justify-center text-[11.5px] leading-snug text-fg-3 sm:text-[12px]">
+          <Rating value={store.ratingAvg} count={store.ratingCount} />
           <Dot className="px-1" />
           <span className="truncate">{store.category.name}</span>
         </p>
@@ -219,7 +220,7 @@ export function StoreCard({
 }
 
 /**
- * Linha estilo iFood (tela de busca): logo redondo 64px, nome, ★ • categoria •
+ * Linha estilo iFood (tela de busca): logo redondo (52px no celular, 64px no computador), nome, ★ • categoria •
  * bairro, tempo • taxa (Grátis em verde), pílula verde de cupom e coração.
  */
 export function StoreListRow({
@@ -253,26 +254,26 @@ export function StoreListRow({
         <Link
           href={href}
           className={cn(
-            "press group flex items-start gap-4 py-3",
+            "press group flex items-start gap-3 py-2 sm:gap-4 sm:py-3",
             favorite !== undefined && "pr-10",
           )}
         >
-          <StoreAvatar store={store} size={64} dim={closedByHours(store)} />
-          <div className="grid min-w-0 flex-1 gap-[3px] pt-px">
+          <StoreAvatar store={store} size={64} dim={closedByHours(store)} className="max-sm:size-[52px]! max-sm:text-[19px]!" />
+          <div className="grid min-w-0 flex-1 gap-0.5 sm:gap-[3px] sm:pt-px">
             <div className="flex min-w-0 items-center gap-1">
-              <h3 className={cn("truncate text-[16px] font-medium leading-snug text-ink", closedByHours(store) && "text-fg-2")}>
+              <h3 className={cn("truncate text-[14px] font-medium leading-snug text-ink sm:text-[16px]", closedByHours(store) && "text-fg-2")}>
                 {nameParts ? <Highlight parts={nameParts} /> : store.name}
               </h3>
-              {store.verified && <VerifiedMark />}
+              {store.verified && <VerifiedMark className="max-sm:size-3.5" />}
             </div>
             <MetaLine store={store} />
             <DeliveryLine store={store} />
             {(store.couponCount > 0 || sponsored || newTag) && (
-              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:mt-1.5">
                 <CouponPill store={store} />
                 {/* uma etiqueta por vez: cupom vale mais que "novidade" */}
                 {newTag && !sponsored && !store.couponCount && (
-                  <span className="text-[12.5px] font-medium leading-none text-lavender">
+                  <span className="text-[12px] font-medium leading-none text-lavender sm:text-[12.5px]">
                     Novidade
                   </span>
                 )}
@@ -287,7 +288,7 @@ export function StoreListRow({
             initial={favorite}
             source={from}
             variant="plain"
-            className="absolute -right-2 top-2"
+            className="hit absolute -right-2 top-1 sm:top-2"
           />
         )}
         {children}
@@ -308,16 +309,16 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
       nameParts={hit.nameParts}
       favorite={favorite}
     >
-      {showReason && <p className="-mt-1.5 pb-3 pl-20 text-[12.5px] text-fg-3">{hit.reason}</p>}
+      {showReason && <p className="-mt-1 pb-2 pl-16 text-[12px] text-fg-3 sm:-mt-1.5 sm:pb-3 sm:pl-20 sm:text-[12.5px]">{hit.reason}</p>}
       {hit.matchedProducts.length > 0 && (
-        <div className="no-scrollbar -mr-4 flex gap-3 overflow-x-auto pb-4 pl-20 pr-4 pt-0.5 sm:mr-0 sm:pr-0">
+        <div className="no-scrollbar -mr-4 flex gap-2.5 overflow-x-auto pb-3 pl-16 pr-4 pt-0.5 sm:mr-0 sm:gap-3 sm:pb-4 sm:pl-20 sm:pr-0">
           {hit.matchedProducts.map((p) => {
             const off = p.promoPrice != null && p.promoPrice < p.price ? Math.round((1 - p.promoPrice / p.price) * 100) : 0;
             return (
               <Link
                 key={p.id}
                 href={itemHref(hit.slug, hit.sponsored ? "AD" : from, p)}
-                className="press group grid w-[108px] shrink-0 content-start gap-1 sm:w-[116px]"
+                className="press group grid w-[100px] shrink-0 content-start gap-0.5 sm:gap-1 sm:w-[116px]"
               >
                 <ItemArt
                   name={p.name}
@@ -334,7 +335,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                     </span>
                   )}
                 </ItemArt>
-                <Highlight parts={p.parts} className="mt-1 line-clamp-2 text-[13px] leading-[1.3] text-fg" />
+                <Highlight parts={p.parts} className="mt-0.5 line-clamp-2 text-[12.5px] leading-[1.3] text-fg sm:mt-1 sm:text-[13px]" />
                 <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[13px]" />
               </Link>
             );

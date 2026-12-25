@@ -503,13 +503,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     return (
       <>
         <SheetHeader title="Sua sacola" titleId={titleId} eyebrow={store.name} onClose={closeCart} />
-        <div className="grid justify-items-center gap-2 px-6 pb-10 pt-10 text-center">
-          <span className="relative mb-2 grid size-20 place-items-center rounded-full bg-sunken">
+        <div className="grid justify-items-center gap-2 px-6 pb-8 pt-8 sm:pb-10 sm:pt-10 text-center">
+          <span className="relative mb-2 grid size-16 sm:size-20 place-items-center rounded-full bg-sunken">
             <ShoppingBag className="size-9 text-fg-3" strokeWidth={2} />
-            <i className="absolute -right-1 -top-1 grid size-7 place-items-center rounded-full bg-coral text-[13px] font-bold text-white">0</i>
+            <i className="absolute -right-1 -top-1 grid size-7 place-items-center rounded-full bg-coral text-[12.5px] sm:text-[13px] font-bold text-white">0</i>
           </span>
-          <p className="text-[18px] font-semibold text-ink">Sua sacola está vazia</p>
-          <p className="max-w-[280px] text-[14px] text-fg-2">{emptyBagHint(store.kind)}</p>
+          <p className="text-[16px] sm:text-[18px] font-semibold text-ink">Sua sacola está vazia</p>
+          <p className="max-w-[280px] text-[13px] sm:text-[14px] text-fg-2">{emptyBagHint(store.kind)}</p>
           <button
             type="button"
             onClick={closeCart}
@@ -525,9 +525,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   return (
     <>
       <SheetHeader title={onlyQuote ? "Pedido de orçamento" : "Sua sacola"} titleId={titleId} eyebrow={store.name} onClose={closeCart} busy={locked} />
-      <div ref={bodyRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+      <div ref={bodyRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-5 sm:pb-6">
         {closed && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
             <span>
               <b className="font-semibold text-ink">Loja fechada agora.</b> {store.openLabel}. Monte a sacola e envie quando ela
@@ -538,7 +538,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         )}
 
         {closedNow && !closed && !paused && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3.5 text-[13.5px] leading-snug text-fg">
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
             {onlyQuote ? (
               <span>
@@ -565,7 +565,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         )}
 
         {paused && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3.5 text-[13.5px] leading-snug text-fg">
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             <PauseCircle className="mt-px size-4 shrink-0 text-[#b7791f]" />
             <span>
               <b className="font-semibold text-ink">Pedidos pausados</b> — a {store.name} pausou os pedidos pelo app por agora
@@ -604,7 +604,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             type="button"
             onClick={closeCart}
             disabled={locked}
-            className="mt-1 inline-flex h-10 items-center gap-1.5 px-0.5 text-[14px] font-semibold text-coral hover:underline disabled:opacity-40"
+            className="hit relative mt-1 inline-flex h-9 sm:h-10 items-center gap-1.5 px-0.5 text-[13px] sm:text-[14px] font-semibold text-coral hover:underline disabled:opacity-40"
           >
             <Plus className="size-4" /> Adicionar mais itens
           </button>
@@ -612,9 +612,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
         {/* loja fechada: a sacola fica guardada e o checkout só aparece quando ela abrir */}
         {closed ? (
-          <div className="mt-6 rounded-[18px] bg-card p-4 shadow-float">
-            <p className="text-[15px] font-semibold text-ink">Sua sacola está guardada</p>
-            <p className="mt-1 text-[13.5px] leading-relaxed text-fg-2">
+          <div className="mt-5 sm:mt-6 rounded-[18px] bg-card p-3 sm:p-4 shadow-float">
+            <p className="text-[14px] sm:text-[15px] font-semibold text-ink">Sua sacola está guardada</p>
+            <p className="mt-1 text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
               Os itens ficam salvos neste aparelho. Quando a {store.name} abrir ({store.openLabel.toLowerCase()}), volte aqui para
               escolher entrega, cupom e pagamento e enviar o pedido.
             </p>
@@ -639,7 +639,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
               onTime={setTimePick}
             />
             {!closedNow && (
-              <button type="button" onClick={() => setTimePick(null)} className="mt-2 inline-flex h-10 items-center text-[14px] font-semibold text-coral hover:underline">
+              <button type="button" onClick={() => setTimePick(null)} className="hit relative mt-2 inline-flex h-9 sm:h-10 items-center text-[13px] sm:text-[14px] font-semibold text-coral hover:underline">
                 A loja já abriu: pedir para agora
               </button>
             )}
@@ -655,7 +655,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
               ))}
             </div>
           ) : (
-            <p className="rounded-[14px] bg-sunken p-3.5 text-[13.5px] text-fg-2">{store.kind === "service" ? "Combine com a loja onde vai ser o atendimento." : "Combine a entrega ou retirada direto com a loja."}</p>
+            <p className="rounded-[14px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] text-fg-2">{store.kind === "service" ? "Combine com a loja onde vai ser o atendimento." : "Combine a entrega ou retirada direto com a loja."}</p>
           )}
         </Block>
 
@@ -716,7 +716,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                 />
               </>
             )}
-            <p className="text-[12.5px] text-fg-2">Guardamos esses dados só neste aparelho para o próximo pedido.</p>
+            <p className="text-[12px] sm:text-[12.5px] text-fg-2">Guardamos esses dados só neste aparelho para o próximo pedido.</p>
           </div>
         </Block>
 
@@ -771,7 +771,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   : "Opcional. A loja confirma o dia e o horário com você."
             }
           >
-            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="radiogroup" aria-label="Dia preferido">
+            <div className="no-scrollbar -mx-4 -mb-0.5 -mt-1 flex gap-2 overflow-x-auto px-4 py-1" role="radiogroup" aria-label="Dia preferido">
               {/* com agenda não existe "tanto faz": o pedido precisa ocupar uma vaga */}
               {[...(agenda ? [] : [{ day: null as string | null, label: "Tanto faz" }]), ...slotChoices].map((d) => {
                 const active = slotDayPick === d.day;
@@ -790,7 +790,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                         setSlotPeriod(SLOT_PERIODS.find((p) => slotState(d.day!, p.id) === "free")?.id ?? "ANY");
                     }}
                     className={cn(
-                      "h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
+                      "hit relative h-9 sm:h-10 shrink-0 whitespace-nowrap rounded-full border px-4 text-[13px] sm:text-[14px] font-medium transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
                       active ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                       off && "cursor-not-allowed border-line bg-sunken text-fg-3 line-through hover:border-line",
                     )}
@@ -814,7 +814,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                       disabled={state !== "free"}
                       onClick={() => setSlotPeriod(p.id)}
                       className={cn(
-                        "min-h-10 rounded-[8px] border px-2 py-1 text-[13.5px] font-medium leading-tight transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
+                        "hit relative min-h-9 sm:min-h-10 rounded-[8px] border px-2 py-1 text-[13px] sm:text-[13.5px] font-medium leading-tight transition-[background-color,border-color,transform] duration-200 active:scale-[.97]",
                         active && state === "free" ? "border-ink bg-ink text-on-ink" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                         state !== "free" && "cursor-not-allowed border-line bg-sunken text-fg-3 hover:border-line",
                       )}
@@ -845,7 +845,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   aria-checked={active}
                   onClick={() => setCustomer({ payment: p.id })}
                   className={cn(
-                    "relative flex h-[76px] flex-col items-center justify-center rounded-[12px] border text-[14px] font-semibold transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[.97]",
+                    "relative flex h-[70px] sm:h-[76px] flex-col items-center justify-center rounded-[12px] border text-[13px] sm:text-[14px] font-semibold transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[.97]",
                     active ? "border-ink bg-card text-ink shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-line-2 bg-card text-fg hover:border-fg-3/60",
                   )}
                 >
@@ -854,7 +854,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                       <Check className="size-2.5 text-on-ink" strokeWidth={4} />
                     </i>
                   )}
-                  <p.icon className={cn("mb-1.5 size-5", active ? "text-ink" : "text-fg-2")} strokeWidth={2} />
+                  <p.icon className={cn("mb-1 sm:mb-1.5 size-[17px] sm:size-5", active ? "text-ink" : "text-fg-2")} strokeWidth={2} />
                   {p.label}
                   {/* a linha de baixo existe em todos para os nomes ficarem na mesma altura */}
                   <span className="mt-0.5 h-[14px] text-[11px] font-medium leading-[14px] text-fg-2">
@@ -865,18 +865,18 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             })}
           </div>
           {payment === "PIX" && store.pixEnabled && (
-            <p className="mt-3 rounded-[14px] bg-sunken p-3.5 text-[13px] leading-snug text-fg-2">
+            <p className="mt-3 rounded-[14px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja.
             </p>
           )}
           {payment === "CASH" && (
-            <div data-field="changeFor" className="mt-3 rounded-[14px] bg-sunken p-3.5">
-              <label className="text-[13px] font-medium text-fg-2" htmlFor="rs-change">
+            <div data-field="changeFor" className="mt-3 rounded-[14px] bg-sunken p-3 sm:p-3.5">
+              <label className="text-[12.5px] sm:text-[13px] font-medium text-fg-2" htmlFor="rs-change">
                 Troco para quanto?
               </label>
               <div className="mt-2 flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] text-fg-3">R$</span>
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] sm:text-[14px] text-fg-3">R$</span>
                   <input
                     id="rs-change"
                     inputMode="decimal"
@@ -916,7 +916,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         )}
 
         {leadDays && (
-          <p className="mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3.5 text-[13px] leading-snug text-fg-2">
+          <p className="mt-5 sm:mt-6 flex items-start gap-2.5 rounded-[14px] border-[1.5px] border-line-2 p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
             <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
             <span>
               <b className="font-semibold text-ink">Tem item sob encomenda.</b> A loja providencia depois que confirmar o pedido e ele fica
@@ -927,7 +927,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
 
         {/* TOTAIS */}
-        <div className="mt-6 rounded-[14px] border border-line-2 bg-card p-4">
+        <div className="mt-5 sm:mt-6 rounded-[14px] border border-line-2 bg-card p-3 sm:p-4">
           <TotalsList totals={totals} mode={mode} kind={store.kind} />
         </div>
         {!closed && (
@@ -943,13 +943,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       </div>
 
       {/* ENVIAR */}
-      <div className="shrink-0 border-t border-line bg-card px-4 py-3 sm:px-5">
+      <div className="shrink-0 border-t border-line bg-card px-4 py-2.5 sm:px-5 sm:py-3">
         {/* sem aria-live: muda a cada tecla e o leitor de tela falaria por cima da digitação */}
         {gapText && (
           <button
             type="button"
             onClick={goToGap}
-            className="mb-2.5 flex min-h-11 w-full items-center gap-2 rounded-[14px] bg-sunken px-3.5 py-2 text-left text-[13.5px] font-medium leading-snug text-ink transition-colors hover:bg-raised"
+            className="hit relative mb-2.5 flex min-h-9 sm:min-h-11 w-full items-center gap-2 rounded-[14px] bg-sunken px-3.5 py-2 text-left text-[13px] sm:text-[13.5px] font-medium leading-snug text-ink transition-colors hover:bg-raised"
           >
             <span className="min-w-0 flex-1">{gapText}</span>
             <span className="sr-only">. Ir para o campo</span>
@@ -962,23 +962,23 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           disabled={sending || closed}
           aria-busy={sending}
           className={cn(
-            "flex h-[56px] w-full items-center justify-between gap-3 rounded-full pl-5 pr-2 text-[15.5px] font-semibold transition-[background-color,transform] duration-200 active:scale-[.99]",
+            "flex h-12 sm:h-[56px] w-full items-center justify-between gap-3 rounded-full pl-5 pr-2 text-[15px] sm:text-[15.5px] font-semibold max-[359px]:gap-2 max-[359px]:pl-4 max-[359px]:pr-1.5 max-[359px]:text-[14px] transition-[background-color,transform] duration-200 active:scale-[.99]",
             sending && "cursor-wait",
             closed && "cursor-not-allowed active:scale-100",
             paused || closed ? "bg-raised text-fg-2" : "bg-ink text-on-ink hover:bg-ink/90",
           )}
         >
-          <span className="inline-flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex min-w-0 items-center gap-2 sm:gap-2.5">
             {sending ? (
-              <Loader2 className="size-5 shrink-0 animate-spin" />
+              <Loader2 className="size-[18px] sm:size-5 shrink-0 animate-spin" />
             ) : viaWhatsApp && !paused && !closed ? (
-              <WhatsAppIcon className="size-5 shrink-0" />
+              <WhatsAppIcon className="size-[18px] sm:size-5 shrink-0" />
             ) : (
-              <ShoppingBag className="size-5 shrink-0" strokeWidth={2} />
+              <ShoppingBag className="size-[18px] sm:size-5 shrink-0" strokeWidth={2} />
             )}
-            <span className="truncate">{orderButtonLabel({ sending, paused, closed, onlyQuote, viaWhatsApp, openLabel: store.openLabel, scheduled: scheduling })}</span>
+            <span className="line-clamp-2 text-left leading-tight">{orderButtonLabel({ sending, paused, closed, onlyQuote, viaWhatsApp, openLabel: store.openLabel, scheduled: scheduling })}</span>
           </span>
-          <span className={cn("shrink-0 rounded-full px-3.5 py-2 tabular-nums", paused || closed ? "" : "bg-on-ink/15")}>
+          <span className={cn("shrink-0 rounded-full px-3 py-1.5 max-[359px]:px-2.5 sm:px-3.5 sm:py-2 tabular-nums", paused || closed ? "" : "bg-on-ink/15")}>
             {estimateText(totals.total, totals.estimate, true)}
           </span>
         </button>

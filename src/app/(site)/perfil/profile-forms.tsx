@@ -30,7 +30,7 @@ export function AccountForm({ name, email, phone }: { name: string; email: strin
   const [nameValue, setNameValue] = useState(name);
   const [phoneValue, setPhoneValue] = useState(() => formatPhone(phone));
   return (
-    <form action={action} className="grid gap-4" noValidate>
+    <form action={action} className="grid gap-3 sm:gap-4" noValidate>
       <FormMessage state={state} />
       <Field label="Nome" htmlFor="name" error={state?.errors?.name}>
         <Input id="name" name="name" autoComplete="name" value={nameValue} onChange={(e) => setNameValue(e.target.value)} required aria-invalid={Boolean(state?.errors?.name) || undefined} />
@@ -74,7 +74,7 @@ function PasswordInput({ id, name, autoComplete, invalid }: { id: string; name: 
       <button
         type="button"
         onClick={() => setShow((v) => !v)}
-        className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+        className="hit absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
         aria-label={show ? "Ocultar senha" : "Mostrar senha"}
       >
         {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -88,7 +88,7 @@ export function CreatePasswordForm({ email }: { email: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeRequestReset, null);
   return (
     <form action={action} className="grid gap-3" noValidate>
-      <p className="text-[14px] leading-snug text-fg-2">
+      <p className="text-[13px] sm:text-[14px] leading-snug text-fg-2">
         Você entra com Google ou Apple. Se quiser entrar também com e-mail e senha, enviamos um link para{" "}
         <span className="font-semibold text-ink">{email}</span> criar a sua.
       </p>
@@ -105,7 +105,7 @@ export function PasswordForm() {
   const [state, action] = useActionState<ProfileState, FormData>(safeChangePassword, null);
   return (
     // a chave remonta o formulário (limpa os campos) depois de uma troca bem-sucedida
-    <form key={state?.ok ? "done" : "edit"} action={action} className="grid gap-4" noValidate>
+    <form key={state?.ok ? "done" : "edit"} action={action} className="grid gap-3 sm:gap-4" noValidate>
       <FormMessage state={state} />
       <Field label="Senha atual" htmlFor="current" error={state?.errors?.current}>
         <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(state?.errors?.current)} />
@@ -132,14 +132,14 @@ export function DeleteAccountForm({ hasPassword = true, withStore = false }: { h
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-10 items-center gap-2 rounded-full border border-line-2 px-4 text-[14px] font-medium text-danger transition-colors hover:bg-coral-soft"
+        className="hit relative inline-flex h-9 sm:h-10 items-center gap-2 rounded-full border border-line-2 px-4 text-[13px] sm:text-[14px] font-medium text-danger transition-colors hover:bg-coral-soft"
       >
         <Trash2 className="size-4" /> {withStore ? "Quero excluir minha conta e a loja" : "Quero excluir minha conta"}
       </button>
     );
   }
   return (
-    <form action={action} className="grid gap-4" noValidate>
+    <form action={action} className="grid gap-3 sm:gap-4" noValidate>
       <FormMessage state={state} />
       {hasPassword && (
         <Field label="Sua senha" htmlFor="del-password" error={state?.errors?.password}>
@@ -164,7 +164,7 @@ export function DeleteAccountForm({ hasPassword = true, withStore = false }: { h
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="inline-flex h-11 w-full items-center justify-center rounded-full px-5 text-[14px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink sm:w-auto"
+          className="inline-flex h-11 w-full items-center justify-center rounded-full px-5 text-[13px] sm:text-[14px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink sm:w-auto"
         >
           Cancelar
         </button>

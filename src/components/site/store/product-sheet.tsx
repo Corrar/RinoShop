@@ -161,20 +161,20 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           name={p.name}
           imageUrl={p.imageUrl}
           emoji={p.emoji}
-          className="h-[clamp(150px,calc(60dvh-200px),320px)] w-full sm:absolute sm:inset-0 sm:h-auto"
+          className="h-[clamp(140px,calc(44dvh-150px),220px)] w-full sm:absolute sm:inset-0 sm:h-auto"
           emojiScale={0.56}
           fit="contain"
         />
-        <SheetClose onClick={closeProduct} tone="glass" className="absolute right-3 top-3 z-30 sm:hidden" />
+        <SheetClose onClick={closeProduct} tone="glass" className="hit absolute right-3 top-3 z-30 sm:hidden" />
       </div>
 
       {/* conteúdo */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3 sm:px-7 sm:pt-7">
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-7 sm:pb-5 sm:pt-7">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[13px] text-fg-2">{p.section || (store.kind === "food" ? "Cardápio" : "Catálogo")}</div>
-              <h2 id={titleId} className="mt-0.5 text-[20px] font-semibold leading-snug text-ink sm:text-[22px]">
+              <div className="text-[12.5px] sm:text-[13px] text-fg-2">{p.section || (store.kind === "food" ? "Cardápio" : "Catálogo")}</div>
+              <h2 id={titleId} className="mt-0.5 text-[18px] font-semibold leading-snug text-ink sm:text-[22px]">
                 {p.name}
               </h2>
             </div>
@@ -184,31 +184,31 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 onClick={share}
                 aria-label={`Compartilhar ${p.name}`}
                 title="Compartilhar"
-                className="press grid size-10 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-raised"
+                className="hit press relative grid size-9 sm:size-10 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-raised"
               >
-                <Share2 className="size-[18px]" strokeWidth={2} />
+                <Share2 className="size-4 sm:size-[18px]" strokeWidth={2} />
               </button>
               <SheetClose onClick={closeProduct} className="hidden sm:grid" />
             </div>
           </div>
-          {p.description && <p className="mt-2 whitespace-pre-line break-words text-[14px] leading-relaxed text-fg-2">{p.description}</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          {p.description && <p className="mt-2 whitespace-pre-line break-words text-[13px] sm:text-[14px] leading-snug sm:leading-relaxed text-fg-2">{p.description}</p>}
+          <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" />
             {timeText && (
-              <span className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2">
+              <span className="inline-flex items-center gap-1 text-[12.5px] sm:text-[13.5px] font-medium text-fg-2">
                 <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}
               </span>
             )}
           </div>
           {p.priceType !== "FIXED" && (
-            <p className="mt-1.5 text-[13px] leading-snug text-fg-2">
+            <p className="mt-1.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               {quote ? "A loja vê o que você precisa e manda o valor antes de fazer." : "O valor final depende do serviço. A loja confirma com você antes de fazer."}
             </p>
           )}
           {p.combo.length > 0 && (
             <div className="mt-3 rounded-[14px] bg-sunken/70 p-3">
-              <p className="text-[13px] font-semibold text-ink">Vem no combo</p>
-              <ul className="mt-1 grid gap-0.5 text-[14px] leading-snug text-fg">
+              <p className="text-[12.5px] sm:text-[13px] font-semibold text-ink">Vem no combo</p>
+              <ul className="mt-1 grid gap-0.5 text-[13px] sm:text-[14px] leading-snug text-fg">
                 {p.combo.map((c, i) => (
                   <li key={i}>
                     <b className="font-semibold tabular-nums text-ink">{c.qty}×</b> {c.name}
@@ -216,14 +216,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 ))}
               </ul>
               {saves > 0 && (
-                <p className="mt-1.5 text-[13px] text-fg-2">
+                <p className="mt-1.5 text-[12.5px] sm:text-[13px] text-fg-2">
                   Separado: <s className="tabular-nums">{money(p.apart)}</s> · <b className="font-semibold text-mint">você economiza {money(saves)}</b>
                 </p>
               )}
             </div>
           )}
           {p.available && p.windows.length > 0 && (
-            <p className={cn("mt-3 flex items-start gap-2.5 rounded-[14px] p-3 text-[13px] leading-snug", offHours ? "bg-coral-soft text-coral" : "bg-sunken/70 text-fg-2")}>
+            <p className={cn("mt-3 flex items-start gap-2.5 rounded-[14px] p-3 text-[12.5px] sm:text-[13px] leading-snug", offHours ? "bg-coral-soft text-coral" : "bg-sunken/70 text-fg-2")}>
               <Clock className="mt-px size-4 shrink-0" strokeWidth={2.2} aria-hidden />
               <span>
                 <b className="font-semibold">{offHours ? "Não dá para pedir agora." : "Tem dia e hora."}</b> A loja vende só {saleText(p.windows)}.
@@ -231,7 +231,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </p>
           )}
           {p.available && p.leadTimeDays != null && (
-            <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
+            <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               <PackageCheck className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
               <span>
                 <b className="font-semibold text-ink">Sob encomenda · até {daysText(p.leadTimeDays)}.</b> A loja providencia depois que você pede e
@@ -240,7 +240,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </p>
           )}
           {p.requiresPrescription && (
-            <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[13px] leading-snug text-fg-2">
+            <p className="mt-3 flex items-start gap-2.5 rounded-[14px] bg-sunken/70 p-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               <FileText className="mt-px size-4 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />
               <span>
                 <b className="font-semibold text-ink">Remédio com receita: não é vendido pelo app.</b> Fale com a farmácia pelo
@@ -249,18 +249,18 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </p>
           )}
           {p.available && p.stock != null && p.stock <= 5 && (
-            <p className="mt-2 text-[13px] font-semibold text-coral">
+            <p className="mt-2 text-[12.5px] sm:text-[13px] font-semibold text-coral">
               {p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}
             </p>
           )}
           {inCart > 0 && (
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12.5px] font-medium text-coral">
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12px] sm:text-[12.5px] font-medium text-coral">
               <ShoppingBag className="size-3.5" /> Você já tem {inCart} na sacola
             </p>
           )}
 
           {p.available && (groups.length > 0 || p.questions.length > 0) && (
-            <div ref={groupsRef} className="-mx-5 mt-6 grid gap-5 sm:-mx-7">
+            <div ref={groupsRef} className="-mx-4 mt-4 sm:mt-6 grid gap-4 sm:gap-5 sm:-mx-7">
               {p.questions.map((q) => (
                 <QuestionBlock
                   key={q.id}
@@ -286,18 +286,18 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           )}
 
           {orderable && p.available && p.asks.length > 0 && (
-            <div ref={asksRef} className="-mx-5 mt-6 grid gap-5 sm:-mx-7">
+            <div ref={asksRef} className="-mx-4 mt-4 sm:mt-6 grid gap-4 sm:gap-5 sm:-mx-7">
               {p.asks.map((a) => {
                 const empty = !choices[a.key];
                 const id = `${choiceId}-${a.key}`;
                 return (
                   <div key={a.key} data-ask={a.key}>
-                    <div className="flex items-center justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+                    <div className="flex items-center justify-between gap-3 bg-sunken px-4 py-2 sm:px-7 sm:py-3">
                       <span className="min-w-0">
-                        <span id={id} className="block text-[15px] font-semibold text-ink">
+                        <span id={id} className="block text-[14px] sm:text-[15px] font-semibold text-ink">
                           {a.label}
                         </span>
-                        <span id={`${id}-hint`} className="block text-[12.5px] text-fg-2">
+                        <span id={`${id}-hint`} className="block text-[12px] sm:text-[12.5px] text-fg-2">
                           {tried && empty ? "Escolha para continuar" : a.choices.length ? (a.max > 1 ? `Escolha até ${a.max}` : "Escolha 1") : "A loja vê isso junto com o pedido"}
                         </span>
                       </span>
@@ -310,7 +310,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                         {empty ? "Obrigatório" : <Check className="size-3.5" strokeWidth={3} aria-label="Escolhido" />}
                       </span>
                     </div>
-                    <div className="px-5 pt-3 sm:px-7">
+                    <div className="px-4 pt-3 sm:px-7">
                       <ChoiceField
                         ask={a}
                         asks={p.asks.length}
@@ -324,7 +324,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 );
               })}
               {qty > 1 && (
-                <p className="-mt-2 px-5 text-[12.5px] leading-snug text-fg-2 sm:px-7">
+                <p className="-mt-2 px-4 text-[12px] sm:text-[12.5px] leading-snug text-fg-2 sm:px-7">
                   As {qty} unidades vão iguais. Para escolhas diferentes, adicione uma de cada vez.
                 </p>
               )}
@@ -332,10 +332,10 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           )}
 
           {orderable && p.available && (
-            <div className="-mx-5 mt-6 sm:-mx-7">
-              <div className="bg-sunken px-5 py-3 sm:px-7">
+            <div className="-mx-4 mt-4 sm:mt-6 sm:-mx-7">
+              <div className="bg-sunken px-4 py-2 sm:px-7 sm:py-3">
               <div className="flex items-baseline justify-between gap-3">
-                <label htmlFor={noteId} className="text-[15px] font-semibold text-ink">
+                <label htmlFor={noteId} className="text-[14px] sm:text-[15px] font-semibold text-ink">
                   Alguma observação?
                 </label>
                 <span className={cn("text-[12px] tabular-nums", note.length > noteMax ? "font-semibold text-coral" : "text-fg-2")}>
@@ -351,13 +351,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 maxLength={noteMax}
                 rows={2}
                 placeholder={notePlaceholder(store.kind)}
-                className="mx-5 mt-3 block w-[calc(100%-2.5rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]"
+                className="mx-4 mt-3 block w-[calc(100%-2rem)] resize-none rounded-[18px] bg-card shadow-float px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]"
               />
             </div>
           )}
 
           {orderable && closedByHours(store) && p.available && (
-            <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[13px] leading-snug text-fg-2">
+            <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
               {store.timeBooking && p.durationMin ? (
                 <span>
@@ -390,9 +390,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
         </div>
 
         {/* rodapé */}
-        <div className="shrink-0 border-t border-line bg-card px-4 py-3 max-[380px]:px-3 sm:px-6 sm:py-4">
+        <div className="shrink-0 border-t border-line bg-card px-4 py-2.5 max-[380px]:px-3 sm:px-6 sm:py-4">
           {!p.available && p.combo.length > 0 ? (
-            <p className="grid min-h-12 place-items-center text-center text-[14px] font-medium text-fg-2">Combo esgotado por enquanto: falta um dos itens.</p>
+            <p className="grid min-h-11 sm:min-h-12 place-items-center text-center text-[13px] sm:text-[14px] font-medium text-fg-2">Combo esgotado por enquanto: falta um dos itens.</p>
           ) : !p.available ? (
             <StockAlertButton productId={p.id} toast={toast} />
           ) : p.requiresPrescription ? (
@@ -402,9 +402,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 target="_blank"
                 rel="noopener noreferrer"
                 data-autofocus
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-coral px-4 text-[15px] font-semibold text-white transition-[filter] hover:brightness-95"
+                className="flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-full bg-coral px-4 text-[14.5px] sm:text-[15px] font-semibold text-white transition-[filter] hover:brightness-95"
               >
-                <MessageCircle className="size-5" aria-hidden /> Falar com a farmácia
+                <MessageCircle className="size-[18px] sm:size-5" aria-hidden /> Falar com a farmácia
               </a>
             ) : (
               <button
@@ -414,13 +414,13 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   closeProduct();
                   openInfo();
                 }}
-                className="h-12 w-full rounded-full bg-coral px-4 text-[15px] font-semibold text-white hover:brightness-95"
+                className="h-11 sm:h-12 w-full rounded-full bg-coral px-4 text-[14.5px] sm:text-[15px] font-semibold text-white hover:brightness-95"
               >
                 Ver contatos da farmácia
               </button>
             )
           ) : enabled && offHours ? (
-            <p className="grid min-h-12 place-items-center rounded-full bg-sunken px-4 py-2 text-center text-[14px] font-semibold text-fg-2">Volte no horário de venda para pedir</p>
+            <p className="grid min-h-11 sm:min-h-12 place-items-center rounded-full bg-sunken px-4 py-2 text-center text-[13px] sm:text-[14px] font-semibold text-fg-2">Volte no horário de venda para pedir</p>
           ) : enabled ? (
             <div className="flex items-center gap-3 max-[380px]:gap-2">
               {!single && (
@@ -436,7 +436,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 data-autofocus
                 onClick={submit}
                 className={cn(
-                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral px-4 text-[15px] font-semibold text-white max-[380px]:px-3 max-[380px]:text-[14px]",
+                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral px-4 text-[14.5px] sm:text-[15px] font-semibold text-white max-[380px]:px-3 max-[380px]:text-[14px]",
                   "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
                 )}
               >
@@ -466,14 +466,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[13px] leading-snug text-fg-2">Esta loja ainda não recebe pedidos pelo app.</p>
+              <p className="text-[12.5px] sm:text-[13px] leading-snug text-fg-2">Esta loja ainda não recebe pedidos pelo app.</p>
               <button
                 type="button"
                 onClick={() => {
                   closeProduct();
                   openInfo();
                 }}
-                className="h-11 shrink-0 rounded-full bg-coral px-5 text-[14px] font-semibold text-white hover:brightness-95"
+                className="hit relative h-9 sm:h-11 shrink-0 rounded-full bg-coral px-5 text-[13px] sm:text-[14px] font-semibold text-white hover:brightness-95"
               >
                 Ver contatos
               </button>
@@ -516,10 +516,10 @@ function OptionGroupBlock({
           : `Até ${g.max}`;
   return (
     <fieldset data-group={g.id} className="min-w-0">
-      <legend className="flex w-full items-center justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+      <legend className="flex w-full items-center justify-between gap-3 bg-sunken px-4 py-2 sm:px-7 sm:py-3">
         <span className="min-w-0">
-          <span className="block text-[15px] font-semibold text-ink">{g.name}</span>
-          <span className="block text-[12.5px] text-fg-2">
+          <span className="block text-[14px] sm:text-[15px] font-semibold text-ink">{g.name}</span>
+          <span className="block text-[12px] sm:text-[12.5px] text-fg-2">
             {rule}
             {!single && selected.length > 0 && ` · ${selected.length} de ${g.max}`}
           </span>
@@ -535,7 +535,7 @@ function OptionGroupBlock({
           </span>
         )}
       </legend>
-      <ul className="divide-y divide-line px-5 sm:px-7">
+      <ul className="divide-y divide-line px-4 sm:px-7">
         {g.choices.map((c) => {
           const on = selected.includes(c.id);
           const blocked = disabled || (full && !on);
@@ -543,9 +543,9 @@ function OptionGroupBlock({
             <li key={c.id}>
               <label className={cn("flex cursor-pointer items-center gap-3 py-3", blocked && "cursor-not-allowed opacity-50")}>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14.5px] text-ink">{c.name}</span>
+                  <span className="block text-[14px] sm:text-[14.5px] text-ink">{c.name}</span>
                   {(c.price > 0 || (timed && c.minutes)) && (
-                    <span className="block text-[13px] tabular-nums text-fg-2">
+                    <span className="block text-[12.5px] sm:text-[13px] tabular-nums text-fg-2">
                       {[c.price > 0 && `+ ${money(c.price)}`, timed && c.minutes && `+ ${durationText(c.minutes).replace("≈ ", "")}`].filter(Boolean).join(" · ")}
                     </span>
                   )}
@@ -589,10 +589,10 @@ function QuestionBlock({
   const choices = q.kind === "yesno" ? [YES, NO] : q.kind === "choice" ? (q.choices ?? []) : [];
   return (
     <fieldset data-question={q.id} className="min-w-0">
-      <legend className="flex w-full items-center justify-between gap-3 bg-sunken px-5 py-3 sm:px-7">
+      <legend className="flex w-full items-center justify-between gap-3 bg-sunken px-4 py-2 sm:px-7 sm:py-3">
         <label htmlFor={q.kind === "text" ? id : undefined} className="min-w-0">
-          <span className="block text-[15px] font-semibold text-ink">{q.label}</span>
-          <span className="block text-[12.5px] text-fg-2">{q.required ? "A loja precisa saber" : "Opcional"}</span>
+          <span className="block text-[14px] sm:text-[15px] font-semibold text-ink">{q.label}</span>
+          <span className="block text-[12px] sm:text-[12.5px] text-fg-2">{q.required ? "A loja precisa saber" : "Opcional"}</span>
         </label>
         {q.required && (
           <span
@@ -616,12 +616,12 @@ function QuestionBlock({
           autoComplete="off"
           placeholder="Sua resposta"
           className={cn(
-            "mx-5 mt-3 block h-12 w-[calc(100%-2.5rem)] rounded-[16px] bg-card px-3.5 text-[14.5px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]",
+            "mx-4 mt-3 block h-11 sm:h-12 w-[calc(100%-2rem)] rounded-[16px] bg-card px-3.5 text-[14.5px] text-ink shadow-float outline-none placeholder:text-fg-3 focus:ring-[1.5px] focus:ring-ink sm:mx-7 sm:w-[calc(100%-3.5rem)]",
             error && "ring-[1.5px] ring-coral",
           )}
         />
       ) : (
-        <div role="radiogroup" aria-label={q.label} className="flex flex-wrap gap-2 px-5 pt-3 sm:px-7">
+        <div role="radiogroup" aria-label={q.label} className="flex flex-wrap gap-2 px-4 pt-3 sm:px-7">
           {choices.map((c) => {
             const on = value === c;
             return (
@@ -634,7 +634,7 @@ function QuestionBlock({
                 // opcional: tocar de novo desmarca
                 onClick={() => onChange(on && !q.required ? "" : c)}
                 className={cn(
-                  "min-h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors disabled:opacity-50",
+                  "hit relative min-h-9 sm:min-h-11 rounded-full border-[1.5px] px-4 text-[13px] sm:text-[14px] font-semibold transition-colors disabled:opacity-50",
                   on ? "border-ink bg-ink text-on-ink" : "border-line-2 text-ink hover:border-ink",
                 )}
               >

@@ -147,7 +147,7 @@ export function HeroCarousel({
             href={b.href}
             onClick={() => b.ad && track({ storeId: b.ad.storeId, type: "AD_CLICK", source: b.ad.source, refId: b.ad.promotionId })}
             className={cn(
-              "press group relative block h-[172px] shrink-0 snap-start overflow-hidden rounded-[16px] sm:h-[196px] lg:h-[212px]",
+              "press group relative block h-[140px] shrink-0 snap-start overflow-hidden rounded-[16px] sm:h-[196px] lg:h-[212px]",
               banners.length > 1 ? "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-full",
             )}
             aria-roledescription="slide"
@@ -159,7 +159,7 @@ export function HeroCarousel({
       </div>
 
       {banners.length > 1 && (
-        <div className="mt-2.5 flex items-center justify-center gap-4 lg:justify-between">
+        <div className="mt-1.5 flex items-center justify-center gap-4 sm:mt-2.5 lg:justify-between">
           <span className="hidden lg:block lg:w-[76px]" />
           <div className="flex items-center" role="tablist" aria-label="Escolher destaque">
             {banners.map((b, i) => {

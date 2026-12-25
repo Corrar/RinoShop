@@ -78,8 +78,8 @@ export function PushToggle({ id, token, pushKey, actions, tall = false }: { id: 
       disabled={state === "busy"}
       aria-pressed={on}
       className={cn(
-        "press inline-flex items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold disabled:opacity-60",
-        tall ? "h-11" : "h-10",
+        "hit press relative inline-flex items-center gap-2 rounded-full px-4 text-[13px] sm:text-[13.5px] font-semibold disabled:opacity-60",
+        tall ? "h-9 sm:h-11" : "h-9 sm:h-10",
         on ? "bg-mint-soft text-mint hover:bg-mint-soft/80" : "bg-sunken text-ink hover:bg-raised",
       )}
     >

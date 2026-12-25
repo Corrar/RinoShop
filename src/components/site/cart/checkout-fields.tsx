@@ -33,14 +33,14 @@ export function Block({
   children: ReactNode;
 }) {
   return (
-    <section data-field={field} className="mt-6 first:mt-4">
+    <section data-field={field} className="mt-5 sm:mt-6 first:mt-4">
       {title && (
-        <div className="mb-3">
+        <div className="mb-2.5 sm:mb-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
+            <h3 className="text-[15px] sm:text-[16px] font-semibold text-ink">{title}</h3>
             {tag && <span className="inline-flex h-6 items-center rounded-full bg-coral-soft px-2.5 text-[12px] font-semibold text-coral">{tag}</span>}
           </div>
-          {hint && <p className="text-[13px] text-fg-2">{hint}</p>}
+          {hint && <p className="text-[12.5px] sm:text-[13px] text-fg-2">{hint}</p>}
         </div>
       )}
       {children}
@@ -79,15 +79,15 @@ export function ModeCard({
       aria-checked={active}
       onClick={onSelect}
       className={cn(
-        "relative flex min-w-0 flex-col items-start gap-2 rounded-[8px] border p-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[.98] min-[440px]:flex-row min-[440px]:gap-2.5",
+        "relative flex min-w-0 flex-col items-start gap-2 rounded-[8px] border p-3 sm:p-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[.98] min-[440px]:flex-row min-[440px]:gap-2.5",
         active ? "border-ink bg-card shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-line-2 bg-card hover:border-fg-3/60",
       )}
     >
       <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", active ? "bg-ink text-on-ink" : "bg-sunken text-fg-2")}>
-        <Icon className="size-[18px]" />
+        <Icon className="size-4 sm:size-[18px]" />
       </span>
       <span className="grid min-w-0 leading-tight">
-        <b className="text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? deliveryLabel(store.kind) : pickupLabel(store.kind)}</b>
+        <b className="text-[13px] sm:text-[14px] font-semibold text-ink min-[440px]:pr-5">{delivery ? deliveryLabel(store.kind) : pickupLabel(store.kind)}</b>
         {sub.map((line, i) => (
           <span
             key={i}
@@ -137,10 +137,10 @@ export function CouponBlock() {
           )}
         >
           <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r?.valid ? "bg-mint text-white" : "bg-amber text-ink")}>
-            <TicketPercent className="size-[18px]" />
+            <TicketPercent className="size-4 sm:size-[18px]" />
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-[14px] font-semibold text-ink">
+            <p className="text-[13px] sm:text-[14px] font-semibold text-ink">
               <span className="tracking-[.03em]">{coupon.code}</span>
               <span className="text-fg-2"> · {couponHeadline(coupon)}</span>
             </p>
@@ -160,7 +160,7 @@ export function CouponBlock() {
             {r?.needsLogin && !reward.applied && (
               <Link
                 href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`}
-                className="mt-1.5 inline-flex text-[13px] font-semibold text-ink underline underline-offset-2"
+                className="mt-1.5 inline-flex text-[12.5px] sm:text-[13px] font-semibold text-ink underline underline-offset-2"
               >
                 Entrar e usar o cupom
               </Link>
@@ -170,7 +170,7 @@ export function CouponBlock() {
             type="button"
             onClick={removeCoupon}
             aria-label="Remover cupom"
-            className="grid size-8 shrink-0 place-items-center rounded-full text-coral hover:bg-coral-soft"
+            className="hit relative grid size-8 shrink-0 place-items-center rounded-full text-coral hover:bg-coral-soft"
           >
             <X className="size-4" />
           </button>
@@ -204,7 +204,7 @@ export function CouponBlock() {
             <button
               type="submit"
               disabled={!code.trim()}
-              className="h-11 shrink-0 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink transition-[background-color,color,transform] hover:bg-ink/90 active:scale-[.97] disabled:bg-sunken disabled:text-fg-3 disabled:active:scale-100"
+              className="h-11 shrink-0 rounded-full bg-ink px-5 text-[13px] sm:text-[14px] font-semibold text-on-ink transition-[background-color,color,transform] hover:bg-ink/90 active:scale-[.97] disabled:bg-sunken disabled:text-fg-3 disabled:active:scale-100"
             >
               Aplicar
             </button>
@@ -214,14 +214,14 @@ export function CouponBlock() {
             <>
               {/* sugestões, não aplicados: tracejado + "Usar" para não parecer cupom já valendo */}
               <p className="mt-3 text-[12px] text-fg-2">Cupons desta loja · toque para usar</p>
-              <div className="no-scrollbar -mx-5 mt-1.5 flex gap-2 overflow-x-auto px-5">
+              <div className="no-scrollbar -mx-4 -mb-1 mt-0.5 flex gap-2 overflow-x-auto px-4 py-1 sm:-mx-5 sm:px-5">
                 {coupons.map((c) => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => apply(c.code, c.id)}
                     aria-label={`Usar o cupom ${c.code}: ${couponHeadline(c)}`}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-line-2 bg-card pl-2.5 pr-3 text-[13px] text-ink transition-colors hover:border-mint hover:bg-mint-soft"
+                    className="hit relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-line-2 bg-card pl-2.5 pr-3 text-[12.5px] sm:text-[13px] text-ink transition-colors hover:border-mint hover:bg-mint-soft"
                   >
                     <Plus className="size-4 text-mint" strokeWidth={2.4} />
                     <span className="font-semibold">Usar</span>
@@ -259,7 +259,7 @@ export function TextField({
   const id = useId();
   return (
     <div data-field={field} className="grid gap-1.5">
-      <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
+      <label htmlFor={id} className="text-[12.5px] sm:text-[13.5px] font-medium text-fg">
         {label}
       </label>
       <input
@@ -268,7 +268,7 @@ export function TextField({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-erro` : undefined}
-        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        className="h-11 sm:h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         {...props}
       />
       {error && (
@@ -320,7 +320,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
   const freeText = allowOther && other && (!match || typing);
   return (
     <div data-field="neighborhood" className="grid gap-1.5">
-      <label htmlFor={id} className="text-[13.5px] font-medium text-fg">
+      <label htmlFor={id} className="text-[12.5px] sm:text-[13.5px] font-medium text-fg">
         Bairro
       </label>
       <select
@@ -338,7 +338,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
         }}
         aria-invalid={Boolean(error) && !freeText}
         aria-describedby={error && !freeText ? `${id}-erro` : undefined}
-        className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+        className="h-11 sm:h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 pr-10 text-[15px] text-ink outline-none transition-colors focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
       >
         <option value="" disabled>
           {value && !match && !allowOther ? `${value} (escolha da lista)` : "Escolha o bairro"}
@@ -364,7 +364,7 @@ export function NeighborhoodField({ value, onChange, error }: { value: string; o
           placeholder="Digite o nome do bairro"
           autoComplete="address-level3"
           maxLength={60}
-          className="h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
+          className="h-11 sm:h-12 w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[15px] text-ink outline-none transition-colors placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger"
         />
       )}
       {error && (
@@ -388,8 +388,8 @@ export function LoyaltyBlock() {
 
   if (reward.available && reward.status === "UNAVAILABLE")
     return (
-      <p className="mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3.5 text-[13px] leading-snug text-fg-2 shadow-float">
-        <Gift className="size-[18px] shrink-0 text-coral" />
+      <p className="mt-5 sm:mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2 shadow-float">
+        <Gift className="size-4 sm:size-[18px] shrink-0 text-coral" />
         <span>O prêmio desta loja está indisponível no momento. Ele continua guardado no seu cartão.</span>
       </p>
     );
@@ -402,7 +402,7 @@ export function LoyaltyBlock() {
       else openProduct(prize.id);
     };
     return (
-      <section className="mt-6 flex items-center gap-3 rounded-[18px] bg-card p-3.5 shadow-float">
+      <section className="mt-5 sm:mt-6 flex items-center gap-3 rounded-[18px] bg-card p-3 sm:p-3.5 shadow-float">
         <ItemArt
           name={prize.name}
           imageUrl={prize.imageUrl}
@@ -411,15 +411,15 @@ export function LoyaltyBlock() {
           rounded="rounded-[12px]"
         />
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="block text-[14.5px] font-semibold text-ink">Seu prêmio: 1 {prize.name}</span>
-          <span className="mt-0.5 block text-[12.5px] text-fg-2">
+          <span className="block text-[14px] sm:text-[14.5px] font-semibold text-ink">Seu prêmio: 1 {prize.name}</span>
+          <span className="mt-0.5 block text-[12px] sm:text-[12.5px] text-fg-2">
             Grátis neste pedido{coupon ? " · não soma com cupom" : ""}
           </span>
         </span>
         <button
           type="button"
           onClick={useIt}
-          className="h-10 shrink-0 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-on-ink transition-transform active:scale-95"
+          className="hit relative h-9 sm:h-10 shrink-0 rounded-full bg-ink px-4 text-[13px] sm:text-[13.5px] font-semibold text-on-ink transition-transform active:scale-95"
         >
           Adicionar e usar
         </button>
@@ -430,23 +430,23 @@ export function LoyaltyBlock() {
   if (reward.available) {
     const saves = reward.saves;
     return (
-      <section className="mt-6">
+      <section className="mt-5 sm:mt-6">
         <button
           type="button"
           role="switch"
           aria-checked={reward.on}
           onClick={() => reward.setOn(!reward.on)}
           className={cn(
-            "flex w-full items-center gap-3 rounded-[18px] p-3.5 text-left transition-colors",
+            "flex w-full items-center gap-3 rounded-[18px] p-3 sm:p-3.5 text-left transition-colors",
             reward.on ? "bg-ink text-on-ink" : "bg-card text-ink shadow-float",
           )}
         >
-          <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", reward.on ? "bg-brand text-white" : "bg-coral-soft text-coral")}>
-            <Gift className="size-5" />
+          <span className={cn("grid size-9 sm:size-10 shrink-0 place-items-center rounded-full", reward.on ? "bg-brand text-white" : "bg-coral-soft text-coral")}>
+            <Gift className="size-[18px] sm:size-5" />
           </span>
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
-            <span className={cn("mt-0.5 block text-[12.5px]", reward.on ? "text-on-ink/70" : "text-fg-2")}>
+            <span className="block text-[14px] sm:text-[14.5px] font-semibold">Usar prêmio do cartão: {label}</span>
+            <span className={cn("mt-0.5 block text-[12px] sm:text-[12.5px]", reward.on ? "text-on-ink/70" : "text-fg-2")}>
               {reward.on ? `Você economiza ${money(saves)} nos itens` : `Economize ${money(saves)} neste pedido`}
               {coupon ? " · não soma com cupom" : ""}
             </span>
@@ -466,8 +466,8 @@ export function LoyaltyBlock() {
   if (!rules.enabled || loyalty.isStaff) return null;
   if (!loyalty.loggedIn)
     return (
-      <p className="mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3.5 text-[13px] leading-snug text-fg-2 shadow-float">
-        <Gift className="size-[18px] shrink-0 text-coral" />
+      <p className="mt-5 sm:mt-6 flex items-center gap-2.5 rounded-[18px] bg-card p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2 shadow-float">
+        <Gift className="size-4 sm:size-[18px] shrink-0 text-coral" />
         <span>
           {rules.rewardType === "PRODUCT" && !prize
             ? `Esta loja dá um prêmio a cada ${rules.goal} compras.`
@@ -482,15 +482,15 @@ export function LoyaltyBlock() {
   const stamps = card?.stamps ?? 0;
   const short = rules.minOrder && totals.subtotal > 0 && totals.subtotal < rules.minOrder ? rules.minOrder - totals.subtotal : 0;
   return (
-    <section className="mt-6 rounded-[18px] bg-card p-3.5 shadow-float">
+    <section className="mt-5 sm:mt-6 rounded-[18px] bg-card p-3 sm:p-3.5 shadow-float">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[13.5px] font-semibold text-ink">Cartão fidelidade</p>
-        <p className="text-[12.5px] tabular-nums text-fg-2">
+        <p className="text-[12.5px] sm:text-[13.5px] font-semibold text-ink">Cartão fidelidade</p>
+        <p className="text-[12px] sm:text-[12.5px] tabular-nums text-fg-2">
           {stamps} de {rules.goal} selos
         </p>
       </div>
       <StampRow goal={rules.goal} stamps={stamps} look={loyalty.look} logoUrl={loyalty.logoUrl} className="mt-2.5 max-w-[360px]" />
-      <p className="mt-2.5 text-[12.5px] leading-snug text-fg-2">
+      <p className="mt-2.5 text-[12px] sm:text-[12.5px] leading-snug text-fg-2">
         {card?.stampedToday
           ? "Você já ganhou o selo de hoje nesta loja. O próximo vale a partir de amanhã."
           : short > 0

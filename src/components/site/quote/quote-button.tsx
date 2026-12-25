@@ -13,11 +13,11 @@ export function QuoteButton({ className }: { className?: string }) {
       aria-haspopup="dialog"
       onClick={openQuote}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink font-semibold text-on-ink transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.97]",
+        "hit relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap sm:gap-2 rounded-full bg-ink font-semibold text-on-ink transition-[transform,background-color] duration-200 hover:bg-ink/90 active:scale-[.97]",
         className,
       )}
     >
-      <ClipboardList className="size-[18px]" aria-hidden /> Pedir orçamento
+      <ClipboardList className="size-4 sm:size-[18px]" aria-hidden /> Pedir orçamento
     </button>
   );
 }

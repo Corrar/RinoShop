@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { SPLASH_BAR } from "@/lib/theme";
 import { ONBOARD_KEY, SPLASH_KEY } from "./keys";
 
 /*
@@ -8,6 +9,7 @@ import { ONBOARD_KEY, SPLASH_KEY } from "./keys";
  *   abertura (sessão); no navegador, só no primeiro acesso à home.
  * - data-onboard: telas de boas-vindas, no primeiro acesso à home (celular ou
  *   computador; cada um tem o seu desenho, escolhido pelo AppIntro).
+ * A barra do sistema fica vermelha junto; a cor da página espera em data-c (components/theme/bar-color).
  * "?intro=1" força as duas (para rever). Robôs de busca nunca veem a abertura.
  */
 const SCRIPT = `(function(){try{
@@ -18,7 +20,7 @@ first=location.pathname==="/"&&!localStorage.getItem("${ONBOARD_KEY}");
 if(f||first)d.setAttribute("data-onboard","");
 if(f||first||(app&&!sessionStorage.getItem("${SPLASH_KEY}"))){
 d.setAttribute("data-splash","");sessionStorage.setItem("${SPLASH_KEY}","1");
-document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("data-c",m.getAttribute("content")||"");m.setAttribute("content","#EB3B25")});}
+document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("data-c",m.getAttribute("content")||"");m.setAttribute("content","${SPLASH_BAR}")});}
 }catch(e){}})();`;
 
 export async function IntroScript() {

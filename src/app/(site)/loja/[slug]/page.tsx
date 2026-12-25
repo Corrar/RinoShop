@@ -1,6 +1,6 @@
 import { storeZone } from "@/lib/store-zone";
 import { parseBooking, timeBookingOn } from "@/lib/booking";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after } from "next/server";
@@ -46,6 +46,9 @@ import { OnRequestPanel } from "@/components/site/store/on-request";
 import { StoreReviews } from "@/components/site/store/reviews";
 import { ReportButton } from "@/components/site/report-button";
 import { StoreHeader } from "@/components/site/store/store-header";
+import { CoverBar } from "@/components/site/store/cover-bar";
+import { servedBarColor, storeBarColor } from "@/lib/cover-color";
+import { COVER_BAR_MEDIA, THEME_BAR } from "@/lib/theme";
 import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
 import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoData } from "@/components/site/store/types";
@@ -124,6 +127,12 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
       description: description.slice(0, 160),
     },
   };
+}
+
+/** topo contínuo: a barra do relógio já nasce da cor da capa (só no celular, onde a capa encosta nela) */
+export async function generateViewport(props: PageProps<"/loja/[slug]">): Promise<Viewport> {
+  const color = await servedBarColor((await props.params).slug);
+  return color ? { themeColor: [{ media: COVER_BAR_MEDIA, color }, { color: THEME_BAR.light }] } : {};
 }
 
 /** "18999998888" → "(18) 99999-8888" */
@@ -277,6 +286,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     visitor: user?.id ?? null,
   };
   after(() => recordStoreView(store.id, source, viewer));
+
+  // a mesma cor do head; se lá a conta da foto não deu tempo, aqui ela já costuma estar pronta
+  const servedBar = await servedBarColor(slug);
+  const coverBar = servedBar && (await storeBarColor(store, 0));
 
   const state = openState(store.openingHours, undefined, tz);
   const todayIdx = zonedClock(new Date(), tz).day;
@@ -469,6 +482,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             </span>
           </p>
         )}
+        {servedBar && coverBar && <CoverBar color={coverBar} served={servedBar} />}
         <StoreHeader
           store={store}
           emoji={coverEmoji}
@@ -508,7 +522,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
 
             {sp.ganhou === "1" && mine.some((c) => c.firstOrderOnly) && (
               <p role="status" className="mt-5 rounded-[14px] bg-mint-soft px-3.5 py-2.5 text-[13.5px] font-medium leading-snug text-mint">
-                Seu desconto está guardado aqui embaixo. Toque em Aplicar e monte seu pedido.
+                Seu desconto está guardado aqui embaixo. Toque no cupom, aplique e monte seu pedido.
               </p>
             )}
             <CouponStrip />

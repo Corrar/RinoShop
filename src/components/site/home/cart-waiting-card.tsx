@@ -60,20 +60,20 @@ export function CartWaitingCard({ className }: { className?: string }) {
 
   return (
     <section className={cn("mx-auto max-w-xl", className)} aria-label="Sacola esperando">
-      <div className="rounded-[26px] bg-card p-4 shadow-float sm:p-5">
+      <div className="rounded-[20px] bg-card p-3.5 shadow-float sm:rounded-[26px] sm:p-5">
         <div className="flex items-start gap-3">
           {p ? (
-            <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={44} />
+            <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={44} className="max-sm:size-10! max-sm:text-[14.5px]!" />
           ) : (
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink" aria-hidden>
-              <ShoppingBag className="size-5" strokeWidth={2.2} />
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink sm:size-11" aria-hidden>
+              <ShoppingBag className="size-[18px] sm:size-5" strokeWidth={2.2} />
             </span>
           )}
           <span className="grid min-w-0 flex-1 leading-tight">
-            <span className="text-[12.5px] text-fg-3">Sua sacola está esperando</span>
-            <b className="mt-0.5 truncate text-[15px] font-semibold text-ink">{p?.store.name ?? w.storeName}</b>
+            <span className="text-[12px] text-fg-3 sm:text-[12.5px]">Sua sacola está esperando</span>
+            <b className="mt-0.5 truncate text-[14px] font-semibold text-ink sm:text-[15px]">{p?.store.name ?? w.storeName}</b>
             {status ? (
-              <span className={cn("mt-1 inline-flex h-[15px] items-center gap-1.5 text-[12px] font-medium", status.tone === "open" ? "text-mint" : "text-fg-2")}>
+              <span className={cn("mt-0.5 inline-flex h-[15px] items-center gap-1.5 text-[11.5px] font-medium sm:mt-1 sm:text-[12px]", status.tone === "open" ? "text-mint" : "text-fg-2")}>
                 {status.tone === "open" ? (
                   <span className="size-1.5 rounded-full bg-current" aria-hidden />
                 ) : status.tone === "paused" ? (
@@ -84,23 +84,23 @@ export function CartWaitingCard({ className }: { className?: string }) {
                 {status.label}
               </span>
             ) : (
-              preview === undefined && <span className="mt-1 block h-[15px] w-24 animate-pulse rounded-full bg-sunken" aria-hidden />
+              preview === undefined && <span className="mt-0.5 block h-[15px] w-24 animate-pulse rounded-full bg-sunken sm:mt-1" aria-hidden />
             )}
           </span>
           <button
             type="button"
             onClick={() => cartCardHiddenStore.set(w.sig)}
             aria-label="Esconder lembrete da sacola"
-            className="-mr-1.5 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-sunken"
+            className="hit relative -mr-1.5 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-sunken"
           >
             <X className="size-4" />
           </button>
         </div>
 
-        <div className="mt-3.5 flex min-h-[74px] items-center gap-3 rounded-[18px] bg-sunken/55 p-2.5 pr-3.5">
+        <div className="mt-2.5 flex min-h-[56px] items-center gap-2.5 rounded-[14px] bg-sunken/55 p-2 pr-3 sm:mt-3.5 sm:min-h-[74px] sm:gap-3 sm:rounded-[18px] sm:p-2.5 sm:pr-3.5">
           {preview === undefined ? (
             <span className="flex flex-1 animate-pulse items-center gap-3" aria-hidden>
-              <span className="size-11 rounded-[12px] bg-sunken" />
+              <span className="size-10 rounded-[10px] bg-sunken sm:size-11 sm:rounded-[12px]" />
               <span className="grid flex-1 gap-1.5">
                 <span className="h-3 w-3/5 rounded-full bg-sunken" />
                 <span className="h-3 w-2/5 rounded-full bg-sunken" />
@@ -110,23 +110,23 @@ export function CartWaitingCard({ className }: { className?: string }) {
             <>
               {p.discreet ? (
                 // farmácia/saúde: nada de nome nem foto dos itens na tela do início
-                <span className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-card text-ink" aria-hidden>
-                  <ShoppingBag className="size-5" strokeWidth={2.2} />
+                <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-card text-ink sm:size-11 sm:rounded-[12px]" aria-hidden>
+                  <ShoppingBag className="size-[18px] sm:size-5" strokeWidth={2.2} />
                 </span>
               ) : (
                 <Thumbs items={p.items} />
               )}
               <span className="grid min-w-0 flex-1 leading-tight">
-                <span className="line-clamp-2 text-[13.5px] font-medium text-ink">
+                <span className="line-clamp-2 text-[13px] font-medium text-ink sm:text-[13.5px]">
                   {p.discreet ? "Itens guardados na sacola" : cartItemsText(p.items.map((i) => i.name))}
                 </span>
-                <span className="mt-0.5 text-[12.5px] tabular-nums text-fg-3">
+                <span className="mt-0.5 text-[12px] tabular-nums text-fg-3 sm:text-[12.5px]">
                   {itemsText(count)} · {totalText({ total: p.subtotal, estimate: p.estimate })}
                 </span>
               </span>
             </>
           ) : (
-            <span className="text-[13px] leading-snug text-fg-2">
+            <span className="text-[12.5px] leading-snug text-fg-2 sm:text-[13px]">
               {empty ? "Os itens da sacola não estão disponíveis agora." : `${itemsText(count)} na sacola`}
             </span>
           )}
@@ -134,7 +134,7 @@ export function CartWaitingCard({ className }: { className?: string }) {
 
         <Link
           href={empty ? `/loja/${w.storeSlug}` : continueCartHref(w.storeSlug)}
-          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink text-[14.5px] font-semibold text-on-ink transition-transform hover:bg-ink/90 active:scale-[.99]"
+          className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink text-[14.5px] font-semibold text-on-ink transition-transform hover:bg-ink/90 active:scale-[.99] sm:mt-3"
         >
           {empty ? "Ver a loja" : "Continuar pedido"}
           <ArrowRight className="size-4" strokeWidth={2.4} aria-hidden />
@@ -157,11 +157,11 @@ function Thumbs({ items }: { items: CartPreview["items"] }) {
           imageUrl={i.imageUrl}
           emoji={i.emoji}
           rounded="rounded-[12px]"
-          className={cn("size-11 bg-card ring-2 ring-[#f1f0ee]", n > 0 && "-ml-3")}
+          className={cn("size-10 bg-card ring-2 ring-[#f1f0ee] sm:size-11", n > 0 && "-ml-3")}
         />
       ))}
       {extra > 0 && (
-        <span className="-ml-3 grid size-11 place-items-center rounded-[12px] bg-ink text-[13px] font-semibold text-on-ink ring-2 ring-[#f1f0ee]">
+        <span className="-ml-3 grid size-10 place-items-center rounded-[12px] bg-ink text-[12.5px] font-semibold text-on-ink ring-2 ring-[#f1f0ee] sm:size-11 sm:text-[13px]">
           +{extra}
         </span>
       )}

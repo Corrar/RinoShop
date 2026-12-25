@@ -67,10 +67,10 @@ function statusText(status: QuoteStatus, store: QuoteView["store"]): string {
   }
 }
 
-const card = "rounded-[20px] bg-card p-5 ring-1 ring-line";
-const main = "press inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-2 text-center text-[15px] font-semibold text-on-ink disabled:opacity-60";
-const soft = "press inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sunken px-5 py-2 text-center text-[15px] font-semibold text-ink hover:bg-raised disabled:opacity-60";
-const pill = "press inline-flex min-h-11 items-center gap-2 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink hover:bg-raised";
+const card = "rounded-[20px] bg-card p-3.5 sm:p-5 ring-1 ring-line";
+const main = "press inline-flex min-h-11 sm:min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-2 text-center text-[14.5px] sm:text-[15px] font-semibold text-on-ink disabled:opacity-60";
+const soft = "press inline-flex min-h-11 sm:min-h-12 w-full items-center justify-center gap-2 rounded-full bg-sunken px-5 py-2 text-center text-[14.5px] sm:text-[15px] font-semibold text-ink hover:bg-raised disabled:opacity-60";
+const pill = "hit relative press inline-flex min-h-9 sm:min-h-11 items-center gap-2 rounded-full bg-sunken px-4 text-[13px] sm:text-[13.5px] font-semibold text-ink hover:bg-raised";
 
 export function QuoteTracker({
   quote,
@@ -147,10 +147,10 @@ export function QuoteTracker({
   const tel = onlyDigits(store.phone);
   const { icon: Icon, tone } = LOOK[snap.status];
 
-  const logo = <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={52} />;
+  const logo = <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={52} className="max-sm:!size-11" />;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
       <header className="flex items-center gap-3">
         {store.href ? (
           <Link href={store.href} className="press shrink-0" aria-label={`Abrir a loja ${store.name}`}>
@@ -160,22 +160,22 @@ export function QuoteTracker({
           logo
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-fg-2">Pedido de orçamento</p>
-          <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">{store.name}</h1>
-          <p className="text-[13px] text-fg-2">Enviado em {date(quote.createdAt, { day: "numeric", month: "long" })}</p>
+          <p className="text-[12.5px] sm:text-[13px] font-medium text-fg-2">Pedido de orçamento</p>
+          <h1 className="truncate text-[18px] sm:text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">{store.name}</h1>
+          <p className="text-[12.5px] sm:text-[13px] text-fg-2">Enviado em {date(quote.createdAt, { day: "numeric", month: "long" })}</p>
         </div>
       </header>
 
       <section className={card} aria-label="Situação do orçamento">
         <div className="flex items-start gap-3" aria-live="polite">
-          <span className={cn("grid size-11 shrink-0 place-items-center rounded-full", tone)}>
-            <Icon className="size-5" strokeWidth={2.4} />
+          <span className={cn("grid size-10 sm:size-11 shrink-0 place-items-center rounded-full", tone)}>
+            <Icon className="size-[18px] sm:size-5" strokeWidth={2.4} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 ref={title} tabIndex={-1} className="scroll-mt-32 text-[19px] font-semibold leading-tight tracking-[-0.01em] text-ink outline-none">
+            <h2 ref={title} tabIndex={-1} className="scroll-mt-32 text-[18px] sm:text-[19px] font-semibold leading-tight tracking-[-0.01em] text-ink outline-none">
               {QUOTE_STATUS_LABEL[snap.status]}
             </h2>
-            <p className="mt-1 text-[14px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{statusText(snap.status, store)}</p>
+            <p className="mt-1 text-[13px] sm:text-[14px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{statusText(snap.status, store)}</p>
           </div>
           {open && !store.gone && <span className="live-pulse mr-1 mt-2" role="img" aria-label="Atualizando ao vivo" title="Atualizando ao vivo" />}
         </div>
@@ -183,8 +183,8 @@ export function QuoteTracker({
         {/* fica sempre na página: leitor de tela só anuncia mudança dentro do que já existe */}
         <div role="status">
           {changed !== null && (
-            <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-coral-soft p-3.5 text-[14px] leading-snug text-ink">
-              <CircleAlert className="mt-px size-[18px] shrink-0 text-coral" />
+            <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-coral-soft p-3 sm:p-3.5 text-[13px] sm:text-[14px] leading-snug text-ink">
+              <CircleAlert className="mt-px size-4 sm:size-[18px] shrink-0 text-coral" />
               <span>
                 <b className="font-semibold">A loja mudou a resposta.</b> {changed === price ? "Confira de novo antes de escolher." : `O preço era ${changed} e agora é ${price}.`}
               </span>
@@ -193,19 +193,19 @@ export function QuoteTracker({
         </div>
 
         {snap.status === "ACCEPTED" && !store.gone && (
-          <div className="mt-5 rounded-[16px] bg-mint-soft p-4">
-            <h3 className="text-[17px] font-semibold text-ink">Combine com a loja</h3>
-            <p className="mt-1 text-[14px] leading-snug text-fg-2">
+          <div className="mt-4 sm:mt-5 rounded-[16px] bg-mint-soft p-3 sm:p-4">
+            <h3 className="text-[15px] sm:text-[17px] font-semibold text-ink">Combine com a loja</h3>
+            <p className="mt-1 text-[13px] sm:text-[14px] leading-snug text-fg-2">
               {wa || tel ? "Falta acertar o dia e o pagamento, direto com a loja." : "A loja tem seu WhatsApp e chama você para acertar o dia e o pagamento."}
             </p>
             {wa ? (
               <a href={wa} target="_blank" rel="noopener noreferrer" className={cn(main, "mt-3.5")}>
-                <WhatsAppIcon className="size-5 text-[#25D366]" /> Combinar no WhatsApp
+                <WhatsAppIcon className="size-[18px] sm:size-5 text-[#25D366]" /> Combinar no WhatsApp
               </a>
             ) : (
               tel && (
                 <a href={`tel:${tel}`} className={cn(main, "mt-3.5")}>
-                  <Phone className="size-[18px]" /> Ligar para a loja
+                  <Phone className="size-4 sm:size-[18px]" /> Ligar para a loja
                 </a>
               )
             )}
@@ -217,7 +217,7 @@ export function QuoteTracker({
 
         {snap.status === "ANSWERED" && !store.gone && snap.answeredAt && (
           <>
-            <p className="mt-4 text-[13.5px] leading-snug text-fg-2">O pagamento é combinado direto com a loja.</p>
+            <p className="mt-4 text-[12.5px] sm:text-[13.5px] leading-snug text-fg-2">O pagamento é combinado direto com a loja.</p>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
               <button type="button" disabled={pending} onClick={() => act(() => decideMyQuote(quote.id, token, "ACCEPTED", snap.answeredAt!), "ACCEPTED")} className={main}>
                 Aceitar orçamento
@@ -239,7 +239,7 @@ export function QuoteTracker({
         )}
 
         {open && !store.gone && (
-          <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+          <div className="mt-4 sm:mt-5 flex flex-wrap gap-2 border-t border-line pt-3.5 sm:pt-4">
             {snap.status === "NEW" && pushKey && <PushToggle id={quote.id} token={token} pushKey={pushKey} actions={QUOTE_PUSH} tall />}
             {wa && (
               <a href={wa} target="_blank" rel="noopener noreferrer" className={pill}>
@@ -262,7 +262,7 @@ export function QuoteTracker({
               disabled={pending}
               aria-expanded={asking}
               onClick={() => setAsk(asking ? null : snap.updatedAt)}
-              className="press -mb-2 mt-2 inline-flex min-h-11 items-center rounded-full px-4 text-[14px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-60"
+              className="hit relative press -mb-2 mt-2 inline-flex min-h-9 sm:min-h-11 items-center rounded-full px-4 text-[13px] sm:text-[14px] font-semibold text-coral hover:bg-coral-soft disabled:opacity-60"
             >
               Desistir do pedido
             </button>
@@ -276,10 +276,10 @@ export function QuoteTracker({
       </section>
 
       <section className={card}>
-        <h2 className="text-[16px] font-semibold text-ink">O que você pediu</h2>
-        <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-fg [overflow-wrap:anywhere]">{quote.text}</p>
+        <h2 className="text-[15px] sm:text-[16px] font-semibold text-ink">O que você pediu</h2>
+        <p className="mt-2 whitespace-pre-line text-[14px] sm:text-[15px] leading-relaxed text-fg [overflow-wrap:anywhere]">{quote.text}</p>
         {quote.wishDate && (
-          <p className="mt-3 flex items-start gap-2 text-[14px] text-fg">
+          <p className="mt-3 flex items-start gap-2 text-[13px] sm:text-[14px] text-fg">
             <CalendarDays className="mt-0.5 size-4 shrink-0 text-fg-3" />
             <span className="min-w-0 [overflow-wrap:anywhere]">
               <span className="text-fg-2">Para quando:</span> {quote.wishDate}
@@ -293,7 +293,7 @@ export function QuoteTracker({
         )}
       </section>
 
-      <p className="px-2 text-center text-[13px] leading-snug text-fg-2">
+      <p className="px-2 text-center text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
         {quote.hasAccount ? "Este orçamento também fica em Pedidos, na sua conta." : "Guarde este link: é por ele que você acompanha o orçamento. Ele também fica em Pedidos, no aparelho em que você pediu."}
       </p>
     </div>
@@ -306,13 +306,13 @@ function Answer({ snap, price, big }: { snap: QuoteSnapshot; price: string; big:
     <>
       <dl className="mt-4 grid gap-3">
         <div>
-          <dt className="text-[13px] text-fg-2">Preço</dt>
-          <dd className={cn("font-bold tabular-nums leading-tight tracking-[-0.03em] text-ink", big ? "text-[30px]" : "text-[20px]")}>{price}</dd>
+          <dt className="text-[12.5px] sm:text-[13px] text-fg-2">Preço</dt>
+          <dd className={cn("font-bold tabular-nums leading-tight tracking-[-0.03em] text-ink", big ? "text-[24px] sm:text-[30px]" : "text-[18px] sm:text-[20px]")}>{price}</dd>
         </div>
         {snap.term && (
           <div>
-            <dt className="text-[13px] text-fg-2">Prazo</dt>
-            <dd className="text-[16px] font-medium text-ink [overflow-wrap:anywhere]">{snap.term}</dd>
+            <dt className="text-[12.5px] sm:text-[13px] text-fg-2">Prazo</dt>
+            <dd className="text-[15px] sm:text-[16px] font-medium text-ink [overflow-wrap:anywhere]">{snap.term}</dd>
           </div>
         )}
       </dl>
@@ -323,22 +323,22 @@ function Answer({ snap, price, big }: { snap: QuoteSnapshot; price: string; big:
 
 function Quoted({ label, text }: { label: string; text: string }) {
   return (
-    <div className="mt-4 rounded-[14px] bg-sunken p-3.5">
-      <p className="text-[13px] text-fg-2">{label}</p>
-      <p className="mt-0.5 whitespace-pre-line text-[15px] leading-snug text-ink [overflow-wrap:anywhere]">{text}</p>
+    <div className="mt-4 rounded-[14px] bg-sunken p-3 sm:p-3.5">
+      <p className="text-[12.5px] sm:text-[13px] text-fg-2">{label}</p>
+      <p className="mt-0.5 whitespace-pre-line text-[14px] sm:text-[15px] leading-snug text-ink [overflow-wrap:anywhere]">{text}</p>
     </div>
   );
 }
 
 function Confirm({ question, yes, pending, onYes, onNo }: { question: string; yes: string; pending: boolean; onYes: () => void; onNo: () => void }) {
   return (
-    <div role="group" aria-label={question} className="mt-3 rounded-[16px] bg-sunken/70 p-4">
-      <p className="text-[14.5px] font-medium leading-snug text-ink">{question}</p>
+    <div role="group" aria-label={question} className="mt-3 rounded-[16px] bg-sunken/70 p-3 sm:p-4">
+      <p className="text-[14px] sm:text-[14.5px] font-medium leading-snug text-ink">{question}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" disabled={pending} onClick={onYes} className="press inline-flex min-h-11 items-center rounded-full bg-card px-4 text-[14px] font-semibold text-coral ring-1 ring-line-2 disabled:opacity-60">
+        <button type="button" disabled={pending} onClick={onYes} className="hit relative press inline-flex min-h-9 sm:min-h-11 items-center rounded-full bg-card px-4 text-[13px] sm:text-[14px] font-semibold text-coral ring-1 ring-line-2 disabled:opacity-60">
           {yes}
         </button>
-        <button type="button" disabled={pending} onClick={onNo} className="press inline-flex min-h-11 items-center rounded-full px-4 text-[14px] font-semibold text-ink disabled:opacity-60">
+        <button type="button" disabled={pending} onClick={onNo} className="hit relative press inline-flex min-h-9 sm:min-h-11 items-center rounded-full px-4 text-[13px] sm:text-[14px] font-semibold text-ink disabled:opacity-60">
           Voltar
         </button>
       </div>
@@ -350,14 +350,14 @@ function Confirm({ question, yes, pending, onYes, onNo }: { question: string; ye
 function NextStep({ status, href }: { status: QuoteStatus; href: string | null }): ReactNode {
   const other = (
     <Link href="/buscar" className={status === "REFUSED" || !href ? main : soft}>
-      <Search className="size-[18px]" /> Procurar outra loja
+      <Search className="size-4 sm:size-[18px]" /> Procurar outra loja
     </Link>
   );
-  if (status === "REFUSED" || !href) return <div className="mt-5 grid">{other}</div>;
+  if (status === "REFUSED" || !href) return <div className="mt-4 sm:mt-5 grid">{other}</div>;
   return (
-    <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+    <div className="mt-4 sm:mt-5 grid gap-2.5 sm:grid-cols-2">
       <Link href={href} className={main}>
-        <StoreIcon className="size-[18px]" /> Ver a loja
+        <StoreIcon className="size-4 sm:size-[18px]" /> Ver a loja
       </Link>
       {other}
     </div>

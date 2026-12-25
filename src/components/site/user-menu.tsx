@@ -26,7 +26,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
 /** Links da conta (usados no menu do desktop e na gaveta do celular) */
 export function AccountLinks({ user, onNavigate }: { user: NonNullable<SiteUser>; onNavigate?: () => void }) {
   const item =
-    "flex h-11 items-center gap-3 rounded-[10px] px-3 text-[14.5px] text-fg transition-colors hover:bg-hover hover:text-ink [&_svg]:size-[18px] [&_svg]:text-fg-2";
+    "flex h-11 items-center gap-3 rounded-[10px] px-3 text-[14px] sm:text-[14.5px] text-fg transition-colors hover:bg-hover hover:text-ink [&_svg]:size-[17px] sm:[&_svg]:size-[18px] [&_svg]:text-fg-2";
   return (
     <div className="grid gap-0.5">
       <Link href="/perfil" className={item} onClick={onNavigate}>

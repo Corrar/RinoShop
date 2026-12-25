@@ -10,10 +10,10 @@ export default function SearchLoading() {
       </div>
       {/* abas Lojas | Itens */}
       <div className="-mx-4 flex border-b border-line sm:-mx-6 md:mt-3 lg:mx-0 lg:w-[420px]">
-        <div className="grid h-12 flex-1 place-items-center">
+        <div className="grid h-11 flex-1 sm:h-12 place-items-center">
           <Bone className="h-4 w-14 rounded-[4px]" />
         </div>
-        <div className="grid h-12 flex-1 place-items-center">
+        <div className="grid h-11 flex-1 sm:h-12 place-items-center">
           <Bone className="h-4 w-12 rounded-[4px]" />
         </div>
       </div>

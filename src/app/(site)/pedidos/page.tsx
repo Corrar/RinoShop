@@ -156,7 +156,7 @@ export default async function OrdersPage() {
             <section key={g.label} className="grid gap-2" aria-label={g.label}>
               <Label>{g.label}</Label>
               <ul
-                className="rise divide-y divide-line overflow-hidden rounded-[26px] bg-card shadow-float"
+                className="rise divide-y divide-line overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float"
                 style={{ "--d": gi + 1 } as CSSProperties}
               >
                 {g.items.map((o) => (
@@ -167,7 +167,7 @@ export default async function OrdersPage() {
           ))}
 
           {past.length > 0 && (
-            <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 pt-1 text-[12.5px] leading-snug text-fg-3">
+            <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 pt-1 text-[12px] sm:text-[12.5px] leading-snug text-fg-3">
               <span className="max-w-[440px]">
                 {orders.length >= ORDER_HISTORY_LIMIT ? `Mostrando os ${ORDER_HISTORY_LIMIT} pedidos mais recentes. ` : ""}
                 Remover do histórico não cancela o pedido nem apaga o registro da loja.
@@ -199,7 +199,7 @@ function GuestOrders() {
           </UnlessDeviceQuotes>
         }
         after={
-          <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
+          <div className="rise overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>
             <RowLink
               href="/entrar?next=%2Fpedidos"
               icon={<UserRound />}
@@ -222,14 +222,14 @@ function GuestOrders() {
  */
 function Page({ caption, aside, children }: { caption: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[680px] px-4 pb-12 pt-5 sm:px-6 md:pt-10 lg:max-w-[1120px] lg:px-10 lg:pt-12">
+    <div className="mx-auto w-full max-w-[680px] px-4 pb-12 pt-4 sm:px-6 sm:pt-5 md:pt-10 lg:max-w-[1120px] lg:px-10 lg:pt-12">
       <header className="px-1">
-        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px] lg:text-[36px]">Pedidos</h1>
-        <p className="mt-1 text-[14px] text-fg-2 lg:text-[15px]">{caption}</p>
+        <h1 className="text-[22px] sm:text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[32px] lg:text-[36px]">Pedidos</h1>
+        <p className="mt-1 text-[13px] sm:text-[14px] text-fg-2 lg:text-[15px]">{caption}</p>
       </header>
-      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">{children}</div>
-        {aside && <aside className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:sticky lg:top-24">{aside}</aside>}
+      <div className="mt-4 sm:mt-5 grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 lg:mt-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">{children}</div>
+        {aside && <aside className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 lg:sticky lg:top-24">{aside}</aside>}
       </div>
     </div>
   );
@@ -237,7 +237,7 @@ function Page({ caption, aside, children }: { caption: string; aside?: ReactNode
 
 function Label({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h2 id={id} className="px-1 text-[14px] font-semibold text-fg-2">
+    <h2 id={id} className="px-1 text-[13px] sm:text-[14px] font-semibold text-fg-2">
       {children}
     </h2>
   );
@@ -246,8 +246,8 @@ function Label({ children, id }: { children: ReactNode; id?: string }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col-reverse items-center px-2 text-center first:pl-0 last:pr-0">
-      <dt className="mt-0.5 text-[12.5px] text-fg-2">{label}</dt>
-      <dd className="truncate text-[19px] font-bold tabular-nums tracking-[-0.02em] text-ink sm:text-[22px]">{value}</dd>
+      <dt className="mt-0.5 text-[12px] sm:text-[12.5px] text-fg-2">{label}</dt>
+      <dd className="truncate text-[16px] font-bold tabular-nums tracking-[-0.02em] text-ink sm:text-[22px]">{value}</dd>
     </div>
   );
 }
@@ -258,14 +258,14 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
   const service = kindOf(o) === "service";
   return (
     <article
-      className="rise relative overflow-hidden rounded-[28px] bg-card p-5 shadow-float sm:p-6"
+      className="rise relative overflow-hidden rounded-[20px] sm:rounded-[28px] bg-card p-3.5 shadow-float sm:p-6"
       style={{ "--d": d } as CSSProperties}
     >
       <div className="flex items-center gap-3">
-        <StoreLogo name={o.store.name} logoUrl={o.store.logoUrl} color={o.store.brandColor} size={48} />
+        <StoreLogo name={o.store.name} logoUrl={o.store.logoUrl} color={o.store.brandColor} size={48} className="max-sm:!size-10" />
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[16px] font-semibold text-ink">{o.store.name}</p>
-          <p className="mt-0.5 text-[13px] text-fg-2">
+          <p className="truncate text-[15px] sm:text-[16px] font-semibold text-ink">{o.store.name}</p>
+          <p className="mt-0.5 text-[12.5px] sm:text-[13px] text-fg-2">
             {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
             {o.mode && <> · {modeText(o)}</>}
             {isScheduled(o) && <> · para {orderSlotText(o)}</>}
@@ -277,22 +277,22 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
         </span>
       </div>
 
-      <p className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
+      <p className="mt-3.5 sm:mt-5 text-[18px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
         {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
       </p>
 
       <OrderSteps status={o.status} mode={o.mode} service={service} className="mt-3" />
 
-      <div className="mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-4">
-        <p className="min-w-0 truncate text-[14px] text-fg-2">{itemsLine(o)}</p>
-        <p className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</p>
+      <div className="mt-3.5 sm:mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-3 sm:pt-4">
+        <p className="min-w-0 truncate text-[13px] sm:text-[14px] text-fg-2">{itemsLine(o)}</p>
+        <p className="shrink-0 text-[14px] sm:text-[15px] font-semibold tabular-nums text-ink">{orderTotalText(o, true)}</p>
       </div>
 
       <Link
         href={`/pedido/${o.id}`}
-        className="mt-4 inline-flex h-12 w-full items-center justify-center gap-1 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98]"
+        className="mt-3 sm:mt-4 inline-flex h-11 sm:h-12 w-full items-center justify-center gap-1 rounded-full bg-ink text-[14.5px] sm:text-[15px] font-semibold text-on-ink transition-transform active:scale-[.98]"
       >
-        Acompanhar pedido <ChevronRight className="size-[18px]" />
+        Acompanhar pedido <ChevronRight className="size-4 sm:size-[18px]" />
       </Link>
     </article>
   );
@@ -306,29 +306,29 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
   const cancelled = o.status === "CANCELLED";
   const service = kindOf(o) === "service";
   return (
-    <li className={cn("group relative px-4 py-4 sm:px-5", app && "transition-colors hover:bg-sunken/50")}>
+    <li className={cn("group relative px-3.5 py-3 sm:px-5 sm:py-4", app && "transition-colors hover:bg-sunken/50")}>
       {/* a linha toda abre o pedido; os botões ficam por cima */}
       {app && (
         <Link href={`/pedido/${o.id}`} className="absolute inset-0" aria-label={`Detalhes do pedido ${orderNumber(o.number)} — ${o.store.name}`} />
       )}
-      <div className="pointer-events-none relative flex gap-3.5">
+      <div className="pointer-events-none relative flex gap-3 sm:gap-3.5">
         <StoreLogo
           name={o.store.name}
           logoUrl={o.store.logoUrl}
           color={o.store.brandColor}
           size={46}
-          className={cn("shrink-0", !live && "grayscale")}
+          className={cn("shrink-0 max-sm:!size-10", !live && "grayscale")}
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
-            <p className={cn("truncate text-[15.5px] font-semibold", live ? "text-ink" : "text-fg-2")}>{o.store.name}</p>
-            <p className={cn("flex shrink-0 items-center text-[15px] font-semibold tabular-nums", cancelled ? "text-fg-3 line-through" : "text-ink")}>
+            <p className={cn("truncate text-[14px] sm:text-[15.5px] font-semibold", live ? "text-ink" : "text-fg-2")}>{o.store.name}</p>
+            <p className={cn("flex shrink-0 items-center text-[14px] sm:text-[15px] font-semibold tabular-nums", cancelled ? "text-fg-3 line-through" : "text-ink")}>
               {orderTotalText(o, true)}
               {app && <ChevronRight className="-mr-1 ml-0.5 size-4 self-center text-fg-3" />}
             </p>
           </div>
-          <p className="mt-0.5 truncate text-[13.5px] text-fg-2">{itemsLine(o)}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-fg-3">
+          <p className="mt-0.5 truncate text-[12.5px] sm:text-[13.5px] text-fg-2">{itemsLine(o)}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[12px] sm:text-[12.5px] text-fg-3">
             {app ? (
               <>
                 {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
@@ -343,7 +343,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
             {o.deliveryCharged == null && o.mode === "DELIVERY" && !cancelled && <> · + {service ? "deslocamento" : "entrega"}</>}
           </p>
 
-          <div className="mt-3 flex items-center gap-1.5 sm:gap-2">
+          <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-2.5 sm:flex-nowrap sm:gap-2">
             {app ? (
               <TagPill size="sm" muted={cancelled} className={cn("min-w-0", cancelled && "!border-coral/40 !text-coral")}>
                 {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
@@ -357,13 +357,13 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
             {live ? (
               <Link
                 href={`/loja/${o.store.slug}?pedido=${o.id}`}
-                className="pointer-events-auto relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] sm:px-3.5 font-semibold text-on-ink transition-transform active:scale-[.96]"
+                className="hit pointer-events-auto relative ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 text-[12.5px] sm:px-3.5 sm:text-[13px] font-semibold text-on-ink transition-transform active:scale-[.96]"
               >
                 <RotateCcw className="size-3.5" strokeWidth={2.6} />
                 Pedir de novo
               </Link>
             ) : (
-              <span className="shrink-0 text-[12.5px] text-fg-3">Loja indisponível</span>
+              <span className="ml-auto shrink-0 text-[12px] sm:text-[12.5px] text-fg-3">Loja indisponível</span>
             )}
             <DeleteOrderButton orderId={o.id} className="pointer-events-auto relative -my-1 -mr-2 shrink-0" />
           </div>
@@ -378,8 +378,8 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
 /** "Como foi?": cada estrela abre a avaliação da loja com a nota já marcada */
 function RateStrip({ orderId, slug, name }: { orderId: string; slug: string; name: string }) {
   return (
-    <div className="pointer-events-auto relative mt-3 flex items-center justify-between gap-3 rounded-[14px] bg-sunken/70 py-1.5 pl-3 pr-1.5">
-      <span className="min-w-0 truncate text-[13px] text-fg-2">
+    <div className="pointer-events-auto relative mt-2.5 sm:mt-3 flex items-center justify-between gap-3 rounded-[14px] bg-sunken/70 py-1 sm:py-1.5 pl-3 pr-1.5">
+      <span className="min-w-0 truncate text-[12.5px] sm:text-[13px] text-fg-2">
         <b className="font-semibold text-ink">Como foi?</b>
       </span>
       <span className="flex shrink-0" role="group" aria-label={`Avaliar ${name}`}>
@@ -388,7 +388,7 @@ function RateStrip({ orderId, slug, name }: { orderId: string; slug: string; nam
             key={n}
             href={storeReviewHref(slug, orderId, n)}
             aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
-            className="group/star grid size-8 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
+            className="hit-y group/star relative grid size-8 place-items-center rounded-full transition-transform duration-200 ease-spring hover:scale-125 active:scale-90"
           >
             <Star className="size-[18px] fill-transparent text-amber transition-colors group-hover/star:fill-amber" strokeWidth={2} />
           </Link>
@@ -420,7 +420,7 @@ function HowItWorks() {
   ];
   return (
     <Card className="rise" title="Como funciona">
-      <ul className="grid max-w-[460px] gap-5">
+      <ul className="grid max-w-[460px] gap-4 sm:gap-5">
         {steps.map((s, i) => (
           <Insight key={s.tag} tag={s.tag} title={s.title} caption={s.caption} d={i + 1} className="lg:grid-cols-1 lg:gap-y-2" />
         ))}

@@ -33,7 +33,7 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
 
   if (state === "unsupported")
     return (
-      <button type="button" disabled className="h-12 w-full rounded-[14px] bg-sunken text-[15px] font-semibold text-fg-3">
+      <button type="button" disabled className="h-11 sm:h-12 w-full rounded-[14px] bg-sunken text-[14.5px] sm:text-[15px] font-semibold text-fg-3">
         Indisponível no momento
       </button>
     );
@@ -79,7 +79,7 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
 
   return (
     <div>
-      <p className="mb-2 text-center text-[13px] text-fg-2">Indisponível no momento</p>
+      <p className="mb-2 text-center text-[12.5px] sm:text-[13px] text-fg-2">Indisponível no momento</p>
       <button
         type="button"
         data-autofocus
@@ -87,14 +87,14 @@ export function StockAlertButton({ productId, toast }: { productId: string; toas
         disabled={state === "busy"}
         aria-pressed={on}
         className={cn(
-          "press flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-colors disabled:opacity-60",
+          "press flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[14.5px] sm:text-[15px] font-semibold transition-colors disabled:opacity-60",
           on ? "bg-mint-soft text-[#2e7d4f] hover:bg-mint-soft/80" : "bg-ink text-on-ink hover:brightness-110",
         )}
       >
-        {on ? <BellRing className="size-5" aria-hidden /> : <Bell className="size-5" aria-hidden />}
+        {on ? <BellRing className="size-[18px] sm:size-5" aria-hidden /> : <Bell className="size-[18px] sm:size-5" aria-hidden />}
         {on ? "Vamos avisar quando voltar" : "Avise-me quando voltar"}
       </button>
-      {on && <p className="mt-2 text-center text-[12.5px] text-fg-3">Toque de novo para cancelar.</p>}
+      {on && <p className="mt-2 text-center text-[12px] sm:text-[12.5px] text-fg-3">Toque de novo para cancelar.</p>}
     </div>
   );
 }
