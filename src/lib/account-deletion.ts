@@ -130,6 +130,9 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
     await tx.referral.deleteMany({ where: { friendId: userId } });
     await tx.referralLink.deleteMany({ where: { userId } });
 
+    // pedidos de orçamento: saem inteiros, com as fotos (não são venda, não há o que guardar)
+    await tx.quote.deleteMany({ where: { userId } });
+
     // equipe de loja: perde o acesso e o nome sai do histórico das entregas
     await tx.order.updateMany({ where: { courier: { userId }, status: { in: ["NEW", "ACCEPTED", "READY"] } }, data: { courierId: null } });
     await tx.storeStaff.updateMany({ where: { userId }, data: { userId: null, name: "Pessoa da equipe", removedAt: new Date() } });

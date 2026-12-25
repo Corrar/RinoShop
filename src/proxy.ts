@@ -77,5 +77,5 @@ function withAppCookie(response: NextResponse, on: boolean) {
 export const config = {
   // páginas; fora: API, arquivos do Next, imagens otimizadas e qualquer arquivo com extensão
   // + APIs que levam id/termo na URL (a checagem do byte nulo); upload e demais APIs ficam de fora
-  matcher: ["/((?!api/|_next/static|_next/image|_vercel|.*\\.[a-z0-9]+$).*)", "/api/pedido/:path*", "/api/loja/:path*", "/api/search"],
+  matcher: ["/((?!api/|_next/static|_next/image|_vercel|.*\\.[a-z0-9]+$).*)", "/api/pedido/:path*", "/api/orcamento/:path*", "/api/loja/:path*", "/api/search"],
 };

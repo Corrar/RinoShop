@@ -81,13 +81,21 @@ export async function saveUpload(file: File): Promise<string> {
   return saveImageBytes(new Uint8Array(await file.arrayBuffer()));
 }
 
-/** Guarda uma imagem já baixada (ex.: foto de post do Instagram), com a mesma conferência e otimização do envio */
-export async function saveImageBytes(raw: Uint8Array): Promise<string> {
+/**
+ * Confere e otimiza uma imagem sem guardar: tudo que saveUpload e saveImageBytes guardam é público,
+ * então foto privada (pedido de orçamento) usa só esta parte e fica na tabela dela.
+ */
+export async function prepareImage(raw: Uint8Array): Promise<{ bytes: Uint8Array; type: string }> {
   if (raw.length === 0) throw new UploadError("O arquivo está vazio.");
   if (raw.length > MAX_UPLOAD_BYTES) throw new UploadError(`Imagem muito grande (máx. ${MAX_UPLOAD_TEXT}).`);
   const sniffed = sniffImageType(raw);
   if (!sniffed || !ALLOWED_TYPES[sniffed]) throw new UploadError("Formato não suportado. Use PNG, JPG, WEBP ou GIF.");
-  const { bytes, type } = await optimizeImage(raw, sniffed);
+  return optimizeImage(raw, sniffed);
+}
+
+/** Guarda uma imagem já baixada (ex.: foto de post do Instagram), com a mesma conferência e otimização do envio */
+export async function saveImageBytes(raw: Uint8Array): Promise<string> {
+  const { bytes, type } = await prepareImage(raw);
   const ext = ALLOWED_TYPES[type];
   const name = `${randomUUID()}.${ext}`;
   const mode = driver();

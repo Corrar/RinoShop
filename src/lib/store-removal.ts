@@ -6,6 +6,9 @@ import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 import { disconnectInstagram } from "./instagram/sync";
 import { cancelOrderWhere } from "./orders";
 import { notifyCourier, notifyOrderStatus } from "./push";
+import { notifyQuoteCustomer } from "./quote-notify";
+import { closeOpenQuotes } from "./quotes";
+import { OPEN_QUOTE_STATUS } from "./quote";
 import { disconnectStoreWhatsApp } from "./whatsapp/connect";
 
 const LEFT = "A loja saiu do Vitraa.";
@@ -72,7 +75,7 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
 
 /**
  * O que vai para fora do banco quando a loja sai (depois da resposta, ou na faxina diária): cliente
- * e entregador ficam sabendo do cancelamento, o atendimento sai do Google Agenda e, por último, as
+ * e entregador ficam sabendo do cancelamento, os orçamentos abertos são encerrados com aviso, o atendimento sai do Google Agenda e, por último, as
  * contas ligadas (Google, WhatsApp e Instagram) são desconectadas: não fica acesso guardado de
  * ex-lojista, o robô para de responder e o número serve para outra loja. A ordem importa: o aviso
  * pelo WhatsApp usa a conexão da loja. Nunca lança.
@@ -80,6 +83,13 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
 export async function finishStoreRemoval(storeIds: string[], cancelledOrders: string[]): Promise<void> {
   await Promise.all(cancelledOrders.flatMap((id) => [notifyOrderStatus(id), notifyCourier(id, "CANCELLED")]));
   for (const id of cancelledOrders) await syncOrderToGoogle(id);
+  for (const storeId of storeIds) {
+    const quotes = await closeOpenQuotes(storeId, LEFT).catch((e) => {
+      console.error("loja fechada: orçamentos abertos", storeId, e);
+      return [];
+    });
+    await Promise.all(quotes.map((id) => notifyQuoteCustomer(id)));
+  }
   for (const id of storeIds)
     for (const disconnect of [disconnectGoogleCalendar, disconnectStoreWhatsApp, disconnectInstagram])
       await disconnect(id).catch((e) => console.error("loja fechada: desconectar", id, e));
@@ -89,7 +99,7 @@ export async function finishStoreRemoval(storeIds: string[], cancelledOrders: st
 const SWEEP_AFTER_MS = 60 * 60 * 1000;
 
 /**
- * Faxina diária: loja excluída que ainda tem pedido aberto ou conta conectada (o passo depois da
+ * Faxina diária: loja excluída que ainda tem pedido ou orçamento aberto, ou conta conectada (o passo depois da
  * resposta não rodou, ou um cancelamento falhou). Devolve quantas lojas precisaram.
  */
 export async function sweepClosedStores(now = new Date()): Promise<number> {
@@ -98,6 +108,7 @@ export async function sweepClosedStores(now = new Date()): Promise<number> {
       deletedAt: { lt: new Date(now.getTime() - SWEEP_AFTER_MS) },
       OR: [
         { orders: { some: { status: { in: OPEN_ORDER_STATUS } } } },
+        { quotes: { some: { status: { in: OPEN_QUOTE_STATUS } } } },
         { googleCalendar: { isNot: null } },
         { whatsappApi: { isNot: null } },
         { instagramConnection: { isNot: null } },
