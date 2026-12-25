@@ -311,7 +311,7 @@ function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; user
                   {progressText(c, c.rules, label)}
                 </p>
               </Link>
-              {wallet && c.rules.enabled && c.store.ownerId !== userId && <GoogleWalletButton storeId={c.store.id} className="mt-3" />}
+              {wallet && c.rules.enabled && c.store.ownerId !== userId && <GoogleWalletButton storeId={c.store.id} asked={Boolean(c.walletGoogleAt)} saved={Boolean(c.walletSavedAt)} className="mt-3" />}
             </li>
           );
         })}

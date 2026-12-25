@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { resolveLook } from "@/lib/loyalty-look";
+import { resolveLook, walletLook } from "@/lib/loyalty-look";
 import { loyaltyLookSelect } from "@/lib/loyalty-server";
 import { recordError } from "@/lib/monitoring";
 import { readStampsToken, stampsVersion } from "@/lib/wallet-stamps";
@@ -21,11 +21,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/wallet/stamps/[
   });
   if (!card || card.store.deletedAt || card.store.status === "DELETED") return notFound();
   const s = card.store;
-  const look = resolveLook(s);
-  const version = stampsVersion({ stamps: card.stamps, rewards: card.rewards, goal: s.loyaltyGoal, look, logoUrl: s.logoUrl });
+  const look = walletLook(resolveLook(s));
+  const version = stampsVersion({ stamps: card.stamps, rewards: card.rewards, goal: s.loyaltyGoal, look, logoUrl: s.logoUrl, coverUrl: s.coverUrl });
   if (version !== read.version) return notFound();
   try {
-    return await stampsImage({ look, goal: s.loyaltyGoal, stamps: card.stamps, rewardReady: card.rewards > 0, logoUrl: s.logoUrl });
+    return await stampsImage({ look, goal: s.loyaltyGoal, stamps: card.stamps, rewardReady: card.rewards > 0, logoUrl: s.logoUrl, coverUrl: s.coverUrl });
   } catch (e) {
     await recordError({
       source: "SERVER",

@@ -6,9 +6,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { exportPKCS8, generateKeyPair } from "jose";
 import { db } from "@/lib/db";
 import { resetWalletToken, WalletError, walletObjectId } from "@/lib/google-wallet";
-import { addCardToGoogleWallet, deactivateWalletCards, syncWalletCard, syncWalletStore } from "@/lib/google-wallet-sync";
+import { addCardToGoogleWallet, deactivateWalletCards, syncWalletCard, syncWalletStore, walletCardSaved } from "@/lib/google-wallet-sync";
 import { awardStamp } from "@/lib/loyalty-server";
 import { advanceOrder } from "@/lib/orders";
+import { rateLimitStoreKey } from "@/lib/rate-limit";
 
 const NAME = "Teste Vitest wallet";
 const ISSUER = "3388000000012345678";
@@ -117,6 +118,81 @@ describe("addCardToGoogleWallet", () => {
     vi.stubEnv("GOOGLE_WALLET_PRIVATE_KEY", "");
     await expect(addCardToGoogleWallet(user.id, store.id)).rejects.toThrow("A Carteira do Google ainda não está disponível.");
     expect(google()).toHaveLength(0);
+  });
+});
+
+describe("walletCardSaved (o Google diz se o cliente salvou mesmo)", () => {
+  const objectGet = (json: (sent: Record<string, unknown>) => unknown, status = 200) => {
+    const sent = JSON.parse(google().find((x) => x.method === "POST" && x.url.endsWith("/loyaltyObject"))!.body);
+    respond = (c) =>
+      c.url.includes("oauth2.googleapis.com/token")
+        ? { status: 200, json: { access_token: "at", expires_in: 3600 } }
+        : c.method === "GET" && c.url.includes("/loyaltyObject/")
+          ? { status, json: json(sent) }
+          : { status: 200, json: {} };
+    calls = [];
+  };
+
+  it("nunca pediu para salvar: não está, e nem pergunta ao Google", async () => {
+    expect(await walletCardSaved(user.id, store.id)).toBe(false);
+    expect(google()).toHaveLength(0);
+  });
+
+  it("abriu a página do Google e desistiu: não está", async () => {
+    await addCardToGoogleWallet(user.id, store.id);
+    expect((await card())?.walletSavedAt).toBeNull();
+    objectGet((o) => ({ ...o, hasUsers: false }));
+    expect(await walletCardSaved(user.id, store.id)).toBe(false);
+  });
+
+  it("salvou → guarda a data; tirou → apaga; Google fora do ar → vale o que estava guardado", async () => {
+    await addCardToGoogleWallet(user.id, store.id);
+    objectGet((o) => ({ ...o, hasUsers: true }));
+    expect(await walletCardSaved(user.id, store.id)).toBe(true);
+    expect((await card())?.walletSavedAt).toBeInstanceOf(Date);
+    const on = respond;
+    respond = (c) => (c.url.includes("oauth2") ? on(c) : { status: 503, json: {} });
+    expect(await walletCardSaved(user.id, store.id)).toBe(true);
+    respond = (c) => (c.method === "GET" ? { status: 200, json: { hasUsers: false } } : on(c));
+    expect(await walletCardSaved(user.id, store.id)).toBe(false);
+    expect((await card())?.walletSavedAt).toBeNull();
+  });
+
+  it("cartão salvo com o desenho antigo: reenvia a classe e o cartão; de novo na mesma hora, só o cartão; com o atual, não mexe", async () => {
+    await addCardToGoogleWallet(user.id, store.id);
+    await db.rateLimit.deleteMany({ where: { key: rateLimitStoreKey(`wallet-resync:${store.id}`) } });
+    objectGet((o) => ({ ...o, hasUsers: true }));
+    await walletCardSaved(user.id, store.id);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(google().some((x) => x.method !== "GET")).toBe(false);
+    respond = ((prev) => (c: Call) => (c.method === "GET" && c.url.includes("/loyaltyObject/") ? { status: 200, json: { hasUsers: true, heroImage: { sourceUri: { uri: "https://vitraa.com.br/velha.png" } } } } : prev(c)))(respond);
+    await walletCardSaved(user.id, store.id);
+    await vi.waitFor(() => {
+      expect(google().some((x) => x.method === "PUT" && x.url.includes("/loyaltyClass/"))).toBe(true);
+      expect(google().some((x) => x.method === "PATCH" && x.url.includes("/loyaltyObject/"))).toBe(true);
+    });
+    calls = [];
+    await walletCardSaved(user.id, store.id);
+    await vi.waitFor(() => expect(google().some((x) => x.method === "PATCH")).toBe(true));
+    expect(google().some((x) => x.url.includes("/loyaltyClass/"))).toBe(false);
+    // e o mesmo cartão não fica tentando a cada visita
+    calls = [];
+    await walletCardSaved(user.id, store.id);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(google().some((x) => x.method === "PATCH")).toBe(false);
+  });
+});
+
+describe("classe recusada", () => {
+  it("o Google recusou os detalhes (400): salva sem eles, e o erro fica registrado", async () => {
+    const normal = respond;
+    respond = (c) => (c.url.endsWith("/loyaltyClass") && c.body.includes("detailsTemplateOverride") ? { status: 400, json: {} } : normal(c));
+    const { url } = await addCardToGoogleWallet(user.id, store.id);
+    expect(url).toContain("pay.google.com");
+    const sent = google().filter((x) => x.method === "POST" && x.url.endsWith("/loyaltyClass"));
+    expect(sent).toHaveLength(2);
+    expect(sent[1].body).toContain("cardTemplateOverride");
+    expect(sent[1].body).not.toContain("detailsTemplateOverride");
   });
 });
 

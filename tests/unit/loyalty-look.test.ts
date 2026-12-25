@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DARK_BG, INK, LIGHT_BG, contrastRatio, isHexColor, resolveLook, stampGrid, type LookInput } from "@/lib/loyalty-look";
-import { darkGlow } from "@/lib/loyalty-look";
+import { darkGlow, walletLook, walletStampGrid } from "@/lib/loyalty-look";
 
 const s = (o: Partial<LookInput> = {}): LookInput => ({
   loyaltyCardStyle: null,
@@ -16,6 +16,10 @@ const s = (o: Partial<LookInput> = {}): LookInput => ({
 describe("resolveLook: padrões e quedas", () => {
   it("padrão: visual cor, cor da marca, check sem logo, nome padrão", () =>
     expect(resolveLook(s())).toMatchObject({ style: "color", color: "#EE5641", icon: "check", title: "Cartão fidelidade" }));
+  it("cartão com o mesmo nome da loja vira o nome padrão (o nome não aparece duas vezes)", () => {
+    expect(resolveLook(s({ name: "LUMAÊH", loyaltyCardName: "Lumaeh " })).title).toBe("Cartão fidelidade");
+    expect(resolveLook(s({ name: "LUMAÊH", loyaltyCardName: "Clube Lumaêh" })).title).toBe("Clube Lumaêh");
+  });
   it("logo vira padrão quando a loja tem logo", () => expect(resolveLook(s({ logoUrl: "/x.webp" })).icon).toBe("logo"));
   it("ícone logo sem logo cai em check", () => expect(resolveLook(s({ loyaltyStampIcon: "logo" })).icon).toBe("check"));
   it("valores desconhecidos caem no padrão", () =>
@@ -96,5 +100,35 @@ describe("darkGlow (círculo do visual Escuro)", () => {
       expect(contrastRatio(glow, look.text)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(glow, look.stampEmpty)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("cores na Carteira do Google", () => {
+  const wallet = (color: string, style = "color") => walletLook(resolveLook(s({ loyaltyCardStyle: style, loyaltyCardColor: color, coverUrl: "/c.webp" })));
+  it("cor média ou clara desce no mesmo tom até o texto branco do Google ficar legível", () => {
+    for (const c of ["#6CC4FF", "#C9B8FF", "#FFD23F", "#FF8FB1", "#FF7A45", "#2F855A"])
+      for (const style of ["color", "photo"]) {
+        const l = wallet(c, style);
+        expect(contrastRatio("#FFFFFF", l.background), `${c} ${style}`).toBeGreaterThanOrEqual(4.5);
+        expect(l.text).toBe("#FFFFFF");
+      }
+  });
+  it("cor que já é escura não muda; branco, creme e cinza claro ficam, com selo escuro", () => {
+    expect(wallet("#0B1B45").background).toBe("#0B1B45");
+    for (const c of ["#FFFFFF", "#F1F1EF", "#FAF7F2", "#FFFAF0", "#F5F0E6", "#FFF5F7", "#EBF4FF", "#F8FAFC", "#FFFEFE"]) expect(wallet(c)).toMatchObject({ background: c, text: INK, stampFill: INK });
+  });
+  it("visuais claro e escuro seguem como no app", () => {
+    for (const style of ["light", "dark"]) {
+      const l = resolveLook(s({ loyaltyCardStyle: style }));
+      expect(walletLook(l)).toEqual(l);
+    }
+  });
+  it("a grade da faixa cabe todos os selos, de 3 a 30", () => {
+    for (let g = 3; g <= 30; g++) {
+      const { rows, perRow } = walletStampGrid(g);
+      expect(rows * perRow).toBeGreaterThanOrEqual(g);
+      expect((rows - 1) * perRow).toBeLessThan(g);
+    }
+    expect(walletStampGrid(10)).toEqual({ rows: 2, perRow: 5 });
   });
 });

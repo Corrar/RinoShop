@@ -102,7 +102,7 @@ export default async function StoreCardPage(props: PageProps<"/loja/[slug]/carta
         <div className="mt-6 grid gap-3">
           {!isOwner && !isStaff && rules.enabled && walletOpenTo(user.role) && (
             <>
-              <GoogleWalletButton storeId={store.id} />
+              <GoogleWalletButton storeId={store.id} asked={Boolean(card?.walletGoogleAt)} saved={Boolean(card?.walletSavedAt)} />
               {store.latitude != null && store.address.trim() && <NearbyHint />}
             </>
           )}

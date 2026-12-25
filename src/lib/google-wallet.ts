@@ -78,6 +78,8 @@ export type WalletCard = {
   rewards: number;
   /** "1 Bolo de pote de ninho" */
   rewardLine: string;
+  /** "Faltam 3 compras para ganhar …" */
+  progressLine: string;
   /** "A cada 8 compras, ganhe …" */
   rulesLine: string;
   /** faixa de selos (imagem pública assinada, sem dado pessoal) */
@@ -87,7 +89,9 @@ export type WalletCard = {
 };
 
 const text = (id: string, header: string, body: string) => ({ id, header, body });
-const field = (id: string) => ({ firstValue: { fields: [{ fieldPath: `object.textModulesData['${id}']` }] } });
+const path = (fieldPath: string) => ({ firstValue: { fields: [{ fieldPath }] } });
+const field = (id: string) => path(`object.textModulesData['${id}']`);
+const PAUSED = "Programa pausado pela loja";
 
 export function buildClass(s: WalletStore): Record<string, unknown> {
   return {
@@ -100,28 +104,33 @@ export function buildClass(s: WalletStore): Record<string, unknown> {
     countryCode: "BR",
     accountNameLabel: "Cliente",
     multipleDevicesAndHoldersAllowedStatus: "ONE_USER_ALL_DEVICES",
-    // frente do cartão: Selos | Faltam em cima, Cliente | Prêmios embaixo
     classTemplateInfo: {
-      cardTemplateOverride: {
-        cardRowTemplateInfos: [
-          { twoItems: { startItem: field("selos"), endItem: field("faltam") } },
-          { twoItems: { startItem: field("cliente"), endItem: field("premios") } },
-        ],
+      // frente do cartão: Selos | Prêmio (e a faixa de selos, que é a imagem do objeto)
+      cardTemplateOverride: { cardRowTemplateInfos: [{ twoItems: { startItem: field("selos"), endItem: field("premio") } }] },
+      // detalhes: só o que a frente não diz (a lista padrão do Google repetia tudo)
+      detailsTemplateOverride: {
+        detailsItemInfos: [
+          ...(s.paused ? [path("class.textModulesData['aviso']")] : []),
+          field("progresso"),
+          field("regra"),
+          path("object.linksModuleData.uris['pedir']"),
+          path("class.linksModuleData.uris['cartao']"),
+        ].map((item) => ({ item })),
       },
     },
+    textModulesData: s.paused ? [text("aviso", "Aviso da loja", PAUSED)] : [],
     // cliente perto da loja: o próprio Google mostra o cartão na tela do celular (ele decide a
     // distância e o texto). Lista vazia apaga o ponto antigo; programa pausado não chama ninguém
     merchantLocations: s.location && !s.paused ? [{ latitude: s.location.lat, longitude: s.location.lng }] : [],
-    linksModuleData: { uris: [{ id: "loja", uri: s.storeUrl, description: "Ver a loja no Vitraa" }] },
+    linksModuleData: { uris: [{ id: "cartao", uri: `${s.storeUrl}/cartao`, description: "Ver o cartão no Vitraa" }] },
     messages: s.paused
-      ? [{ id: "pausado", header: s.name.slice(0, 60), body: "Programa pausado pela loja", messageType: "TEXT" }]
+      ? [{ id: "pausado", header: s.name.slice(0, 60), body: PAUSED, messageType: "TEXT" }]
       : [],
   };
 }
 
 export function buildObject(c: WalletCard): Record<string, unknown> {
   const ready = c.rewards > 0;
-  const left = Math.max(0, c.goal - c.stamps);
   return {
     id: walletObjectId(c.id),
     classId: walletClassId(c.storeId),
@@ -132,10 +141,8 @@ export function buildObject(c: WalletCard): Record<string, unknown> {
     heroImage: { sourceUri: { uri: c.heroUrl }, contentDescription: { defaultValue: { language: "pt-BR", value: `${c.stamps} de ${c.goal} selos` } } },
     textModulesData: [
       text("selos", "Selos", `${ready ? c.goal : c.stamps} de ${c.goal}`),
-      text("faltam", ready ? "Prêmio" : "Faltam", ready ? "Liberado" : left === 1 ? "1 pedido" : `${left} pedidos`),
-      text("cliente", "Cliente", c.firstName.slice(0, 20)),
-      text("premios", "Prêmios", String(c.rewards)),
-      text("premio", "Prêmio", c.rewardLine),
+      text("premio", !ready ? "Prêmio" : c.rewards === 1 ? "Prêmio liberado" : `${c.rewards} prêmios liberados`, c.rewardLine),
+      text("progresso", "Seu progresso", c.progressLine),
       text("regra", "Como funciona", c.rulesLine),
     ],
     linksModuleData: { uris: [{ id: "pedir", uri: c.storeUrl, description: "Fazer pedido no Vitraa" }] },
