@@ -1,6 +1,6 @@
 import { SEARCH_TERM_MAX, isNoiseSearch } from "./search-noise";
 import { isBlockedSearch } from "./search-popular";
-import { STOPWORDS, SYNONYMS, parseIntents, stem, tokenize } from "./search-text";
+import { ROOTS, STOPWORDS, parseIntents, stem, tokenize } from "./search-text";
 import { SERVED_CITIES, servedCityBySlug, type ServedCity } from "./served-cities";
 import { normalize } from "./utils";
 
@@ -76,18 +76,6 @@ export function storeRequestTerm(input: unknown): { term: string; label: string;
   if (isBlockedSearch(joined)) return null;
   if (label.length > SEARCH_TERM_MAX || isNoiseSearch(term) || isBlockedSearch(term) || !contentWords(term).length) return null;
   return { term, label, citySlug: city?.slug ?? null };
-}
-
-/**
- * "pizzaria" → "pizza", "hamburgueria" → "hamburguer": sinônimo da busca em que uma palavra
- * começa com a outra. Os outros sinônimos ficam separados: quem pede açaí não pede sorveteria.
- */
-const ROOTS = new Map<string, string>();
-for (const [key, alts] of SYNONYMS) {
-  for (const alt of alts) {
-    const [short, long] = key.length < alt.length ? [key, alt] : [alt, key];
-    if (short !== long && short.length >= 4 && long.startsWith(short)) ROOTS.set(long, short);
-  }
 }
 
 /** Chave que junta as variações do mesmo pedido ("pizza", "pizzas", "loja de pizza", "pizzaria"); "" = nada a pedir */

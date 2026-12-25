@@ -56,6 +56,8 @@ export type StoreDoc = {
   tagsNorm: string;
   hasPromo: boolean;
   fields: Field[];
+  /** o ramo da loja: nome, tags, "Outro" do cadastro, garagem e palavras-chave da categoria, menos as de MIXED_CATEGORIES */
+  kind: Set<string>;
   products: ProductDoc[];
 };
 
@@ -114,6 +116,9 @@ export function collectWords(text: string, words: Map<string, number>, display: 
 
 /** garagem: também é achada por estas palavras, mesmo sem veículo cadastrado */
 const GARAGE_KEYWORDS = ["garagem de carros", "revenda", "concessionária", "seminovos", "veículos", "carros usados"];
+
+/** Categorias que juntam ramos sem relação: "chaveiro" é palavra-chave de Serviços, mas a loja pode ser um engenheiro */
+const MIXED_CATEGORIES = new Set(["servicos", "outros"]);
 
 /** produtos por loja que entram no índice em memória */
 export const MAX_INDEXED_PRODUCTS = 600;
@@ -271,6 +276,15 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       tagsNorm: normalize(tags.join(" | ")),
       hasPromo: r.products.some((p) => !p.requiresPrescription && p.promoPrice != null && p.promoPrice < p.price),
       fields,
+      kind: new Set(
+        fieldTokens([
+          r.name,
+          ...tags,
+          ...(categoryOther ? [categoryOther] : []),
+          ...(cardRow.sellsVehicles ? GARAGE_KEYWORDS : []),
+          ...[r.category, extraCategory].flatMap((c) => (c && !MIXED_CATEGORIES.has(c.slug) ? splitTags(c.keywords) : [])),
+        ]),
+      ),
       products,
     };
   });

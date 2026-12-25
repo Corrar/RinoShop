@@ -6,7 +6,7 @@ import { normalize } from "./utils";
 import { isNoiseSearch } from "./search-noise";
 import type { ServedCity } from "./served-cities";
 import { storeQuality, toStoreCard, type CategoryLite, type StoreCardData } from "./queries/public";
-import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, SYNONYMS, parseIntents, type SearchIntents } from "./search-text";
+import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, ROOTS, SHOP_WORDS, sameTrade, SYNONYMS, parseIntents, type SearchIntents } from "./search-text";
 import { prettify, getSearchIndex, type Field, type FieldLabel, type StoreDoc, type PopularSearch, type SearchIndex } from "./search-index";
 
 // quem importa de "@/lib/search" continua achando tudo aqui
@@ -90,6 +90,57 @@ function scoreFields(fields: Field[], term: QueryTerm): { score: number; best: F
   return { score: best ? best.score + 0.25 * second : 0, best, hits };
 }
 
+/** Mesma família: "veterinária" e "veterinário", "costureira" e "costura". "chaveiro" e "chuveiro" não são. */
+const sameFamily = (a: string, b: string) => a.length >= 5 && a.slice(0, 5) === b.slice(0, 5);
+
+/** De onde veio o acerto: ramo da loja, item à venda, bairro, carona (palavra de outro ramo) ou nada */
+type Evidence = "kind" | "item" | "place" | "ride" | "none";
+
+function evidenceOf(doc: StoreDoc, t: QueryTerm): Evidence {
+  // "centro" é o bairro, mesmo em quem se chama Mercado Centro
+  if (doc.fields.some((f) => f.label === "hood" && f.tokens.includes(t.stem))) return "place";
+  // palavra que existe na busca foi escrita certo: "chaveiro" não é erro de digitação de "chuveiro"
+  const known = t.matches.get(t.stem) === 1;
+  const alts = SYNONYMS.get(t.stem) ?? [];
+  const near = (tok: string) => tok.startsWith(t.stem) || t.stem.startsWith(tok);
+  const hit = (tok: string) => {
+    if (!t.matches.has(tok)) return false;
+    if (near(tok)) return true;
+    // "serviço" é sinônimo de eletricista e de encanador: não diz qual deles a loja é
+    if (tok === "servico") return !known;
+    return !known || alts.some((a) => tok.startsWith(a));
+  };
+  // no que a própria loja escreveu vale também a mesma família, o sinônimo ao contrário e o ramo com outro nome (frete e carreto)
+  const ownHit = (tok: string) =>
+    hit(tok) || (tok !== "servico" && (sameFamily(t.stem, tok) || !!SYNONYMS.get(tok)?.includes(t.stem) || sameTrade(t.stem, tok)));
+  if ([...doc.kind].some(ownHit)) return "kind";
+  const labels = new Set(doc.fields.filter((f) => f.tokens.some(f.label === "keywords" || f.label === "category" ? hit : ownHit)).map((f) => f.label));
+  if (labels.has("category") || labels.has("tagline")) return "kind";
+  // "Restaurante e pizzaria" na descrição diz o que a loja é; "pastel, pizza e crepe" diz o que ela vende
+  if (doc.fields.some((f) => f.label === "desc" && f.tokens.some((tok) => ROOTS.has(tok) && hit(tok)))) return "kind";
+  if (labels.has("product") || labels.has("productMeta") || labels.has("desc") || labels.has("coupon")) return "item";
+  return labels.has("keywords") ? "ride" : "none";
+}
+
+/**
+ * A loja é mesmo o que a pessoa procurou? Na dúvida, sim. Só não é quando veio de carona numa categoria
+ * que mistura ramos (chaveiro → engenheiro, os dois em Serviços) ou quando a busca é um tipo de loja e
+ * ela só vende o item (pizzaria → pastelaria que tem pizza).
+ */
+function fitsQuery(doc: StoreDoc, terms: QueryTerm[]): boolean {
+  // "serviço de chaveiro": o que importa é o chaveiro
+  const main = terms.length > 1 ? terms.filter((t) => t.stem !== "servico") : terms;
+  const found = main.map((t) => evidenceOf(doc, t));
+  // um dos ramos pedidos já basta: "frete e mudança", "pizza e hambúrguer"
+  if (found.includes("kind")) return true;
+  // "centro" sozinho: a pessoa quer o bairro; "pizza calabresa": quer o item
+  if (found.every((e) => e === "place")) return true;
+  if (found.length > 1 && found.every((e) => e === "item")) return true;
+  const shop = (t: QueryTerm) => SHOP_WORDS.has(t.stem) || (t.matches.get(t.stem) !== 1 && [...SHOP_WORDS].some((w) => termQuality(t.stem, w) >= 0.74));
+  if (found.some((e, i) => e === "ride" || (e === "item" && shop(main[i])))) return false;
+  return found.includes("item");
+}
+
 const MATCH_MIN = 1.5; // pontuação mínima para um termo contar como "encontrado"
 
 export type HighlightPart = { text: string; hit: boolean };
@@ -136,6 +187,8 @@ export type StoreHit = StoreCardData & {
   reason: string | null;
   /** casou só parte dos termos (mostrado como "relacionado") */
   related: boolean;
+  /** é o que a pessoa procurou; false = veio de carona (ver `fitsQuery`) */
+  fits: boolean;
 };
 
 export type CategoryHit = CategoryLite & { id: string; count: number; score: number };
@@ -162,6 +215,8 @@ export type SearchResult = {
   total: number;
   /** quantas do total são só "relacionadas" (casaram parte dos termos) */
   relatedTotal: number;
+  /** alguma loja da cidade é mesmo o que a pessoa procurou, ainda que tenha ficado fora da lista */
+  fit: boolean;
   didYouMean: string | null;
   correctedFrom: string | null;
   tookMs: number;
@@ -324,6 +379,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
       matchedProducts: itemsFrom(s.card.id) ? s.products.slice(0, 3) : [],
       reason: s.reason,
       related: fullCount > 0 && s.coverage < 1,
+      fits: fitsQuery(s.doc, terms),
     };
   });
 
@@ -357,6 +413,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     products: itemHits.slice(0, 12),
     categories: categories.slice(0, 4),
     total: list.length,
+    fit: scored.some((s) => fitsQuery(s.doc, terms)),
     relatedTotal: fullCount > 0 ? list.filter((s) => s.coverage < 1).length : 0,
     didYouMean: null,
     correctedFrom: null,

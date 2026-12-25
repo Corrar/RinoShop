@@ -27,6 +27,9 @@ Pedido: "Pode aplicar todas as melhorias" (a lista de 8 oferecida antes).
 ## C. Crescer
 6. **"Quero essa loja no Vitraa"** quando a busca não acha nada (sem filtro ligado) e na categoria vazia. Um pedido por
    pessoa, termo e cidade (`StoreRequest`, hash do IP como em `SearchLog`). Ruído e palavrão não entram.
+   **Também quando há loja na tela, mas nenhuma do ramo** (texto "Não achou o que procurava?", embaixo dos resultados):
+   categoria que mistura ramos (Serviços e Outros: "chaveiro" traz o engenheiro) ou tipo de loja que só tem o item
+   ("pizzaria" traz a pastelaria que vende pizza). Na dúvida, o botão não aparece. Regra em `fitsQuery` (`src/lib/search.ts`).
 7. **Lista no admin (Buscas): "Lojas que a cidade pede"**: por termo e cidade, quantas pessoas distintas pediram ou
    buscaram sem achar, com texto de convite pronto para copiar. `SearchLog.citySlug` passa a guardar a cidade.
    Mesma retenção das buscas: 90 dias com o código do visitante, 365 no total.
