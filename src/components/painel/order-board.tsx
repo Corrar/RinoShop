@@ -5,7 +5,7 @@ import { splitChoiceNote } from "@/lib/choice-ask";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
 import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrderAction, savePushSubscription, sendTestPush, setAcceptingOrders, setPixPaidAction } from "@/app/painel/pedidos/actions";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
@@ -23,6 +23,7 @@ import { useLocalStore } from "@/components/site/cart/local-store";
 import { raiseSeen } from "./order-seen";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
+import { NotifyHelp } from "./notify-help";
 import { OrderDialog } from "./order-dialog";
 import { PauseDialog } from "./pause-dialog";
 import { resumeText } from "@/lib/order-pause";
@@ -806,44 +807,5 @@ function OrderCard({
         )
       )}
     </article>
-  );
-}
-
-/* --------------------------------- detalhe --------------------------------- */
-
-/** Passo a passo para receber avisos de pedido: iPhone (instalar o app) ou avisos bloqueados */
-function NotifyHelp({ kind, onClose }: { kind: "ios" | "denied"; onClose: () => void }) {
-  const steps =
-    kind === "ios"
-      ? [
-          "No Safari, toque em Compartilhar (o quadrado com a seta para cima).",
-          "Escolha \u201cAdicionar à Tela de Início\u201d e confirme.",
-          "Abra o Vitraa pelo ícone novo, entre em Pedidos e toque em \u201cAtivar avisos\u201d.",
-        ]
-      : [
-          "Android (Chrome): toque no cadeado ao lado do endereço → Permissões → Notificações → Permitir.",
-          "iPhone com o app instalado: Ajustes → Notificações → Vitraa → Permitir Notificações.",
-          "Volte aqui e recarregue a página.",
-        ];
-  return (
-    <div role="region" aria-label="Como receber avisos de pedido" className="relative rounded-[24px] bg-card p-4 pr-12 shadow-float sm:p-5 sm:pr-14">
-      <p className="text-[15px] font-semibold text-ink">
-        {kind === "ios" ? "No iPhone, os avisos só chegam com o Vitraa instalado" : "Os avisos estão bloqueados neste aparelho"}
-      </p>
-      <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-[13.5px] leading-snug text-fg-2">
-        {steps.map((t) => (
-          <li key={t}>{t}</li>
-        ))}
-      </ol>
-      <p className="mt-2 text-[12.5px] text-fg-3">Enquanto isso, deixe esta tela aberta: o pedido novo aparece aqui sozinho.</p>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Fechar"
-        className="absolute right-3 top-3 grid size-9 place-items-center rounded-full text-fg-2 hover:bg-sunken"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
   );
 }

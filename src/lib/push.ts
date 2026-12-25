@@ -1,5 +1,5 @@
 import "server-only";
-import { orderSlotText, slotDay } from "./preferred-slot";
+import { orderSlotDateText, orderSlotText, slotDay } from "./preferred-slot";
 import { isScheduled, reminderOpen, SCHEDULE_PREP_MIN } from "./scheduled-order";
 import { storeClosedMessage } from "./orders";
 import { etaText } from "./made-to-order";
@@ -17,6 +17,7 @@ import { getRewardProduct, loyaltyStoreSelect } from "./loyalty-server";
 import { money } from "./format";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
 import { newOrderItemsText, orderPanelUrl } from "./order-details";
+import { rateLimit, resetRateLimit } from "./rate-limit";
 import { sendOrderStatusWhatsApp } from "./whatsapp/status";
 import { storeKindOf, type StoreKind } from "./verticals";
 
@@ -343,7 +344,51 @@ export async function notifyCustomerCancelled(orderId: string) {
   }
 }
 
-/** Pedido novo: avisa o dono da loja (não deixa erro de push afetar o pedido) */
+/** no máximo este tanto de e-mails de pedido novo por loja por hora */
+const ORDER_EMAILS_PER_HOUR = 20;
+/** por quanto tempo o reenvio do mesmo pedido (conexão ruim, toque repetido) não manda outro e-mail */
+const ORDER_EMAIL_ONCE_SEC = 7 * 86_400;
+
+/**
+ * E-mail de pedido novo para o dono, quando o aviso não chegou a nenhum aparelho da loja. Um por pedido.
+ * Leva só o primeiro nome do cliente; telefone e endereço ficam no painel.
+ */
+async function emailNewOrder(
+  orderId: string,
+  o: {
+    title: string;
+    storeId: string;
+    storeName: string;
+    ownerEmail: string;
+    customerName: string;
+    modeText: string;
+    totalText: string;
+    when: string | null;
+    preorder: boolean;
+    items: Parameters<typeof newOrderItemsText>[0];
+  },
+) {
+  if (!emailEnabled()) return;
+  // antes do limite da loja: o pedido repetido não gasta os e-mails dos outros
+  const once = `order-email-once:${orderId}`;
+  if (!(await rateLimit(once, 1, ORDER_EMAIL_ONCE_SEC)).ok) return;
+  if (!(await rateLimit(`order-email:${o.storeId}`, ORDER_EMAILS_PER_HOUR, 3600)).ok) return;
+  const name = o.customerName.trim().split(/\s+/)[0] || "Um cliente";
+  const mail = buttonEmail({
+    eyebrow: o.storeName,
+    title: o.title,
+    intro: `${name} fez um pedido${o.modeText}. ${o.when ? `Agendado para ${o.when}. ` : ""}${o.preorder ? "É uma encomenda: abra e confirme o prazo. " : ""}Total: ${o.totalText}.`,
+    ...(o.items.length ? { list: { title: "Itens do pedido", items: o.items.map((i) => ({ text: newOrderItemsText([i]) })) } } : {}),
+    button: "Abrir o pedido",
+    url: `${siteUrl()}${orderPanelUrl(orderId)}`,
+    outro: "Dica: ligue os avisos no início do painel para saber de cada pedido novo na hora, mesmo com a tela apagada.",
+  });
+  const subject = `${o.title} · ${o.storeName}`.replace(/\s+/g, " ").slice(0, 150);
+  // não saiu: o reenvio do pedido pode tentar de novo
+  if (!(await sendEmail(o.ownerEmail, subject, mail.html, mail.text, `pedido-${orderId}`))) await resetRateLimit(once);
+}
+
+/** Pedido novo: avisa a loja, por push ou, se ele não chegou a ninguém, por e-mail (erro de envio não afeta o pedido) */
 export async function notifyNewOrder(orderId: string) {
   try {
     const o = await db.order.findUnique({
@@ -357,7 +402,10 @@ export async function notifyNewOrder(orderId: string) {
         leadTimeDays: true,
         preferredSlot: true,
         slotMinutes: true,
-        storeId: true, store: { select: { name: true, state: true, offersServices: true, category: { select: { slug: true } } } },
+        storeId: true,
+        store: {
+          select: { name: true, state: true, offersServices: true, category: { select: { slug: true } }, owner: { select: { email: true, active: true } } },
+        },
       },
     });
     if (!o) return;
@@ -367,12 +415,31 @@ export async function notifyNewOrder(orderId: string) {
     // os itens vão no aviso: a loja já sabe o que preparar antes de abrir o app
     const what = newOrderItemsText(items);
     const when = isScheduled(o) ? orderSlotText({ ...o, tz: storeZone(o.store.state) }) : null;
-    await sendPushToDesk(o.storeId, {
-      title: `${o.leadTimeDays ? "Encomenda nova" : when ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)} · ${o.store.name}`,
+    const title = `${o.leadTimeDays ? "Encomenda nova" : when ? "Pedido agendado" : "Pedido novo"} ${orderNumber(o.number)}`;
+    const push = await sendPushToDesk(o.storeId, {
+      title: `${title} · ${o.store.name}`,
       body: `${when ? `Para ${when}\n` : ""}${o.customerName} · ${mode} · ${orderTotalText({ total: o.total, items }, true)}${what ? `\n${what}` : ""}\n${o.leadTimeDays ? "Toque para confirmar o prazo." : "Toque para ver e aceitar."}`,
       url: orderPanelUrl(orderId),
       tag: "rinoshop-order",
+    }).catch((e) => {
+      console.error("push: pedido novo", e);
+      return { sent: 0 };
     });
+    if (push.sent === 0 && o.store.owner.active && o.store.owner.email) {
+      const place = o.mode === "DELIVERY" ? (service ? " para atendimento no endereço" : " para entrega") : o.mode === "PICKUP" ? (service ? " para atendimento no local" : " para retirada") : "";
+      await emailNewOrder(orderId, {
+        title,
+        storeId: o.storeId,
+        storeName: o.store.name,
+        ownerEmail: o.store.owner.email,
+        customerName: o.customerName,
+        modeText: place,
+        totalText: orderTotalText({ total: o.total, items }),
+        when: when && orderSlotDateText(o),
+        preorder: Boolean(o.leadTimeDays),
+        items,
+      });
+    }
   } catch (e) {
     console.error("push: pedido novo", e);
   }
@@ -440,12 +507,12 @@ export async function remindScheduledDue(orderId: string, now: Date, { retry = f
       const mail = buttonEmail({
         eyebrow: o.store.name,
         title,
-        intro: `${o.customerName} agendou este pedido para ${when}. Abra o painel para ver os itens e começar a preparar.`,
+        intro: `${o.customerName} agendou este pedido para ${orderSlotDateText(o)}. Abra o painel para ver os itens e começar a preparar.`,
         button: "Abrir pedidos",
         url: `${siteUrl()}/painel/pedidos`,
         outro: "Dica: ative os avisos no celular em Painel → Pedidos para ser lembrado por lá.",
       });
-      const mailed = await sendEmail(o.store.owner.email, title, mail.html, mail.text);
+      const mailed = await sendEmail(o.store.owner.email, title, mail.html, mail.text, `hora-${orderId}`);
       if (!mailed && retry && (push.errors > 0 || emailEnabled())) throw new Error("lembrete de pedido agendado: nenhum aviso saiu");
     }
   } catch (e) {

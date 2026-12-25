@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Banknote, BellOff, Bike, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
+import { AlertsCard } from "@/components/painel/alerts-card";
 import { Ring } from "@/components/painel/ring";
 import { SalesCard, type QueueCell } from "@/components/painel/sales-card";
 import { StoreStatusBanner } from "@/components/painel/status-banner";
@@ -102,6 +103,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const weekOrders = today.week.reduce((n, d) => n + d.orders, 0);
   const photoStep = checklist.items.some((i) => i.key === "fotos" && !i.done);
 
+  // nenhum aparelho do dono recebe aviso de pedido
+  const alertsOff = live && !garageOnly && Boolean(pushKey) && devices === 0;
   const attention = attentionItems({
     pixToCheck: today.pixToCheck,
     pixOrderId: today.pixOrderId,
@@ -110,9 +113,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     // serviço vende sem foto, e os primeiros passos já pedem as fotos
     noPhoto: service || photoStep ? 0 : noPhoto,
     pendingPayments: pendingPromos,
-    alertsOff: !garageOnly && Boolean(pushKey) && devices === 0,
     inApp,
-    live,
   });
 
   const promo = promoShortcut(inApp, pendingPromos, activePromos);
@@ -132,8 +133,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const firstName = user.name.split(" ")[0];
 
-  // "Tudo em dia" só quando é verdade: loja no ar, sem passo pendente e sem pedido esperando
-  const allDone = live && checklist.done === checklist.total && today.waiting === 0;
+  // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido esperando
+  const allDone = live && !alertsOff && checklist.done === checklist.total && today.waiting === 0;
   const cells: QueueCell[] = garageOnly
     ? [
         { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
@@ -185,6 +186,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
         billingEnabled={settings.billingEnabled}
         subscription={store.subscription}
       />
+      {/* fica montado mesmo com aparelho inscrito: quem acabou de ligar ainda vê a confirmação */}
+      {live && !garageOnly && pushKey && <AlertsCard off={alertsOff} pushKey={pushKey} />}
 
       {/* a ordem é a da urgência, no celular e na leitura; no computador, duas colunas */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
@@ -377,7 +380,6 @@ function BestSellers({ items, category }: { items: Awaited<ReturnType<typeof get
 
 const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   pix: <Banknote />,
-  avisos: <BellOff />,
   avaliacoes: <Star />,
   esgotados: <PackageX />,
   pagamento: <Megaphone />,

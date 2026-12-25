@@ -44,11 +44,18 @@ export default async function PrivacyPage() {
           no painel, os dois são apagados.
         </li>
         <li>
-          <b>Uso do app:</b> as buscas feitas no app (com conta, ficam ligadas a ela por até 90 dias; sem conta, só com um
-          código derivado do endereço IP, nunca o IP em si; depois disso servem só para estatística e são apagadas em até 1
+          <b>Uso do app:</b> as buscas feitas no app, com a cidade escolhida ou escrita na hora (com conta, ficam ligadas a ela por
+          até 90 dias; sem conta, só com um código derivado do endereço IP, nunca o IP em si; depois disso servem só para estatística e são apagadas em até 1
           ano), as visitas e os cliques nas lojas (WhatsApp, cupons, favoritas,
           destaques), contados por loja e sem identificar você, e, no site, páginas vistas e tempo de carregamento medidos sem
           cookies (Vercel Web Analytics e Speed Insights).
+        </li>
+        <li>
+          <b>Pedidos de loja nova:</b> quando você toca em &ldquo;Quero essa loja no Vitraa&rdquo;, guardamos o que você
+          procurava, a cidade escolhida ou escrita e um código derivado do endereço IP (nunca o IP em si, nem a sua conta), para contar
+          cada pessoa uma vez só. O código é apagado 90 dias depois da última vez que você pediu a mesma loja, e o pedido, em
+          até 1 ano. A comerciantes mostramos
+          só o que foi procurado, a cidade e quantas pessoas procuraram, nunca quem.
         </li>
         <li>
           <b>Segurança e erros:</b> o endereço IP é usado para limitar abusos (excesso de tentativas de login, cadastro e
@@ -79,6 +86,7 @@ export default async function PrivacyPage() {
         </li>
         <li>Mandar avisos no celular (só se você permitir) e e-mails sobre a sua conta.</li>
         <li>Mostrar resultados de busca melhores e métricas de visitas às lojas.</li>
+        <li>Saber que lojas faltam em cada cidade e convidar comerciantes para o app.</li>
         <li>Responder às mensagens enviadas ao atendimento.</li>
         <li>
           Verificar lojas novas antes de aparecerem no app, para proteger os clientes de cadastros falsos (legítimo interesse).

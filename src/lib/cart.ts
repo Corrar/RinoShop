@@ -796,6 +796,50 @@ export function validateCheckout(o: {
   return e;
 }
 
+/** Ordem em que a sacola leva a pessoa ao campo com problema (envio e linha "Falta: …") */
+export const CHECKOUT_FIELDS = ["items", "mode", "name", "phone", "address", "neighborhood", "payment", "changeFor"] as const satisfies readonly (keyof CheckoutErrors)[];
+/** slot: o horário, que a sacola confere à parte */
+export type CheckoutGap = (typeof CHECKOUT_FIELDS)[number] | "slot";
+
+const GAP_WORDS: [Exclude<CheckoutGap, "items">, string][] = [
+  ["name", "seu nome"],
+  ["phone", "seu WhatsApp"],
+  ["address", "rua"],
+  ["neighborhood", "bairro"],
+  ["mode", "como receber"],
+  ["slot", "horário"],
+  ["payment", "forma de pagamento"],
+  ["changeFor", "troco"],
+];
+
+/**
+ * O que ainda impede o envio, numa linha: "Falta: seu nome e WhatsApp". Campo já preenchido (`filled`)
+ * e recusado não "falta": vira "Confira: seu WhatsApp". null = nada a dizer.
+ */
+export function checkoutGapText(gaps: Partial<Record<CheckoutGap, unknown>>, filled: Partial<Record<CheckoutGap, boolean>> = {}, service = false): string | null {
+  const list = (wrong: boolean) => {
+    const keys = GAP_WORDS.filter(([k]) => gaps[k] && (k === "changeFor" || Boolean(filled[k])) === wrong);
+    const words = keys.map(([k, word]) => (k === "mode" && service ? "local do atendimento" : k === "phone" && keys[0][0] === "name" ? "WhatsApp" : word));
+    return words.length > 1 ? `${words.slice(0, -1).join(", ")} e ${words.at(-1)}` : (words[0] ?? "");
+  };
+  const [missing, wrong] = [list(false), list(true)];
+  return [missing && `Falta: ${missing}`, wrong && `Confira: ${wrong}`].filter(Boolean).join(" · ") || null;
+}
+
+/** Etiqueta do bloco "Seus dados" (com o endereço, na entrega): diz o mesmo que a linha "Falta: … · Confira: …" */
+export function checkoutDataTag(gaps: Partial<Record<CheckoutGap, unknown>>, filled: Partial<Record<CheckoutGap, boolean>>): "Falta preencher" | "Confira" | null {
+  const bad = (["name", "phone", "address", "neighborhood"] as const).filter((k) => gaps[k]);
+  if (!bad.length) return null;
+  return bad.every((k) => filled[k]) ? "Confira" : "Falta preencher";
+}
+
+/**
+ * Horário marcado ainda por escolher? Sem vaga nenhuma (ou atendimento longo demais) não há o que
+ * escolher. canSwitch: só a profissional escolhida está lotada, e dá para trocar por outra.
+ */
+export const timeSlotGap = (o: { noTime: boolean; full: boolean; tooLong: boolean; canSwitch: boolean }): boolean =>
+  o.noTime && !o.tooLong && (!o.full || o.canSwitch);
+
 /**
  * Separa o desconto gravado no pedido: `discount` soma o desconto nos itens e o frete
  * que o cupom pagou (é o quanto o cliente economizou). Para mostrar a conta certa,

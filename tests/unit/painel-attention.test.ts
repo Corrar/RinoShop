@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attentionItems, type AttentionInput } from "@/lib/painel-attention";
 
 const calm: AttentionInput = {
-  pixToCheck: 0, pixOrderId: null, unanswered: 0, soldOut: 0, noPhoto: 0, pendingPayments: 0, alertsOff: false, inApp: false, live: true,
+  pixToCheck: 0, pixOrderId: null, unanswered: 0, soldOut: 0, noPhoto: 0, pendingPayments: 0, inApp: false,
 };
 const keys = (over: Partial<AttentionInput>) => attentionItems({ ...calm, ...over }).map((i) => i.key);
 
@@ -10,8 +10,8 @@ describe("Para resolver (início do painel)", () => {
   it("nada pendente: lista vazia", () => expect(keys({})).toEqual([]));
 
   it("o que faz perder venda vem primeiro", () => {
-    expect(keys({ noPhoto: 3, unanswered: 1, pixToCheck: 1, soldOut: 1, pendingPayments: 1, alertsOff: true })).toEqual([
-      "pix", "avisos", "avaliacoes", "esgotados", "pagamento", "fotos",
+    expect(keys({ noPhoto: 3, unanswered: 1, pixToCheck: 1, soldOut: 1, pendingPayments: 1 })).toEqual([
+      "pix", "avaliacoes", "esgotados", "pagamento", "fotos",
     ]);
   });
 
@@ -23,6 +23,4 @@ describe("Para resolver (início do painel)", () => {
   });
 
   it("app da Play Store: nada de pagamento pendente", () => expect(keys({ inApp: true, pendingPayments: 2 })).toEqual([]));
-
-  it("loja que ainda não está no ar: não cobra avisos de pedido", () => expect(keys({ live: false, alertsOff: true })).toEqual([]));
 });

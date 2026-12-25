@@ -10,10 +10,12 @@ const KEY = `login:ip:${IP}:${randomUUID().slice(0, 6)}`;
 const DAY = 86_400_000;
 const userEmail = `vitest-retencao-${randomUUID().slice(0, 8)}@exemplo.com`;
 const logIds: string[] = [];
+const requestTerm = `vitest retencao ${randomUUID().slice(0, 8)}`;
 
 afterAll(async () => {
   await db.rateLimit.deleteMany({ where: { key: { in: [rateLimitStoreKey(KEY), "vitest-retencao-vencida"] } } });
   await db.searchLog.deleteMany({ where: { id: { in: logIds } } });
+  await db.storeRequest.deleteMany({ where: { term: requestTerm } });
   await db.user.deleteMany({ where: { email: userEmail } });
   await db.$disconnect();
 });
@@ -56,5 +58,28 @@ describe("faxina diária", () => {
     expect(oldRow?.visitor).toBeNull();
     expect(await db.searchLog.findUnique({ where: { id: ancient } })).toBeNull();
     expect(await db.rateLimit.count({ where: { key: "vitest-retencao-vencida" } })).toBe(0);
+  });
+
+  it("pedidos de loja seguem o mesmo prazo das buscas", async () => {
+    const now = Date.now();
+    const mk = async (daysAgo: number) =>
+      (
+        await db.storeRequest.create({
+          data: { term: requestTerm, label: "Sushi", citySlug: "piacatu", visitor: `vitest-${daysAgo}`, createdAt: new Date(now - daysAgo * DAY) },
+          select: { id: true },
+        })
+      ).id;
+    const recent = await mk(5);
+    // dois antigos do mesmo termo e cidade: os dois ficam sem código, sem esbarrar na chave única
+    const old = [await mk(SEARCH_ACCOUNT_DAYS + 3), await mk(SEARCH_ACCOUNT_DAYS + 4)];
+    const ancient = await mk(SEARCH_KEEP_DAYS + 3);
+
+    const r = await purgeOldData(new Date(now));
+
+    expect(r.storeRequestsUnlinked).toBeGreaterThanOrEqual(2);
+    expect(r.storeRequestsDeleted).toBeGreaterThanOrEqual(1);
+    expect((await db.storeRequest.findUnique({ where: { id: recent } }))?.visitor).toBe("vitest-5");
+    for (const id of old) expect(await db.storeRequest.findUnique({ where: { id } })).toMatchObject({ visitor: null, term: requestTerm });
+    expect(await db.storeRequest.findUnique({ where: { id: ancient } })).toBeNull();
   });
 });

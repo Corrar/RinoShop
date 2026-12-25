@@ -3,6 +3,7 @@ import { orderPanelUrl } from "./order-details";
 /**
  * "Para resolver", no início do painel: o que espera uma ação do lojista, do que faz perder venda
  * agora para o que pode esperar. Pedido novo não entra: ele fica no cartão do dia, logo acima.
+ * Avisos desligados também não: têm cartão próprio no topo (alerts-card.tsx).
  * Função pura: quem chama conta no banco.
  */
 export type AttentionInput = {
@@ -14,15 +15,11 @@ export type AttentionInput = {
   soldOut: number;
   noPhoto: number;
   pendingPayments: number;
-  /** nenhum aparelho do dono recebe aviso de pedido */
-  alertsOff: boolean;
   /** app da Play Store: nada de cobrança (ver painel-app-mode.ts) */
   inApp: boolean;
-  /** a loja está no ar */
-  live: boolean;
 };
 
-export type AttentionKey = "pix" | "avisos" | "avaliacoes" | "esgotados" | "pagamento" | "fotos";
+export type AttentionKey = "pix" | "avaliacoes" | "esgotados" | "pagamento" | "fotos";
 export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -35,12 +32,6 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       hint: "O cliente disse que pagou. Veja se caiu na sua conta.",
       href: c.pixOrderId ? orderPanelUrl(c.pixOrderId) : "/painel/pedidos",
       urgent: true,
-    },
-    c.live && c.alertsOff && {
-      key: "avisos",
-      label: "Avisos de pedido desligados",
-      hint: "Ligue no celular para ser avisado mesmo com a tela apagada.",
-      href: "/painel/pedidos",
     },
     c.unanswered > 0 && {
       key: "avaliacoes",

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { FlaskConical, MessageCircle, Package } from "lucide-react";
+import { FlaskConical, MessageCircle } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { referralOffer } from "@/lib/referral";
 import { ReferralCard } from "@/components/site/referral/referral-card";
@@ -12,7 +12,7 @@ import { reviewFormTarget } from "@/lib/ratings";
 import { openReviewTarget } from "@/lib/visit-review";
 import { isStaffOf } from "@/lib/store-team";
 import { date, money } from "@/lib/format";
-import { openState, parseHours, zonedClock } from "@/lib/hours";
+import { closedByHours, openState, parseHours, zonedClock } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
@@ -38,6 +38,7 @@ import { StoreActions } from "@/components/site/store-actions";
 import { StoreCard } from "@/components/site/store-card";
 import { CartPanel } from "@/components/site/cart/cart-panel";
 import { CouponStrip } from "@/components/site/store/coupon-strip";
+import { EmptyStore } from "@/components/site/store/empty-store";
 import { StoreMenu } from "@/components/site/store/menu";
 import { OnRequestPanel } from "@/components/site/store/on-request";
 import { StoreReviews } from "@/components/site/store/reviews";
@@ -165,8 +166,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const menuById = new Map(menu.map((p) => [p.id, p]));
   const views = new Map(menu.map((p) => [p.id, saleView(p, menuById, kind)]));
   // trabalhos realizados: saúde não mostra antes e depois; o botão só liga a serviço disponível
+  const isHealth = isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null });
   const portfolio = visiblePortfolio(portfolioRows, {
-    health: isHealthStore({ serviceKind: store.serviceKind, categorySlug: store.category.slug, extraCategorySlug: extraCategory?.slug ?? null }),
+    health: isHealth,
     products: new Map(menu.filter((p) => p.available).map((p) => [p.id, { id: p.id, name: p.name }])),
   });
   const portfolioSection = portfolio.length > 0 ? <StorePortfolio items={portfolio} title={portfolioSectionTitle(isServiceStore, store.serviceKind)} service={isServiceStore} storeId={store.id} slug={store.slug} /> : null;
@@ -413,6 +415,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const menuTitle = FOOD_CATEGORIES.has(store.category.slug) ? "Cardápio" : "Catálogo";
   const loginHref = `/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`;
 
+  // sem nada para pôr na sacola: nem o aviso nem o painel lateral falam dela
+  const noBag = !garage && products.length === 0;
+
   const contactCard = (
     <div className="sticky top-[calc(var(--rs-header,72px)+16px)] rounded-[18px] bg-card shadow-float p-5">
       <span className="grid size-11 place-items-center rounded-full bg-coral-soft text-coral">
@@ -465,9 +470,9 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           contacts={contacts}
         />
 
-        <div className={cn("xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10")}>
+        <div className={cn(!noBag && "xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10")}>
           <div className="min-w-0">
-            {!waPhone && !garage && (
+            {!waPhone && !garage && !noBag && (
               <p className="mt-5 rounded-[14px] bg-sunken p-4 text-[14px] text-fg-2 xl:hidden">
                 Esta loja ainda não tem WhatsApp no Vitraa. Faça o pedido pela sacola e acompanhe por aqui, ou use os contatos acima.
               </p>
@@ -512,14 +517,16 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                 {products.length > 0 && <StoreMenu title="Ofertas" />}
               </>
             ) : garage ? null : products.length === 0 ? (
-              <section className="mt-8">
-                <h2 className="mb-3 text-[20px] font-semibold text-ink">{menuTitle}</h2>
-                <div className="grid justify-items-center gap-2 rounded-[14px] bg-sunken px-6 py-12 text-center">
-                  <Package className="size-7 text-fg-3" strokeWidth={2} />
-                  <p className="text-[16px] font-semibold text-ink">{menuTitle} em breve</p>
-                  <p className="max-w-sm text-[14px] text-fg-2">Chame a loja no WhatsApp para saber o que tem disponível hoje.</p>
-                </div>
-              </section>
+              <EmptyStore
+                storeId={store.id}
+                source={source}
+                storeName={store.name}
+                kind={kind}
+                health={isHealth}
+                closed={closedByHours(basics)}
+                whatsapp={contacts.whatsapp}
+                phone={contacts.phone}
+              />
             ) : (
               <StoreMenu title={menuTitle} />
             )}
@@ -558,9 +565,11 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
             )}
           </div>
 
-          <aside className="hidden pt-6 xl:block" aria-label={garage ? "Contato" : "Sua sacola"}>
-            {garage ? contactCard : <CartPanel fallback={contactCard} />}
-          </aside>
+          {!noBag && (
+            <aside className="hidden pt-6 xl:block" aria-label={garage ? "Contato" : "Sua sacola"}>
+              {garage ? contactCard : <CartPanel fallback={contactCard} />}
+            </aside>
+          )}
         </div>
 
         {similar.length > 0 && (

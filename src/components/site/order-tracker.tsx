@@ -25,6 +25,7 @@ import { toast } from "@/components/ui/toast";
 import { runAction } from "@/lib/safe-action";
 import type { OrderPixView } from "@/lib/order-pix";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
+import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
 
 /* ==========================================================================
@@ -112,6 +113,7 @@ export function OrderTracker({
   askReview = false,
   reviewNeedsLogin = false,
   stampOffer = null,
+  accountInvite = null,
   invite = null,
 }: {
   order: OrderView;
@@ -126,6 +128,8 @@ export function OrderTracker({
   reviewNeedsLogin?: boolean;
   /** pedido sem conta que vale selo no cartão fidelidade da loja */
   stampOffer?: { goal: number; label: string } | null;
+  /** pedido sem conta e sem selo a oferecer: convite para guardar ("logged" = quem vê já entrou) */
+  accountInvite?: "guest" | "logged" | null;
   /** "Indique um amigo": aparece quando o pedido termina */
   invite?: ReferralOffer | null;
 }) {
@@ -332,6 +336,7 @@ export function OrderTracker({
             </ol>
             {stampOffer && <StampOffer href={saveHref(order.id, token)} offer={stampOffer} />}
             {snap.status === "COMPLETED" && askReview && <RateCard orderId={order.id} token={token} storeName={order.store.name} needsLogin={reviewNeedsLogin} />}
+            {!stampOffer && accountInvite && <AccountInvite orderId={order.id} token={token} loggedIn={accountInvite === "logged"} className="mt-5" />}
             {snap.status === "COMPLETED" && invite && <ReferralCard offer={invite} className="mt-4 bg-sunken/70 shadow-none" />}
           </>
         )}

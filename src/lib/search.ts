@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { rateLimit } from "./rate-limit";
 import { normalize } from "./utils";
 import { isNoiseSearch } from "./search-noise";
+import type { ServedCity } from "./served-cities";
 import { storeQuality, toStoreCard, type CategoryLite, type StoreCardData } from "./queries/public";
 import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, SYNONYMS, parseIntents, type SearchIntents } from "./search-text";
 import { prettify, getSearchIndex, type Field, type FieldLabel, type StoreDoc, type PopularSearch, type SearchIndex } from "./search-index";
@@ -146,6 +147,8 @@ export type SearchOptions = {
   coupon?: boolean;
   sort?: "relevancia" | "avaliacao" | "nome";
   limit?: number;
+  /** outra cidade atendida; sem ela, a que está escolhida no app */
+  city?: ServedCity;
 };
 
 export type SearchResult = {
@@ -384,7 +387,7 @@ function correctQuery(idx: SearchIndex, query: string): string | null {
 
 /** Busca completa (página /buscar e API) */
 export async function search(query: string, opts: SearchOptions = {}): Promise<SearchResult> {
-  const idx = await getSearchIndex();
+  const idx = await getSearchIndex(opts.city);
   const now = new Date();
   const q = query.trim().slice(0, 120);
   const result = runSearch(idx, q, opts, now);
@@ -471,7 +474,7 @@ export async function popularSearches(limit = 8): Promise<PopularSearch[]> {
 }
 
 /** Hash do IP com o segredo do app: identifica o visitante sem guardar o IP (LGPD). */
-function visitorHash(ip: string) {
+export function visitorHash(ip: string) {
   return createHash("sha256")
     .update(`${process.env.AUTH_SECRET}|${ip}`)
     .digest("hex")
@@ -479,7 +482,11 @@ function visitorHash(ip: string) {
 }
 
 /** Registra a busca em SearchLog (com limite por visitante). Nunca lança erro. */
-export async function logSearch(query: string, resultsCount: number, userId?: string | null, ip?: string) {
+export async function logSearch(
+  query: string,
+  resultsCount: number,
+  { userId, ip, citySlug }: { userId?: string | null; ip?: string; /** cidade em que a busca foi feita (served-cities) */ citySlug?: string } = {},
+) {
   const q = query.trim().slice(0, 120);
   if (!q) return;
   try {
@@ -488,10 +495,10 @@ export async function logSearch(query: string, resultsCount: number, userId?: st
     if (!normalized || isNoiseSearch(normalized)) return;
     const visitor = ip ? visitorHash(ip) : null;
     if (visitor) {
-      // no máx. 40 buscas registradas por visitante a cada 10 min, e o mesmo termo 1x por hora
+      // no máx. 40 buscas registradas por visitante a cada 10 min, e o mesmo termo 1x por hora em cada cidade
       const [burst, same] = await Promise.all([
         rateLimit(`search:${visitor}`, 40, 10 * 60),
-        rateLimit(`search:${visitor}:${normalized.slice(0, 60)}`, 1, 60 * 60),
+        rateLimit(`search:${visitor}:${citySlug ?? ""}:${normalized.slice(0, 60)}`, 1, 60 * 60),
       ]);
       if (!burst.ok || !same.ok) return;
     }
@@ -501,6 +508,7 @@ export async function logSearch(query: string, resultsCount: number, userId?: st
       resultsCount,
       userId: userId ?? null,
       visitor,
+      citySlug: citySlug ?? null,
     };
     await db.searchLog.create({ data });
   } catch (e) {

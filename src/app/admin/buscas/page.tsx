@@ -1,42 +1,50 @@
 import type { Metadata } from "next";
-import { EyeOff, Lightbulb, SearchX, TrendingUp } from "lucide-react";
+import { EyeOff, Store, TrendingUp } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, PageHeader, Table } from "@/components/ui/misc";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ChartLegend, SearchVolumeChart } from "@/components/admin/charts";
 import { Kpi, Meter, sp } from "@/components/admin/bits";
-import { getSearchInsights } from "@/lib/queries/admin";
+import { getSearchInsights, getStoreDemand } from "@/lib/queries/admin";
 import { number, percent, relative } from "@/lib/format";
-import { ChipLinks, IconChip, PALETTE } from "@/components/painel/ui";
+import { getSettings } from "@/lib/settings";
+import { servedCityBySlug } from "@/lib/served-cities";
+import { siteUrl } from "@/lib/site";
+import { emptyDemandText, inviteText } from "@/lib/store-request";
+import { ChipLinks, PALETTE } from "@/components/painel/ui";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { popularSearches } from "@/lib/search";
 import { ActionButton } from "@/components/admin/action-form";
+import { CopyInviteButton } from "@/components/admin/copy-invite-button";
 import { hideSearchTerm, showSearchTerm } from "./actions";
 
 export const metadata: Metadata = { title: "Buscas" };
 
 const RANGES = [7, 30, 90] as const;
+/** linhas de "Lojas que a cidade pede" na tela (o resto vira um aviso no fim da lista) */
+const DEMAND_SHOWN = 20;
 
 export default async function SearchInsightsPage({ searchParams }: PageProps<"/admin/buscas">) {
   // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
   await requireAdmin();
   const params = await searchParams;
   const days = RANGES.find((r) => String(r) === sp(params.dias)) ?? 30;
-  const [s, popular, hidden] = await Promise.all([
+  const [s, demand, settings, popular, hidden] = await Promise.all([
     getSearchInsights(days),
+    getStoreDemand(days),
+    getSettings(),
     popularSearches(16).catch(() => []),
     db.hiddenSearchTerm.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
   ]);
   const maxTop = Math.max(1, ...s.top.map((t) => t.count));
-  const neverFound = s.zero.filter((z) => z.zero === z.count);
+  const more = demand.items.length - DEMAND_SHOWN;
 
   return (
     <div className="grid grid-cols-1 gap-7">
       <PageHeader
         eyebrow="Insights"
-        emoji="🔍" title="O que a cidade procura"
-        description="Tudo que as pessoas digitam na busca do Vitraa. As buscas sem resultado mostram negócios que Rinópolis quer e ninguém oferece no app."
+        emoji="🔍" title="O que a Região procura"
+        description="Tudo que as pessoas digitam na busca do Vitraa. O que ninguém achou vira a lista de lojas que faltam no app."
         actions={<ChipLinks items={RANGES.map((r) => ({ label: `${r} dias`, href: `/admin/buscas?dias=${r}`, active: r === days }))} />}
       />
 
@@ -44,8 +52,58 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
         <Kpi label="Buscas" emoji="🔍" value={number(s.total)} hint={`${(s.total / days).toFixed(1).replace(".", ",")} por dia`} />
         <Kpi label="Termos únicos" emoji="🗂️" value={number(s.unique)} />
         <Kpi label="Sem resultado" emoji="📉" value={percent(s.zeroRate)} hint={`${number(s.zeroCount)} buscas`} />
-        <Kpi label="Oportunidades" emoji="🎯" value={number(neverFound.length)} hint="termos que nunca acharam nada" />
+        <Kpi label="Lojas pedidas" emoji="🎯" value={number(demand.items.length)} hint="por tipo e cidade" />
       </div>
+
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Store className="size-4 text-coral" aria-hidden /> Lojas que a cidade pede
+            </CardTitle>
+            <p className="mt-1 text-[13px] text-fg-2">
+              Pessoas diferentes que buscaram e não acharam, ou tocaram em “Quero essa loja no Vitraa”, nos últimos {days} dias. Copie o
+              convite e mande a um comerciante do ramo.
+            </p>
+          </div>
+        </CardHeader>
+        <CardBody>
+          {demand.items.length === 0 ? (
+            <p className="text-sm text-fg-3">{emptyDemandText(s.zeroCount)}</p>
+          ) : (
+            <ul className="divide-y divide-line border-t border-line">
+              {demand.items.slice(0, DEMAND_SHOWN).map((d) => {
+                const city = servedCityBySlug(d.citySlug)?.name ?? null;
+                return (
+                  <li key={`${d.citySlug ?? ""}:${d.key}`} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p title={d.label} className="truncate text-[15px] font-semibold text-ink first-letter:uppercase">
+                        {d.label}
+                      </p>
+                      <p className="text-[13px] text-fg-2">
+                        {city ?? "cidade não registrada"} · {number(d.people)} {d.people === 1 ? "pessoa" : "pessoas"}
+                        {d.asked > 0 && ` · ${number(d.asked)} ${d.asked === 1 ? "pediu" : "pediram"} a loja`} · {relative(d.lastAt)}
+                      </p>
+                    </div>
+                    <CopyInviteButton
+                      subject={`${d.label}${city ? ` em ${city}` : ""}`}
+                      text={inviteText({ ...d, city, days, url: `${siteUrl()}/cadastro/empresa`, free: !settings.billingEnabled })}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {more > 0 && (
+            <p className="border-t border-line pt-3 text-[13px] text-fg-2">
+              {more === 1 ? "Mais 1 pedido, com menos gente, não aparece" : `Mais ${number(more)} pedidos, com menos gente, não aparecem`} aqui.
+            </p>
+          )}
+          {demand.capped && (
+            <p className="mt-2 text-[13px] text-fg-2">Muitas buscas neste período: só os termos com mais gente entraram na conta. Escolha menos dias para ver os outros.</p>
+          )}
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader className="flex-wrap">
@@ -64,105 +122,6 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
           {s.total ? <SearchVolumeChart data={s.daily} /> : <EmptyState title="Sem buscas no período" />}
         </CardBody>
       </Card>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
-        <section className="relative overflow-hidden rounded-[20px] bg-card shadow-float p-5 sm:p-6">
-          <i className="absolute inset-x-0 top-0 h-[3px] bg-amber" aria-hidden />
-          <div className="flex items-center gap-2.5">
-            <IconChip tone="amber" size="sm">
-              <Lightbulb />
-            </IconChip>
-            <span className="text-[13.5px] font-medium text-fg-2">A cidade procura e ninguém oferece</span>
-          </div>
-          {neverFound.length ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {neverFound.slice(0, 6).map((z) => (
-                <span
-                  key={z.term}
-                  title={z.display}
-                  className="max-w-full truncate rounded-full bg-[#FFF5D9] px-3 py-1.5 text-[15px] font-semibold capitalize text-[#7a5200]"
-                >
-                  {z.display}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-3 text-[26px] font-extrabold text-ink">Nenhum</div>
-          )}
-          <p className="mt-3 text-[13px] text-fg-2">Termos buscados que nunca retornaram uma loja — fale com comerciantes desses ramos.</p>
-          {s.zero.length > 0 && (
-            <ul className="mt-4 divide-y divide-line border-t border-line text-[13px]">
-              {s.zero.slice(0, 8).map((z) => (
-                <li key={z.term} className="flex items-center justify-between gap-3 py-2.5">
-                  <span title={z.display} className="min-w-0 truncate font-medium capitalize text-ink">
-                    {z.display}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2 text-fg-2">
-                    <span className="tabular-nums">{z.zero}× sem resultado</span>
-                    <span
-                      className={
-                        z.zero === z.count
-                          ? "rounded-full bg-[#FFF5D9] px-2 py-0.5 text-[11.5px] font-semibold text-[#7a5200]"
-                          : "rounded-full bg-sunken px-2 py-0.5 text-[11.5px] font-medium text-fg-2 tabular-nums"
-                      }
-                    >
-                      {z.zero === z.count ? "nunca achou" : percent(z.zero / z.count)}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <Card className="overflow-hidden">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <SearchX className="size-4 text-coral" /> Buscas sem resultado
-            </CardTitle>
-            <Badge tone="coral">{s.zero.length}</Badge>
-          </CardHeader>
-          {s.zero.length === 0 ? (
-            <CardBody>
-              <p className="text-sm text-fg-3">Todas as buscas encontraram algo. 🎉</p>
-            </CardBody>
-          ) : (
-            <Table className="pt-3 [&_table]:min-w-[420px]">
-              <thead>
-                <tr>
-                  <th>Termo</th>
-                  <th className="text-right">Zeradas</th>
-                  <th className="text-right">Taxa</th>
-                  <th>Última</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.zero.map((z) => (
-                  <tr key={z.term}>
-                    <td className="w-full max-w-0">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span title={z.display} className="min-w-0 truncate font-medium capitalize">
-                          {z.display}
-                        </span>
-                        {z.zero === z.count && (
-                          <Badge tone="amber" className="shrink-0">
-                            oportunidade
-                          </Badge>
-                        )}
-                      </span>
-                    </td>
-                    <td className="text-right tabular-nums">
-                      {z.zero}/{z.count}
-                    </td>
-                    <td className="text-right font-semibold tabular-nums">{percent(z.zero / z.count)}</td>
-                    <td className="whitespace-nowrap text-[12.5px] text-fg-3">{relative(z.lastAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Card>
-      </div>
 
       {/* o que aparece para todo mundo como "Em alta": o admin pode esconder um termo */}
       <Card>

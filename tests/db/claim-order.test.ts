@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { advanceOrder, hashOrderToken } from "@/lib/orders";
-import { claimCheck, claimOrder, guestStampOffer } from "@/lib/claim-order";
+import { claimCheck, claimOrder, guestCanClaim, guestStampOffer } from "@/lib/claim-order";
 import { awardStamp } from "@/lib/loyalty-server";
 import { reviewTarget } from "@/lib/ratings";
 
@@ -127,6 +127,38 @@ describe("claimCheck e guestStampOffer (sem mudar nada)", () => {
     const mine = await order({ userId: ana });
     expect((await claimCheck(mine.id, null, ana)).kind).toBe("owned");
     expect(await ownerOf(g.id)).toBeNull();
+  });
+  it("convite para a conta: só pedido sem conta, com o código certo e que daria para guardar", async () => {
+    const g = await order();
+    expect(await guestCanClaim(g.id, g.token, null)).toBe(true);
+    expect(await guestCanClaim(g.id, g.token, ana)).toBe(true);
+    expect(await guestCanClaim(g.id, "errado", null)).toBe(false);
+    expect(await guestCanClaim(g.id, null, null)).toBe(false);
+    expect(await guestCanClaim(g.id, g.token, owner)).toBe(false);
+    const cancelled = await order({ status: "CANCELLED" });
+    expect(await guestCanClaim(cancelled.id, cancelled.token, null)).toBe(false);
+    const mine = await order({ userId: ana });
+    expect(await guestCanClaim(mine.id, mine.token, null)).toBe(false);
+    expect(await guestCanClaim(mine.id, mine.token, ana)).toBe(false);
+    expect(await ownerOf(g.id)).toBeNull();
+  });
+  it("equipe da loja: sem convite (o link chega no WhatsApp da loja), mas quem comprou de verdade ainda guarda", async () => {
+    const g = await order();
+    const staff = await db.storeStaff.create({ data: { storeId: store, userId: bia, role: "ATTENDANT", name: "Bia", joinedAt: new Date() }, select: { id: true } });
+    try {
+      expect(await guestCanClaim(g.id, g.token, bia)).toBe(false);
+      expect(await guestCanClaim(g.id, g.token, ana)).toBe(true);
+      // comprou sem conta e entrou depois pelo próprio convite: confirma e guarda, sem ganhar selo
+      expect((await claimCheck(g.id, g.token, bia)).kind).toBe("claimable");
+      expect((await claimOrder(g.id, g.token, bia)).ok).toBe(true);
+      expect((await card(bia))?.stamps ?? 0).toBe(0);
+      // saiu da equipe: volta a ver o convite
+      await db.storeStaff.update({ where: { id: staff.id }, data: { removedAt: new Date() } });
+      const other = await order();
+      expect(await guestCanClaim(other.id, other.token, bia)).toBe(true);
+    } finally {
+      await db.storeStaff.delete({ where: { id: staff.id } });
+    }
   });
   it("oferece o selo só quando o pedido vai mesmo ganhar", async () => {
     const g = await order();

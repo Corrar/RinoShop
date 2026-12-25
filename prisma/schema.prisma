@@ -206,6 +206,8 @@ model Store {
   dailySummary           Boolean     @default(true)
   /// último resumo de ontem enviado (um por dia)
   dailySummaryAt         DateTime?
+  /// lembrete semanal por e-mail (dono sem aparelho com avisos); desliga pelo link do próprio e-mail
+  weeklyEmail            Boolean     @default(true)
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
@@ -702,11 +704,25 @@ model SearchLog {
   resultsCount Int
   userId       String?
   visitor      String? // hash do IP (nunca o IP puro): "populares" contam pessoas, não repetições
+  citySlug     String? // cidade escolhida no app quando a pessoa buscou (served-cities)
   createdAt    DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([normalized])
+  @@index([createdAt])
+}
+
+/// "Quero essa loja no Vitraa": quem buscou e não achou pede o tipo de loja (um pedido por pessoa, termo e cidade)
+model StoreRequest {
+  id        String   @id @default(cuid())
+  term      String // normalizado, como em SearchLog
+  label     String // como a pessoa escreveu
+  citySlug  String
+  visitor   String? // mesmo hash do IP de SearchLog; sai depois de 90 dias
+  createdAt DateTime @default(now())
+
+  @@unique([term, citySlug, visitor])
   @@index([createdAt])
 }
 

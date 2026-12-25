@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { digestNumbers, digestWeek, nextStep, weeklyDigestPush } from "@/lib/weekly-digest";
+import { digestNumbers, digestWeek, nextStep, weeklyDigestEmail, weeklyDigestPush } from "@/lib/weekly-digest";
 import type { ChecklistItem } from "@/lib/store-readiness";
 
 const item = (key: string, label: string, done: boolean, href = `/painel/${key}`): ChecklistItem => ({
@@ -77,6 +77,50 @@ describe("aviso", () => {
       quiet: true,
       calm: true,
     });
+  });
+});
+
+describe("e-mail da semana (dono sem aparelho)", () => {
+  const mail = (over: Partial<Parameters<typeof weeklyDigestEmail>[0]> = {}) =>
+    weeklyDigestEmail({
+      storeName: "Açaí Tropical",
+      stats: { views: 48, contacts: 6, orders: 3 },
+      items: [
+        item("logo", "Envie o logo", false, "/painel/loja?secao=visual"),
+        item("horarios", "Informe os horários", true),
+        item("fotos", "Coloque foto em 5 produtos", false, "/painel/produtos"),
+        item("cupom", "Crie um cupom", false, "/painel/cupons/novo"),
+        item("divulgar", "Divulgue sua loja", false, "/painel/divulgar"),
+      ],
+      loyaltyEnabled: false,
+      base: "https://vitraa.com.br",
+      stopUrl: "https://vitraa.com.br/email/lembrete-semanal?loja=s1&t=abc",
+      ...over,
+    });
+
+  it("números, até 3 passos que faltam com link absoluto e o botão no primeiro", () => {
+    const m = mail();
+    expect(m.subject).toBe("Sua semana · Açaí Tropical");
+    expect(m.content.intro).toBe("Na semana passada: 48 visitas, 6 contatos e 3 pedidos.");
+    expect(m.content.list?.items).toEqual([
+      { text: "Envie o logo", url: "https://vitraa.com.br/painel/loja?secao=visual" },
+      { text: "Coloque foto em 5 produtos", url: "https://vitraa.com.br/painel/produtos" },
+      { text: "Crie um cupom", url: "https://vitraa.com.br/painel/cupons/novo" },
+    ]);
+    expect(m.content).toMatchObject({ button: "Envie o logo", url: "https://vitraa.com.br/painel/loja?secao=visual" });
+    expect(m.content.footerLink).toEqual({ text: "Não quero mais receber este e-mail", url: "https://vitraa.com.br/email/lembrete-semanal?loja=s1&t=abc" });
+  });
+
+  it("loja completa: sem lista, com a dica da semana e o botão para ela", () => {
+    const m = mail({ items: complete, stats: { views: 0, contacts: 0, orders: 0 } });
+    expect(m.content.list).toBeUndefined();
+    expect(m.content.intro).toBe("Nenhuma visita na semana passada. Próximo passo: poste o link da loja no status do WhatsApp.");
+    expect(m.content).toMatchObject({ button: "Abrir no painel", url: "https://vitraa.com.br/painel/divulgar" });
+  });
+
+  it("garagem não recebe pedido: nada de dica sobre avisos de pedido", () => {
+    expect(mail().content.outro).toContain("avisos");
+    expect(mail({ garage: true }).content.outro).not.toContain("pedido");
   });
 });
 

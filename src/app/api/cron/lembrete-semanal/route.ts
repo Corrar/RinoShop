@@ -9,8 +9,8 @@ const digest = (s: string) => createHash("sha256").update(s).digest();
 
 /**
  * Cron da Vercel (vercel.json, segunda de manhã, com uma segunda rodada depois para o que
- * falhou ou não coube no tempo): lembrete semanal por push para cada lojista, com os números
- * da semana e o próximo passo (lib/queries/weekly-digest.ts).
+ * falhou ou não coube no tempo): lembrete semanal para cada lojista, por push ou, sem aparelho com
+ * avisos, por e-mail, com os números da semana e o próximo passo (lib/queries/weekly-digest.ts).
  * A Vercel manda `Authorization: Bearer <CRON_SECRET>`; sem o segredo configurado, recusa tudo.
  */
 export async function GET(req: Request) {

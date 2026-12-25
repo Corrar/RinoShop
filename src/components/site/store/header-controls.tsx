@@ -134,9 +134,11 @@ function VerifiedButton() {
 
 /** Aviso "Loja fechada" (como no iFood: dá para ver o cardápio enquanto isso) */
 export function ClosedNotice({ className }: { className?: string }) {
-  const { store, openInfo } = useStorePage();
+  const { store, openInfo, productsById } = useStorePage();
+  // sem produtos não há o que agendar nem o que ver
+  const empty = !store.garage && productsById.size === 0;
   if (store.open || store.openLabel === "Horário não informado") return null;
-  const agendable = !store.garage && store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
+  const agendable = !store.garage && !empty && store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: false });
   const when = store.openLabel.replace(/^Abre hoje/, "Abre hoje").replace(/^abre/, "Abre");
   return (
     <button
@@ -150,7 +152,7 @@ export function ClosedNotice({ className }: { className?: string }) {
       <span className="min-w-0 flex-1">
         <b className="block text-[14px] font-semibold text-ink">{agendable ? "Fechada, mas dá para agendar" : "Loja fechada no momento"}</b>
         <span className="block truncate text-[13px] text-fg-2">{when}
-          {!agendable && ` · veja ${store.garage ? "os veículos" : `o ${catalogWord(store.kind)}`}`}
+          {!agendable && !empty && ` · veja ${store.garage ? "os veículos" : `o ${catalogWord(store.kind)}`}`}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-fg-3" />

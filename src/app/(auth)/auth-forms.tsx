@@ -11,6 +11,9 @@ import { login, signup, type AuthState } from "./actions";
 import { resetPassword } from "./password-actions";
 import { safeAction } from "@/lib/safe-action";
 import { weakPassword } from "@/lib/password-strength";
+import { customerStore } from "@/components/site/cart/cart-storage";
+import { useLocalStore } from "@/components/site/cart/local-store";
+import { signupPrefill } from "./prefill";
 
 const safeLogin = safeAction(login);
 const safeSignup = safeAction(signup);
@@ -220,10 +223,15 @@ export function ResetPasswordForm({ token, cta }: { token: string; cta: string }
   );
 }
 
-export function SignupForm({ next }: { next?: string }) {
+/** fromOrder: veio de um pedido feito sem conta (o nome e o WhatsApp já estão na sacola deste aparelho) */
+export function SignupForm({ next, fromOrder = false }: { next?: string; fromOrder?: boolean }) {
   const [state, action] = useActionState<AuthState, FormData>(safeSignup, null);
   const formRef = useFocusFirstError(state);
   const [pw, setPw] = useState("");
+  // sai do aparelho, nunca da URL. Entra como valor inicial (defaultValue) depois da hidratação: o
+  // navegador só mostra no campo em que a pessoa ainda não mexeu
+  const customer = useLocalStore(customerStore);
+  const seed = fromOrder ? signupPrefill(customer) : null;
   return (
     <form ref={formRef} action={action} className="grid gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
@@ -232,7 +240,7 @@ export function SignupForm({ next }: { next?: string }) {
         <AuthInput
           id="name"
           name="name"
-          defaultValue={state?.values?.name}
+          defaultValue={state?.values?.name ?? seed?.name}
           autoComplete="name"
           autoCapitalize="words"
           placeholder="Como podemos te chamar?"
@@ -259,12 +267,16 @@ export function SignupForm({ next }: { next?: string }) {
         icon={Phone}
         optional
         error={state?.errors?.phone}
-        hint={<p className="text-[12.5px] text-fg-3">Para a loja falar com você sobre o pedido.</p>}
+        hint={
+          <p className="text-[12.5px] text-fg-3">
+            {seed?.phone ? "Preenchemos com os dados do seu pedido. Confira e mude se precisar." : "Para a loja falar com você sobre o pedido."}
+          </p>
+        }
       >
         <AuthInput
           id="phone"
           name="phone"
-          defaultValue={state?.values?.phone}
+          defaultValue={state?.values?.phone ?? seed?.phone}
           type="tel"
           inputMode="tel"
           autoComplete="tel"

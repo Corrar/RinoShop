@@ -1,12 +1,13 @@
 import { dayStart, localDayKey } from "./dates";
+import type { EmailContent } from "./email-template";
 import { number } from "./format";
 import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import type { PushPayload } from "./push";
 import type { ChecklistItem } from "./store-readiness";
 
 /**
- * Lembrete semanal do lojista (push de segunda de manhã): os números da semana e um próximo
- * passo concreto. Funções puras; o envio fica em queries/weekly-digest.ts.
+ * Lembrete semanal do lojista (segunda de manhã): os números da semana e um próximo passo
+ * concreto. Vai por push ou, para o dono sem aparelho com avisos, por e-mail. Funções puras; o envio fica em queries/weekly-digest.ts.
  */
 export type WeekStats = { views: number; contacts: number; orders: number };
 
@@ -65,5 +66,41 @@ export function weeklyDigestPush(o: {
     tag: `vitraa-semana-${o.storeId}`,
     quiet: true,
     calm: true,
+  };
+}
+
+/** O mesmo lembrete por e-mail: até 3 passos que faltam e o link para não receber mais */
+export function weeklyDigestEmail(o: {
+  storeName: string;
+  stats: WeekStats;
+  items: readonly ChecklistItem[];
+  loyaltyEnabled: boolean;
+  /** vende veículos (Store.sellsVehicles) */
+  garage?: boolean;
+  /** endereço do site: link de e-mail precisa ser absoluto */
+  base: string;
+  /** página "não quero mais receber" desta loja */
+  stopUrl: string;
+}): { subject: string; content: EmailContent } {
+  const missing = o.items.filter((i) => !i.done).slice(0, 3);
+  const step = nextStep(o.items, o.stats, o.loyaltyEnabled, o.garage);
+  const numbers = digestNumbers(o.stats, o.garage);
+  const week = /^\d/.test(numbers) ? `Na semana passada: ${numbers}` : numbers;
+  return {
+    subject: `Sua semana · ${o.storeName}`,
+    content: {
+      eyebrow: o.storeName,
+      title: "Sua semana no Vitraa",
+      intro: missing.length ? week : `${week} Próximo passo: ${step.text}.`,
+      ...(missing.length
+        ? { list: { title: missing.length === 1 ? "Falta só um passo:" : "Próximos passos:", items: missing.map((i) => ({ text: i.label, url: `${o.base}${i.href}` })) } }
+        : {}),
+      button: missing[0]?.label ?? "Abrir no painel",
+      url: `${o.base}${step.href}`,
+      outro: o.garage
+        ? "Este resumo chega uma vez por semana."
+        : "Dica: ligue os avisos no início do painel para saber de cada pedido novo na hora. O resumo da semana passa a chegar por lá.",
+      footerLink: { text: "Não quero mais receber este e-mail", url: o.stopUrl },
+    },
   };
 }

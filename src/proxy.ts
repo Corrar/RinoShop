@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "./lib/csp";
 import { SESSION_COOKIE, verifySession } from "./lib/session";
 import { normalizeBackslashes } from "./lib/url-path";
+import { safeNext } from "./app/(auth)/safe-next";
 import { APP_COOKIE, androidAppSignal, androidPackage } from "./lib/app-mode";
 
 /**
@@ -38,7 +39,8 @@ export async function proxy(request: NextRequest) {
     const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
     if (!session) {
       const url = new URL("/entrar", request.url);
-      url.searchParams.set("next", pathname);
+      // com a busca: o link do e-mail abre o pedido certo depois de entrar. Se o login a recusaria, só o caminho
+      url.searchParams.set("next", safeNext(pathname + request.nextUrl.search) ?? pathname);
       return withAppCookie(NextResponse.redirect(url), markApp);
     }
     // O papel é conferido no banco por requireAdmin (o do token pode estar desatualizado).

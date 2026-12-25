@@ -16,14 +16,16 @@ vi.mock("web-push", () => {
   };
   return { default: { sendNotification, generateVAPIDKeys: () => ({ publicKey: "p", privateKey: "k" }) }, WebPushError };
 });
-const mail = vi.hoisted(() => ({ to: [] as string[], subjects: [] as string[], ok: true, enabled: true }));
+const mail = vi.hoisted(() => ({ to: [] as string[], subjects: [] as string[], texts: [] as string[], keys: [] as (string | undefined)[], ok: true, enabled: true }));
 vi.mock("@/lib/email", async (original) => ({
   ...(await original<typeof import("@/lib/email")>()),
   emailEnabled: () => mail.enabled,
-  sendEmail: async (to: string, subject: string) => {
+  sendEmail: async (to: string, subject: string, _html: string, text: string, key?: string) => {
+    mail.keys.push(key);
     if (!mail.ok) return false;
     mail.to.push(to);
     mail.subjects.push(subject);
+    mail.texts.push(text);
     return true;
   },
 }));
@@ -77,7 +79,7 @@ beforeAll(async () => {
   ).id;
 });
 beforeEach(() => {
-  push.sent.length = push.topics.length = mail.to.length = mail.subjects.length = 0;
+  push.sent.length = push.topics.length = mail.to.length = mail.subjects.length = mail.texts.length = mail.keys.length = 0;
   push.down = false;
   mail.ok = mail.enabled = true;
 });
@@ -112,6 +114,8 @@ describe("lembrete de pedido agendado", () => {
     expect(await handleReminder(id, at("18:15"), noSend)).toBe("sent");
     expect(mail.to).toEqual([email]);
     expect(mail.subjects).toEqual(["Hora de preparar o pedido #0001"]);
+    // a data, não "hoje": o e-mail pode ser lido depois
+    expect(mail.texts[0]).toContain("para quarta, 23/12, às 19:00.");
   });
   it("nada saiu: desfaz a marca e lança; a próxima tentativa da fila avisa", async () => {
     await subscribe();
@@ -123,6 +127,14 @@ describe("lembrete de pedido agendado", () => {
     push.down = false;
     expect(await handleReminder(id, at("18:16"), noSend)).toBe("sent");
     expect(push.sent).toHaveLength(1);
+  });
+  it("a nova tentativa da fila usa a mesma chave: o e-mail que saiu sem resposta não se repete", async () => {
+    const id = await order({ number: 6 });
+    mail.ok = false;
+    await expect(handleReminder(id, at("18:15"), noSend)).rejects.toThrow("nenhum aviso saiu");
+    mail.ok = true;
+    expect(await handleReminder(id, at("18:16"), noSend)).toBe("sent");
+    expect(mail.keys).toEqual([`hora-${id}`, `hora-${id}`]);
   });
   it("loja sem push num sistema sem e-mail: não fica tentando à toa", async () => {
     mail.ok = mail.enabled = false;

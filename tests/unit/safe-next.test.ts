@@ -1,6 +1,6 @@
 /** Destino depois do login: cada papel tem a sua casa, mas o link do pedido volta para o pedido. */
 import { describe, expect, it } from "vitest";
-import { destination } from "@/app/(auth)/safe-next";
+import { destination, safeNext } from "@/app/(auth)/safe-next";
 
 describe("destination", () => {
   it("cliente volta para onde estava", () => {
@@ -23,5 +23,15 @@ describe("destination", () => {
   it("convite e página da equipe valem para todos os papéis", () => {
     for (const role of ["CUSTOMER", "MERCHANT", "ADMIN"]) for (const to of ["/equipe/entrar/abc", "/indica/ABCD2345"]) expect(destination(role, to)).toBe(to);
     expect(destination("MERCHANT", "/equipes")).toBe("/painel");
+  });
+});
+
+describe("safeNext", () => {
+  it("aceita caminho do site com busca", () => {
+    for (const v of ["/painel/pedidos?pedido=abc", "/painel/loja?secao=horarios#topo", "/painel?next=https://mal.exemplo"]) expect(safeNext(v)).toBe(v);
+  });
+  it("recusa endereço de fora, barra invertida, controle e as telas de entrar", () => {
+    for (const v of ["https://mal.exemplo/painel?x=1", "//mal.exemplo?x=1", "/\\mal.exemplo", "/painel?q=a\\b", "/\t/mal.exemplo", "/.//mal.exemplo", "/entrar?next=/painel", `/painel?q=${"a".repeat(600)}`, "", undefined])
+      expect(safeNext(v), String(v)).toBeNull();
   });
 });

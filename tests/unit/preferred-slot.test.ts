@@ -96,10 +96,14 @@ describe("horário marcado no mesmo campo", () => {
 
 describe("texto do pedido gravado", () => {
   it("junta duração e profissional só na hora marcada", async () => {
-    const { orderSlotText, isTimedSlot } = await import("@/lib/preferred-slot");
+    const { orderSlotDateText, orderSlotText, isTimedSlot } = await import("@/lib/preferred-slot");
     const FRI = new Date("2026-12-18T13:00:00Z");
     expect(orderSlotText({ preferredSlot: "2026-12-19|14:00", slotMinutes: 60, professionalName: "Bia" }, FRI)).toBe("amanhã, às 14:00 · com Bia · 1h");
     expect(orderSlotText({ preferredSlot: "2026-12-19|MORNING" }, FRI)).toBe("amanhã, de manhã");
+    // no e-mail, a data mesmo quando é hoje ou amanhã
+    const today = slotDay(new Date());
+    expect(orderSlotDateText({ preferredSlot: `${today}|14:00` })).toContain(`, ${today.slice(8)}/${today.slice(5, 7)}, às 14:00`);
+    expect(orderSlotDateText({ preferredSlot: null })).toBe("");
     expect(isTimedSlot("2026-12-19|14:00")).toBe(true);
     expect(isTimedSlot("2026-12-19|ANY")).toBe(false);
     expect(isTimedSlot(null)).toBe(false);
