@@ -3,6 +3,7 @@ import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
 import { getOrderBoard } from "@/lib/orders";
+import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { storeKindOf } from "@/lib/verticals";
 import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
@@ -20,13 +21,13 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   const openId = typeof sp.pedido === "string" ? sp.pedido.slice(0, 40) : null;
   // os números do Início abrem a coluna deles (no celular o quadro mostra uma por vez)
   const startTab = (["NEW", "ACCEPTED", "READY"] as const).find((s) => s === sp.aba);
-  const [orders, pushKey, gcal, couriers] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id)]);
+  const [orders, pushKey, gcal, couriers, quotes] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id), getQuoteDesk(store.id)]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
   // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
   const renderedAt = new Date().getTime();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
-      <OrdersHeader active="ao-vivo" newCount={newCount} />
+      <OrdersHeader active="ao-vivo" newCount={newCount} newQuotes={quotes.newQuotes} />
       {/* Google Agenda parou de receber: o lojista precisa saber aqui, onde ele trabalha, e não só nas configurações */}
       {gcal && (gcal.needsReconnect || gcal.failing) && (
         <p role="status" className="rounded-[18px] bg-amber/15 px-4 py-3 text-[13.5px] leading-snug text-fg">
@@ -54,6 +55,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
         openId={openId}
         startTab={startTab}
         couriers={couriers}
+        quotes={quotes}
       />
     </div>
   );

@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight, RotateCcw, Star, UserRound } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { quoteHref } from "@/lib/quote";
+import { listMyQuotes } from "@/lib/quotes";
 import { OPEN_ORDER_STATUS, orderNumber, orderStatusLabel, type OrderStatus } from "@/lib/constants";
 import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
@@ -18,6 +20,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
 import { LocalOrders } from "@/components/site/local-orders";
+import { DeviceQuotes, QuoteSection, UnlessDeviceQuotes } from "@/components/site/quote/quote-list";
 import { OrderSteps } from "@/components/site/home/live-order-card";
 import { storeReviewHref } from "@/app/(site)/pedido/[id]/avaliar/links";
 import { Card, Insight, MascotHero, RowLink, TagPill } from "@/app/(site)/perfil/parts";
@@ -51,7 +54,7 @@ const itemsLine = (o: Order) => o.items.map((it) => `${it.qty}× ${it.name}`).jo
 export default async function OrdersPage() {
   const user = await getCurrentUser();
   if (!user) return <GuestOrders />;
-  const orders = await getUserOrders(user.id);
+  const [orders, quotes] = await Promise.all([getUserOrders(user.id), listMyQuotes(user.id)]);
 
   // "Avalie": no pedido concluído mais recente de cada loja (ativa), se ele ainda não tem nota —
   // só quem comprou avalia, então pedido cancelado ou só pelo WhatsApp não pede nota
@@ -82,6 +85,27 @@ export default async function OrdersPage() {
   const done = orders.filter((o) => o.status !== "CANCELLED");
   const spent = done.reduce((s, o) => s + o.total, 0);
 
+  const quoteIds = quotes.map((q) => q.id);
+  // resposta esperando a pessoa vem antes de tudo; sem isso, os pedidos em andamento ficam na frente
+  const quoteFirst = quotes.some((q) => q.status === "ANSWERED");
+  const quoteSection = (
+    <QuoteSection
+      title="Orçamentos"
+      rows={quotes.map((q) => ({
+        id: q.id,
+        href: quoteHref(q.id, null),
+        storeName: q.store.name,
+        logoUrl: q.store.logoUrl,
+        brandColor: q.store.brandColor,
+        text: q.text.replace(/\s+/g, " ").slice(0, 80),
+        createdAt: q.createdAt,
+        status: q.status,
+        priceMin: q.priceMin,
+        priceMax: q.priceMax,
+      }))}
+    />
+  );
+
   const summary =
     done.length > 1 ? (
       <Card className="rise" title="Seu resumo" caption="Somando os pedidos que não foram cancelados.">
@@ -103,8 +127,15 @@ export default async function OrdersPage() {
       // computador: resumo (ou "Como funciona") numa coluna ao lado; no celular vem depois da lista
       aside={summary ? <div className="hidden lg:grid lg:gap-5">{summary}</div> : <HowItWorks />}
     >
+      {quoteFirst && quoteSection}
       {orders.length === 0 ? (
-        <EmptyHero title="Nenhum pedido ainda" text="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque." />
+        quotes.length > 0 ? (
+          !quoteFirst && quoteSection
+        ) : (
+          <UnlessDeviceQuotes>
+            <EmptyHero title="Nenhum pedido ainda" text="Monte a sacola numa loja e faça o pedido: você acompanha cada etapa por aqui e pede de novo com um toque." />
+          </UnlessDeviceQuotes>
+        )
       ) : (
         <>
           {live.length > 0 && (
@@ -115,6 +146,8 @@ export default async function OrdersPage() {
               ))}
             </section>
           )}
+
+          {!quoteFirst && quoteSection}
 
           {/* celular: o resumo fica entre o pedido ao vivo e o histórico */}
           {summary && <div className="grid lg:hidden">{summary}</div>}
@@ -144,6 +177,7 @@ export default async function OrdersPage() {
           )}
         </>
       )}
+      <DeviceQuotes exclude={quoteIds} title="Orçamentos pedidos neste aparelho sem entrar na conta" />
       <LocalOrders exclude={orders.map((o) => o.id)} title="Feitos neste aparelho sem entrar na conta" />
     </Page>
   );
@@ -152,14 +186,17 @@ export default async function OrdersPage() {
 function GuestOrders() {
   return (
     <Page caption="Pedidos feitos neste aparelho" aside={<HowItWorks />}>
+      <DeviceQuotes title="Orçamentos" />
       <LocalOrders
         title="Neste aparelho"
         empty={
-          <EmptyHero
-            title="Nenhum pedido por aqui"
-            text="Faça um pedido numa loja e acompanhe cada etapa por aqui. Entrando na conta, seu histórico fica salvo em qualquer aparelho."
-            signIn
-          />
+          <UnlessDeviceQuotes>
+            <EmptyHero
+              title="Nenhum pedido por aqui"
+              text="Faça um pedido numa loja e acompanhe cada etapa por aqui. Entrando na conta, seu histórico fica salvo em qualquer aparelho."
+              signIn
+            />
+          </UnlessDeviceQuotes>
         }
         after={
           <div className="rise overflow-hidden rounded-[26px] bg-card shadow-float" style={{ "--d": 2 } as CSSProperties}>

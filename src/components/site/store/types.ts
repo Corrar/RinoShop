@@ -96,6 +96,10 @@ export type StoreBasics = {
   kind: StoreKind;
   /** garagem sem produtos: não tem sacola, entrega nem retirada; é tudo por conversa */
   garage?: boolean;
+  /** recebe pedido de orçamento pelo app agora ("O que você precisa?"); calculado no servidor */
+  quoteRequest?: boolean;
+  /** ramo do serviço (service-kinds.ts), para o exemplo do pedido de orçamento */
+  serviceKind?: string | null;
   /** loja de serviço com horário marcado ligado: serviço com duração pode ser marcado com a loja fechada */
   timeBooking?: boolean;
   /** formas de pagamento que a loja aceita */
@@ -144,8 +148,6 @@ export type StoreContacts = {
   /** Instagram, Facebook, TikTok e YouTube preenchidos, na ordem fixa */
   socials: StoreSocialLink[];
   website: string | null;
-  /** projetos e consultoria: "Pedir orçamento" leva à lista de serviços (null = sem o botão) */
-  quote?: string | null;
 };
 
 export type StoreInfoData = {

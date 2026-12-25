@@ -11,7 +11,7 @@ import { JoinButton } from "@/components/equipe/join-button";
 export const metadata: Metadata = { title: "Convite" };
 
 const CAN = {
-  ATTENDANT: ["Receber e aceitar os pedidos", "Avisar quando o pedido fica pronto", "Marcar um produto como esgotado"],
+  ATTENDANT: ["Receber e aceitar os pedidos", "Avisar quando o pedido fica pronto", "Responder pedidos de orçamento", "Marcar um produto como esgotado"],
   COURIER: ["Ver as entregas passadas para você", "Abrir o endereço no mapa e falar com o cliente", "Marcar como entregue"],
 };
 const button = "inline-flex h-12 w-full items-center justify-center rounded-full px-5 text-[15px] font-semibold transition-opacity hover:opacity-90";

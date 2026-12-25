@@ -611,7 +611,7 @@ function SecurityTab({ user }: { user: CurrentUser }) {
         ) : (
           <div className="grid gap-4">
             <ul className="grid gap-1.5 text-[13.5px] leading-relaxed text-fg-2">
-              <li>· Apagamos seu cadastro, favoritas, avaliações e os avisos no celular.</li>
+              <li>· Apagamos seu cadastro, favoritas, avaliações, pedidos de orçamento e os avisos no celular.</li>
               <li>· Os pedidos ficam no histórico das lojas, mas sem seu nome, telefone, endereço, observações e respostas.</li>
               {user.role === "MERCHANT" && (
                 <li>· Sua loja sai do Vitraa junto e perde CNPJ/CPF, contatos e endereço. Os pedidos dela ficam no caixa, sem seus dados.</li>

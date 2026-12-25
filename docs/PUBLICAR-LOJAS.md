@@ -206,11 +206,11 @@ usado para publicidade nem rastreamento entre apps; nenhum vendido)
 | Informações pessoais › Nome, E-mail, Telefone | conta e pedidos | Funcionalidade, gerenciamento da conta, comunicação | Sim (telefone no pedido) |
 | Informações pessoais › Endereço | endereço de entrega; endereço da loja (lojista) | Funcionalidade | Só na entrega / lojista |
 | Informações pessoais › Outras informações | CPF/CNPJ e razão social do lojista | Prevenção de fraude, segurança | Só lojista |
-| Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista) | Funcionalidade | Só lojista |
+| Fotos e vídeos › Fotos | fotos de produtos, logo, capa, banner e de cardápio (lojista); foto na avaliação e no pedido de orçamento (cliente) | Funcionalidade | Opcional |
 | Mensagens › Outras mensagens no app | mensagens ao atendimento por e-mail | Suporte | Opcional |
 | Atividade no app › Interações no app | cliques em WhatsApp, cupons, favoritas, destaques; páginas vistas (Vercel Analytics) | Análise, funcionalidade | Sim |
 | Atividade no app › Histórico de pesquisa no app | buscas (ligadas à conta quando logado) | Funcionalidade, análise | Sim |
-| Atividade no app › Outros conteúdos gerados pelo usuário | avaliações com comentário, observações e respostas do pedido | Funcionalidade | Opcional |
+| Atividade no app › Outros conteúdos gerados pelo usuário | avaliações com comentário, observações e respostas do pedido, texto do pedido de orçamento | Funcionalidade | Opcional |
 | Informações financeiras › Histórico de compras | pedidos (itens, valores, forma de pagamento) | Funcionalidade | Sim |
 | Informações e desempenho do app › Registros de falhas e Diagnóstico | erros do app (30 dias), Speed Insights | Análise | Sim |
 | IDs do dispositivo ou outros IDs | endereço das notificações (push) do navegador | Funcionalidade (avisos) | Opcional |
@@ -220,8 +220,8 @@ que tratam os dados em nome do Vitraa, mas deixe isso claro na política):
 
 - A **loja do pedido** recebe nome, WhatsApp, endereço, itens, respostas e
   observações: é a finalidade do app (o usuário escolhe a loja). Declare como
-  compartilhado em Nome, Telefone, Endereço, Histórico de compras e Outros
-  conteúdos gerados pelo usuário, finalidade **Funcionalidade do app**.
+  compartilhado em Nome, Telefone, Endereço, Histórico de compras, Fotos (pedido
+  de orçamento) e Outros conteúdos gerados pelo usuário, finalidade **Funcionalidade do app**.
 - Prestadores (tratamento em nome do Vitraa): Vercel (hospedagem, fotos,
   analytics), Neon (banco), Resend (e-mails), Google e Apple (login, avisos),
   OpenStreetMap/Nominatim (localização e endereços), Anthropic (IA: atendimento

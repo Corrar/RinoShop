@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bike, Printer, ReceiptText, Search, ShoppingBag, Store as StoreIcon, Trash2, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
 import { countNewOrders, searchStoreOrders } from "@/lib/orders";
+import { countNewQuotes } from "@/lib/quotes";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
@@ -25,14 +26,14 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 60) : "";
   const { store } = await requireMerchant();
-  const [orders, newCount] = await Promise.all([searchStoreOrders(store.id, q, 100), countNewOrders(store.id)]);
+  const [orders, newCount, newQuotes] = await Promise.all([searchStoreOrders(store.id, q, 100), countNewOrders(store.id), countNewQuotes(store.id)]);
   // loja de serviço: as mesmas palavras do quadro e da tela do cliente
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const modes = service ? SERVICE_MODE : MODE;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
-      <OrdersHeader active="historico" newCount={newCount} />
+      <OrdersHeader active="historico" newCount={newCount} newQuotes={newQuotes} />
 
       <form action="/painel/pedidos/historico" className="relative max-w-[520px]" role="search">
         <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-fg-3" />

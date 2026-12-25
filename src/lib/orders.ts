@@ -416,7 +416,8 @@ export const ORDER_HISTORY_LIMIT = 60;
    Pedido pelo app (entra no painel da loja com status)
    ========================================================================== */
 
-const phoneField = z
+/** WhatsApp do cliente: só dígitos, sem o 55 */
+export const phoneField = z
   .string()
   .max(30)
   .transform((v) => {

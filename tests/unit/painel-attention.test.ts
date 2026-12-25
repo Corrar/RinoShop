@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attentionItems, type AttentionInput } from "@/lib/painel-attention";
 
 const calm: AttentionInput = {
-  pixToCheck: 0, pixOrderId: null, unanswered: 0, soldOut: 0, noPhoto: 0, pendingPayments: 0, inApp: false,
+  pixToCheck: 0, pixOrderId: null, newQuotes: 0, quoteId: null, unanswered: 0, soldOut: 0, noPhoto: 0, pendingPayments: 0, inApp: false,
 };
 const keys = (over: Partial<AttentionInput>) => attentionItems({ ...calm, ...over }).map((i) => i.key);
 
@@ -10,8 +10,8 @@ describe("Para resolver (início do painel)", () => {
   it("nada pendente: lista vazia", () => expect(keys({})).toEqual([]));
 
   it("o que faz perder venda vem primeiro", () => {
-    expect(keys({ noPhoto: 3, unanswered: 1, pixToCheck: 1, soldOut: 1, pendingPayments: 1 })).toEqual([
-      "pix", "avaliacoes", "esgotados", "pagamento", "fotos",
+    expect(keys({ noPhoto: 3, unanswered: 1, pixToCheck: 1, soldOut: 1, pendingPayments: 1, newQuotes: 2 })).toEqual([
+      "pix", "orcamento", "avaliacoes", "esgotados", "pagamento", "fotos",
     ]);
   });
 
@@ -20,6 +20,11 @@ describe("Para resolver (início do painel)", () => {
     expect(attentionItems({ ...calm, unanswered: 1 })[0].label).toBe("1 avaliação sem resposta");
     expect(attentionItems({ ...calm, unanswered: 3 })[0].label).toBe("3 avaliações sem resposta");
     expect(attentionItems({ ...calm, soldOut: 2 })[0]).toMatchObject({ label: "2 itens esgotados", href: "/painel/produtos?filtro=repor" });
+  });
+
+  it("orçamento sem resposta: com um só, abre direto nele; com mais, a lista", () => {
+    expect(attentionItems({ ...calm, newQuotes: 1, quoteId: "q1" })[0]).toMatchObject({ label: "Responder 1 orçamento", href: "/painel/pedidos/orcamentos?orcamento=q1", urgent: true });
+    expect(attentionItems({ ...calm, newQuotes: 3, quoteId: "q1" })[0]).toMatchObject({ label: "Responder 3 orçamentos", href: "/painel/pedidos/orcamentos" });
   });
 
   it("app da Play Store: nada de pagamento pendente", () => expect(keys({ inApp: true, pendingPayments: 2 })).toEqual([]));

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
+import { ArrowRight, Banknote, Bike, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardList, Clock, Gift, ImageOff, Megaphone, PackageX, QrCode, Star, TicketPercent, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcceptingSwitch } from "@/components/painel/accepting-switch";
 import { AlertsCard } from "@/components/painel/alerts-card";
@@ -24,6 +24,7 @@ import { promoShortcut } from "@/lib/painel-app-mode";
 import { attentionItems, type AttentionItem, type AttentionKey } from "@/lib/painel-attention";
 import { pushPublicKey } from "@/lib/push";
 import { getBestSellers, getDailySeries, getStoreChecklist, getStoreToday, getWaitingOrders, type WaitingOrder } from "@/lib/queries/merchant";
+import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
@@ -67,7 +68,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const now = new Date();
   const tz = storeZone(store.state);
-  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers] = await Promise.all([
+  const [today, week, checklist, productCount, activeCoupons, unanswered, activePromos, pendingPromos, cheapestAd, vehicleCount, soldOut, noPhoto, devices, pushKey, waitingOrders, bestSellers, quotes] = await Promise.all([
     getStoreToday(store.id, tz, now),
     getDailySeries(store.id, 7, tz),
     getStoreChecklist(store),
@@ -85,6 +86,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
     pushPublicKey(),
     getWaitingOrders(store.id, now, 3),
     getBestSellers(store.id, tz, now),
+    getQuoteDesk(store.id),
   ]);
 
   const hours = openState(store.openingHours, now, tz);
@@ -108,6 +110,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
   const attention = attentionItems({
     pixToCheck: today.pixToCheck,
     pixOrderId: today.pixOrderId,
+    newQuotes: quotes.newQuotes,
+    quoteId: quotes.newestQuote?.id ?? null,
     unanswered,
     soldOut,
     // serviço vende sem foto, e os primeiros passos já pedem as fotos
@@ -133,8 +137,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/painel">)
 
   const firstName = user.name.split(" ")[0];
 
-  // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido esperando
-  const allDone = live && !alertsOff && checklist.done === checklist.total && today.waiting === 0;
+  // "Tudo em dia" só quando é verdade: loja no ar, avisos ligados, sem passo pendente e sem pedido nem orçamento esperando
+  const allDone = live && !alertsOff && checklist.done === checklist.total && today.waiting === 0 && quotes.newQuotes === 0;
   const cells: QueueCell[] = garageOnly
     ? [
         { label: vehicleCount === 1 ? "Veículo à venda" : "Veículos à venda", value: vehicleCount, href: "/painel/veiculos" },
@@ -380,6 +384,7 @@ function BestSellers({ items, category }: { items: Awaited<ReturnType<typeof get
 
 const ATTENTION_ICON: Record<AttentionKey, ReactNode> = {
   pix: <Banknote />,
+  orcamento: <ClipboardList />,
   avaliacoes: <Star />,
   esgotados: <PackageX />,
   pagamento: <Megaphone />,

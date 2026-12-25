@@ -29,6 +29,11 @@ export default async function PrivacyPage() {
           os cupons usados e os selos do cartão fidelidade.
         </li>
         <li>
+          <b>Pedidos de orçamento:</b> o que você precisa, para quando, até 3 fotos (se quiser enviar), seu nome e WhatsApp, e a
+          resposta da loja. As fotos não ficam públicas: só você e a loja abrem, e a localização gravada nelas pelo celular é
+          apagada.
+        </li>
+        <li>
           <b>Localização (opcional):</b> só quando você toca em &ldquo;Usar minha localização&rdquo; no endereço de entrega. O
           celular informa a posição exata (GPS), que usamos uma única vez para achar a rua e o bairro e preencher o endereço. A
           posição não fica guardada.
@@ -66,7 +71,7 @@ export default async function PrivacyPage() {
         <li>
           <b>Avisos no celular:</b> se você permitir as notificações, guardamos o endereço de entrega dos avisos que o seu
           navegador cria (um identificador do aparelho no serviço de notificações do Google, da Apple ou da Mozilla). Os avisos
-          de um pedido param quando ele termina.
+          de um pedido ou de um orçamento param quando ele termina.
         </li>
         <li>
           <b>Atendimento:</b> as mensagens que você manda para o nosso e-mail de atendimento (nome, e-mail, assunto e texto).
@@ -79,7 +84,7 @@ export default async function PrivacyPage() {
 
       <h2>Para que usamos</h2>
       <ul>
-        <li>Enviar o seu pedido à loja escolhida e mostrar o andamento a você.</li>
+        <li>Enviar o seu pedido ou pedido de orçamento à loja escolhida e mostrar o andamento a você.</li>
         <li>Manter sua conta, histórico, favoritas, cupons e cartões fidelidade.</li>
         <li>
           Dar o desconto de “Indique um amigo”: quem convida e quem aceita veem o primeiro nome um do outro, e a loja vê os dois.
@@ -100,6 +105,10 @@ export default async function PrivacyPage() {
           Com a loja do pedido: ela vê nome, WhatsApp, endereço, itens, suas respostas e observações para preparar e entregar.
           A loja pode dar acesso à equipe dela: o atendente vê os pedidos, e o entregador vê só o nome, o telefone, o endereço e
           os itens das entregas passadas para ele, até concluir. Não vendemos seus dados.
+        </li>
+        <li>
+          Com a loja a que você pede orçamento: ela e o atendente dela veem o texto, as fotos, seu nome e seu WhatsApp para
+          responder.
         </li>
         <li>
           Com a agenda da loja: se a loja liga a agenda de atendimentos (Google Agenda ou link de agenda), os pedidos que ela
@@ -165,14 +174,15 @@ export default async function PrivacyPage() {
       <h2>Por quanto tempo</h2>
       <p>
         Enquanto sua conta estiver ativa e pelo tempo necessário para obrigações legais. Pedidos feitos sem conta ficam
-        acessíveis só por quem tem o link do pedido. Os prazos menores (IP, erros, localização) estão descritos acima.
+        acessíveis só por quem tem o link do pedido. Pedidos de orçamento são apagados com as fotos depois de 90 dias sem
+        mudança; os aceitos, depois de 1 ano. Os prazos menores (IP, erros, localização) estão descritos acima.
       </p>
 
       <h2>Seus direitos</h2>
       <p>
         Você pode corrigir seus dados em Perfil, tirar pedidos do seu histórico em Meus pedidos e excluir a conta você
         mesmo em Perfil › Segurança (lojista também em Minha conta, no painel). Ao excluir, apagamos cadastro, favoritas,
-        avaliações, cartões fidelidade e avisos no celular; os pedidos ficam no histórico da loja (obrigação fiscal e
+        avaliações, cartões fidelidade, pedidos de orçamento (com as fotos) e avisos no celular; os pedidos ficam no histórico da loja (obrigação fiscal e
         financeira), mas sem seu nome, telefone, endereço, observações e respostas. Se não conseguir entrar, veja{" "}
         <Link href="/excluir-conta" className="font-medium text-coral hover:underline">
           como excluir sua conta

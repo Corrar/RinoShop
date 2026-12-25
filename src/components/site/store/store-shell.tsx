@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { StorePageProvider, useStorePage, type ReorderInput } from "@/components/site/cart/cart-context";
 import { CartBar, CartBarSpacer } from "@/components/site/cart/cart-bar";
 import { CartSheet } from "@/components/site/cart/cart-sheet";
+import { QuoteSheet } from "@/components/site/quote/quote-sheet";
 import { InfoSheet } from "./info-sheet";
 import { ProductSheet } from "./product-sheet";
 import { Sheet } from "./sheet";
@@ -53,6 +54,7 @@ export function StoreShell({
       <ProductSheet />
       <CartSheet />
       <InfoSheet info={info} tags={tags} />
+      <QuoteSheet />
       <ConflictDialog />
       <Toasts />
     </StorePageProvider>

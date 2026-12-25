@@ -146,7 +146,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload, opts?
  * Aviso de pedido para quem cuida dos pedidos da loja: o dono e os atendentes da equipe. O atendente
  * não abre o painel do dono: o link dele vai para a página da equipe.
  */
-async function sendPushToDesk(storeId: string, payload: PushPayload) {
+export async function sendPushToDesk(storeId: string, payload: PushPayload, opts?: DeliveryOptions) {
   const s = await db.store.findUnique({
     where: { id: storeId },
     select: { ownerId: true, slug: true, staff: { where: { role: "ATTENDANT", removedAt: null, userId: { not: null } }, select: { userId: true } } },
@@ -154,8 +154,8 @@ async function sendPushToDesk(storeId: string, payload: PushPayload) {
   if (!s) return { sent: 0, errors: 0 };
   const url = payload.url?.replace(/^\/painel\/pedidos/, `/equipe/${s.slug}`);
   const all = await Promise.all([
-    sendPushToUser(s.ownerId, payload),
-    ...s.staff.map((m) => sendPushToUser(m.userId!, { ...payload, url }).catch(() => ({ sent: 0, errors: 1 }))),
+    sendPushToUser(s.ownerId, payload, opts),
+    ...s.staff.map((m) => sendPushToUser(m.userId!, { ...payload, url }, opts).catch(() => ({ sent: 0, errors: 1 }))),
   ]);
   return { sent: all.reduce((n, r) => n + r.sent, 0), errors: all.reduce((n, r) => n + r.errors, 0) };
 }

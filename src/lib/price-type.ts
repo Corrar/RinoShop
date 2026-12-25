@@ -21,20 +21,6 @@ export function priceText(p: { price: number; promoPrice?: number | null; priceT
   return type === "FROM" ? `a partir de ${value}` : value;
 }
 
-/**
- * Botão "Pedir orçamento" no topo da loja de projetos: só quando há serviço sob orçamento
- * na lista (a âncora leva até ele) e a loja está recebendo pedidos.
- */
-export function showQuoteAction(s: {
-  isService: boolean;
-  serviceKind: string | null | undefined;
-  catalogOnRequest: boolean;
-  acceptingOrders: boolean;
-  priceTypes: readonly (string | null | undefined)[];
-}): boolean {
-  return s.isService && s.serviceKind === "project" && !s.catalogOnRequest && s.acceptingOrders && s.priceTypes.some((t) => t === "QUOTE");
-}
-
 /** O valor final de um pedido com estes itens ainda depende da loja? */
 export function priceEstimate(types: readonly (string | null | undefined)[]): "QUOTE" | "FROM" | null {
   const t = types.map(cleanPriceType);

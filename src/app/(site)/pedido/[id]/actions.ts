@@ -1,5 +1,6 @@
 "use server";
 
+import { rememberWatchDevice } from "@/lib/push-device";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { revalidatePath } from "@/lib/public-cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -65,6 +66,8 @@ export async function watchMyOrder(orderId: string, token: string | null, raw: u
   if (!limit.ok) return { ok: false, message: "Muitas tentativas. Tente daqui a pouco." };
   try {
     await watchOrder(orderId, token, user?.id ?? null, { endpoint: p.data.endpoint, ...p.data.keys });
+    // ao sair da conta, o aviso dos pedidos dela sai deste aparelho
+    if (user) await rememberWatchDevice(p.data.endpoint);
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     throw e;

@@ -8,26 +8,36 @@ import { SESSION_COOKIE, verifySession } from "./session";
  * da conta, a inscrição dele é apagada: o celular emprestado para de receber os pedidos.
  */
 export const PUSH_DEVICE_COOKIE = "rs_push";
+/** O mesmo para o aviso de um orçamento da conta. Separado: rs_push é a inscrição da loja no painel */
+export const WATCH_DEVICE_COOKIE = "rs_watch";
 
-export async function rememberPushDevice(endpoint: string) {
-  (await cookies()).set(PUSH_DEVICE_COOKIE, endpoint, {
+const remember = (cookie: string) => async (endpoint: string) => {
+  (await cookies()).set(cookie, endpoint, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 365 * 24 * 60 * 60,
   });
-}
+};
+export const rememberPushDevice = remember(PUSH_DEVICE_COOKIE);
+export const rememberWatchDevice = remember(WATCH_DEVICE_COOKIE);
 
-/** Sair da conta neste aparelho: apaga a inscrição dele, só da conta que está saindo. Nunca lança. */
+/** Sair da conta neste aparelho: apaga a inscrição e os avisos dele, só da conta que está saindo. Nunca lança. */
 export async function forgetPushDevice() {
   try {
     const jar = await cookies();
     const endpoint = jar.get(PUSH_DEVICE_COOKIE)?.value;
-    if (!endpoint) return;
-    const session = await verifySession(jar.get(SESSION_COOKIE)?.value);
-    if (session) await db.pushSubscription.deleteMany({ where: { userId: session.uid, endpoint } });
-    jar.delete(PUSH_DEVICE_COOKIE);
+    const watching = jar.get(WATCH_DEVICE_COOKIE)?.value;
+    if (!endpoint && !watching) return;
+    const userId = (await verifySession(jar.get(SESSION_COOKIE)?.value))?.uid;
+    if (userId && endpoint) await db.pushSubscription.deleteMany({ where: { userId, endpoint } });
+    if (endpoint) jar.delete(PUSH_DEVICE_COOKIE);
+    // rs_watch fica: é do aparelho, e vale para a próxima conta que sair dele
+    if (userId && watching) {
+      await db.quoteWatch.deleteMany({ where: { endpoint: watching, quote: { userId } } });
+      await db.orderWatch.deleteMany({ where: { endpoint: watching, order: { userId } } });
+    }
   } catch (e) {
     console.error("[push] sair da conta: não deu para apagar a inscrição do aparelho", e);
   }

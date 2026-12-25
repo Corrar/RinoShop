@@ -43,6 +43,10 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           a: "Pode, enquanto a loja ainda não aceitou: abra o pedido e toque em “Cancelar pedido”. Depois que a loja aceitar, combine o cancelamento direto com ela pelo WhatsApp.",
         },
         {
+          q: "Como peço um orçamento?",
+          a: "Na página da loja, toque em “Pedir orçamento”. O botão aparece em boa parte de quem presta serviço e em loja que ainda não cadastrou produtos. Conte o que você precisa, diga para quando e mande até 3 fotos, se ajudar. A loja responde com preço e prazo, e você aceita ou recusa pelo app. O pagamento é combinado direto com ela. Saúde e farmácia, loja “sob consulta” e salão ou banho e tosa com tudo em preço fixo não têm o botão: fale com a loja pelo WhatsApp.",
+        },
+        {
           q: "Tive um problema com o pedido. O que faço?",
           a: `Atraso, item errado, troca ou garantia: fale primeiro com a loja pelo WhatsApp que aparece na tela do pedido, porque a venda e a entrega são feitas por ela. Se a loja não responder, fale com o ${p} pelos contatos desta página. Na página da loja também existe a opção “Denunciar loja”.`,
         },
@@ -139,6 +143,11 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
           q: "Como recebo os pedidos?",
           a: "No painel da loja, em Pedidos. Ative as notificações no painel para ser avisado na hora em que um pedido chega.",
           link: { href: "/painel", label: "Abrir o painel" },
+        },
+        {
+          q: "Como respondo um pedido de orçamento?",
+          a: "No painel, abra Pedidos › Orçamentos. Veja o que o cliente precisa e as fotos, informe o preço (ou uma faixa), o prazo e um recado, e envie. Quando o cliente aceitar, você recebe o aviso e combina o resto pelo WhatsApp. O botão “Pedir orçamento” não aparece em saúde e farmácia, em loja “sob consulta” nem em salão ou banho e tosa com tudo em preço fixo. Enquanto não chega nenhum pedido, essa tela diz se ele aparece na sua loja.",
+          link: { href: "/painel/pedidos/orcamentos", label: "Abrir Orçamentos" },
         },
         {
           q: "Como peço avaliação para quem compra no balcão?",

@@ -6,7 +6,7 @@ import { getSettings } from "@/lib/settings";
 import { SUPPORT_INBOX } from "@/lib/support-inbox/resend";
 
 /** Atualize quando o texto desta página mudar */
-const UPDATED = "16 de dezembro de 2026";
+const UPDATED = "25 de dezembro de 2026";
 /** prazo para atender o pedido feito por e-mail (o mesmo da LGPD para responder ao titular) */
 const DEADLINE_DAYS = 15;
 
@@ -71,6 +71,7 @@ export default async function DeleteAccountPage() {
       <ul>
         <li>Cadastro: nome, e-mail, telefone e senha; também os logins com Google ou Apple ligados à conta.</li>
         <li>Lojas favoritas, avaliações, cartões fidelidade e os avisos no celular (notificações).</li>
+        <li>Seus pedidos de orçamento, com as fotos, inclusive os que a loja já respondeu.</li>
         <li>As buscas feitas com a conta deixam de ficar ligadas a você.</li>
         <li>
           <b>Lojista:</b> a loja sai do app e são apagados CPF ou CNPJ, razão social, telefone, WhatsApp, e-mail, redes sociais,

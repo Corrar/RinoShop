@@ -20,7 +20,9 @@ import { toast } from "@/components/ui/toast";
 import { reportActionFailure, runAction } from "@/lib/safe-action";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
+import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { raiseSeen } from "./order-seen";
+import { announceQuote, seedQuotes } from "./quotes-alert";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
 import { NotifyHelp } from "./notify-help";
@@ -62,7 +64,10 @@ export function OrderBoard({
   startTab,
   couriers = [],
   team,
+  quotes,
 }: {
+  /** orçamentos da loja quando a página foi montada: o quadro também avisa quando chega um */
+  quotes: QuoteDesk;
   /** entregadores da equipe (com acesso aceito): escolhidos no pedido de entrega */
   couriers?: { id: string; name: string }[];
   /** página da equipe (/equipe/<loja>): o atendente usa o mesmo quadro, sem apagar pedido nem ver o histórico */
@@ -114,6 +119,11 @@ export function OrderBoard({
   /** cada busca tem um número: resposta que não é da última busca (ou é de antes de uma ação) não vale */
   const request = useRef(0);
   const pushOn = useRef(false);
+  const quotesVersion = useRef(quotes.quotesVersion);
+  useEffect(() => {
+    quotesVersion.current = quotes.quotesVersion;
+  }, [quotes.quotesVersion]);
+  useEffect(() => seedQuotes(slug, quotes.newestQuote), [slug, quotes.newestQuote]);
   useEffect(() => {
     pushOn.current = push === "on";
   }, [push]);
@@ -143,7 +153,7 @@ export function OrderBoard({
       if (version.current) q.set("v", version.current);
       const r = await fetch(`/api/painel/pedidos?${q}`, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
-      const data = (await r.json()) as { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
+      const data = (await r.json()) as QuoteDesk & { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
       if (mine !== request.current) return;
       setOffline(false);
       version.current = data.version ?? null;
@@ -161,12 +171,16 @@ export function OrderBoard({
         toast.success(`${title} — ${first.customerName}, ${orderTotalText(first, true)}`);
         if (document.visibilityState !== "visible")
           void notify(title, `${first.customerName} · ${orderTotalText(first, true)} · ${first.mode === "DELIVERY" ? (service ? "No endereço" : "Entrega") : service ? "No local" : "Retirada"}`, home);
-        router.refresh(); // contador do menu
       }
+      // orçamento toca uma vez, sem o alarme repetido de pedido
+      announceQuote(slug, data.newestQuote, team);
+      const quotesMoved = data.quotesVersion !== quotesVersion.current;
+      quotesVersion.current = data.quotesVersion;
+      if (fresh.length || quotesMoved) router.refresh(); // contadores do menu e das abas
     } catch {
       if (mine === request.current) setOffline(true);
     }
-  }, [router, service, team, home]);
+  }, [router, service, slug, team, home]);
 
   // o que o quadro já mostrou não toca de novo ao sair para outra tela do painel
   useEffect(() => raiseSeen(slug, orders.map((o) => o.number)), [slug, orders]);

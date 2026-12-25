@@ -97,7 +97,7 @@ async function sendZone(
       ...byStore,
       where: {
         ...inWeek,
-        OR: [{ type: "PHONE_CLICK" }, { type: "WHATSAPP_CLICK", OR: [{ refId: null }, { refId: { not: "order" } }] }],
+        OR: [{ type: "PHONE_CLICK" }, { type: "WHATSAPP_CLICK", OR: [{ refId: null }, { refId: { notIn: ["order", "quote"] } }] }],
       },
     }),
     db.order.groupBy({ ...byStore, where: { ...inWeek, status: { not: "CANCELLED" } } }),

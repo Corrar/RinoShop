@@ -177,6 +177,6 @@ describe("lista vazia no admin", () => {
 describe("versão dos termos", () => {
   it("a data mostrada e a versão gravada são o mesmo dia, já com o texto dos pedidos de loja", () => {
     expect(TERMS_VERSION >= "2026-12-25").toBe(true);
-    expect(new Date(`${TERMS_VERSION}T12:00:00Z`).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" })).toBe(TERMS_UPDATED);
+    expect(new Date(`${TERMS_VERSION.slice(0, 10)}T12:00:00Z`).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" })).toBe(TERMS_UPDATED);
   });
 });

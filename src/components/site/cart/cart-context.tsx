@@ -36,6 +36,7 @@ import { openState } from "@/lib/hours";
 import { onSaleAt } from "@/lib/sale-hours";
 import { addressStore } from "../address-store";
 import { track } from "@/components/site/track";
+import { QUOTE_OPEN_PARAM } from "@/components/site/quote/quote-form";
 
 /* ==========================================================================
    Estado da página da loja: sacola (localStorage por loja), dados do cliente,
@@ -112,11 +113,24 @@ type Ctx = {
   infoOpen: boolean;
   openInfo: () => void;
   closeInfo: () => void;
+  /** folha "Pedir orçamento" */
+  quoteOpen: boolean;
+  openQuote: () => void;
+  closeQuote: () => void;
   toasts: Toast[];
   toast: (text: string, tone?: Toast["tone"], quiet?: boolean) => void;
   /** muda a cada item adicionado (anima a barra da sacola) */
   bump: number;
 };
+
+/** O endereço veio com este parâmetro? Tira dele: recarregar ou voltar não abre a folha de novo */
+function takeParam(name: string): boolean {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(name)) return false;
+  url.searchParams.delete(name);
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  return true;
+}
 
 const StoreContext = createContext<Ctx | null>(null);
 
@@ -372,16 +386,7 @@ export function StorePageProvider({
   // decidido uma vez (o efeito pode rodar de novo e a URL já não tem o parâmetro)
   const openFromLink = useRef<boolean | null>(null);
   useEffect(() => {
-    if (openFromLink.current === null) {
-      const url = new URL(window.location.href);
-      const asked = url.searchParams.has(CART_OPEN_PARAM);
-      if (asked) {
-        // tira da URL: recarregar ou voltar não abre de novo
-        url.searchParams.delete(CART_OPEN_PARAM);
-        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-      }
-      openFromLink.current = asked && (cartStore(store.id).get()?.lines.length ?? 0) > 0;
-    }
+    if (openFromLink.current === null) openFromLink.current = takeParam(CART_OPEN_PARAM) && (cartStore(store.id).get()?.lines.length ?? 0) > 0;
     if (!openFromLink.current) return;
     // um respiro para a página pintar antes de a sacola abrir
     const t = window.setTimeout(() => {
@@ -390,6 +395,20 @@ export function StorePageProvider({
     }, 250);
     return () => window.clearTimeout(t);
   }, [store.id]);
+
+  /* ------------- link com ?orcamento=1: abre "Pedir orçamento" ------------- */
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const quoteFromLink = useRef<boolean | null>(null);
+  useEffect(() => {
+    quoteFromLink.current ??= takeParam(QUOTE_OPEN_PARAM);
+    if (!quoteFromLink.current) return;
+    const t = window.setTimeout(() => {
+      quoteFromLink.current = false;
+      if (store.quoteRequest) setQuoteOpen(true);
+      else toastAll("Esta loja não está recebendo pedido de orçamento agora.");
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [store.quoteRequest]);
 
   /* ------------- "Pedir de novo": aplica o pedido uma única vez ------------- */
   const reorderDone = useRef(false);
@@ -519,6 +538,9 @@ export function StorePageProvider({
     infoOpen,
     openInfo: () => setInfoOpen(true),
     closeInfo: () => setInfoOpen(false),
+    quoteOpen,
+    openQuote: () => setQuoteOpen(true),
+    closeQuote: () => setQuoteOpen(false),
     toasts,
     toast,
     bump,

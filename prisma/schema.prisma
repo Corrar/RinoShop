@@ -38,14 +38,15 @@ model User {
   reviews           Review[]
   searches          SearchLog[]
   orders            Order[]
+  quotes            Quote[]
   authTokens        AuthToken[]
   pushSubscriptions PushSubscription[]
   loyaltyCards      LoyaltyCard[]
   savedAddresses    SavedAddress[]
   reports           Report[]
-  coupons       Coupon[]
-  referralLinks ReferralLink[]
-  referredBy    Referral[]
+  coupons           Coupon[]
+  referralLinks     ReferralLink[]
+  referredBy        Referral[]
   staffOf           StoreStaff[]
 }
 
@@ -228,14 +229,15 @@ model Store {
   transactions         Transaction[]
   events               StoreEvent[]
   staff                StoreStaff[]
-  referralLinks ReferralLink[]
-  referrals     Referral[]
+  referralLinks        ReferralLink[]
+  referrals            Referral[]
   /// "Indique um amigo": desconto para quem indica e para o amigo (a loja paga); desligado por padrão
-  referralEnabled  Boolean @default(false)
-  referralType     String  @default("PERCENT") // PERCENT | FIXED
-  referralValue    Int     @default(10) // % ou centavos
-  referralMinOrder Int? // centavos
+  referralEnabled      Boolean              @default(false)
+  referralType         String               @default("PERCENT") // PERCENT | FIXED
+  referralValue        Int                  @default(10) // % ou centavos
+  referralMinOrder     Int? // centavos
   orders               Order[]
+  quotes               Quote[]
   loyaltyCards         LoyaltyCard[]
   reports              Report[]
   portfolio            PortfolioItem[]
@@ -1222,4 +1224,87 @@ model InstagramConnection {
 
   @@index([igUserId])
   @@index([tokenExpiresAt])
+}
+
+enum QuoteStatus {
+  NEW // esperando a loja
+  ANSWERED // a loja respondeu, esperando o cliente
+  ACCEPTED // o cliente aceitou
+  DECLINED // o cliente recusou
+  REFUSED // a loja recusou
+  CANCELLED // o cliente desistiu antes da resposta
+}
+
+/// Pedido de orçamento: o cliente conta o que precisa e a loja responde com preço e prazo.
+/// Separado de Order: não é venda, não entra em estoque, cartão fidelidade nem relatório.
+model Quote {
+  id      String      @id @default(cuid())
+  storeId String
+  userId  String? // null = pedido sem conta
+  status  QuoteStatus @default(NEW)
+
+  text          String
+  /// para quando, como o cliente escreveu ("" = não disse)
+  wishDate      String @default("")
+  customerName  String
+  customerPhone String
+
+  /// segredo do link do cliente: só o hash fica no banco (o segredo sai de idemKey + AUTH_SECRET)
+  tokenHash String
+  idemKey   String @unique
+
+  /// resposta da loja, em centavos (null = "A combinar"); priceMax só quando é uma faixa
+  priceMin   Int?
+  priceMax   Int?
+  term       String    @default("")
+  answer     String    @default("")
+  /// também é a versão da resposta: o cliente aceita a que viu
+  answeredAt DateTime?
+  decidedAt  DateTime?
+  /// motivo da recusa da loja
+  reason     String    @default("")
+
+  /// lembrete único à loja quando ninguém respondeu
+  storeRemindedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  store   Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user    User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photos  QuotePhoto[]
+  watches QuoteWatch[]
+
+  @@index([storeId, status, createdAt])
+  @@index([userId])
+  @@index([updatedAt])
+}
+
+/// Foto do pedido de orçamento. Privada (pode mostrar a casa de alguém): os bytes ficam aqui, nunca
+/// em Upload (que é público), e só saem pela rota que confere quem pede.
+model QuotePhoto {
+  id        String   @id @default(cuid())
+  quoteId   String
+  sortOrder Int      @default(0)
+  type      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+}
+
+/// Aparelho do cliente que pediu aviso quando a loja responder o orçamento
+model QuoteWatch {
+  id        String   @id @default(cuid())
+  quoteId   String
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, endpoint])
 }

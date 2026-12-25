@@ -142,6 +142,15 @@ export async function deskOfOrder(orderId: unknown): Promise<{ storeId: string }
   return o && (await worksAtDesk(user.id, o.storeId)) ? { storeId: o.storeId } : null;
 }
 
+/** O mesmo para o pedido de orçamento */
+export async function deskOfQuote(quoteId: unknown): Promise<{ storeId: string } | null> {
+  if (typeof quoteId !== "string" || !quoteId || quoteId.length > 40) return null;
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const q = await db.quote.findUnique({ where: { id: quoteId }, select: { storeId: true } });
+  return q && (await worksAtDesk(user.id, q.storeId)) ? { storeId: q.storeId } : null;
+}
+
 /* ------------------------------ entregas ------------------------------ */
 
 const OPEN: OrderStatus[] = ["NEW", "ACCEPTED", "READY"];
