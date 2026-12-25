@@ -1,0 +1,528 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bluetooth, Check, ChevronDown, Minus, Plus, Printer } from "lucide-react";
+import type { BoardOrder } from "@/lib/orders";
+import { cn } from "@/lib/utils";
+import { toast } from "@/components/ui/toast";
+import { GlassTabs } from "@/components/ui/glass";
+import { Input, Switch } from "@/components/ui/field";
+import { useLocalStore } from "@/components/site/cart/local-store";
+import {
+  COPIES_MAX,
+  FOOTER_MAX,
+  LABEL_PRESETS,
+  LIMITS,
+  ROLL_PRESETS,
+  cleanConfig,
+  paperDots,
+  paperLabel,
+  withPaper,
+  type CopyKind,
+  type PrinterConfig,
+  type ShowKey,
+  type TextSize,
+} from "@/lib/printer/config";
+import { hasCopies, type TicketOrder } from "@/lib/printer/ticket";
+import type { Page } from "@/lib/printer/layout";
+import { SectionHead, SURFACE } from "../surface";
+import { choosePrinter, forgetPrinter, printerSupport, sendToPrinter, usePrinter, type PrinterVia } from "./device";
+import { drawPage, orderBytes, orderPages } from "./render";
+import { printerStores } from "./state";
+
+const KINDS: { key: CopyKind; label: string; short: string; hint: string }[] = [
+  { key: "full", label: "Pedido completo", short: "Completo", hint: "Itens, valores, cliente e endereço" },
+  { key: "kitchen", label: "Cozinha ou produção", short: "Cozinha", hint: "Só os itens, com letra grande e sem preço" },
+  { key: "delivery", label: "Entregador", short: "Entrega", hint: "Endereço, telefone e quanto receber. Só em pedido de entrega" },
+  { key: "item", label: "Etiqueta por item", short: "Por item", hint: "Uma para cada unidade, para colar no pacote" },
+];
+const SHOW: { key: ShowKey; label: string }[] = [
+  { key: "store", label: "Nome da loja" },
+  { key: "date", label: "Data e hora" },
+  { key: "prices", label: "Preços e total" },
+  { key: "payment", label: "Forma de pagamento" },
+  { key: "phone", label: "Telefone do cliente" },
+  { key: "address", label: "Endereço" },
+];
+const TEXTS: { key: TextSize; label: string }[] = [
+  { key: "S", label: "Pequena" },
+  { key: "M", label: "Média" },
+  { key: "L", label: "Grande" },
+];
+
+/** Pedido de exemplo, com produtos da própria loja */
+function sampleOrder(products: { name: string; price: number }[], tz: BoardOrder["tz"]): TicketOrder {
+  const [a, b] = [products[0] ?? { name: "Produto da loja", price: 2500 }, products[1] ?? { name: "Outro produto", price: 1200 }];
+  const subtotal = a.price * 2 + b.price;
+  return {
+    number: 128,
+    status: "NEW",
+    items: [
+      { productId: "a", name: a.name, qty: 2, unitPrice: a.price, note: "Observação do cliente", options: [] },
+      { productId: "b", name: b.name, qty: 1, unitPrice: b.price, note: "", options: [] },
+    ],
+    subtotal,
+    discount: 0,
+    deliveryCharged: 500,
+    total: subtotal + 500,
+    mode: "DELIVERY",
+    couponCode: null,
+    gift: null,
+    loyaltyDiscount: 0,
+    customerName: "Cliente de exemplo",
+    customerPhone: "18999990000",
+    address: "Rua de Exemplo, 100, Centro",
+    reference: "Portão azul",
+    payment: "CASH",
+    changeFor: Math.ceil((subtotal + 500) / 5000) * 5000,
+    pix: null,
+    preferredSlot: null,
+    slotMinutes: null,
+    professionalName: null,
+    createdAt: "2026-01-10T21:30:00.000Z",
+    tz,
+  };
+}
+
+export function PrinterSettings({ slug, storeName, service, tz, products, team }: { slug: string; storeName: string; service: boolean; tz: BoardOrder["tz"]; products: { name: string; price: number }[]; team?: string }) {
+  const stores = printerStores(slug);
+  const config = useLocalStore(stores.config);
+  const auto = useLocalStore(stores.auto);
+  const save = (next: Partial<PrinterConfig>) => stores.config.set((c) => cleanConfig({ ...c, ...next }));
+  const [order] = useState(() => sampleOrder(products, tz));
+  const store = { name: storeName, service };
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-6">
+      <div className="contents lg:grid lg:gap-5">
+        <Connection
+          onTest={async () => {
+            const bytes = await orderBytes(order, config, store);
+            if (!bytes) throw new Error("Escolha pelo menos uma via em “O que imprimir”.");
+            await sendToPrinter(bytes);
+          }}
+        />
+        <Auto slug={slug} team={team} config={config} on={auto.on} awake={auto.awake} onWhen={(when) => save({ when })} />
+        <Paper config={config} onChange={(c) => stores.config.set(c)} onText={(text) => save({ text })} />
+        <Preview order={order} config={config} store={store} className="lg:hidden" />
+        <Contents config={config} save={save} />
+        <Advanced config={config} save={save} />
+      </div>
+      <Preview order={order} config={config} store={store} className="sticky top-6 max-lg:hidden" />
+    </div>
+  );
+}
+
+const Card = ({ children, className }: { children: ReactNode; className?: string }) => <section className={cn(SURFACE, "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:p-6", className)}>{children}</section>;
+
+/* -------------------------------- conexão -------------------------------- */
+
+function Connection({ onTest }: { onTest: () => Promise<void> }) {
+  const printer = usePrinter();
+  const [busy, setBusy] = useState<"choose" | "test" | null>(null);
+  const [support, setSupport] = useState<{ serial: boolean; ble: boolean } | null>(null);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSupport(printerSupport()), 0);
+    return () => window.clearTimeout(id);
+  }, []);
+  const none = support && !support.serial && !support.ble;
+  const connected = printer.state !== "none" && printer.state !== "lost";
+
+  const choose = async (via: PrinterVia) => {
+    setBusy("choose");
+    try {
+      if (await choosePrinter(via)) toast.success("Impressora escolhida. Imprima um teste para conferir.");
+    } catch {
+      toast.error("Não deu para abrir a lista de impressoras. Ligue o Bluetooth do aparelho e tente de novo.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const test = async () => {
+    setBusy("test");
+    try {
+      await onTest();
+      toast.success("Teste enviado. Confira o papel.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não deu para imprimir.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Card>
+      <div className="flex items-center gap-3.5">
+        <span className={cn("grid size-12 shrink-0 place-items-center rounded-full", connected && printer.state !== "error" ? "bg-mint-soft text-mint" : "bg-sunken text-ink")}>
+          <Printer className="size-[22px]" />
+        </span>
+        <div className="min-w-0 flex-1" aria-live="polite">
+          <h2 className="truncate text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">{printer.state === "none" ? "Nenhuma impressora" : printer.name}</h2>
+          <p className={cn("mt-1 text-[13.5px] leading-snug", printer.state === "error" ? "text-danger" : "text-fg-2")}>
+            {printer.state === "none"
+              ? "Conecte uma vez. Depois o aparelho lembra dela."
+              : printer.state === "lost"
+                ? "O aparelho pediu para escolher de novo."
+                : printer.state === "printing"
+                  ? "Imprimindo…"
+                  : (printer.error ?? "Pronta neste aparelho.")}
+          </p>
+        </div>
+      </div>
+
+      {none ? (
+        <p className="rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg-2">
+          <b className="font-semibold text-ink">Este navegador não conecta em impressora.</b> Abra o painel no Chrome atualizado de um celular ou tablet Android, ou de um computador. No iPhone não é possível.
+        </p>
+      ) : (
+        <>
+          {!connected && (
+            <ol className="grid gap-2.5 rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg">
+              {["Ligue a impressora e coloque o papel.", "No Android, abra Configurações › Bluetooth e pareie com ela. Se pedir senha, tente 0000 ou 1234.", "Volte aqui, toque em Conectar e escolha a impressora na lista."].map((t, i) => (
+                <li key={t} className="flex gap-2.5">
+                  <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>
+                  {t}
+                </li>
+              ))}
+            </ol>
+          )}
+          {!connected && support && !support.serial && (
+            <p className="text-[13.5px] leading-snug text-fg-2">
+              <b className="font-semibold text-ink">Ela não aparece na lista?</b> Atualize o Chrome na Play Store: a maioria das impressoras só conecta da versão 138 em diante.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {connected ? (
+              <button type="button" onClick={test} disabled={busy !== null || printer.state === "printing"} className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink disabled:opacity-50">
+                <Printer className="size-4" /> {busy === "test" ? "Imprimindo…" : "Imprimir teste"}
+              </button>
+            ) : (
+              <button type="button" onClick={() => choose(printer.via ?? (support?.serial ? "serial" : "ble"))} disabled={busy !== null || !support} className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-on-ink disabled:opacity-50">
+                <Bluetooth className="size-4" /> {printer.state === "lost" ? "Reconectar" : "Conectar"}
+              </button>
+            )}
+            {!connected && support?.serial && support.ble && (
+              <button type="button" onClick={() => choose(printer.via === "ble" ? "serial" : "ble")} disabled={busy !== null} className="h-11 rounded-full px-3 text-[14px] font-semibold text-fg-2 hover:text-ink">
+                Ela não aparece na lista
+              </button>
+            )}
+            {printer.state !== "none" && (
+              <button type="button" onClick={() => void forgetPrinter()} disabled={busy !== null || printer.state === "printing"} className="h-11 rounded-full px-3 text-[14px] font-semibold text-fg-2 hover:text-ink">
+                Trocar impressora
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------- automática ------------------------------- */
+
+function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: string; config: PrinterConfig; on: boolean; awake: boolean; onWhen: (w: PrinterConfig["when"]) => void }) {
+  const printer = usePrinter();
+  const [busy, setBusy] = useState(false);
+  const store = printerStores(slug).auto;
+
+  const toggle = async () => {
+    if (on) return store.set((a) => ({ ...a, on: false }));
+    setBusy(true);
+    try {
+      // vale a hora do servidor: relógio errado no celular não pode pular (nem repetir) pedido
+      const r = await fetch(`/api/painel/pedidos${team ? `?equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
+      if (!r.ok) throw new Error();
+      const { at } = (await r.json()) as { at: number };
+      store.set((a) => ({ ...a, on: true, since: new Date(at).toISOString() }));
+    } catch {
+      toast.error("Sem conexão agora. Tente de novo em instantes.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <Switch
+        className="[&>span:first-child>span:first-child]:text-[18px] [&>span:first-child>span:first-child]:font-semibold [&>span:first-child>span:first-child]:tracking-[-0.01em] [&>span:first-child>span:last-child]:text-[13.5px] [&>span:first-child>span:last-child]:leading-snug [&>span:first-child>span:last-child]:text-fg-2"
+        label="Imprimir sozinho"
+        description={printer.state === "none" ? "Conecte a impressora para ligar." : "Cada pedido novo sai uma vez, sem tocar em nada."}
+        checked={on}
+        disabled={busy || (!on && printer.state === "none")}
+        onChange={() => void toggle()}
+      />
+      {on && (
+        <>
+          <GlassTabs
+            label="Quando imprimir"
+            kind="radio"
+            fill
+            value={config.when}
+            onSelect={(k) => onWhen(k as PrinterConfig["when"])}
+            items={[
+              { key: "new", label: "Quando chega" },
+              { key: "accepted", label: "Quando eu aceito" },
+            ]}
+          />
+          <Switch label="Manter a tela acesa" description="Com a tela apagada, o Android para o painel e nada imprime." checked={awake} onChange={() => store.set((a) => ({ ...a, awake: !awake }))} />
+          <p className="rounded-[18px] bg-bg p-4 text-[13.5px] leading-snug text-fg-2">
+            <b className="font-semibold text-ink">Deixe o painel aberto neste aparelho</b>, de preferência na tomada. Se a impressora desligar, o pedido espera e sai quando ela voltar.
+          </p>
+          {!hasCopies(config) && <p className="text-[13.5px] font-medium text-danger">Nenhuma via escolhida: nada vai sair. Escolha em “O que imprimir”.</p>}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/* ---------------------------------- papel ---------------------------------- */
+
+const chip = (on: boolean) =>
+  cn("inline-flex h-11 items-center justify-center rounded-full px-4 text-[14px] font-semibold tabular-nums transition-colors", on ? "bg-ink text-on-ink" : "bg-sunken text-ink hover:bg-hover");
+
+function Paper({ config, onChange, onText }: { config: PrinterConfig; onChange: (c: PrinterConfig) => void; onText: (t: TextSize) => void }) {
+  const roll = config.kind === "roll";
+  const known = roll ? (ROLL_PRESETS as readonly number[]).includes(config.width) : LABEL_PRESETS.some(([w, h]) => w === config.width && h === config.height);
+  const [custom, setCustom] = useState(false);
+  const other = custom || !known;
+  const pick = (width: number, height?: number) => {
+    setCustom(false);
+    onChange(withPaper(config, config.kind, width, height));
+  };
+  return (
+    <Card>
+      <SectionHead title="Papel" caption="O pedido se ajusta sozinho à medida escolhida." />
+      <GlassTabs
+        label="Tipo de papel"
+        kind="radio"
+        fill
+        value={config.kind}
+        onSelect={(k) => {
+          if (k === config.kind) return;
+          setCustom(false);
+          onChange(k === "roll" ? withPaper(config, "roll", 58) : withPaper(config, "label", 60, 40));
+        }}
+        items={[
+          { key: "roll", label: "Rolo contínuo" },
+          { key: "label", label: "Etiqueta adesiva" },
+        ]}
+      />
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Medida do papel">
+        {roll
+          ? ROLL_PRESETS.map((w) => (
+              <button key={w} type="button" aria-pressed={!other && config.width === w} onClick={() => pick(w)} className={chip(!other && config.width === w)}>
+                {w} mm
+              </button>
+            ))
+          : LABEL_PRESETS.map(([w, h]) => (
+              <button key={`${w}x${h}`} type="button" aria-pressed={!other && config.width === w && config.height === h} onClick={() => pick(w, h)} className={chip(!other && config.width === w && config.height === h)}>
+                {w} × {h}
+              </button>
+            ))}
+        <button type="button" aria-pressed={other} onClick={() => setCustom(true)} className={chip(other)}>
+          Outra medida
+        </button>
+      </div>
+      {other && (
+        <div className="grid grid-cols-2 gap-3">
+          <Mm label="Largura do papel" value={config.width} limits={LIMITS.width} onSave={(v) => onChange(withPaper(config, config.kind, v))} />
+          {!roll && <Mm label="Altura da etiqueta" value={config.height} limits={LIMITS.height} onSave={(v) => onChange(withPaper(config, config.kind, config.width, v))} />}
+        </div>
+      )}
+      <div className="grid gap-2">
+        <p className="text-[13px] font-medium text-fg-2">Tamanho da letra</p>
+        <GlassTabs label="Tamanho da letra" kind="radio" fill value={config.text} onSelect={(k) => onText(k as TextSize)} items={TEXTS} />
+      </div>
+    </Card>
+  );
+}
+
+/** Campo de medida: aceita vírgula e só vale quando a pessoa termina de digitar */
+function Mm({ label, value, limits, onSave, unit = "mm" }: { label: string; value: number; limits: readonly [number, number]; onSave: (v: number) => void; unit?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    const n = Number((text ?? "").replace(",", "."));
+    if (text?.trim() && Number.isFinite(n)) onSave(Math.min(limits[1], Math.max(limits[0], n)));
+    setText(null);
+  };
+  return (
+    <label className="grid gap-1.5">
+      <span className="text-[13px] font-medium text-fg-2">{label}</span>
+      <span className="relative">
+        <Input
+          inputMode="decimal"
+          value={text ?? String(value).replace(".", ",")}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setText(e.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          className="pr-12 tabular-nums"
+        />
+        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[14px] text-fg-3">{unit}</span>
+      </span>
+      <span className="text-[12px] text-fg-3">
+        De {limits[0]} a {limits[1]} {unit}
+      </span>
+    </label>
+  );
+}
+
+/* ------------------------------- o que imprimir ------------------------------- */
+
+function Contents({ config, save }: { config: PrinterConfig; save: (c: Partial<PrinterConfig>) => void }) {
+  const [footer, setFooter] = useState<string | null>(null);
+  const set = (k: CopyKind, n: number) => save({ copies: { ...config.copies, [k]: Math.min(COPIES_MAX, Math.max(0, n)) } });
+  const round = "grid size-10 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-hover disabled:opacity-35 [&_svg]:size-4";
+  return (
+    <Card>
+      <SectionHead title="O que imprimir" caption="Quantas de cada, por pedido." />
+      <ul className="grid divide-y divide-line">
+        {KINDS.map((k) => (
+          <li key={k.key} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-0 flex-1">
+              <p className="text-[14.5px] font-semibold text-ink">{k.label}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-fg-2">{k.hint}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1" role="group" aria-label={k.label}>
+              <button type="button" className={round} disabled={config.copies[k.key] === 0} onClick={() => set(k.key, config.copies[k.key] - 1)} aria-label={`Menos: ${k.label}`}>
+                <Minus />
+              </button>
+              <span className="w-6 text-center text-[16px] font-semibold tabular-nums text-ink" aria-live="polite">
+                {config.copies[k.key]}
+              </span>
+              <button type="button" className={round} disabled={config.copies[k.key] === COPIES_MAX} onClick={() => set(k.key, config.copies[k.key] + 1)} aria-label={`Mais: ${k.label}`}>
+                <Plus />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!hasCopies(config) && <p className="text-[13.5px] font-medium text-danger">Escolha pelo menos uma.</p>}
+      <div className="grid gap-2 border-t border-line pt-4">
+        <p className="text-[13px] font-medium text-fg-2">Mostrar no pedido completo</p>
+        <div className="flex flex-wrap gap-2">
+          {SHOW.map((s) => {
+            const on = config.show[s.key];
+            return (
+              <button key={s.key} type="button" aria-pressed={on} onClick={() => save({ show: { ...config.show, [s.key]: !on } })} className={cn(chip(on), "gap-1.5 !px-3.5 !text-[13.5px]")}>
+                {on && <Check className="size-3.5" strokeWidth={2.6} />}
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <label className="grid gap-1.5">
+        <span className="text-[13px] font-medium text-fg-2">Recado no fim (opcional)</span>
+        <Input
+          maxLength={FOOTER_MAX}
+          placeholder="Ex.: Obrigado pela preferência!"
+          value={footer ?? config.footer}
+          onChange={(e) => {
+            setFooter(e.currentTarget.value);
+            save({ footer: e.currentTarget.value });
+          }}
+          onBlur={() => setFooter(null)}
+        />
+      </label>
+    </Card>
+  );
+}
+
+/* --------------------------------- avançado --------------------------------- */
+
+function Advanced({ config, save }: { config: PrinterConfig; save: (c: Partial<PrinterConfig>) => void }) {
+  const roll = config.kind === "roll";
+  return (
+    <details className={cn(SURFACE, "group min-w-0 p-5 sm:p-6")}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">Saiu torto, cortado ou com símbolos?</span>
+          <span className="mt-1 block text-[13.5px] leading-snug text-fg-2">Ajustes finos da impressora</span>
+        </span>
+        <ChevronDown className="size-5 shrink-0 text-fg-3 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mt-5 grid gap-5">
+        <div className="grid gap-2">
+          <p className="text-[13px] font-medium text-fg-2">Tipo de impressora</p>
+          <GlassTabs
+            label="Tipo de impressora"
+            kind="radio"
+            fill
+            value={config.lang}
+            onSelect={(k) => save({ lang: k as PrinterConfig["lang"] })}
+            items={[
+              { key: "escpos", label: "Cupom (ESC/POS)" },
+              { key: "tspl", label: "Etiqueta (TSPL)" },
+            ]}
+          />
+          <p className="text-[12.5px] leading-snug text-fg-3">Se saírem letras e símbolos sem sentido, troque aqui.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Mm label="Margem de cada lado" value={config.margin} limits={LIMITS.margin} onSave={(margin) => save({ margin })} />
+          {roll ? (
+            <Mm label="Papel em branco no fim" value={config.feed} limits={LIMITS.feed} onSave={(feed) => save({ feed })} />
+          ) : (
+            <Mm label="Espaço entre etiquetas" value={config.gap} limits={LIMITS.gap} onSave={(gap) => save({ gap })} />
+          )}
+        </div>
+        <div className="grid gap-2">
+          <p className="text-[13px] font-medium text-fg-2">Resolução</p>
+          <GlassTabs label="Resolução" kind="radio" fill value={String(config.dpi)} onSelect={(k) => save({ dpi: k === "300" ? 300 : 203 })} items={[{ key: "203", label: "203 dpi (comum)" }, { key: "300", label: "300 dpi" }]} />
+          <p className="text-[12.5px] leading-snug text-fg-3">Se o pedido sair pequeno demais, ocupando só parte do papel, tente 300.</p>
+        </div>
+        {roll && <Switch label="Cortar o papel no fim" description="Só para impressora com guilhotina." checked={config.cut} onChange={() => save({ cut: !config.cut })} />}
+      </div>
+    </details>
+  );
+}
+
+/* ---------------------------------- prévia ---------------------------------- */
+
+function Preview({ order, config, store, className }: { order: TicketOrder; config: PrinterConfig; store: { name: string; service: boolean }; className?: string }) {
+  const main = KINDS.find((k) => config.copies[k.key] > 0)?.key ?? "full";
+  const [picked, setPicked] = useState<CopyKind | null>(null);
+  const kind = picked ?? main;
+  const [pages, setPages] = useState<Page[]>([]);
+  const { name, service } = store;
+  useEffect(() => {
+    let stop = false;
+    void orderPages(order, config, { name, service }, kind).then((p) => {
+      if (!stop) setPages(p);
+    });
+    return () => {
+      stop = true;
+    };
+  }, [order, config, name, service, kind]);
+  const shown = pages.slice(0, 4);
+  return (
+    <section className={cn(SURFACE, "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:p-6", className)} aria-label="Prévia da impressão">
+      <SectionHead title="Prévia" caption={`Papel de ${paperLabel(config)}, com um pedido de exemplo.`} />
+      <GlassTabs label="Via" kind="radio" size="sm" fill value={kind} onSelect={(k) => setPicked(k as CopyKind)} items={KINDS.map((k) => ({ key: k.key, label: k.short }))} />
+      <div className="grid max-h-[560px] justify-items-center gap-3 overflow-y-auto rounded-[20px] bg-sunken p-4">
+        {shown.map((p, i) => (
+          <Sheet key={i} page={p} config={config} />
+        ))}
+      </div>
+      {config.copies[kind] === 0 && <p className="text-[13px] leading-snug text-fg-2">Esta via está desligada em “O que imprimir”.</p>}
+      {pages.length > shown.length && <p className="text-[13px] text-fg-2">E mais {pages.length - shown.length}.</p>}
+    </section>
+  );
+}
+
+function Sheet({ page, config }: { page: Page; config: PrinterConfig }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const p = paperDots(config);
+  useEffect(() => {
+    if (ref.current) drawPage(ref.current, page, p.mm);
+  }, [page, p.mm]);
+  const label = config.kind === "label";
+  // papel desenhado na proporção real, sem passar da largura da tela
+  const px = label ? Math.min(5, 300 / config.width) : 3.6;
+  const pct = (dots: number) => `${(dots / (config.width * p.mm)) * 100}%`;
+  return (
+    <div className={cn("max-w-full bg-white shadow-[0_2px_10px_rgb(0_0_0/.14)]", label ? "rounded-[6px]" : "rounded-[2px]")} style={{ width: config.width * px, padding: label ? `${pct(p.top)} ${pct(p.left)}` : `${pct(4 * p.mm)} ${pct(p.left)}` }}>
+      <canvas ref={ref} width={page.width} height={page.height} className="block h-auto w-full" />
+    </div>
+  );
+}

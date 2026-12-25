@@ -14,6 +14,7 @@ import {
   Megaphone,
   QrCode,
   Package,
+  Printer,
   ReceiptText,
   ShoppingBag,
   Star,
@@ -36,6 +37,7 @@ import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { OrderAlert } from "@/components/painel/order-alert";
+import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { countNewOrders } from "@/lib/orders";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
@@ -95,6 +97,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           icon: <Images />,
           hint: isService ? "Fotos de antes e depois" : "Fotos do ambiente e do dia a dia",
         },
+        { href: "/painel/impressora", label: "Impressora", icon: <Printer />, hint: "Pedido impresso sozinho, do seu jeito" },
         { href: "/painel/equipe", label: "Equipe", icon: <UsersRound />, hint: "Acesso para atendente e entregador" },
         ...(whatsappOpenFor(store.slug) ? [{ href: "/painel/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon />, hint: "Respostas e avisos automáticos" }] : []),
       ],
@@ -275,6 +278,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoHref="/painel"
     >
       <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
+      <AutoPrint slug={store.slug} storeName={store.name} service={isService} />
       {children}
     </AppShell>
   );

@@ -8,7 +8,7 @@ import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, Printer, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
+import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
 import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
@@ -19,6 +19,7 @@ import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { PAY, ago, hhmm, pixBadge } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
+import { PrintOrderButton } from "./printer/print-order-button";
 
 /* Diálogo do pedido no painel: itens, cliente, entrega, pagamento e ações */
 
@@ -33,6 +34,8 @@ export function OrderDialog({
   couriers = [],
   onCourier,
   printHref,
+  slug,
+  storeName,
   storeCity,
   service = false,
 }: {
@@ -51,6 +54,8 @@ export function OrderDialog({
   /** entregadores da equipe; sem nenhum, a escolha não aparece */
   couriers?: { id: string; name: string }[];
   onCourier?: (o: BoardOrder, courierId: string | null) => Promise<void>;
+  slug: string;
+  storeName: string;
   /** endereço da comanda (muda na página da equipe) */
   printHref: string;
 }) {
@@ -423,14 +428,7 @@ export function OrderDialog({
         </div>
 
         <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-5 py-3.5 sm:px-6">
-          <a
-            href={printHref}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60"
-          >
-            <Printer className="size-4" /> Imprimir
-          </a>
+          <PrintOrderButton o={o} slug={slug} storeName={storeName} service={service} href={printHref} />
           {open && !cancelling && (
             <button type="button" onClick={() => setCancelling(true)} className="inline-flex h-11 items-center rounded-full px-3 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft">
               Cancelar pedido

@@ -7,6 +7,8 @@ import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { memberOf } from "@/lib/staff";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { OrderAlert } from "@/components/painel/order-alert";
+import { AutoPrint } from "@/components/painel/printer/auto-print";
+import { storeKindOf } from "@/lib/verticals";
 import { TeamHeader } from "@/components/equipe/team-header";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 import { toggleStaffProduct } from "../../actions";
@@ -34,6 +36,7 @@ export default async function TeamProductsPage({ params }: PageProps<"/equipe/[s
     <>
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
+      <AutoPrint slug={store.slug} storeName={store.name} service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"} team={store.slug} />
       <TeamTabs slug={store.slug} active="produtos" newCount={newCount} newQuotes={quotes.newQuotes} />
       <div className="mx-auto grid max-w-[640px] gap-6">
         <p className="px-1 text-[14px] leading-snug text-fg-2">Acabou alguma coisa? Desligue aqui e o cliente para de pedir na hora.</p>

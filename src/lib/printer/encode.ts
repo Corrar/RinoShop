@@ -1,0 +1,78 @@
+import type { PaperDots, PrinterConfig } from "./config";
+
+/**
+ * Transforma a imagem da comanda nos comandos da impressora. Vai como imagem (e não como texto)
+ * porque cada marca trata acento de um jeito: assim "Pão de açúcar" sai igual em todas.
+ */
+
+/** 1 bit por ponto, 8 pontos por byte, 1 = preto */
+export type Bitmap = { bytesPerRow: number; height: number; data: Uint8Array };
+
+/** RGBA (canvas) → preto e branco. Transparente conta como papel. */
+export function toBitmap(rgba: ArrayLike<number>, width: number, height: number): Bitmap {
+  const bytesPerRow = Math.ceil(width / 8);
+  const data = new Uint8Array(bytesPerRow * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const light = (rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114) * (rgba[i + 3] / 255) + (255 - rgba[i + 3]);
+      if (light < 150) data[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  return { bytesPerRow, height, data };
+}
+
+export function concat(parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+const ESC = 0x1b;
+const GS = 0x1d;
+/** impressora barata tem memória pequena: a imagem vai em faixas */
+const BAND = 128;
+
+/** avança n pontos (ESC J vai até 255 por vez) */
+function feedDots(n: number): Uint8Array {
+  const out: number[] = [];
+  for (let left = Math.round(n); left > 0; left -= 255) out.push(ESC, 0x4a, Math.min(255, left));
+  return Uint8Array.from(out);
+}
+
+export function escpos(pages: readonly Bitmap[], c: Pick<PrinterConfig, "kind" | "cut" | "feed" | "gap">, p: Pick<PaperDots, "mm" | "top">): Uint8Array {
+  const parts: Uint8Array[] = [Uint8Array.of(ESC, 0x40, ESC, 0x61, 0x01)];
+  for (const b of pages) {
+    if (c.kind === "label") parts.push(feedDots(p.top));
+    for (let y = 0; y < b.height; y += BAND) {
+      const h = Math.min(BAND, b.height - y);
+      parts.push(Uint8Array.of(GS, 0x76, 0x30, 0, b.bytesPerRow & 255, b.bytesPerRow >> 8, h & 255, h >> 8), b.data.subarray(y * b.bytesPerRow, (y + h) * b.bytesPerRow));
+    }
+    parts.push(feedDots(c.kind === "label" ? p.top + c.gap * p.mm : c.feed * p.mm));
+    if (c.cut && c.kind === "roll") parts.push(Uint8Array.of(GS, 0x56, 0x42, 0));
+  }
+  return concat(parts);
+}
+
+const ascii = (s: string) => Uint8Array.from(s, (ch) => ch.charCodeAt(0));
+
+export function tspl(pages: readonly Bitmap[], c: Pick<PrinterConfig, "kind" | "width" | "height" | "gap" | "feed" | "cut">, p: Pick<PaperDots, "mm" | "left" | "top">): Uint8Array {
+  const parts: Uint8Array[] = [];
+  for (const b of pages) {
+    // rolo contínuo em impressora TSPL: a "etiqueta" tem a altura do pedido e não há espaço entre elas
+    const height = c.kind === "label" ? c.height : Math.ceil(b.height / p.mm + c.feed);
+    const gap = c.kind === "label" ? c.gap : 0;
+    parts.push(
+      ascii(`SIZE ${c.width} mm,${height} mm\r\nGAP ${gap} mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP ${p.left},${p.top},${b.bytesPerRow},${b.height},0,`),
+      // na TSPL o bit 0 é que imprime
+      b.data.map((v) => ~v & 255),
+      ascii("\r\nPRINT 1,1\r\n"),
+    );
+  }
+  return concat(parts);
+}
+
+export const encodePages = (pages: readonly Bitmap[], c: PrinterConfig, p: PaperDots) => (c.lang === "tspl" ? tspl(pages, c, p) : escpos(pages, c, p));
