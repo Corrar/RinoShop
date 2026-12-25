@@ -23,7 +23,7 @@ const form = (o: Record<string, string>) => {
 };
 
 beforeAll(async () => {
-  vi.stubEnv("AUTH_SECRET", "segredo-de-teste-com-mais-de-32-letras");
+  vi.stubEnv("AUTH_SECRET", "segredo-de-teste-com-32-caracteres!!");
   ownerId = (await db.user.create({ data: { email: `${TAG}@teste.vitraa`, name: "Dono", passwordHash: "x", role: "MERCHANT" }, select: { id: true } })).id;
   const category = await db.category.findFirstOrThrow({ select: { id: true } });
   const mk = (slug: string) =>
