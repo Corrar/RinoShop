@@ -44,7 +44,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como peço um orçamento?",
-          a: "Na página de quem presta serviço, ou de uma loja que ainda não cadastrou produtos, toque em “Pedir orçamento”. Conte o que você precisa, diga para quando e mande até 3 fotos, se ajudar. A loja responde com preço e prazo, e você aceita ou recusa pelo app. O pagamento é combinado direto com ela.",
+          a: "Na página da loja, toque em “Pedir orçamento”. O botão aparece em boa parte de quem presta serviço e em loja que ainda não cadastrou produtos. Conte o que você precisa, diga para quando e mande até 3 fotos, se ajudar. A loja responde com preço e prazo, e você aceita ou recusa pelo app. O pagamento é combinado direto com ela. Saúde e farmácia, loja “sob consulta” e salão ou banho e tosa com tudo em preço fixo não têm o botão: fale com a loja pelo WhatsApp.",
         },
         {
           q: "Tive um problema com o pedido. O que faço?",
@@ -146,7 +146,7 @@ export function helpFaq({ platformName: p, billingEnabled, walletEnabled, emailE
         },
         {
           q: "Como respondo um pedido de orçamento?",
-          a: "No painel, abra Pedidos › Orçamentos. Veja o que o cliente precisa e as fotos, informe o preço (ou uma faixa), o prazo e um recado, e envie. Quando o cliente aceitar, você recebe o aviso e combina o resto pelo WhatsApp.",
+          a: "No painel, abra Pedidos › Orçamentos. Veja o que o cliente precisa e as fotos, informe o preço (ou uma faixa), o prazo e um recado, e envie. Quando o cliente aceitar, você recebe o aviso e combina o resto pelo WhatsApp. O botão “Pedir orçamento” não aparece em saúde e farmácia, em loja “sob consulta” nem em salão ou banho e tosa com tudo em preço fixo. Enquanto não chega nenhum pedido, essa tela diz se ele aparece na sua loja.",
           link: { href: "/painel/pedidos/orcamentos", label: "Abrir Orçamentos" },
         },
         {

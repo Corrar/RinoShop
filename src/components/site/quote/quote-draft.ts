@@ -63,6 +63,9 @@ export const useQuoteDraft = (storeId: string) => useSyncExternalStore(subscribe
 
 const keys = new Map<string, string>();
 const keyName = (storeId: string) => `vitraa:quote-key:${storeId}`;
+/** fotos de cada envio já feito com a chave guardada */
+const sentPhotos = new Map<string, string[]>();
+const photosName = (storeId: string) => `vitraa:quote-photos:${storeId}`;
 
 function sendKey(storeId: string): string {
   const saved = keys.get(storeId) ?? read(keyName(storeId));
@@ -75,6 +78,48 @@ function sendKey(storeId: string): string {
 function dropKey(storeId: string) {
   keys.delete(storeId);
   write(keyName(storeId), null);
+  sentPhotos.delete(storeId);
+  write(photosName(storeId), null);
+}
+
+function readSentPhotos(storeId: string): string[] {
+  const known = sentPhotos.get(storeId);
+  if (known) return known;
+  try {
+    const v: unknown = JSON.parse(read(photosName(storeId)) ?? "[]");
+    return Array.isArray(v) ? v.filter((p) => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Resumo do conteúdo das fotos do envio: a mesma foto escolhida de novo dá o mesmo resumo */
+async function photosMark(fd: FormData): Promise<string> {
+  const marks = await Promise.all(
+    fd.getAll("photo").map(async (p) => {
+      if (typeof p === "string") return p;
+      let sum = 0;
+      for (const byte of new Uint8Array(await p.arrayBuffer())) sum = (Math.imul(sum, 31) + byte) | 0;
+      return `${p.size}:${sum}`;
+    }),
+  );
+  return marks.sort().join(",");
+}
+
+/** outdated: a loja ficou com um envio anterior, de conteúdo diferente do que está na tela */
+export type Delivered = (Extract<SendQuoteResult, { ok: true }> & { outdated: boolean }) | Extract<SendQuoteResult, { ok: false }>;
+
+async function sendOnce(storeId: string, build: (idemKey: string) => FormData, send: (fd: FormData) => Promise<SendQuoteResult>): Promise<Delivered> {
+  const fd = build(sendKey(storeId));
+  const mark = await photosMark(fd);
+  const earlier = readSentPhotos(storeId);
+  if (!earlier.includes(mark)) {
+    sentPhotos.set(storeId, [...earlier, mark]);
+    write(photosName(storeId), JSON.stringify([...earlier, mark]));
+  }
+  const res = await send(fd);
+  // o servidor só compara a quantidade de fotos; se já tinha o pedido, pode ser com as de um envio anterior
+  return res.ok ? { ...res, outdated: Boolean(res.before) || (!res.created && earlier.some((p) => p !== mark)) } : res;
 }
 
 /**
@@ -82,12 +127,12 @@ function dropKey(storeId: string) {
  * saber se a loja recebeu, e o próximo envio leva a mesma chave mesmo com o texto mudado. O servidor então
  * grava (não tinha chegado) ou devolve o que já tinha, dizendo em `before` que o texto era outro.
  */
-export async function deliverQuote(storeId: string, build: (idemKey: string) => FormData, send: (fd: FormData) => Promise<SendQuoteResult>): Promise<SendQuoteResult> {
-  let res = await send(build(sendKey(storeId)));
+export async function deliverQuote(storeId: string, build: (idemKey: string) => FormData, send: (fd: FormData) => Promise<SendQuoteResult>): Promise<Delivered> {
+  let res = await sendOnce(storeId, build, send);
   if (!res.ok && res.newKey) {
     // a chave guardada é de um envio de outra conta neste aparelho: este é outro pedido
     dropKey(storeId);
-    res = await send(build(sendKey(storeId)));
+    res = await sendOnce(storeId, build, send);
   }
   if (res.ok) dropKey(storeId);
   return res;

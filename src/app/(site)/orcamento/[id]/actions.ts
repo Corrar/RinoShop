@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { revalidatePath } from "@/lib/public-cache";
+import { rememberWatchDevice } from "@/lib/push-device";
 import { pushSubscriptionSchema } from "@/lib/push-endpoint";
 import { notifyQuoteDecision } from "@/lib/quote-notify";
 import { QuoteError, cancelQuote, decideQuote, isWatchingQuote, unwatchQuote, watchQuote } from "@/lib/quotes";
@@ -82,7 +83,8 @@ export async function watchMyQuote(id: string, token: string | null, sub: unknow
   try {
     const who = await visitor("quote-watch", 30);
     if ("blocked" in who) return who.blocked;
-    await watchQuote(p.data.id, p.data.token, who.userId, { endpoint: p.data.sub.endpoint, ...p.data.sub.keys });
+    const { hasAccount } = await watchQuote(p.data.id, p.data.token, who.userId, { endpoint: p.data.sub.endpoint, ...p.data.sub.keys });
+    if (hasAccount) await rememberWatchDevice(p.data.sub.endpoint);
   } catch (e) {
     return failure("watchMyQuote", e);
   }

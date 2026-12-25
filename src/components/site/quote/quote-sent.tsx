@@ -12,20 +12,20 @@ export type SentQuote = {
   whatsapp: string | null;
   /** o que chegou na loja foi um envio anterior, com outro conteúdo */
   outdated: boolean;
+  /** ficou ligado à conta da pessoa */
+  linked: boolean;
 };
 
 /** "Pedido enviado!", dentro da folha */
 export function QuoteSent({
   sent,
   storeName,
-  loggedIn,
   onNavigate,
   onWhatsApp,
   onResend,
 }: {
   sent: SentQuote;
   storeName: string;
-  loggedIn: boolean;
   onNavigate: () => void;
   onWhatsApp: () => void;
   onResend: () => void;
@@ -45,11 +45,11 @@ export function QuoteSent({
       </p>
       {sent.outdated && (
         <p className="max-w-[360px] rounded-[14px] bg-sunken p-3.5 text-left text-[14px] leading-snug text-fg">
-          Este pedido já tinha chegado na loja num envio anterior, sem as mudanças que você fez depois. O texto novo continua aqui: você pode enviar como outro pedido.
+          Este pedido já tinha chegado na loja num envio anterior, sem as mudanças que você fez depois. O que você mudou continua aqui: você pode enviar como outro pedido.
         </p>
       )}
       <p className="max-w-[340px] text-[14px] leading-relaxed text-fg-2">
-        Quando a loja responder, o preço aparece em Acompanhar. O pedido também fica em Pedidos, {loggedIn ? "na sua conta" : "neste aparelho"}.
+        Quando a loja responder, o preço aparece em Acompanhar. O pedido também fica em Pedidos, {sent.linked ? "na sua conta" : "neste aparelho"}.
       </p>
       <div className="mt-4 grid w-full max-w-[360px] gap-2">
         <Link

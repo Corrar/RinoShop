@@ -10,8 +10,11 @@ import { clientIp } from "@/lib/rate-limit";
 import { QUOTE_FIELDS, type QuoteErrors } from "@/components/site/quote/quote-form";
 
 export type SendQuoteResult =
-  /** before: este envio já tinha chegado com outro conteúdo (a primeira resposta se perdeu); é o que a loja tem */
-  | { ok: true; id: string; token: string; before?: { text: string; photos: number } }
+  /**
+   * created: false = este envio já tinha chegado. linked: ficou ligado a uma conta (a da página aberta pode ter vencido).
+   * before: já tinha chegado com outro conteúdo (a primeira resposta se perdeu); é o que a loja tem
+   */
+  | { ok: true; id: string; token: string; created: boolean; linked: boolean; before?: { text: string; photos: number } }
   /** newKey: a chave do aparelho é de outro pedido; tente de novo com uma nova */
   | { ok: false; message: string; errors?: QuoteErrors; newKey?: true };
 
@@ -41,15 +44,19 @@ export async function sendQuote(formData: FormData): Promise<SendQuoteResult> {
   try {
     const user = await getCurrentUser();
     const photos = formData.getAll("photo").filter((f): f is File => f instanceof File && f.size > 0);
-    const q = await createQuote(input, photos, user?.id ?? null, user ? `u:${user.id}` : `ip:${await clientIp()}`);
+    const ip = await clientIp();
+    const q = await createQuote(input, photos, user?.id ?? null, user ? `u:${user.id}` : `ip:${ip}`, ip);
+    const sent = { ok: true as const, id: q.id, token: q.token, created: q.created, linked: q.linked };
     if (q.created) {
       // avisa a loja depois de responder ao cliente
       after(() => notifyNewQuote(q.id));
       revalidatePath("/pedidos");
       revalidatePath("/painel", "layout");
       revalidatePath("/equipe", "layout");
-      return { ok: true, id: q.id, token: q.token };
+      return sent;
     }
+    // pode ter acabado de entrar na conta: a lista dela não espera
+    if (q.linked) revalidatePath("/pedidos");
     const had = await db.quote.findUnique({
       where: { id: q.id },
       select: { text: true, wishDate: true, customerName: true, customerPhone: true, _count: { select: { photos: true } } },
@@ -57,7 +64,7 @@ export async function sendQuote(formData: FormData): Promise<SendQuoteResult> {
     const same =
       !had ||
       (had.text === input.text && had.wishDate === input.wishDate && had.customerName === input.name && had.customerPhone === input.phone && had._count.photos === photos.length);
-    return { ok: true, id: q.id, token: q.token, ...(same ? {} : { before: { text: had.text, photos: had._count.photos } }) };
+    return { ...sent, ...(same ? {} : { before: { text: had.text, photos: had._count.photos } }) };
   } catch (e) {
     if (e instanceof QuoteError) {
       // recusa com a chave já gravada: ela é de outra conta ou de outra loja (o próprio envio voltaria como feito)

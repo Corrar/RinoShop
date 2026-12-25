@@ -73,16 +73,24 @@ export const photosText = (n: number) => (n === 1 ? "1 foto" : `${n} fotos`);
 
 /** Abre o orçamento no painel. Começa em /painel/pedidos: o aviso do atendente troca por /equipe/<loja> (push.ts) */
 export const quotePanelUrl = (id: string) => `/painel/pedidos/orcamentos?orcamento=${encodeURIComponent(id)}`;
+/** Link do pedido no WhatsApp da loja: abre no painel do dono ou na tela do atendente, conforme quem toca */
+export const quoteDeskUrl = (id: string) => `/equipe/responder/${encodeURIComponent(id)}`;
 export const quoteHref = (id: string, token: string | null) => `/orcamento/${encodeURIComponent(id)}${token ? `?t=${encodeURIComponent(token)}` : ""}`;
 
 /** Texto digitado não vira negrito no WhatsApp, e "Pedido #12" não parece um pedido da loja para o robô */
 const plain = (s: string) => s.replace(/\*/g, "∗").replace(/_/g, "ˍ").replace(/~/g, "∼").replace(/`/g, "ˋ").replace(/#/g, "nº ");
+/** Sem links: endereço inteiro sai, e "site.com" vira "site. com", que o WhatsApp não abre */
+const noLinks = (s: string) =>
+  s
+    .replace(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S*/gi, "")
+    .replace(/(?:[\p{L}\d-]+\.)+\p{L}{2,}\/\S*/gu, "")
+    .replace(/([\p{L}\d-])\.(?=\p{L}{2})/gu, "$1. ");
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 type MessageQuote = { id: string; storeName: string; customerName: string; text: string; wishDate: string; photos: number; origin: string };
 
 /**
- * Cliente → loja, depois de enviar. Leva o link do painel (que pede login), nunca o do cliente:
+ * Cliente → loja, depois de enviar. Leva o link da equipe (que pede login), nunca o do cliente:
  * com ele a loja poderia aceitar no lugar da pessoa.
  */
 export function quoteRequestMessage(q: MessageQuote): string {
@@ -95,24 +103,32 @@ export function quoteRequestMessage(q: MessageQuote): string {
     "",
     `Nome: ${plain(q.customerName)}`,
     "",
-    `Responder pelo Vitraa: ${q.origin}${quotePanelUrl(q.id)}`,
+    `Responder pelo Vitraa: ${q.origin}${quoteDeskUrl(q.id)}`,
   ].join("\n");
 }
 
 type AnsweredQuote = MessageQuote & { price: string; term: string };
-const about = (q: AnsweredQuote) => [`Orçamento: ${cut(plain(q.text), 160)}`, `Valor: ${q.price}`, ...(q.term ? [`Prazo: ${plain(q.term)}`] : [])];
+/** O texto do cliente fica numa linha só e entre aspas: "Valor:" escrito por ele não se confunde com o da loja */
+const about = (q: AnsweredQuote) => {
+  const text = q.text.replace(/\s+/g, " ").replace(/"/g, "'").trim();
+  return [...(text ? [`Orçamento: "${cut(plain(text), 160)}"`] : []), `Valor: ${q.price}`, ...(q.term ? [`Prazo: ${plain(q.term)}`] : [])];
+};
 
 /** Cliente → loja, ao aceitar: combinar o resto na conversa */
 export function quoteAcceptedMessage(q: AnsweredQuote): string {
   return [`Oi! Aceitei o orçamento de ${plain(q.storeName)} no Vitraa.`, "", ...about(q), "", "Como fazemos para combinar?", `Nome: ${plain(q.customerName)}`].join("\n");
 }
 
-/** Loja → cliente: avisa que respondeu. Sem o link com segredo; a lista de pedidos do aparelho leva à resposta */
+/**
+ * Loja → cliente: avisa que respondeu. Sem o link com segredo; a lista de pedidos do aparelho leva à
+ * resposta. E sem link escrito no pedido: o telefone pode ser de outra pessoa.
+ */
 export function quoteReplyMessage(q: AnsweredQuote): string {
+  const first = noLinks(q.customerName).trim().split(/\s+/)[0];
   return [
-    `Oi, ${plain(q.customerName.split(/\s+/)[0] ?? "")}! Aqui é ${plain(q.storeName)}. Respondi seu pedido de orçamento no Vitraa.`,
+    `Oi${first ? `, ${plain(first)}` : ""}! Aqui é ${plain(q.storeName)}. Respondi seu pedido de orçamento no Vitraa.`,
     "",
-    ...about(q),
+    ...about({ ...q, text: noLinks(q.text) }),
     "",
     `Para aceitar, abra seus pedidos no mesmo celular: ${q.origin}/pedidos`,
   ].join("\n");

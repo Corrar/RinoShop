@@ -24,6 +24,8 @@ export type QuoteView = {
   customerName: string;
   createdAt: string;
   photos: { id: string }[];
+  /** pedido com conta: fica em Pedidos na conta, e não no aparelho */
+  hasAccount: boolean;
   store: {
     name: string;
     logoUrl: string | null;
@@ -292,7 +294,7 @@ export function QuoteTracker({
       </section>
 
       <p className="px-2 text-center text-[13px] leading-snug text-fg-2">
-        {token ? "Guarde este link: é por ele que você acompanha o orçamento. Ele também fica em Pedidos, no aparelho em que você pediu." : "Este orçamento também fica em Pedidos, na sua conta."}
+        {quote.hasAccount ? "Este orçamento também fica em Pedidos, na sua conta." : "Guarde este link: é por ele que você acompanha o orçamento. Ele também fica em Pedidos, no aparelho em que você pediu."}
       </p>
     </div>
   );

@@ -3,6 +3,7 @@ import { OrdersHeader } from "@/components/painel/orders-tabs";
 import { QuotesBoard } from "@/components/painel/quotes-board";
 import { requireMerchant } from "@/lib/auth";
 import { countNewOrders } from "@/lib/orders";
+import { quoteButtonOff } from "@/lib/queries/quote-desk";
 import { getStoreQuotes } from "@/lib/quotes";
 import { siteUrl } from "@/lib/site";
 import { storeZone } from "@/lib/store-zone";
@@ -14,6 +15,7 @@ export default async function PainelOrcamentosPage({ searchParams }: PageProps<"
   // o aviso de orçamento novo abre direto nele (?orcamento=<id>)
   const { orcamento } = await searchParams;
   const [quotes, newCount] = await Promise.all([getStoreQuotes(store.id), countNewOrders(store.id)]);
+  const buttonOff = quotes.length ? null : await quoteButtonOff(store);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
       <OrdersHeader active="orcamentos" newCount={newCount} newQuotes={quotes.filter((q) => q.status === "NEW").length} />
@@ -24,6 +26,7 @@ export default async function PainelOrcamentosPage({ searchParams }: PageProps<"
         origin={siteUrl()}
         tz={storeZone(store.state)}
         renderedAt={new Date().getTime()}
+        buttonOff={buttonOff}
         openId={typeof orcamento === "string" ? orcamento.slice(0, 40) : null}
         canDelete
       />

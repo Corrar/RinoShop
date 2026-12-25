@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SendQuoteResult } from "@/app/(site)/loja/[slug]/quote-actions";
 import { deliverQuote, getQuoteDraft, setQuoteDraft } from "@/components/site/quote/quote-draft";
-import { QuoteFieldsForm } from "@/components/site/quote/quote-fields";
+import { enterKey, QuoteFieldsForm } from "@/components/site/quote/quote-fields";
 import { firstQuoteError, quoteClosedText, quoteErrors, quoteFormData, quotePhotoProblem, quotePlaceholder } from "@/components/site/quote/quote-form";
 import { QuotePhotoField } from "@/components/site/quote/quote-photo-field";
 import { QuoteSent } from "@/components/site/quote/quote-sent";
@@ -82,7 +82,7 @@ describe("chave do envio", () => {
     };
     return { used, go: (store: string, t = good.text) => deliverQuote(store, (key) => quoteFormData(store, key, { ...good, text: t }, []), send) };
   };
-  const ok = { ok: true, id: "q", token: "t" } as const;
+  const ok = { ok: true, id: "q", token: "t", created: true, linked: false } as const;
 
   it("resposta perdida: o reenvio leva a mesma chave, mesmo com o texto mudado; o pedido seguinte, outra", async () => {
     const s = sender(new Error("rede"), { ok: false, message: "Tente de novo." }, ok, ok);
@@ -110,8 +110,74 @@ describe("chave do envio", () => {
     expect((await s.go("k4")).ok).toBe(false);
     expect(s.used).toHaveLength(4);
   });
+  describe("reenvio depois de a resposta se perder", () => {
+    const had = { ...ok, created: false };
+    const lost = new Error("rede");
+    /** cada envio leva estas fotos; devolve o outdated de cada um (null = sem resposta) */
+    const resend = async (store: string, tries: [photos: string[], answer: SendQuoteResult | Error][]) => {
+      const out: (boolean | null)[] = [];
+      for (const [photos, a] of tries) {
+        const send = async () => {
+          if (a instanceof Error) throw a;
+          return a;
+        };
+        const build = (key: string) => quoteFormData(store, key, good, photos.map((p) => new Blob([p])));
+        out.push(await deliverQuote(store, build, send).then((r) => r.ok && r.outdated, () => null));
+      }
+      return out;
+    };
+
+    it("foto trocada pela mesma quantidade: a loja tem a antiga, e a tela avisa", async () => {
+      expect(await resend("f1", [[["errada"], lost], [["certa!"], had]])).toEqual([null, true]);
+      expect(await resend("f2", [[["1", "2"], lost], [["1", "3"], had]])).toEqual([null, true]);
+    });
+    it("a troca ainda conta depois de mais uma resposta perdida, ou de recarregar a página", async () => {
+      expect(await resend("f3", [[["errada"], lost], [["certa!"], lost], [["certa!"], had]])).toEqual([null, null, true]);
+      tab.set("vitraa:quote-key:f4", "chave-de-antes-da-recarga");
+      await resend("f5", [[["errada"], lost]]);
+      tab.set("vitraa:quote-photos:f4", tab.get("vitraa:quote-photos:f5")!);
+      expect(await resend("f4", [[["certa!"], had]])).toEqual([true]);
+    });
+    it("mesmas fotos (em qualquer ordem) ou gravado só agora: nada a avisar", async () => {
+      expect(await resend("f6", [[["1", "2"], lost], [["2", "1"], had]])).toEqual([null, false]);
+      expect(await resend("f7", [[["errada"], lost], [["certa!"], ok]])).toEqual([null, false]);
+      // chave antiga, sem registro das fotos
+      tab.set("vitraa:quote-key:f8", "chave-de-antes-da-recarga");
+      expect(await resend("f8", [[["1"], had]])).toEqual([false]);
+    });
+    it("texto antigo (before) também é outdated; o pedido seguinte começa do zero", async () => {
+      expect(await resend("f9", [[["a"], { ...had, before: { text: "x", photos: 1 } }], [["b"], had]])).toEqual([true, false]);
+      expect([...tab.keys()].filter((k) => k.endsWith(":f9"))).toEqual([]);
+    });
+  });
   it("leva todas as fotos no campo photo", () => {
     expect(quoteFormData("s", "k", good, [new Blob(["a"]), new Blob(["b"])]).getAll("photo")).toHaveLength(2);
+  });
+});
+
+describe("Enter num campo de uma linha", () => {
+  const press = (over: { key?: string; keyCode?: number; isComposing?: boolean } = {}, next?: string) => {
+    const calls: string[] = [];
+    const { key = "Enter", keyCode = 13, isComposing = false } = over;
+    enterKey(
+      {
+        key,
+        nativeEvent: { isComposing, keyCode },
+        preventDefault: () => calls.push("não envia"),
+        currentTarget: { blur: () => calls.push("fecha o teclado"), form: { querySelector: (q: string) => ({ focus: () => calls.push(`foco ${q}`) }) } },
+      } as unknown as Parameters<typeof enterKey>[0],
+      next as "phone" | undefined,
+    );
+    return calls;
+  };
+  it("nunca envia: fecha o teclado ou vai ao próximo campo", () => {
+    expect(press()).toEqual(["não envia", "fecha o teclado"]);
+    expect(press({}, "phone")).toEqual(["não envia", 'foco [data-field="phone"] input']);
+  });
+  it("outra tecla, ou o Enter que só confirma a palavra em composição, fica com o teclado", () => {
+    expect(press({ key: "a", keyCode: 65 })).toEqual([]);
+    expect(press({ isComposing: true })).toEqual([]);
+    expect(press({ keyCode: 229 })).toEqual([]);
   });
 });
 
@@ -129,6 +195,13 @@ describe("telas", () => {
     expect(text(h)).toContain("Só a loja vê.");
     expect(h).toContain('accept="image/jpeg,image/png,image/webp"');
     expect(text(h)).toContain("13/1200");
+  });
+  it("a tecla do teclado não promete enviar: vai ao próximo campo ou fecha", () => {
+    const hints = [...form().matchAll(/<input[^>]*>/g)].map((m) => m[0]).filter((i) => !i.includes('type="file"')).map((i) => /enterkeyhint="(\w+)"/i.exec(i)?.[1]);
+    expect(hints).toEqual(["done", "next", "done"]);
+  });
+  it("o texto cresce rolando, sem o puxador de redimensionar", () => {
+    expect(form()).toMatch(/<textarea[^>]*resize-none/);
   });
   it("erro no campo certo; falha do envio como alerta, com o texto ainda na tela", () => {
     const h = form({ errors: { phone: "Informe seu WhatsApp com DDD." }, failure: "Sem conexão." });
@@ -149,16 +222,16 @@ describe("telas", () => {
     expect(text(form({}, photo({ photos })))).not.toMatch(/Mais uma|Pôr foto/);
   });
 
-  const sent = (over = {}, loggedIn = false) =>
+  const sent = (over = {}) =>
     renderToStaticMarkup(
-      createElement(QuoteSent, { sent: { href: "/orcamento/q1?t=abc", whatsapp: "https://wa.me/5518990000000?text=oi", outdated: false, ...over }, storeName: "Loja X", loggedIn, onNavigate: () => {}, onWhatsApp: () => {}, onResend: () => {} }),
+      createElement(QuoteSent, { sent: { href: "/orcamento/q1?t=abc", whatsapp: "https://wa.me/5518990000000?text=oi", outdated: false, linked: false, ...over }, storeName: "Loja X", onNavigate: () => {}, onWhatsApp: () => {}, onResend: () => {} }),
     );
   it("enviado: acompanhar primeiro, WhatsApp só quando a loja tem", () => {
     const h = sent();
     expect(h.indexOf('href="/orcamento/q1?t=abc"')).toBeGreaterThan(-1);
     expect(h.indexOf("Acompanhar</a>")).toBeLessThan(h.indexOf("Mandar também no WhatsApp"));
     expect(text(h)).toContain("neste aparelho");
-    expect(text(sent({}, true))).toContain("na sua conta");
+    expect(text(sent({ linked: true }))).toContain("na sua conta");
     expect(sent({ whatsapp: null })).not.toContain("WhatsApp");
     expect(h).not.toContain("Enviar como outro pedido");
   });

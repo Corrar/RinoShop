@@ -32,6 +32,13 @@ import { storeKindOf } from "./verticals";
 /** erro cuja mensagem pode ir para a tela */
 export class QuoteError extends Error {}
 
+/** Outra pessoa da loja respondeu antes; `answeredAt` é o da resposta que está valendo */
+export class QuoteConflict extends QuoteError {
+  constructor(readonly answeredAt: string | null) {
+    super("Alguém da loja já respondeu este orçamento. Confira a resposta antes de mandar a sua.");
+  }
+}
+
 const line = (max: number) =>
   z
     .string()
@@ -68,9 +75,15 @@ const DAY = 86_400;
 /** por hora, por pessoa (conta ou IP). Sem IP confiável todos dividem a mesma chave: teto maior */
 const PER_PERSON = 10;
 const PER_PERSON_SHARED = 60;
+/** por hora, por IP, só para quem tem conta: criar contas novas não multiplica o limite. Internet móvel divide o IP */
+const PER_IP = 30;
 const PER_PHONE_DAY = 5;
 const PER_STORE_DAY = 100;
+const PHOTOS_STORE_DAY = 150;
 const PHOTOS_DAY = 1000;
+/** respostas, correções e recusas por hora: cada uma avisa o cliente */
+const ANSWERS_PER_QUOTE = 10;
+const ANSWERS_PER_STORE = 200;
 
 async function limit(key: string, max: number, windowSec: number, weight = 1) {
   const r = await rateLimit(key, max, windowSec, weight);
@@ -126,17 +139,24 @@ async function readPhotos(files: File[]) {
   return out;
 }
 
-export type CreatedQuote = { id: string; token: string; created: boolean };
+/** linked: o orçamento gravado está ligado a uma conta */
+export type CreatedQuote = { id: string; token: string; created: boolean; linked: boolean };
 
-/** `who`: conta ("u:<id>") ou aparelho ("ip:<ip>") para o limite de envios */
-export async function createQuote(input: QuoteInput, files: File[], userId: string | null, who: string): Promise<CreatedQuote> {
+/** `who`: conta ("u:<id>") ou aparelho ("ip:<ip>") para o limite de envios; `ip`: conta junto quando há login */
+export async function createQuote(input: QuoteInput, files: File[], userId: string | null, who: string, ip?: string): Promise<CreatedQuote> {
   const token = quoteToken(input.idemKey);
   const before = async (): Promise<CreatedQuote | null> => {
     const q = await db.quote.findUnique({ where: { idemKey: input.idemKey }, select: { id: true, userId: true, storeId: true } });
     if (!q) return null;
     // a chave nasce no aparelho: de outra conta ou de outra loja não é o mesmo envio
     if (q.storeId !== input.storeId || (q.userId !== null && q.userId !== userId)) throw new QuoteError("Pedido inválido. Atualize a página e tente de novo.");
-    return { id: q.id, token, created: false };
+    // enviou sem conta, entrou e enviou de novo: o orçamento passa a ser da conta
+    if (userId && q.userId === null) {
+      const r = await db.quote.updateMany({ where: { id: q.id, userId: null }, data: { userId } });
+      // outra conta ligou no mesmo instante: confere de novo
+      if (!r.count) return before();
+    }
+    return { id: q.id, token, created: false, linked: q.userId !== null || userId !== null };
   };
   // reenvio por internet ruim: devolve o mesmo, sem gastar o limite
   const same = await before();
@@ -146,11 +166,16 @@ export async function createQuote(input: QuoteInput, files: File[], userId: stri
   if (files.some((f) => f.size > MAX_UPLOAD_BYTES)) throw new QuoteError(UPLOAD_TOO_BIG);
   await openStore(input.storeId);
   await limit(`quote:${who}`, who === "ip:local" ? PER_PERSON_SHARED : PER_PERSON, 3600);
+  if (userId && ip) await limit(`quote:net:${ip}`, ip === "local" ? PER_PERSON_SHARED : PER_IP, 3600);
+  // as fotos são conferidas antes dos limites que valem para todos: envio inválido não fecha a loja para os outros
+  const photos = await readPhotos(files);
   await limit(`quote:phone:${input.storeId}:${input.phone}`, PER_PHONE_DAY, DAY);
   await limit(`quote:store:${input.storeId}`, PER_STORE_DAY, DAY);
-  if (files.length && !(await rateLimit("quote-photo:day", PHOTOS_DAY, DAY, files.length)).ok)
+  if (
+    files.length &&
+    !((await rateLimit(`quote-photo:store:${input.storeId}`, PHOTOS_STORE_DAY, DAY, files.length)).ok && (await rateLimit("quote-photo:day", PHOTOS_DAY, DAY, files.length)).ok)
+  )
     throw new QuoteError("Não estamos recebendo fotos agora. Envie sem foto e mostre pelo WhatsApp.");
-  const photos = await readPhotos(files);
 
   try {
     const q = await db.quote.create({
@@ -167,7 +192,7 @@ export async function createQuote(input: QuoteInput, files: File[], userId: stri
       },
       select: { id: true },
     });
-    return { id: q.id, token, created: true };
+    return { id: q.id, token, created: true, linked: userId !== null };
   } catch (e) {
     // dois envios juntos com a mesma chave: o segundo devolve o primeiro
     const first = (e as { code?: unknown })?.code === "P2002" ? await before() : null;
@@ -231,10 +256,10 @@ export async function getTrackedQuote(id: string, token: string | null | undefin
     },
   });
   if (!q || !isCustomer(q, token, viewerId)) return null;
-  const { tokenHash: _t, userId: _u, store, ...rest } = q;
-  void [_t, _u];
+  const { tokenHash: _t, userId, store, ...rest } = q;
+  void _t;
   const { deletedAt, ...shop } = store;
-  return { ...rest, store: shop, storeGone: deletedAt !== null };
+  return { ...rest, hasAccount: userId !== null, store: shop, storeGone: deletedAt !== null };
 }
 export type TrackedQuote = NonNullable<Awaited<ReturnType<typeof getTrackedQuote>>>;
 
@@ -281,7 +306,8 @@ export async function cancelQuote(id: string, token: string | null, viewerId: st
   return { changed: true };
 }
 
-export async function watchQuote(id: string, token: string | null, viewerId: string | null, sub: { endpoint: string; p256dh: string; auth: string }) {
+/** hasAccount: o orçamento é de uma conta (o aviso sai do aparelho quando ela sair; ver push-device.ts) */
+export async function watchQuote(id: string, token: string | null, viewerId: string | null, sub: { endpoint: string; p256dh: string; auth: string }): Promise<{ hasAccount: boolean }> {
   const q = await customerQuote(id, token, viewerId);
   if (!OPEN_QUOTE_STATUS.includes(q.status)) throw new QuoteError("Este orçamento já foi encerrado.");
   await db.quoteWatch.upsert({
@@ -291,6 +317,7 @@ export async function watchQuote(id: string, token: string | null, viewerId: str
   });
   const extra = await db.quoteWatch.findMany({ where: { quoteId: q.id }, orderBy: { createdAt: "desc" }, skip: 5, select: { id: true } });
   if (extra.length) await db.quoteWatch.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
+  return { hasAccount: q.userId !== null };
 }
 export const isWatchingQuote = (quoteId: string, endpoint: string) => db.quoteWatch.count({ where: { quoteId, endpoint } }).then((n) => n > 0);
 export const unwatchQuote = (quoteId: string, endpoint: string) => db.quoteWatch.deleteMany({ where: { quoteId, endpoint } });
@@ -334,21 +361,27 @@ export const countNewQuotes = (storeId: string) => db.quote.count({ where: { sto
 
 const MOVED = "Este orçamento mudou enquanto você olhava. Atualize a página.";
 
-/** Responde, ou corrige a resposta enquanto o cliente não decidiu */
-export async function answerQuote(storeId: string, id: string, a: QuoteAnswer) {
-  const r = await db.quote.updateMany({
-    where: { id, storeId, status: { in: OPEN_QUOTE_STATUS } },
-    data: { ...a, priceMax: a.priceMax === a.priceMin ? null : a.priceMax, status: "ANSWERED", answeredAt: new Date() },
-  });
-  if (!r.count) throw new QuoteError(MOVED);
+/** Grava só se a resposta que está valendo ainda é a que estava na tela (`seen`; null = sem resposta) */
+async function changeOpen(storeId: string, id: string, seen: string | null, data: Prisma.QuoteUpdateManyMutationInput) {
+  const answeredAt = seen === null ? null : new Date(seen);
+  if (answeredAt && Number.isNaN(answeredAt.getTime())) throw new QuoteError("Atualize a página e tente de novo.");
+  for (const [key, max] of [[`quote-answer:${id}`, ANSWERS_PER_QUOTE], [`quote-answer:store:${storeId}`, ANSWERS_PER_STORE]] as const) {
+    const l = await rateLimit(key, max, 3600);
+    if (!l.ok) throw new QuoteError(`Muitas respostas seguidas. Tente de novo ${waitText(l.retryAfterSec)}.`);
+  }
+  const r = await db.quote.updateMany({ where: { id, storeId, status: { in: OPEN_QUOTE_STATUS }, answeredAt }, data });
+  if (r.count) return;
+  const now = await db.quote.findFirst({ where: { id, storeId, status: { in: OPEN_QUOTE_STATUS } }, select: { answeredAt: true } });
+  throw now ? new QuoteConflict(now.answeredAt?.toISOString() ?? null) : new QuoteError(MOVED);
 }
 
-export async function refuseQuote(storeId: string, id: string, reason: string) {
-  const r = await db.quote.updateMany({
-    where: { id, storeId, status: { in: OPEN_QUOTE_STATUS } },
-    data: { status: "REFUSED", reason: reason.trim().slice(0, QUOTE_REASON_MAX), decidedAt: new Date() },
-  });
-  if (!r.count) throw new QuoteError(MOVED);
+/** Responde, ou corrige a resposta enquanto o cliente não decidiu */
+export async function answerQuote(storeId: string, id: string, a: QuoteAnswer, seen: string | null) {
+  await changeOpen(storeId, id, seen, { ...a, priceMax: a.priceMax === a.priceMin ? null : a.priceMax, status: "ANSWERED", answeredAt: new Date() });
+}
+
+export async function refuseQuote(storeId: string, id: string, reason: string, seen: string | null) {
+  await changeOpen(storeId, id, seen, { status: "REFUSED", reason: reason.trim().slice(0, QUOTE_REASON_MAX), decidedAt: new Date() });
 }
 
 /** Apaga um orçamento encerrado, com as fotos (teste, engano, foto imprópria). Aberto, a loja recusa antes: o cliente fica sabendo */

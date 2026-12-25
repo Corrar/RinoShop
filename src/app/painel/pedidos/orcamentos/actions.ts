@@ -4,11 +4,10 @@ import { after } from "next/server";
 import { z } from "zod";
 import { moneyField, multilineText } from "@/components/painel/schemas";
 import { requireMerchant } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { revalidatePath } from "@/lib/public-cache";
-import { isOpenQuote, QUOTE_ANSWER_MAX, QUOTE_REASON_MAX, QUOTE_TERM_MAX } from "@/lib/quote";
+import { QUOTE_ANSWER_MAX, QUOTE_REASON_MAX, QUOTE_TERM_MAX } from "@/lib/quote";
 import { notifyQuoteCustomer } from "@/lib/quote-notify";
-import { answerQuote, deleteQuoteByStore, quoteAnswerSchema, QuoteError, refuseQuote } from "@/lib/quotes";
+import { answerQuote, deleteQuoteByStore, quoteAnswerSchema, QuoteConflict, QuoteError, refuseQuote } from "@/lib/quotes";
 import { deskOfQuote } from "@/lib/staff";
 
 /*
@@ -30,7 +29,7 @@ const INVALID: QuoteResult = { ok: false, message: "Orçamento inválido. Atuali
 
 const quoteId = z.string().min(8).max(40);
 /** resposta que estava na tela (null = ainda sem resposta) */
-const seen = z.string().max(40).nullable();
+const seen = z.iso.datetime().nullable();
 const line = (max: number) => z.string().max(max, `Use no máximo ${max} letras.`);
 
 const answerFields = z.object({
@@ -46,12 +45,10 @@ function invalid(error: z.ZodError): QuoteResult {
   return { ok: false, message: error.issues[0]?.message ?? "Confira os campos.", errors };
 }
 
-/** Dois na mesma loja: quem abriu a tela antes da resposta do outro confere antes de trocar */
-async function changedSince(id: string, seenAt: string | null): Promise<QuoteResult | null> {
-  const q = await db.quote.findUnique({ where: { id }, select: { status: true, answeredAt: true } });
-  const answeredAt = q?.answeredAt?.toISOString() ?? null;
-  if (!q || !isOpenQuote(q.status) || answeredAt === seenAt) return null;
-  return { ok: false, message: "Alguém da loja já respondeu este orçamento. Confira a resposta antes de mandar a sua.", stale: { answeredAt } };
+/** Não gravou. Se foi porque outra pessoa da loja respondeu antes, a tela passa a valer a resposta dela: confere e troca, se quiser */
+function refusedSave(e: unknown, seenAt: string | null): QuoteResult {
+  if (!(e instanceof QuoteError)) throw e;
+  return { ok: false, message: e.message, stale: { answeredAt: e instanceof QuoteConflict ? e.answeredAt : seenAt } };
 }
 
 function refresh() {
@@ -70,13 +67,10 @@ export async function answerQuoteAction(raw: unknown): Promise<QuoteResult> {
   const id = head.data.quoteId;
   const desk = await deskOfQuote(id);
   if (!desk) return NO_ACCESS;
-  const changed = await changedSince(id, head.data.seen);
-  if (changed) return changed;
   try {
-    await answerQuote(desk.storeId, id, p.data);
+    await answerQuote(desk.storeId, id, p.data, head.data.seen);
   } catch (e) {
-    if (e instanceof QuoteError) return { ok: false, message: e.message, stale: { answeredAt: head.data.seen } };
-    throw e;
+    return refusedSave(e, head.data.seen);
   }
   after(() => notifyQuoteCustomer(id));
   refresh();
@@ -91,13 +85,10 @@ export async function refuseQuoteAction(raw: unknown): Promise<QuoteResult> {
   const { quoteId: id, reason } = p.data;
   const desk = await deskOfQuote(id);
   if (!desk) return NO_ACCESS;
-  const changed = await changedSince(id, p.data.seen);
-  if (changed) return changed;
   try {
-    await refuseQuote(desk.storeId, id, reason);
+    await refuseQuote(desk.storeId, id, reason, p.data.seen);
   } catch (e) {
-    if (e instanceof QuoteError) return { ok: false, message: e.message, stale: { answeredAt: p.data.seen } };
-    throw e;
+    return refusedSave(e, p.data.seen);
   }
   after(() => notifyQuoteCustomer(id));
   refresh();

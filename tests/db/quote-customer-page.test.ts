@@ -30,7 +30,8 @@ const ask = async (userId: string | null = null, text = "Preciso pintar a sala")
   return Q.createQuote(input, [], userId, `teste:${randomUUID()}`);
 };
 const reply = async (id: string, priceMin: number) => {
-  await Q.answerQuote(store, id, { priceMin, priceMax: null, term: "2 dias", answer: "" });
+  const seen = (await db.quote.findUniqueOrThrow({ where: { id } })).answeredAt?.toISOString() ?? null;
+  await Q.answerQuote(store, id, { priceMin, priceMax: null, term: "2 dias", answer: "" }, seen);
   return (await db.quote.findUniqueOrThrow({ where: { id } })).answeredAt!.toISOString();
 };
 const statusOf = async (id: string) => (await db.quote.findUniqueOrThrow({ where: { id } })).status;

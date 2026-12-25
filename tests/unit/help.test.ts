@@ -36,6 +36,15 @@ describe("página de ajuda: perguntas frequentes", () => {
     expect(answer({ ...base, emailEnabled: false }, /Esqueci/i)).toMatch(/WhatsApp/);
   });
 
+  it("orçamento: não promete para todo prestador e cita quem fica de fora", () => {
+    for (const q of [/Como peço um orçamento/, /Como respondo um pedido de orçamento/]) {
+      expect(answer(base, q)).toMatch(/[Ss]aúde e farmácia/);
+      expect(answer(base, q)).toMatch(/preço fixo/);
+      expect(answer(base, q)).toMatch(/sob consulta/);
+    }
+    expect(answer(base, /Como peço um orçamento/)).toMatch(/boa parte/);
+  });
+
   it("usa o nome da plataforma das configurações", () => {
     expect(answer({ ...base, platformName: "Rino" }, /Como pago/i)).toMatch(/O Rino não/);
   });

@@ -34,6 +34,9 @@ export const sortQuotes = (rows: readonly QuoteRow[]) => [...rows].sort((a, b) =
 /** Pedido com login (account) fica fora: num celular dividido, quem entra depois não vê o de quem saiu */
 export const deviceQuotes = (all: readonly LocalQuote[], exclude: readonly string[]) => all.filter((q) => !q.account && !exclude.includes(q.id));
 
+/** logo sem foto de orçamento guardado antes de a cor da loja ir junto */
+const NO_COLOR = "#6f6c68";
+
 /** encerrados à vista; os outros ficam em "Ver mais" para não empurrar os pedidos */
 const CLOSED_SHOWN = 3;
 
@@ -128,7 +131,7 @@ export function DeviceQuotes({ exclude = [], title }: { exclude?: readonly strin
   return (
     <QuoteSection
       title={title}
-      rows={list.map((q) => ({ id: q.id, href: quoteHref(q.id, q.token), storeName: q.storeName, text: q.text, createdAt: q.createdAt, status: now[q.id]?.status, priceMin: now[q.id]?.priceMin, priceMax: now[q.id]?.priceMax }))}
+      rows={list.map((q) => ({ id: q.id, href: quoteHref(q.id, q.token), storeName: q.storeName, brandColor: q.brandColor ?? NO_COLOR, text: q.text, createdAt: q.createdAt, status: now[q.id]?.status, priceMin: now[q.id]?.priceMin, priceMax: now[q.id]?.priceMax }))}
     />
   );
 }

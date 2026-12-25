@@ -10,7 +10,10 @@ vi.mock("@/components/site/cart/local-store", async (original) => ({ ...(await o
 
 const { QuoteTracker } = await import("@/components/site/quote/quote-tracker");
 const { LIVE_EVERY_MS, newest, readQuote, startLive } = await import("@/components/site/quote/quote-live");
-const { QuoteSection, UnlessDeviceQuotes, deviceQuotes } = await import("@/components/site/quote/quote-list");
+const { DeviceQuotes, QuoteSection, UnlessDeviceQuotes, deviceQuotes } = await import("@/components/site/quote/quote-list");
+const { myQuotesStore, rememberQuote } = await import("@/components/site/quote/my-quotes");
+const { holdBack } = await import("@/components/quote/quote-photos");
+const { sheetEntryDepth } = await import("@/lib/sheet-history");
 
 const nbsp = (s: string) => s.replace(/\u00a0/g, " ");
 const snap = (p: Partial<QuoteSnapshot> = {}): QuoteSnapshot => ({
@@ -18,12 +21,12 @@ const snap = (p: Partial<QuoteSnapshot> = {}): QuoteSnapshot => ({
 });
 const answer = { priceMin: 15000, priceMax: 20000, term: "2 dias", answer: "Levo a tinta.\nVocê escolhe a cor.", answeredAt: "2026-12-25T11:00:00.000Z" };
 const shop = { name: "Pinturas Zé", logoUrl: null, brandColor: "#123456", href: "/loja/pinturas" as string | null, whatsapp: "18990000000" as string | null, phone: null as string | null, gone: false };
-const screen = (s: Partial<QuoteSnapshot> = {}, store: Partial<typeof shop> = {}, token: string | null = "seg/redo") =>
+const screen = (s: Partial<QuoteSnapshot> = {}, store: Partial<typeof shop> = {}, token: string | null = "seg/redo", hasAccount = false) =>
   nbsp(
     renderToStaticMarkup(
       createElement(QuoteTracker, {
         token, pushKey: null, origin: "https://vitraa.teste", initial: snap(s),
-        quote: { id: "q1", text: "Pintar a sala\ne o corredor", wishDate: "até sexta", customerName: "Ana Lima", createdAt: "2026-12-25T10:00:00.000Z", photos: [{ id: "f1" }], store: { ...shop, ...store } },
+        quote: { id: "q1", text: "Pintar a sala\ne o corredor", wishDate: "até sexta", customerName: "Ana Lima", createdAt: "2026-12-25T10:00:00.000Z", photos: [{ id: "f1" }], hasAccount, store: { ...shop, ...store } },
       }),
     ),
   );
@@ -41,7 +44,7 @@ describe("tela por situação", () => {
     expect(html).toContain("Desistir do pedido");
     expect(html).not.toContain("Aceitar");
     expect(waText(html)).toContain("Pedido de orçamento");
-    expect(waText(html)).toContain("https://vitraa.teste/painel/pedidos/orcamentos?orcamento=q1");
+    expect(waText(html)).toContain("https://vitraa.teste/equipe/responder/q1");
     // com o link do cliente, a loja aceitaria no lugar da pessoa
     expect(waText(html)).not.toContain("seg");
   });
@@ -85,6 +88,75 @@ describe("tela por situação", () => {
       const html = screen({ status, ...answer }, { gone: true, href: null });
       expect(html, status).not.toMatch(/\/loja\/|wa\.me|Aceitar orçamento/);
     }
+  });
+});
+
+describe("onde o orçamento fica", () => {
+  it("quem pediu com conta acha na conta, mesmo abrindo pelo link; sem conta, neste aparelho", () => {
+    for (const token of ["seg/redo", null]) {
+      const html = screen({}, {}, token, true);
+      expect(html).toContain("na sua conta");
+      expect(html).not.toContain("no aparelho");
+    }
+    const html = screen();
+    expect(html).toContain("no aparelho em que você pediu");
+    expect(html).not.toContain("na sua conta");
+  });
+});
+
+describe("foto ampliada e o Voltar", () => {
+  /** janela de mentira: o Voltar tira a entrada do topo e avisa, como no navegador */
+  const browser = (state: object = {}) => {
+    const entries: unknown[] = [{ page: "anterior" }, state];
+    const win = Object.assign(new EventTarget(), {
+      history: {
+        get state() {
+          return entries.at(-1);
+        },
+        pushState: (s: unknown) => void entries.push(s),
+        back: () => {
+          entries.pop();
+          win.dispatchEvent(new Event("popstate"));
+        },
+      },
+    });
+    return { win: win as unknown as Window, entries };
+  };
+
+  it("fecha a foto e fica na página; o Voltar seguinte sai dela", () => {
+    const { win, entries } = browser();
+    const entry = { current: 0 };
+    const onBack = vi.fn();
+    const stop = holdBack(entry, onBack, win);
+    expect(entries).toHaveLength(3);
+    win.history.back();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(entries).toHaveLength(2);
+    // a entrada já saiu: fechar a tela não pode voltar mais uma
+    expect(entry.current).toBe(0);
+    stop();
+    win.history.back();
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+  it("dentro de uma folha aberta: sai só a entrada da foto", () => {
+    const { win } = browser({ vitraaSheet: 1 });
+    const onBack = vi.fn();
+    holdBack({ current: 0 }, onBack, win);
+    expect(sheetEntryDepth(win.history.state)).toBe(2);
+    win.history.back();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(sheetEntryDepth(win.history.state)).toBe(1);
+  });
+  it("efeito repetido (modo estrito) não cria outra entrada; uma folha por cima não fecha a foto", () => {
+    const { win, entries } = browser();
+    const entry = { current: 0 };
+    const onBack = vi.fn();
+    holdBack(entry, onBack, win)();
+    holdBack(entry, onBack, win);
+    expect(entries).toHaveLength(3);
+    win.history.pushState({ vitraaSheet: 2 }, "");
+    win.history.back();
+    expect(onBack).not.toHaveBeenCalled();
   });
 });
 
@@ -150,6 +222,40 @@ describe("lista", () => {
 
   it("do aparelho: só o que foi pedido sem conta e que a conta já não mostra", () => {
     expect(deviceQuotes([q("a"), q("b", "outra-conta"), q("c")], ["c"]).map((x) => x.id)).toEqual(["a"]);
+  });
+
+  describe("guardado depois do envio", () => {
+    const sent = { id: "s1", token: "t", storeName: "Loja", text: "Pintar a sala", accountId: "conta", brandColor: "#123456" };
+    beforeEach(() => {
+      const saved = new Map<string, string>();
+      vi.stubGlobal("window", { localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) } });
+    });
+    afterEach(() => void vi.unstubAllGlobals());
+
+    it("vale o que o servidor gravou, não a conta da página: sem ligar à conta, aparece na lista do aparelho", () => {
+      rememberQuote({ ...sent, linked: false });
+      expect(deviceQuotes(myQuotesStore.get(), []).map((x) => x.id)).toEqual(["s1"]);
+      rememberQuote({ ...sent, linked: true });
+      expect(deviceQuotes(myQuotesStore.get(), [])).toEqual([]);
+      // entrou na conta em outra aba: a página ainda não sabe qual é
+      rememberQuote({ ...sent, id: "s2", linked: true, accountId: null });
+      expect(deviceQuotes(myQuotesStore.get(), [])).toEqual([]);
+    });
+    it("guarda a cor da loja; registro antigo ou com cor estragada continua valendo", () => {
+      rememberQuote({ ...sent, linked: false });
+      expect(myQuotesStore.get()[0].brandColor).toBe("#123456");
+      window.localStorage.setItem("vitraa:quotes", JSON.stringify([q("velho"), { ...q("ruim"), brandColor: 7 }]));
+      expect(myQuotesStore.get().map((x) => [x.id, x.brandColor])).toEqual([["velho", undefined], ["ruim", undefined]]);
+    });
+  });
+
+  it("logo sem foto: a cor da loja; em registro antigo, uma cor neutra (não a do Vitraa)", () => {
+    local.list = [{ ...q("a"), brandColor: "#123456" }];
+    const html = () => renderToStaticMarkup(createElement(DeviceQuotes, { title: "Orçamentos" }));
+    expect(html()).toContain("background:#123456");
+    local.list = [q("a")];
+    expect(html()).toMatch(/background:#/);
+    expect(html()).not.toContain("#EE5641");
   });
 
   it("o aviso de lista vazia some para quem só tem orçamento", () => {

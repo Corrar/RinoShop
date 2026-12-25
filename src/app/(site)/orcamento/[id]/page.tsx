@@ -38,6 +38,7 @@ export default async function QuoteTrackingPage({ params, searchParams }: PagePr
           customerName: quote.customerName,
           createdAt: quote.createdAt.toISOString(),
           photos: quote.photos,
+          hasAccount: quote.hasAccount,
           store: {
             name: store.name,
             logoUrl: store.logoUrl,

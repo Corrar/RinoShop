@@ -62,7 +62,7 @@ afterAll(async () => {
   const stores = await db.store.findMany({ where: { slug: { startsWith: TAG } }, select: { id: true } });
   await db.store.deleteMany({ where: { id: { in: stores.map((s) => s.id) } } });
   await db.user.deleteMany({ where: { id: user.id } });
-  const keys = [`quote:ip:${IP}`, `quote:u:${user.id}`, ...stores.flatMap((s) => [`quote:store:${s.id}`, `quote:phone:${s.id}:18998765432`])];
+  const keys = [`quote:ip:${IP}`, `quote:net:${IP}`, `quote:u:${user.id}`, ...stores.flatMap((s) => [`quote:store:${s.id}`, `quote:phone:${s.id}:18998765432`])];
   await db.rateLimit.deleteMany({ where: { key: { in: keys.map(rateLimitStoreKey) } } });
   await db.$disconnect();
 });
@@ -96,7 +96,7 @@ describe("sendQuote", () => {
     // campo de foto vazio não conta como foto
     const r = await sendQuote(form(s.id, { wishDate: "Sem pressa" }, [new Blob([new Uint8Array(jpg)], { type: "image/jpeg" }), new Blob([])]));
     if (!r.ok) throw new Error(r.message);
-    expect(r).toEqual({ ok: true, id: r.id, token: expect.stringMatching(/^[\w-]{24}$/) });
+    expect(r).toEqual({ ok: true, id: r.id, token: expect.stringMatching(/^[\w-]{24}$/), created: true, linked: false });
     expect(await db.quote.findUniqueOrThrow({ where: { id: r.id }, include: { _count: { select: { photos: true } } } })).toMatchObject({ userId: null, wishDate: "Sem pressa", customerPhone: "18998765432", _count: { photos: 1 } });
     expect(h.notified).toEqual([]);
     for (const fn of h.later) await fn();
@@ -110,14 +110,33 @@ describe("sendQuote", () => {
     const a = await sendQuote(form(s.id, { idemKey }));
     if (!a.ok) throw new Error(a.message);
     expect((await db.quote.findUniqueOrThrow({ where: { id: a.id } })).userId).toBe(user.id);
-    expect(await sendQuote(form(s.id, { idemKey }))).toEqual(a);
-    expect(await sendQuote(form(s.id, { idemKey, text: "Pintar a sala e o corredor" }))).toEqual({ ...a, before: { text: "Pintar a sala", photos: 0 } });
+    expect(a).toMatchObject({ created: true, linked: true });
+    expect(await sendQuote(form(s.id, { idemKey }))).toEqual({ ...a, created: false });
+    expect(await sendQuote(form(s.id, { idemKey, text: "Pintar a sala e o corredor" }))).toEqual({ ...a, created: false, before: { text: "Pintar a sala", photos: 0 } });
     expect(await sendQuote(form(s.id, { idemKey, phone: "18 99111-2222" }))).toMatchObject({ before: { text: "Pintar a sala" } });
     expect(await db.quote.count({ where: { storeId: s.id } })).toBe(1);
     expect(h.later).toHaveLength(1);
     // saiu da conta com a chave ainda guardada: pede uma nova em vez de travar
     h.user = null;
     expect(await sendQuote(form(s.id, { idemKey }))).toMatchObject({ ok: false, newKey: true });
+  });
+  it("enviou sem conta, entrou e enviou de novo: fica na conta", async () => {
+    const s = await newStore("entrou");
+    const idemKey = `k-${randomUUID()}`;
+    const a = await sendQuote(form(s.id, { idemKey }));
+    if (!a.ok) throw new Error(a.message);
+    h.user = user;
+    h.paths.length = 0;
+    expect(await sendQuote(form(s.id, { idemKey }))).toEqual({ ...a, created: false, linked: true });
+    expect(h.paths).toEqual(["/pedidos"]);
+    expect((await db.quote.findUniqueOrThrow({ where: { id: a.id } })).userId).toBe(user.id);
+    expect(h.later).toHaveLength(1);
+  });
+  it("com conta, o IP também conta", async () => {
+    const s = await newStore("ip");
+    h.user = user;
+    expect(await sendQuote(form(s.id))).toMatchObject({ ok: true });
+    expect(await db.rateLimit.count({ where: { key: rateLimitStoreKey(`quote:net:${IP}`) } })).toBe(1);
   });
   it("erro por campo em português; quebra de linha do navegador não estoura o limite", async () => {
     const s = await newStore("campos");

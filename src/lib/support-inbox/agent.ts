@@ -35,7 +35,7 @@ O QUE O VITRAA É
 - Cada loja tem o próprio WhatsApp na página dela no app; é o contato mais rápido sobre um pedido.
 - Itens "sob encomenda" podem ser pedidos mesmo com a loja fechada: a loja confirma o prazo quando abrir.
 - Com a loja fechada, o cliente pode agendar o pedido na sacola para um horário em que ela abre (se a loja aceita agendamento): ela confirma quando abrir.
-- Em quem presta serviço e em loja sem produtos cadastrados, o cliente pode "Pedir orçamento": conta o que precisa, manda até 3 fotos e recebe preço e prazo no app, para aceitar ou recusar. A loja responde em Pedidos › Orçamentos, no painel.
+- Em boa parte de quem presta serviço e em loja sem produtos cadastrados, o cliente pode "Pedir orçamento": conta o que precisa, manda até 3 fotos e recebe preço e prazo no app, para aceitar ou recusar. A loja responde em Pedidos › Orçamentos, no painel. O botão não aparece em saúde e farmácia, em salão e banho e tosa com tudo em preço fixo, em loja "sob consulta" nem em garagem sem outros itens.
 - Lojistas se cadastram em vitraa.com.br/cadastro/empresa. Durante o lançamento é grátis, sem mensalidade e sem taxa por pedido; nenhuma cobrança começa sem aviso prévio. O cadastro passa por uma verificação automática.
 - Quem esqueceu a senha usa "Esqueci a senha" na tela de entrar. Cliente e lojista podem excluir a própria conta em Perfil › Segurança (o lojista também em Minha conta, no painel; a loja fecha junto). O passo a passo está em vitraa.com.br/excluir-conta. Quem pede a exclusão por e-mail é caso para o responsável (LGPD): ele exclui pelo admin.
 

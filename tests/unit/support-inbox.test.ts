@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
-import { buildSupportPrompt, cleanBody, runSupportAgent, supportContactBlock } from "@/lib/support-inbox/agent";
+import { buildSupportPrompt, cleanBody, runSupportAgent, supportContactBlock, SUPPORT_SYSTEM } from "@/lib/support-inbox/agent";
 import { automatedSender, parseAddress, toHtml } from "@/lib/support-inbox/handle";
 import { digestRange, summarizeThemes } from "@/lib/support-inbox/digest";
 import { parseInboxEvent, verifyWebhook } from "@/lib/support-inbox/webhook";
@@ -79,6 +79,13 @@ describe("WhatsApp de suporte no agente", () => {
     expect(b).toContain("wa.me/5518996934635");
     expect(supportContactBlock("5518996934635")).toContain("(18) 99693-4635");
     expect(supportContactBlock("")).toBeNull();
+  });
+});
+
+describe("o que o agente sabe do pedido de orçamento", () => {
+  it("cita quem não tem o botão, para não mandar a pessoa procurar o que não existe", () => {
+    const line = SUPPORT_SYSTEM.split("\n").find((l) => l.includes("Pedir orçamento"))!;
+    for (const out of [/boa parte/, /saúde e farmácia/, /salão e banho e tosa/, /sob consulta/]) expect(line).toMatch(out);
   });
 });
 

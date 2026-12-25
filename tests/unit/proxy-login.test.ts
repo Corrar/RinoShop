@@ -24,6 +24,13 @@ describe("ida ao login", () => {
     expect(await login("/painel")).toBe("/painel");
   });
 
+  it("link \"Responder pelo Vitraa\": qualquer papel volta para o mesmo endereço depois de entrar", async () => {
+    const path = "/equipe/responder/cmabc123";
+    // fora do proxy: quem pede o login é a própria página
+    expect((await proxy(new NextRequest(`${BASE}${path}`))).headers.get("location")).toBeNull();
+    for (const role of ["CUSTOMER", "MERCHANT", "ADMIN"]) expect(destination(role, safeNext(path))).toBe(path);
+  });
+
   it("busca que o login recusaria (longa demais ou com barra invertida): fica só o caminho", async () => {
     expect(await login(`/painel/produtos?q=${"a".repeat(600)}`)).toBe("/painel/produtos");
     expect(await login("/painel/produtos?q=a\\b")).toBe("/painel/produtos");

@@ -5,11 +5,15 @@ import { slugify } from "@/lib/utils";
 
 const DAY = 86_400_000;
 
+/** Endereços que já são páginas em /equipe/<...>: uma loja com esse nome vira "entrar-2" */
+const RESERVED_SLUGS = ["entrar", "responder"];
+
 /** Gera um slug único: nome-da-loja, nome-da-loja-2, ... */
 export async function uniqueSlug(name: string) {
   const base = slugify(name).replace(/-+$/, "") || "loja";
   for (let i = 1; i <= 30; i++) {
     const candidate = i === 1 ? base : `${base}-${i}`;
+    if (RESERVED_SLUGS.includes(candidate)) continue;
     const taken = await db.store.findUnique({ where: { slug: candidate }, select: { id: true } });
     if (!taken) return candidate;
   }

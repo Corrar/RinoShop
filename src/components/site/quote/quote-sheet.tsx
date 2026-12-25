@@ -94,11 +94,11 @@ export function QuoteSheet() {
       const res = await deliverQuote(store.id, (key) => quoteFormData(store.id, key, values, blobs), sendQuote);
       if (!res.ok) return reject(res.message, res.errors);
 
-      const { id, token, before } = res;
+      const { id, token, before, outdated, linked } = res;
       // o que a loja tem de verdade: num reenvio, pode ser o texto antigo
-      rememberQuote({ id, token, storeName: store.name, text: before?.text ?? values.text.trim(), ...(accountId ? { account: accountId } : {}) });
-      // com `before`, o texto novo ainda não foi para a loja: fica para enviar como outro pedido
-      if (!before) {
+      rememberQuote({ id, token, storeName: store.name, text: before?.text ?? values.text.trim(), brandColor: store.brandColor, linked, accountId });
+      // o que a pessoa mudou ainda não foi para a loja: fica para enviar como outro pedido
+      if (!outdated) {
         setQuoteDraft(store.id, null);
         photos.clear();
       }
@@ -112,8 +112,8 @@ export function QuoteSheet() {
         photos: before?.photos ?? blobs.length,
         origin: window.location.origin,
       });
-      if (onScreen.current) setSent({ href, whatsapp: whatsappLink(store.whatsapp, message), outdated: Boolean(before) });
-      else toast.success(before ? `Seu pedido anterior já tinha chegado na ${store.name}.` : `Pedido de orçamento enviado para ${store.name}.`, { href, label: "Acompanhar" });
+      if (onScreen.current) setSent({ href, whatsapp: whatsappLink(store.whatsapp, message), outdated, linked });
+      else toast.success(outdated ? `Seu pedido anterior já tinha chegado na ${store.name}.` : `Pedido de orçamento enviado para ${store.name}.`, { href, label: "Acompanhar" });
     } catch (e) {
       console.error(e);
       if (isNewVersionError(e)) {
@@ -146,7 +146,6 @@ export function QuoteSheet() {
           <QuoteSent
             sent={sent}
             storeName={store.name}
-            loggedIn={Boolean(accountId)}
             onNavigate={closeQuote}
             onWhatsApp={() => track({ storeId: store.id, type: "WHATSAPP_CLICK", source: store.source, refId: "quote" })}
             onResend={() => void submit()}

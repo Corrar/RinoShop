@@ -23,6 +23,14 @@ vi.mock("@/lib/email", async (original) => ({
   },
 }));
 
+// o limite de verdade, com a lista do que foi contado
+const spent: string[] = [];
+const caps = new Map<string, number>();
+vi.mock("@/lib/rate-limit", async (original) => {
+  const real = await original<typeof import("@/lib/rate-limit")>();
+  return { ...real, rateLimit: (...a: Parameters<typeof real.rateLimit>) => (spent.push(a[0]), caps.set(a[0], a[1]), real.rateLimit(...a)) };
+});
+
 const Q = await import("@/lib/quotes");
 const N = await import("@/lib/quote-notify");
 const { eraseAccount } = await import("@/lib/account-deletion");
@@ -30,6 +38,9 @@ const { purgeOldData } = await import("@/lib/retention");
 const { finishStoreRemoval, closeStore } = await import("@/lib/store-removal");
 const { revokeAllSessions } = await import("@/lib/revoke");
 const { readUpload } = await import("@/lib/storage");
+const { rateLimit } = await import("@/lib/rate-limit");
+/** deixa um limite já gasto */
+const spend = (key: string, times: number, windowSec: number) => rateLimit(key, 1, windowSec, times);
 
 const TAG = `orc-${randomUUID().slice(0, 8)}`;
 const users: string[] = [];
@@ -57,6 +68,8 @@ const photo = async (exif = false) => {
   return new File([new Uint8Array(await img.toBuffer())], "casa.jpg", { type: "image/jpeg" });
 };
 
+const answeredAt = async (id: string) => (await db.quote.findUniqueOrThrow({ where: { id } })).answeredAt!.toISOString();
+
 let owner: { id: string; email: string | null };
 let store: { id: string; slug: string };
 
@@ -68,6 +81,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   sent.length = 0;
+  spent.length = 0;
   mail.sent.length = 0;
   mail.ok = true;
 });
@@ -132,6 +146,49 @@ describe("criar", () => {
     for (let n = 0; n < 8 && !blocked; n++) blocked = await Q.createQuote(input(store.id, { phone }), [], null, who()).then(() => false, () => true);
     expect(blocked).toBe(true);
   });
+  it("contas novas no mesmo IP não multiplicam o limite; repetir o mesmo envio não gasta", async () => {
+    const u = await newUser("muitas");
+    const ip = `ip-${randomUUID()}`;
+    const first = input(store.id);
+    await Q.createQuote(first, [], u.id, who(), ip);
+    spent.length = 0;
+    expect((await Q.createQuote(first, [], u.id, who(), ip)).created).toBe(false);
+    expect(spent).toEqual([]);
+    let made = 1;
+    for (; made < 40; made++) if (!(await Q.createQuote(input(store.id), [], u.id, who(), ip).then(() => true, () => false))) break;
+    expect(made).toBe(30);
+    // o teto da loja não é gasto por quem já passou do limite
+    expect(spent.at(-1)).toContain(ip);
+    // sem conta, vale só o limite por aparelho
+    expect((await Q.createQuote(input(store.id), [], null, who(), ip)).created).toBe(true);
+  });
+  it("IP desconhecido é de todos: teto maior", async () => {
+    const u = await newUser("sem-ip");
+    await Q.createQuote(input(store.id), [], u.id, who(), "local");
+    expect(caps.get(spent.find((k) => k.endsWith(":local"))!)).toBe(60);
+  });
+  it("quem envia de novo já com a conta aberta fica com o orçamento na conta", async () => {
+    const u = await newUser("entrou");
+    const i = input(store.id);
+    const a = await Q.createQuote(i, [], null, who());
+    expect(a.linked).toBe(false);
+    expect((await Q.createQuote(i, [], null, who())).linked).toBe(false);
+    expect(await Q.createQuote(i, [], u.id, who())).toEqual({ ...a, created: false, linked: true });
+    expect((await Q.listMyQuotes(u.id)).map((q) => q.id)).toEqual([a.id]);
+    // já ligado: outra conta não leva, nem quem saiu
+    const other = await newUser("intruso");
+    await expect(Q.createQuote(i, [], other.id, who())).rejects.toThrow(Q.QuoteError);
+    expect((await Q.createQuote(input(store.id), [], u.id, who())).linked).toBe(true);
+  });
+  it("a tela do cliente sabe se o orçamento é de uma conta, sem saber de quem", async () => {
+    const u = await newUser("dona-do-orc");
+    const a = await Q.createQuote(input(store.id), [], u.id, who());
+    const seenByLink = await Q.getTrackedQuote(a.id, a.token, null);
+    expect(seenByLink).toMatchObject({ hasAccount: true });
+    expect(JSON.stringify(seenByLink)).not.toContain(u.id);
+    const b = await Q.createQuote(input(store.id), [], null, who());
+    expect(await Q.getTrackedQuote(b.id, b.token, null)).toMatchObject({ hasAccount: false });
+  });
   it("confere o texto, o nome e o telefone", () => {
     const raw = { storeId: "x", idemKey: `k-${randomUUID()}`, text: "Pintar a casa", wishDate: "", name: "Ana", phone: "18998765432" };
     for (const bad of [{ text: "  a " }, { name: "A" }, { phone: "123" }, { text: "x".repeat(1201) }, { idemKey: "curta" }])
@@ -168,58 +225,113 @@ describe("fotos", () => {
     await expect(Q.createQuote(input(store.id), [big], null, who())).rejects.toThrow(Q.QuoteError);
     expect(await db.quote.count({ where: { storeId: store.id, photos: { some: { type: { not: "image/webp" } } } } })).toBe(0);
   });
+  it("foto inválida não gasta o limite da loja nem o de fotos do app", async () => {
+    const bad = new File(["x"], "x.jpg", { type: "image/jpeg" });
+    const w = who();
+    await expect(Q.createQuote(input(store.id), [bad, bad, bad], null, w)).rejects.toThrow(Q.QuoteError);
+    expect(spent).toEqual([`quote:${w}`]);
+  });
+  it("teto de fotos por loja vem antes do teto do app; sem foto, continua recebendo", async () => {
+    const s = await newStore("fotos", owner.id);
+    await Q.createQuote(input(s.id), [await photo()], null, who());
+    const [perStore, all] = spent.slice(-2);
+    expect(perStore).toContain(s.id);
+    expect(all).not.toContain(s.id);
+    await spend(perStore, 5000, 86_400);
+    spent.length = 0;
+    await expect(Q.createQuote(input(s.id), [await photo()], null, who())).rejects.toThrow(/sem foto/);
+    expect(spent).not.toContain(all);
+    expect((await Q.createQuote(input(s.id), [], null, who())).created).toBe(true);
+  });
 });
 
 describe("responder e decidir", () => {
   const reply = { priceMin: 15000, priceMax: null, term: "sexta", answer: "Inclui a tinta" };
   const make = async () => Q.createQuote(input(store.id), [], null, who());
-  const answeredAt = async (id: string) => (await db.quote.findUniqueOrThrow({ where: { id } })).answeredAt!.toISOString();
 
   it("o cliente aceita a resposta da loja, e repetir o toque não muda nada", async () => {
     const r = await make();
-    await Q.answerQuote(store.id, r.id, reply);
+    await Q.answerQuote(store.id, r.id, reply, null);
     const at = await answeredAt(r.id);
     expect(await Q.decideQuote(r.id, r.token, null, "ACCEPTED", at)).toEqual({ changed: true });
     expect(await Q.decideQuote(r.id, r.token, null, "ACCEPTED", at)).toEqual({ changed: false });
     await expect(Q.decideQuote(r.id, r.token, null, "DECLINED", at)).rejects.toThrow(Q.QuoteError);
-    await expect(Q.answerQuote(store.id, r.id, reply)).rejects.toThrow(Q.QuoteError);
+    await expect(Q.answerQuote(store.id, r.id, reply, at)).rejects.toThrow(Q.QuoteError);
     expect(await Q.getTrackedQuote(r.id, r.token, null)).toMatchObject({ status: "ACCEPTED", priceMin: 15000, term: "sexta" });
   });
   it("preço corrigido no meio do caminho: o cliente não aceita um valor que não viu", async () => {
     const r = await make();
-    await Q.answerQuote(store.id, r.id, reply);
+    await Q.answerQuote(store.id, r.id, reply, null);
     const seen = await answeredAt(r.id);
     await new Promise((ok) => setTimeout(ok, 5));
-    await Q.answerQuote(store.id, r.id, { ...reply, priceMin: 25000 });
+    await Q.answerQuote(store.id, r.id, { ...reply, priceMin: 25000 }, seen);
     await expect(Q.decideQuote(r.id, r.token, null, "ACCEPTED", seen)).rejects.toThrow(/mudou/);
     expect((await db.quote.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("ANSWERED");
   });
   it("aceitar e corrigir juntos: vale um só", async () => {
     const r = await make();
-    await Q.answerQuote(store.id, r.id, reply);
+    await Q.answerQuote(store.id, r.id, reply, null);
     const at = await answeredAt(r.id);
-    const res = await Promise.allSettled([Q.decideQuote(r.id, r.token, null, "ACCEPTED", at), Q.answerQuote(store.id, r.id, { ...reply, priceMin: 99900 })]);
+    const res = await Promise.allSettled([Q.decideQuote(r.id, r.token, null, "ACCEPTED", at), Q.answerQuote(store.id, r.id, { ...reply, priceMin: 99900 }, at)]);
     expect(res.filter((x) => x.status === "fulfilled")).toHaveLength(1);
   });
   it("só quem pediu decide e só a loja certa responde", async () => {
     const r = await make();
     const o = await newUser("dono-outro", "MERCHANT");
     const s = await newStore("outra", o.id);
-    await expect(Q.answerQuote(s.id, r.id, reply)).rejects.toThrow(Q.QuoteError);
-    await Q.answerQuote(store.id, r.id, reply);
+    await expect(Q.answerQuote(s.id, r.id, reply, null)).rejects.toThrow(Q.QuoteError);
+    await Q.answerQuote(store.id, r.id, reply, null);
     await expect(Q.decideQuote(r.id, "errado", null, "ACCEPTED", await answeredAt(r.id))).rejects.toThrow(Q.QuoteError);
     await expect(Q.decideQuote(r.id, null, owner.id, "ACCEPTED", await answeredAt(r.id))).rejects.toThrow(Q.QuoteError);
   });
   it("a loja recusa com motivo; o cliente desiste só antes da resposta", async () => {
     const a = await make();
-    await Q.refuseQuote(store.id, a.id, "Agenda cheia");
+    await Q.refuseQuote(store.id, a.id, "Agenda cheia", null);
     expect(await Q.getTrackedQuote(a.id, a.token, null)).toMatchObject({ status: "REFUSED", reason: "Agenda cheia" });
     const b = await make();
-    await Q.answerQuote(store.id, b.id, reply);
+    await Q.answerQuote(store.id, b.id, reply, null);
     await expect(Q.cancelQuote(b.id, b.token, null)).rejects.toThrow(Q.QuoteError);
     const c = await make();
     await Q.cancelQuote(c.id, c.token, null);
-    await expect(Q.answerQuote(store.id, c.id, reply)).rejects.toThrow(Q.QuoteError);
+    await expect(Q.answerQuote(store.id, c.id, reply, null)).rejects.toThrow(Q.QuoteError);
+  });
+  it("dois da loja ao mesmo tempo: vale um só, e o outro sabe que mudou", async () => {
+    const r = await make();
+    const both = await Promise.allSettled([Q.answerQuote(store.id, r.id, reply, null), Q.answerQuote(store.id, r.id, { ...reply, priceMin: 20000 }, null)]);
+    const lost = both.filter((x) => x.status === "rejected");
+    expect(lost).toHaveLength(1);
+    const at = await answeredAt(r.id);
+    expect(lost[0].reason).toBeInstanceOf(Q.QuoteConflict);
+    expect(lost[0].reason).toBeInstanceOf(Q.QuoteError);
+    expect(lost[0].reason.answeredAt).toBe(at);
+    await expect(Q.refuseQuote(store.id, r.id, "", null)).rejects.toMatchObject({ answeredAt: at });
+    await expect(Q.answerQuote(store.id, r.id, reply, "ontem")).rejects.toThrow(Q.QuoteError);
+    expect((await db.quote.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("ANSWERED");
+    // encerrado: não é conflito
+    await Q.refuseQuote(store.id, r.id, "", at);
+    const late = await Q.answerQuote(store.id, r.id, reply, at).catch((e) => e);
+    expect(late).toBeInstanceOf(Q.QuoteError);
+    expect(late).not.toBeInstanceOf(Q.QuoteConflict);
+  });
+  it("limita respostas e recusas por orçamento e por loja", async () => {
+    const s = await newStore("limite", owner.id);
+    const r = await Q.createQuote(input(s.id), [], null, who());
+    let at: string | null = null;
+    for (let n = 0; n < 10; n++) {
+      await Q.answerQuote(s.id, r.id, { ...reply, priceMin: 1000 + n }, at);
+      at = await answeredAt(r.id);
+      await new Promise((ok) => setTimeout(ok, 2));
+    }
+    await expect(Q.answerQuote(s.id, r.id, reply, at)).rejects.toThrow(/Muitas respostas/);
+    await expect(Q.refuseQuote(s.id, r.id, "", at)).rejects.toThrow(/Muitas respostas/);
+    expect(await db.quote.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: "ANSWERED", priceMin: 1009 });
+    const other = await Q.createQuote(input(s.id), [], null, who());
+    spent.length = 0;
+    await Q.answerQuote(s.id, other.id, reply, null);
+    const perStore = spent.find((k) => k.includes(s.id))!;
+    await spend(perStore, 1000, 3600);
+    const third = await Q.createQuote(input(s.id), [], null, who());
+    await expect(Q.answerQuote(s.id, third.id, reply, null)).rejects.toThrow(/Muitas respostas/);
   });
   it("a resposta precisa de preço ou recado, e a faixa cresce", () => {
     const ok = (v: object) => Q.quoteAnswerSchema.safeParse({ priceMin: null, priceMax: null, term: "", answer: "", ...v }).success;
@@ -234,7 +346,7 @@ describe("responder e decidir", () => {
     const s = await newStore("lista", o.id);
     const a = await Q.createQuote(input(s.id), [await photo()], null, who());
     const b = await Q.createQuote(input(s.id), [], null, who());
-    await Q.answerQuote(s.id, b.id, reply);
+    await Q.answerQuote(s.id, b.id, reply, null);
     const list = await Q.getStoreQuotes(s.id);
     expect(list.map((q) => q.id)).toEqual([a.id, b.id]);
     expect(JSON.stringify(list)).not.toMatch(/tokenHash|idemKey|"data"/);
@@ -243,7 +355,7 @@ describe("responder e decidir", () => {
   it("muitos encerrados não tiram da lista o que ainda espera o cliente ou foi aceito", async () => {
     const s = await newStore("cheia", owner.id);
     const [waiting, taken] = [await Q.createQuote(input(s.id), [], null, who()), await Q.createQuote(input(s.id), [], null, who())];
-    for (const q of [waiting, taken]) await Q.answerQuote(s.id, q.id, reply);
+    for (const q of [waiting, taken]) await Q.answerQuote(s.id, q.id, reply, null);
     await Q.decideQuote(taken.id, taken.token, null, "ACCEPTED", await answeredAt(taken.id));
     await db.quote.createMany({
       data: Array.from({ length: 70 }, (_, i) => ({ storeId: s.id, status: "REFUSED" as const, text: "Antigo", customerName: "Bia", customerPhone: "18999990000", tokenHash: `h${i}`, idemKey: `cheia-${s.id}-${i}` })),
@@ -254,7 +366,7 @@ describe("responder e decidir", () => {
   it("a loja apaga só o encerrado", async () => {
     const a = await make();
     await expect(Q.deleteQuoteByStore(store.id, a.id)).rejects.toThrow(Q.QuoteError);
-    await Q.refuseQuote(store.id, a.id, "");
+    await Q.refuseQuote(store.id, a.id, "", null);
     await Q.deleteQuoteByStore(store.id, a.id);
     expect(await db.quote.count({ where: { id: a.id } })).toBe(0);
   });
@@ -288,24 +400,55 @@ describe("avisos", () => {
     const endpoint = `https://fcm.googleapis.com/fcm/send/${TAG}-cliente`;
     await expect(Q.watchQuote(r.id, "errado", null, { endpoint, p256dh: "k", auth: "a" })).rejects.toThrow(Q.QuoteError);
     await Q.watchQuote(r.id, r.token, null, { endpoint, p256dh: "k", auth: "a" });
-    await Q.answerQuote(store.id, r.id, { priceMin: 15000, priceMax: null, term: "", answer: "" });
+    await Q.answerQuote(store.id, r.id, { priceMin: 15000, priceMax: null, term: "", answer: "" }, null);
     await N.notifyQuoteCustomer(r.id);
     expect(sent).toHaveLength(1);
     expect(sent[0].data.url).toBe(`/orcamento/${r.id}?t=${encodeURIComponent(r.token)}`);
-    await Q.refuseQuote(store.id, r.id, "");
+    await Q.refuseQuote(store.id, r.id, "", await answeredAt(r.id));
     await N.notifyQuoteCustomer(r.id);
     expect(await db.quoteWatch.count({ where: { quoteId: r.id } })).toBe(0);
   });
   it("cliente com conta e sem aviso recebe e-mail", async () => {
     const u = await newUser("com-conta");
     const r = await Q.createQuote(input(store.id), [], u.id, who());
-    await Q.answerQuote(store.id, r.id, { priceMin: 15000, priceMax: null, term: "", answer: "" });
+    await Q.answerQuote(store.id, r.id, { priceMin: 15000, priceMax: null, term: "", answer: "" }, null);
     await N.notifyQuoteCustomer(r.id);
     expect(mail.sent.map((m) => m.to)).toEqual([u.email]);
   });
+  it("correções seguidas mandam no máximo 3 e-mails por dia; a resposta fica gravada", async () => {
+    const u = await newUser("corrigido");
+    const r = await Q.createQuote(input(store.id), [], u.id, who());
+    let at: string | null = null;
+    for (let n = 0; n < 5; n++) {
+      await Q.answerQuote(store.id, r.id, { priceMin: 15000 + n, priceMax: null, term: "", answer: "" }, at);
+      at = await answeredAt(r.id);
+      await N.notifyQuoteCustomer(r.id);
+      await new Promise((ok) => setTimeout(ok, 2));
+    }
+    expect(mail.sent).toHaveLength(3);
+    expect((await db.quote.findUniqueOrThrow({ where: { id: r.id } })).priceMin).toBe(15004);
+  });
+  it("teto de e-mails por loja por hora, menos quando ela sai do app", async () => {
+    const u = await newUser("muitos-emails");
+    const s = await newStore("emails", owner.id);
+    const make = () => Q.createQuote(input(s.id), [], u.id, who());
+    const [a, b, c] = [await make(), await make(), await make()];
+    await Q.refuseQuote(s.id, a.id, "", null);
+    spent.length = 0;
+    await N.notifyQuoteCustomer(a.id);
+    expect(mail.sent).toHaveLength(1);
+    await spend(spent.find((k) => k.includes(s.id))!, 1000, 3600);
+    await Q.refuseQuote(s.id, b.id, "", null);
+    await N.notifyQuoteCustomer(b.id);
+    expect(mail.sent).toHaveLength(1);
+    // a loja saiu com pedidos abertos: cada cliente fica sabendo
+    await finishStoreRemoval([s.id], await closeStore(s));
+    expect(mail.sent).toHaveLength(2);
+    expect((await db.quote.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("REFUSED");
+  });
   it("a decisão do cliente avisa a loja", async () => {
     const r = await Q.createQuote(input(store.id), [], null, who());
-    await Q.answerQuote(store.id, r.id, { priceMin: 15000, priceMax: null, term: "", answer: "" });
+    await Q.answerQuote(store.id, r.id, { priceMin: 15000, priceMax: null, term: "", answer: "" }, null);
     await Q.decideQuote(r.id, r.token, null, "ACCEPTED", (await db.quote.findUniqueOrThrow({ where: { id: r.id } })).answeredAt!.toISOString());
     await N.notifyQuoteDecision(r.id);
     expect(mail.sent).toHaveLength(1);

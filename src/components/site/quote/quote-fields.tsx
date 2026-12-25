@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { useId, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QUOTE_TEXT_MAX, QUOTE_WISH_MAX } from "@/lib/quote";
@@ -10,15 +10,25 @@ import { WISH_SHORTCUTS, type QuoteErrors, type QuoteField, type QuoteFields } f
 const control =
   "block w-full min-w-0 rounded-[14px] border border-line-2 bg-card px-3.5 text-[16px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06] aria-[invalid=true]:border-danger";
 
+/** Enter num campo de uma linha enviaria o pedido, talvez antes das fotos: vai ao próximo campo ou fecha o teclado */
+export function enterKey(e: KeyboardEvent<HTMLInputElement>, next?: QuoteField) {
+  // 229: no Safari, o Enter que confirma a palavra em composição
+  if (e.key !== "Enter" || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+  e.preventDefault();
+  if (next) e.currentTarget.form?.querySelector<HTMLElement>(`[data-field="${next}"] input`)?.focus();
+  else e.currentTarget.blur();
+}
+
 function Line({
   field,
+  next,
   label,
   optional,
   value,
   error,
   onChange,
   ...props
-}: { field: QuoteField; label: string; optional?: boolean; error?: string; onChange: (v: string) => void } & Omit<ComponentProps<"input">, "onChange">) {
+}: { field: QuoteField; /** para onde o Enter leva (vazio = fecha o teclado) */ next?: QuoteField; label: string; optional?: boolean; error?: string; onChange: (v: string) => void } & Omit<ComponentProps<"input">, "onChange">) {
   const id = useId();
   return (
     <div data-field={field}>
@@ -29,6 +39,8 @@ function Line({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => enterKey(e, next)}
+        enterKeyHint={next ? "next" : "done"}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-erro` : undefined}
         className={cn(control, "h-12")}
@@ -103,7 +115,7 @@ export function QuoteFieldsForm({
               placeholder={placeholder}
               aria-invalid={Boolean(errors.text)}
               aria-describedby={errors.text ? `${id}-erro` : undefined}
-              className={cn(control, "resize-y py-3 leading-snug")}
+              className={cn(control, "resize-none py-3 leading-snug")}
             />
             <div className="mt-1.5 flex items-start justify-between gap-3 text-[13px]">
               <p id={`${id}-erro`} className="text-danger">
@@ -137,7 +149,7 @@ export function QuoteFieldsForm({
 
           {photos}
 
-          <Line field="name" label="Seu nome" value={values.name} onChange={(v) => onChange("name", v)} error={errors.name} maxLength={80} autoComplete="name" placeholder="Como devemos te chamar?" />
+          <Line field="name" next="phone" label="Seu nome" value={values.name} onChange={(v) => onChange("name", v)} error={errors.name} maxLength={80} autoComplete="name" placeholder="Como devemos te chamar?" />
           <div>
             <Line
               field="phone"

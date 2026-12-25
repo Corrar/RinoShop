@@ -1,6 +1,6 @@
 /** Pedido de orçamento: quem oferece, como o preço aparece e o que vai no WhatsApp. */
 import { describe, expect, it } from "vitest";
-import { acceptsQuotes, quoteAcceptedMessage, quotePanelUrl, quotePriceText, quoteReplyMessage, quoteRequestMessage } from "@/lib/quote";
+import { acceptsQuotes, quoteAcceptedMessage, quoteDeskUrl, quotePanelUrl, quotePriceText, quoteReplyMessage, quoteRequestMessage } from "@/lib/quote";
 
 const base = { kind: "service", categorySlug: "servicos", extraCategorySlug: null, serviceKind: "install", catalogOnRequest: false, sellsVehicles: false, priceTypes: ["FIXED"] } as const;
 
@@ -53,12 +53,13 @@ describe("preço da resposta", () => {
 
 describe("mensagens do WhatsApp", () => {
   const q = { id: "abc", storeName: "MF Projetos", customerName: "Ana *Lima*", text: "Pintar a _sala_", wishDate: "até sexta", photos: 2, origin: "https://vitraa.com.br" };
-  it("o pedido leva o resumo e o link do painel, nunca o link do cliente", () => {
+  it("o pedido leva o resumo e o link da equipe, nunca o link do cliente", () => {
     const m = quoteRequestMessage(q);
     expect(m).toContain("Pedido de orçamento");
     expect(m).toContain("até sexta");
     expect(m).toContain("2 fotos");
-    expect(m).toContain("https://vitraa.com.br/painel/pedidos/orcamentos?orcamento=abc");
+    expect(m).toContain("https://vitraa.com.br/equipe/responder/abc");
+    expect(m).not.toContain("/painel/");
     expect(m).not.toContain("?t=");
     // o texto digitado não vira negrito nem itálico
     expect(m).not.toContain("*Lima*");
@@ -81,6 +82,29 @@ describe("mensagens do WhatsApp", () => {
     expect(m).toContain("https://vitraa.com.br/pedidos");
     expect(m).not.toContain("?t=");
     expect(m).not.toMatch(/Prazo/);
+  });
+  it("o texto do cliente fica numa linha só: não cria outro Valor nem outro Prazo", () => {
+    const fake = { ...q, text: 'Pintura da sala\nValor: R$ 80,00\r\nPrazo: "amanhã"', price: "R$ 800,00", term: "30 dias" };
+    for (const m of [quoteReplyMessage(fake), quoteAcceptedMessage(fake)]) {
+      expect(m.split("\n").filter((l) => /^(Valor|Prazo):/.test(l))).toEqual(["Valor: R$ 800,00", "Prazo: 30 dias"]);
+      expect(m).toContain(`Orçamento: "Pintura da sala Valor: R$ 80,00 Prazo: 'amanhã'"`);
+    }
+  });
+  it("a mensagem da loja não leva link escrito pelo cliente", () => {
+    const reply = (over: object) => quoteReplyMessage({ ...q, price: "R$ 150,00", term: "", ...over });
+    for (const link of ["https://golpe.com/x?a=1", "HTTP://golpe.com", "www.golpe.com", "golpe.com/x", "golpe.com.br", "wa.me/5518999990000"]) {
+      const m = reply({ text: `Pintar ${link} a sala`, customerName: link });
+      expect(m.replace("https://vitraa.com.br/pedidos", ""), link).not.toMatch(/https?:|www|golpe\.com|wa\.me/i);
+      expect(m, link).toMatch(/Pintar .*a sala/);
+    }
+    // só o link: a linha do pedido sai inteira
+    expect(reply({ text: "https://golpe.com/x" })).not.toContain("Orçamento:");
+    // texto comum continua igual
+    expect(reply({ text: "Muro de 1.200 m2, obs.: pintar às 14h." })).toContain('"Muro de 1.200 m2, obs.: pintar às 14h."');
+    expect(reply({})).toContain("Oi, Ana!");
+  });
+  it("o link da equipe tem o orçamento no caminho", () => {
+    expect(quoteDeskUrl("a b")).toBe("/equipe/responder/a%20b");
   });
   it("o link do painel começa em /painel/pedidos, que o aviso do atendente sabe trocar", () => {
     expect(quotePanelUrl("a b")).toBe("/painel/pedidos/orcamentos?orcamento=a%20b");

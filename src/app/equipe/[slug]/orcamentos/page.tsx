@@ -6,7 +6,7 @@ import { OrderAlert } from "@/components/painel/order-alert";
 import { QuotesBoard } from "@/components/painel/quotes-board";
 import { requireUser } from "@/lib/auth";
 import { countNewOrders } from "@/lib/orders";
-import { getQuoteDesk } from "@/lib/queries/quote-desk";
+import { getQuoteDesk, quoteButtonOff } from "@/lib/queries/quote-desk";
 import { getStoreQuotes } from "@/lib/quotes";
 import { siteUrl } from "@/lib/site";
 import { memberOf } from "@/lib/staff";
@@ -27,12 +27,22 @@ export default async function TeamQuotesPage({ params, searchParams }: PageProps
   // a versão antes da lista: o que chegar no meio aparece na próxima consulta do aviso
   const desk = await getQuoteDesk(store.id);
   const [quotes, newCount] = await Promise.all([getStoreQuotes(store.id), countNewOrders(store.id)]);
+  const buttonOff = quotes.length ? null : await quoteButtonOff(store);
   return (
     <>
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={desk} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <TeamTabs slug={store.slug} active="orcamentos" newCount={newCount} newQuotes={desk.newQuotes} />
-      <QuotesBoard quotes={quotes} slug={store.slug} storeName={store.name} origin={siteUrl()} tz={storeZone(store.state)} renderedAt={new Date().getTime()} openId={openId} />
+      <QuotesBoard
+        quotes={quotes}
+        slug={store.slug}
+        storeName={store.name}
+        origin={siteUrl()}
+        tz={storeZone(store.state)}
+        renderedAt={new Date().getTime()}
+        buttonOff={buttonOff}
+        openId={openId}
+      />
     </>
   );
 }

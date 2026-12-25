@@ -15,6 +15,9 @@ import { siteUrl } from "./site";
 /** orçamento não é urgente como um pedido na cozinha: com o celular desligado, o aviso espera */
 const LATER: DeliveryOptions = { ttl: 12 * 3600 };
 const EMAILS_PER_HOUR = 20;
+/** ao cliente: por orçamento por dia (cada correção avisa de novo) e por loja por hora */
+const CUSTOMER_EMAILS_DAY = 3;
+const CUSTOMER_EMAILS_PER_HOUR = 40;
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Um cliente";
 /** um por orçamento: dois pedidos não se substituem na tela do celular */
 const tagOf = (id: string) => `orc-${id}`;
@@ -123,8 +126,9 @@ export async function notifyQuoteCustomer(id: string) {
         idemKey: true,
         answeredAt: true,
         userId: true,
+        storeId: true,
         user: { select: { email: true, active: true } },
-        store: { select: { name: true } },
+        store: { select: { name: true, deletedAt: true } },
         watches: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
       },
     });
@@ -143,6 +147,9 @@ export async function notifyQuoteCustomer(id: string) {
     const others = await db.pushSubscription.count({ where: { userId: q.userId, endpoint: { notIn: [...seen] } } });
     if (others && (await sendPushToUser(q.userId, payload, LATER)).sent) return;
     if (!q.user?.active || !q.user.email) return;
+    if (!(await rateLimit(`quote-answer-email:${q.id}`, CUSTOMER_EMAILS_DAY, 86_400)).ok) return;
+    // loja que saiu do app encerra todos de uma vez: aí cada cliente precisa saber
+    if (!q.store.deletedAt && !(await rateLimit(`quote-answer-email:store:${q.storeId}`, CUSTOMER_EMAILS_PER_HOUR, 3600)).ok) return;
     const m = buttonEmail({
       eyebrow: q.store.name,
       title,

@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 
 type U = { id: string; role: string; name: string };
@@ -47,16 +47,17 @@ vi.mock("@/lib/auth", async (orig) => {
 const { answerQuoteAction, refuseQuoteAction, deleteQuoteAction } = await import("@/app/painel/pedidos/orcamentos/actions");
 const { default: OwnerPage } = await import("@/app/painel/pedidos/orcamentos/page");
 const { default: TeamPage } = await import("@/app/equipe/[slug]/orcamentos/page");
+const { default: AnswerLinkPage } = await import("@/app/equipe/responder/[id]/page");
 const { default: HomePage } = await import("@/app/painel/page");
 const { default: PainelLayout } = await import("@/app/painel/layout");
 const { GET } = await import("@/app/api/painel/pedidos/route");
 const { decideQuote, quoteToken } = await import("@/lib/quotes");
 
 const TAG = `orcp-${randomUUID().slice(0, 8)}`;
-let owner: U, other: U, ana: U, joao: U;
+let owner: U, other: U, ana: U, joao: U, admin: U;
 let storeId = "", otherStoreId = "";
 
-const user = (name: string, role: "MERCHANT" | "CUSTOMER" = "CUSTOMER"): Promise<U> =>
+const user = (name: string, role: "MERCHANT" | "CUSTOMER" | "ADMIN" = "CUSTOMER"): Promise<U> =>
   db.user.create({ data: { email: `${TAG}-${name}@teste.vitraa`, name, passwordHash: "x", role }, select: { id: true, role: true, name: true } });
 const quote = (over: Record<string, unknown> = {}) =>
   db.quote.create({
@@ -69,10 +70,12 @@ const ownerHtml = async (sp: Record<string, string> = {}) =>
   renderToStaticMarkup(await OwnerPage({ params: Promise.resolve({}), searchParams: Promise.resolve(sp) }));
 const teamHtml = async (sp: Record<string, string> = {}, slug = TAG) =>
   renderToStaticMarkup(await TeamPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(sp) }));
+/** para onde o link da mensagem leva quem está na conta agora */
+const goes = (id: string) => AnswerLinkPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) }).then(() => "nada", (e: Error) => (e instanceof Redirect ? e.message : Promise.reject(e)));
 const text = (html: string) => html.replace(/<!-- -->|<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 beforeAll(async () => {
-  [owner, other, ana, joao] = await Promise.all([user("Dona", "MERCHANT"), user("Outro", "MERCHANT"), user("Ana"), user("Joao")]);
+  [owner, other, ana, joao, admin] = await Promise.all([user("Dona", "MERCHANT"), user("Outro", "MERCHANT"), user("Ana"), user("Joao"), user("Adm", "ADMIN")]);
   const c = await db.category.findUniqueOrThrow({ where: { slug: "servicos" }, select: { id: true } });
   const mk = (slug: string, ownerId: string) =>
     db.store.create({ data: { slug, ownerId, categoryId: c.id, name: `Pinturas ${slug}`, whatsapp: "18990000000", city: "Rinópolis", state: "SP", status: "ACTIVE" }, select: { id: true } });
@@ -92,6 +95,7 @@ afterAll(async () => {
   await Promise.all(jobs.splice(0));
   const stores = { storeId: { in: [storeId, otherStoreId] } };
   await db.quote.deleteMany({ where: stores });
+  await db.product.deleteMany({ where: stores });
   await db.storeStaff.deleteMany({ where: stores });
   await db.store.deleteMany({ where: { id: { in: [storeId, otherStoreId] } } });
   await db.user.deleteMany({ where: { email: { startsWith: TAG } } });
@@ -146,6 +150,43 @@ describe("responder", () => {
     expect((await row(id)).priceMin).toBe(15000);
     expect((await reply(id, { priceMin: "90", seen: first })).ok).toBe(true);
     expect((await row(id)).priceMin).toBe(9000);
+  });
+
+  it("dois respondem no mesmo instante: uma resposta vale, a outra fica sabendo, e sai um aviso só", async () => {
+    for (let i = 0; i < 5; i++) {
+      const { id } = await quote();
+      notified.length = 0;
+      const r = await Promise.all([reply(id, { priceMin: "150" }), reply(id, { priceMin: "200" })]);
+      expect(r.map((x) => x.ok).sort()).toEqual([false, true]);
+      const now = await row(id);
+      expect(now.priceMin).toBe(r[0].ok ? 15000 : 20000);
+      expect(r.find((x) => !x.ok)).toMatchObject({ message: expect.stringContaining("já respondeu este orçamento"), stale: { answeredAt: now.answeredAt!.toISOString() } });
+      await Promise.all(jobs.splice(0));
+      expect(notified).toEqual([id]);
+    }
+  });
+
+  it("um responde e o outro recusa no mesmo instante: só um vale", async () => {
+    for (let i = 0; i < 5; i++) {
+      const { id } = await quote();
+      const [a, b] = await Promise.all([reply(id), refuseQuoteAction({ quoteId: id, seen: null, reason: "" })]);
+      expect([a.ok, b.ok].sort()).toEqual([false, true]);
+      expect((await row(id)).status).toBe(a.ok ? "ANSWERED" : "REFUSED");
+    }
+  });
+
+  it("duas correções da mesma resposta: a segunda não apaga a primeira; vendo a nova, pode trocar", async () => {
+    const { id } = await quote();
+    await reply(id);
+    const seen = (await row(id)).answeredAt!.toISOString();
+    const r = await Promise.all([reply(id, { priceMin: "90", seen }), reply(id, { priceMin: "80", seen })]);
+    expect(r.map((x) => x.ok).sort()).toEqual([false, true]);
+    const lost = r.findIndex((x) => !x.ok);
+    expect((await reply(id, { priceMin: ["90", "80"][lost], seen: r[lost].stale!.answeredAt })).ok).toBe(true);
+    expect((await row(id)).priceMin).toBe([9000, 8000][lost]);
+    // horário que não é data (tela adulterada) não derruba nem grava
+    expect((await reply(id, { priceMin: "10", seen: "ontem" })).ok).toBe(false);
+    expect((await row(id)).priceMin).toBe([9000, 8000][lost]);
   });
 
   it("o cliente aceitou no meio do caminho: a mensagem explica e o preço aceito fica", async () => {
@@ -237,6 +278,101 @@ describe("telas", () => {
     await expect(teamHtml()).rejects.toThrow("/equipe");
     as(null);
     await expect(teamHtml({ orcamento: "abc12345" })).rejects.toThrow(`/entrar?next=/equipe/${TAG}/orcamentos?orcamento=abc12345`);
+  });
+});
+
+describe("link da mensagem do WhatsApp", () => {
+  it("cada um vai para a sua tela, já no orçamento", async () => {
+    const { id } = await quote();
+    const panel = `/painel/pedidos/orcamentos?orcamento=${id}`;
+    expect(await goes(id)).toBe(panel);
+    as(ana);
+    expect(await goes(id)).toBe(`/equipe/${TAG}/orcamentos?orcamento=${id}`);
+    as(admin);
+    expect(await goes(id)).toBe(panel);
+    // dono de uma loja e atendente em outra: vale a loja do orçamento
+    const join = await db.storeStaff.create({ data: { storeId, userId: other.id, name: "x", role: "ATTENDANT", joinedAt: new Date() } });
+    as(other);
+    expect(await goes(id)).toBe(`/equipe/${TAG}/orcamentos?orcamento=${id}`);
+    await db.storeStaff.update({ where: { id: join.id }, data: { removedAt: new Date() } });
+    expect(await goes(id)).toBe("/equipe");
+    await db.storeStaff.delete({ where: { id: join.id } });
+  });
+
+  it("sem acesso: o mesmo destino para orçamento que existe e que não existe", async () => {
+    const { id } = await quote();
+    for (const who of [other, joao]) {
+      as(who);
+      for (const x of [id, "naoexiste1", "a/b?c", "%2e%2e", "x".repeat(60)]) expect(await goes(x), x).toBe("/equipe");
+    }
+    as(admin);
+    expect(await goes("naoexiste1")).toBe("/equipe");
+  });
+
+  it("sem login: entra e volta para o mesmo endereço, exista o orçamento ou não", async () => {
+    const { id } = await quote();
+    as(null);
+    for (const x of [id, "naoexiste1"]) expect(await goes(x)).toBe(`/entrar?next=/equipe/responder/${x}`);
+    expect(await goes("a/b?c")).toBe("/entrar?next=/equipe");
+  });
+});
+
+describe("estado vazio: diz se o botão aparece nesta loja", () => {
+  const setItem = async (priceType: string | null) => {
+    await db.product.deleteMany({ where: { storeId } });
+    if (priceType) await db.product.create({ data: { storeId, name: "Item", description: "", price: 3000, priceType } });
+  };
+  const setStore = async (data: Record<string, unknown>) => void (await db.store.update({ where: { id: storeId }, data }));
+  const cat = async (slug: string) => (await db.category.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
+  const PROMISE = "Na página da sua loja, o cliente conta o que precisa";
+  afterEach(async () => {
+    await setItem(null);
+    await setStore({ serviceKind: null, extraCategoryId: null, catalogOnRequest: false, sellsVehicles: false, acceptingOrders: true, pausedUntil: null, categoryId: await cat("servicos") });
+  });
+
+  it("prestador de serviço: explica como funciona, para o dono e para o atendente", async () => {
+    await setItem("FIXED");
+    expect(text(await ownerHtml())).toContain(PROMISE);
+    as(ana);
+    expect(text(await teamHtml())).toContain(PROMISE);
+  });
+
+  it("salão ou banho e tosa com tudo em preço fixo: não promete, e diz o que muda", async () => {
+    for (const serviceKind of ["beauty", "pet"]) {
+      await setStore({ serviceKind });
+      await setItem("FIXED");
+      for (const html of [await ownerHtml(), (as(ana), await teamHtml())]) {
+        const t = text(html);
+        expect(t).toContain("não aparece na página da sua loja");
+        expect(t).toContain("“A partir de” ou “Sob orçamento”");
+        expect(t).not.toContain(PROMISE);
+      }
+      as(owner);
+      await setItem("FROM");
+      expect(text(await ownerHtml())).toContain(PROMISE);
+    }
+  });
+
+  it("saúde e farmácia, sob consulta, garagem, loja de produtos e pausada: cada uma com o seu motivo", async () => {
+    const says = async (why: string) => {
+      const t = text(await ownerHtml());
+      expect(t).toContain("não aparece na página da sua loja");
+      expect(t).toContain(why);
+      expect(t).not.toContain(PROMISE);
+    };
+    await setStore({ serviceKind: "health" });
+    await says("Saúde e farmácia não têm");
+    await setStore({ serviceKind: null, extraCategoryId: await cat("farmacias") });
+    await says("Saúde e farmácia não têm");
+    await setStore({ extraCategoryId: null, catalogOnRequest: true });
+    await says("“Produtos sob consulta”");
+    await setStore({ catalogOnRequest: false, sellsVehicles: true });
+    await says("negocia cada veículo pelo WhatsApp");
+    await setStore({ sellsVehicles: false, categoryId: await cat("moda") });
+    await setItem("FIXED");
+    await says("“Minha loja presta serviços”");
+    await setStore({ categoryId: await cat("servicos"), acceptingOrders: false });
+    await says("pedidos estão pausados");
   });
 });
 

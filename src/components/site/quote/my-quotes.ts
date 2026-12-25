@@ -11,8 +11,10 @@ export type LocalQuote = {
   /** começo do texto, para reconhecer na lista */
   text: string;
   createdAt: number;
-  /** conta que pediu (vazio = sem login) */
+  /** ligado a uma conta (vazio = pedido sem login) */
   account?: string;
+  /** cor da loja, para o logo sem foto (os antigos não têm) */
+  brandColor?: string;
 };
 
 const MAX = 20;
@@ -24,10 +26,12 @@ export const myQuotesStore = createLocalStore<LocalQuote[]>("vitraa:quotes", [],
       (q): q is LocalQuote =>
         !!q && typeof q === "object" && typeof q.id === "string" && typeof q.token === "string" && typeof q.storeName === "string" && typeof q.text === "string" && typeof q.createdAt === "number",
     )
+    .map((q) => (typeof q.brandColor === "string" ? q : { ...q, brandColor: undefined }))
     .slice(0, MAX);
 });
 
-export function rememberQuote(input: Omit<LocalQuote, "createdAt">) {
-  const q: LocalQuote = { ...input, text: input.text.replace(/\s+/g, " ").slice(0, 80), createdAt: Date.now() };
+/** linked: o que o servidor gravou. A conta da página não serve: a sessão pode ter vencido, ou o login ter vindo depois do envio */
+export function rememberQuote({ linked, accountId, ...input }: Omit<LocalQuote, "createdAt" | "account"> & { linked: boolean; accountId: string | null }) {
+  const q: LocalQuote = { ...input, ...(linked ? { account: accountId ?? "conta" } : {}), text: input.text.replace(/\s+/g, " ").slice(0, 80), createdAt: Date.now() };
   myQuotesStore.set((prev) => [q, ...prev.filter((x) => x.id !== q.id)].slice(0, MAX));
 }
