@@ -176,17 +176,18 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   // achou de verdade? Só "relacionadas" não conta. `fit`: alguma é mesmo do ramo (chaveiro também mostra outra loja de Serviços)
   const main = there ? there.stores.filter((s) => !s.related) : primary;
   let found = main.length > 0;
-  let { fit } = there ?? result;
+  let { fit, correctedFrom } = there ?? result;
   const { rest, intents } = parseIntents(p.q);
   // "farmácia aberta agora" também filtra: a loja pode existir e estar só fechada
   if (pure && !fit && (intents.open || intents.delivery || intents.coupon)) {
     const all = await search(rest, { city: askCity });
     found ||= all.total > 0;
     fit = all.fit;
+    correctedFrom ??= all.correctedFrom;
   }
   // "Quero essa loja no Vitraa": busca sem filtro em que nenhuma loja é do ramo procurado. Busca corrigida
   // sozinha fica de fora: não dá para saber se a palavra certa é a digitada ou a corrigida
-  const wanted = pure && hasQuery && !fit && !(there ?? result).correctedFrom ? storeRequestTerm(p.q) : null;
+  const wanted = pure && hasQuery && !fit && !correctedFrom ? storeRequestTerm(p.q) : null;
   const storeRow = (s: StoreHit) => <StoreRow hit={s} favorite={favoriteIds.includes(s.id)} />;
 
   // poucos resultados: completa a página com outras lojas bem avaliadas (abertas primeiro)

@@ -128,6 +128,16 @@ describe("achou loja, mas não do tipo procurado", () => {
     const html = await page("kostureira");
     expect(html).toContain("Mostrando resultados para");
     expect(html).not.toContain("Quero essa loja");
+    // única loja da cidade, fechada: com "aberto agora" a correção só acontece na segunda conferência, sem o filtro
+    await db.store.update({ where: { slug: near }, data: { city: "Piacatu", pausedUntil: new Date(Date.now() + 3_600_000) } });
+    clearPublicCache();
+    try {
+      const closed = await page("kostureira em Piacatu aberto agora");
+      expect(closed).not.toContain("Quero essa loja");
+    } finally {
+      await db.store.update({ where: { slug: near }, data: { city: "Rinópolis", pausedUntil: null } });
+      clearPublicCache();
+    }
     logged.length = 0;
   });
 
