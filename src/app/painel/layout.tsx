@@ -15,6 +15,7 @@ import {
   QrCode,
   Package,
   ReceiptText,
+  ShoppingBag,
   Star,
   Store,
   TicketPercent,
@@ -149,16 +150,19 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
             <button
               type="submit"
               aria-label="Sair da conta"
-              title="Sair"
-              className="grid size-9 place-items-center rounded-full text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+              className="flex h-9 items-center gap-1.5 rounded-full bg-sunken px-3 text-[13px] font-medium text-fg transition-colors hover:bg-hover hover:text-ink"
             >
-              <LogOut className="size-[17px]" />
+              <LogOut className="size-[15px]" />
+              Sair
             </button>
           </form>
         }
       />
     </div>
   );
+
+  // do painel para o app, na mesma conta (a volta é Perfil › Minha loja)
+  const leave = { href: "/", label: "Usar como cliente", description: "Ver lojas, fazer pedidos e usar cupons", icon: <ShoppingBag /> };
 
   // cartão da loja no topo do menu: identidade, status de agora e atalho para a vitrine
   const hours = openState(store.openingHours, undefined, storeZone(store.state));
@@ -190,6 +194,14 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       >
         Ver minha loja no app
         <ArrowUpRight className="size-3.5" />
+      </Link>
+      <Link
+        href={leave.href}
+        title={leave.description}
+        className="flex h-9 items-center justify-between border-t border-line px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+      >
+        {leave.label}
+        <ShoppingBag className="size-3.5" />
       </Link>
     </div>
   );
@@ -258,6 +270,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       create={create}
       mobileTop={mobileTop}
       moreTitle="Tudo da sua loja"
+      leave={leave}
       logoSuffix="empresas"
       logoHref="/painel"
     >

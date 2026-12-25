@@ -50,6 +50,7 @@ export function AppShell({
   create,
   mobileTop,
   moreTitle = "Menu",
+  leave,
   hero,
   children,
 }: {
@@ -67,6 +68,8 @@ export function AppShell({
   mobileTop?: ReactNode;
   /** título da folha "Mais" do celular */
   moreTitle?: string;
+  /** saída do painel para o app: primeiro cartão da folha "Mais" do celular */
+  leave?: ShellAction;
   /** foto larga atrás do topo da primeira página (o endereço de `logoHref`), com o texto claro por cima */
   hero?: ReactNode;
   children: ReactNode;
@@ -300,6 +303,19 @@ export function AppShell({
               </div>
             ) : (
               top
+            )}
+            {leave && (
+              <Link
+                href={leave.href}
+                className="flex min-h-[68px] shrink-0 items-center gap-3.5 rounded-[22px] bg-ink px-4 py-3 text-on-ink transition-transform active:scale-[.98] [&_svg]:size-[20px]"
+              >
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-on-ink/15">{leave.icon}</span>
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <b className="text-[15px] font-semibold leading-tight">{leave.label}</b>
+                  {leave.description && <small className="text-[12.5px] leading-snug opacity-75">{leave.description}</small>}
+                </span>
+                <ChevronRight className="!size-[18px] shrink-0 opacity-70" aria-hidden />
+              </Link>
             )}
             {tiles}
             {/* conta e ajuda no mesmo cartão branco dos grupos acima */}
