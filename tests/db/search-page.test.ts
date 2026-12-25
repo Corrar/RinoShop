@@ -22,6 +22,7 @@ const { default: SearchPage } = await import("@/app/(site)/buscar/page");
 const { visitorHash } = await import("@/lib/search");
 const { rateLimitStoreKey } = await import("@/lib/rate-limit");
 
+const near = `vt-carona-${randomUUID().slice(0, 8)}`;
 const slug = `vt-busca-${randomUUID().slice(0, 8)}`;
 const QUERY = "zimbabuca em Piacatu";
 const page = async (q: string) =>
@@ -30,11 +31,19 @@ const page = async (q: string) =>
 beforeAll(async () => {
   const base = await db.store.findFirstOrThrow({ where: { status: "ACTIVE", deletedAt: null }, select: { ownerId: true, categoryId: true } });
   await db.store.create({ data: { ...base, slug, name: "Sorveteria Zimbabuca", city: "Piacatu", state: "SP", status: "ACTIVE" } });
+  // loja que só aparece de carona: "costureira" é palavra-chave de Serviços, e ela é outra coisa
+  const services = await db.category.findUniqueOrThrow({ where: { slug: "servicos" }, select: { id: true } });
+  await db.store.create({
+    data: {
+      ...base, categoryId: services.id, slug: near, name: "Casa Vitrolino", city: "Rinópolis", state: "SP", status: "ACTIVE",
+      products: { create: [{ name: "Tapete marrakexo", price: 1000 }] },
+    },
+  });
   clearPublicCache();
 });
 
 afterAll(async () => {
-  await db.store.deleteMany({ where: { slug } });
+  await db.store.deleteMany({ where: { slug: { in: [slug, near, `${near}-b`] } } });
   const visitor = visitorHash("vitest-pagina-busca");
   await db.searchLog.deleteMany({ where: { visitor } });
   const keys = [`search:${visitor}`, `search:${visitor}:piacatu:zimbabuca em piacatu`, `search:${visitor}:piacatu:xilindrofonia em piacatu`];
@@ -64,6 +73,67 @@ describe("busca com outra cidade escrita", () => {
     const html = await page("xilindrofonia");
     expect(html).toContain("Quero essa loja no Vitraa");
     expect(html).not.toContain("Ver lojas de");
+    logged.length = 0;
+  });
+});
+
+describe("achou loja, mas não do tipo procurado", () => {
+  it("mostra a loja e também deixa pedir, sem dizer que não temos", async () => {
+    const html = await page("costureira");
+    expect(html).toContain("Casa Vitrolino");
+    expect(html).toContain("Não achou o que procurava?");
+    expect(html).toContain("falta “costureira” em Rinópolis");
+    expect(html).toContain("Quero essa loja no Vitraa");
+    expect(html).not.toContain("Ainda não temos");
+  });
+
+  it("nome da loja ou item à venda: achou, então não pede", async () => {
+    for (const q of ["vitrolino", "tapete marrakexo", "marrakexo"]) {
+      const html = await page(q);
+      expect(html, q).toContain("Casa Vitrolino");
+      expect(html, q).not.toContain("Quero essa loja");
+    }
+  });
+
+  it("a outra cidade só tem loja de carona: mostra o caminho até lá e deixa pedir", async () => {
+    await db.store.update({ where: { slug: near }, data: { city: "Piacatu" } });
+    clearPublicCache();
+    const html = await page("costureira em Piacatu");
+    expect(html).toContain("Ver lojas de Piacatu");
+    expect(html).toContain("Quero essa loja no Vitraa");
+    await db.store.update({ where: { slug: near }, data: { city: "Rinópolis" } });
+    clearPublicCache();
+    logged.length = 0;
+  });
+
+  it("a loja certa está em outro bairro, em “relacionadas”: achou, então não pede", async () => {
+    const right = `${near}-b`;
+    const { categoryId, ownerId } = await db.store.findUniqueOrThrow({ where: { slug: near }, select: { categoryId: true, ownerId: true } });
+    await db.store.update({ where: { slug: near }, data: { neighborhood: "Quibrava" } });
+    await db.store.create({ data: { ownerId, categoryId, slug: right, name: "Ana Costureira Vt", city: "Rinópolis", state: "SP", status: "ACTIVE", neighborhood: "Jardim Outro" } });
+    clearPublicCache();
+    try {
+      const html = await page("costureira quibrava");
+      expect(html).toContain("Casa Vitrolino");
+      expect(html).toContain("Ana Costureira Vt");
+      expect(html).not.toContain("Quero essa loja");
+    } finally {
+      await db.store.deleteMany({ where: { slug: right } });
+      clearPublicCache();
+      logged.length = 0;
+    }
+  });
+
+  it("busca corrigida sozinha: a tela já trocou a palavra, então não pede a grafia errada", async () => {
+    const html = await page("kostureira");
+    expect(html).toContain("Mostrando resultados para");
+    expect(html).not.toContain("Quero essa loja");
+    logged.length = 0;
+  });
+
+  it("com filtro ligado não pede: a loja pode ter saído pelo filtro", async () => {
+    const html = renderToStaticMarkup(await SearchPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ q: "costureira", retirada: "1" }) }));
+    expect(html).not.toContain("Quero essa loja");
     logged.length = 0;
   });
 });

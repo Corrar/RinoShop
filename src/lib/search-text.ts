@@ -206,11 +206,43 @@ export const SYNONYMS = new Map<string, string[]>(
   Object.entries(RAW_SYNONYMS).map(([k, v]) => [stem(k), [...new Set(v.split(" ").map(stem))]]),
 );
 
+/**
+ * "pizzaria" → "pizza", "hamburgueria" → "hamburguer": sinônimo da busca em que uma palavra
+ * começa com a outra. Os outros sinônimos ficam separados: quem pede açaí não pede sorveteria.
+ */
+export const ROOTS = new Map<string, string>();
+for (const [key, alts] of SYNONYMS) {
+  for (const alt of alts) {
+    const [short, long] = key.length < alt.length ? [key, alt] : [alt, key];
+    if (short !== long && short.length >= 4 && long.startsWith(short)) ROOTS.set(long, short);
+  }
+}
+
+/** Palavra que é tipo de loja: vender o item não basta ("pizza" entra porque quem busca só isso quer uma pizzaria) */
+export const SHOP_WORDS = new Set([...ROOTS.keys(), "pizza", "hamburguer"]);
+
+/**
+ * O mesmo ramo com outros nomes (começo da palavra). Só diz se a loja na tela é a procurada ("Quero essa loja"):
+ * não muda o que a busca encontra.
+ */
+const SAME_TRADE = [
+  "frete carreto mudanca transport",
+  "costur atelie alfaiat roupa",
+  "grafic impress copiadora xerox banner adesivo comunicac",
+  "contab contad",
+  "eletric instalac",
+  "encanad hidraulic desentup",
+  "burger burguer hamburguer",
+].map((g) => g.split(" "));
+
+export const sameTrade = (a: string, b: string) =>
+  SAME_TRADE.some((g) => g.some((p) => a.startsWith(p)) && g.some((p) => b.startsWith(p)));
+
 export type SearchIntents = { open: boolean; delivery: boolean; cheap: boolean; coupon: boolean };
 
 export const INTENT_PATTERNS: [keyof SearchIntents, RegExp][] = [
   ["open", /\b(abert[oa]s?|funcionando|abre)( (agora|ja|hoje|now))?\b|\bagora\b|\b24 ?h(oras)?\b/g],
-  ["delivery", /\b(com |que )?(entrega|entregas|entregam|entregar|tele ?entrega|disk|disque)( (em casa|gratis|rapida))?\b/g],
+  ["delivery", /\b(com )?frete (gratis|free)\b|\b(com |que )?(entrega|entregas|entregam|entregar|tele ?entrega|disk|disque)( (em casa|gratis|rapida))?\b/g],
   ["cheap", /\b(barat[oa]s?|baratinh[oa]s?|em conta|preco baixo|economic[oa]s?|promocao|promocoes|oferta|ofertas)\b/g],
   ["coupon", /\b(cupom|cupons|cupon|desconto|descontos)\b/g],
 ];

@@ -173,13 +173,20 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   const hrefFor = (patch: Partial<DiscoveryFilters>) => hrefWith(p, patch);
   const clearHref = hrefWith(p, { ...NO_FILTERS, categoria: null });
   const nothing = stores.length === 0;
-  // achou de verdade? Só "relacionadas" não conta
-  let found = there ? there.stores.some((s) => !s.related) : primary.length > 0;
+  // achou de verdade? Só "relacionadas" não conta. `fit`: alguma é mesmo do ramo (chaveiro também mostra outra loja de Serviços)
+  const main = there ? there.stores.filter((s) => !s.related) : primary;
+  let found = main.length > 0;
+  let { fit } = there ?? result;
   const { rest, intents } = parseIntents(p.q);
   // "farmácia aberta agora" também filtra: a loja pode existir e estar só fechada
-  if (pure && !found && (intents.open || intents.delivery || intents.coupon)) found = (await search(rest, { city: askCity })).total > 0;
-  // "Quero essa loja no Vitraa": busca sem filtro em que nenhuma loja casou
-  const wanted = pure && hasQuery && !found ? storeRequestTerm(p.q) : null;
+  if (pure && !fit && (intents.open || intents.delivery || intents.coupon)) {
+    const all = await search(rest, { city: askCity });
+    found ||= all.total > 0;
+    fit = all.fit;
+  }
+  // "Quero essa loja no Vitraa": busca sem filtro em que nenhuma loja é do ramo procurado. Busca corrigida
+  // sozinha fica de fora: não dá para saber se a palavra certa é a digitada ou a corrigida
+  const wanted = pure && hasQuery && !fit && !(there ?? result).correctedFrom ? storeRequestTerm(p.q) : null;
   const storeRow = (s: StoreHit) => <StoreRow hit={s} favorite={favoriteIds.includes(s.id)} />;
 
   // poucos resultados: completa a página com outras lojas bem avaliadas (abertas primeiro)
@@ -368,8 +375,21 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           )}
           {wanted && (
             <section className="mt-8 grid justify-items-center gap-3 rounded-[20px] bg-sunken px-5 py-6 text-center">
-              <h2 className="text-[16px] font-semibold text-ink">Ainda não temos “{shortTerm(wanted.label)}” em {askCity.name}</h2>
-              <StoreRequest key={`${askCity.slug}:${wanted.term}`} term={p.q} city={askCity.name} tone={result.didYouMean ? "light" : "coral"} />
+              {/* com loja na tela, "ainda não temos" poderia ser injusto com ela */}
+              <h2 className="text-[16px] font-semibold text-ink">
+                {found ? "Não achou o que procurava?" : `Ainda não temos “${shortTerm(wanted.label)}” em ${askCity.name}`}
+              </h2>
+              {found && (
+                <p className="-mt-1 max-w-sm text-[14px] text-fg-2">
+                  Toque e a gente anota que falta “{shortTerm(wanted.label)}” em {askCity.name}.
+                </p>
+              )}
+              <StoreRequest
+                key={`${askCity.slug}:${wanted.term}`}
+                term={p.q}
+                city={askCity.name}
+                tone={found || result.didYouMean ? "light" : "coral"}
+              />
             </section>
           )}
           {suggestions.length > 0 && (
