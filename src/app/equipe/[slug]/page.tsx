@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getOrderBoard } from "@/lib/orders";
+import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow } from "@/lib/order-pause";
 import { pushPublicKey } from "@/lib/push";
 import { courierDeliveries, listCouriers, memberOf } from "@/lib/staff";
@@ -37,11 +38,11 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
 
   const sp = await props.searchParams;
   const openId = typeof sp.pedido === "string" ? sp.pedido.slice(0, 40) : null;
-  const [orders, pushKey, couriers] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id)]);
+  const [orders, pushKey, couriers, quotes] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), listCouriers(store.id), getQuoteDesk(store.id)]);
   return (
     <>
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
-      <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} />
+      <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} />
       <OrderBoard
         team={store.slug}
         slug={store.slug}
@@ -57,6 +58,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
         renderedAt={new Date().getTime()}
         openId={openId}
         couriers={couriers}
+        quotes={quotes}
       />
       <LeaveButton slug={store.slug} />
     </>

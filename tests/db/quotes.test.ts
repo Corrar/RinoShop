@@ -166,7 +166,7 @@ describe("fotos", () => {
     await expect(Q.createQuote(input(store.id), [svg], null, who())).rejects.toThrow(Q.QuoteError);
     const big = new File([new Uint8Array(5 * 1024 * 1024)], "g.jpg", { type: "image/jpeg" });
     await expect(Q.createQuote(input(store.id), [big], null, who())).rejects.toThrow(Q.QuoteError);
-    expect(await db.quote.count({ where: { photos: { some: { type: { not: "image/webp" } } } } })).toBe(0);
+    expect(await db.quote.count({ where: { storeId: store.id, photos: { some: { type: { not: "image/webp" } } } } })).toBe(0);
   });
 });
 
@@ -239,6 +239,17 @@ describe("responder e decidir", () => {
     expect(list.map((q) => q.id)).toEqual([a.id, b.id]);
     expect(JSON.stringify(list)).not.toMatch(/tokenHash|idemKey|"data"/);
     expect(await Q.countNewQuotes(s.id)).toBe(1);
+  });
+  it("muitos encerrados não tiram da lista o que ainda espera o cliente ou foi aceito", async () => {
+    const s = await newStore("cheia", owner.id);
+    const [waiting, taken] = [await Q.createQuote(input(s.id), [], null, who()), await Q.createQuote(input(s.id), [], null, who())];
+    for (const q of [waiting, taken]) await Q.answerQuote(s.id, q.id, reply);
+    await Q.decideQuote(taken.id, taken.token, null, "ACCEPTED", await answeredAt(taken.id));
+    await db.quote.createMany({
+      data: Array.from({ length: 70 }, (_, i) => ({ storeId: s.id, status: "REFUSED" as const, text: "Antigo", customerName: "Bia", customerPhone: "18999990000", tokenHash: `h${i}`, idemKey: `cheia-${s.id}-${i}` })),
+    });
+    const ids = (await Q.getStoreQuotes(s.id)).map((q) => q.id);
+    expect(ids).toEqual(expect.arrayContaining([waiting.id, taken.id]));
   });
   it("a loja apaga só o encerrado", async () => {
     const a = await make();

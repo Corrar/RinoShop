@@ -4,11 +4,13 @@ import { db } from "@/lib/db";
 import { countNewOrders, getOrderBoard } from "@/lib/orders";
 import { acceptingNow } from "@/lib/order-pause";
 import { remindDueScheduled } from "@/lib/push";
+import { getQuoteDesk, getQuotesVersion } from "@/lib/queries/quote-desk";
 import { memberOf } from "@/lib/staff";
 
 /**
  * Quadro de pedidos da loja de quem está logado. `?count=1` devolve só quantos
  * pedidos novos existem (o alerta do painel consulta isso em todas as páginas).
+ * As duas respostas levam os orçamentos: quantos esperam a loja, o mais novo e a versão deles.
  * `?v=<versão>`: o quadro manda a versão que já tem; se nada mudou, a resposta é só
  * `{ unchanged: true }` (uma consulta pequena em vez da lista inteira a cada ciclo).
  */
@@ -34,35 +36,42 @@ export async function GET(request: Request) {
   const accepting = acceptingNow(store);
   const pausedUntil = accepting ? null : (store.pausedUntil?.toISOString() ?? null);
   const headers = { "Cache-Control": "private, no-store" };
-  const agg = await db.order.aggregate({
-    where: { storeId: store.id, channel: "APP" },
-    _max: { updatedAt: true },
-    _count: { _all: true },
-  });
-  // muda com qualquer pedido novo/alterado, com pausar pedidos e a cada hora (pedidos
+  const [agg, quotesVersion] = await Promise.all([
+    db.order.aggregate({
+      where: { storeId: store.id, channel: "APP" },
+      _max: { updatedAt: true },
+      _count: { _all: true },
+    }),
+    getQuotesVersion(store.id),
+  ]);
+  // muda com qualquer pedido ou orçamento novo/alterado, com pausar pedidos e a cada hora (pedidos
   // antigos saem do quadro depois de 12 h)
   const version = [
     agg._max.updatedAt?.getTime() ?? 0,
     agg._count._all,
+    quotesVersion,
     accepting ? 1 : 0,
     pausedUntil ?? "",
     Math.floor(Date.now() / 3_600_000),
   ].join(".");
   if (params.get("v") === version) return NextResponse.json({ unchanged: true, version }, { headers });
-  const newest = await db.order.findFirst({
-    where: { storeId: store.id, channel: "APP", status: "NEW" },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, number: true },
-  });
+  const [newest, quotes] = await Promise.all([
+    db.order.findFirst({
+      where: { storeId: store.id, channel: "APP", status: "NEW" },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, number: true },
+    }),
+    getQuoteDesk(store.id, quotesVersion),
+  ]);
   if (params.get("count")) {
     return NextResponse.json(
-      { newCount: await countNewOrders(store.id), newest, acceptingOrders: accepting, pausedUntil },
+      { newCount: await countNewOrders(store.id), newest, ...quotes, acceptingOrders: accepting, pausedUntil },
       { headers },
     );
   }
   const orders = await getOrderBoard(store.id);
   return NextResponse.json(
-    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, acceptingOrders: accepting, pausedUntil, version, at: Date.now() },
+    { orders, newCount: orders.filter((o) => o.status === "NEW").length, newest, ...quotes, acceptingOrders: accepting, pausedUntil, version, at: Date.now() },
     { headers },
   );
 }

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { countNewOrders } from "@/lib/orders";
+import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { memberOf } from "@/lib/staff";
 import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { OrderAlert } from "@/components/painel/order-alert";
@@ -19,20 +20,21 @@ export default async function TeamProductsPage({ params }: PageProps<"/equipe/[s
   const m = await memberOf(user.id, slug, "ATTENDANT");
   if (!m) redirect("/equipe");
   const { store } = m;
-  const [products, newCount] = await Promise.all([
+  const [products, newCount, quotes] = await Promise.all([
     db.product.findMany({
       where: { storeId: store.id },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: { id: true, name: true, section: true, available: true, stock: true },
     }),
     countNewOrders(store.id),
+    getQuoteDesk(store.id),
   ]);
   const sections = [...new Set(products.map((p) => p.section))];
   return (
     <>
-      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} team={store.slug} />
+      <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
-      <TeamTabs slug={store.slug} active="produtos" newCount={newCount} />
+      <TeamTabs slug={store.slug} active="produtos" newCount={newCount} newQuotes={quotes.newQuotes} />
       <div className="mx-auto grid max-w-[640px] gap-6">
         <p className="px-1 text-[14px] leading-snug text-fg-2">Acabou alguma coisa? Desligue aqui e o cliente para de pedir na hora.</p>
         {products.length === 0 && <p className="rounded-[24px] bg-card p-6 text-center text-[14px] text-fg-2 shadow-float">A loja ainda não cadastrou produtos.</p>}

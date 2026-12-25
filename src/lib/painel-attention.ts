@@ -1,4 +1,5 @@
 import { orderPanelUrl } from "./order-details";
+import { quotePanelUrl } from "./quote";
 
 /**
  * "Para resolver", no início do painel: o que espera uma ação do lojista, do que faz perder venda
@@ -11,6 +12,10 @@ export type AttentionInput = {
   pixToCheck: number;
   /** o mais antigo deles */
   pixOrderId: string | null;
+  /** pedidos de orçamento sem resposta */
+  newQuotes: number;
+  /** um deles: com um só, o toque já abre esse */
+  quoteId: string | null;
   unanswered: number;
   soldOut: number;
   noPhoto: number;
@@ -19,7 +24,7 @@ export type AttentionInput = {
   inApp: boolean;
 };
 
-export type AttentionKey = "pix" | "avaliacoes" | "esgotados" | "pagamento" | "fotos";
+export type AttentionKey = "pix" | "orcamento" | "avaliacoes" | "esgotados" | "pagamento" | "fotos";
 export type AttentionItem = { key: AttentionKey; label: string; hint: string; href: string; urgent?: boolean };
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -31,6 +36,13 @@ export function attentionItems(c: AttentionInput): AttentionItem[] {
       label: many(c.pixToCheck, "Pix para conferir", "Pix para conferir"),
       hint: "O cliente disse que pagou. Veja se caiu na sua conta.",
       href: c.pixOrderId ? orderPanelUrl(c.pixOrderId) : "/painel/pedidos",
+      urgent: true,
+    },
+    c.newQuotes > 0 && {
+      key: "orcamento",
+      label: `Responder ${many(c.newQuotes, "orçamento", "orçamentos")}`,
+      hint: "O cliente espera seu preço e o prazo para decidir.",
+      href: c.newQuotes === 1 && c.quoteId ? quotePanelUrl(c.quoteId) : "/painel/pedidos/orcamentos",
       urgent: true,
     },
     c.unanswered > 0 && {

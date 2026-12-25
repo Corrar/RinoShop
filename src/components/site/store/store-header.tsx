@@ -23,6 +23,7 @@ export function StoreHeader({
   favorite,
   source,
   contacts,
+  quoteRequest,
 }: {
   store: {
     id: string;
@@ -46,6 +47,8 @@ export function StoreHeader({
   favorite: boolean;
   source: EventSource;
   contacts: StoreContacts;
+  /** mostra "Pedir orçamento" antes dos contatos */
+  quoteRequest: boolean;
 }) {
   const bg = promoBg(store.brandColor);
   return (
@@ -179,7 +182,7 @@ export function StoreHeader({
                 phone={contacts.phone}
                 maps={contacts.maps}
                 socials={contacts.socials}
-                quote={contacts.quote}
+                quote={quoteRequest}
               />
             </div>
           </div>
@@ -199,7 +202,7 @@ export function StoreHeader({
             phone={contacts.phone}
             maps={contacts.maps}
             socials={contacts.socials}
-            quote={contacts.quote}
+            quote={quoteRequest}
             layout="scroll"
             className="-mx-4 mt-3 px-4 sm:-mx-6 sm:px-6"
           />

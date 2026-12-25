@@ -56,10 +56,10 @@ export function playChime() {
 
 export const notificationsSupported = () => typeof window !== "undefined" && "Notification" in window;
 
-/** Notificação do sistema (útil com a aba em segundo plano) */
-export async function notify(title: string, body: string, url = "/painel/pedidos") {
+/** Notificação do sistema (útil com a aba em segundo plano). A mesma `tag` substitui o aviso anterior */
+export async function notify(title: string, body: string, url = "/painel/pedidos", tag = "rinoshop-order") {
   if (!notificationsSupported() || Notification.permission !== "granted") return;
-  const opts: NotificationOptions = { body, tag: "rinoshop-order", icon: "/icons/icon-192.png", data: { url } };
+  const opts: NotificationOptions = { body, tag, icon: "/icons/icon-192.png", data: { url } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {

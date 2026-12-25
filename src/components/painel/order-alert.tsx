@@ -6,18 +6,22 @@ import { orderNumber } from "@/lib/constants";
 import { toast } from "@/components/ui/toast";
 import { raiseSeen, seedSeen, seenNumber } from "./order-seen";
 import { pauseKey } from "@/lib/order-pause";
+import type { QuoteDesk } from "@/lib/queries/quote-desk";
+import { announceQuote, seedQuotes } from "./quotes-alert";
 import { notify, playChime, unlockSound } from "./order-sound";
 
 /**
  * Aviso de pedido novo em qualquer página do painel (o quadro em /painel/pedidos
  * tem o seu próprio). Consulta a cada 15 s; quando há um pedido novo com número maior
  * que o último visto, toca o som e mostra um aviso. A contagem só atualiza o menu: ela
- * fica igual quando um pedido é aceito e outro chega.
+ * fica igual quando um pedido é aceito e outro chega. Orçamento novo avisa do mesmo jeito, e
+ * qualquer mudança neles atualiza a página (menu, abas e a lista de orçamentos).
  */
 export function OrderAlert({
   initialCount,
   slug,
   lastNumber,
+  quotes,
   pause,
   team,
 }: {
@@ -26,6 +30,8 @@ export function OrderAlert({
   slug: string;
   /** número do último pedido da loja quando a página foi montada */
   lastNumber: number;
+  /** orçamentos da loja quando a página foi montada */
+  quotes: QuoteDesk;
   /** "recebendo|volta às" de quando a página foi montada: mudou (a pausa venceu ou foi mexida em outro aparelho), a página atualiza */
   pause?: string;
   /** página da equipe: endereço da loja */
@@ -35,6 +41,7 @@ export function OrderAlert({
   const router = useRouter();
   const last = useRef(initialCount);
   const lastPause = useRef(pause);
+  const lastQuotes = useRef(quotes.quotesVersion);
   const home = team ? `/equipe/${team}` : "/painel/pedidos";
   const onBoard = pathname === home;
 
@@ -49,7 +56,13 @@ export function OrderAlert({
     lastPause.current = pause;
   }, [pause]);
 
+  // respondeu aqui mesmo: idem
+  useEffect(() => {
+    lastQuotes.current = quotes.quotesVersion;
+  }, [quotes.quotesVersion]);
+
   useEffect(() => seedSeen(slug, lastNumber), [slug, lastNumber]);
+  useEffect(() => seedQuotes(slug, quotes.newestQuote), [slug, quotes.newestQuote]);
 
   useEffect(() => {
     if (onBoard) return;
@@ -59,7 +72,7 @@ export function OrderAlert({
       try {
         const r = await fetch(`/api/painel/pedidos?count=1${team ? `&equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
         if (r.ok) {
-          const data = (await r.json()) as { newCount: number; newest: { id: string; number: number | null } | null; acceptingOrders: boolean; pausedUntil: string | null };
+          const data = (await r.json()) as QuoteDesk & { newCount: number; newest: { id: string; number: number | null } | null; acceptingOrders: boolean; pausedUntil: string | null };
           if ((data.newest?.number ?? 0) > seenNumber(slug)) {
             raiseSeen(slug, [data.newest?.number]);
             playChime();
@@ -67,8 +80,11 @@ export function OrderAlert({
             toast.success(`${label}! Abra Pedidos para aceitar.`);
             if (document.visibilityState !== "visible") void notify(label, "Toque para abrir o quadro de pedidos.", home);
           }
+          announceQuote(slug, data.newestQuote, team);
           const pauseNow = pauseKey(data.acceptingOrders, data.pausedUntil);
-          if (data.newCount !== last.current || (lastPause.current !== undefined && pauseNow !== lastPause.current)) router.refresh();
+          const quotesMoved = data.quotesVersion !== lastQuotes.current;
+          lastQuotes.current = data.quotesVersion;
+          if (data.newCount !== last.current || quotesMoved || (lastPause.current !== undefined && pauseNow !== lastPause.current)) router.refresh();
           if (lastPause.current !== undefined) lastPause.current = pauseNow;
           last.current = data.newCount;
         }

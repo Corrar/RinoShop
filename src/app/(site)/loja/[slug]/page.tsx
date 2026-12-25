@@ -16,7 +16,8 @@ import { closedByHours, openState, parseHours, zonedClock } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
-import { cleanPriceType, priceText, showQuoteAction } from "@/lib/price-type";
+import { cleanPriceType, priceText } from "@/lib/price-type";
+import { acceptsQuotes } from "@/lib/quote";
 import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
 import { oneLine } from "@/lib/multiline";
 import { saleView } from "@/lib/combo";
@@ -39,6 +40,7 @@ import { StoreCard } from "@/components/site/store-card";
 import { CartPanel } from "@/components/site/cart/cart-panel";
 import { CouponStrip } from "@/components/site/store/coupon-strip";
 import { EmptyStore } from "@/components/site/store/empty-store";
+import { QuoteButton } from "@/components/site/quote/quote-button";
 import { StoreMenu } from "@/components/site/store/menu";
 import { OnRequestPanel } from "@/components/site/store/on-request";
 import { StoreReviews } from "@/components/site/store/reviews";
@@ -46,7 +48,7 @@ import { ReportButton } from "@/components/site/report-button";
 import { StoreHeader } from "@/components/site/store/store-header";
 import { StoreShell } from "@/components/site/store/store-shell";
 import type { ReorderInput } from "@/components/site/cart/cart-context";
-import { CATALOG_ANCHOR, type MenuProduct, type StoreBasics, type StoreContacts, type StoreCoupon, type StoreInfoData } from "@/components/site/store/types";
+import type { MenuProduct, StoreBasics, StoreContacts, StoreCoupon, StoreInfoData } from "@/components/site/store/types";
 import { ipFromHeaders } from "@/lib/rate-limit";
 import { acceptingNow, resumeText } from "@/lib/order-pause";
 import { jsonLdText, storeJsonLd } from "@/lib/seo";
@@ -280,6 +282,20 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const todayIdx = zonedClock(new Date(), tz).day;
   const waPhone = onlyDigits(store.whatsapp) ? store.whatsapp : null;
 
+  // "Pedir orçamento": a mesma regra que createQuote confere no envio
+  const quoteRequest =
+    acceptingNow(store) &&
+    acceptsQuotes({
+      kind,
+      categorySlug: store.category.slug,
+      extraCategorySlug: extraCategory?.slug ?? null,
+      serviceKind: store.serviceKind,
+      catalogOnRequest: store.catalogOnRequest,
+      sellsVehicles: store.sellsVehicles,
+      // as duas listas: o cardápio corta no limite do plano, e a da loja tira o combo sem estoque
+      priceTypes: [...menu.filter((p) => p.available), ...store.products].map((p) => p.priceType),
+    });
+
   const basics: StoreBasics = {
     id: store.id,
     slug: store.slug,
@@ -308,6 +324,8 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     deliveryTimeMax: store.deliveryTimeMax,
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
     garage,
+    quoteRequest,
+    serviceKind: store.serviceKind,
     timeBooking:
       storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service" &&
       timeBookingOn(parseBooking(store.booking), store.openingHours),
@@ -328,16 +346,6 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     maps: store.address ? mapsLink(store.address, store.city, store.state) : null,
     socials: storeSocialLinks(store),
     website: store.website,
-    // projetos e consultoria: o cliente pede orçamento, não "compra"; o botão leva à lista de serviços
-    quote: showQuoteAction({
-      isService: isServiceStore,
-      serviceKind: store.serviceKind,
-      catalogOnRequest: store.catalogOnRequest,
-      acceptingOrders: acceptingNow(store),
-      priceTypes: menu.filter((p) => p.available).map((p) => p.priceType),
-    })
-      ? `#${CATALOG_ANCHOR}`
-      : null,
   };
 
   const info: StoreInfoData = {
@@ -468,6 +476,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           favorite={favorites.has(store.id)}
           source={source}
           contacts={contacts}
+          quoteRequest={quoteRequest}
         />
 
         <div className={cn(!noBag && "xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10")}>
@@ -526,6 +535,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
                 closed={closedByHours(basics)}
                 whatsapp={contacts.whatsapp}
                 phone={contacts.phone}
+                quote={quoteRequest ? <QuoteButton className="h-14 px-4 text-[16px]" /> : null}
               />
             ) : (
               <StoreMenu title={menuTitle} />

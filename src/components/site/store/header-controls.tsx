@@ -150,7 +150,7 @@ export function ClosedNotice({ className }: { className?: string }) {
         <MoonStar className="size-[18px]" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
-        <b className="block text-[14px] font-semibold text-ink">{agendable ? "Fechada, mas dá para agendar" : "Loja fechada no momento"}</b>
+        <b className="block text-[14px] font-semibold text-ink">{agendable ? "Fechada, mas dá para agendar" : store.quoteRequest ? "Fechada, mas recebe pedido de orçamento" : "Loja fechada no momento"}</b>
         <span className="block truncate text-[13px] text-fg-2">{when}
           {!agendable && !empty && ` · veja ${store.garage ? "os veículos" : `o ${catalogWord(store.kind)}`}`}
         </span>

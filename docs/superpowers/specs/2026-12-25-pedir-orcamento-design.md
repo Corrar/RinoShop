@@ -46,3 +46,15 @@ aceita a resposta que viu: se a loja corrigiu o preço nesse meio-tempo, o app m
 
 ## Fora desta entrega
 Pagamento pelo app, conversa dentro do app, orçamento para várias lojas de uma vez, transformar em pedido.
+
+## Decisões tomadas na construção
+- **Quem oferece:** `acceptsQuotes` (`src/lib/quote.ts`), a mesma regra na página e no servidor. Salão e banho e tosa com
+  todos os preços fechados ficam só com o agendamento. Garagem sem produtos e "sob consulta" ficam fora.
+- **Fotos** na tabela `QuotePhoto` (bytes), nunca em `Upload` nem no Blob, que são públicos. Saem só por
+  `/api/orcamento/[id]/foto/[photoId]`; quem não pode recebe 404.
+- **Link do cliente nunca vai para a loja** (nem na mensagem do WhatsApp nem no painel): com ele a loja aceitaria no
+  lugar da pessoa. A loja recebe o link do painel; o cliente sem conta acha a resposta em Pedidos, no mesmo aparelho.
+- **Painel em `/painel/pedidos/orcamentos`:** o aviso do atendente troca `/painel/pedidos` por `/equipe/<loja>`.
+- **Prazo de guarda:** 90 dias sem mudança; aceito, 1 ano. Lembrete único à loja depois de 12 h, no cron da manhã.
+- O desenho de 18/12 (`2026-12-18-projetos-orcamento-design.md`) tinha descartado modelo próprio, foto e proposta no
+  app; este substitui aquela decisão. O item "sob orçamento" do catálogo continua entrando pela sacola como pedido.

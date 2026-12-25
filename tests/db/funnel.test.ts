@@ -67,6 +67,7 @@ describe("getFunnel", () => {
         ...Array.from({ length: 4 }, () => ({ storeId: other, type: "VIEW" })),
         { storeId, type: "WHATSAPP_CLICK" },
         { storeId, type: "WHATSAPP_CLICK", refId: "order" }, // mandar o pedido não é contato por fora
+        { storeId, type: "WHATSAPP_CLICK", refId: "quote" }, // nem mandar o pedido de orçamento
         { storeId, type: "PHONE_CLICK" },
         { storeId, type: "CHECKOUT_BLOCK", refId: "fechada" },
         { storeId, type: "CHECKOUT_BLOCK", refId: "fechada" },

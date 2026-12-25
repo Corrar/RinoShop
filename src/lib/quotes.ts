@@ -19,6 +19,7 @@ import {
   QUOTE_WISH_MAX,
   type BoardQuote,
   type QuoteSnapshot,
+  type QuoteStatus,
 } from "./quote";
 import { rateLimit, waitText } from "./rate-limit";
 import { worksAtDesk } from "./staff";
@@ -53,7 +54,7 @@ export type QuoteInput = z.infer<typeof quoteInputSchema>;
 
 const cents = z.number().int().min(1, "Informe um valor maior que zero.").max(MAX_MONEY_CENTS, "Valor alto demais.").nullable();
 export const quoteAnswerSchema = z
-  .object({ priceMin: cents, priceMax: cents, term: line(QUOTE_TERM_MAX), answer: z.string().trim().max(QUOTE_ANSWER_MAX) })
+  .object({ priceMin: cents, priceMax: cents, term: line(QUOTE_TERM_MAX), answer: z.string().trim().max(QUOTE_ANSWER_MAX, `Use até ${QUOTE_ANSWER_MAX} letras no recado.`) })
   .refine((a) => a.priceMin != null || a.priceMax == null, { path: ["priceMin"], message: "Informe o preço inicial da faixa." })
   .refine((a) => a.priceMin == null || a.priceMax == null || a.priceMax >= a.priceMin, { path: ["priceMax"], message: "O segundo preço precisa ser maior que o primeiro." })
   .refine((a) => a.priceMin != null || a.answer.length >= 2, { path: ["priceMin"], message: "Informe o preço ou escreva um recado." });
@@ -308,11 +309,16 @@ const boardSelect = { ...snapshotSelect, id: true, text: true, wishDate: true, c
 
 /** Orçamentos da loja: os que esperam resposta primeiro (o mais antigo na frente), depois os outros do mais novo ao mais antigo */
 export async function getStoreQuotes(storeId: string): Promise<BoardQuote[]> {
-  const [waiting, rest] = await Promise.all([
+  const latest = (status: QuoteStatus[], take: number) =>
+    db.quote.findMany({ where: { storeId, status: { in: status } }, orderBy: { updatedAt: "desc" }, take, select: boardSelect });
+  // cada grupo com o seu limite: muitos encerrados não empurram para fora da lista um que ainda está em andamento
+  const [waiting, answered, accepted, closed] = await Promise.all([
     db.quote.findMany({ where: { storeId, status: "NEW" }, orderBy: { createdAt: "asc" }, take: 100, select: boardSelect }),
-    db.quote.findMany({ where: { storeId, status: { not: "NEW" } }, orderBy: { updatedAt: "desc" }, take: 60, select: boardSelect }),
+    latest(["ANSWERED"], 100),
+    latest(["ACCEPTED"], 60),
+    latest(["DECLINED", "REFUSED", "CANCELLED"], 40),
   ]);
-  return [...waiting, ...rest].map((q) => ({
+  return [...waiting, ...answered, ...accepted, ...closed].map((q) => ({
     ...quoteSnapshot(q),
     id: q.id,
     text: q.text,

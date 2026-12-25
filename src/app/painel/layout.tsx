@@ -36,6 +36,7 @@ import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { whatsappOpenFor } from "@/lib/whatsapp/config";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { countNewOrders } from "@/lib/orders";
+import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { acceptingNow, pauseKey } from "@/lib/order-pause";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { growthLinks, painelCreateActions } from "@/lib/painel-app-mode";
@@ -48,12 +49,15 @@ export const metadata: Metadata = {
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments, newOrders, settings] = await Promise.all([
+  const [unanswered, pendingPayments, newOrders, quotes, settings] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
+    getQuoteDesk(store.id),
     getSettings(),
   ]);
+  // o selo de Pedidos soma os orçamentos sem resposta, que ficam numa aba dele
+  const ordersBadge = newOrders + quotes.newQuotes || undefined;
   // app da Play Store: sem Destaques e sem selo de pagamento pendente (ver lib/painel-app-mode.ts)
   const inApp = await isAndroidApp();
   const navHint: Record<string, string> = {
@@ -75,7 +79,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     {
       items: [
         { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true, hint: "Hoje na loja e o que resolver" },
-        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined, hint: "Aceite, prepare e entregue" },
+        { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge, hint: "Pedidos do app e orçamentos" },
         ...(store.sellsVehicles ? [{ href: "/painel/veiculos", label: "Veículos", icon: <Car />, hint: "Carros, motos e caminhões à venda" }] : []),
         { href: "/painel/produtos", label: "Produtos", icon: <Package />, hint: "O que você vende, com fotos e preços" },
       ],
@@ -193,7 +197,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   // celular: Início e Pedidos | botão Criar | Produtos (ou Veículos) e Mais (estilo PicPay)
   const tabs = [
     { href: "/painel", label: "Início", icon: <LayoutDashboard />, exact: true },
-    { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: newOrders || undefined },
+    { href: "/painel/pedidos", label: "Pedidos", icon: <ReceiptText />, badge: ordersBadge },
     store.sellsVehicles
       ? { href: "/painel/veiculos", label: "Veículos", icon: <Car /> }
       : { href: "/painel/produtos", label: "Produtos", icon: <Package /> },
@@ -257,7 +261,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoSuffix="empresas"
       logoHref="/painel"
     >
-      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
+      <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
       {children}
     </AppShell>
   );
