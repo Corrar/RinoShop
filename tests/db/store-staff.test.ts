@@ -28,6 +28,7 @@ vi.mock("@/lib/auth", () => {
   };
   return {
     getCurrentUser: async () => me,
+    renewSession: async () => undefined,
     requireUser,
     requireMerchant: async () => {
       const user = await requireUser(["MERCHANT", "ADMIN"]);

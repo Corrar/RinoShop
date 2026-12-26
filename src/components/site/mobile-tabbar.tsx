@@ -81,8 +81,9 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
               data-on={on}
               aria-current={t.match(realPath) ? "page" : undefined}
               onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || t.match(realPath)) return;
-                setTap({ from: realPath, to: t.href });
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                // a aba da própria página apaga a que estava a caminho (a pessoa desistiu dela)
+                setTap({ from: realPath, to: t.match(realPath) ? null : t.href });
               }}
               className={cn(
                 "press relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[2.5px] rounded-full text-[10.5px] leading-none tracking-[-0.01em] transition-colors duration-200",

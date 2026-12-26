@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "./lib/csp";
-import { SESSION_COOKIE, verifySession } from "./lib/session";
+import { SESSION_COOKIE, sessionCookieOptions, shouldRenew, signSession, verifySession } from "./lib/session";
 import { normalizeBackslashes } from "./lib/url-path";
 import { safeNext } from "./app/(auth)/safe-next";
 import { APP_COOKIE, androidAppSignal, androidPackage } from "./lib/app-mode";
@@ -35,16 +35,20 @@ export async function proxy(request: NextRequest) {
     androidAppSignal(request.nextUrl, request.headers.get("referer"), androidPackage()) === "on" &&
     request.cookies.get(APP_COOKIE)?.value !== "android";
 
-  if (pathname.startsWith("/admin") || pathname.startsWith("/painel")) {
-    const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
-    if (!session) {
-      const url = new URL("/entrar", request.url);
-      // com a busca: o link do e-mail abre o pedido certo depois de entrar. Se o login a recusaria, só o caminho
-      url.searchParams.set("next", safeNext(pathname + request.nextUrl.search) ?? pathname);
-      return withAppCookie(NextResponse.redirect(url), markApp);
-    }
-    // O papel é conferido no banco por requireAdmin (o do token pode estar desatualizado).
+  const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
+  if (!session && (pathname.startsWith("/admin") || pathname.startsWith("/painel"))) {
+    const url = new URL("/entrar", request.url);
+    // com a busca: o link do e-mail abre o pedido certo depois de entrar. Se o login a recusaria, só o caminho
+    url.searchParams.set("next", safeNext(pathname + request.nextUrl.search) ?? pathname);
+    // Botão de uma tela que já estava aberta (salvar, pausar…): o Next só segue este cabeçalho, o mesmo do
+    // redirect() dentro da ação. Com o 307 a pessoa lia "Não foi possível concluir agora" e nada mais
+    const action = request.headers.has("next-action");
+    const login = action
+      ? new NextResponse(null, { headers: { "x-action-redirect": `${url.pathname}${url.search};push` } })
+      : NextResponse.redirect(url);
+    return withAppCookie(login, markApp);
   }
+  // O papel é conferido no banco por requireAdmin (o do token pode estar desatualizado).
 
   const nonce = newNonce();
   // o painel pode abrir o Cadastro do WhatsApp (SDK do Facebook); o resto do site, não
@@ -59,6 +63,10 @@ export async function proxy(request: NextRequest) {
   }
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+  // aparelho em uso não sai da conta a cada 30 dias. Só ao abrir a página: uma ação (como "Sair") ou uma
+  // busca em segundo plano não pode trazer a sessão de volta. A versão vai junto: sessão derrubada continua fora
+  if (session && request.headers.get("sec-fetch-dest") === "document" && shouldRenew(session.iat))
+    response.cookies.set(SESSION_COOKIE, await signSession(session), sessionCookieOptions());
   return withAppCookie(response, markApp);
 }
 

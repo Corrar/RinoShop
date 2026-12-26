@@ -1,14 +1,6 @@
-import { ViewTransition } from "react";
+import { PageEnter } from "@/components/site/page-enter";
 
-/**
- * Remonta a cada navegação entre páginas do site. Com View Transitions (Chrome,
- * Safari recente) a página que sai some na hora e a nova sobe de leve; sem suporte,
- * a troca é direta. Movimento reduzido zera a animação (globals.css).
- */
+/** Remonta a cada navegação entre páginas do site */
 export default function SiteTemplate({ children }: { children: React.ReactNode }) {
-  return (
-    <ViewTransition enter="page-enter" exit="page-exit" default="none">
-      <div>{children}</div>
-    </ViewTransition>
-  );
+  return <PageEnter>{children}</PageEnter>;
 }
