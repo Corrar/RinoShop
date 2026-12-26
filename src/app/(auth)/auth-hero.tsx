@@ -8,16 +8,16 @@ import { ArrowRight } from "lucide-react";
  */
 export function AuthHero({ eyebrow, title, text, tags }: { eyebrow: string; title: string; text: string; tags?: string[] }) {
   return (
-    <div className="mb-7">
-      <p className="text-[12.5px] font-semibold uppercase tracking-[.1em] text-coral">{eyebrow}</p>
-      <h1 className="mt-2 text-[32px] font-bold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[36px]">{title}</h1>
-      <p className="mt-2.5 text-[15px] leading-snug text-fg-2">{text}</p>
+    <div className="mb-5 sm:mb-7">
+      <p className="text-[11px] font-semibold uppercase sm:text-[12.5px] tracking-[.1em] text-coral">{eyebrow}</p>
+      <h1 className="mt-1.5 text-[23px] font-bold leading-[1.1] sm:mt-2 sm:leading-[1.04] tracking-[-0.035em] text-ink sm:text-[36px]">{title}</h1>
+      <p className="mt-1.5 text-[13.5px] leading-snug text-fg-2 sm:mt-2.5 sm:text-[15px]">{text}</p>
       {tags && tags.length > 0 && (
-        <ul className="mt-4 flex flex-wrap gap-1.5">
+        <ul className="mt-3 flex flex-wrap gap-1.5 sm:mt-4">
           {tags.map((t) => (
             <li
               key={t}
-              className="inline-flex h-7 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink"
+              className="inline-flex h-6 items-center rounded-full border-[1.5px] border-ink px-2.5 text-[11.5px] sm:h-7 sm:px-3 sm:text-[12.5px] font-semibold text-ink"
             >
               {t}
             </li>
@@ -47,7 +47,7 @@ export function OrDivider({ label }: { label: string }) {
 /** "Já tem conta? Entrar": uma linha de texto com o link em laranja */
 export function SwitchRow({ text, cta, href }: { text: string; cta: string; href: string }) {
   return (
-    <p className="mt-7 text-center text-[14.5px] text-fg-2">
+    <p className="mt-5 text-center text-[13.5px] text-fg-2 sm:mt-7 sm:text-[14.5px]">
       {text}{" "}
       <Link href={href} className="group inline-flex items-center gap-0.5 font-semibold text-coral hover:underline hover:underline-offset-4">
         {cta}
@@ -62,13 +62,13 @@ export function BusinessCard({ text }: { text: string }) {
   return (
     <Link
       href="/cadastro/empresa"
-      className="group mt-10 flex items-center justify-between gap-4 border-t border-line-2 pt-5"
+      className="group mt-6 flex items-center justify-between gap-4 border-t border-line-2 pt-4 sm:mt-10 sm:pt-5"
     >
       <span className="grid min-w-0 gap-0.5">
-        <b className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">Tem uma loja ou empresa?</b>
-        <span className="text-[13.5px] leading-snug text-fg-2">{text}</span>
+        <b className="text-[14px] font-semibold tracking-[-0.01em] text-ink sm:text-[15.5px]">Tem uma loja ou empresa?</b>
+        <span className="text-[12.5px] leading-snug text-fg-2 sm:text-[13.5px]">{text}</span>
       </span>
-      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
+      <span className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
         <ArrowRight className="size-[18px]" strokeWidth={2.2} />
       </span>
     </Link>

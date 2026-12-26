@@ -24,17 +24,18 @@ const TIP_TUCK = 2.2;
 /**
  * Etiquetas penduradas, como numa vitrine: cada uma presa num fio que sobe até o topo
  * da tela. Ficam logo acima da marca (o pai é o bloco da marca), em qualquer altura de tela.
- * x: centro em % da largura; lift: quanto sobe acima do bloco; size: largura em px.
+ * x: centro em % da largura; lift: quanto sobe acima do bloco; size: largura em px
+ * (`big`: na coluna da marca, no computador).
  */
 const TAGS = [
-  { x: 56, lift: 0, size: "clamp(80px, 12svh, 120px)", tone: "fill-white", d: 0, sway: 3.4 },
-  { x: 33, lift: 64, size: "clamp(46px, 6.6svh, 66px)", tone: "fill-ink", d: 160, sway: 4.1 },
+  { x: 56, lift: 0, size: "clamp(56px, 8.4svh, 80px)", big: { lift: 0, size: "clamp(80px, 12svh, 120px)" }, tone: "fill-white", d: 0, sway: 3.4 },
+  { x: 33, lift: 42, size: "clamp(33px, 4.7svh, 45px)", big: { lift: 64, size: "clamp(46px, 6.6svh, 66px)" }, tone: "fill-ink", d: 160, sway: 4.1 },
 ] as const;
 
-function HangingTags() {
+function HangingTags({ big = false }: { big?: boolean }) {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full -z-10 mb-[clamp(18px,4svh,40px)]">
-      {TAGS.map((t, i) => (
+    <div aria-hidden="true" className={cn("pointer-events-none absolute inset-x-0 bottom-full -z-10", big ? "mb-[clamp(18px,4svh,40px)]" : "mb-[clamp(14px,3svh,28px)]")}>
+      {TAGS.map((t) => (big ? { ...t, ...t.big } : t)).map((t, i) => (
         <div key={i} className="absolute bottom-0" style={{ left: `${t.x}%`, bottom: t.lift, width: t.size, marginLeft: `calc(${t.size} / -2)` }}>
           <div className="tag-drop" style={{ "--d": `${t.d}ms` } as CSSProperties}>
             <div className="tag-sway flex flex-col items-center" style={{ "--t": `${t.sway}s` } as CSSProperties}>
@@ -73,7 +74,7 @@ function TopBar({
   return (
     <div
       className={cn(
-        "relative z-20 mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between px-3 pt-[env(safe-area-inset-top)] sm:px-6 sm:pt-4",
+        "relative z-20 mx-auto flex h-[calc(48px+env(safe-area-inset-top))] w-full max-w-[1200px] items-center justify-between px-3 pt-[env(safe-area-inset-top)] sm:h-14 sm:px-6 sm:pt-4",
         className,
       )}
     >
@@ -82,7 +83,7 @@ function TopBar({
         aria-label={back.label}
         className="grid size-11 place-items-center rounded-full text-white transition-colors hover:bg-white/15"
       >
-        <ChevronLeft className="size-6" strokeWidth={2.2} />
+        <ChevronLeft className="size-[22px]" strokeWidth={2.2} />
       </Link>
       {center && <div className="absolute left-1/2 -translate-x-1/2">{center}</div>}
       {right ?? <span className="size-11" />}
@@ -113,7 +114,7 @@ function BrandSide({ back }: { back: { href: string; label: string } }) {
       <div className="flex-1" style={{ minHeight: "clamp(170px, 26svh, 300px)" }} />
 
       <div className="relative z-10 px-[clamp(40px,5.5vw,88px)] pb-[clamp(44px,9svh,96px)]">
-        <HangingTags />
+        <HangingTags big />
         <div className="stagger max-w-[480px]">
           <Link href="/" aria-label="Vitraa, início" className="inline-block">
             <Wordmark className="h-[clamp(44px,4.4vw,60px)] text-white" />
@@ -172,9 +173,9 @@ export function AuthWelcome({
   const forStores = (
     <Link
       href="/cadastro/empresa"
-      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/90 lg:bg-bg lg:hover:bg-sunken"
+      className="hit inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-semibold lg:h-9 lg:px-3.5 lg:text-[13px] text-ink transition-colors hover:bg-white/90 lg:bg-bg lg:hover:bg-sunken"
     >
-      <Store className="size-[15px]" strokeWidth={2.2} />
+      <Store className="size-3.5 lg:size-[15px]" strokeWidth={2.2} />
       Para lojas
     </Link>
   );
@@ -187,33 +188,34 @@ export function AuthWelcome({
         <TopBar className="lg:hidden" back={{ href: "/", label: "Voltar ao início" }} right={forStores} />
         <div className="hidden h-[72px] items-center justify-end px-10 pt-2 lg:flex">{forStores}</div>
 
-        {/* espaço das etiquetas: nunca menor que a maior delas, para não subirem na barra do topo */}
-        <div className="flex-1 lg:hidden" style={{ minHeight: "clamp(150px, 24svh, 260px)" }} />
+        {/* sobra de tela: a maior parte acima da marca, o resto entre ela e os botões (que ficam no pé, perto do dedo).
+            espaço das etiquetas: nunca menor que a maior delas, para não subirem na barra do topo */}
+        <div className="flex-1 lg:hidden" style={{ minHeight: "clamp(116px, 18svh, 190px)" }} />
 
-        <main className="relative z-10 mx-auto w-full max-w-[420px] px-5 pb-[max(env(safe-area-inset-bottom),18px)] lg:mb-auto lg:mt-auto lg:max-w-[440px] lg:px-0 lg:pb-16">
+        <main className="relative z-10 mx-auto flex w-full max-w-[420px] flex-[0.5_1_auto] flex-col px-5 pb-[max(env(safe-area-inset-bottom),18px)] lg:mb-auto lg:mt-auto lg:block lg:max-w-[440px] lg:flex-none lg:px-0 lg:pb-16">
           <div className="lg:hidden">
             <HangingTags />
           </div>
-          <div className="stagger">
-            <div className="mb-8 grid justify-items-center text-center lg:mb-9 lg:justify-items-start lg:text-left">
-              <Wordmark title="Vitraa" className="h-[40px] text-white lg:hidden" />
-              <h1 className="mt-5 text-[24px] font-bold leading-tight tracking-[-0.03em] text-white lg:mt-0 lg:text-[36px] lg:leading-[1.04] lg:tracking-[-0.035em] lg:text-ink">
+          <div className="stagger flex flex-1 flex-col lg:block">
+            <div className="mb-auto grid justify-items-center pb-6 text-center lg:mb-9 lg:pb-0 lg:justify-items-start lg:text-left">
+              <Wordmark title="Vitraa" className="h-[32px] text-white lg:hidden" />
+              <h1 className="mt-4 text-[20px] font-bold leading-tight tracking-[-0.03em] text-white lg:mt-0 lg:text-[36px] lg:leading-[1.04] lg:tracking-[-0.035em] lg:text-ink">
                 {title}
               </h1>
-              <p className="mt-1 max-w-[300px] text-[15px] font-medium leading-snug lg:mt-2.5 lg:max-w-[380px] lg:font-normal lg:text-fg-2 [@media(max-height:620px)]:hidden">
+              <p className="mt-1 max-w-[270px] text-[13.5px] font-medium lg:text-[15px] leading-snug lg:mt-2.5 lg:max-w-[380px] lg:font-normal lg:text-fg-2 [@media(max-height:620px)]:hidden">
                 {text}
               </p>
             </div>
             {notice}
             {children}
-            <p className="mt-6 text-center text-[14.5px] lg:mt-7 lg:text-left lg:text-fg-2">
+            <p className="mt-4 text-center text-[13.5px] lg:mt-7 lg:text-[14.5px] lg:text-left lg:text-fg-2">
               {switchRow.text}{" "}
               <Link href={switchRow.href} className="font-bold underline underline-offset-4 hover:no-underline lg:text-ink">
                 {switchRow.cta}
               </Link>
             </p>
             {/* entrar com Google/Apple pode criar a conta: o aceite fica registrado (User.termsAcceptedAt) */}
-            <p className="mx-auto mt-6 max-w-[320px] text-center text-[13px] font-medium leading-snug lg:mx-0 lg:mt-10 lg:max-w-none lg:text-left lg:border-t lg:border-line-2 lg:pt-5 lg:font-normal lg:text-fg-2">
+            <p className="mx-auto mt-4 max-w-[290px] text-center text-[12px] lg:text-[13px] font-medium leading-snug lg:mx-0 lg:mt-10 lg:max-w-none lg:text-left lg:border-t lg:border-line-2 lg:pt-5 lg:font-normal lg:text-fg-2">
               Ao continuar, você concorda com os{" "}
               <Link href="/termos" className="font-semibold underline underline-offset-2 hover:no-underline lg:text-ink">
                 Termos de uso
@@ -247,11 +249,11 @@ export function AuthSheet({ back, children }: { back: { href: string; label: str
           back={back}
           center={
             <Link href="/" aria-label="Vitraa, início" className="block">
-              <Wordmark className="h-[24px] text-white" />
+              <Wordmark className="h-[21px] text-white" />
             </Link>
           }
         />
-        <main className="sheet-up relative z-10 mt-6 flex-1 rounded-t-[28px] bg-white px-5 pb-[max(env(safe-area-inset-bottom),48px)] pt-8 sm:mx-auto sm:mb-12 sm:mt-10 sm:w-full sm:max-w-[500px] sm:flex-none sm:rounded-[28px] sm:px-10 sm:pb-10 sm:pt-10 lg:mb-auto lg:mt-auto lg:max-w-[520px] lg:rounded-none lg:px-10 lg:py-16">
+        <main className="sheet-up relative z-10 mt-3 flex-1 rounded-t-[24px] bg-white px-5 pb-[max(env(safe-area-inset-bottom),32px)] pt-6 sm:mx-auto sm:mb-12 sm:mt-10 sm:w-full sm:max-w-[500px] sm:flex-none sm:rounded-[28px] sm:px-10 sm:pb-10 sm:pt-10 lg:mb-auto lg:mt-auto lg:max-w-[520px] lg:rounded-none lg:px-10 lg:py-16">
           <div className="stagger mx-auto w-full max-w-[400px] lg:max-w-[440px]">{children}</div>
         </main>
       </div>

@@ -19,7 +19,7 @@ export function ClaimAdminForm() {
       <Field label="Código de ativação" htmlFor="token" error={state?.errors?.token} hint="O código que está na variável ADMIN_SETUP_TOKEN do servidor.">
         <PasswordInput id="token" name="token" autoComplete="off" invalid={Boolean(state?.errors?.token)} />
       </Field>
-      <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Conferindo…">
+      <SubmitButton variant="ink" size="lg" className="h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!" pendingText="Conferindo…">
         Virar administrador
       </SubmitButton>
     </form>

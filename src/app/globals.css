@@ -1086,25 +1086,174 @@ html[data-splash] body {
 html[data-splash-out] .vitraa-splash {
   animation: rs-splash-out 360ms var(--ease-out-quint) forwards;
 }
-html[data-splash-out] .splash-logo {
-  animation: rs-splash-logo-out 360ms var(--ease-out-quint) forwards;
+.vs-logo {
+  position: relative;
+  width: var(--logo-w);
+  height: var(--logo-h);
+  transform-origin: var(--furo-x) var(--furo-y);
 }
-/* a palavra sobe; a etiqueta cai, bate e balança presa pelo furo, como numa vitrine */
-.splash-word {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: rs-splash-word 560ms var(--ease-out-quint) 80ms both;
+/* letras: cada uma sobe de trás da linha de base, com um pulinho no fim */
+.vs-slot {
+  position: absolute;
+  overflow: hidden;
 }
-.splash-tag {
-  transform-box: view-box;
-  animation: rs-splash-tag 1250ms 300ms both;
+.vs-letter {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: vs-letter 560ms cubic-bezier(0.2, 1.36, 0.42, 1) calc(400ms + var(--i) * 52ms) both;
 }
-@keyframes rs-splash-word {
+@keyframes vs-letter {
   from {
-    opacity: 0;
-    transform: translateY(9px) scale(0.96);
+    transform: translateY(100%);
   }
 }
+/* etiqueta: parada no centro (o ícone do app), toma impulso e encolhe até virar o pingo do "i" */
+.vs-tag {
+  position: absolute;
+  animation: vs-tag 690ms 60ms both;
+}
+@keyframes vs-tag {
+  0% {
+    transform: translate(var(--tag-dx), var(--tag-dy)) scale(1);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  30% {
+    transform: translate(var(--tag-dx), calc(var(--tag-dy) + 5px)) scale(1.1);
+    animation-timing-function: cubic-bezier(0.62, 0, 0.2, 1);
+  }
+  100% {
+    transform: translate(0, 0) scale(var(--tag-s));
+  }
+}
+/* e balança presa pelo furo, como numa vitrine */
+.vs-swing {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: vs-swing 1380ms 60ms both;
+}
+.vs-swing > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.vs-rim {
+  animation: vs-rim 160ms linear 600ms both;
+}
+@keyframes vs-rim {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vs-swing {
+  0% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  16% {
+    transform: rotate(-12deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+  46% {
+    transform: rotate(24deg);
+    animation-timing-function: ease-in-out;
+  }
+  60% {
+    transform: rotate(-13deg);
+    animation-timing-function: ease-in-out;
+  }
+  73% {
+    transform: rotate(7deg);
+    animation-timing-function: ease-in-out;
+  }
+  85% {
+    transform: rotate(-3deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+/* a etiqueta encaixa: um anel fino se abre a partir do furo */
+.vs-ring {
+  position: absolute;
+  left: calc(var(--furo-x) - 60px);
+  top: calc(var(--furo-y) - 60px);
+  width: 120px;
+  height: 120px;
+  border: 1.5px solid #fff;
+  border-radius: 9999px;
+  opacity: 0;
+  animation: vs-ring 620ms cubic-bezier(0.2, 0.7, 0.3, 1) 690ms both;
+}
+@keyframes vs-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.12);
+  }
+  18% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+/* saída: entra-se pelo furo da etiqueta; o app aparece por dentro dele (o AppIntro só marca
+   "furo" onde o navegador anima --furo; nos outros a tela vermelha só se desfaz) */
+@property --furo {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+html[data-splash-out^="furo"] .vitraa-splash {
+  -webkit-mask-image: radial-gradient(circle at calc(50% + var(--furo-dx)) calc(50% + var(--furo-dy)), transparent calc(var(--furo) - 0.5px), #000 calc(var(--furo) + 0.5px));
+  mask-image: radial-gradient(circle at calc(50% + var(--furo-dx)) calc(50% + var(--furo-dy)), transparent calc(var(--furo) - 0.5px), #000 calc(var(--furo) + 0.5px));
+  animation: vs-furo 680ms forwards;
+}
+html[data-splash-out^="furo"] .vs-logo {
+  animation: vs-zoom 680ms forwards;
+}
+/* até a metade o furo cresce junto com a etiqueta (mesma escala); depois ele toma a tela */
+@keyframes vs-furo {
+  0% {
+    --furo: var(--furo-r);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  20% {
+    --furo: calc(var(--furo-r) * 0.9);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.45);
+  }
+  52% {
+    --furo: calc(var(--furo-r) * 6);
+    animation-timing-function: cubic-bezier(0.45, 0.1, 0.6, 0.95);
+  }
+  100% {
+    --furo: 80vmax;
+  }
+}
+@keyframes vs-zoom {
+  0% {
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  20% {
+    transform: scale(0.9);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.45);
+  }
+  52% {
+    transform: scale(6);
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  74%,
+  100% {
+    transform: scale(18);
+    opacity: 0;
+  }
+}
+/* abertura do computador (desktop-splash): a etiqueta cai, bate e balança presa pelo furo */
 @keyframes rs-splash-tag {
   0% {
     opacity: 0;
@@ -1145,12 +1294,6 @@ html[data-splash-out] .splash-logo {
     visibility: hidden;
   }
 }
-@keyframes rs-splash-logo-out {
-  to {
-    transform: scale(1.08);
-  }
-}
-
 /* boas-vindas: as peças da ilustração entram quando a tela aparece */
 .onboard-out {
   animation: rs-splash-out 260ms var(--ease-out-quint) forwards;
@@ -1177,15 +1320,22 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .splash-word,
-  .splash-tag,
   .onboard-slide .ob-item,
   .onboard-slide .ob-bar {
     animation: none !important;
     opacity: 1 !important;
   }
-  html[data-splash-out] .splash-logo {
+  .vs-letter,
+  .vs-swing,
+  .vs-ring {
     animation: none;
+  }
+  .vs-rim {
+    display: none;
+  }
+  .vs-tag {
+    animation: none;
+    transform: scale(var(--tag-s));
   }
 }
 

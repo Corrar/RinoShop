@@ -22,7 +22,7 @@ const safeReset = safeAction(resetPassword);
 /* Campos minimalistas: fundo branco, contorno fino que fica preto no foco,
    ícone à esquerda e rótulo forte em cima. */
 const authInput =
-  "h-[52px] rounded-[14px] border-[1.5px] border-line-2 bg-white pl-11 text-[15.5px] hover:border-ink/30 " +
+  "h-[46px]! rounded-[14px] border-[1.5px] border-line-2 bg-white pl-10 text-[15.5px] placeholder:text-[14px] hover:border-ink/30 sm:h-[52px]! sm:pl-11 sm:placeholder:text-[15px] " +
   "focus:border-ink focus:bg-white aria-[invalid=true]:border-danger";
 
 /** Depois de enviar com erro: leva o foco ao primeiro campo marcado (ou à mensagem geral) */
@@ -63,8 +63,8 @@ export function AuthField({
     else input.removeAttribute("aria-describedby");
   }, [id, err, errId]);
   return (
-    <div className="grid gap-2">
-      <label htmlFor={id} className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+    <div className="grid gap-1.5 sm:gap-2">
+      <label htmlFor={id} className="flex items-center gap-2 text-[13px] sm:text-[14px] font-semibold text-ink">
         {label}
         {optional && (
           <span className="inline-flex h-5 items-center rounded-full border border-ink/25 px-2 text-[11px] font-medium text-fg-2">
@@ -75,7 +75,7 @@ export function AuthField({
       <div className="group relative">
         <Icon
           aria-hidden
-          className="pointer-events-none absolute left-4 top-1/2 z-10 size-[18px] -translate-y-1/2 text-fg-3 transition-colors group-focus-within:text-ink"
+          className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-[17px] sm:left-4 -translate-y-1/2 text-fg-3 transition-colors group-focus-within:text-ink"
         />
         {children}
       </div>
@@ -168,7 +168,7 @@ export function LoginForm({ next }: { next?: string }) {
   const [state, action] = useActionState<AuthState, FormData>(safeLogin, null);
   const formRef = useFocusFirstError(state);
   return (
-    <form ref={formRef} action={action} className="grid gap-5" noValidate>
+    <form ref={formRef} action={action} className="grid gap-3.5 sm:gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       <FormMessage state={state} />
       <AuthField id="email" label="E-mail" icon={Mail} error={state?.errors?.email}>
@@ -193,10 +193,10 @@ export function LoginForm({ next }: { next?: string }) {
           className={authInput}
         />
       </AuthField>
-      <Link href="/esqueci-senha" className="-mb-1.5 -mt-3.5 inline-flex min-h-8 items-center justify-self-end text-[13px] font-semibold text-coral hover:underline hover:underline-offset-4">
+      <Link href="/esqueci-senha" className="-mb-1 -mt-2 inline-flex sm:-mb-1.5 sm:-mt-3.5 min-h-8 items-center justify-self-end text-[13px] font-semibold text-coral hover:underline hover:underline-offset-4">
         Esqueci minha senha
       </Link>
-      <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Entrando…">
+      <SubmitButton variant="ink" size="lg" className="h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!" pendingText="Entrando…">
         Entrar <ArrowRight className="size-[18px]" />
       </SubmitButton>
     </form>
@@ -216,7 +216,7 @@ export function ResetPasswordForm({ token, cta }: { token: string; cta: string }
       <Field label="Repita a senha" htmlFor="confirm" error={state?.errors?.confirm}>
         <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(state?.errors?.confirm)} />
       </Field>
-      <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Salvando…">
+      <SubmitButton variant="ink" size="lg" className="h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!" pendingText="Salvando…">
         {cta}
       </SubmitButton>
     </form>
@@ -233,7 +233,7 @@ export function SignupForm({ next, fromOrder = false }: { next?: string; fromOrd
   const customer = useLocalStore(customerStore);
   const seed = fromOrder ? signupPrefill(customer) : null;
   return (
-    <form ref={formRef} action={action} className="grid gap-5" noValidate>
+    <form ref={formRef} action={action} className="grid gap-3.5 sm:gap-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       <FormMessage state={state} />
       <AuthField id="name" label="Nome" icon={UserRound} error={state?.errors?.name}>
@@ -268,7 +268,7 @@ export function SignupForm({ next, fromOrder = false }: { next?: string; fromOrd
         optional
         error={state?.errors?.phone}
         hint={
-          <p className="text-[12.5px] text-fg-3">
+          <p className="text-[12px] text-fg-3 sm:text-[12.5px]">
             {seed?.phone ? "Preenchemos com os dados do seu pedido. Confira e mude se precisar." : "Para a loja falar com você sobre o pedido."}
           </p>
         }
@@ -294,7 +294,7 @@ export function SignupForm({ next, fromOrder = false }: { next?: string; fromOrd
           className={authInput}
         />
       </AuthField>
-      <SubmitButton variant="ink" size="lg" className="mt-1 h-[52px] w-full text-[16px] font-semibold" pendingText="Criando conta…">
+      <SubmitButton variant="ink" size="lg" className="mt-1 h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!" pendingText="Criando conta…">
         Criar minha conta <ArrowRight className="size-[18px]" />
       </SubmitButton>
     </form>
