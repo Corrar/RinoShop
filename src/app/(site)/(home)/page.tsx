@@ -52,7 +52,7 @@ import { StoreShowcase } from "@/components/site/home/store-showcase";
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 /** espaço entre as seções */
-const GAP = "mt-7 sm:mt-9 md:mt-12";
+const GAP = "mt-6 sm:mt-9 md:mt-12";
 const COUPONS_MAX = 8;
 
 export default async function HomePage(props: PageProps<"/">) {
@@ -140,14 +140,14 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* TOPO: saudação em cinza com a palavra-chave em preto e, no celular, a busca logo embaixo */}
       <section className="relative z-20 pt-3 md:pt-10" aria-labelledby="home-title">
-        <h1 id="home-title" className="text-[26px] font-semibold leading-[1.16] tracking-[-0.045em] text-muted max-[359px]:text-[23px] sm:text-[36px] md:text-[48px] md:leading-[1.06]">
+        <h1 id="home-title" className="text-[22px] font-semibold leading-[1.18] tracking-[-0.045em] text-muted max-[359px]:text-[20px] sm:text-[36px] md:text-[48px] md:leading-[1.06]">
           <span className="line-clamp-1 break-all">
             {greeting()}
             {first ? `, ${first}` : ""}.
           </span>
           O que {first ? "você" : "a Região"} <b className="font-bold text-ink">pede</b> hoje?
         </h1>
-        <div className="mt-3.5 md:hidden">
+        <div className="mt-3 md:hidden">
           <GlassSearch placeholder="Busque por item ou loja" coupons={searchCoupons} />
         </div>
       </section>
@@ -189,13 +189,13 @@ export default async function HomePage(props: PageProps<"/">) {
 
       {/* FOTOS GRANDES: anúncios pagos primeiro (com "Patrocinado"), depois uma foto por loja */}
       {banners.length > 0 && (
-        <section className="rise mt-[18px] sm:mt-7 md:mt-9" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
+        <section className="rise mt-4 sm:mt-7 md:mt-9" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
           <HeroCarousel banners={banners} look="photo" label="Destaques" />
         </section>
       )}
 
       {home.types.length > 0 && (
-        <section className={cn(banners.length > 1 ? "mt-[18px] sm:mt-7" : GAP)} aria-label="Escolha pela foto">
+        <section className={cn(banners.length > 1 ? "mt-3 sm:mt-7" : GAP)} aria-label="Escolha pela foto">
           <HomeHeading before="Escolha pela" word="foto" />
           <PhotoTypes types={home.types} />
         </section>
@@ -229,9 +229,9 @@ export default async function HomePage(props: PageProps<"/">) {
             className={s.more === "phone" ? (s.layout === "mosaic" ? "md:[&>a]:hidden" : "sm:[&>a]:hidden") : undefined}
           />
           {s.layout === "rail" ? (
-            <Rail className="gap-3 sm:gap-4">
+            <Rail className="gap-2.5 sm:gap-4">
               {s.items.map((p) => (
-                <PhotoTile key={p.id} item={p} art="h-[138px] sm:h-[184px]" className="w-[150px] shrink-0 snap-start sm:w-[200px]" />
+                <PhotoTile key={p.id} item={p} art="h-[124px] sm:h-[184px]" className="w-[140px] shrink-0 snap-start sm:w-[200px]" />
               ))}
             </Rail>
           ) : s.layout === "mosaic" ? (

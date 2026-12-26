@@ -1917,7 +1917,7 @@ body:has([data-search-pending]) .nav-loading {
   --gs-luz: rgb(255 255 255);
   position: relative;
   z-index: 30;
-  height: 48px;
+  height: 44px;
 }
 :root[data-theme="dark"] .gs {
   --gs-luz: rgb(255 255 255 / 0.42);
@@ -1925,17 +1925,17 @@ body:has([data-search-pending]) .nav-loading {
 .gs-body {
   position: absolute;
   inset: 0 0 auto;
-  height: 48px;
+  height: 44px;
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: 22px;
   isolation: isolate;
-  background: linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 48px), var(--glass-tint);
+  background: linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 44px), var(--glass-tint);
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
   box-shadow: var(--glass-drop);
   transition: height 520ms var(--cresce), box-shadow 300ms ease-out, background-color 300ms ease-out;
 }
-:root[data-theme="dark"] .gs-body { background: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 48px), var(--glass-tint); }
+:root[data-theme="dark"] .gs-body { background: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 44px), var(--glass-tint); }
 .gs-body::after {
   content: "";
   position: absolute;
@@ -1961,11 +1961,11 @@ body:has([data-search-pending]) .nav-loading {
 }
 .gs[data-focus] .gs-body::before { opacity: 1; }
 .gs[data-open] .gs-body {
-  height: calc(48px + var(--h));
+  height: calc(44px + var(--h));
   background-color: color-mix(in srgb, var(--color-card) 91%, transparent);
   box-shadow: var(--glass-drop), 0 24px 60px -18px rgb(30 28 24 / 0.34);
 }
-.gs-panel { position: absolute; inset: 48px 0 auto; padding-bottom: 6px; }
+.gs-panel { position: absolute; inset: 44px 0 auto; padding-bottom: 6px; }
 .gs-list { max-height: min(var(--livre, 54dvh), 400px); overflow-y: auto; overscroll-behavior: contain; padding: 0 6px; }
 .gs-row { animation: gs-row 340ms cubic-bezier(0.2, 0.9, 0.3, 1) both; animation-delay: calc(40ms + var(--i) * 26ms); }
 @keyframes gs-row { from { opacity: 0; translate: 0 -8px; filter: blur(3px); } }

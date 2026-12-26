@@ -16,16 +16,16 @@ export function HomeCategories({ categories }: { categories: Pick<CategoryWithCo
       className={cn(
         "grid gap-2.5",
         roll
-          ? "no-scrollbar -mx-4 auto-cols-[calc((100%-4*10px)/4.6)] snap-x scroll-px-4 grid-flow-col overflow-x-auto px-4 pb-3 -mb-3 sm:-mx-6 sm:auto-cols-[96px] sm:scroll-px-6 sm:px-6"
+          ? "no-scrollbar -mx-4 auto-cols-[64px] snap-x scroll-px-4 grid-flow-col overflow-x-auto px-4 pb-3 -mb-3 sm:-mx-6 sm:auto-cols-[96px] sm:scroll-px-6 sm:px-6"
           : "grid-cols-5 sm:max-w-[560px]",
       )}
     >
       {categories.map((c) => (
         <Link key={c.slug} href={`/categoria/${c.slug}`} title={c.name} className="press group min-w-0 snap-start text-center">
-          <span className="grid h-[60px] place-items-center rounded-[20px] bg-card shadow-float sm:h-[76px]">
-            <CategoryArt category={c} className="text-[38px] transition-transform duration-500 ease-spring group-hover:scale-105 sm:text-[46px]" />
+          <span className="grid h-[52px] place-items-center rounded-[18px] bg-card shadow-float sm:h-[76px] sm:rounded-[20px]">
+            <CategoryArt category={c} className="text-[33px] transition-transform duration-500 ease-spring group-hover:scale-105 sm:text-[46px]" />
           </span>
-          <span className="-mx-1 mt-[7px] block truncate text-[12.5px] font-medium text-ink max-[359px]:text-[12px] max-[359px]:tracking-tight">{tinyCategory(c)}</span>
+          <span className="-mx-1 mt-1.5 block truncate text-[11.5px] font-medium text-ink sm:text-[12.5px]">{tinyCategory(c)}</span>
         </Link>
       ))}
     </div>

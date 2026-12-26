@@ -24,10 +24,10 @@ function PriceLine({ item, unit, className }: { item: Item; unit: string | null;
   if (item.priceType === "QUOTE") return <span className={cn("block font-bold text-ink", className)}>Sob orçamento</span>;
   return (
     <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-[1.25] tracking-[-0.02em]", className)}>
-      {item.priceType === "FROM" && <small className="text-[12.5px] font-normal tracking-normal text-fg-2">a partir de</small>}
+      {item.priceType === "FROM" && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">a partir de</small>}
       <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>{money(promo ?? item.price)}</b>
-      {promo != null && <s className="text-[12.5px] font-normal text-fg-3">{money(item.price)}</s>}
-      {unit && <small className="text-[12.5px] font-normal tracking-normal text-fg-2">{unit}</small>}
+      {promo != null && <s className="text-[11.5px] font-normal text-fg-3 sm:text-[12.5px]">{money(item.price)}</s>}
+      {unit && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">{unit}</small>}
     </span>
   );
 }
@@ -38,9 +38,9 @@ function PlusLink({ item, className }: { item: Item; className?: string }) {
     <Link
       href={storeHref(item.store.slug, "HOME", `${adds ? "add" : "p"}-${item.id}`)}
       aria-label={`${adds ? "Adicionar" : "Ver"} ${item.name}`}
-      className={cn("hit press grid size-[34px] shrink-0 place-items-center rounded-full bg-ink text-on-ink", className)}
+      className={cn("hit press grid size-[30px] shrink-0 place-items-center rounded-full bg-ink text-on-ink sm:size-[34px]", className)}
     >
-      <Plus className="size-[17px]" strokeWidth={2.2} aria-hidden />
+      <Plus className="size-[15px] sm:size-[17px]" strokeWidth={2.2} aria-hidden />
     </Link>
   );
 }
@@ -48,7 +48,7 @@ function PlusLink({ item, className }: { item: Item; className?: string }) {
 /** "Pastelaria Mms · fechada": o nome encurta, o aviso fica inteiro */
 function StoreLine({ item }: { item: Item }) {
   return (
-    <span className="mt-px flex min-w-0 text-[12.5px] leading-[1.35] text-fg-2">
+    <span className="mt-px flex min-w-0 text-[11.5px] leading-[1.35] text-fg-2 sm:text-[12.5px]">
       <span className="truncate">{item.store.name}</span>
       {closedByHours(item.store) ? <span className="shrink-0">&nbsp;· fechada</span> : item.off && <span className="shrink-0">&nbsp;· fora do horário</span>}
     </span>
@@ -74,10 +74,10 @@ export function PhotoTile({
   const { title, unit } = nameOf(item);
   return (
     <article className={cn("group relative flex min-w-0 flex-col", className)}>
-      <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press flex min-h-0 flex-1 flex-col rounded-[22px]">
-        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className={cn("w-full", ZOOM, art)} rounded="rounded-[22px]" sizes={sizes} priority={priority} />
-        <span className="mt-2 truncate text-[13.5px] font-medium leading-[1.3] text-ink sm:text-[14.5px]">{title}</span>
-        <PriceLine item={item} unit={unit} className="text-[15px] sm:text-[16px]" />
+      <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press flex min-h-0 flex-1 flex-col rounded-[19px] sm:rounded-[22px]">
+        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className={cn("w-full", ZOOM, art)} rounded="rounded-[19px] sm:rounded-[22px]" sizes={sizes} priority={priority} />
+        <span className="mt-[7px] truncate text-[12.5px] font-medium leading-[1.3] text-ink sm:text-[14.5px]">{title}</span>
+        <PriceLine item={item} unit={unit} className="text-[13.5px] sm:text-[16px]" />
         {showStore && <StoreLine item={item} />}
       </Link>
       {/* fora do link do cartão (link dentro de link não vale), por cima do canto da foto */}
@@ -92,10 +92,10 @@ export function PhotoTile({
 export function PhotoMosaic({ items }: { items: Item[] }) {
   const [big, ...rest] = items;
   return (
-    <div className="grid grid-cols-2 gap-x-3.5 gap-y-3.5 md:grid-cols-4 md:gap-x-4 md:gap-y-5">
-      <PhotoTile item={big} art="h-[clamp(210px,67vw,300px)] md:h-[372px]" sizes="(min-width: 1200px) 640px, 56vw" className="row-span-2 md:col-span-2" />
+    <div className="grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-4 md:gap-x-4 md:gap-y-5">
+      <PhotoTile item={big} art="h-[clamp(176px,54vw,250px)] md:h-[372px]" sizes="(min-width: 1200px) 640px, 56vw" className="row-span-2 md:col-span-2" />
       {rest.map((p, i) => (
-        <PhotoTile key={p.id} item={p} art="h-[clamp(88px,27.5vw,130px)] md:h-[148px]" showStore={p.store.id !== big.store.id} className={cn(i >= 2 && "max-md:hidden")} />
+        <PhotoTile key={p.id} item={p} art="h-[clamp(71px,21.5vw,106px)] md:h-[148px]" showStore={p.store.id !== big.store.id} className={cn(i >= 2 && "max-md:hidden")} />
       ))}
     </div>
   );
@@ -104,17 +104,17 @@ export function PhotoMosaic({ items }: { items: Item[] }) {
 /** Lista num cartão branco: foto pequena, nome, loja e preço */
 export function PhotoList({ items }: { items: Item[] }) {
   return (
-    <ul className="grid rounded-[24px] bg-card px-3.5 py-1 shadow-float sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2 lg:grid-cols-3">
+    <ul className="grid rounded-[20px] bg-card px-3 py-0.5 shadow-float sm:rounded-[24px] sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2 lg:grid-cols-3">
       {items.map((p, i) => {
         const { title, unit } = nameOf(p);
         return (
-          <li key={p.id} className={cn("relative flex items-center gap-3 border-line py-[11px]", i > 0 && "border-t sm:border-t-0", i >= 3 && "max-sm:hidden")}>
+          <li key={p.id} className={cn("relative flex items-center gap-2.5 border-line py-[9px] sm:gap-3 sm:py-[11px]", i > 0 && "border-t sm:border-t-0", i >= 3 && "max-sm:hidden")}>
             <Link href={storeHref(p.store.slug, "HOME", `p-${p.id}`)} className="press flex min-w-0 flex-1 items-center gap-3">
-              <ItemArt name="" imageUrl={p.imageUrl} emoji={productEmoji(p, p.store.category)} className={cn("size-[68px]", ZOOM)} rounded="rounded-[17px]" sizes="77px" />
+              <ItemArt name="" imageUrl={p.imageUrl} emoji={productEmoji(p, p.store.category)} className={cn("size-[56px] sm:size-[68px]", ZOOM)} rounded="rounded-[14px] sm:rounded-[17px]" sizes="77px" />
               <span className="grid min-w-0 flex-1">
-                <span className="truncate text-[14.5px] font-medium leading-[1.3] tracking-[-0.02em] text-ink">{title}</span>
+                <span className="truncate text-[13px] font-medium leading-[1.3] tracking-[-0.02em] text-ink sm:text-[14.5px]">{title}</span>
                 <StoreLine item={p} />
-                <PriceLine item={p} unit={unit} className="mt-0.5 text-[14.5px]" />
+                <PriceLine item={p} unit={unit} className="mt-px text-[13px] sm:mt-0.5 sm:text-[14.5px]" />
               </span>
             </Link>
             <PlusLink item={p} className="relative" />

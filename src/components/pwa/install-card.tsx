@@ -60,13 +60,13 @@ export function InstallCard({ dismissible = true, className }: { dismissible?: b
       >
         <AppIcon />
         <div className="min-w-0 flex-1">
-          <p className="text-[14.5px] font-semibold leading-snug text-ink">Instale o app Vitraa</p>
-          <p className="text-[12.5px] leading-snug text-fg-2">Abre direto da tela inicial, leve e rápido.</p>
+          <p className="text-[13.5px] font-semibold leading-snug text-ink">Instale o app Vitraa</p>
+          <p className="text-[11.5px] leading-snug text-fg-2">Abre direto da tela inicial, leve e rápido.</p>
         </div>
         <button
           type="button"
           onClick={install}
-          className="press h-9 shrink-0 rounded-full bg-coral px-4 text-[13.5px] font-semibold text-white transition-colors hover:brightness-95"
+          className="press h-8 shrink-0 rounded-full bg-coral px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:brightness-95"
         >
           Instalar
         </button>

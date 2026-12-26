@@ -246,7 +246,7 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={open && active >= 0 ? option(active).id : undefined}
-            className="absolute inset-0 size-full bg-transparent text-[16px] text-ink outline-none placeholder:text-fg-2 [&::-webkit-search-cancel-button]:hidden"
+            className="absolute inset-0 size-full bg-transparent text-[16px] text-ink outline-none placeholder:text-[14px] placeholder:text-fg-2 [&::-webkit-search-cancel-button]:hidden"
           />
           {ghost && (
             <span className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-[16px]">
