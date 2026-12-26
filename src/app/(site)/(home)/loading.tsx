@@ -1,70 +1,42 @@
-import {
-  Bone,
-  CategoryRailSkeleton,
-  ChipsSkeleton,
-  RowListSkeleton,
-  SectionTitleSkeleton,
-  SkeletonStyles,
-} from "@/components/site/discovery/skeleton";
+import { Bone, SkeletonStyles } from "@/components/site/discovery/skeleton";
 
+/** A mesma ordem e as mesmas alturas da tela, para nada pular quando ela chega */
 export default function HomeLoading() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6" aria-busy="true" aria-label="Carregando">
       <SkeletonStyles />
-      {/* celular: a mesma ordem da tela (pergunta, atalhos e categorias), para nada pular */}
-      <div className="sm:hidden">
-        <div className="flex flex-col items-center pt-3.5">
-          <Bone className="h-5 w-[min(330px,94%)] rounded-md" />
-          <Bone className="mt-2.5 h-3.5 w-[min(290px,82%)] rounded-md" />
-        </div>
-        <div className="-mr-4 mt-3.5 flex gap-2 overflow-hidden pb-2">
-          {[134, 134, 116].map((w, i) => (
-            <Bone key={i} className="h-9 shrink-0 rounded-full" style={{ width: w }} />
-          ))}
-        </div>
-        <div className="mt-3 grid grid-cols-4 gap-2">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Bone key={i} className={i < 2 ? "col-span-2 h-[68px] rounded-[16px]" : "h-[68px] rounded-[16px]"} />
-          ))}
-        </div>
-        <div className="mt-2.5 h-1.5" />
+      <div className="pt-3 md:pt-10">
+        <Bone className="mt-1 h-[22px] w-[190px] rounded-md sm:h-9 sm:w-[300px]" />
+        <Bone className="mt-2 h-[22px] w-[260px] rounded-md sm:h-9 sm:w-[420px]" />
+        <Bone className="mt-[18px] h-[46px] w-full rounded-full md:hidden" />
       </div>
-      <div className="hidden sm:block">
-        {/* banners */}
-        <div className="flex gap-3 overflow-hidden pt-1 md:pt-6">
-          <Bone className="h-[196px] w-[64%] shrink-0 rounded-[12px] lg:h-[212px] lg:w-[calc(50%-6px)]" />
-          <Bone className="h-[196px] w-[64%] shrink-0 rounded-[12px] lg:h-[212px] lg:w-[calc(50%-6px)]" />
-        </div>
-        {/* faixas */}
-        <div className="mt-4 flex gap-2 overflow-hidden">
-          {[210, 190, 170].map((w) => (
-            <Bone key={w} className="h-10 shrink-0 rounded-full" style={{ width: w }} />
-          ))}
-        </div>
-        <div className="mt-5 md:mt-8">
-          <CategoryRailSkeleton />
-        </div>
+      <div className="mt-4 grid grid-cols-5 gap-2.5 sm:mt-6 sm:max-w-[560px] lg:hidden">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="grid justify-items-center gap-2">
+            <Bone className="h-[60px] w-full rounded-[20px] sm:h-[76px]" />
+            <Bone className="h-3 w-3/4 rounded-[4px]" />
+          </div>
+        ))}
       </div>
-      {/* ofertas */}
-      <div className="mt-6 sm:mt-8 md:mt-10">
-        <SectionTitleSkeleton />
-        <div className="flex gap-3 overflow-hidden">
-          {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="w-[124px] shrink-0 sm:w-[168px]">
-              <Bone className="aspect-square w-full rounded-[12px] sm:rounded-[8px]" />
-              <Bone className="mt-2 h-4 w-20 rounded-[4px]" />
-              <Bone className="mt-1.5 h-3 w-full rounded-[4px]" />
-            </div>
-          ))}
-        </div>
+      <div className="-mr-4 mt-[18px] flex gap-2.5 overflow-hidden sm:mr-0 sm:mt-7 sm:gap-4 md:mt-9">
+        {[0, 1].map((i) => (
+          <Bone key={i} className="h-[248px] w-[calc(100%-46px)] shrink-0 rounded-[28px] sm:h-[300px] sm:w-[64%] lg:h-[320px] lg:w-[calc(50%-8px)]" />
+        ))}
       </div>
-      {/* lojas */}
-      <div className="mt-6 sm:mt-8 md:mt-10">
-        <SectionTitleSkeleton />
-        <ChipsSkeleton />
-        <div className="mt-1">
-          <RowListSkeleton />
-        </div>
+      <Bone className="mt-11 h-5 w-44 rounded-md" />
+      <div className="-mr-4 mt-3 flex gap-3 overflow-hidden sm:mr-0">
+        {Array.from({ length: 9 }, (_, i) => (
+          <div key={i} className="grid shrink-0 justify-items-center gap-2">
+            <Bone className="size-[88px] rounded-[22px] sm:size-[116px]" />
+            <Bone className="h-3 w-14 rounded-[4px]" />
+          </div>
+        ))}
+      </div>
+      <Bone className="mt-8 h-5 w-44 rounded-md" />
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Bone key={i} className="h-[230px] w-full rounded-[26px]" />
+        ))}
       </div>
     </div>
   );

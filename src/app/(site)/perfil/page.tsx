@@ -280,6 +280,7 @@ function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; user
   const ready = cards.filter((c) => c.rewards > 0).length;
   return (
     <Card
+      id="selos"
       className="rise"
       title="Cartões fidelidade"
       caption={

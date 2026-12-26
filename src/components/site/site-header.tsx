@@ -32,17 +32,19 @@ export function SiteHeader({ user, couponDot = false }: { user: SiteUser; coupon
   return (
     <HeaderShell
       mobileTop={
-        <div className="relative flex h-12 items-center justify-center px-14 pt-1">
-          {APP_BETA && <BetaBadge className="absolute left-4 top-1/2 z-20 -translate-y-1/2" />}
-          <CityPicker variant="title" />
+        <div className="relative z-20 flex h-[52px] items-center gap-2 px-4">
+          <div className="flex min-w-0 flex-1">
+            <CityPicker variant="title" />
+          </div>
+          {APP_BETA && <BetaBadge align="right" className="relative shrink-0" />}
           <Link
             href="/cupons"
             aria-label={couponDot ? "Cupons e novidades: tem cupom valendo" : "Cupons e novidades"}
-            className="hit absolute right-4 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95"
+            className="hit relative grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-float transition-transform active:scale-95"
           >
-            <Bell className="size-[17px]" strokeWidth={1.9} />
+            <Bell className="size-[18px]" strokeWidth={1.9} />
             {/* antes ficava sempre aceso, mesmo sem cupom nenhum */}
-            {couponDot && <span aria-hidden className="absolute right-[7px] top-[7px] size-2 rounded-full bg-coral ring-2 ring-card" />}
+            {couponDot && <span aria-hidden className="absolute right-[10px] top-[9px] size-2 rounded-full bg-coral ring-2 ring-card" />}
           </Link>
         </div>
       }

@@ -6,6 +6,7 @@ import type { HeroSlide } from "@/lib/queries/public";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
+import type { HeroPhoto } from "./home/photo-hero";
 
 /* ==========================================================================
    Banners promocionais estilo iFood: fundo vivo, tipografia branca enorme
@@ -25,6 +26,8 @@ export type PromoBannerData = {
   imageUrl?: string | null;
   cta?: string;
   store?: { name: string; logoUrl: string | null; brandColor: string };
+  /** foto grande de um produto (topo do Início), no lugar da arte do banner */
+  photo?: HeroPhoto;
   /** anúncio pago: registra impressão/clique */
   ad?: { storeId: string; promotionId: string; source: EventSource };
 };

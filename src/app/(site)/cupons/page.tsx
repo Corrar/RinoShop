@@ -154,7 +154,7 @@ export default async function CouponsPage(props: PageProps<"/cupons">) {
       </div>
 
       {(chips.length > 1 || activeCat) && (
-        <div className="sticky top-[var(--site-header-h,104px)] z-30 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md sm:-mx-6 sm:px-6 sm:pb-3 sm:pt-3 md:top-[var(--site-header-h,72px)]">
+        <div className="sticky top-[var(--site-header-h,108px)] z-30 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md sm:-mx-6 sm:px-6 sm:pb-3 sm:pt-3 md:top-[var(--site-header-h,72px)]">
           <CategoryChips
             categories={chips}
             active={categoria}

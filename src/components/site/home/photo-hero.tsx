@@ -1,0 +1,73 @@
+import { StoreLogo } from "@/components/brand/store-visuals";
+import { UploadedImage } from "@/components/ui/uploaded-image";
+import { Emoji } from "@/components/brand/emoji";
+import { money } from "@/lib/format";
+import { photoLabel, splitUnit } from "@/lib/home-shelves";
+import type { ProductTileData } from "@/lib/queries/public";
+import { productEmoji } from "@/lib/visuals";
+import { unknownHours } from "@/lib/hours";
+import type { PromoBannerData } from "../promo-banner";
+import { storeHref } from "../item-href";
+
+/** Foto grande do topo: o produto enche o cartão e a plaquinha de vidro diz o que é, quanto custa e se dá para pedir agora */
+export type HeroPhoto = {
+  imageUrl: string;
+  name: string;
+  price: string;
+  /** "Aberta agora", "Abre amanhã, 18:00" ou o nome da loja (sem horário informado) */
+  when: string;
+  emoji: string;
+  store: { name: string; logoUrl: string | null; brandColor: string };
+};
+
+export function photoToBanner(p: ProductTileData): PromoBannerData {
+  const { title, unit } = splitUnit(photoLabel(p));
+  const value = money(p.promoPrice ?? p.price) + (unit ? ` ${unit}` : "");
+  const when = p.store.open ? "Aberta agora" : unknownHours(p.store) ? p.store.name : p.store.openLabel.replace(" às ", ", ");
+  return {
+    id: `foto-${p.id}`,
+    href: storeHref(p.store.slug, "HOME", `p-${p.id}`),
+    title: `${title}, ${p.store.name}`,
+    bg: p.store.brandColor,
+    emoji: "",
+    photo: {
+      imageUrl: p.imageUrl!,
+      name: title,
+      price: p.priceType === "QUOTE" ? "Sob orçamento" : p.priceType === "FROM" ? `desde ${value}` : value,
+      when,
+      emoji: productEmoji(p, p.store.category),
+      store: { name: p.store.name, logoUrl: p.store.logoUrl, brandColor: p.store.brandColor },
+    },
+  };
+}
+
+export function PhotoHeroArt({ photo: p, priority }: { photo: HeroPhoto; priority?: boolean }) {
+  return (
+    <span className="absolute inset-0 block bg-sunken">
+      <UploadedImage
+        src={p.imageUrl}
+        alt=""
+        sizes="(min-width: 1024px) 580px, (min-width: 640px) 64vw, 86vw"
+        priority={priority}
+        className="scale-[1.06] object-cover transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.09] motion-reduce:transition-none"
+        fallback={
+          <span aria-hidden className="absolute inset-x-0 bottom-[72px] top-0 grid place-items-center text-[110px] leading-none">
+            <Emoji char={p.emoji} />
+          </span>
+        }
+      />
+      <span className="absolute inset-x-2.5 bottom-2.5 flex h-[62px] items-center gap-2.5 rounded-[21px] bg-card/90 px-2.5 backdrop-blur-xl sm:inset-x-3.5 sm:bottom-3.5 sm:h-[68px] sm:rounded-[24px] sm:px-3.5">
+        <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={40} />
+        <span className="grid min-w-0 flex-1 leading-[1.3]">
+          <b className="truncate text-[15px] font-semibold tracking-[-0.025em] text-ink sm:text-[16px]">{p.name}</b>
+          <span className="truncate text-[12.5px] text-fg-2 sm:text-[13.5px]">
+            <b className="font-bold text-ink">{p.price}</b> · {p.when}
+          </span>
+        </span>
+        <span aria-hidden className="grid h-[38px] shrink-0 place-items-center rounded-full bg-ink px-[17px] text-[13.5px] font-semibold text-on-ink max-[359px]:hidden">
+          Ver
+        </span>
+      </span>
+    </span>
+  );
+}

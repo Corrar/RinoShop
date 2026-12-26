@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PromoBannerArt, type PromoBannerData } from "./promo-banner";
+import { PhotoHeroArt } from "./home/photo-hero";
 import { track, trackImpressionOnce } from "./track";
 
 const AUTO_MS = 5500;
@@ -24,10 +25,13 @@ const subscribeReduced = (cb: () => void) => {
 export function HeroCarousel({
   banners,
   label = "Destaques",
+  look = "banner",
   className,
 }: {
   banners: PromoBannerData[];
   label?: string;
+  /** "photo": cartões altos do topo do Início */
+  look?: "banner" | "photo";
   className?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -147,13 +151,14 @@ export function HeroCarousel({
             href={b.href}
             onClick={() => b.ad && track({ storeId: b.ad.storeId, type: "AD_CLICK", source: b.ad.source, refId: b.ad.promotionId })}
             className={cn(
-              "press group relative block h-[140px] shrink-0 snap-start overflow-hidden rounded-[16px] sm:h-[196px] lg:h-[212px]",
-              banners.length > 1 ? "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-full",
+              "press group relative block shrink-0 snap-start overflow-hidden",
+              look === "photo" ? "h-[248px] rounded-[28px] shadow-float max-[359px]:h-[224px] sm:h-[300px] lg:h-[320px]" : "h-[140px] rounded-[16px] sm:h-[196px] lg:h-[212px]",
+              banners.length === 1 ? "w-full" : look === "photo" ? "w-[calc(100%-30px)] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]",
             )}
             aria-roledescription="slide"
             aria-label={`${i + 1} de ${banners.length}: ${b.title}${b.ad ? " (patrocinado)" : ""}`}
           >
-            <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} />
+            {b.photo ? <PhotoHeroArt photo={b.photo} priority={i === 0} /> : <PromoBannerArt banner={b} sponsored={Boolean(b.ad)} />}
           </Link>
         ))}
       </div>

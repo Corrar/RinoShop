@@ -13,13 +13,13 @@ import { storeZone } from "@/lib/store-zone";
 import { brokenCombos } from "@/lib/combo-server";
 import { EVENT_SOURCES, type AdType, type EventSource } from "@/lib/constants";
 import { normalize, splitTags } from "@/lib/utils";
-import { getTopProducts } from "./product-tiles";
+import { getPhotoTiles } from "./product-tiles";
 export { listingStoreWhere };
 export { recordStoreView } from "./store-views";
 
 export type { DealData, ProductTileData } from "./product-tiles";
 export { getDailyDeals, TOP_DAYS, getProductExtras } from "./product-tiles";
-export { getTopProducts };
+export { getPhotoTiles };
 import type { CategoryLite } from "./category-lite";
 export type { CategoryLite };
 /* ==========================================================================
@@ -425,36 +425,25 @@ export function storeQuality(s: StoreCardData) {
 }
 
 export async function getHomeData() {
-  // home enxuta: o "Top 10" já completa com as promoções das lojas (sem "Ofertas do dia" à parte)
-  const [slides, featured, categories, stores, coupons, top] = await Promise.all([
+  const city = await currentCity();
+  const [slides, featured, categories, stores, coupons, photos] = await Promise.all([
     getHeroSlides(),
     getFeaturedStores(),
     getCategories(),
     getAllStoreCards(),
-    // todos os cupons: o total do "N cupons" bate com /cupons; a vitrine mostra 12
+    // todos os cupons: o total do "Ver os N" bate com /cupons
     getActiveCoupons(200),
-    getTopProducts(10),
+    getPhotoTiles(city),
   ]);
-  const byQuality = [...stores].sort((a, b) => storeQuality(b) - storeQuality(a));
-  const openNow = byQuality.filter((s) => s.open);
-  const topRated = [...stores]
-    .filter((s) => s.ratingCount >= 2)
-    .sort((a, b) => b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount);
-  const newest = [...stores].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const delivery = byQuality.filter((s) => s.deliveryAvailable);
   return {
     slides,
     featured,
-    top,
+    /** todos os produtos com foto (a vitrine escolhe em lib/home-shelves) */
+    photos,
     /** todas as lojas visíveis, já ordenadas por qualidade (lista principal) */
-    stores: byQuality,
+    stores: [...stores].sort((a, b) => storeQuality(b) - storeQuality(a)),
     categories: categories.filter((c) => c.count > 0),
-    coupons: coupons.slice(0, 12),
-    counts: { stores: stores.length, open: openNow.length, delivery: delivery.length, coupons: coupons.length },
-    openNow: openNow.slice(0, 12),
-    topRated: topRated.slice(0, 12),
-    newest: newest.slice(0, 12),
-    delivery: delivery.slice(0, 12),
+    coupons,
   };
 }
 

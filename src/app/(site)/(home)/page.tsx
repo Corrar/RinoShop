@@ -1,21 +1,32 @@
-import { currentCity } from "@/lib/city";
-import { SERVED_CITIES } from "@/lib/served-cities";
-import { CityJump } from "@/components/site/city-jump";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
+import { currentCity } from "@/lib/city";
+import { benefitLine } from "@/lib/coupon-benefit";
+import { getHomePersonal } from "@/lib/home-personal";
+import { personalOrEmpty } from "@/lib/home-personal-rules";
+import { buildHomeShelves, shelfText, spread } from "@/lib/home-shelves";
+import { getUserLoyaltyCards } from "@/lib/loyalty-server";
 import { applyStoreFilters, getFavoriteStores, getHomeData } from "@/lib/queries/public";
+import { jsonLdText } from "@/lib/seo";
+import { siteJsonLd } from "@/lib/seo-site";
+import { SERVED_CITIES } from "@/lib/served-cities";
+import { siteUrl } from "@/lib/site";
+import { cn } from "@/lib/utils";
+import { InstallCard } from "@/components/pwa/install-card";
+import { shortCategoryName } from "@/components/site/category-grid";
+import { CityJump } from "@/components/site/city-jump";
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { heroToBanner } from "@/components/site/promo-banner";
-import { CategoryTiles, shortCategoryName } from "@/components/site/category-grid";
+import { SearchBox, SearchBoxFromUrl } from "@/components/site/search-box";
 import { greeting } from "@/components/site/site-header";
 import { StoreCard } from "@/components/site/store-card";
-import { Rail, SectionHeader, chip } from "@/components/site/bits";
-import { ProductTile, TopTenCover } from "@/components/site/discovery/product-tile";
-import { TagTabs } from "@/components/site/discovery/tag-tabs";
-import { FavoriteRail } from "@/components/site/discovery/favorite-rail";
-import { FilterBar } from "@/components/site/discovery/filter-bar";
-import { LIST_STEP, StoreList } from "@/components/site/discovery/store-list";
+import { Rail } from "@/components/site/bits";
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
+import { FilterBar } from "@/components/site/discovery/filter-bar";
+import { LIST_STEP } from "@/components/site/discovery/store-list";
+import { TagTabs } from "@/components/site/discovery/tag-tabs";
 import {
   NO_FILTERS,
   activeFilterCount,
@@ -25,35 +36,64 @@ import {
   writeFilters,
   type DiscoveryFilters,
 } from "@/components/site/discovery/filters";
-import { cn } from "@/lib/utils";
-import { Bike, Clock3, Heart, TicketPercent } from "lucide-react";
-import { InstallCard } from "@/components/pwa/install-card";
-import { getHomePersonal } from "@/lib/home-personal";
-import { personalOrEmpty } from "@/lib/home-personal-rules";
-import { LiveOrderCard } from "@/components/site/home/live-order-card";
-import { ReorderRail } from "@/components/site/home/reorder-rail";
-import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
 import { CartWaitingCard } from "@/components/site/home/cart-waiting-card";
-import type { Metadata } from "next";
-import { jsonLdText } from "@/lib/seo";
-import { siteJsonLd } from "@/lib/seo-site";
-import { siteUrl } from "@/lib/site";
+import { CouponTickets } from "@/components/site/home/coupon-tickets";
+import { DeviceLiveOrders } from "@/components/site/home/device-live-orders";
+import { HomeHeading } from "@/components/site/home/heading";
+import { HomeCategories } from "@/components/site/home/home-categories";
+import { LiveOrderCard } from "@/components/site/home/live-order-card";
+import { photoToBanner } from "@/components/site/home/photo-hero";
+import { PhotoList, PhotoMosaic, PhotoTile } from "@/components/site/home/photo-product";
+import { PhotoTypes } from "@/components/site/home/photo-types";
+import { QuickPills, type QuickPill } from "@/components/site/home/quick-pills";
+import { StoreShowcase } from "@/components/site/home/store-showcase";
 
 // filtros (?cat=, ?ordem=…) são a mesma página: o Google indexa só a raiz
 export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** espaço entre as seções */
+const GAP = "mt-7 sm:mt-9 md:mt-12";
+const COUPONS_MAX = 8;
 
 export default async function HomePage(props: PageProps<"/">) {
   const sp = await props.searchParams;
   const f = readFilters(sp);
   const catParam = one(sp, "cat").slice(0, 60) || null;
   const [data, user, city] = await Promise.all([getHomeData(), getCurrentUser(), currentCity()]);
-  // com login: favoritas, pedido em andamento e "Peça de novo" (dado da pessoa, fora do cache público)
-  const [favorites, personal] = user
-    ? await Promise.all([getFavoriteStores(user.id), personalOrEmpty(getHomePersonal(user.id, city))])
-    : [[], { live: [], reorders: [] }];
-  const reorderStoreIds = new Set(personal.reorders.map((r) => r.store.id));
-  const favoriteRail = favorites.filter((s) => !reorderStoreIds.has(s.id));
-  const favoriteIds = user ? favorites.map((s) => s.id) : undefined;
+  // com login: favoritas, selos, pedido em andamento e "Repetir pedido" (dado da pessoa, fora do cache público)
+  const [favorites, personal, stamps] = user
+    ? await Promise.all([getFavoriteStores(user.id), personalOrEmpty(getHomePersonal(user.id, city)), getUserLoyaltyCards(user.id)])
+    : [[], { live: [], reorders: [] }, []];
+
+  const home = buildHomeShelves(data.photos);
+  const banners = [...data.slides.map((s) => heroToBanner(s)), ...home.hero.map(photoToBanner)];
+
+  // cupom de entrega grátis em loja que não entrega não serve para nada: não vai para a vitrine
+  const delivers = new Set(data.stores.filter((s) => s.deliveryAvailable).map((s) => s.id));
+  const usable = data.coupons
+    .filter((c) => c.discountType !== "FREE_DELIVERY" || delivers.has(c.store.id))
+    .sort((a, b) => benefitRank(b.discountType) - benefitRank(a.discountType));
+  const coupons = spread(usable, (c) => c.store.id).slice(0, COUPONS_MAX);
+  const benefits = new Map<string, string>();
+  for (const c of usable) if (!benefits.has(c.store.id)) benefits.set(c.store.id, benefitLine(c));
+  // cada tíquete com uma foto diferente da loja
+  const taken = new Map<string, number>();
+  const couponPhotos = new Map(
+    coupons.map((c) => {
+      const i = taken.get(c.store.id) ?? 0;
+      taken.set(c.store.id, i + 1);
+      const own = home.byStore.get(c.store.id) ?? [];
+      // do fim para o começo: a primeira é a foto grande da capa, lá embaixo
+      return [c.id, own.length ? own[own.length - 1 - (i % own.length)].imageUrl : null] as const;
+    }),
+  );
+
+  const last = personal.reorders[0];
+  const pills = [
+    favorites.length > 0 && { href: "/favoritos", emoji: "❤️", label: "Favoritas" },
+    stamps.length > 0 && { href: "/perfil#selos", emoji: "🎁", label: "Meus selos" },
+    last && { href: personal.reorders.length === 1 ? `/loja/${last.store.slug}?pedido=${last.orderId}&from=HOME` : "/pedidos", emoji: "🧾", label: "Repetir pedido" },
+  ].filter(Boolean) as QuickPill[];
 
   // abas "Explorar | Restaurantes | Lanches…" filtram a lista por categoria sem sair da home
   const cat = data.categories.some((c) => c.slug === catParam) ? catParam : null;
@@ -62,34 +102,23 @@ export default async function HomePage(props: PageProps<"/">) {
     toStoreFilters(f),
   );
   const filtered = activeFilterCount(f) > 0 || Boolean(cat);
+  // no celular os filtros só aparecem quando a pessoa toca em "Filtrar"
+  const filtering = filtered || one(sp, "filtrar") === "1";
   // cidade ainda sem lojas: convida a ver a outra cidade atendida (e esconde filtros que não filtram nada)
-  const emptyCity = data.counts.stores === 0;
+  const emptyCity = data.stores.length === 0;
   const otherCity = emptyCity ? (SERVED_CITIES.find((c) => c.slug !== city.slug) ?? null) : null;
   // a lista mostra 12 lojas por vez ("Ver mais lojas" pede mais 12)
   const shown = Math.min(500, Math.max(LIST_STEP, Number.parseInt(one(sp, "lojas"), 10) || LIST_STEP));
-  const href = (patch: Partial<DiscoveryFilters> & { cat?: string | null }) => {
-    const qs = writeFilters(new URLSearchParams(), { ...f, ...patch });
+  const href = (patch: Partial<DiscoveryFilters> & { cat?: string | null }, extra?: Record<string, string>) => {
+    const qs = writeFilters(new URLSearchParams(extra), { ...f, ...patch });
+    if (filtering && !extra?.filtrar) qs.set("filtrar", "1");
     const c = "cat" in patch ? patch.cat : cat;
     if (c) qs.set("cat", c);
     const q = qs.toString();
     return q ? `/?${q}#lojas` : "/#lojas";
   };
   const hrefFor = (patch: Partial<DiscoveryFilters>) => href(patch);
-
-  // "Lojas em destaque": só as patrocinadas (HOME_FEATURED); as outras já estão na lista logo abaixo
-  const highlights = data.featured.map((p) => ({ store: p.store, promotionId: p.promotionId as string | null })).slice(0, 10);
-
-  const freeDelivery = data.stores.filter((s) => s.deliveryAvailable && s.deliveryFee === 0).length;
-  // atalhos em pílula logo abaixo do título (como "Reunião do dia" no fivebot)
-  const shortcuts = [
-    data.counts.open > 0 && { href: hrefFor({ aberto: true }), icon: <Clock3 />, label: "Abertas agora" },
-    freeDelivery > 0 && { href: hrefFor({ gratis: true }), icon: <Bike />, label: "Entrega grátis" },
-    data.counts.coupons > 0 && { href: "/cupons", icon: <TicketPercent />, label: `${data.counts.coupons} cupons` },
-    user && favorites.length > 0 && { href: "/favoritos", icon: <Heart />, label: "Favoritas" },
-  ].filter(Boolean) as { href: string; icon: React.ReactNode; label: string }[];
-
   const first = user?.name.split(" ")[0];
-  const open = data.counts.open;
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
@@ -100,58 +129,27 @@ export default async function HomePage(props: PageProps<"/">) {
           Sua conta foi excluída. Obrigado por ter usado o Vitraa.
         </p>
       )}
-      {/* TOPO: pergunta grande em cinza com a palavra-chave em preto */}
-      <section className="rise pt-3 text-center sm:pt-5 md:pt-10 lg:pt-12" aria-labelledby="home-title">
-        <h1
-          id="home-title"
-          className="mx-auto text-[21px] font-bold leading-[1.15] tracking-[-0.04em] text-muted sm:max-w-[16ch] sm:text-[34px] sm:leading-[1.02] sm:tracking-[-0.05em] md:mt-6 md:text-[52px]"
-        >
-          {greeting()}
-          {first ? `, ${first}` : ""}. O que {first ? "você" : "a Região"} <span className="text-ink">pede</span> hoje?
-        </h1>
-        <p className="mx-auto mt-1 max-w-[46ch] text-[13px] text-fg-2 sm:mt-3 sm:max-w-[40ch] sm:text-[14px] md:text-[15px]">
-          {open > 0 ? (
-            <>
-              {open === 1 ? "Há " : "São "}
-              <b className="font-semibold text-ink">{open}</b> {open === 1 ? "loja aberta" : "lojas abertas"} agora
-            </>
-          ) : data.counts.stores === 0 ? (
-            <>Ainda não temos lojas em {city.name}</>
-          ) : (
-            <>
-              <b className="font-semibold text-ink">{data.counts.stores}</b> {data.counts.stores === 1 ? "loja" : "lojas"} na Região
-            </>
-          )}
-          {data.counts.coupons > 0 ? (
-            <>
-              {" "}
-              e <b className="font-semibold text-ink">{data.counts.coupons}</b> {data.counts.coupons === 1 ? "cupom" : "cupons"} pra usar.
-            </>
-          ) : (
-            "."
-          )}
-        </p>
-        {shortcuts.length > 0 && (
-          <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:mt-5 sm:flex-wrap sm:justify-center sm:px-0 md:mt-7">
-            {shortcuts.map((s) => (
-              <Link key={s.href} href={s.href} className={cn(chip(), "pl-3 pr-3.5 sm:h-10 sm:pl-3.5 sm:pr-4 font-medium text-ink max-sm:first:ml-auto max-sm:last:mr-auto")}>
-                <span aria-hidden className="text-coral [&>svg]:size-4 sm:[&>svg]:size-[18px]">
-                  {s.icon}
-                </span>
-                {s.label}
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
 
-      {/* SACOLA ESPERANDO: a sacola deste aparelho, com ou sem login */}
-      <CartWaitingCard className="rise mt-3 sm:mt-5 md:mt-7" />
+      {/* TOPO: saudação em cinza com a palavra-chave em preto e, no celular, a busca logo embaixo */}
+      <section className="relative z-20 pt-3 md:pt-10" aria-labelledby="home-title">
+        <h1 id="home-title" className="text-[26px] font-semibold leading-[1.16] tracking-[-0.045em] text-muted max-[359px]:text-[23px] sm:text-[36px] md:text-[48px] md:leading-[1.06]">
+          <span className="line-clamp-1 break-all">
+            {greeting()}
+            {first ? `, ${first}` : ""}.
+          </span>
+          O que {first ? "você" : "a Região"} <b className="font-bold text-ink">pede</b> hoje?
+        </h1>
+        <div className="mt-3.5 md:hidden">
+          <Suspense fallback={<SearchBox variant="page" placeholder="Busque por item ou loja" />}>
+            <SearchBoxFromUrl variant="page" placeholder="Busque por item ou loja" />
+          </Suspense>
+        </div>
+      </section>
 
       {/* PEDIDO EM ANDAMENTO: com login vem da conta; sem login, dos pedidos deste aparelho */}
       {user ? (
         personal.live.length > 0 && (
-          <section className="rise mx-auto mt-3 grid max-w-xl gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
+          <section className="rise mt-4 grid max-w-xl gap-2 sm:mt-5 sm:gap-2.5 md:mt-7" aria-label="Pedido em andamento">
             {personal.live.map((o) => (
               <LiveOrderCard
                 key={o.id}
@@ -170,82 +168,99 @@ export default async function HomePage(props: PageProps<"/">) {
           </section>
         )
       ) : (
-        <DeviceLiveOrders className="rise mt-3 sm:mt-5 md:mt-7" />
+        <DeviceLiveOrders className="rise mt-4 sm:mt-5 md:mt-7" />
       )}
+
+      {/* SACOLA ESPERANDO: a sacola deste aparelho, com ou sem login */}
+      <CartWaitingCard className="rise mt-4 sm:mt-5 md:mt-7" />
 
       {/* CATEGORIAS (no lg+ elas ficam na barra lateral) */}
-      <section className="rise mt-3 sm:mt-6 md:mt-10 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
-        <CategoryTiles categories={data.categories} />
-      </section>
-
-      {/* PEÇA DE NOVO (pedidos da conta): antes dos banners, é o que quem volta mais quer */}
-      {personal.reorders.length > 0 && (
-        <section className="reveal mt-6 sm:mt-8 md:mt-10">
-          <SectionHeader title="Peça de novo" caption="A sacola volta montada" href="/pedidos" linkLabel="Meus pedidos" />
-          <ReorderRail items={personal.reorders} />
+      {data.categories.length > 0 && (
+        <section className="rise mt-4 sm:mt-6 lg:hidden" style={{ "--d": 1 } as React.CSSProperties} aria-label="Categorias">
+          <HomeCategories categories={data.categories} />
         </section>
       )}
 
-      {/* BANNERS PAGOS (HOME_HERO) */}
-      {data.slides.length > 0 && (
-        <section className="rise mt-6 sm:mt-8 md:mt-10" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
-          <HeroCarousel banners={data.slides.map((s) => heroToBanner(s))} label="Destaques patrocinados" />
+      {/* FOTOS GRANDES: anúncios pagos primeiro (com "Patrocinado"), depois uma foto por loja */}
+      {banners.length > 0 && (
+        <section className="rise mt-[18px] sm:mt-7 md:mt-9" style={{ "--d": 2 } as React.CSSProperties} aria-label="Destaques">
+          <HeroCarousel banners={banners} look="photo" label="Destaques" />
         </section>
       )}
 
-      {/* TOP 10 (mais pedidos pelo WhatsApp; completa com destaques das lojas) */}
-      {data.top.items.length >= 4 && (
-        <section className="reveal mt-6 sm:mt-8 md:mt-10">
-          <SectionHeader
-            title={data.top.ranked >= 3 ? "Top 10 mais pedidos" : "Top 10 da Região"}
-            caption={data.top.ranked >= 3 ? `O que ${city.name} mais pediu nos últimos 30 dias` : "Os destaques e as promoções das lojas"}
+      {home.types.length > 0 && (
+        <section className={cn(banners.length > 1 ? "mt-[18px] sm:mt-7" : GAP)} aria-label="Escolha pela foto">
+          <HomeHeading before="Escolha pela" word="foto" />
+          <PhotoTypes types={home.types} />
+        </section>
+      )}
+
+      {coupons.length > 0 && (
+        <section className={GAP} aria-label="Cupons para usar">
+          <HomeHeading
+            before="Cupons para"
+            word="usar"
+            href="/cupons"
+            linkLabel={data.coupons.length > 1 ? `Ver os ${data.coupons.length}` : "Ver tudo"}
+            linkContext="cupons"
           />
-          <Rail>
-            <TopTenCover real={data.top.ranked >= 3} />
-            {data.top.items.map((p, i) => (
-              <ProductTile key={p.id} item={p} rank={i + 1} />
-            ))}
-          </Rail>
+          <CouponTickets coupons={coupons} photos={couponPhotos} />
         </section>
       )}
 
-      {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado).
-          Fica abaixo da primeira tela: o navegador só libera a instalação depois de
-          carregar, e o cartão surgindo no topo empurrava a página (layout shift). */}
-      <InstallCard className="mt-6 sm:mt-8 md:hidden" />
+      {pills.length > 0 && (
+        <div className="mt-4 sm:mt-6">
+          <QuickPills pills={pills} />
+        </div>
+      )}
+
+      {/* PRATELEIRAS POR FOTO: trilho, mosaico e lista se revezam */}
+      {home.shelves.map((s, i) => (
+        <section key={s.key} className={cn("reveal", GAP)} aria-label={shelfText(s.title)}>
+          <HomeHeading {...s.title} href={s.more ? `/vitrine/${s.key}` : undefined} linkContext={shelfText(s.title)} />
+          {s.layout === "rail" ? (
+            <Rail className="gap-3 sm:gap-4">
+              {s.items.map((p) => (
+                <PhotoTile key={p.id} item={p} art="h-[138px] sm:h-[184px]" className="w-[150px] shrink-0 snap-start sm:w-[200px]" />
+              ))}
+            </Rail>
+          ) : s.layout === "mosaic" ? (
+            <PhotoMosaic items={s.items} />
+          ) : (
+            <PhotoList items={s.items} />
+          )}
+          {/* CONVITE: INSTALAR O APP (só celular/Chrome; some depois de instalado). Longe do topo: o
+              navegador só libera a instalação depois de carregar, e o cartão surgindo empurrava a página. */}
+          {i === 0 && <InstallCard className="mt-6 md:hidden" />}
+        </section>
+      ))}
+      {home.shelves.length === 0 && <InstallCard className="mt-6 md:hidden" />}
 
       {/* LOJAS EM DESTAQUE (só patrocinadas) */}
-      {highlights.length > 0 && (
-        <section className="reveal mt-6 sm:mt-8 md:mt-10">
-          <SectionHeader title="Lojas em destaque" caption="Patrocinadas" />
-          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[max(42%,152px)] grid-flow-col grid-rows-2 gap-2 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:gap-2.5 sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:px-0 md:grid-cols-4 lg:grid-cols-5">
-            {highlights.map((h) => (
-              <StoreCard
-                key={h.store.id}
-                store={h.store}
-                from="HOME"
-                sponsored={Boolean(h.promotionId)}
-                promotionId={h.promotionId}
-                className="snap-start"
-              />
+      {data.featured.length > 0 && (
+        <section className={cn("reveal", GAP)} aria-label="Lojas em destaque, patrocinadas">
+          <HomeHeading before="Lojas em" word="destaque" after={<small className="text-[12.5px] font-normal tracking-normal text-fg-2">patrocinadas</small>} />
+          <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[max(42%,152px)] grid-flow-col gap-2 overflow-x-auto scroll-px-4 px-4 pb-3 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:gap-2.5 sm:px-0 md:grid-cols-4 lg:grid-cols-5">
+            {data.featured.slice(0, 10).map((p) => (
+              <StoreCard key={p.store.id} store={p.store} from="HOME" sponsored promotionId={p.promotionId} className="snap-start" />
             ))}
           </div>
         </section>
       )}
 
-      {/* SUAS FAVORITAS (logado; sem as que já estão em Peça de novo) */}
-      {favoriteRail.length > 0 && (
-        <section className="reveal mt-6 sm:mt-8 md:mt-10">
-          <SectionHeader title="Suas favoritas" href="/favoritos" />
-          <FavoriteRail stores={favoriteRail.slice(0, 16)} />
-        </section>
-      )}
-
-      {/* LISTA PRINCIPAL */}
-      <section id="lojas" className="mt-6 scroll-mt-[calc(var(--site-header-h,64px)+8px)] sm:mt-8 md:mt-10">
-        <SectionHeader title="Lojas" className="!mb-0" />
+      {/* TODAS AS LOJAS */}
+      <section id="lojas" className={cn("scroll-mt-[calc(var(--site-header-h,64px)+8px)]", GAP)} aria-label={`Lojas de ${city.name}`}>
+        <HomeHeading
+          before="Lojas de"
+          word={city.name}
+          href={emptyCity ? undefined : filtering ? "/#lojas" : "/?filtrar=1#lojas"}
+          linkLabel={filtering ? "Fechar filtros" : "Filtrar"}
+          scroll={false}
+          className="md:[&>a]:hidden"
+        />
         {!(emptyCity && !filtered) && (
           <FilterBar
+            className={cn("mb-1", !filtering && "max-md:hidden")}
             filters={f}
             hrefFor={hrefFor}
             count={list.length}
@@ -270,17 +285,13 @@ export default async function HomePage(props: PageProps<"/">) {
           />
         )}
         {list.length > 0 ? (
-          <StoreList
+          <StoreShowcase
             stores={list}
-            from="HOME"
-            favoriteIds={favoriteIds ?? []}
+            photos={home.byStore}
+            benefits={benefits}
+            favoriteIds={favorites.map((s) => s.id)}
             limit={shown}
-            moreHref={(next) => {
-              const qs = writeFilters(new URLSearchParams(), f);
-              if (cat) qs.set("cat", cat);
-              qs.set("lojas", String(next));
-              return `/?${qs}#lojas`;
-            }}
+            moreHref={href({}, { lojas: String(shown + LIST_STEP) })}
           />
         ) : (
           <IllustratedEmpty
@@ -314,3 +325,6 @@ export default async function HomePage(props: PageProps<"/">) {
     </div>
   );
 }
+
+/** o cupom que chama mais atenção vem antes (e vira a linha verde da loja): porcentagem > valor > entrega > brinde */
+const benefitRank = (type: string) => ["GIFT", "FREE_DELIVERY", "FIXED", "PERCENT"].indexOf(type);
