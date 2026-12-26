@@ -12,7 +12,7 @@ const { QuoteTracker } = await import("@/components/site/quote/quote-tracker");
 const { LIVE_EVERY_MS, newest, readQuote, startLive } = await import("@/components/site/quote/quote-live");
 const { DeviceQuotes, QuoteSection, UnlessDeviceQuotes, deviceQuotes } = await import("@/components/site/quote/quote-list");
 const { myQuotesStore, rememberQuote } = await import("@/components/site/quote/my-quotes");
-const { holdBack } = await import("@/components/quote/quote-photos");
+const { holdBack } = await import("@/lib/sheet-history");
 const { sheetEntryDepth } = await import("@/lib/sheet-history");
 
 const nbsp = (s: string) => s.replace(/\u00a0/g, " ");

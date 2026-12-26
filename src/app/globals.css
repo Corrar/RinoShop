@@ -1934,6 +1934,8 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   animation: nav-loading-in 320ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
 }
 .nav-loading[data-leaving] {
+  /* a página já chegou: o toque vale nela, não na tela que está sumindo */
+  pointer-events: none;
   animation: nav-loading-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 .nav-loading[data-leaving] .nav-loading-stack {
@@ -1982,7 +1984,9 @@ html[data-splash]:not([data-splash-out]) .onboard * {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+/* --de: o ponto em que a tela estava quando a página chegou (nav-progress.tsx) */
 @keyframes nav-loading-out {
+  from { opacity: var(--de, 1); }
   to { opacity: 0; }
 }
 @keyframes nav-loading-rise {

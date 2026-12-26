@@ -149,6 +149,8 @@ function SidebarUser({ user }: { user: SiteUser }) {
   const pathname = usePathname();
   const ref = useRef<HTMLDivElement>(null);
   const [openAt, setOpenAt] = useState<string | null>(null);
+  // trocou de página: fecha de vez (guardado, o menu abriria sozinho na volta para cá)
+  if (openAt !== null && openAt !== pathname) setOpenAt(null);
   const open = openAt === pathname;
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { cancelNavProgress } from "./nav-progress";
 
 const MESSAGE = "Você tem alterações não salvas. Sair desta tela e perder o que mudou?";
 
@@ -16,19 +17,7 @@ export function useUnsavedGuard(dirty: boolean, { samePage = false }: { samePage
   useEffect(() => {
     if (!dirty) return;
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = (e.target as Element | null)?.closest?.("a[href]");
-      if (!(a instanceof HTMLAnchorElement) || a.target === "_blank" || a.hasAttribute("download")) return;
-      const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin) return;
-      // âncora na mesma página (ex.: #horarios) não sai da tela
-      if (url.pathname === location.pathname && (samePage || url.search === location.search)) return;
-      if (!window.confirm(MESSAGE)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
+    const onClick = (e: MouseEvent) => askBeforeLeaving(e, samePage);
     window.addEventListener("beforeunload", onUnload);
     // captura: roda antes do onClick do <Link>, que respeita o preventDefault
     document.addEventListener("click", onClick, true);
@@ -37,4 +26,21 @@ export function useUnsavedGuard(dirty: boolean, { samePage = false }: { samePage
       document.removeEventListener("click", onClick, true);
     };
   }, [dirty, samePage]);
+}
+
+/** link do app tocado com alterações por salvar: Cancelar para o clique, e ninguém está saindo */
+export function askBeforeLeaving(e: MouseEvent, samePage: boolean) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = (e.target as Element | null)?.closest?.("a[href]");
+  if (!(a instanceof HTMLAnchorElement) || a.target === "_blank" || a.hasAttribute("download")) return;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin) return;
+  // âncora na mesma página (ex.: #horarios) não sai da tela
+  if (url.pathname === location.pathname && (samePage || url.search === location.search)) return;
+  if (window.confirm(MESSAGE)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  // o toque já tinha avisado que uma página vinha (nav-progress ouve antes): sem isto, a tela de
+  // carregamento cobria o formulário por 45 segundos
+  cancelNavProgress();
 }
