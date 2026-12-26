@@ -6,6 +6,7 @@ import { benefitLine, benefitRule, benefitValue } from "@/lib/coupon-benefit";
 import { getHomePersonal } from "@/lib/home-personal";
 import { personalOrEmpty } from "@/lib/home-personal-rules";
 import { buildHomeShelves, shelfText, spread } from "@/lib/home-shelves";
+import { stampsBadge } from "@/lib/loyalty";
 import { getUserLoyaltyCards } from "@/lib/loyalty-server";
 import { applyStoreFilters, getFavoriteStores, getHomeData } from "@/lib/queries/public";
 import { jsonLdText } from "@/lib/seo";
@@ -44,7 +45,7 @@ import { LiveOrderCard } from "@/components/site/home/live-order-card";
 import { photoToBanner } from "@/components/site/home/photo-hero";
 import { PhotoList, PhotoMosaic, PhotoTile } from "@/components/site/home/photo-product";
 import { PhotoTypes } from "@/components/site/home/photo-types";
-import { QuickPills, type QuickPill } from "@/components/site/home/quick-pills";
+import { Shortcuts, type Shortcut } from "@/components/site/home/shortcuts";
 import { StoreShowcase } from "@/components/site/home/store-showcase";
 
 // filtros (?cat=, ?ordem=…) são a mesma página: o Google indexa só a raiz
@@ -88,11 +89,13 @@ export default async function HomePage(props: PageProps<"/">) {
   );
 
   const last = personal.reorders[0];
-  const pills = [
-    favorites.length > 0 && { href: "/favoritos", emoji: "❤️", label: "Favoritas" },
-    stamps.length > 0 && { href: "/perfil#selos", emoji: "🎁", label: "Meus selos" },
+  const shortcuts = [
+    stamps.length > 0 && { href: "/perfil#selos", emoji: "🎁", label: "Meus selos", badge: stampsBadge(stamps) },
     last && { href: personal.reorders.length === 1 ? `/loja/${last.store.slug}?pedido=${last.orderId}&from=HOME` : "/pedidos", emoji: "🧾", label: "Repetir pedido" },
-  ].filter(Boolean) as QuickPill[];
+  ].filter(Boolean) as Shortcut[];
+  // fileira de 2 ou 3 blocos: um bloco sozinho ficaria largo e vazio
+  if (shortcuts.length > 0 || favorites.length > 0) shortcuts.push({ href: "/favoritos", emoji: "❤️", label: "Favoritas" });
+  if (shortcuts.length === 1) shortcuts.push({ href: "/cupons", emoji: "🎟️", label: "Cupons" });
 
   // abas "Explorar | Restaurantes | Lanches…" filtram a lista por categoria sem sair da home
   const cat = data.categories.some((c) => c.slug === catParam) ? catParam : null;
@@ -210,9 +213,9 @@ export default async function HomePage(props: PageProps<"/">) {
         </section>
       )}
 
-      {pills.length > 0 && (
-        <div className="mt-4 sm:mt-6">
-          <QuickPills pills={pills} />
+      {shortcuts.length > 0 && (
+        <div className="mt-5 sm:mt-7">
+          <Shortcuts items={shortcuts} />
         </div>
       )}
 
