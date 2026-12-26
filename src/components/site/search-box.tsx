@@ -1,27 +1,26 @@
 "use client";
 
 import { openWord } from "@/lib/hours";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useCity } from "./city-context";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingUp } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
 import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
-import { readSuggestions, suggestRequest } from "@/lib/suggest-request";
 import { cn } from "@/lib/utils";
 import { Highlight } from "./bits";
+import { ItemArt } from "./item-art";
 import { itemHref } from "./item-href";
 import { track } from "./track";
+import { useSuggestions } from "./use-suggestions";
 import { Emoji } from "@/components/brand/emoji";
 import { announceSearch } from "@/lib/search-pending";
 import { startNavProgress } from "@/components/ui/nav-progress";
 
-const RECENT_KEY = "rs_recent_searches";
-const EMPTY: Suggestions = { query: "", queries: [], categories: [], stores: [], products: [] };
+export const RECENT_KEY = "rs_recent_searches";
 
-type Item =
+export type Item =
   | { kind: "recent"; label: string }
   | { kind: "popular"; label: string }
   | { kind: "search"; label: string }
@@ -29,7 +28,7 @@ type Item =
   | { kind: "store"; data: Suggestions["stores"][number] }
   | { kind: "product"; data: Suggestions["products"][number] };
 
-function readRecent(): string[] {
+export function readRecent(): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
     return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 6) : [];
@@ -80,51 +79,11 @@ export function SearchBox({
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const cache = useRef(new Map<string, Suggestions>());
-  const city = useCity();
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState<Suggestions>(EMPTY);
-  const [loading, setLoading] = useState(false);
+  const { data, loading, city } = useSuggestions(value, open);
   const [active, setActive] = useState(-1);
   const [recent, setRecent] = useState<string[]>([]);
-
-  const fetchSuggest = useCallback(
-    async (q: string, signal?: AbortSignal) => {
-      // a cidade entra na chave e na URL: depois de trocar de cidade não volta a da antiga
-      const { key, url } = suggestRequest(q, city.slug);
-      const hit = cache.current.get(key);
-      if (hit) {
-        setData(hit);
-        return;
-      }
-      setLoading(true);
-      try {
-        const res = await fetch(url, { signal });
-        const json = await readSuggestions(res);
-        // recusada ou com erro: não guarda, a próxima tentativa pergunta de novo
-        if (!json) return;
-        cache.current.set(key, json);
-        setData(json);
-      } catch {
-        /* abortado ou offline */
-      } finally {
-        if (!signal?.aborted) setLoading(false);
-      }
-    },
-    [city.slug],
-  );
-
-  // busca com debounce enquanto digita
-  useEffect(() => {
-    if (!open) return;
-    const ctrl = new AbortController();
-    const t = setTimeout(() => fetchSuggest(value, ctrl.signal), value.trim() ? 140 : 0);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
-  }, [value, open, fetchSuggest]);
 
   // fecha ao clicar fora
   useEffect(() => {
@@ -369,7 +328,7 @@ export function SearchBox({
   );
 }
 
-function SuggestionRow({ item }: { item: Item }) {
+export function SuggestionRow({ item }: { item: Item }) {
   if (item.kind === "recent" || item.kind === "popular") {
     const Icon = item.kind === "recent" ? Clock : TrendingUp;
     return (
@@ -422,12 +381,16 @@ function SuggestionRow({ item }: { item: Item }) {
   const price = promo ? (p.promoPrice as number) : p.price;
   return (
     <>
-      <span
-        aria-hidden
-        className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[12.5px] font-semibold text-fg-2 md:size-9 md:rounded-[14px] md:text-[13px]"
-      >
-        {p.name.slice(0, 1)}
-      </span>
+      {p.imageUrl ? (
+        <ItemArt name="" imageUrl={p.imageUrl} emoji={p.emoji ?? "🛍️"} className="size-8 md:size-9" rounded="rounded-[10px]" sizes="40px" />
+      ) : (
+        <span
+          aria-hidden
+          className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sunken text-[12.5px] font-semibold text-fg-2 md:size-9 md:rounded-[14px] md:text-[13px]"
+        >
+          {p.name.slice(0, 1)}
+        </span>
+      )}
       <span className="grid min-w-0 flex-1 leading-tight">
         <Highlight parts={p.parts} className="truncate" />
         <span className="truncate text-[11.5px] text-fg-2 md:text-[12px]">{p.store.name}</span>

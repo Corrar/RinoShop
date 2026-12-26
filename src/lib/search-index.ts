@@ -142,7 +142,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
         offersServices: true,
         products: {
           where: { available: true },
-          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, requiresPrescription: true, comboItems: true },
+          select: { id: true, name: true, section: true, tags: true, description: true, price: true, promoPrice: true, priceType: true, requiresPrescription: true, comboItems: true, imageUrl: true },
           orderBy: { sortOrder: "asc" },
           // teto por loja: o índice fica pequeno mesmo com catálogo enorme (mercado, farmácia)
           take: MAX_INDEXED_PRODUCTS,
@@ -220,7 +220,7 @@ export async function buildIndex(city: ServedCity): Promise<SearchIndex> {
       ];
       addVocab(fields);
       collectWords(`${p.name} ${p.section} ${p.tags}`, words, display);
-      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, priceType: p.priceType, rx: p.requiresPrescription, fields };
+      return { id: p.id, name: p.name, section: p.section, price: p.price, promoPrice: p.promoPrice, priceType: p.priceType, rx: p.requiresPrescription, imageUrl: p.imageUrl, fields };
     });
     for (const v of rawVehicles) {
       const name = vehicleTitle(v);

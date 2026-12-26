@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { currentCity } from "@/lib/city";
-import { benefitLine } from "@/lib/coupon-benefit";
+import { benefitLine, benefitRule, benefitValue } from "@/lib/coupon-benefit";
 import { getHomePersonal } from "@/lib/home-personal";
 import { personalOrEmpty } from "@/lib/home-personal-rules";
 import { buildHomeShelves, shelfText, spread } from "@/lib/home-shelves";
@@ -19,7 +18,7 @@ import { shortCategoryName } from "@/components/site/category-grid";
 import { CityJump } from "@/components/site/city-jump";
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { heroToBanner } from "@/components/site/promo-banner";
-import { SearchBox, SearchBoxFromUrl } from "@/components/site/search-box";
+import { GlassSearch, type GlassCoupon } from "@/components/site/glass-search";
 import { greeting } from "@/components/site/site-header";
 import { StoreCard } from "@/components/site/store-card";
 import { Rail } from "@/components/site/bits";
@@ -120,6 +119,11 @@ export default async function HomePage(props: PageProps<"/">) {
   const hrefFor = (patch: Partial<DiscoveryFilters>) => href(patch);
   const first = user?.name.split(" ")[0];
 
+  // cupons que a busca de vidro acha pelo nome da loja ou por "cupom"
+  const searchCoupons: GlassCoupon[] = spread(usable, (c) => c.store.id)
+    .slice(0, 24)
+    .map((c) => ({ id: c.id, value: benefitValue(c), rule: benefitRule(c), store: c.store.name, slug: c.store.slug, imageUrl: couponPhotos.get(c.id) ?? null }));
+
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
       {/* quem é o Vitraa para o Google: logo, perfis oficiais (Google Meu Negócio) e a busca do site */}
@@ -140,9 +144,7 @@ export default async function HomePage(props: PageProps<"/">) {
           O que {first ? "você" : "a Região"} <b className="font-bold text-ink">pede</b> hoje?
         </h1>
         <div className="mt-3.5 md:hidden">
-          <Suspense fallback={<SearchBox variant="page" placeholder="Busque por item ou loja" />}>
-            <SearchBoxFromUrl variant="page" placeholder="Busque por item ou loja" />
-          </Suspense>
+          <GlassSearch placeholder="Busque por item ou loja" coupons={searchCoupons} />
         </div>
       </section>
 
