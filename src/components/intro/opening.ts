@@ -92,6 +92,11 @@ export const LETTERS = [
 /** faixa vertical das letras: folga em cima para o pulinho e o corte logo abaixo da linha de base */
 export const LETTER_Y = { y: 12, h: 84, top: 12 * u, height: 84 * u };
 
+/** Ritmo da abertura: 1 = o original; maior = mais devagar (igual ao --ritmo de globals.css) */
+export const PACE = 1.3;
+/** Tela vermelha até a etiqueta parar de balançar; a saída; e quando a vitrine chega à barra do sistema */
+export const OPENING_MS = { splash: 1270 * PACE, out: 1040 * PACE, bar: 660 * PACE };
+
 /** Quando a tela vermelha some sozinha se o JavaScript não chegar (os mesmos tempos de globals.css) */
 export const CSS_GONE_MS = { phone: 4500, desk: 5500 };
 export const openingGone = (elapsed: number | null | undefined, desk: boolean) =>
