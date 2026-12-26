@@ -20,7 +20,7 @@ export default async function ResetPasswordPage({ params }: PageProps<"/redefini
           title="Este link não vale mais"
           text="Ele expirou ou já foi usado. Peça um novo para continuar."
         />
-        <Link href="/esqueci-senha" className="grid h-[52px] place-items-center rounded-full bg-ink text-[16px] font-semibold text-on-ink">
+        <Link href="/esqueci-senha" className="grid h-[46px] place-items-center rounded-full bg-ink text-[15px] sm:h-[52px] sm:text-[16px] font-semibold text-on-ink">
           Pedir um novo link
         </Link>
       </AuthSheet>

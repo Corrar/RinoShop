@@ -38,13 +38,13 @@ export default async function ForgotPasswordPage() {
           <AuthCard>
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
               {wa && (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "lg", "h-[52px] w-full text-[16px] font-semibold")}>
+                <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "lg", "h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!")}>
                   <WhatsAppIcon className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Chamar o suporte no WhatsApp</span>
                   <span className="truncate min-[400px]:hidden">Suporte no WhatsApp</span>
                 </a>
               )}
               {mail && (
-                <a href={mail} className={buttonClass(wa ? "outline" : "ink", "lg", "h-[52px] w-full text-[16px] font-semibold")}>
+                <a href={mail} className={buttonClass(wa ? "outline" : "ink", "lg", "h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!")}>
                   <Mail className="size-5 shrink-0" /> <span className="truncate max-[399px]:hidden">Escrever para {s?.supportEmail}</span>
                   <span className="truncate min-[400px]:hidden">Mandar um e-mail</span>
                 </a>
@@ -65,13 +65,13 @@ export default async function ForgotPasswordPage() {
           href={wa}
           target="_blank"
           rel="noopener noreferrer"
-          className="group mt-10 flex items-center justify-between gap-4 border-t border-line-2 pt-5"
+          className="group mt-6 flex items-center justify-between gap-4 border-t border-line-2 pt-4 sm:mt-10 sm:pt-5"
         >
           <span className="grid min-w-0 gap-0.5">
-            <b className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">Sem acesso a esse e-mail?</b>
-            <span className="text-[13.5px] leading-snug text-fg-2">O suporte te ajuda pelo WhatsApp a recuperar a conta.</span>
+            <b className="text-[14px] font-semibold tracking-[-0.01em] text-ink sm:text-[15.5px]">Sem acesso a esse e-mail?</b>
+            <span className="text-[12.5px] leading-snug text-fg-2 sm:text-[13.5px]">O suporte te ajuda pelo WhatsApp a recuperar a conta.</span>
           </span>
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
+          <span className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-full bg-ink text-on-ink transition-transform group-hover:translate-x-0.5">
             <WhatsAppIcon className="size-[18px]" />
           </span>
         </a>

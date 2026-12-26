@@ -48,7 +48,7 @@ export function ForgotPasswordFlow() {
     <>
       <AuthHero eyebrow="Acontece" title="Esqueceu a senha?" text="Informe o e-mail da sua conta e enviamos um link seguro para criar uma nova." />
       <AuthCard>
-        <form action={action} className="grid gap-5" noValidate>
+        <form action={action} className="grid gap-3.5 sm:gap-5" noValidate>
           <FormMessage state={state?.ok ? null : state} />
           <AuthField id="email" label="E-mail da conta" icon={Mail} error={state?.ok ? undefined : state?.errors?.email}>
             <AuthInput
@@ -64,7 +64,7 @@ export function ForgotPasswordFlow() {
               aria-invalid={!state?.ok && state?.errors?.email ? true : undefined}
             />
           </AuthField>
-          <SubmitButton variant="ink" size="lg" className="h-[52px] w-full text-[16px] font-semibold" pendingText="Enviando…">
+          <SubmitButton variant="ink" size="lg" className="h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]!" pendingText="Enviando…">
             Enviar link <ArrowRight className="size-[18px]" />
           </SubmitButton>
         </form>
@@ -104,7 +104,7 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
       </div>
 
       {inbox && (
-        <a href={inbox.href} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "lg", "h-[52px] w-full text-[16px] font-semibold rise [--d:2]")}>
+        <a href={inbox.href} target="_blank" rel="noopener noreferrer" className={buttonClass("ink", "lg", "h-[46px]! w-full text-[15px]! font-semibold sm:h-[52px]! sm:text-[16px]! rise [--d:2]")}>
           {inbox.label} <ArrowUpRight className="size-[18px]" />
         </a>
       )}
@@ -117,7 +117,7 @@ function Sent({ state, action, onChangeEmail }: { state: NonNullable<FlowState>;
       <form action={action} className="grid gap-2 rise [--d:4]">
         <input type="hidden" name="email" value={email} />
         <input type="hidden" name="resend" value="1" />
-        <SubmitButton variant="outline" size="lg" className="h-[52px] w-full tabular-nums" disabled={left > 0} pendingText="Reenviando…">
+        <SubmitButton variant="outline" size="lg" className="h-[46px]! w-full tabular-nums sm:h-[52px]!" disabled={left > 0} pendingText="Reenviando…">
           <RotateCw className="size-4" />
           {left > 0 ? `Reenviar em 0:${String(left).padStart(2, "0")}` : "Reenviar link"}
         </SubmitButton>
@@ -145,7 +145,7 @@ const STEPS = ["Você pede o link aqui", "Abre o e-mail que mandamos", "Cria a s
 /** Como funciona, em três passos: o primeiro (este) aparece cheio */
 function Steps() {
   return (
-    <ol className="mt-8 grid grid-cols-3 gap-3 border-t border-line-2 pt-6" aria-label="Como funciona">
+    <ol className="mt-6 grid grid-cols-3 gap-3 border-t border-line-2 pt-5 sm:mt-8 sm:pt-6" aria-label="Como funciona">
       {STEPS.map((t, i) => (
         <li key={t} className="relative grid content-start gap-2.5">
           {i < STEPS.length - 1 && <span aria-hidden="true" className="absolute left-9 right-0 top-[13px] h-px bg-line-2" />}
