@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { APPLE_SPLASH } from "@/lib/apple-splash";
 import { WORDMARK_BODY_PATH } from "@/components/brand/wordmark-path";
-import { LETTERS, LOGO, TAG_BOX, TAG_START_W, WALL, WINDOW_PATH, CSS_GONE_MS, openingGone, openingLeft } from "@/components/intro/opening";
+import { LETTERS, LOGO, OPENING_MS, PACE, TAG_BOX, TAG_START_W, WALL, WINDOW_PATH, CSS_GONE_MS, openingGone, openingLeft } from "@/components/intro/opening";
 
 /** caixa de um caminho só com M/L/Z */
 function box(d: string) {
@@ -66,6 +66,13 @@ describe("abertura no celular", () => {
     expect(openingLeft(1450, 600)).toBe(850);
     expect(openingLeft(1450, 3000)).toBe(0);
     expect(openingLeft(1450, null)).toBe(1450);
+  });
+
+  it("o ritmo do código e o do CSS são o mesmo, e a abertura acaba antes de o CSS a esconder", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain(`--ritmo: ${PACE};`);
+    expect(OPENING_MS.splash).toBeLessThan(CSS_GONE_MS.phone);
+    expect(OPENING_MS.bar).toBeLessThan(OPENING_MS.out);
   });
 
   it("depois que o CSS já escondeu a tela vermelha, ela não volta", () => {
