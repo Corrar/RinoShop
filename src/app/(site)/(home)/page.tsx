@@ -90,12 +90,12 @@ export default async function HomePage(props: PageProps<"/">) {
 
   const last = personal.reorders[0];
   const shortcuts = [
-    stamps.length > 0 && { href: "/perfil#selos", emoji: "🎁", label: "Meus selos", badge: stampsBadge(stamps) },
-    last && { href: personal.reorders.length === 1 ? `/loja/${last.store.slug}?pedido=${last.orderId}&from=HOME` : "/pedidos", emoji: "🧾", label: "Repetir pedido" },
+    stamps.length > 0 && { href: "/perfil#selos", art: "selos", label: "Meus selos", badge: stampsBadge(stamps) },
+    last && { href: personal.reorders.length === 1 ? `/loja/${last.store.slug}?pedido=${last.orderId}&from=HOME` : "/pedidos", art: "repetir", label: "Repetir pedido" },
   ].filter(Boolean) as Shortcut[];
   // fileira de 2 ou 3 blocos: um bloco sozinho ficaria largo e vazio
-  if (shortcuts.length > 0 || favorites.length > 0) shortcuts.push({ href: "/favoritos", emoji: "❤️", label: "Favoritas" });
-  if (shortcuts.length === 1) shortcuts.push({ href: "/cupons", emoji: "🎟️", label: "Cupons" });
+  if (shortcuts.length > 0 || favorites.length > 0) shortcuts.push({ href: "/favoritos", art: "favoritas", label: "Favoritas" });
+  if (shortcuts.length === 1) shortcuts.push({ href: "/cupons", art: "cupons", label: "Cupons" });
 
   // abas "Explorar | Restaurantes | Lanches…" filtram a lista por categoria sem sair da home
   const cat = data.categories.some((c) => c.slug === catParam) ? catParam : null;

@@ -1,7 +1,8 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { Emoji } from "@/components/brand/emoji";
+import { cn } from "@/lib/utils";
 
-export type Shortcut = { href: string; emoji: string; label: string; badge?: string | null };
+export type Shortcut = { href: string; art: "selos" | "repetir" | "favoritas" | "cupons"; label: string; badge?: string | null };
 
 /** Atalhos de quem tem conta (só os que a pessoa tem): bloco com a ilustração grande e o nome embaixo, como as categorias */
 export function Shortcuts({ items }: { items: Shortcut[] }) {
@@ -10,9 +11,20 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
       {items.map((s) => (
         <Link key={s.href} href={s.href} aria-label={s.badge ? `${s.label}, ${s.badge}` : undefined} className="press group min-w-0 flex-1 text-center sm:max-w-[176px]">
           <span className="relative grid h-[84px] place-items-center rounded-[22px] bg-card shadow-float sm:h-[96px]">
-            <span aria-hidden className="text-[52px] leading-none drop-shadow-[0_5px_6px_rgb(0_0_0/.16)] transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 group-hover:scale-105 sm:text-[58px]">
-              <Emoji char={s.emoji} />
-            </span>
+            {/* arte 3D própria (scripts/arte/atalhos.py) */}
+            <img
+              src={`/icons/atalho-${s.art}.webp`}
+              alt=""
+              width={240}
+              height={240}
+              draggable={false}
+              decoding="async"
+              loading="lazy"
+              className={cn(
+                "size-[66px] select-none object-contain drop-shadow-[0_5px_6px_rgb(0_0_0/.16)] transition-transform duration-500 ease-spring group-hover:scale-105 sm:size-[76px]",
+                s.badge && "-translate-y-[5px]",
+              )}
+            />
             {s.badge && (
               <span aria-hidden className="absolute bottom-[7px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-coral px-2 py-[3px] text-[11px] font-bold leading-none text-white">
                 {s.badge}
