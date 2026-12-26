@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { APPLE_SPLASH } from "@/lib/apple-splash";
 import { WORDMARK_BODY_PATH } from "@/components/brand/wordmark-path";
-import { HOLE, LETTERS, LOGO, TAG_BOX, TAG_START_W, CSS_GONE_MS, openingGone, openingLeft } from "@/components/intro/opening";
+import { LETTERS, LOGO, TAG_BOX, TAG_START_W, WALL, WINDOW_PATH, CSS_GONE_MS, openingGone, openingLeft } from "@/components/intro/opening";
 
 /** caixa de um caminho só com M/L/Z */
 function box(d: string) {
@@ -25,10 +25,26 @@ describe("abertura no celular", () => {
     for (const p of parts.filter((p) => box(p).x0 > 1)) expect(all).toContain(p);
   });
 
-  it("a etiqueta encolhe em volta do furo e termina no tamanho do pingo", () => {
-    expect(TAG_BOX.left + TAG_BOX.origin.x).toBeCloseTo(HOLE.x);
-    expect(TAG_BOX.top + TAG_BOX.origin.y).toBeCloseTo(HOLE.y);
+  it("a etiqueta encolhe em volta do meio do corpo e termina no tamanho e no lugar do pingo", () => {
+    expect(TAG_BOX.left + TAG_BOX.origin.x).toBeCloseTo(TAG_BOX.at.x);
+    expect(TAG_BOX.top + TAG_BOX.origin.y).toBeCloseTo(TAG_BOX.at.y);
     expect(TAG_BOX.w * TAG_BOX.scale).toBeCloseTo((38.8 / 373) * LOGO.w);
+    // canto de cima à esquerda da etiqueta pronta: onde o desenho do logotipo a põe
+    expect(TAG_BOX.at.x - TAG_BOX.origin.x * TAG_BOX.scale).toBeCloseTo((77 / 373) * LOGO.w);
+  });
+
+  it("a vitrine é só o contorno da etiqueta, sem o furo", () => {
+    expect(WINDOW_PATH.match(/M/g)).toHaveLength(1);
+    expect(WINDOW_PATH.endsWith("Z")).toBe(true);
+  });
+
+  it("a parede cobre a tela toda quando o fundo vermelho sai, mesmo num tablet", () => {
+    // meia diagonal do maior tablet que usa esta abertura (1023x1366), com a etiqueta já em escala 1
+    const need = Math.hypot(1023, 1366) / 2;
+    const o = TAG_BOX.origin;
+    const x0 = Math.min(...WALL.map((b) => b.left)) - o.x, x1 = Math.max(...WALL.map((b) => b.left + b.width)) - o.x;
+    const y0 = Math.min(...WALL.map((b) => b.top)) - o.y, y1 = Math.max(...WALL.map((b) => b.top + b.height)) - o.y;
+    for (const side of [-x0, x1, -y0, y1]) expect(side).toBeGreaterThan(need);
   });
 
   it("a imagem de abertura do iPhone é o primeiro quadro: a etiqueta no centro da página (abaixo da barra de status), no mesmo tamanho", async () => {

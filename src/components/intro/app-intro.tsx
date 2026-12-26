@@ -9,12 +9,12 @@ import { openingGone, openingLeft } from "./opening";
 import { ONBOARD_KEY } from "./keys";
 
 /** Tempo da tela vermelha (o balanço da etiqueta termina junto) */
-const SPLASH_MS = 1450;
+const SPLASH_MS = 1270;
 const SPLASH_MS_REDUCED = 700;
 const SPLASH_OUT_MS = 360;
-/** saída pelo furo da etiqueta, e o momento em que ele chega à barra do sistema */
-const HOLE_OUT_MS = 680;
-const HOLE_BAR_MS = 530;
+/** saída pela etiqueta que vira vitrine, e o momento em que a abertura chega à barra do sistema */
+const OPEN_OUT_MS = 1040;
+const OPEN_BAR_MS = 660;
 /** No computador a abertura é mais longa e animada (desktop-splash) */
 const DESK_SPLASH_MS = 2750;
 const DESK_SPLASH_OUT_MS = 560;
@@ -65,17 +65,17 @@ export function AppIntro() {
     if (html.hasAttribute("data-splash")) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const total = reduced ? SPLASH_MS_REDUCED : desk ? DESK_SPLASH_MS : SPLASH_MS;
-      const hole = !desk && !reduced && "registerProperty" in CSS;
-      const out = desk ? DESK_SPLASH_OUT_MS : hole ? HOLE_OUT_MS : SPLASH_OUT_MS;
+      const open = !desk && !reduced;
+      const out = desk ? DESK_SPLASH_OUT_MS : open ? OPEN_OUT_MS : SPLASH_OUT_MS;
       const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
       const seen = onScreenFor(desk ? ".vitraa-splash-desk" : ".vitraa-splash");
       // internet muito lenta: o CSS já tirou a tela vermelha sozinho; tocar a saída agora a traria de volta
       if (openingGone(seen, desk)) clear();
       else later(openingLeft(total, seen), () => {
         // a barra do sistema sai do vermelho junto (components/theme/bar-color observa esta marca);
-        // na saída pelo furo ela espera o app chegar ao topo ("furo" → "furo-fim")
-        html.setAttribute("data-splash-out", hole ? "furo" : "");
-        if (hole) later(HOLE_BAR_MS, () => html.setAttribute("data-splash-out", "furo-fim"));
+        // na vitrine ela espera o app chegar ao topo ("vitrine" → "vitrine-fim")
+        html.setAttribute("data-splash-out", open ? "vitrine" : "");
+        if (open) later(OPEN_BAR_MS, () => html.setAttribute("data-splash-out", "vitrine-fim"));
         later(out, clear);
       });
     }

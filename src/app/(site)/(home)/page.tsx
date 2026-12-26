@@ -129,7 +129,7 @@ export default async function HomePage(props: PageProps<"/">) {
     .map((c) => ({ id: c.id, value: benefitValue(c), rule: benefitRule(c), store: c.store.name, slug: c.store.slug, imageUrl: couponPhotos.get(c.id) ?? null }));
 
   return (
-    <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+    <div className="home-in mx-auto max-w-[1200px] px-4 sm:px-6">
       {/* quem é o Vitraa para o Google: logo, perfis oficiais (Google Meu Negócio) e a busca do site */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(siteJsonLd(siteUrl())) }} />
       {one(sp, "conta") === "excluida" && (
