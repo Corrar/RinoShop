@@ -77,7 +77,7 @@ function createBar(): Bar {
   function paint() {
     absorb(observer.takeRecords());
     const color = barColor({
-      splash: html.hasAttribute("data-splash") && [null, "furo"].includes(html.getAttribute("data-splash-out")),
+      splash: html.hasAttribute("data-splash") && [null, "vitrine"].includes(html.getAttribute("data-splash-out")),
       loading: html.hasAttribute("data-nav-loading"),
       dark: html.getAttribute("data-theme") === "dark",
       cover: phone.matches ? cover : null,
