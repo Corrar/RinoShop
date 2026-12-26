@@ -412,6 +412,11 @@
   animation: rs-page-in var(--motion-slow) var(--ease-out-quint) backwards;
 }
 
+/* página do site trocada por uma aba ou link: mais curta, a pessoa troca de aba o tempo todo */
+.page-swap {
+  animation: rs-page-in 200ms ease-out backwards;
+}
+
 /* blocos que sobem e aparecem (seções da página no carregamento) */
 @keyframes rs-rise {
   from {
@@ -878,10 +883,6 @@
   animation: rs-skel-late 200ms ease-out 300ms both;
 }
 
-/* troca de rota pelo View Transitions (navegadores com suporte) */
-::view-transition {
-  pointer-events: none;
-}
 /* barras de gráfico crescem de baixo para cima, em cascata (--d) */
 @keyframes rs-grow {
   from {
@@ -906,33 +907,9 @@
   animation-delay: calc(120ms + var(--d, 0) * 60ms);
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 220ms;
-  animation-timing-function: var(--ease-out-quint);
-}
-/* troca de página (template do site): a antiga sai na hora (sem "fantasma" das duas
-   sobrepostas) e a nova sobe de leve */
-@keyframes rs-vt-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-::view-transition-old(.page-exit) {
-  animation: none;
-  opacity: 0;
-}
-::view-transition-new(.page-enter) {
-  animation: rs-vt-in 240ms var(--ease-out-quint) both;
-}
-::view-transition-group(.page-enter),
-::view-transition-group(.page-exit) {
-  animation-duration: 0s;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .page-in,
+  .page-swap,
   .bob,
   .rise,
   .tag-drop,
@@ -967,11 +944,6 @@
   }
   html {
     scroll-behavior: auto;
-  }
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  ::view-transition-group(*) {
-    animation-duration: 0s !important;
   }
 }
 
@@ -1928,7 +1900,7 @@ html[data-splash]:not([data-splash-out]) .onboard * {
 /* Tela de carregamento no padrão do iPhone (nav-progress.tsx) */
 .nav-loading {
   /* material translúcido: a página aparece borrada e saturada por trás, como no iOS */
-  background: rgb(248 248 246 / 0.82);
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(28px);
   backdrop-filter: saturate(180%) blur(28px);
   animation: nav-loading-in 320ms cubic-bezier(0.25, 0.1, 0.25, 1) both;

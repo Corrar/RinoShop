@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
-import { canGoBackInApp } from "@/lib/nav-history";
+import { stepsBackInApp } from "@/lib/nav-history";
 
 /**
  * "Voltar" que usa o histórico quando a pessoa veio de outra página do Vitraa:
@@ -19,10 +19,11 @@ export function BackLink({ href, onClick, ...props }: ComponentProps<typeof Link
       onClick={(e) => {
         onClick?.(e);
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        if (canGoBackInApp()) {
-          e.preventDefault();
-          router.back();
-        }
+        const steps = stepsBackInApp();
+        if (!steps) return;
+        e.preventDefault();
+        if (steps > 1) window.history.go(-steps);
+        else router.back();
       }}
     />
   );

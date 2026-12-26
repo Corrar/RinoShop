@@ -43,12 +43,15 @@ export function HeaderShell({
   const [collapsed, setCollapsed] = useState(false);
   /** Início: a busca do cabeçalho está à mostra (rolando para cima, com a da página fora da tela) */
   const [peek, setPeek] = useState(false);
+  /** a busca só desliza quando a pessoa rola: ao trocar de aba ela passava por cima da saudação */
+  const [slides, setSlides] = useState(false);
   // página nova começa no topo: o que foi rolado na anterior não vale mais
   const [seen, setSeen] = useState(pathname);
   if (seen !== pathname) {
     setSeen(pathname);
     setPeek(false);
     setCollapsed(false);
+    setSlides(false);
   }
 
   // altura → variável CSS (0 quando oculto no celular)
@@ -85,6 +88,7 @@ export function HeaderShell({
         }
         // não recolhe enquanto o usuário digita na busca
         if (ref.current?.contains(document.activeElement)) return;
+        setSlides(true);
         setCollapsed(dy > 0 && y > 72);
         setPeek(dy < 0 && y > PEEK_FROM);
       });
@@ -135,7 +139,8 @@ export function HeaderShell({
           {(mode === "home" || mode === "start") && mobileTop}
           <div
             className={cn(
-              "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-300 ease-soft motion-reduce:transition-none",
+              "grid grid-cols-[minmax(0,1fr)]",
+              slides && "transition-[grid-template-rows,opacity] duration-300 ease-soft motion-reduce:transition-none",
               isCollapsed ? "grid-rows-[0fr] overflow-hidden opacity-0" : "grid-rows-[1fr] opacity-100",
             )}
             inert={isCollapsed}

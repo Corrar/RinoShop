@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
 import type { Role } from "./constants";
-import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
+import { SESSION_COOKIE, sessionCookieOptions, shouldRenew, signSession, verifySession } from "./session";
 
 /** Senhas novas: 8 a 72 caracteres (o bcrypt ignora o que passa de 72 bytes). */
 export { PASSWORD_MAX, PASSWORD_MIN } from "./password-strength";
@@ -21,13 +21,15 @@ export async function createSession(user: { id: string; role: string; name: stri
     (await db.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } }))?.sessionVersion ??
     0;
   const token = await signSession({ uid: user.id, role: user.role as Role, name: user.name, sv });
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
+}
+
+/**
+ * Painel aberto por semanas sem trocar de página: a consulta dos pedidos renova a sessão que passou da
+ * metade da validade (nas páginas, quem renova é o proxy). Sem isso o balcão parava de receber pedidos.
+ */
+export async function renewSession(user: { id: string; role: string; name: string; sessionVersion: number }) {
+  if (shouldRenew((await getSession())?.iat)) await createSession(user);
 }
 
 export async function destroySession() {

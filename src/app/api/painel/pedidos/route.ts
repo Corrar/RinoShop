@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, renewSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { countNewOrders, getOrderBoard } from "@/lib/orders";
 import { acceptingNow } from "@/lib/order-pause";
@@ -29,6 +29,7 @@ export async function GET(request: Request) {
         select: { id: true, state: true, acceptingOrders: true, pausedUntil: true },
       });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
+  await renewSession(user);
   // agendado na hora de preparar: lembra a loja depois da resposta, em qualquer consulta (também `?count=1` e
   // "nada mudou"). Sem isso o aviso só saía se o cliente estivesse com a tela do pedido aberta.
   after(() => remindDueScheduled({ id: store.id, state: store.state }));

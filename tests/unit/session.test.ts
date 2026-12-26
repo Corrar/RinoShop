@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { authSecretProblem, signSession, verifySession } from "@/lib/session";
+import { authSecretProblem, SESSION_DAYS, shouldRenew, signSession, verifySession } from "@/lib/session";
 import { hashOrderToken, tokenMatches } from "@/lib/orders";
 
 beforeAll(() => {
@@ -20,6 +20,23 @@ describe("sessão", () => {
     expect(await verifySession(`${h}.${forged}.${s}`)).toBeNull();
     expect(await verifySession("lixo")).toBeNull();
     expect(await verifySession(undefined)).toBeNull();
+  });
+
+  it("aparelho em uso: renova na segunda metade da validade, nunca antes", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const issued = (await verifySession(await signSession({ uid: "u1", role: "MERCHANT", name: "Loja" })))!.iat!;
+    expect(shouldRenew(issued, issued * 1000)).toBe(false);
+    expect(shouldRenew(issued, issued * 1000 + (SESSION_DAYS / 2) * day - 1000)).toBe(false);
+    expect(shouldRenew(issued, issued * 1000 + (SESSION_DAYS / 2) * day + 1000)).toBe(true);
+    // sessão antiga, sem a data de emissão: fica como está
+    expect(shouldRenew(undefined)).toBe(false);
+  });
+
+  it("renovar não ressuscita sessão derrubada: a versão continua a mesma e a data é a de agora", async () => {
+    const old = await verifySession(await signSession({ uid: "u1", role: "MERCHANT", name: "Loja", sv: 3 }));
+    const renewed = await verifySession(await signSession({ ...old!, iat: 1 }));
+    expect(renewed).toMatchObject({ uid: "u1", sv: 3 });
+    expect(Date.now() / 1000 - renewed!.iat!).toBeLessThan(60);
   });
 
   it("AUTH_SECRET ausente ou curto é problema", () => {

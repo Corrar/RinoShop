@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
+import { pageAddress, recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
 import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 
@@ -112,14 +112,20 @@ export function NavProgress() {
       if (a.target && a.target !== "_self") return;
       const to = new URL(a.href, window.location.href);
       if (to.origin !== window.location.origin) return;
-      // mesma página (só muda o #) não carrega nada
-      if (to.pathname === window.location.pathname && to.search === window.location.search) return;
+      // esta mesma página não carrega nada. Se outra estava a caminho, o Next a largou (menos na âncora)
+      if (pageAddress(to) === shown.current) {
+        if (!to.hash) stop();
+        return;
+      }
       begin("push", a);
     };
     // Voltar que só fecha uma janela (mesmo endereço) não carrega página nenhuma
     const onPop = () => {
-      const here = new URLSearchParams(window.location.search).toString();
-      if (`${window.location.pathname}${here ? `?${here}` : ""}` === shown.current) return;
+      if (pageAddress(window.location) === shown.current) {
+        // a seta Voltar já tinha começado o carregamento, e o Voltar larga o que estava a caminho (menos na âncora)
+        if (window.history.state?.__NA) stop();
+        return;
+      }
       // Minha loja troca de assunto sozinha, sem esperar o servidor: nada a carregar
       if (window.location.pathname === "/painel/loja" && shown.current.split("?")[0] === "/painel/loja") {
         kind.current = "pop";
@@ -265,7 +271,7 @@ function LoadingScreen({
                 <button type="button" onClick={onRetry} className="nav-loading-btn h-[50px] rounded-[14px] bg-ink text-[17px] font-semibold tracking-[-0.022em] text-on-ink">
                   Tentar de novo
                 </button>
-                <button type="button" onClick={onClose} className="nav-loading-btn h-[50px] rounded-[14px] bg-black/[0.055] text-[17px] font-medium tracking-[-0.022em] text-ink">
+                <button type="button" onClick={onClose} className="nav-loading-btn h-[50px] rounded-[14px] bg-sunken text-[17px] font-medium tracking-[-0.022em] text-ink">
                   Fechar
                 </button>
               </div>

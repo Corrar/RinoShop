@@ -10,7 +10,21 @@
 
 const KEY = "vitraa:nav-depth";
 
-type NavigationApi = { canGoBack?: boolean };
+type NavigationApi = { canGoBack?: boolean; currentEntry?: { index: number } | null; entries?: () => { url: string | null }[] };
+const navigationApi = () => (window as unknown as { navigation?: NavigationApi }).navigation;
+
+/** Endereço da página sem o #. A busca sai sempre escrita do mesmo jeito: "%20" e "+" são o mesmo espaço */
+export function pageAddress(l: { pathname: string; search: string }): string {
+  const search = new URLSearchParams(l.search).toString();
+  return search ? `${l.pathname}?${search}` : l.pathname;
+}
+
+/** Quantas entradas voltar até sair do endereço atual (0 = não há página anterior) */
+export function stepsToLeave(urls: (string | null)[], index: number): number {
+  const page = (url: string | null) => url && pageAddress(new URL(url));
+  for (let i = index - 1; i >= 0; i--) if (page(urls[i]) !== page(urls[index])) return index - i;
+  return 0;
+}
 
 function readDepth(): number {
   try {
@@ -39,16 +53,21 @@ export function resetInAppHistory() {
   writeDepth(0);
 }
 
-/** Existe uma página anterior do próprio Vitraa para onde voltar? */
-export function canGoBackInApp(): boolean {
-  if (typeof window === "undefined") return false;
+/**
+ * Quantas entradas do histórico levam à página anterior do próprio Vitraa (0 = abriu o link direto, não há).
+ * Quase sempre 1. Uma âncora (#avaliacoes) ou uma janela que deixou a entrada dela para trás são a mesma
+ * página: voltar só uma parecia não fazer nada.
+ */
+export function stepsBackInApp(): number {
+  if (typeof window === "undefined") return 0;
   // Navigation API (Chrome, Edge, Safari 26+): só conta entradas do mesmo site
-  const nav = (window as unknown as { navigation?: NavigationApi }).navigation;
-  if (nav && typeof nav.canGoBack === "boolean") return nav.canGoBack;
-  if (readDepth() > 0) return true;
+  const nav = navigationApi();
+  if (nav?.entries && nav.currentEntry) return stepsToLeave(nav.entries().map((e) => e.url), nav.currentEntry.index);
+  if (nav && typeof nav.canGoBack === "boolean") return nav.canGoBack ? 1 : 0;
+  if (readDepth() > 0) return 1;
   try {
-    return !!document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1;
+    return document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1 ? 1 : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
