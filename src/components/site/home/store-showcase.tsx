@@ -33,20 +33,20 @@ function When({ store }: { store: StoreCardData }) {
 /** nome, selo, "★ 5,0 · Beleza · Abre amanhã às 08:00" */
 function StoreText({ store, benefit }: { store: StoreCardData; benefit?: string }) {
   return (
-    <div className="grid min-w-0 flex-1 gap-0.5">
+    <div className="@container grid min-w-0 flex-1 gap-0.5">
       <div className="flex min-w-0 items-center gap-1">
         <h3 className="truncate text-[14.5px] font-semibold leading-snug tracking-[-0.02em] text-ink sm:text-[15.5px]">{store.name}</h3>
         {store.verified && <VerifiedMark className="size-[15px]" />}
       </div>
-      <p className="flex min-w-0 items-center text-[12.7px] leading-[1.35] text-fg-2 max-[359px]:text-[12px] max-[359px]:tracking-tight">
+      <p className="flex min-w-0 items-center text-[12.7px] leading-[1.35] text-fg-2 @max-[190px]:text-[12px] @max-[190px]:tracking-tight">
         {store.ratingCount > 0 && (
           <>
             <Rating value={store.ratingAvg} count={store.ratingCount} />
             <Dot />
           </>
         )}
-        {/* falta espaço: o ramo encurta (e some no celular bem estreito) antes da taxa e do horário */}
-        <span className="contents max-[374px]:hidden">
+        {/* falta espaço: o ramo encurta (e some no cartão estreito) antes da taxa e do horário */}
+        <span className="contents @max-[232px]:hidden">
           <span className="min-w-[2.2em] shrink-[99] truncate">{tinyCategory(store.category)}</span>
           <StoreDistance geo={store.geo} />
           <Dot />
