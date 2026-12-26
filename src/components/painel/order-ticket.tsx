@@ -2,10 +2,12 @@ import { isScheduled } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerLabel } from "@/lib/service-questions";
 import type { BoardOrder } from "@/lib/orders";
-import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
+import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { itemPriceText, orderTotalText } from "@/lib/price-type";
+import { leadBadge } from "@/lib/made-to-order";
+import { optionText } from "@/lib/printer/ticket";
 import { PrintButton } from "./print-button";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 
@@ -28,9 +30,9 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
           <p className="text-[22px] font-bold">{orderNumber(o.number)}</p>
           <p>{date(o.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: o.tz })}</p>
           <p className="font-bold uppercase">{o.mode === "DELIVERY" ? (service ? "No endereço do cliente" : "Entrega") : o.mode === "PICKUP" ? (service ? "No local" : "Retirada") : "Combinar"}</p>
-          {orderSlotText(o) && (
+          {orderSlotDateText(o) && (
             <p className="font-bold">
-              {isScheduled(o) ? "AGENDADO PARA" : isTimedSlot(o.preferredSlot) ? "MARCADO" : "PREFERE"}: {orderSlotText(o).toUpperCase()}
+              {isScheduled(o) ? "AGENDADO PARA" : isTimedSlot(o.preferredSlot) ? "MARCADO" : "PREFERE"}: {orderSlotDateText(o).toUpperCase()}
             </p>
           )}
           {o.status === "CANCELLED" && <p className="font-bold">*** CANCELADO ***</p>}
@@ -44,9 +46,10 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
                 </span>
                 <span className="shrink-0">{itemPriceText(it)}</span>
               </div>
+              {it.leadDays ? <p className="pl-4 font-bold">{leadBadge(it.leadDays)}</p> : null}
               {it.options.map((o) => (
                 <p key={o.id || o.name} className="pl-4">
-                  + {o.name}
+                  + {optionText(o)}
                 </p>
               ))}
               {it.answers?.map((a) => (
@@ -66,6 +69,7 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
         <dl className="grid gap-0.5 border-b border-dashed border-black py-2">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(o.subtotal)}</dd></div>
           {off.items > 0 && <div className="flex justify-between"><dt>Desconto{o.couponCode ? ` ${o.couponCode}` : ""}</dt><dd>-{money(off.items)}</dd></div>}
+          {off.loyalty > 0 && <div className="flex justify-between"><dt>Prêmio do cartão fidelidade</dt><dd>-{money(off.loyalty)}</dd></div>}
           {o.mode === "DELIVERY" && (
             <div className="flex justify-between gap-2">
               <dt>Entrega</dt>

@@ -11,6 +11,7 @@ import { storeKindOf } from "@/lib/verticals";
 import { OrderBoard } from "@/components/painel/order-board";
 import { DeliveryList } from "@/components/equipe/delivery-list";
 import { LeaveButton } from "@/components/equipe/leave-button";
+import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { TeamHeader } from "@/components/equipe/team-header";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 
@@ -43,6 +44,7 @@ export default async function TeamStorePage(props: PageProps<"/equipe/[slug]">) 
     <>
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
       <TeamTabs slug={store.slug} active="pedidos" newCount={orders.filter((o) => o.status === "NEW").length} newQuotes={quotes.newQuotes} />
+      <AutoPrint slug={store.slug} storeName={store.name} service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"} team={store.slug} />
       <OrderBoard
         team={store.slug}
         slug={store.slug}

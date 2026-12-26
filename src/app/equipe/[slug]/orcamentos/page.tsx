@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { AutoPrint } from "@/components/painel/printer/auto-print";
+import { storeKindOf } from "@/lib/verticals";
 import { TeamHeader } from "@/components/equipe/team-header";
 import { TeamTabs } from "@/components/equipe/team-tabs";
 import { OrderAlert } from "@/components/painel/order-alert";
@@ -32,6 +34,7 @@ export default async function TeamQuotesPage({ params, searchParams }: PageProps
     <>
       <OrderAlert initialCount={newCount} slug={store.slug} lastNumber={store.orderSeq} quotes={desk} team={store.slug} />
       <TeamHeader store={store} subtitle={`${m.name} · Atendente`} />
+      <AutoPrint slug={store.slug} storeName={store.name} service={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"} team={store.slug} />
       <TeamTabs slug={store.slug} active="orcamentos" newCount={newCount} newQuotes={desk.newQuotes} />
       <QuotesBoard
         quotes={quotes}

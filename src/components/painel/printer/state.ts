@@ -1,0 +1,92 @@
+"use client";
+
+import { createLocalStore, type LocalStore } from "@/components/site/cart/local-store";
+import { AUTO_OFF, addPrinted, cleanAuto, cleanPrinted, type AutoState } from "@/lib/printer/auto";
+import { DEFAULT_CONFIG, cleanConfig, type PrinterConfig } from "@/lib/printer/config";
+import type { BoardOrder } from "@/lib/orders";
+import type { TicketStore } from "@/lib/printer/ticket";
+import { PrinterError, sendToPrinter } from "./device";
+import { orderBytes } from "./render";
+
+/* Escolhas da impressora guardadas neste aparelho, por loja */
+
+type Stores = { config: LocalStore<PrinterConfig>; auto: LocalStore<AutoState>; printed: LocalStore<string[]>; half: LocalStore<string[]> };
+const bySlug = new Map<string, Stores>();
+
+export function printerStores(slug: string): Stores {
+  let s = bySlug.get(slug);
+  if (!s) {
+    s = {
+      config: createLocalStore(`vitraa:impressora:papel:${slug}`, DEFAULT_CONFIG, cleanConfig),
+      auto: createLocalStore(`vitraa:impressora:auto:${slug}`, AUTO_OFF, cleanAuto),
+      printed: createLocalStore<string[]>(`vitraa:impressora:saiu:${slug}`, [], cleanPrinted),
+      // parou no meio (acabou o papel): só a loja sabe se precisa sair de novo
+      half: createLocalStore<string[]>(`vitraa:impressora:metade:${slug}`, [], cleanPrinted),
+    };
+    bySlug.set(slug, s);
+  }
+  return s;
+}
+
+const flying = new Map<string, Promise<boolean>>();
+
+/**
+ * Imprime e anota que saiu (a automática não repete). false = nenhuma via se aplica a este pedido.
+ * O mesmo pedido pedido duas vezes ao mesmo tempo (botão e automática) sai uma vez só.
+ */
+export async function printOrder(slug: string, o: BoardOrder, store: TicketStore, auto = false): Promise<boolean> {
+  const key = `${slug}:${o.id}`;
+  const same = flying.get(key);
+  if (same && (await same.catch(() => false))) return true;
+  const job = print(slug, o, store, auto);
+  flying.set(key, job);
+  try {
+    return await job;
+  } finally {
+    if (flying.get(key) === job) flying.delete(key);
+  }
+}
+
+async function print(slug: string, o: BoardOrder, store: TicketStore, auto: boolean): Promise<boolean> {
+  const { config, printed, half } = printerStores(slug);
+  const settle = () => {
+    printed.set((list) => addPrinted(list, o.id));
+    if (half.get().includes(o.id)) half.set((list) => list.filter((id) => id !== o.id));
+  };
+  const bytes = await orderBytes(o, config.get(), store);
+  if (!bytes) {
+    // automática: retirada numa loja que só imprime a via do entregador, por exemplo. Não há o que esperar
+    if (auto) settle();
+    return false;
+  }
+  try {
+    await sendToPrinter(bytes, { skip: auto ? () => printed.get().includes(o.id) : undefined, done: settle });
+  } catch (e) {
+    if (e instanceof PrinterError && e.partial) half.set((list) => addPrinted(list, o.id));
+    throw e;
+  }
+  return true;
+}
+
+/** A loja conferiu que o pedido que parou no meio já saiu */
+export function markPrinted(slug: string, ids: readonly string[]) {
+  const { printed, half } = printerStores(slug);
+  printed.set((list) => ids.reduce(addPrinted, list));
+  half.set((list) => list.filter((id) => !ids.includes(id)));
+}
+
+/* o quadro de pedidos já busca a lista: a impressão automática aproveita, sem consultar de novo */
+type Feed = (slug: string, orders: BoardOrder[]) => void;
+const feeds = new Set<Feed>();
+const latest = new Map<string, BoardOrder[]>();
+export function feedOrders(slug: string, orders: BoardOrder[]) {
+  latest.set(slug, orders);
+  feeds.forEach((f) => f(slug, orders));
+  // saiu do quadro (ou a lista mudou): esta não vale mais
+  return () => void latest.delete(slug);
+}
+export function onOrders(f: Feed) {
+  feeds.add(f);
+  latest.forEach((orders, slug) => f(slug, orders));
+  return () => void feeds.delete(f);
+}

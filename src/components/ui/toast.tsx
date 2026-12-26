@@ -6,7 +6,7 @@ import { CheckCircle2, CircleAlert, WifiOff, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Tone = "error" | "success" | "info" | "offline";
-type ToastLink = { href: string; label: string };
+type ToastLink = { href: string; label: string; newTab?: boolean };
 type Toast = { id: number; message: string; tone: Tone; link?: ToastLink };
 
 let seq = 0;
@@ -70,7 +70,7 @@ export function Toaster() {
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               {t.message}
               {t.link && (
-                <Link href={t.link.href} onClick={() => dismiss(t.id)} className="mt-1 block w-fit font-semibold underline underline-offset-2">
+                <Link href={t.link.href} {...(t.link.newTab ? { target: "_blank", rel: "noopener" } : {})} onClick={() => dismiss(t.id)} className="mt-1 block w-fit font-semibold underline underline-offset-2">
                   {t.link.label}
                 </Link>
               )}

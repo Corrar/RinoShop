@@ -1,6 +1,6 @@
 import { Segmented } from "@/components/painel/surface";
 
-export function TeamTabs({ slug, active, newCount, newQuotes }: { slug: string; active: "pedidos" | "orcamentos" | "produtos"; newCount: number; newQuotes: number }) {
+export function TeamTabs({ slug, active, newCount, newQuotes }: { slug: string; active: "pedidos" | "orcamentos" | "produtos" | null; newCount: number; newQuotes: number }) {
   return (
     <Segmented
       label="Área da equipe"

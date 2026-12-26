@@ -22,6 +22,8 @@ import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import type { QuoteDesk } from "@/lib/queries/quote-desk";
 import { raiseSeen } from "./order-seen";
+import { feedOrders } from "./printer/state";
+import { PrinterPill } from "./printer/printer-pill";
 import { announceQuote, seedQuotes } from "./quotes-alert";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
 import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
@@ -184,6 +186,9 @@ export function OrderBoard({
 
   // o que o quadro já mostrou não toca de novo ao sair para outra tela do painel
   useEffect(() => raiseSeen(slug, orders.map((o) => o.number)), [slug, orders]);
+
+  // a impressão automática usa esta mesma lista
+  useEffect(() => feedOrders(slug, orders), [slug, orders]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -529,6 +534,8 @@ export function OrderBoard({
           </button>
         )}
 
+        <PrinterPill slug={slug} team={team} className={pill} />
+
         <span className={cn("ml-auto inline-flex items-center gap-1.5 px-1 text-[13px]", offline ? "font-medium text-danger" : "text-fg-3")}>
           {offline ? <span className="size-2 rounded-full bg-danger" /> : <span className="live-pulse" aria-hidden />}
           {offline ? "Sem conexão — tentando de novo…" : "Atualiza sozinho"}
@@ -642,7 +649,7 @@ export function OrderBoard({
       </p>
 
       {choosingPause && <PauseDialog onClose={() => setChoosingPause(false)} onPick={(m) => applyAccepting(false, m)} />}
-      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
+      {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
     </div>
   );
 }
