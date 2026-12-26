@@ -72,3 +72,32 @@ export function isNavigationClick(e: MouseEvent, a: HTMLAnchorElement, origin: s
     return false;
   }
 }
+
+/**
+ * Segura o Voltar do Android enquanto algo está aberto por cima da página: o que abriu ganha uma
+ * entrada no histórico (por cima da folha, se houver uma), e o Voltar chama `onBack` em vez de sair.
+ * Devolve como parar de ouvir. `entry` guarda a profundidade, para `releaseSheetEntry` ao fechar.
+ */
+export function holdBack(entry: { current: number }, onBack: () => void, win: Window = window): () => void {
+  // em modo estrito o efeito roda duas vezes: não cria a entrada de novo
+  if (!entry.current || sheetEntryDepth(win.history.state) !== entry.current) entry.current = pushSheetEntry(win.history);
+  const depth = entry.current;
+  const onPop = () => {
+    if (popOutcome(depth, win.history.state, { busy: false, samePage: true }) === "stay") return;
+    entry.current = 0;
+    onBack();
+  };
+  win.addEventListener("popstate", onPop);
+  return () => win.removeEventListener("popstate", onPop);
+}
+
+/**
+ * Link tocado com uma folha aberta. `closes`: o link é desta mesma página, então a folha precisa fechar
+ * na hora (a página não troca). `go`: para onde ir, ou null quando já é o endereço da tela.
+ */
+export function linkOverSheet(href: string, here: { href: string }): { closes: boolean; go: string | null } {
+  const to = new URL(href, here.href);
+  const now = new URL(here.href);
+  const same = to.pathname === now.pathname && to.search === now.search;
+  return { closes: to.pathname === now.pathname, go: same && !to.hash ? null : `${to.pathname}${to.search}${to.hash}` };
+}

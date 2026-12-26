@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNavigationClick, popOutcome, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
+import { isNavigationClick, linkOverSheet, popOutcome, pushSheetEntry, releaseSheetEntry, sheetEntryDepth, shouldCloseOnPop } from "@/lib/sheet-history";
 
 /** histórico de mentira: pushState e back (síncrono aqui) com o estado de cada entrada */
 function fakeHistory() {
@@ -152,5 +152,42 @@ describe("janela ocupada (pedido sendo enviado) e o Voltar", () => {
     h.back();
     expect(popOutcome(top, h.state, free)).toBe("close");
     expect(popOutcome(below, h.state, busy)).toBe("stay");
+  });
+});
+
+describe("menu do painel aberto (Mais, Criar) e o link tocado nele", () => {
+  const here = { href: "https://vitraa.com.br/painel/pedidos?aba=historico" };
+
+  it("outra página: vai para ela, e a folha fecha quando a página troca", () => {
+    expect(linkOverSheet("https://vitraa.com.br/painel/cupons", here)).toEqual({ closes: false, go: "/painel/cupons" });
+    expect(linkOverSheet("https://vitraa.com.br/painel/cupons?novo=1#lista", here)).toEqual({ closes: false, go: "/painel/cupons?novo=1#lista" });
+  });
+
+  it("a aba da própria página: só fecha a folha (antes não acontecia nada)", () => {
+    expect(linkOverSheet(here.href, here)).toEqual({ closes: true, go: null });
+  });
+
+  it("a mesma página com outra parte depois do ?: fecha e vai", () => {
+    expect(linkOverSheet("https://vitraa.com.br/painel/pedidos", here)).toEqual({ closes: true, go: "/painel/pedidos" });
+  });
+
+  it("a página nova entra no lugar da folha: o Voltar cai na anterior, sem parada repetida", () => {
+    const entries: unknown[] = [{ __NA: true, page: "/painel" }];
+    let i = 0;
+    const h = {
+      get state() {
+        return entries[i];
+      },
+      pushState: (d: unknown) => void entries.splice(++i, entries.length, d),
+      replaceState: (d: unknown) => void (entries[i] = d),
+      back: () => void i--,
+    };
+    const d = pushSheetEntry(h);
+    h.replaceState({ __NA: true, page: "/painel/cupons" }); // router.replace do Next
+    releaseSheetEntry(h, d, { navigating: true });
+    expect(entries).toHaveLength(2);
+    expect(h.state).toMatchObject({ page: "/painel/cupons" });
+    h.back();
+    expect(h.state).toEqual({ __NA: true, page: "/painel" });
   });
 });

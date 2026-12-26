@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
 import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
@@ -9,6 +9,11 @@ import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordma
 /** Avisa que uma navegação começou (para router.push / router.back em botões) */
 export function startNavProgress() {
   window.dispatchEvent(new Event("vitraa:nav-start"));
+}
+
+/** A pessoa desistiu de sair (Cancelar em "alterações não salvas"): nada está carregando */
+export function cancelNavProgress() {
+  window.dispatchEvent(new Event("vitraa:nav-cancel"));
 }
 
 type Phase = "idle" | "loading" | "done";
@@ -123,20 +128,24 @@ export function NavProgress() {
       begin("pop");
     };
     const onManual = () => begin("push");
-    // página restaurada do cache do navegador (Voltar depois de um link comum): nada está carregando
-    const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted) return;
+    const stop = () => {
       release();
       setState((s) => (s.phase === "idle" ? s : { ...s, phase: "idle" }));
+    };
+    // página restaurada do cache do navegador (Voltar depois de um link comum): nada está carregando
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) stop();
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop);
     window.addEventListener("vitraa:nav-start", onManual);
+    window.addEventListener("vitraa:nav-cancel", stop);
     window.addEventListener("pageshow", onShow);
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("vitraa:nav-start", onManual);
+      window.removeEventListener("vitraa:nav-cancel", stop);
       window.removeEventListener("pageshow", onShow);
     };
   }, []);
@@ -226,11 +235,20 @@ function LoadingScreen({
     html.setAttribute("data-nav-loading", "");
     return () => html.removeAttribute("data-nav-loading");
   }, [leaving]);
+  // a página chegou: a tela some a partir do ponto em que está. Se ela ainda estava entrando, sair
+  // do 100% fazia o app inteiro piscar em branco por cima da página pronta
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!leaving || !el) return;
+    el.style.setProperty("--de", getComputedStyle(el).opacity);
+    el.setAttribute("data-leaving", "");
+  }, [leaving]);
   return (
     <div
+      ref={box}
       className="nav-loading pointer-events-auto fixed inset-0 z-[190] grid place-items-center px-8"
       data-slow={slow || undefined}
-      data-leaving={leaving || undefined}
     >
       <div role="status" aria-live="polite" className="nav-loading-stack flex w-full max-w-[320px] flex-col items-center text-center">
         <span className="nav-loading-icon block">

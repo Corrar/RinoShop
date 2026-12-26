@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, LayoutGrid, Menu, Plus, X } from "lucide-react";
 import { GlassPill, useGlassPill } from "@/components/ui/glass";
+import { holdBack, isNavigationClick, linkOverSheet, releaseSheetEntry } from "@/lib/sheet-history";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
@@ -75,8 +76,11 @@ export function AppShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  // cada folha fica aberta apenas na rota em que foi aberta (fecha ao navegar)
+  const router = useRouter();
   const [sheet, setSheet] = useState<{ at: string; kind: "more" | "create" } | null>(null);
+  // trocou de página: a folha fecha de vez. Só comparar o endereço a deixava guardada, e ela abria
+  // sozinha na volta para a página em que tinha sido aberta
+  if (sheet && sheet.at !== pathname) setSheet(null);
   const openKind = sheet?.at === pathname ? sheet.kind : null;
   const open = openKind === "more";
   const creating = openKind === "create";
@@ -96,8 +100,45 @@ export function AppShell({
     };
   }, []);
 
+  // com uma folha aberta: o Voltar do Android fecha a folha em vez de sair da página, o link desta
+  // mesma página só fecha, e a página nova entra no lugar da folha no histórico
+  const root = useRef<HTMLDivElement>(null);
+  const entry = useRef(0);
+  const leaving = useRef(false);
+  const sheetOpen = openKind != null;
+  useEffect(() => {
+    if (!sheetOpen) {
+      // fechou pelo X, no fundo ou no Esc (o Voltar e a troca de página já tiraram a entrada)
+      if (entry.current) releaseSheetEntry(window.history, entry.current, { navigating: leaving.current });
+      entry.current = 0;
+      leaving.current = false;
+      return;
+    }
+    const stop = holdBack(entry, () => setSheet(null));
+    const box = root.current;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element).closest("a");
+      if (!a || !isNavigationClick(e, a, window.location.origin)) return;
+      e.preventDefault(); // o <Link> respeita e não navega: a troca é por aqui
+      const { closes, go } = linkOverSheet(a.href, window.location);
+      if (go) {
+        leaving.current = true;
+        router.replace(go);
+      }
+      if (closes) setSheet(null);
+    };
+    // no bloco, e não no onClickCapture do React (que ouve no documento): a pergunta de
+    // "alterações não salvas" vem antes
+    box?.addEventListener("click", onClick, true);
+    return () => {
+      stop();
+      box?.removeEventListener("click", onClick, true);
+    };
+  }, [sheetOpen, router]);
+
   const drawerRef = useRef<HTMLElement>(null);
   const createRef = useRef<HTMLElement>(null);
+  const locksPage = Boolean(tabs);
   // folha aberta: foco no primeiro item, Esc fecha e devolve o foco para quem abriu; a página não rola por trás
   useEffect(() => {
     if (!openKind) return;
@@ -110,13 +151,13 @@ export function AppShell({
     document.addEventListener("keydown", onKey);
     const html = document.documentElement;
     const prev = html.style.overflow;
-    if (tabs) html.style.overflow = "hidden";
+    if (locksPage) html.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
       html.style.overflow = prev;
       opener?.focus?.({ preventScroll: true });
     };
-  }, [openKind, tabs]);
+  }, [openKind, locksPage]);
   const isActive = (it: ShellNavItem) =>
     it.exact ? pathname === it.href : pathname === it.href || pathname.startsWith(it.href + "/");
 
@@ -237,7 +278,7 @@ export function AppShell({
   };
 
   return (
-    <div className="relative isolate min-h-dvh bg-bg">
+    <div ref={root} className="relative isolate min-h-dvh bg-bg">
       {onHero && <div className="absolute inset-x-0 top-0 -z-10 lg:left-[240px]">{hero}</div>}
       <a
         href="#conteudo"
