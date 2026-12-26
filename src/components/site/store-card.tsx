@@ -216,7 +216,7 @@ export function StoreCard({
           ) : unknownHours(store) ? (
             <span className="truncate">Horário não informado</span>
           ) : !store.open ? (
-            <span className="max-sm:line-clamp-2 sm:truncate">Fechada · {store.openLabel.replace(/^Abre /, "abre ")}</span>
+            <span className="max-sm:line-clamp-2 sm:truncate">Fechada · {store.openLabel.replace(/^(Abre|Sem) /, (w) => w.toLowerCase())}</span>
           ) : store.deliveryAvailable ? (
             // "Grátis a R$ 7,00" não cabe ao lado do tempo no cartão estreito: desce inteiro para a segunda linha
             <span className="max-sm:line-clamp-2 sm:truncate">

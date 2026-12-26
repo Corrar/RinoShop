@@ -4,7 +4,7 @@ import { canSchedule } from "@/lib/scheduled-order";
 import { allMadeToOrder } from "@/lib/made-to-order";
 import { bookableWhenClosed } from "@/lib/booking";
 import { catalogWord } from "@/lib/verticals";
-import { closedByHours } from "@/lib/hours";
+import { closedByHours, neverOpens } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import { useRef, type ReactNode } from "react";
 import { Moon, ShoppingBag } from "lucide-react";
@@ -29,7 +29,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
   const outOfHours =
     closedByHours(store) &&
     !quoteOnly(lines) &&
-    !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays }))) &&
+    (neverOpens(store.openingHours) || !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })))) &&
     !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
   const paused = !store.acceptingOrders;
   // fechada, mas dá para escolher um horário em que ela abre

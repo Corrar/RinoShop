@@ -12,7 +12,7 @@ import { onlyDigits, phoneDigits } from "@/lib/utils";
 import { containsPlain } from "@/lib/accents";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
-import { openState, parseHours } from "@/lib/hours";
+import { neverOpens, openState, parseHours } from "@/lib/hours";
 import { canSchedule, isScheduled, isScheduleTime, slotInstant, takesEta } from "@/lib/scheduled-order";
 import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow } from "@/lib/combo";
 import { onSaleAt, saleText } from "@/lib/sale-hours";
@@ -707,7 +707,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   // quando abrir. A pausa do painel ("Recebendo pedidos" desligado) continua valendo para tudo.
   const closed = storeClosedMessage(priced.openingHours, undefined, tz);
   // pedido só de orçamento também: é um pedido de proposta, a loja responde quando abrir
-  if (closed && !allMadeToOrder(priced.items) && !timed && !scheduled && !quoteOnly(priced.items)) throw new OrderError(closed);
+  if (closed && (neverOpens(priced.openingHours) || !allMadeToOrder(priced.items)) && !timed && !scheduled && !quoteOnly(priced.items)) throw new OrderError(closed);
   const off = scheduled ? undefined : priced.windows.find((w) => !onSaleAt(w.windows, new Date(), tz));
   if (off) throw new OrderError(`${off.name}: a loja só vende ${saleText(off.windows)}. Tire da sacola e envie de novo.`);
   // nunca cobra sem o desconto que o cliente viu na sacola
@@ -911,7 +911,7 @@ export function storeClosedMessage(openingHours: string, at = new Date(), tz: St
   if (Object.keys(parseHours(openingHours)).length === 0) return null;
   const state = openState(openingHours, at, tz);
   if (state.open) return null;
-  const when = state.label.startsWith("Abre") ? ` ${state.label.replace(/^Abre/, "Ela abre")}.` : "";
+  const when = ` ${state.label.replace(/^Abre/, "Ela abre")}.`;
   return `A loja está fechada agora.${when} Seu carrinho fica guardado.`;
 }
 

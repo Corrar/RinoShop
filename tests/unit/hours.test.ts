@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedByHours, hoursRow, NO_HOURS_LABEL, openState, untilText } from "@/lib/hours";
+import { CLOSED_WEEK, closedByHours, hoursRow, neverOpens, NO_HOURS_LABEL, openState, untilText } from "@/lib/hours";
 import { storeClosedMessage } from "@/lib/orders";
 
 /** horário de Rinópolis (UTC-3) */
@@ -45,6 +45,22 @@ describe("openState", () => {
     expect(openState(null)).toEqual({ open: false, label: NO_HOURS_LABEL });
     expect(closedByHours({ open: false, openLabel: NO_HOURS_LABEL })).toBe(false);
     expect(closedByHours({ open: false, openLabel: "Abre hoje às 14:00" })).toBe(true);
+  });
+});
+
+describe("todos os dias fechados não é o mesmo que horário não informado", () => {
+  const closed = JSON.stringify(CLOSED_WEEK);
+
+  it("fechada a semana toda: conta como fechada e recusa o pedido", () => {
+    const state = openState(closed, at(`${MON}T10:00`));
+    expect(state).toEqual({ open: false, label: "Sem previsão para abrir" });
+    expect(closedByHours({ open: state.open, openLabel: state.label })).toBe(true);
+    expect(storeClosedMessage(closed, at(`${MON}T10:00`))).toBe("A loja está fechada agora. Sem previsão para abrir. Seu carrinho fica guardado.");
+  });
+
+  it("neverOpens: só a semana inteira desligada pelo lojista", () => {
+    expect(neverOpens(closed)).toBe(true);
+    for (const raw of ["{}", "", null, undefined, hours]) expect(neverOpens(raw)).toBe(false);
   });
 });
 

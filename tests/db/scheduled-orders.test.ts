@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { CLOSED_WEEK } from "@/lib/hours";
 import { TERMS_VERSION } from "@/lib/legal";
 import { advanceOrder, createAppOrder, getTrackedOrder, trackingSnapshot } from "@/lib/orders";
 import { remindDueScheduled, remindStoreIfWaiting } from "@/lib/push";
@@ -67,6 +68,19 @@ afterAll(async () => {
 describe("criar", () => {
   it("fechada sem horário escolhido: recusa como sempre", async () => {
     await expect(place(null)).rejects.toThrow(/fechada agora/);
+  });
+
+  it("todos os dias fechados: nem agendado nem encomenda; sem horário informado, entra", async () => {
+    try {
+      await db.store.update({ where: { id: store.id }, data: { openingHours: JSON.stringify(CLOSED_WEEK) } });
+      await expect(place(null)).rejects.toThrow(/fechada agora/);
+      await expect(place(`${tomorrow}|19:00`)).rejects.toThrow();
+      await expect(place(null, store.id, lead.id)).rejects.toThrow(/fechada agora/);
+      await db.store.update({ where: { id: store.id }, data: { openingHours: "{}" } });
+      await expect(place(null)).resolves.toBeTruthy();
+    } finally {
+      await db.store.update({ where: { id: store.id }, data: { openingHours: hours } });
+    }
   });
   it("fechada com horário em que abre: entra e guarda o horário", async () => {
     const o = await place(`${tomorrow}|18:30`);

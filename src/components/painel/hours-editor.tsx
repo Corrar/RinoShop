@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { WEEKDAYS } from "@/lib/constants";
-import type { OpeningHours } from "@/lib/hours";
+import { CLOSED_WEEK, neverOpens, type OpeningHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { slotText } from "@/lib/store-sections";
-import { nextShift } from "./hours-shift";
+import { nextShift, withDay } from "./hours-shift";
 
 // Segunda primeiro (como o lojista pensa a semana); domingo por último
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -25,12 +25,7 @@ export function HoursEditor({
 }) {
   // a semana inteira cabe na tela; tocar em um dia abre os horários dele
   const [editing, setEditing] = useState<number | null>(null);
-  const setDay = (d: number, slots: [string, string][]) => {
-    const next = { ...value };
-    if (slots.length) next[String(d)] = slots;
-    else delete next[String(d)];
-    onChange(next);
-  };
+  const setDay = (d: number, slots: [string, string][]) => onChange(withDay(value, d, slots));
   const copyToAll = (d: number) => {
     const slots = value[String(d)] ?? [];
     const next: OpeningHours = {};
@@ -47,8 +42,9 @@ export function HoursEditor({
     onChange(next);
   };
 
-  // semana toda "Fechado" não fecha a loja: sem horário nenhum, vale só a chave de receber pedidos
+  // nenhum dia ligado: "não informado" (recebe pedidos) ou fechada todos os dias (não recebe), e o aviso diz qual
   const anyDay = ORDER.some((d) => value[String(d)]?.length);
+  const closedWeek = neverOpens(value);
 
   const chip = "inline-flex h-10 items-center gap-1.5 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-raised active:scale-[.98]";
 
@@ -176,9 +172,16 @@ export function HoursEditor({
         })}
       </ul>
       {!anyDay && (
-        <p role="status" className="rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-fg">
-          Sem nenhum dia ligado, os clientes veem “Horário não informado” e a loja continua recebendo pedidos. Para parar por uns dias, use Pausar em Pedidos.
-        </p>
+        <div role="status" className="rounded-[14px] bg-amber-soft px-3.5 py-3 text-[13px] leading-snug text-fg">
+          <p>
+            {closedWeek
+              ? "Todos os dias estão fechados: a loja não recebe pedidos. Para voltar a receber, ligue os dias em que ela abre."
+              : "Você ainda não informou o horário. Os clientes veem “Horário não informado” e a loja continua recebendo pedidos."}
+          </p>
+          <button type="button" onClick={() => onChange(closedWeek ? {} : CLOSED_WEEK)} className="-mb-2 inline-flex h-11 items-center font-semibold text-ink underline underline-offset-2">
+            {closedWeek ? "Não informar horário" : "Fechar todos os dias"}
+          </button>
+        </div>
       )}
       <p className="border-t border-line pt-3.5 text-[13px] leading-snug text-fg-2">
         Fecha depois da meia-noite? Coloque, por exemplo, 18:00 até 00:30. O app entende que vira a madrugada.

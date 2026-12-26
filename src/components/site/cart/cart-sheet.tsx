@@ -4,7 +4,7 @@ import { canSchedule, scheduleDays, slotInstant } from "@/lib/scheduled-order";
 import { onSaleAt, saleText } from "@/lib/sale-hours";
 import { allMadeToOrder, daysText, orderLeadDays } from "@/lib/made-to-order";
 import { catalogWord, emptyBagHint } from "@/lib/verticals";
-import { closedByHours } from "@/lib/hours";
+import { closedByHours, neverOpens } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -255,7 +255,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   // vermelho nos campos só depois de tentar enviar
   const errors: CheckoutErrors = tried ? issues : {};
   // encomenda (todos os itens) entra mesmo com a loja fechada: ela confirma quando abrir
-  const onlyMadeToOrder = allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
+  const noDays = neverOpens(store.openingHours);
+  const onlyMadeToOrder = !noDays && allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   // horário marcado também entra com a loja fechada: o horário é para depois; e o pedido só de orçamento
   const closed = closedNow && !onlyMadeToOrder && !useTime && !onlyQuote && !scheduling;
 
@@ -558,7 +559,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             <span>
               <b className="font-semibold text-ink">Loja fechada agora.</b> {store.openLabel}. Monte a sacola e envie quando ela
               abrir: o carrinho fica guardado.
-              {leadDays && " Itens sob encomenda podem ir agora: tire os de pronta entrega e envie só a encomenda."}
+              {leadDays && !noDays && " Itens sob encomenda podem ir agora: tire os de pronta entrega e envie só a encomenda."}
             </span>
           </p>
         )}

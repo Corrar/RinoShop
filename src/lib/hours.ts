@@ -8,6 +8,15 @@ export function parseHours(raw: string | null | undefined): OpeningHours {
   return safeJson<OpeningHours>(raw, {});
 }
 
+/** O lojista desligou os sete dias: a loja está fechada (diferente de {}, que é horário não informado) */
+export const CLOSED_WEEK: OpeningHours = { "0": [], "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] };
+
+/** Fechada todos os dias: não há quando atender, então não entra pedido, nem agendado nem encomenda */
+export function neverOpens(hours: OpeningHours | string | null | undefined): boolean {
+  const days = Object.values(typeof hours === "object" && hours ? hours : parseHours(hours));
+  return days.length === 7 && days.every((slots) => !slots?.length);
+}
+
 /** Dia da semana (0 = domingo) e minutos do dia no relógio da cidade da loja */
 export function zonedClock(at = new Date(), tz: StoreZone = DEFAULT_ZONE) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -92,5 +101,5 @@ export function openState(raw: string | null | undefined, at = new Date(), tz: S
       return { open: false, label: `Abre ${name} às ${slots[0][0]}` };
     }
   }
-  return { open: false, label: "Fechado" };
+  return { open: false, label: "Sem previsão para abrir" };
 }

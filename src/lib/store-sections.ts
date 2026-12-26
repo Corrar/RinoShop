@@ -1,5 +1,5 @@
 import { money } from "./format";
-import type { OpeningHours } from "./hours";
+import { neverOpens, type OpeningHours } from "./hours";
 
 /**
  * "Minha loja" (painel): os assuntos da configuração, um por tela. O endereço guarda qual está
@@ -66,7 +66,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0];
 export const slotText = (slots: [string, string][]) =>
   slots.some(([a, b]) => a === b) ? "24 horas" : slots.map(([a, b]) => `${a} às ${b}`).join(" e ");
 
-/** "Seg a sex, 08:00 às 18:00 · Sáb, 08:00 às 12:00"; null = sem horário */
+/** "Seg a sex, 08:00 às 18:00 · Sáb, 08:00 às 12:00"; null = horário não informado */
 export function hoursSummary(hours: OpeningHours): string | null {
   const runs: { from: number; to: number; text: string }[] = [];
   let days = 0;
@@ -79,7 +79,7 @@ export function hoursSummary(hours: OpeningHours): string | null {
     if (last && last.to === i - 1 && last.text === text) last.to = i;
     else runs.push({ from: i, to: i, text });
   });
-  if (!days) return null;
+  if (!days) return neverOpens(hours) ? "Fechada todos os dias" : null;
   // mais que duas faixas não cabe em uma linha
   if (runs.length > 2) return `Aberta ${days} dias por semana`;
   const name = (i: number, first: boolean) => (first ? SHORT[WEEK[i]] : SHORT[WEEK[i]].toLowerCase());

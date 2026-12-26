@@ -33,5 +33,5 @@ export function panelStatus(status: string, hours: OpenState): { tone: string; t
   }
   // sem horário cadastrado a loja recebe pedidos a qualquer hora: dizer "Fechada" seria mentira
   if (hours.label === NO_HOURS_LABEL) return say("bg-amber", "text-fg-2", NO_HOURS_LABEL);
-  return say("bg-fg-3", "text-fg-2", `Fechada · ${hours.label.replace(/^Abre /, "abre ")}`);
+  return say("bg-fg-3", "text-fg-2", `Fechada · ${hours.label.replace(/^(Abre|Sem) /, (w) => w.toLowerCase())}`);
 }
