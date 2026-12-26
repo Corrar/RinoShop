@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { phoneDigits } from "@/lib/utils";
 import { MAX_MONEY_CENTS, money, parseMoney } from "@/lib/format";
+import { CLOSED_WEEK } from "@/lib/hours";
 import { typedMoneyError } from "@/lib/typed-money";
 import { isOwnImage } from "@/lib/images";
 import { WEEKDAYS } from "@/lib/constants";
@@ -77,7 +78,8 @@ export const hoursSchema = z
       }
       if (sorted.length) out[k] = sorted;
     }
-    return out;
+    // os sete dias desligados de propósito: guarda assim, porque {} quer dizer "não informado"
+    return Object.keys(rec).length === 7 && !Object.keys(out).length ? CLOSED_WEEK : out;
   });
 
 /**

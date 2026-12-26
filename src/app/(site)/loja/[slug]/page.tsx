@@ -12,7 +12,7 @@ import { reviewFormTarget } from "@/lib/ratings";
 import { openReviewTarget } from "@/lib/visit-review";
 import { isStaffOf } from "@/lib/store-team";
 import { date, money } from "@/lib/format";
-import { closedByHours, openState, parseHours, zonedClock } from "@/lib/hours";
+import { closedByHours, neverOpens, openState, parseHours, zonedClock } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
@@ -332,7 +332,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     openLabel: state.label,
     openingHours: store.openingHours,
     tz,
-    acceptsScheduled: store.acceptsScheduled,
+    acceptsScheduled: store.acceptsScheduled && !neverOpens(store.openingHours),
     deliveryAvailable: store.deliveryAvailable,
     pickupAvailable: store.pickupAvailable,
     deliveryFee: store.deliveryFee,

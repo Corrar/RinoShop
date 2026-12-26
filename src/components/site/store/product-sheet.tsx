@@ -12,7 +12,7 @@ import { money } from "@/lib/format";
 import { cn, whatsappLink } from "@/lib/utils";
 import { rxContactText, rxOrderable } from "@/lib/rx";
 import { useStorePage } from "@/components/site/cart/cart-context";
-import { closedByHours } from "@/lib/hours";
+import { closedByHours, neverOpens } from "@/lib/hours";
 import { saleText } from "@/lib/sale-hours";
 import { comboSaves } from "@/lib/combo";
 import { notePlaceholder } from "@/lib/verticals";
@@ -389,7 +389,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   <b className="font-semibold text-ink">Loja fechada, mas o pedido de orçamento pode ir agora.</b> A loja
                   responde quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.
                 </span>
-              ) : p.leadTimeDays ? (
+              ) : p.leadTimeDays && !neverOpens(store.openingHours) ? (
                 <span>
                   <b className="font-semibold text-ink">Loja fechada, mas encomenda pode.</b> Envie agora: a loja confirma
                   quando abrir{store.openLabel.startsWith("Abre") ? ` (${store.openLabel.toLowerCase()})` : ""}.

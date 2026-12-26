@@ -1,3 +1,5 @@
+import { CLOSED_WEEK, type OpeningHours } from "@/lib/hours";
+
 /**
  * Próximo turno que o botão "Intervalo" sugere no dia. Nunca devolve abre e fecha iguais: para
  * a loja, esse par quer dizer "aberto 24 horas". Dia que fecha tarde (22h em diante ou de
@@ -13,4 +15,10 @@ export function nextShift(slots: readonly (readonly [string, string])[]): [strin
   if (end > start && closes < 22) return [hour(closes + 1), hour(Math.min(23, closes + 5))];
   const opens = Number(sorted[0][0].slice(0, 2)) || 0;
   return opens >= 13 ? [hour(opens - 5), hour(opens - 1)] : null;
+}
+
+/** A semana com o dia trocado. Desligar o último dia fecha a loja todos os dias, em vez de virar "não informado" */
+export function withDay(week: OpeningHours, day: number, slots: [string, string][]): OpeningHours {
+  const next = Object.fromEntries(Object.entries({ ...week, [String(day)]: slots }).filter(([, s]) => s?.length));
+  return Object.keys(next).length ? next : CLOSED_WEEK;
 }

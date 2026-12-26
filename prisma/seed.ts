@@ -165,9 +165,9 @@ async function seedBase() {
     db.plan.create({ data: { slug: "gratis", name: "Grátis", description: "Para começar a aparecer no Vitraa.", priceMonthly: 0, maxProducts: 15, maxCoupons: 1, sortOrder: 0,
       features: JSON.stringify(["Página da loja", "Até 15 produtos", "1 cupom ativo", "Botão de WhatsApp"]) } }),
     db.plan.create({ data: { slug: "essencial", name: "Essencial", description: "Para lojas que querem vender mais todo mês.", priceMonthly: 4990, maxProducts: 100, maxCoupons: 5, sortOrder: 1, highlighted: true,
-      features: JSON.stringify(["Tudo do Grátis", "Até 100 produtos", "5 cupons ativos", "Métricas completas", "Selo de loja verificada"]) } }),
+      features: JSON.stringify(["Tudo do Grátis", "Até 100 produtos", "5 cupons ativos", "Métricas completas"]) } }),
     db.plan.create({ data: { slug: "pro", name: "Pro", description: "Visibilidade máxima e catálogo ilimitado.", priceMonthly: 9990, maxProducts: null, maxCoupons: null, sortOrder: 2,
-      features: JSON.stringify(["Tudo do Essencial", "Produtos e cupons ilimitados", "3 dias de destaque grátis/mês", "Suporte prioritário"]) } }),
+      features: JSON.stringify(["Tudo do Essencial", "Produtos e cupons ilimitados", "Suporte prioritário"]) } }),
   ]);
   await db.settings.create({ data: { id: "global", billingEnabled: false, trialDays: 30, defaultPlanId: plans[0].id, ...(BASE_ONLY ? {} : { pixKey: "financeiro@rinoshop.app", supportEmail: "contato@rinoshop.app", supportPhone: "18999999999" }) } });
 
