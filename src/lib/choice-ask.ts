@@ -37,7 +37,7 @@ export type ChoiceAsk = {
 type ProductText = {
   name: string;
   description?: string | null;
-  options: readonly { name: string }[];
+  options: readonly { name: string; role?: string }[];
   requiresPrescription?: boolean;
 };
 
@@ -178,8 +178,12 @@ const BUILD = /\b(ingredientes|recheios|acompanhamentos|coberturas)\b.*\b(prefer
 export function choiceAsks(p: ProductText, kind: StoreKind): ChoiceAsk[] {
   // serviço tem perguntas próprias; remédio com receita não vai para a sacola
   if (kind === "service" || p.requiresPrescription) return [];
-  const groups = p.options.map((g) => fold(g.name));
+  // "Meio cento, cento" não diz o sabor: a quantidade não conta como escolha cadastrada
+  const groups = p.options.filter((g) => g.role !== "pack").map((g) => fold(g.name));
+  // o grupo que muda o preço vale como sabor com qualquer nome ("Escolha o recheio"), menos se disser outra coisa ("Tamanho")
+  const flavor = p.options.some((g) => g.role === "flavor" && !KINDS.some((k) => k.key !== "Sabor" && k.key !== "Opção" && k.word.test(fold(g.name))));
   const has = (key: string) => {
+    if (key === "Sabor" && flavor) return true;
     const k = KINDS.find((x) => x.key === key);
     return Boolean(k && groups.some((g) => k.word.test(g)));
   };

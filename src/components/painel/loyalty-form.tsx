@@ -460,7 +460,7 @@ export function LoyaltyForm({
                 </ul>
               ) : (
                 <p className="rounded-[18px] bg-sunken/70 p-4 text-[13px] leading-snug text-fg-2">
-                  Nenhum produto pode ser prêmio ainda: precisa estar disponível e ter preço fechado.
+                  Nenhum produto pode ser prêmio ainda: precisa estar disponível, ter preço fechado e não ser vendido por kg ou por quantidade.
                 </p>
               )}
             </Field>

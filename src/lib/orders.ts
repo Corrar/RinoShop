@@ -16,7 +16,7 @@ import { neverOpens, openState, parseHours } from "@/lib/hours";
 import { canSchedule, isScheduled, isScheduleTime, slotInstant, takesEta } from "@/lib/scheduled-order";
 import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow } from "@/lib/combo";
 import { onSaleAt, saleText } from "@/lib/sale-hours";
-import { loyaltyRules } from "@/lib/loyalty";
+import { loyaltyRules, type LoyaltyRules, type RewardProduct } from "@/lib/loyalty";
 import { cleanSlot, isTimedSlot, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
 import { catalogWord, storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
@@ -27,6 +27,7 @@ import {
   BOOKING_MISSING_MESSAGE,
   BOOKING_TAKEN_MESSAGE,
   bookingMinutes,
+  serviceMinutes,
   parseBooking,
   pickProfessional,
   timeBookingOn,
@@ -70,6 +71,16 @@ import {
   type FulfillmentMode,
 } from "@/lib/cart";
 import { choiceAsks } from "@/lib/choice-ask";
+import { AMOUNT_MAX, amountText, isMeasurePart, needsWeighing, readItemMeasure, validAmount, weighsTooMuch, type ItemMeasure } from "@/lib/measure";
+import {
+  ORDER_VALUE_MAX,
+  WEIGHT_MAX,
+  readAgreedOff,
+  repriceOrder,
+  soldByText,
+  weighItem,
+  type AgreedOff,
+} from "@/lib/weigh-order";
 
 /* ==========================================================================
    Pedidos (histórico de quem está logado). Os preços nunca vêm do navegador:
@@ -83,6 +94,8 @@ export const orderInputSchema = z.object({
       z.object({
         productId: z.string().min(8).max(40),
         qty: z.number().int().min(1).max(MAX_QTY),
+        /** por kg ou medida: quanto, em milésimos da unidade (a `qty` vai em 1) */
+        amount: z.number().int().min(1).max(AMOUNT_MAX).optional(),
         note: z.string().max(NOTE_MAX).default(""),
         /** ids das opções escolhidas (adicionais/variações) */
         options: z.array(z.string().max(OPTION_ID_MAX)).max(80).optional(),
@@ -111,8 +124,10 @@ export type OrderItem = {
   options: ChosenOption[];
   /** sob encomenda: prazo (dias) do produto na hora do pedido */
   leadDays?: number | null;
-  /** "a partir de" ou sob orçamento: o valor final a loja combina (ausente = preço fechado) */
-  priceType?: "FROM" | "QUOTE";
+  /** "a partir de" ou sob orçamento: o valor final a loja combina; ABOUT: falta a loja pesar (ausente = preço fechado) */
+  priceType?: "FROM" | "QUOTE" | "ABOUT";
+  /** por kg ou medida: quanto o cliente pediu e quanto vale agora (a `qty` é 1) */
+  measure?: ItemMeasure;
   /** serviço: perguntas e respostas do cliente */
   answers?: Answered[];
   /** serviço: duração aproximada (minutos) na hora do pedido */
@@ -124,6 +139,8 @@ export type OrderItem = {
   stocked?: boolean;
   /** combo: os produtos que vieram nele (gravado no JSON para o estoque; na tela eles aparecem em `options`) */
   parts?: (ComboPart & { stocked?: boolean })[];
+  /** pedido com item a pesar: o desconto combinado (gravado no JSON do primeiro item que pesa; readOrderItems não devolve) */
+  off?: AgreedOff;
 };
 
 export class OrderError extends Error {}
@@ -203,9 +220,10 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         price: p.price,
         promoPrice: p.promoPrice,
         priceType: p.priceType,
+        measure: views.get(p.id)!.measure,
         available: views.get(p.id)!.available,
         leadTimeDays: p.leadTimeDays,
-        durationMin: p.durationMin,
+        durationMin: isService ? serviceMinutes(p) : p.durationMin,
         options: views.get(p.id)!.options,
         questions: parseQuestions(p.questions),
         asks: views.get(p.id)!.asks,
@@ -225,6 +243,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
         note,
         options,
         ...(answers ? { answers } : {}),
+        ...(l.amount ? { amount: l.amount } : {}),
       };
     }),
     byId,
@@ -232,6 +251,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   // opções que não batem mais com o cardápio: melhor avisar do que cobrar diferente
   for (const l of input.lines) {
     const p = byId.get(l.productId);
+    // o item passou a ser (ou deixou de ser) por kg ou medida com a página aberta: nunca chuta a quantidade
+    const wrong = p?.available ? amountError(p, l) : null;
+    if (wrong) throw new OrderError(wrong);
     if (p?.available && !resolveOptions(p.options ?? [], l.options).ok)
       throw new OrderError(`As opções de ${p.name} mudaram. Tire da sacola e escolha de novo.`);
     // serviço: resposta obrigatória faltando (ou escolha que não existe mais)
@@ -257,6 +279,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   let guestTooMany: string | null = null;
   if (!userId)
     for (const p of rows.values()) {
+      // por medida não usa estoque
+      if (views.get(p.id)?.measure) continue;
       const qty = lines.reduce(
         (n, l) => n + (l.productId === p.id ? l.qty : 0) + (views.get(l.productId)?.parts.find((x) => x.productId === p.id)?.qty ?? 0) * l.qty,
         0,
@@ -298,6 +322,9 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     guest: !userId,
     returning,
   });
+  // por medida, preço alto × quantidade grande passaria do que o banco guarda
+  if (totals.subtotal > ORDER_VALUE_MAX || totals.total > ORDER_VALUE_MAX)
+    throw new OrderError("O valor passou do máximo de um pedido pelo app. Diminua a quantidade ou combine direto com a loja.");
   const items: OrderItem[] = lines.map((l) => ({
     productId: l.productId,
     name: l.name,
@@ -307,6 +334,7 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     options: l.chosen,
     ...(leadById.get(l.productId) ? { leadDays: leadById.get(l.productId) } : {}),
     ...(l.priceType && l.priceType !== "FIXED" ? { priceType: l.priceType } : {}),
+    ...(l.measure ? { measure: l.measure } : {}),
     ...(l.answered?.length ? { answers: l.answered } : {}),
     ...(l.durationMin ? { durationMin: l.durationMin } : {}),
     ...(views.get(l.productId)?.parts.length ? { parts: views.get(l.productId)!.parts } : {}),
@@ -330,6 +358,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     agenda,
     booking,
     items,
+    /** falta pesar algum item: o desconto combinado, para refazer a conta depois (null = nada a guardar) */
+    off: needsWeighing(items) ? agreedOff(totals, coupon, { rules, product: rewardProduct }) : null,
     /** encomenda: maior prazo entre os itens (vai gravado no pedido) */
     leadTimeDays: orderLeadDays(items),
     itemCount: totals.count,
@@ -368,6 +398,29 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
   };
 }
 
+/** A quantidade pedida combina com o jeito que o item é vendido agora? null = combina */
+function amountError(p: CartProduct, l: { qty: number; amount?: number }): string | null {
+  if (!p.measure) return l.amount == null ? null : `${p.name}: a loja mudou o jeito de vender este item. Tire da sacola e escolha de novo.`;
+  if (l.amount == null || l.qty !== 1) return `${p.name}: este item agora é vendido ${soldByText(p.measure.unit)}. Abra o item e escolha a quantidade.`;
+  if (validAmount(p.measure, l.amount)) return null;
+  return `${p.name}: a loja mudou as quantidades deste item (a partir de ${amountText(p.measure.unit, p.measure.min)}). Atualize a página e escolha de novo.`;
+}
+
+/** O desconto que valeu nos itens, como regra: de porcentagem é refeito com o peso certo; de valor fixo continua o mesmo */
+function agreedOff(
+  t: { discount: number; loyaltyDiscount: number },
+  coupon: Pick<CartCoupon, "discountType" | "discountValue"> | null,
+  reward: { rules: LoyaltyRules; product: RewardProduct | null },
+): AgreedOff | null {
+  if (t.loyaltyDiscount > 0) {
+    const { rewardType, rewardPercent, maxDiscount, rewardAmount } = reward.rules;
+    if (rewardType === "PERCENT") return { pct: rewardPercent, ...(maxDiscount != null ? { max: maxDiscount } : {}) };
+    return { pct: 100, max: rewardType === "FIXED" ? (rewardAmount ?? 0) : (reward.product?.price ?? 0) };
+  }
+  if (t.discount <= 0 || !coupon) return null;
+  return coupon.discountType === "PERCENT" ? { pct: Math.max(0, Math.min(100, coupon.discountValue)) } : { pct: 100, max: coupon.discountValue };
+}
+
 /** Opções gravadas no pedido (pedidos antigos não têm) */
 function readChosen(raw: unknown): ChosenOption[] {
   if (!Array.isArray(raw)) return [];
@@ -380,6 +433,7 @@ function readChosen(raw: unknown): ChosenOption[] {
       name: String(x.name),
       price: typeof x.price === "number" ? x.price : 0,
       ...(cleanOptionMinutes(x.minutes) ? { minutes: x.minutes as number } : {}),
+      ...(x.per === true ? { per: true as const } : {}),
     }));
 }
 
@@ -391,28 +445,33 @@ function readAnswered(raw: unknown): Answered[] {
     .filter((x) => x.a);
 }
 
+/** Um item gravado; null = não dá para ler (fica de fora) */
+function readOrderItem(r: unknown): OrderItem | null {
+  if (!r || typeof r !== "object") return null;
+  const o = r as Record<string, unknown>;
+  if (typeof o.productId !== "string" || typeof o.name !== "string") return null;
+  const measure = readItemMeasure(o.measure);
+  // o "≈" sai da medida que falta pesar, não do texto gravado: nunca sobra um item aproximado que ninguém consegue fechar
+  const priceType = needsWeighing([{ measure }]) ? "ABOUT" : o.priceType === "FROM" || o.priceType === "QUOTE" ? o.priceType : null;
+  const answers = readAnswered(o.answers);
+  return {
+    productId: o.productId,
+    name: o.name,
+    qty: typeof o.qty === "number" ? o.qty : 1,
+    unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
+    note: typeof o.note === "string" ? o.note : "",
+    options: readChosen(o.options),
+    ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
+    ...(priceType ? { priceType } : {}),
+    ...(measure ? { measure } : {}),
+    ...(answers.length ? { answers } : {}),
+    ...(typeof o.durationMin === "number" && o.durationMin > 0 ? { durationMin: o.durationMin } : {}),
+  };
+}
+
 /** Lê os itens gravados (JSON) com segurança */
 export function readOrderItems(raw: unknown): OrderItem[] {
-  if (!Array.isArray(raw)) return [];
-  const out: OrderItem[] = [];
-  for (const r of raw) {
-    if (!r || typeof r !== "object") continue;
-    const o = r as Record<string, unknown>;
-    if (typeof o.productId !== "string" || typeof o.name !== "string") continue;
-    out.push({
-      productId: o.productId,
-      name: o.name,
-      qty: typeof o.qty === "number" ? o.qty : 1,
-      unitPrice: typeof o.unitPrice === "number" ? o.unitPrice : 0,
-      note: typeof o.note === "string" ? o.note : "",
-      options: readChosen(o.options),
-      ...(typeof o.leadDays === "number" && o.leadDays > 0 ? { leadDays: o.leadDays } : {}),
-      ...(o.priceType === "FROM" || o.priceType === "QUOTE" ? { priceType: o.priceType } : {}),
-      ...(readAnswered(o.answers).length ? { answers: readAnswered(o.answers) } : {}),
-      ...(typeof o.durationMin === "number" && o.durationMin > 0 ? { durationMin: o.durationMin } : {}),
-    });
-  }
-  return out;
+  return Array.isArray(raw) ? raw.flatMap((r) => readOrderItem(r) ?? []) : [];
 }
 
 export const ORDER_HISTORY_LIMIT = 60;
@@ -490,6 +549,9 @@ const submissionSelect = {
   tokenHash: true,
   storeId: true,
   subtotal: true,
+  discount: true,
+  loyaltyDiscount: true,
+  deliveryCharged: true,
   total: true,
   couponCode: true,
   status: true,
@@ -509,19 +571,31 @@ const submissionSelect = {
 } satisfies Prisma.OrderSelect;
 type SavedSubmission = Prisma.OrderGetPayload<{ select: typeof submissionSelect }>;
 
-type SentLine = { productId: string; qty: number; note: string; options: string[]; answers: string[] };
+type SentLine = { productId: string; qty: number; amount?: number; note: string; options: string[]; answers: string[] };
 /** produto, observação e opções da linha (sem as respostas) */
 const lineBase = (l: SentLine) => [l.productId, cleanNote(l.note), [...new Set(l.options)].sort().join(",")].join("|");
 
-/** itens comparáveis: produto, observação, opções e respostas, somando as quantidades das linhas iguais */
+/** itens comparáveis: produto, observação, opções e respostas, somando as quantidades (e as medidas) das linhas iguais */
 function linesKey(lines: SentLine[]) {
-  const sum = new Map<string, number>();
+  const sum = new Map<string, { qty: number; amount: number }>();
   for (const l of lines) {
     const k = `${lineBase(l)}|${JSON.stringify([...l.answers].sort())}`;
-    sum.set(k, (sum.get(k) ?? 0) + l.qty);
+    const had = sum.get(k);
+    sum.set(k, { qty: (had?.qty ?? 0) + l.qty, amount: (had?.amount ?? 0) + (l.amount ?? 0) });
   }
-  return [...sum].map(([k, q]) => `${k}x${q}`).sort().join(";");
+  return [...sum].map(([k, v]) => `${k}x${v.qty}@${v.amount}`).sort().join(";");
 }
+
+/** o que entra sozinho nas opções do pedido (itens do combo, quantidade por medida): o aparelho não manda */
+const isAddedPart = (optionId: string) => isComboPart(optionId) || isMeasurePart(optionId);
+
+/** Os valores do pedido como ele entrou: a loja pode já ter pesado quando o reenvio chega */
+function askedMoney(saved: SavedSubmission, items: OrderItem[]) {
+  if (!items.some((i) => i.measure?.done)) return { subtotal: saved.subtotal, total: saved.total };
+  const subtotal = items.reduce((s, i) => s + i.qty * (i.measure ? weighItem({ options: i.options, measure: i.measure }, i.measure.asked).unitPrice : i.unitPrice), 0);
+  return repriceOrder(saved, subtotal, savedOff(saved.items));
+}
+const savedOff = (raw: unknown) => (Array.isArray(raw) ? raw.reduce<AgreedOff | null>((off, i) => off ?? readAgreedOff((i as { off?: unknown } | null)?.off), null) : null);
 
 /**
  * As respostas gravadas são as enviadas? As de perguntas que ainda existem têm de estar todas lá; as de
@@ -543,7 +617,7 @@ function answersExplained(saved: string[], live: string[], stale: string[]) {
 }
 
 /** O cupom do reenvio é o do pedido gravado? O que muda o total já aparece no total; aqui importa o brinde. */
-async function sameCoupon(saved: SavedSubmission, input: CheckoutInput) {
+async function sameCoupon(saved: Pick<SavedSubmission, "couponCode" | "storeId" | "subtotal">, input: CheckoutInput) {
   const sent = normalizeCode(input.coupon);
   if (saved.couponCode) return normalizeCode(saved.couponCode) === sent;
   // com o prêmio do cartão o cupom não entra
@@ -572,11 +646,15 @@ function sameSlot(saved: SavedSubmission, items: OrderItem[], raw: CheckoutInput
 /** O reenvio é o mesmo pedido que já está gravado? (itens, respostas, horário, entrega, contato, pagamento, total e cupom) */
 async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
   const items = readOrderItems(saved.items);
+  const asWas = askedMoney(saved, items);
+  // pesar pode ter tirado um troco que ficou menor que o total
+  const changeDropped = saved.changeFor === null && items.some((i) => i.measure?.done);
   const savedLines = items.map((i) => ({
     productId: i.productId,
     qty: i.qty,
+    amount: i.measure?.asked,
     note: i.note,
-    options: i.options.map((o) => o.id).filter((o) => !isComboPart(o)),
+    options: i.options.map((o) => o.id).filter((o) => !isAddedPart(o)),
     answers: (i.answers ?? []).map((a) => a.a),
   }));
   // o pedido guarda pergunta e resposta; o aparelho manda o id da pergunta, que a loja pode ter apagado
@@ -588,7 +666,7 @@ async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
     const alive = (id: string) => questions.get(l.productId)?.has(id) ?? false;
     const live = given.filter(([id]) => alive(id)).map(([, a]) => a);
     const stale = given.filter(([id]) => !alive(id)).map(([, a]) => a);
-    const line = { productId: l.productId, qty: l.qty, note: l.note, options: (l.options ?? []).filter((o) => !isComboPart(o)), answers: live };
+    const line = { productId: l.productId, qty: l.qty, amount: l.amount, note: l.note, options: (l.options ?? []).filter((o) => !isAddedPart(o)), answers: live };
     // o reenvio igual traz as linhas na mesma ordem: a da mesma posição vem primeiro
     const own = [...savedLines.slice(i, i + 1), ...savedLines].find((s) => lineBase(s) === lineBase(line) && answersExplained(s.answers, live, stale));
     return own ? { ...line, answers: own.answers } : line;
@@ -601,12 +679,12 @@ async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
     saved.customerPhone === input.customer.phone &&
     saved.payment === input.payment &&
     // troco só vale no dinheiro (0 = sem troco)
-    (input.payment !== "CASH" || (saved.changeFor || null) === (input.changeFor || null)) &&
+    (input.payment !== "CASH" || changeDropped || (saved.changeFor || null) === (input.changeFor || null)) &&
     sameSlot(saved, items, input.preferredSlot) &&
     // "sem preferência": quem atende foi escolhido pelo servidor
     (!professional || !saved.slotMinutes || saved.professionalId === professional) &&
-    (input.expectedTotal == null || saved.total === input.expectedTotal) &&
-    (await sameCoupon(saved, input))
+    (input.expectedTotal == null || asWas.total === input.expectedTotal) &&
+    (await sameCoupon({ ...saved, subtotal: asWas.subtotal }, input))
   );
 }
 
@@ -765,7 +843,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
         : input.changeFor
       : null;
 
-  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, ...data } = priced;
+  const { acceptingOrders: _a, openingHours: _h, tz: _tz, couponGone: _g, served: _s, rewardGone: _r, couponNeedsLogin: _l, couponNotFirst: _f, couponLoginReason: _lr, modeGone: _mg, modeMissing: _mm, guestTooMany: _gt, rewardStatus: _rs, rewardProductName: _rn, agenda, booking: _bk, schedulable: _sc, isService: _is, windows: _w, accepted: _ac, off: agreed, ...data } = priced;
   void _ac;
   void _w;
   void _tz;
@@ -816,12 +894,15 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
     const pro = who && who !== "none" ? who : null;
     // o combo baixa o estoque dele (se tiver) e o de cada produto que vem nele
     const stocked = await reserveStock(tx, priced.storeId, [
-      ...data.items,
+      // por medida não usa estoque, mesmo que o produto ainda tenha um número gravado de antes
+      ...data.items.filter((i) => !i.measure),
       ...data.items.flatMap((i) => (i.parts ?? []).map((p) => ({ productId: p.productId, qty: p.qty * i.qty, name: `${p.name} (${i.name})` }))),
     ]);
-    const items = data.items.map((i) => ({
+    const toWeigh = data.items.findIndex((i) => needsWeighing([i]));
+    const items = data.items.map((i, n) => ({
       ...i,
-      stocked: stocked.has(i.productId),
+      stocked: !i.measure && stocked.has(i.productId),
+      ...(agreed && n === toWeigh ? { off: agreed } : {}),
       ...(i.parts ? { parts: i.parts.map((p) => ({ ...p, stocked: stocked.has(p.productId) })) } : {}),
     }));
     const seq = await tx.store.update({
@@ -1248,6 +1329,12 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
   const to = ORDER_NEXT[from];
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
   const stamp = STAMP[to]!;
+  // o valor só fecha na balança: sem pesar, o pedido não segue (o peso confirmado leva o pedido para Pronto em weighOrder)
+  if (to !== "ACCEPTED") {
+    const o = await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: { items: true } });
+    const missing = o ? toWeighNames(readOrderItems(o.items)) : null;
+    if (missing) throw new OrderError(`Falta pesar ou medir: ${missing}. A loja confirma a quantidade antes de o pedido seguir.`);
+  }
   // com hora marcada ou para outro dia, "cerca de 30 min" contradiz o combinado: a previsão não é gravada
   if (to === "ACCEPTED" && etaMinutes) {
     const o = await db.order.findFirst({ where: { id: orderId, storeId }, select: { preferredSlot: true, slotMinutes: true, leadTimeDays: true, store: { select: { state: true } } } });
@@ -1275,6 +1362,114 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
     await rewardReferral(orderId).catch((e) => console.error(JSON.stringify({ level: "error", event: "referral", orderId, message: String(e) })));
   }
   return to;
+}
+
+/** Nomes do que falta pesar ("Bolo de chocolate, Torta"); null = nada */
+function toWeighNames(items: readonly OrderItem[]): string | null {
+  const names = [...new Set(items.filter((i) => needsWeighing([i])).map((i) => i.name))];
+  return names.length ? names.join(", ") : null;
+}
+
+export type WeighResult =
+  | {
+      ok: true;
+      total: number;
+      status: OrderStatus;
+      /** este toque mudou alguma coisa? (o segundo toque igual não avisa o cliente de novo) */
+      changed: boolean;
+      /** corrigiu um pedido que já estava Pronto */
+      corrected: boolean;
+      /** o troco pedido ficou menor que o total e saiu: a loja combina de novo */
+      changeDropped: number | null;
+    }
+  | { ok: false; code: "TOO_MUCH" | "PAID" | "CHANGED" | "INVALID"; message: string };
+
+const MOVED = "O pedido mudou enquanto você olhava. A lista foi atualizada.";
+
+/**
+ * A loja informa quanto pesou (ou mediu) cada item. Aceito: grava e, quando não falta mais nada, o pedido
+ * vai para Pronto junto. Pronto e sem Pix pago ou avisado: só corrige. `index` é a posição em `items`.
+ * O pedido fica travado do começo ao fim: dois toques, o "já paguei" do cliente e o cancelamento entram
+ * antes ou depois, nunca no meio. `from`: a etapa que a tela mostrava, para uma tela velha não corrigir
+ * sem querer o que outro aparelho acabou de pesar.
+ */
+export async function weighOrder(
+  storeId: string,
+  orderId: string,
+  weights: readonly { index: number; amount: number }[],
+  opts: { confirmed?: boolean; from?: OrderStatus } = {},
+): Promise<WeighResult> {
+  const no = (code: "TOO_MUCH" | "PAID" | "CHANGED" | "INVALID", message: string): WeighResult => ({ ok: false, code, message });
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+    const o = await tx.order.findFirst({
+      where: { id: orderId, storeId, channel: "APP" },
+      select: { status: true, items: true, subtotal: true, discount: true, loyaltyDiscount: true, deliveryCharged: true, total: true, changeFor: true, paidAt: true, pixClaimedAt: true },
+    });
+    if (!o) return no("INVALID", "Pedido não encontrado.");
+    if (o.status === "NEW") return no("INVALID", "Aceite o pedido antes de informar o peso.");
+    if (o.status !== "ACCEPTED" && o.status !== "READY") return no("CHANGED", MOVED);
+
+    // o JSON inteiro volta para o banco: `rows` guarda o que a leitura não mostra (estoque, desconto combinado)
+    const rows: unknown[] = Array.isArray(o.items) ? o.items : [];
+    const at = rows.flatMap((r, i) => (readOrderItem(r) ? [i] : []));
+    const items = readOrderItems(rows);
+    const news = new Map<number, number>();
+    for (const w of weights) {
+      const m = Number.isInteger(w.index) ? items[w.index]?.measure : undefined;
+      if (!m?.weigh || news.has(w.index)) return no("INVALID", "Confira os itens e informe o peso de novo.");
+      if (!Number.isInteger(w.amount) || w.amount < 1 || w.amount > WEIGHT_MAX) return no("INVALID", `Confira a quantidade de ${items[w.index].name}.`);
+      news.set(w.index, w.amount);
+    }
+    if (!news.size) return no("INVALID", "Informe quanto pesou.");
+
+    // só o que muda de verdade: o segundo toque igual acha tudo gravado
+    const edits = [...news].filter(([i, amount]) => !items[i].measure!.done || items[i].measure!.amount !== amount);
+    if (!edits.length) return { ok: true, total: o.total, status: o.status, changed: false, corrected: false, changeDropped: null };
+    if (opts.from && opts.from !== o.status) return no("CHANGED", MOVED);
+    if (o.status === "READY" && (o.paidAt || o.pixClaimedAt))
+      return no("PAID", o.paidAt ? "Este pedido já foi pago. Combine a diferença direto com o cliente." : "O cliente já avisou que pagou o Pix. Combine a diferença direto com ele.");
+    const over = edits.find(([i, amount]) => weighsTooMuch(items[i].measure!.asked, amount));
+    if (over && !opts.confirmed) {
+      const { name, measure } = items[over[0]];
+      return no("TOO_MUCH", `${name}: deu ${amountText(measure!.unit, over[1])} e o cliente pediu ${amountText(measure!.unit, measure!.asked)}. Combine com ele antes e confirme de novo.`);
+    }
+
+    const next = items.map((i) => ({ ...i }));
+    const saved = [...rows] as Record<string, unknown>[];
+    for (const [i, amount] of edits) {
+      const w = weighItem({ options: items[i].options, measure: items[i].measure! }, amount);
+      Object.assign(next[i], w);
+      const { priceType, ...rest } = saved[at[i]];
+      saved[at[i]] = { ...rest, ...(priceType === "FROM" || priceType === "QUOTE" ? { priceType } : {}), ...w };
+    }
+    const money = repriceOrder(o, next.reduce((s, i) => s + i.qty * i.unitPrice, 0), savedOff(rows));
+    if (money.subtotal > ORDER_VALUE_MAX || money.total > ORDER_VALUE_MAX) return no("INVALID", "O valor passou do máximo de um pedido pelo app. Confira a quantidade.");
+    // (com item "a partir de" junto o total ainda não fechou, mas já passou do troco)
+    const changeDropped = o.changeFor !== null && o.changeFor < money.total ? o.changeFor : null;
+    const ready = o.status === "ACCEPTED" && !needsWeighing(next);
+
+    // as mesmas linhas da tabela de itens (relatórios): iguais entre si, tanto faz qual recebe o peso
+    const lines = await tx.orderItem.findMany({ where: { orderId }, select: { id: true, name: true, unitPrice: true, options: true } });
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    for (const [i] of edits) {
+      const was = rows[at[i]] as { options?: unknown };
+      const k = lines.findIndex((l) => l.name === items[i].name && l.unitPrice === items[i].unitPrice && same(l.options, was.options ?? []));
+      if (k < 0) continue;
+      const [line] = lines.splice(k, 1);
+      await tx.orderItem.update({ where: { id: line.id }, data: { unitPrice: next[i].unitPrice, options: next[i].options } });
+    }
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        ...money,
+        items: saved as Prisma.InputJsonValue,
+        ...(changeDropped !== null ? { changeFor: null } : {}),
+        ...(ready ? { status: "READY" as const, readyAt: new Date() } : {}),
+      },
+    });
+    return { ok: true, total: money.total, status: ready ? "READY" : o.status, changed: true, corrected: o.status === "READY", changeDropped };
+  });
 }
 
 export async function cancelOrderByStore(storeId: string, orderId: string, reason: string) {
@@ -1306,13 +1501,15 @@ const PIX_PAYABLE: OrderStatus[] = ["ACCEPTED", "READY", "COMPLETED"];
 export async function claimOrderPix(orderId: string, token: string | null, viewerId: string | null): Promise<{ first: boolean }> {
   const o = await db.order.findUnique({
     where: { id: orderId },
-    select: { id: true, userId: true, tokenHash: true, status: true, channel: true, pixKey: true, paidAt: true },
+    select: { id: true, userId: true, tokenHash: true, status: true, channel: true, pixKey: true, paidAt: true, items: true },
   });
   if (!o || o.channel !== "APP" || !((viewerId && o.userId === viewerId) || tokenMatches(o.tokenHash, token)))
     throw new OrderError("Pedido não encontrado.");
   if (!o.pixKey) throw new OrderError("Este pedido não tem Pix pelo app.");
   if (!PIX_PAYABLE.includes(o.status)) throw new OrderError("O Pix aparece depois que a loja aceitar o pedido.");
   if (o.paidAt) throw new OrderError("A loja já confirmou este pagamento.");
+  // falta pesar: o cliente ainda não viu código nenhum
+  if (toWeighNames(readOrderItems(o.items))) throw new OrderError("O Pix aparece depois que a loja pesar o pedido e fechar o valor.");
   const res = await db.order.updateMany({
     where: { id: o.id, pixClaimedAt: null, paidAt: null, status: { in: PIX_PAYABLE } },
     data: { pixClaimedAt: new Date() },
@@ -1322,6 +1519,11 @@ export async function claimOrderPix(orderId: string, token: string | null, viewe
 
 /** Loja confirma (ou desfaz) que o Pix caiu na conta. Só a loja do pedido, só pedido com Pix pelo app. */
 export async function setOrderPixPaid(storeId: string, orderId: string, paid: boolean): Promise<void> {
+  if (paid) {
+    const o = await db.order.findFirst({ where: { id: orderId, storeId, channel: "APP" }, select: { items: true } });
+    const missing = o ? toWeighNames(readOrderItems(o.items)) : null;
+    if (missing) throw new OrderError(`Falta pesar ou medir: ${missing}. O valor do Pix só fecha depois disso.`);
+  }
   const res = await db.order.updateMany({
     where: { id: orderId, storeId, channel: "APP", pixKey: { not: null }, status: { not: "CANCELLED" } },
     data: { paidAt: paid ? new Date() : null },
@@ -1377,6 +1579,8 @@ export type BoardOrder = Omit<Prisma.OrderGetPayload<{ select: typeof boardSelec
   /** fuso da cidade da loja */
   tz: StoreZone;
   items: OrderItem[];
+  /** o desconto combinado nos itens, para a tela "Quanto pesou?" mostrar o total certo (null = nenhum) */
+  off: AgreedOff | null;
   /** Pix da loja pelo app: estado para o selo e os botões (sem o copia-e-cola) */
   pix: OrderPixView | null;
   /** cupom de brinde usado: o que a loja tem de entregar junto (ex.: "Ganhe uma coxinha") */
@@ -1415,6 +1619,7 @@ function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
     ...rest,
     tz: storeZone(store.state),
     items: lines,
+    off: savedOff(items),
     pix: pix && { ...pix, payload: null },
     gift: giftTitle ?? (couponId ? (gifts.get(couponId) ?? null) : null),
     hasAccount: Boolean(userId),

@@ -37,7 +37,7 @@ export function ProductPhoto({
 }: {
   action: (rows: PhotoRow[]) => Promise<State>;
   /** produtos que a loja já tem */
-  existing: { id: string; name: string; section: string; price: number; priceType: string }[];
+  existing: { id: string; name: string; section: string; price: number; priceType: string; shown?: string; keeps?: boolean }[];
   maxProducts: number | null;
   storeSlug: string;
   kind: StoreKind;
@@ -69,8 +69,9 @@ export function ProductPhoto({
   // o que salvar vai fazer com cada linha: a mesma regra do servidor
   const index = useMemo(() => nameIndex(existing), [existing]);
   const spots = useMemo(() => new Map(rows.map((r) => [r.key, index.place(r)])), [rows, index]);
-  const updates = [...spots.values()].filter((s) => s.match).length;
-  const creates = rows.length - updates;
+  const found = [...spots.values()].flatMap((s) => s.match ?? []);
+  const updates = found.filter((p) => !p.keeps).length;
+  const creates = rows.length - found.length;
   const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existing.length);
   const over = Math.max(0, creates - room);
   const repeated = useMemo(() => repeatedKeys([...spots.values()].map(placeKey)), [spots]);

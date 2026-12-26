@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Star } from "lucide-react";
 import { deliveryTimeText, feeRangeText, freeDelivery, type FeeRange } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
+import { priceUnit, type PriceExtra } from "@/lib/list-price";
 import { cn } from "@/lib/utils";
 import { deliveryLabel, freeDeliveryName, type StoreKind } from "@/lib/verticals";
 import type { HighlightPart } from "@/lib/search";
@@ -157,6 +158,9 @@ export function Price({
   price,
   promoPrice,
   priceType,
+  unit,
+  max,
+  pack,
   className,
 }: {
   price: number;
@@ -164,8 +168,10 @@ export function Price({
   /** FROM ("a partir de") ou QUOTE (sob orçamento); ausente = preço fechado */
   priceType?: string | null;
   className?: string;
-}) {
+} & PriceExtra) {
   const promo = promoPrice != null && promoPrice < price;
+  const now = promo ? promoPrice : price;
+  const per = priceUnit({ unit, pack });
   // veículo sem preço publicado
   if (priceType === "ASK") return <span className={cn("font-semibold text-ink", className)}>A combinar</span>;
   if (priceType === "QUOTE") return <span className={cn("font-semibold text-ink", className)}>Sob orçamento</span>;
@@ -173,8 +179,12 @@ export function Price({
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5", className)}>
       {priceType === "FROM" && <span className="text-[11.5px] font-normal text-fg-2 sm:text-[12px]">a partir de</span>}
-      <b className={cn("font-semibold", promo ? "text-mint" : "text-ink")}>{money(promo ? promoPrice : price)}</b>
+      <b className={cn("font-semibold", promo ? "text-mint" : "text-ink")}>
+        {money(now)}
+        {priceType !== "FROM" && max != null && max > now && ` a ${money(max)}`}
+      </b>
       {promo && <s className="text-[11.5px] text-fg-3 sm:text-[12px]">{money(price)}</s>}
+      {per && now > 0 && <span className="text-[11.5px] font-normal text-fg-2 sm:text-[12px]">{per}</span>}
     </span>
   );
 }

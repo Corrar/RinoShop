@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpLeft, CircleX, Clock, CornerDownLeft, Loader2, Search, TrendingUp } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { money } from "@/lib/format";
+import { priceUnit } from "@/lib/list-price";
 import { categoryEmoji } from "@/lib/visuals";
 import type { Suggestions } from "@/lib/search";
 import { cn, initials } from "@/lib/utils";
@@ -379,6 +380,7 @@ export function SuggestionRow({ item }: { item: Item }) {
   const p = item.data;
   const promo = p.promoPrice != null && p.promoPrice < p.price;
   const price = promo ? (p.promoPrice as number) : p.price;
+  const per = priceUnit(p);
   return (
     <>
       {p.imageUrl ? (
@@ -395,8 +397,9 @@ export function SuggestionRow({ item }: { item: Item }) {
         <Highlight parts={p.parts} className="truncate" />
         <span className="truncate text-[11.5px] text-fg-2 md:text-[12px]">{p.store.name}</span>
       </span>
-      <span className={cn("shrink-0 text-[13px] font-semibold", p.priceType !== "QUOTE" && p.priceType !== "ASK" && (promo || price === 0) ? "text-mint" : "text-ink")}>
-        {p.priceType === "ASK" ? "A combinar" : p.priceType === "QUOTE" ? "Orçamento" : price === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(price)}+` : money(price)}
+      <span className={cn("grid shrink-0 justify-items-end text-[13px] font-semibold leading-tight", p.priceType !== "QUOTE" && p.priceType !== "ASK" && (promo || price === 0) ? "text-mint" : "text-ink")}>
+        {p.priceType === "ASK" ? "A combinar" : p.priceType === "QUOTE" ? "Orçamento" : price === 0 ? "Grátis" : p.priceType === "FROM" || (p.max ?? 0) > price ? `${money(price)}+` : money(price)}
+        {per && price > 0 && <span className="max-w-[110px] truncate text-[11.5px] font-normal text-fg-2 md:text-[12px]">{per}</span>}
       </span>
     </>
   );

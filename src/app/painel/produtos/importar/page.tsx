@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductImport } from "@/components/painel/product-import";
 import { catalogExamples } from "@/lib/catalog-examples";
+import { keepsOwnPrice } from "@/lib/list-price";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { storeKindOf } from "@/lib/verticals";
 import { importProducts } from "../actions";
@@ -17,7 +18,7 @@ export default async function ImportarProdutosPage() {
   const { store } = await requireMerchant();
   const [limits, products] = await Promise.all([
     getStoreLimits(store.id),
-    db.product.findMany({ where: { storeId: store.id }, select: { name: true } }),
+    db.product.findMany({ where: { storeId: store.id }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { name: true, options: true, measure: true } }),
   ]);
   const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const serviceKind = cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug);
@@ -33,7 +34,7 @@ export default async function ImportarProdutosPage() {
       />
       <ProductImport
         action={importProducts}
-        existingNames={products.map((p) => p.name)}
+        existing={products.map((p) => ({ name: p.name, keeps: keepsOwnPrice(p) }))}
         maxProducts={limits.maxProducts}
         storeSlug={store.slug}
         kind={kind}

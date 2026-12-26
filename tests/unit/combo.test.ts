@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addLine, OPTION_ID_MAX, resolveLines, resolveOptions } from "@/lib/cart";
 import { splitCombo } from "@/components/painel/combo-lost";
-import { comboSaves, parseComboItems, saleView, type SaleRow } from "@/lib/combo";
+import { comboEligible, comboSaves, parseComboItems, saleView, type SaleRow } from "@/lib/combo";
 import { onSaleAt, parseSaleHours, saleText } from "@/lib/sale-hours";
 import { isScheduleTime, scheduleDays } from "@/lib/scheduled-order";
 
@@ -38,6 +38,33 @@ describe("combo", () => {
     const ids = v.options.flatMap((g) => g.choices.map((x) => x.id));
     expect(new Set(ids).size).toBe(ids.length);
     expect(Math.max(...ids.map((i) => i.length))).toBeLessThanOrEqual(40);
+  });
+
+  it("item por medida ou por quantidade não entra em combo nem é combo", () => {
+    const measure = { unit: "kg", min: 1000, step: 500, weigh: true };
+    const packs = [{ id: "q", name: "Quantidade", role: "pack", choices: [{ id: "c", name: "Cento", price: 0 }] }];
+    expect(comboEligible(fries)).toBe(true);
+    expect(comboEligible({ ...fries, measure })).toBe(false);
+    expect(comboEligible({ ...fries, options: packs })).toBe(false);
+    const bad = row({ id: "kg", measure });
+    const c = combo([{ productId: "kg", qty: 1 }, { productId: "fries", qty: 1 }]);
+    expect(saleView(c, map(c, bad, fries), "food").available).toBe(false);
+    for (const over of [{ measure, stock: 3 }, { options: packs }]) {
+      const v = saleView(combo([{ productId: "fries", qty: 2 }], over), map(fries), "food");
+      expect(v.parts).toEqual([]);
+      expect(v.apart).toBe(0);
+    }
+    // por medida não há controle de estoque
+    expect(saleView(row({ id: "x", measure, stock: 3 }), map(), "food")).toMatchObject({ measure, stock: null });
+    expect(saleView(row({ id: "x", measure, priceType: "QUOTE" }), map(), "food").measure).toBeNull();
+  });
+
+  it("dois itens com preço por sabor no mesmo combo: cada um com a sua escolha", () => {
+    const flavor = (id: string) => row({ id, options: [{ id: `s${id}`, name: "Sabor", role: "flavor", choices: [{ id: `${id}1`, name: "A", price: 0 }, { id: `${id}2`, name: "B", price: 300 }] }] });
+    const c = combo([{ productId: "x", qty: 1 }, { productId: "y", qty: 1 }]);
+    const v = saleView(c, map(c, flavor("x"), flavor("y")), "food");
+    expect(v.options.some((g) => g.role)).toBe(false);
+    expect(resolveOptions(v.options, [v.options[1].choices[1].id, v.options[3].choices[1].id])).toMatchObject({ ok: true, extra: 600 });
   });
 
   it("trocar a ordem dos sabores não troca a escolha do cliente", () => {
@@ -89,7 +116,7 @@ describe("combo", () => {
     const v = saleView(c, map(c, fries), "food");
     const lines = addLine(addLine([], "combo", 1), "combo", 1, "", ["vem_0"]);
     expect(lines).toHaveLength(1);
-    const [l] = resolveLines(lines, new Map([["combo", { ...c, options: v.options, questions: [] }]]));
+    const [l] = resolveLines(lines, new Map([["combo", { ...c, options: v.options, questions: [], measure: v.measure }]]));
     expect(l).toMatchObject({ qty: 2, lineTotal: 7000, chosen: [{ name: "2× Batata", group: "Vem com" }] });
   });
 });

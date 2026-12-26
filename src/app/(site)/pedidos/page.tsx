@@ -14,6 +14,7 @@ import { date, money } from "@/lib/format";
 import { scheduledAhead } from "@/lib/home-personal-rules";
 import { isTimedSlot, orderSlotText, slotDay } from "@/lib/preferred-slot";
 import { orderTotalText } from "@/lib/price-type";
+import { itemLineText } from "@/lib/weigh-view";
 import { cn } from "@/lib/utils";
 import { storeZone } from "@/lib/store-zone";
 import { deliveryLabel, pickupLabel, storeKindOf } from "@/lib/verticals";
@@ -49,7 +50,7 @@ const hhmm = (d: Date, tz: StoreZone) => date(d, { hour: "2-digit", minute: "2-d
 const kindOf = (o: Order) => storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices });
 /** onde o pedido é atendido; em loja de serviço não é entrega nem retirada */
 const modeText = (o: Order) => (o.mode === "DELIVERY" ? deliveryLabel(kindOf(o)) : pickupLabel(kindOf(o)));
-const itemsLine = (o: Order) => o.items.map((it) => `${it.qty}× ${it.name}`).join(", ");
+const itemsLine = (o: Order) => o.items.map(itemLineText).join(", ");
 
 /* ---------------------------------- página --------------------------------- */
 
@@ -139,7 +140,7 @@ export default async function OrdersPage() {
               {live.map((o, i) => (
                 <LiveCard key={o.id} order={o} d={i} />
               ))}
-              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o) }))} />
+              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o), total: o.total }))} />
             </section>
           )}
 

@@ -360,7 +360,7 @@ export function StoreRow({ hit, from = "SEARCH", favorite }: { hit: StoreHit; fr
                   )}
                 </ItemArt>
                 <Highlight parts={p.parts} className="mt-0.5 line-clamp-2 text-[12.5px] leading-[1.3] text-fg sm:mt-1 sm:text-[13px]" />
-                <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} className="text-[13px]" />
+                <Price price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} unit={p.unit} max={p.max} pack={p.pack} className="text-[13px]" />
               </Link>
             );
           })}

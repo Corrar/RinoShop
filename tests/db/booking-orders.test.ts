@@ -35,13 +35,13 @@ let service: { id: string };
 let plain: { id: string };
 
 const extraProducts: string[] = [];
-const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[]; expectedMinutes?: number; idemKey?: string } = {}) =>
+const book = (preferredSlot: string | null, opts: { professionalId?: string | null; productId?: string; options?: string[]; amount?: number; expectedMinutes?: number; idemKey?: string } = {}) =>
   createAppOrder(
     {
       idemKey: opts.idemKey ?? randomUUID(),
       ...(opts.expectedMinutes != null ? { expectedMinutes: opts.expectedMinutes } : {}),
       storeId: store.id,
-      lines: [{ productId: opts.productId ?? service.id, qty: 1, note: "", ...(opts.options ? { options: opts.options } : {}) }],
+      lines: [{ productId: opts.productId ?? service.id, qty: 1, note: "", ...(opts.options ? { options: opts.options } : {}), ...(opts.amount ? { amount: opts.amount } : {}) }],
       mode: "PICKUP",
       coupon: null,
       customer: { name: NAME, phone: "18990000093", address: "", reference: "" },
@@ -212,6 +212,22 @@ describe("horário marcado no pedido", () => {
     await expect(book(`${DAY}|MORNING`)).rejects.toThrow("Esse período acabou de lotar");
     // horário marcado não vale mais
     await expect(book(`${DAY}|15:00`)).rejects.toThrow("A agenda da loja mudou");
+  });
+});
+
+describe("serviço por hora", () => {
+  it("quem pede 3 horas ocupa 3 horas da agenda", async () => {
+    await db.order.deleteMany({ where: { customerName: NAME } });
+    await setStore({ booking: { mode: "TIME", step: 30, pros: [] } });
+    const hourly = await db.product.create({
+      data: { storeId: store.id, name: "Teste Vitest por hora", price: 5000, section: "Teste", measure: { unit: "hora", min: 1000, step: 1000, weigh: false } },
+      select: { id: true },
+    });
+    extraProducts.push(hourly.id);
+    const o = await book(`${DAY}|14:00`, { productId: hourly.id, amount: 3000 });
+    expect((await saved(o.id)).slotMinutes).toBe(180);
+    await expect(book(`${DAY}|16:30`)).rejects.toThrow("Esse horário acabou de ser marcado");
+    await book(`${DAY}|17:00`);
   });
 });
 

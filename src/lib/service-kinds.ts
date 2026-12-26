@@ -105,6 +105,53 @@ const SUGGESTIONS: Record<ServiceKind, ServiceSuggestion[]> = {
 
 export const serviceSuggestions = (k: ServiceKind): ServiceSuggestion[] => SUGGESTIONS[k];
 
+const fixed = (name: string, section: string, price: number, durationMin: number): ServiceSuggestion => ({ name, section, price, priceType: "FIXED", durationMin });
+const from = (name: string, section: string, price: number, durationMin: number | null): ServiceSuggestion => ({ name, section, price, priceType: "FROM", durationMin });
+
+const BARBER: ServiceSuggestion[] = [
+  fixed("Corte masculino", "Cabelo", 3500, 30),
+  fixed("Barba", "Barba", 2500, 30),
+  fixed("Corte + barba", "Cabelo", 5500, 60),
+  fixed("Sobrancelha", "Sobrancelha", 1500, 15),
+  fixed("Pezinho", "Cabelo", 1000, 15),
+];
+const NAILS: ServiceSuggestion[] = [
+  fixed("Manicure", "Unhas", 3000, 45),
+  fixed("Pedicure", "Unhas", 3500, 45),
+  fixed("Manicure e pedicure", "Unhas", 6000, 90),
+  from("Unha em gel", "Alongamento", 12_000, 120),
+  from("Manutenção do gel", "Alongamento", 8000, 90),
+  fixed("Esmaltação em gel", "Unhas", 6000, 60),
+];
+const REPAIR: ServiceSuggestion[] = [
+  from("Troca de tela", "Celular", 20_000, 60),
+  from("Troca de bateria", "Celular", 12_000, 45),
+  from("Conector de carga", "Celular", 9000, 60),
+  fixed("Formatação", "Computador", 10_000, 120),
+  fixed("Limpeza interna", "Computador", 12_000, 90),
+  { name: "Conserto de placa", section: "Celular", price: 0, priceType: "QUOTE", durationMin: null },
+];
+
+/** `text`: nome e descrição da loja, já sem acento (barbearia, salão e unhas são o mesmo ramo, com listas diferentes) */
+export function serviceMenu(kind: ServiceKind, { categorySlug, text = "" }: { categorySlug?: string | null; text?: string } = {}): { title: string; list: ServiceSuggestion[] } {
+  if (kind === "beauty") {
+    const hair = /\b(salao|cabel\w*)\b/.test(text);
+    if (/\bbarb(a|er\w*|ear\w*|eir\w*)\b/.test(text)) return { title: "Comece pelos serviços da barbearia", list: BARBER };
+    if (!hair && /\b(unhas?|manicures?|nails?|esmalteria)\b/.test(text)) return { title: "Comece pelos serviços de unhas", list: NAILS };
+    return { title: hair ? "Comece pelos serviços do salão" : "Comece pelos serviços que você faz", list: SUGGESTIONS.beauty };
+  }
+  if (kind === "other" && categorySlug === "eletronicos") return { title: "Comece pelos consertos", list: REPAIR };
+  const title: Record<Exclude<ServiceKind, "beauty">, string> = {
+    pet: "Comece pelos serviços de banho e tosa",
+    auto: "Comece pelos serviços para o carro",
+    install: "Comece pelos serviços de instalação e reparo",
+    health: "Comece pelos atendimentos que você faz",
+    project: "Diga o que você faz",
+    other: "Comece pelos serviços que você faz",
+  };
+  return { title: title[kind], list: SUGGESTIONS[kind] };
+}
+
 /** opção pronta: só o nome, ou nome e minutos a mais na duração */
 export type PresetChoice = string | { name: string; minutes?: number };
 export type OptionPreset = { label: string; min: number; max: number; choices: PresetChoice[] };

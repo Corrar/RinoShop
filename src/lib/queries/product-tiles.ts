@@ -1,7 +1,6 @@
 import "server-only";
 
-import { parseOptionGroups } from "@/lib/cart";
-import { shownPrice } from "@/lib/price-type";
+import { listPrice, type PriceExtra } from "@/lib/list-price";
 import { onSaleAt, parseSaleHours, saleWindowText } from "@/lib/sale-hours";
 import { storeKindOf } from "@/lib/verticals";
 import type { Prisma } from "@prisma/client";
@@ -17,7 +16,7 @@ import type { CategoryLite } from "./category-lite";
 
 /* Produtos em vitrine (Top 10, ofertas, busca): seleção, cartão e limites por loja */
 
-export type DealData = {
+export type DealData = PriceExtra & {
   id: string;
   name: string;
   section: string;
@@ -54,8 +53,9 @@ export const tileSelect = {
   price: true,
   promoPrice: true,
   priceType: true,
-  // preço zero com o valor no tamanho: mostra o tamanho mais barato (shownPrice)
+  // preço zero com o valor no tamanho: mostra o tamanho mais barato (listPrice)
   options: true,
+  measure: true,
   // combo: some da vitrine quando falta um item (brokenCombos)
   comboItems: true,
   store: {
@@ -83,7 +83,7 @@ export type TileRow = Prisma.ProductGetPayload<{ select: typeof tileSelect }>;
 export type ProductTileData = Omit<DealData, "promoPrice"> & { promoPrice: number | null };
 
 export function toTile(r: TileRow, now: Date): ProductTileData {
-  const shown = shownPrice({ ...r, options: parseOptionGroups(r.options) });
+  const shown = listPrice(r);
   const promo = shown.promoPrice != null && shown.promoPrice < shown.price && shown.price > 0 ? shown.promoPrice : null;
   return {
     id: r.id,
@@ -94,6 +94,9 @@ export function toTile(r: TileRow, now: Date): ProductTileData {
     price: shown.price,
     promoPrice: promo,
     priceType: shown.priceType,
+    unit: shown.unit,
+    max: shown.max,
+    pack: shown.pack,
     offPct: promo != null ? Math.round((1 - promo / shown.price) * 100) : 0,
     store: {
       id: r.store.id,

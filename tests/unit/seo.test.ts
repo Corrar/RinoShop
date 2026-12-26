@@ -89,6 +89,24 @@ describe("storeJsonLd", () => {
     expect(offers.priceSpecification.minPrice).toBe("25.00");
   });
 
+  it("por kg vai com a unidade do preço (UnitPriceSpecification), nunca como preço do item", () => {
+    const measure = { unit: "kg", min: 1000, step: 500, weigh: true };
+    const flavor = [{ id: "s", name: "Sabor", role: "flavor", min: 1, max: 1, choices: [{ id: "n", name: "Ninho", price: 0, per: true }, { id: "p", name: "Pistache", price: 3000, per: true }] }];
+    const packs = [{ id: "q", name: "Quantidade", role: "pack", min: 1, max: 1, choices: [{ id: "m", name: "Meio cento", price: 0 }, { id: "c", name: "Cento", price: 5500 }] }];
+    const offer = (over: object) => {
+      const d = storeJsonLd({ ...base, products: [{ ...base.products[0], price: 6000, promoPrice: null, ...over }] }, "https://x.app") as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      return d.hasMenu.hasMenuSection[0].hasMenuItem[0].offers;
+    };
+    const kg = { "@type": "QuantitativeValue", value: 1, unitCode: "KGM" };
+    expect(offer({ measure }).price).toBeUndefined();
+    expect(offer({ measure }).priceSpecification).toEqual({ "@type": "UnitPriceSpecification", price: "60.00", priceCurrency: "BRL", referenceQuantity: kg });
+    expect(offer({ measure, options: flavor }).priceSpecification).toEqual({ "@type": "UnitPriceSpecification", minPrice: "60.00", maxPrice: "90.00", priceCurrency: "BRL", referenceQuantity: kg });
+    expect(offer({ measure: { ...measure, unit: "100g" } }).priceSpecification.referenceQuantity).toEqual({ ...kg, value: 100, unitCode: "GRM" });
+    expect(offer({ options: packs }).priceSpecification).toEqual({ "@type": "PriceSpecification", minPrice: "60.00", priceCurrency: "BRL" });
+    // valor de referência do sob orçamento não é oferta
+    expect(offer({ priceType: "QUOTE" })).toBeUndefined();
+  });
+
   it("descrição cortada não parte um emoji ao meio", () => {
     const long = `${"a".repeat(299)}🍔 bom`;
     const d = storeJsonLd({ ...base, tagline: long, products: [{ ...base.products[0], description: long }] }, "https://x.app") as any; // eslint-disable-line @typescript-eslint/no-explicit-any

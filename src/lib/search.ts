@@ -3,6 +3,7 @@ import { db } from "./db";
 import { createHash } from "node:crypto";
 import { rateLimit } from "./rate-limit";
 import { openNow } from "./hours";
+import type { PriceExtra } from "./list-price";
 import { normalize } from "./utils";
 import { isNoiseSearch } from "./search-noise";
 import { mergePopular } from "./search-popular";
@@ -162,7 +163,7 @@ export function highlightParts(text: string, hitStems: Set<string>): HighlightPa
   return parts;
 }
 
-export type ProductHit = {
+export type ProductHit = PriceExtra & {
   id: string;
   name: string;
   parts: HighlightPart[];
@@ -302,6 +303,9 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
         price: p.price,
         promoPrice: p.promoPrice,
         priceType: p.priceType,
+        unit: p.unit,
+        max: p.max,
+        pack: p.pack,
         imageUrl: p.imageUrl,
         ...(p.vehicle ? { vehicle: true as const, emoji: p.emoji } : {}),
         score: pSum * (0.3 + 0.7 * pCov * pCov),

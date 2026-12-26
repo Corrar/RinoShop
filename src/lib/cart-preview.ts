@@ -2,7 +2,7 @@ import "server-only";
 import { acceptingNow } from "./order-pause";
 import { db } from "@/lib/db";
 import { getStoreLimits, visibleStoreWhere } from "@/lib/billing";
-import { priceEstimate } from "@/lib/price-type";
+import { priceEstimate, type Estimate } from "@/lib/price-type";
 import { parseComboItems, saleRowSelect, saleView, type SaleRow } from "@/lib/combo";
 import { resolveLines, subtotalOf, type CartProduct, type StoredLine } from "@/lib/cart";
 import { isDiscreetStore } from "@/lib/cart-reminder-rules";
@@ -11,7 +11,7 @@ import { storeKindOf } from "@/lib/verticals";
 import { storeZone, type StoreZone } from "@/lib/store-zone";
 
 /** Linha da sacola como o aparelho manda: só o necessário para preço e foto. */
-export type PreviewLine = { productId: string; qty: number; options: string[] };
+export type PreviewLine = { productId: string; qty: number; options: string[]; /** por kg ou medida: quanto, em milésimos (sem ele vale o mínimo) */ amount?: number };
 
 export type CartPreview = {
   store: {
@@ -33,7 +33,7 @@ export type CartPreview = {
   count: number;
   /** centavos, com o preço atual do cardápio (promoção e adicionais inclusos) */
   subtotal: number;
-  estimate: "QUOTE" | "FROM" | null;
+  estimate: Estimate;
 };
 
 /**
@@ -99,11 +99,12 @@ export async function getCartPreview(storeId: string, lines: PreviewLine[]): Pro
         available: views.get(p.id)!.available,
         options: views.get(p.id)!.options,
         priceType: p.priceType,
+        measure: views.get(p.id)!.measure,
         requiresPrescription: p.requiresPrescription,
       },
     ]),
   );
-  const stored: StoredLine[] = lines.map((l, i) => ({ key: String(i), productId: l.productId, qty: l.qty, note: "", options: l.options }));
+  const stored: StoredLine[] = lines.map((l, i) => ({ key: String(i), productId: l.productId, qty: l.qty, note: "", options: l.options, ...(l.amount ? { amount: l.amount } : {}) }));
   const resolved = resolveLines(stored, catalog);
   const discreet = isDiscreetStore({ categorySlug: store.category.slug, extraCategorySlug: store.extraCategory?.slug ?? null, serviceKind: store.serviceKind });
 

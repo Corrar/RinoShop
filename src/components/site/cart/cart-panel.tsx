@@ -12,13 +12,14 @@ import { estimateText } from "@/lib/price-type";
 import { quoteOnly } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { TagPill } from "@/app/(site)/perfil/parts";
+import { weighVerb } from "@/components/site/store/by-amount";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import { useLandBounce, useLandedValue } from "./use-cart-land";
 
 /** Painel "Sua sacola" fixo à direita (desktop largo) */
 export function CartPanel({ fallback }: { fallback?: ReactNode }) {
-  const { enabled, lines, totals, mode, store, setQty, openCart, productsById, feeHint } = useStorePage();
+  const { enabled, lines, totals, mode, store, setQty, setAmount, openEdit, openCart, productsById, feeHint } = useStorePage();
   const pill = useRef<HTMLSpanElement>(null);
   const count = useLandedValue(totals.count);
   useLandBounce(pill, pill);
@@ -30,7 +31,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
     closedByHours(store) &&
     !quoteOnly(lines) &&
     (neverOpens(store.openingHours) || !allMadeToOrder(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })))) &&
-    !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
+    !bookableWhenClosed(store.timeBooking, lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen, measure: l.measure })));
   const paused = !store.acceptingOrders;
   // fechada, mas dá para escolher um horário em que ela abre
   const scheduling =
@@ -73,6 +74,8 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
                 color={store.brandColor}
                 onQty={(q) => setQty(l.key, q)}
+                onAmount={(a) => setAmount(l.key, a)}
+                onEdit={() => openEdit(l.key)}
                 compact
               />
             ))}
@@ -99,7 +102,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 </span>
               </p>
             )}
-            <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={feeHint} compact />
+            <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={feeHint} weigh={weighVerb(lines)} compact />
             <button
               type="button"
               onClick={blocked ? undefined : openCart}

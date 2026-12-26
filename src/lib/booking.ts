@@ -1,5 +1,7 @@
 import { parseHours } from "./hours";
+import { parseMeasure, type MeasureUnit } from "./measure";
 import { minutesNow, slotDay, type SlotPeriod } from "./preferred-slot";
+import { cleanDuration } from "./service-questions";
 import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
 import { normalize } from "./utils";
 
@@ -93,16 +95,27 @@ export function bookingSaveError(b: Booking, openingHours: string | null | undef
  * Loja fechada agora: a sacola com serviço de duração, na loja com horário marcado, vai
  * mesmo assim (o horário é para depois). Vitrine, sacola e servidor usam a mesma regra.
  */
-export type BookingItem = { durationMin?: number | null; qty: number; options?: readonly { minutes?: number }[] };
+export type BookingItem = {
+  durationMin?: number | null;
+  qty: number;
+  options?: readonly { minutes?: number }[];
+  /** por medida: serviço por hora ocupa as horas pedidas */
+  measure?: { unit: MeasureUnit; asked: number } | null;
+};
 
 export function bookableWhenClosed(timeBooking: boolean | undefined, items: BookingItem[]): boolean {
   return Boolean(timeBooking) && bookingMinutes(items) > 0;
 }
 
-/** Duração de uma unidade: serviço + minutos das opções escolhidas (opção só soma em serviço com duração) */
+/** Duração do serviço cadastrado; o vendido por hora não pergunta: cada hora é uma hora */
+export const serviceMinutes = (p: { durationMin?: number | null; measure?: unknown }): number | null =>
+  parseMeasure(p.measure)?.unit === "hora" ? 60 : cleanDuration(p.durationMin);
+
+/** Duração de uma unidade: serviço (por hora, as horas pedidas) + minutos das opções escolhidas (opção só soma em serviço com duração) */
 export function lineMinutes(i: Omit<BookingItem, "qty">): number {
   if (!i.durationMin || i.durationMin <= 0) return 0;
-  return i.durationMin + (i.options ?? []).reduce((s, o) => s + (o.minutes && o.minutes > 0 ? o.minutes : 0), 0);
+  const base = i.measure?.unit === "hora" ? Math.round((i.measure.asked * 60) / 1000) : i.durationMin;
+  return base + (i.options ?? []).reduce((s, o) => s + (o.minutes && o.minutes > 0 ? o.minutes : 0), 0);
 }
 
 /** Tempo que a sacola ocupa na agenda: só os itens com duração contam */

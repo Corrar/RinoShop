@@ -74,3 +74,14 @@ export function quoteFormData(storeId: string, idemKey: string, f: QuoteFields, 
   for (const p of photos) fd.append("photo", p, "foto");
   return fd;
 }
+
+const LIKE = "Quero um orçamento parecido com este trabalho: ";
+/** "Pedir orçamento parecido": diz de qual trabalho se fala, sem apagar o que a pessoa já escreveu */
+export function similarWorkText(typed: string, title: string): string {
+  const line = `${LIKE}${title}.`;
+  if (typed.includes(line)) return typed;
+  // só a frase de outro trabalho, sem nada escrito: troca
+  const mine = typed.split("\n").filter((l) => !l.startsWith(LIKE)).join("\n").trim();
+  const text = mine ? `${line}\n${mine}` : `${line}\n`;
+  return text.length > QUOTE_TEXT_MAX ? typed : text;
+}

@@ -160,6 +160,10 @@ describe("previewRequest", () => {
     });
   });
 
+  it("por kg ou medida: vai junto quanto foi escolhido", () => {
+    expect(previewRequest(cart([{ ...line("p1", 1), amount: 2000 } as never]))?.lines).toEqual([{ productId: "p1", qty: 1, options: [], amount: 2000 }]);
+  });
+
   it("sacola vazia ou ausente: nada a pedir; muitas linhas: as 80 primeiras", () => {
     expect(previewRequest(null)).toBeNull();
     expect(previewRequest(cart([]))).toBeNull();

@@ -60,6 +60,26 @@ const FOOD: CatalogExamples = {
   ],
 };
 
+const SWEETS: CatalogExamples = {
+  ...FOOD,
+  name: "Bolo de brigadeiro",
+  description: "Recheio, cobertura, para quantas pessoas…",
+  options: "Sabor, tamanho, cobertura, adicionais pagos.",
+  presets: [
+    { label: "Sabor", min: 1, max: 1, choices: ["Brigadeiro", "Ninho", "Prestígio"] },
+    SIZE,
+    { label: "Adicionais", min: 0, max: 3, choices: ["Morango", "Leite condensado", "Granola"] },
+  ],
+  combo: "bolo, docinhos e refrigerante",
+  sections: "Bolos, Doces, Açaí",
+  saleHours: "uma promoção de quinta",
+  tags: "sem lactose, festa, infantil",
+  sheet: [
+    ["Bolo de pote", "12,00", "Brigadeiro com morango", "Doces"],
+    ["Açaí 500 ml", "19,00", "", "Açaí"],
+  ],
+};
+
 const CLOTHES: CatalogExamples = {
   ...NEUTRAL,
   name: "Camiseta básica de algodão",
@@ -162,7 +182,7 @@ function service(kind: ServiceKind): CatalogExamples {
 
 export function catalogExamples(o: { kind: StoreKind; categorySlug?: string | null; serviceKind?: ServiceKind | null }): CatalogExamples {
   if (o.kind === "service") return service(o.serviceKind ?? "other");
-  if (o.kind === "food") return FOOD;
+  if (o.kind === "food") return o.categorySlug === "acai-e-doces" ? SWEETS : FOOD;
   return BY_CATEGORY.get(o.categorySlug ?? "") ?? (o.kind === "fashion" ? CLOTHES : NEUTRAL);
 }
 

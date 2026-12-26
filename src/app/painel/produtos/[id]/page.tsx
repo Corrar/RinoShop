@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
+import { chargeTrade } from "@/lib/charge-mode";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
 import { parseQuestions } from "@/lib/service-questions";
 import { parseOptionGroups } from "@/lib/cart";
@@ -37,7 +38,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
   const missing = photoRound ? await db.product.count({ where: { storeId: store.id, imageUrl: null } }) : 0;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {sp.salvo === "foto" && <SavedToast message="Foto salva. Agora este:" />}
       <PageHeader
         eyebrow={photoRound ? `Colocando fotos · ${missing === 1 ? "falta 1" : `faltam ${missing}`}` : "Produtos"}
@@ -50,6 +51,8 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         sections={sections.map((s) => s.section)}
         category={store.category}
         kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
+        trade={chargeTrade({ categorySlug: store.category.slug, offersServices: store.offersServices, serviceKind: store.serviceKind })}
+        live={store.status === "ACTIVE"}
         serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
         photoRound={photoRound}
         product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}

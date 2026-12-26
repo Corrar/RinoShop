@@ -37,7 +37,7 @@ export function OrderPixCard({ pix, orderId, token, onClaimed }: { pix: OrderPix
         </span>
         <div>
           <p className="text-[14px] sm:text-[15px] font-semibold text-ink">Pix pelo app</p>
-          <p className="mt-0.5 text-[12.5px] sm:text-[13.5px] text-fg-2">O código Pix aparece aqui quando a loja aceitar o pedido.</p>
+          <p className="mt-0.5 text-[12.5px] sm:text-[13.5px] text-fg-2">{pix.weighing ? "O código Pix aparece aqui quando o pedido ficar pronto e a loja fechar o valor certo." : "O código Pix aparece aqui quando a loja aceitar o pedido."}</p>
         </div>
       </section>
     );

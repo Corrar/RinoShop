@@ -133,6 +133,13 @@ describe("ordem", () => {
     const list = [item("Beijinho - cento", { price: 13000 }), item("Beijinho - meio cento", { price: 7500 }), item("Beijinho - teste", { price: 0 })];
     expect(names(rankPhotos(list))[0]).toBe("Beijinho - meio cento");
   });
+  it("o quilo não ganha do item inteiro por parecer mais em conta", () => {
+    const whole = item("Bolo de cenoura", { price: 8000 });
+    const kg = (price: number) => item("Bolo de cenoura", { price, unit: "kg", imageUrl: whole.imageUrl });
+    expect(rankPhotos([whole, kg(6000)])).toEqual([whole]);
+    const [a, b] = [kg(6000), kg(5000)];
+    expect(rankPhotos([a, b])).toEqual([b]);
+  });
   it("mesmo sabor em pizza e em esfiha são dois; peças com o mesmo nome e outra foto também", () => {
     const flavors = ["Calabresa", "Mussarela"];
     const menu = [...flavors.map((f) => item(f, { section: "Pizzas", price: 5000 })), ...flavors.map((f) => item(f, { section: "Esfihas", price: 700 }))];

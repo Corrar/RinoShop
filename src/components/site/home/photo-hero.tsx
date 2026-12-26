@@ -2,7 +2,7 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { Emoji } from "@/components/brand/emoji";
 import { money } from "@/lib/format";
-import { photoLabel, splitUnit } from "@/lib/home-shelves";
+import { photoName } from "@/lib/home-shelves";
 import type { PhotoTile } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
 import { closedByHours, unknownHours } from "@/lib/hours";
@@ -21,9 +21,11 @@ export type HeroPhoto = {
 };
 
 export function photoToBanner(p: PhotoTile): PromoBannerData {
-  const { title, unit } = splitUnit(photoLabel(p));
+  const { title, unit } = photoName(p);
   const cents = p.promoPrice ?? p.price;
   const value = money(cents) + (unit ? ` ${unit}` : "");
+  // na plaquinha não cabe a faixa inteira: diz a partir de quanto
+  const from = p.priceType === "FROM" || (p.max ?? 0) > cents;
   const when =
     p.store.paused && !closedByHours(p.store)
       ? "Pedidos pausados"
@@ -43,7 +45,7 @@ export function photoToBanner(p: PhotoTile): PromoBannerData {
     photo: {
       imageUrl: p.imageUrl!,
       name: title,
-      price: p.priceType === "QUOTE" ? "Sob orçamento" : cents === 0 ? "Grátis" : p.priceType === "FROM" ? `desde ${value}` : value,
+      price: p.priceType === "QUOTE" ? "Sob orçamento" : cents === 0 ? "Grátis" : from ? `desde ${value}` : value,
       when,
       emoji: productEmoji(p, p.store.category),
       store: { name: p.store.name, logoUrl: p.store.logoUrl, brandColor: p.store.brandColor },

@@ -2,6 +2,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { measureOption } from "@/lib/measure";
 
 vi.mock("@/app/(site)/pedido/[id]/actions", () => ({ amIWatching: null, cancelMyOrder: null, unwatchMyOrder: null, watchMyOrder: null }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh() {} }) }));
@@ -130,5 +131,37 @@ describe("resumo do pedido sob orçamento", () => {
   });
   it("misturado com item de preço fechado: o subtotal continua", () => {
     expect(screen(now, 1, { more: { items: [item("QUOTE", 0), item("FIXED", 5000)], subtotal: 5000, total: 5000 } })).toContain("Subtotal");
+  });
+});
+
+describe("pedido por peso", () => {
+  const now = "2026-12-17T20:03:00-03:00";
+  const bolo = (done: boolean): NonNullable<Props["order"]["items"]>[number] => {
+    const measure = { unit: "kg" as const, asked: 2000, amount: done ? 2150 : 2000, rate: 6000, weigh: true, ...(done ? { done: true } : {}) };
+    const flavor = { id: "s2", group: "Sabor", name: "Leitinho com morango", price: 1500, per: true };
+    return { productId: "p", name: "Bolo de festa", qty: 1, unitPrice: done ? 16125 : 15000, note: "", options: [measureOption(measure), flavor], measure, ...(done ? {} : { priceType: "ABOUT" }) };
+  };
+  const show = (done: boolean, status = "ACCEPTED") =>
+    screen(now, 1, { more: { items: [bolo(done)], subtotal: done ? 16125 : 15000, total: done ? 16125 : 15000 }, snap: { status } }).replace(/\u00a0/g, " ");
+
+  it("antes de pesar: '2 kg', o valor com ≈ e por que ele ainda muda", () => {
+    const html = show(false);
+    expect(html).toContain(">2 kg<");
+    expect(html).toContain(">Leitinho com morango<");
+    expect(html.match(/≈ R\$ 150,00/g)).toHaveLength(2);
+    expect(html).toContain("A loja pesa quando ficar pronto");
+    expect(show(false, "CANCELLED")).not.toContain("A loja pesa");
+  });
+  it("depois: o total certo, quanto foi pedido e quanto pesou", () => {
+    const html = show(true, "READY");
+    expect(html).toContain("Pediu 2 kg, pesou 2,15 kg");
+    expect(html).toContain("R$ 161,25");
+    expect(html).not.toContain("≈");
+    expect(html).not.toContain("Valor aproximado");
+  });
+  it("Pix pelo app espera o valor certo", () => {
+    const pix = { state: "WAITING" as const, payload: null, amount: null, storeName: "Loja" };
+    expect(screen(now, 1, { snap: { status: "ACCEPTED", pix: { ...pix, weighing: true } } })).toContain("quando o pedido ficar pronto e a loja fechar o valor certo");
+    expect(screen(now, 1, { snap: { pix } })).toContain("quando a loja aceitar o pedido");
   });
 });

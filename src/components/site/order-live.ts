@@ -1,5 +1,6 @@
 import { OPEN_ORDER_STATUS, orderStatusLabel } from "@/lib/constants";
 import { scheduledAhead } from "@/lib/home-personal-rules";
+import type { Estimate } from "@/lib/price-type";
 import type { StoreZone } from "@/lib/store-zone";
 import { startLive } from "./quote/quote-live";
 
@@ -17,6 +18,11 @@ export type OrderNow = {
   service: boolean;
   tz: StoreZone;
   updatedAt: string;
+  /** valor de agora: pedido por peso muda quando a loja pesa */
+  total?: number;
+  estimate?: Estimate;
+  /** só pedido por medida: "2 kg", depois "pediu 2 kg, pesou 2,15 kg" */
+  measured?: string | null;
 };
 export type OrdersNow = Readonly<Record<string, OrderNow | undefined>>;
 
@@ -79,11 +85,11 @@ export function followOrders(list: readonly { id: string; token: string | null }
 }
 
 /** O que um cartão montado no servidor está mostrando */
-export type ShownOrder = { id: string; status: string; scheduledAhead: boolean };
+export type ShownOrder = { id: string; status: string; scheduledAhead: boolean; total?: number };
 
-/** O cartão ficou para trás: o status mudou, ou chegou a hora de preparar o agendado */
+/** O cartão ficou para trás: o status ou o total (peso corrigido) mudou, ou chegou a hora de preparar o agendado */
 export const cardMoved = (shown: readonly ShownOrder[], now: OrdersNow, at = new Date()) =>
   shown.some((o) => {
     const n = now[o.id];
-    return n !== undefined && (n.status !== o.status || aheadNow(n, at) !== o.scheduledAhead);
+    return n !== undefined && (n.status !== o.status || aheadNow(n, at) !== o.scheduledAhead || (o.total !== undefined && n.total !== undefined && n.total !== o.total));
   });

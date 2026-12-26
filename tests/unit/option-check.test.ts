@@ -30,6 +30,17 @@ describe("preço extra da opção", () => {
     expect(optionPriceError(group([{ name: "Bacon", price: null }], " "))).toBeNull();
   });
 
+  it("preço de cada quantidade no sabor: inválido, alto demais ou faltando", () => {
+    const pack = { id: "q", name: "Quantidade", role: "pack", choices: [{ id: "c50", name: "Meio cento", price: 0 }, { id: "c100", name: "Cento", price: 0 }] };
+    const flavor = (by: unknown) => [{ id: "s", name: "Sabor", role: "flavor", choices: [{ id: "a", name: "Churros", price: 0, by }] }, pack];
+    expect(optionPriceError(flavor({ c50: 0, c100: 8000 }))).toBeNull();
+    expect(optionPriceError(flavor({ c50: 0, c100: null }))).toBe("Opção “Churros”: preço inválido em Cento. Use o formato 12,50.");
+    expect(optionPriceError(flavor({ c50: 0 }))).toBe("Opção “Churros”: preço inválido em Cento. Use o formato 12,50.");
+    expect(optionPriceError(flavor({ c50: 0, c100: MAX_OPTION_PRICE + 1 }))).toBe(`Opção “Churros”: o preço em Cento passa de ${money(MAX_OPTION_PRICE)}.`);
+    expect(optionPriceError(flavor("x"))).toContain("“Churros”");
+    expect(optionPriceError(flavor(undefined))).toBeNull();
+  });
+
   it("sem opções ou com lixo, nada a dizer", () => {
     for (const v of [[], null, "x", [null, 3, { name: "G" }, { name: "G", choices: [null, 4] }]]) expect(optionPriceError(v)).toBeNull();
   });

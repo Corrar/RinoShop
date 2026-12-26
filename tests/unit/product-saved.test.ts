@@ -9,7 +9,7 @@ describe("productSaved", () => {
   });
   it("em análise, recusada ou suspensa: a página não existe, e o texto não promete", () => {
     for (const status of ["PENDING", "REJECTED", "SUSPENDED"])
-      for (const key of ["novo", "editado", "removido", "fotos", "ordem"]) expect(productSaved(key, status, "food"), `${key} ${status}`).not.toMatch(/ já /);
+      for (const key of ["novo", "prontos", "editado", "removido", "fotos", "ordem"]) expect(productSaved(key, status, "food"), `${key} ${status}`).not.toMatch(/ já /);
     expect(productSaved("novo", "PENDING", "food")).toBe("Produto cadastrado! Ele aparece na sua página quando a loja estiver no ar.");
     expect(productSaved("ordem", "PENDING", "food")).toBe("Cardápio salvo: ordem, seções e destaques. A sua página mostra assim quando a loja estiver no ar.");
   });

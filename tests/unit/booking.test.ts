@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookableWhenClosed, bookingMinutes, bookingSaveError, busyPros, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy, bookingTooLong, MAX_BOOKING_MINUTES } from "@/lib/booking";
+import { bookableWhenClosed, bookingMinutes, lineMinutes, serviceMinutes, bookingSaveError, busyPros, freeTimes, parseBooking, periodOfTime, pickProfessional, timeBookingOn, toMinutes, type Busy, bookingTooLong, MAX_BOOKING_MINUTES } from "@/lib/booking";
 
 // sexta, 18/12/2026, 10h em São Paulo; o sábado é 19/12
 const NOW = new Date("2026-12-18T13:00:00Z");
@@ -48,6 +48,19 @@ describe("horário marcado: configuração", () => {
   it("soma só os itens com duração", () => {
     expect(bookingMinutes([{ durationMin: 60, qty: 1 }, { durationMin: null, qty: 3 }, { durationMin: 30, qty: 2 }])).toBe(120);
     expect(bookingMinutes([{ qty: 2 }])).toBe(0);
+  });
+
+  it("serviço por hora ocupa as horas pedidas, mesmo sem tempo cadastrado", () => {
+    const hour = { unit: "hora", min: 1000, step: 500, weigh: false } as const;
+    // o tempo de antes (15 min) não vale para quem passou a vender por hora
+    for (const durationMin of [null, 15]) expect(serviceMinutes({ durationMin, measure: hour })).toBe(60);
+    expect(serviceMinutes({ durationMin: 90, measure: { ...hour, unit: "m2" } })).toBe(90);
+    expect(serviceMinutes({ durationMin: null, measure: null })).toBeNull();
+    const item = { durationMin: 60, measure: { unit: "hora" as const, asked: 3000 }, qty: 1 };
+    expect(bookingMinutes([item, { durationMin: 30, qty: 1 }])).toBe(210);
+    expect(lineMinutes({ ...item, measure: { unit: "hora", asked: 1500 }, options: [{ minutes: 30 }] })).toBe(120);
+    // m² não diz quanto tempo leva: vale o tempo do cadastro
+    expect(lineMinutes({ durationMin: 90, measure: { unit: "m2", asked: 40_000 } })).toBe(90);
   });
 
   it("converte hora e período", () => {

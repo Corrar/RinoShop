@@ -28,6 +28,7 @@ import { toast } from "@/components/ui/toast";
 import { Sheet, SheetHeader } from "@/components/site/store/sheet";
 import { useStorePage } from "./cart-context";
 import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
+import { weighVerb } from "@/components/site/store/by-amount";
 import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
@@ -128,13 +129,15 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   // (porte grande, pelo longo: as opções escolhidas somam tempo)
   // pedido só de orçamento (projeto, laudo…): sem preço, não pergunta forma de pagamento
   const onlyQuote = quoteOnly(lines);
+  // o que a loja ainda faz para fechar o total ("pesar"); null = o total já está certo
+  const weigh = weighVerb(lines);
   // a escolha fica guardada no aparelho e vale para todas as lojas: aqui só conta se esta aceita.
   // Loja com uma forma só já vem marcada
   const payment =
     store.payments.length === 1 ? store.payments[0] : customer.payment && store.payments.includes(customer.payment) ? customer.payment : null;
   // loja com WhatsApp: o mesmo toque cria o pedido e abre o WhatsApp dela com a mensagem pronta
   const viaWhatsApp = Boolean(whatsappLink(store.whatsapp));
-  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen })));
+  const bookMinutes = bookingMinutes(lines.map((l) => ({ durationMin: l.durationMin, qty: l.qty, options: l.chosen, measure: l.measure })));
   // a página já sabe se a loja marca horário: sem piscar a agenda por período até a rota responder
   const [timeMode, setTimeMode] = useState(Boolean(store.timeBooking));
   const [timePros, setTimePros] = useState<TimePro[]>([]);
@@ -424,7 +427,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       const res = await placeOrder({
         idemKey,
         storeId: store.id,
-        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.answers ? { answers: l.answers } : {}) })),
+        lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.measure ? { amount: l.measure.asked } : {}), ...(l.answers ? { answers: l.answers } : {}) })),
         mode,
         coupon: sentCoupon,
         useReward: rewardApplied,
@@ -616,6 +619,8 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   maxQty={lineMaxQty(lines, l, productsById.get(l.productId))}
                   color={store.brandColor}
                   onQty={(q) => ctx.setQty(l.key, q)}
+                  onAmount={(a) => ctx.setAmount(l.key, a)}
+                  onEdit={() => ctx.openEdit(l.key)}
                   onNote={(n) => ctx.setNote(l.key, n)}
                   onAnswer={() => {
                     // tira o item sem resposta e abre a ficha para o cliente responder
@@ -905,7 +910,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           </div>
           {payment === "PIX" && store.pixEnabled && (
             <p className="mt-3 rounded-[14px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
-              Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja.
+              {weigh
+                ? `O Pix aparece aqui no app quando a loja ${weigh} e o total ficar certo. O dinheiro vai direto para a loja.`
+                : "Você paga aqui no app quando a loja aceitar. O dinheiro vai direto para a loja."}
             </p>
           )}
           {payment === "CASH" && (
@@ -967,7 +974,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
         {/* TOTAIS */}
         <div className="mt-5 sm:mt-6 rounded-[14px] border border-line-2 bg-card p-3 sm:p-4">
-          <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={ctx.feeHint} />
+          <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={ctx.feeHint} weigh={weigh} />
         </div>
         {!closed && (
         <p className="mx-auto mt-3 max-w-[420px] text-center text-[12px] leading-relaxed text-fg-2">

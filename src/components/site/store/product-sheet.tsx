@@ -16,7 +16,7 @@ import { closedByHours, neverOpens } from "@/lib/hours";
 import { saleText } from "@/lib/sale-hours";
 import { comboSaves } from "@/lib/combo";
 import { notePlaceholder } from "@/lib/verticals";
-import { choiceNote, noteRoom } from "@/lib/choice-ask";
+import { choiceNote, noteRoom, splitChoiceNote } from "@/lib/choice-ask";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
@@ -24,11 +24,14 @@ import { pausedNotice, savesForLater } from "./save-for-later";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { StockAlertButton } from "./stock-alert-button";
 import { ChoiceField } from "./choice-field";
+import { billOf, inBagText, priceRange, usesNewSheet, valueText } from "./by-amount";
+import { AmountPicker, BillBox, ChoiceGroup } from "./by-amount-ui";
+import { snapAmount } from "@/lib/measure";
 import type { MenuProduct } from "./types";
 
 /** Sheet do produto: arte grande, descrição, observação, quantidade e "Adicionar · R$" */
 export function ProductSheet() {
-  const { productId, productsById, closeProduct } = useStorePage();
+  const { productId, productsById, closeProduct, editKey } = useStorePage();
   // mantém o último produto visível enquanto o sheet anima a saída
   const [shownId, setShownId] = useState(productId);
   if (productId && productId !== shownId) setShownId(productId);
@@ -37,27 +40,43 @@ export function ProductSheet() {
 
   return (
     <Sheet open={Boolean(productId && product)} onClose={closeProduct} labelledBy={titleId} size="lg">
-      {product && <ProductBody key={product.id} product={product} titleId={titleId} />}
+      {product && <ProductBody key={`${product.id}:${editKey ?? ""}`} product={product} titleId={titleId} />}
     </Sheet>
   );
 }
 
 function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: string }) {
-  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast, cart } = useStorePage();
+  const { store, enabled, add, closeProduct, openInfo, qtyByProduct, toast, cart, lines, editKey, saveEdit } = useStorePage();
+  // "Editar" da sacola: a ficha abre com o que já estava escolhido
+  const [from] = useState(() => (editKey ? (cart?.lines.find((l) => l.key === editKey) ?? null) : null));
+  const [said] = useState(() => splitChoiceNote(from?.note));
   // remédio com receita: só consulta (fala com a farmácia), nunca vai para a sacola
-  const [qty, setQty] = useState(1);
-  const [note, setNote] = useState("");
+  const [qty, setQty] = useState(from?.qty ?? 1);
+  const [note, setNote] = useState(said.rest);
   // sabor, cor… que a loja descreveu sem cadastrar: o cliente diz aqui (pergunta → resposta)
-  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(said.choices.map((c) => [c.key, c.value])));
   const asksRef = useRef<HTMLDivElement>(null);
   const choiceId = useId();
   const chosen = p.asks.map((a) => ({ key: a.key, value: choices[a.key] ?? "" }));
   const undecided = p.asks.find((a) => !choices[a.key]);
   const noteMax = noteRoom(chosen);
-  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  // por quantidade, por medida ou com preço por sabor: escolhas com o preço à direita (o item antigo segue igual)
+  const isNew = usesNewSheet(p);
+  const measure = p.priceType === "QUOTE" ? null : p.measure;
+  const [picked, setPicked] = useState<Record<string, string[]>>(() => {
+    const had = new Set(from?.options);
+    return Object.fromEntries(
+      p.options.flatMap((g) => {
+        if (g.fixed) return [];
+        const on = from ? g.choices.filter((c) => had.has(c.id)) : isNew && g.min > 0 && g.choices.length === 1 ? g.choices : [];
+        return on.length ? [[g.id, on.map((c) => c.id)]] : [];
+      }),
+    );
+  });
+  const [amount, setAmount] = useState(() => (measure ? snapAmount(measure, from?.amount) : 1000));
   const [tried, setTried] = useState(false);
   // serviço: respostas às perguntas da loja (id da pergunta → resposta)
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>(from?.answers ?? {});
   const answered = cleanAnswers(p.questions, answers);
   const unanswered = answered.ok ? null : (p.questions.find((q) => q.label === answered.missing) ?? null);
   const groupsRef = useRef<HTMLDivElement>(null);
@@ -72,7 +91,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const offHours = p.offHours && !closedByHours(store);
   const saves = comboSaves(p);
   // porte e pelo mudam o tempo: faixa até escolher o obrigatório, depois o tempo exato
-  const timeText = missing ? durationRangeText(p.durationMin, p.options) : durationText(lineMinutes({ durationMin: p.durationMin, options: opts.chosen }));
+  const timeText = missing ? durationRangeText(p.durationMin, p.options) : durationText(lineMinutes({ durationMin: p.durationMin, options: opts.chosen, measure: measure && { unit: measure.unit, asked: amount } }));
   const quote = p.priceType === "QUOTE";
   // loja fechada que aceita agendar: o cliente escolhe o horário na sacola
   const schedulable =
@@ -87,17 +106,24 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   // valor só no tamanho e nada escolhido ainda: o botão mostra o mínimo, não "Grátis"
   const shown = shownPrice(p);
   const least = !quote && missing && total === 0 && shown.priceType === "FROM" ? shown.price * qty : 0;
-  const inCart = qtyByProduct.get(p.id) ?? 0;
+  const mine = lines.filter((l) => l.productId === p.id && l.key !== from?.key);
+  const inCart = (qtyByProduct.get(p.id) ?? 0) - (from?.qty ?? 0);
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
   // serviço (corte, visita técnica…) é um por pedido: sem seletor de quantidade
   const orderable = rxOrderable(p, enabled);
   const single = store.kind === "service";
   // …mas o mesmo serviço com respostas diferentes (dois carros) são atendimentos diferentes
   const perAnswer = single && p.questions.length > 0;
-  const cap = perAnswer ? p.stock : single ? Math.min(1, p.stock ?? 1) : p.stock;
+  // por medida não há estoque em unidades, e o mesmo item soma na linha dele
+  const cap = measure ? null : perAnswer ? p.stock : single ? Math.min(1, p.stock ?? 1) : p.stock;
   const left = cap == null ? null : Math.max(0, cap - inCart);
   // à direita, no botão de adicionar; sob orçamento e sem adicional pago não há valor
-  const value = quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total);
+  const packId = p.options.flatMap((g) => (g.role === "pack" ? (picked[g.id] ?? []) : []))[0] ?? null;
+  const item = { ...p, measure };
+  const range = isNew ? priceRange(item, Object.values(picked).flat(), amount) : null;
+  // com quantidade e sabor escolhidos aqui, outra quantidade é outro item da sacola
+  const stepper = !single && !measure && (!p.options.some((g) => g.role === "pack") || !p.options.some((g) => g.role === "flavor") || (from?.qty ?? 1) > 1);
+  const value = range ? valueText(item, { lo: range.lo * qty, hi: range.hi * qty }) : quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total);
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
@@ -125,7 +151,10 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   function submit() {
     if (missing || !opts.ok) {
       setTried(true);
-      groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const el = groupsRef.current?.querySelector(`[data-group="${missing?.id}"]`);
+      // lista de sabores pode ser mais alta que a tela: mostra o começo dela
+      el?.scrollIntoView({ behavior: "smooth", block: isNew ? "start" : "center" });
+      if (isNew) el?.querySelector("input")?.focus({ preventScroll: true });
       return;
     }
     if (unanswered) {
@@ -146,7 +175,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       return;
     }
     const fullNote = choiceNote(chosen, note);
-    if (perAnswer && serviceInCart(cart?.lines ?? [], p.id, fullNote, opts.ids, answers)) {
+    if (perAnswer && !measure && serviceInCart((cart?.lines ?? []).filter((l) => l.key !== from?.key), p.id, fullNote, opts.ids, answers)) {
       toast(`${p.name} com essas respostas já está na sua sacola.`, "info");
       return;
     }
@@ -154,9 +183,14 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
       toast(single ? `${p.name} já está na sua sacola.` : `Todas as unidades de ${p.name} já estão na sua sacola.`, "info");
       return;
     }
+    const much = measure ? amount : undefined;
+    if (from) {
+      saveEdit(from.key, { productId: p.id, qty: measure || single ? 1 : Math.min(qty, maxQty), note: fullNote, options: opts.ids, answers, amount: much });
+      return closeProduct();
+    }
     // com movimento: o item voa até a sacola (sem aviso por cima); sem movimento: aviso normal
     const flies = !reducedMotion();
-    if (add(p.id, single ? 1 : Math.min(qty, maxQty), fullNote, opts.ids, answers, flies)) {
+    if (add(p.id, single || measure ? 1 : Math.min(qty, maxQty), fullNote, opts.ids, answers, flies, much)) {
       if (flies) flyToCart(artRef.current);
       closeProduct();
     }
@@ -172,7 +206,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           name={p.name}
           imageUrl={p.imageUrl}
           emoji={p.emoji}
-          className="h-[clamp(140px,calc(44dvh-150px),220px)] w-full sm:absolute sm:inset-0 sm:h-auto"
+          // com sabores ou medida para escolher, a foto cede lugar à lista
+          className={cn(isNew ? "h-[clamp(120px,calc(44dvh-190px),150px)]" : "h-[clamp(140px,calc(44dvh-150px),220px)]", "w-full sm:absolute sm:inset-0 sm:h-auto")}
           emojiScale={0.56}
           fit="contain"
         />
@@ -259,18 +294,18 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               </span>
             </p>
           )}
-          {p.available && p.stock != null && p.stock <= 5 && (
+          {p.available && !measure && p.stock != null && p.stock <= 5 && (
             <p className="mt-2 text-[12.5px] sm:text-[13px] font-semibold text-coral">
               {p.stock === 1 ? "Última unidade" : `Últimas ${p.stock} unidades`}
             </p>
           )}
           {inCart > 0 && (
             <p className="mt-3 inline-flex items-center gap-1.5 rounded-[4px] bg-coral-soft px-2 py-1 text-[12px] sm:text-[12.5px] font-medium text-coral">
-              <ShoppingBag className="size-3.5" /> Você já tem {inCart} na sacola
+              <ShoppingBag className="size-3.5" /> {from ? "Fora este, você" : "Você"} já tem {inBagText(mine)} na sacola
             </p>
           )}
 
-          {p.available && (groups.length > 0 || p.questions.length > 0) && (
+          {p.available && (groups.length > 0 || p.questions.length > 0 || measure) && (
             <div ref={groupsRef} className="-mx-4 mt-4 sm:mt-6 grid gap-4 sm:gap-5 sm:-mx-7">
               {p.questions.map((q) => (
                 <QuestionBlock
@@ -282,17 +317,26 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   error={tried && unanswered?.id === q.id}
                 />
               ))}
-              {groups.map((g) => (
-                <OptionGroupBlock
-                  key={g.id}
-                  group={g}
-                  selected={picked[g.id] ?? []}
-                  onToggle={(c) => toggle(g, c)}
-                  timed={Boolean(p.durationMin)}
-                  disabled={!orderable}
-                  error={tried && (picked[g.id]?.length ?? 0) < g.min}
-                />
-              ))}
+              {groups.map((g) => {
+                const block = {
+                  group: g,
+                  selected: picked[g.id] ?? [],
+                  onToggle: (c: string) => toggle(g, c),
+                  timed: Boolean(p.durationMin),
+                  disabled: !orderable,
+                  error: tried && (picked[g.id]?.length ?? 0) < g.min,
+                };
+                return isNew ? <ChoiceGroup key={g.id} item={item} packId={packId} {...block} /> : <OptionGroupBlock key={g.id} {...block} />;
+              })}
+              {measure && (
+                <div>
+                  <AmountPicker measure={measure} value={amount} onChange={setAmount} disabled={!orderable} />
+                  {/* a conta só abre com tudo o que é obrigatório escolhido */}
+                  {(!missing || measure.weigh) && (
+                    <BillBox name={p.name} measure={measure} bill={missing || !opts.chosen.some((c) => c.price > 0) ? null : billOf({ ...item, measure }, opts.chosen, amount)} />
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -325,6 +369,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                       <ChoiceField
                         ask={a}
                         asks={p.asks.length}
+                        initial={choices[a.key]}
                         labelledBy={id}
                         describedBy={`${id}-hint`}
                         error={tried && empty}
@@ -440,7 +485,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             <p className="grid min-h-11 sm:min-h-12 place-items-center rounded-full bg-sunken px-4 py-2 text-center text-[13px] sm:text-[14px] font-semibold text-fg-2">Volte no horário de venda para pedir</p>
           ) : enabled ? (
             <div className="flex items-center gap-3 max-[380px]:gap-2">
-              {!single && (
+              {stepper && (
                 <QtyStepper
                   value={Math.min(qty, maxQty)}
                   max={maxQty}
@@ -464,6 +509,8 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     `Responda: ${unanswered.label}`
                   ) : undecided && tried ? (
                     undecided.label
+                  ) : from ? (
+                    "Salvar"
                   ) : single && left === 0 ? (
                     "Já está na sacola"
                   ) : keepsForLater ? (

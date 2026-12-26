@@ -41,9 +41,26 @@ describe("adTemplates: modelos prontos para o anúncio", () => {
   });
 
   it("zero com tamanho pago mostra o tamanho mais barato; zero de verdade é grátis", () => {
-    const options = [{ min: 1, choices: [{ price: 1500 }, { price: 900 }] }];
+    const options = [{ id: "t", name: "Tamanho", min: 1, max: 1, choices: [{ id: "g", name: "Grande", price: 1500 }, { id: "p", name: "Pequeno", price: 900 }] }];
     expect(adTemplates(store, [p({ price: 0, options })], [])[0].title).toBe(`Bolo de pote a partir de ${money(900)}`);
     expect(adTemplates(store, [p({ price: 0 })], [])[0].title).toBe("Bolo de pote grátis");
+  });
+
+  it("por kg e por quantidade: o anúncio diz de quanto é o preço", () => {
+    const measure = { unit: "kg", min: 1000, step: 500, weigh: true };
+    const packs = [{ id: "q", name: "Quantidade", role: "pack", min: 1, max: 1, choices: [{ id: "m", name: "Meio cento", price: 0 }, { id: "c", name: "Cento", price: 5500 }] }];
+    const first = (o: Parameters<typeof p>[0]) => adTemplates(store, [p(o)], [])[0];
+    expect(first({ name: "Bolo", price: 6000, measure }).title).toBe(`Bolo por ${money(6000)} o kg`);
+    expect(first({ name: "Bolo", price: 6000, promoPrice: 5000, measure }).subtitle).toBe(`De ${money(6000)} por ${money(5000)} o kg`);
+    // sem lugar para "o kg", o preço sai: sozinho pareceria o do bolo inteiro
+    expect(first({ name: "Bolo decorado com frutas vermelhas", price: 6000, measure }).title).toBe("Bolo decorado com frutas vermelhas");
+    expect(first({ name: "Coxinha", price: 7500, options: packs }).title).toBe(`Coxinha a partir de ${money(7500)}`);
+    expect(first({ name: "Doce", price: 7500, options: [{ ...packs[0], choices: [{ id: "d", name: "Dúzia", price: 0 }] }] }).title).toBe(`Doce por ${money(7500)} a dúzia`);
+  });
+
+  it("sob orçamento com valor de referência não vira preço no anúncio", () => {
+    const [t] = adTemplates(store, [p({ priceType: "QUOTE", price: 400, promoPrice: 300 })], []);
+    expect(t).toMatchObject({ title: "Bolo de pote", subtitle: "Doces caseiros feitos todo dia", ctaLabel: "Ver loja" });
   });
 
   it("nome longo: título cabe em 40 letras (sem preço se precisar)", () => {

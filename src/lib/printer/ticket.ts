@@ -1,6 +1,7 @@
 import type { BoardOrder } from "@/lib/orders";
 import { isComboPart, orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { splitChoiceNote } from "@/lib/choice-ask";
+import { isMeasurePart } from "@/lib/measure";
 import { orderNumber } from "@/lib/constants";
 import { date, money } from "@/lib/format";
 import { leadBadge } from "@/lib/made-to-order";
@@ -81,7 +82,7 @@ type Item = TicketOrder["items"][number];
 /** "Adicionais: Bacon"; no combo, o grupo diz de qual unidade é. O que vem no combo sai sem grupo. */
 export const optionText = (o: Item["options"][number]) => (o.group && !isComboPart(o.id) ? `${o.group}: ${o.name}` : o.name);
 
-/** falta combinar parte do valor: item "a partir de" ou sob orçamento, ou a taxa de entrega */
+/** falta fechar parte do valor: item "a partir de", sob orçamento ou sem pesar, ou a taxa de entrega */
 const openPrice = (o: TicketOrder) => o.items.some((i) => i.priceType) || (o.mode === "DELIVERY" && o.deliveryCharged === null);
 
 /** sabores, adicionais, respostas e a observação de um item (o que a produção precisa ler) */
@@ -89,7 +90,8 @@ function itemDetails(it: Item, s: RowSize): Row[] {
   const { choices, rest } = splitChoiceNote(it.note);
   return [
     ...(it.leadDays ? [{ k: "text", t: leadBadge(it.leadDays), s, indent: true, b: true } satisfies Row] : []),
-    ...it.options.map((o): Row => ({ k: "text", t: `+ ${optionText(o)}`, s, indent: true })),
+    // quanto é (por kg ou medida) não é adicional: sai em destaque, sem o "+"
+    ...it.options.map((o): Row => (isMeasurePart(o.id) ? { k: "text", t: optionText(o), s, indent: true, b: true } : { k: "text", t: `+ ${optionText(o)}`, s, indent: true })),
     ...(it.answers ?? []).map((a): Row => ({ k: "text", t: `${answerLabel(a.q)} ${a.a}`, s, indent: true })),
     ...choices.map((c): Row => ({ k: "text", t: `${c.key}: ${c.value}`, s, indent: true, b: true })),
     ...(rest ? [{ k: "text", t: `OBS: ${rest}`, s, indent: true, b: true } satisfies Row] : []),
@@ -121,7 +123,9 @@ function moneyRows(o: TicketOrder): Row[] {
   if (off.loyalty > 0) rows.push({ k: "pair", l: "Prêmio do cartão fidelidade", r: `-${money(off.loyalty)}`, s: "sm" });
   if (o.mode === "DELIVERY") rows.push({ k: "pair", l: "Entrega", r: orderDeliveryText(o, off.delivery, o.couponCode), s: "sm" });
   rows.push({ k: "pair", l: "TOTAL", r: orderTotalText(o), s: "lg", b: true });
-  if (openPrice(o)) rows.push({ k: "text", t: "Valor em aberto: combine o valor final com o cliente.", s: "sm", b: true });
+  // só falta a balança: não há o que combinar, o valor sai ao pesar
+  const onlyWeight = estimate === "ABOUT" && !(o.mode === "DELIVERY" && o.deliveryCharged === null);
+  if (openPrice(o)) rows.push({ k: "text", t: onlyWeight ? "Valor aproximado: o total certo sai ao pesar." : "Valor em aberto: combine o valor final com o cliente.", s: "sm", b: true });
   return rows;
 }
 

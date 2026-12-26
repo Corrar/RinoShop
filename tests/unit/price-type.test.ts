@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addLine, buildOrderMessage, computeTotals, resolveLines, type CartProduct } from "@/lib/cart";
-import { cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, productShareText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
+import { cleanLineType, cleanPriceType, estimateText, itemPriceText, orderTotalText, priceEstimate, priceText, productShareText, referenceText, requiredExtra, shownPrice, showsSubtotal } from "@/lib/price-type";
 import { deliveryFeeLabel, deliveryLabel, storeKindOf } from "@/lib/verticals";
 
 const nbsp = (s: string) => s.replace(/ /g, " ");
@@ -72,6 +72,26 @@ describe("tipo de preço", () => {
     expect(text({})).toBe("Pizza grátis · Bella, no Vitraa");
     expect(text({ options: [{ min: 1, choices: [{ price: 2500 }] }] })).toBe("Pizza a partir de R$ 25,00 · Bella, no Vitraa");
     expect(text({ priceType: "QUOTE" })).toBe("Pizza (sob orçamento) · Bella, no Vitraa");
+  });
+
+  it("sob orçamento com valor de referência: o preço segue 'Sob orçamento' e a referência sai à parte", () => {
+    const p = { price: 400, promoPrice: null, priceType: "QUOTE", options: [] };
+    expect(priceText(shownPrice(p))).toBe("Sob orçamento");
+    expect(nbsp(referenceText(p)!)).toBe("a partir de R$ 4,00");
+    expect(referenceText({ price: 0, priceType: "QUOTE" })).toBeNull();
+    expect(referenceText({ price: 400, priceType: "FROM" })).toBeNull();
+  });
+
+  it("valor aproximado: ≈ no total e na linha, e nunca é tipo de produto", () => {
+    expect(cleanPriceType("ABOUT")).toBe("FIXED");
+    expect(cleanLineType("ABOUT")).toBe("ABOUT");
+    expect(priceEstimate([undefined, "ABOUT"])).toBe("ABOUT");
+    expect(priceEstimate(["ABOUT", "FROM"])).toBe("FROM");
+    expect(priceEstimate(["ABOUT", "QUOTE"])).toBe("QUOTE");
+    expect(nbsp(estimateText(20_500, "ABOUT"))).toBe("≈ R$ 205,00");
+    expect(nbsp(estimateText(20_500, "ABOUT", true))).toBe("≈ R$ 205,00");
+    expect(nbsp(itemPriceText({ qty: 1, unitPrice: 20_500, priceType: "ABOUT" }))).toBe("≈ R$ 205,00");
+    expect(nbsp(orderTotalText({ total: 20_500, items: [{ priceType: "ABOUT" }] }))).toBe("≈ R$ 205,00");
   });
 
   it("um item sob orçamento deixa o pedido inteiro em aberto", () => {

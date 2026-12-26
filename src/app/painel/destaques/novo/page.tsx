@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Megaphone } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
-import { parseOptionGroups } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { AD_TYPES } from "@/lib/constants";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
@@ -39,7 +38,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
     // modelos prontos: produtos à venda (remédio com receita nunca vai para anúncio)
     db.product.findMany({
       where: { storeId: store.id, available: true, requiresPrescription: false },
-      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true, options: true },
+      select: { id: true, name: true, price: true, promoPrice: true, imageUrl: true, priceType: true, options: true, measure: true },
       orderBy: [{ featured: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
       take: 40,
     }),
@@ -93,7 +92,7 @@ export default async function NovoDestaquePage({ searchParams }: PageProps<"/pai
           initialType={typeof sp.tipo === "string" ? sp.tipo : undefined}
           initial={initial}
           storeId={store.id}
-          templates={adTemplates({ name: store.name, tagline: store.tagline }, products.map((p) => ({ ...p, options: parseOptionGroups(p.options) })), coupons)}
+          templates={adTemplates({ name: store.name, tagline: store.tagline }, products, coupons)}
           findNextFreeStart={findNextFreeStart}
           coupons={coupons}
           today={todayKey()}

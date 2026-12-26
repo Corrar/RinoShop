@@ -1,7 +1,8 @@
-import { parseOptionGroups } from "./cart";
 import { cutText } from "./cut-text";
 import { parseHours } from "./hours";
-import { shownPrice } from "./price-type";
+import { listPrice } from "./list-price";
+import type { MeasureUnit } from "./measure";
+import type { ShownPrice } from "./price-type";
 import { onlyDigits } from "./utils";
 import { storeSocialLinks } from "@/lib/socials";
 import { FOOD_CATEGORIES } from "./verticals";
@@ -18,6 +19,8 @@ type SeoProduct = {
   priceType?: string | null;
   /** tamanho, sabor… como está no banco */
   options?: unknown;
+  /** por kg ou medida, como está no banco */
+  measure?: unknown;
   imageUrl: string | null;
   section: string;
   requiresPrescription: boolean;
@@ -56,6 +59,34 @@ export type SeoStore = {
 const abs = (base: string, url: string | null) => (!url ? undefined : url.startsWith("http") ? url : `${base}${url}`);
 const reais = (cents: number) => (cents / 100).toFixed(2);
 
+/** De quanto é o preço, nos códigos que o schema.org pede (UN/CEFACT): 1 kg, 100 gramas, 1 hora… */
+const UNIT_REF: Record<MeasureUnit, { value: number; unitCode: string }> = {
+  kg: { value: 1, unitCode: "KGM" },
+  "100g": { value: 100, unitCode: "GRM" },
+  l: { value: 1, unitCode: "LTR" },
+  m: { value: 1, unitCode: "MTR" },
+  m2: { value: 1, unitCode: "MTK" },
+  hora: { value: 1, unitCode: "HUR" },
+  diaria: { value: 1, unitCode: "DAY" },
+};
+
+/** Preço da oferta. "a partir de" e por kg não vão em `price`, que o Google leria como o valor do item. */
+function offerPrice(shown: ShownPrice) {
+  const price = shown.promoPrice != null && shown.promoPrice < shown.price ? shown.promoPrice : shown.price;
+  const from = shown.priceType === "FROM";
+  const max = !from && shown.max != null && shown.max > price ? shown.max : null;
+  if (!shown.unit && !from) return { price: reais(price) };
+  return {
+    priceSpecification: {
+      "@type": shown.unit ? "UnitPriceSpecification" : "PriceSpecification",
+      ...(from || max ? { minPrice: reais(price) } : { price: reais(price) }),
+      ...(max ? { maxPrice: reais(max) } : {}),
+      priceCurrency: "BRL",
+      ...(shown.unit ? { referenceQuantity: { "@type": "QuantitativeValue", ...UNIT_REF[shown.unit] } } : {}),
+    },
+  };
+}
+
 /**
  * Dados estruturados (schema.org) da loja: Restaurant/Pharmacy/Store com endereço,
  * horários, nota e cardápio (Menu → MenuSection → MenuItem → Offer).
@@ -87,8 +118,7 @@ export function storeJsonLd(store: SeoStore, base: string) {
     sections.set(p.section, list);
   }
   const menuItem = (p: SeoProduct) => {
-    const shown = shownPrice({ ...p, options: parseOptionGroups(p.options) });
-    const price = shown.promoPrice != null && shown.promoPrice < shown.price ? shown.promoPrice : shown.price;
+    const shown = listPrice(p);
     return {
       "@type": food ? "MenuItem" : "Product",
       name: p.name,
@@ -100,10 +130,7 @@ export function storeJsonLd(store: SeoStore, base: string) {
         : {
             offers: {
               "@type": "Offer",
-              // "a partir de": o valor é o mínimo, não um preço fechado
-              ...(shown.priceType === "FROM"
-                ? { priceSpecification: { "@type": "PriceSpecification", minPrice: reais(price), priceCurrency: "BRL" } }
-                : { price: reais(price) }),
+              ...offerPrice(shown),
               priceCurrency: "BRL",
               availability: "https://schema.org/InStock",
               url: `${url}?produto=${p.id}`,

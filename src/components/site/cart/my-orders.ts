@@ -1,5 +1,6 @@
 "use client";
 
+import type { Estimate } from "@/lib/price-type";
 import type { StoreZone } from "@/lib/store-zone";
 import { createLocalStore } from "./local-store";
 
@@ -12,8 +13,8 @@ export type LocalOrder = {
   storeName: string;
   storeSlug: string;
   total: number;
-  /** valor em aberto: tem item "a partir de" (FROM) ou sob orçamento (QUOTE) */
-  estimate?: "QUOTE" | "FROM" | null;
+  /** valor em aberto: tem item "a partir de" (FROM), sob orçamento (QUOTE) ou para pesar (ABOUT) */
+  estimate?: Estimate;
   createdAt: number;
   /** fuso da cidade da loja (pedido guardado antes disso: Brasília) */
   tz?: StoreZone;

@@ -63,6 +63,17 @@ describe("os outros preços seguem iguais", () => {
     expect(tile({ price: 990, promoPrice: 790 })).toBe("AvaliaçãoR$ 7,90R$ 9,90");
   });
 
+  it("por kg e por quantidade: diz de quanto é o preço", () => {
+    expect(hero({ price: 6000, unit: "kg" })).toBe("R$ 60,00 o kg");
+    expect(hero({ price: 6000, max: 9000, unit: "kg" })).toBe("desde R$ 60,00 o kg");
+    expect(tile({ price: 6000, unit: "kg" })).toBe("AvaliaçãoR$ 60,00o kg");
+    expect(tile({ price: 6000, max: 9000, unit: "kg" })).toBe("AvaliaçãoR$ 60,00a R$ 90,00o kg");
+    expect(tile({ price: 7500, priceType: "FROM", pack: "o meio cento" })).toBe("Avaliaçãoa partir deR$ 75,00o meio cento");
+    // a quantidade do cadastro vale mais que a do nome, sem dizer duas vezes
+    expect(tile({ name: "Beijinho - cento", price: 7500, priceType: "FROM", pack: "o meio cento" })).toBe("Beijinhoa partir deR$ 75,00o meio cento");
+    expect(tile({ name: "Bolo - grande", price: 6000, unit: "kg" })).toBe("Bolo - grandeR$ 60,00o kg");
+  });
+
   it("sob orçamento é guardado com preço zero e não é de graça", () => {
     expect(hero({ priceType: "QUOTE" })).toBe("Sob orçamento");
     expect(tile({ priceType: "QUOTE" })).toBe("AvaliaçãoSob orçamento");

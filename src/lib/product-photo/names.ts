@@ -60,14 +60,15 @@ export function nameIndex<P extends Named>(products: readonly P[]) {
 /** linhas com a mesma chave dão no mesmo produto */
 export const placeKey = (spot: Spot<{ id: string }>) => (spot.match ? `id:${spot.match.id}` : normalize(spot.name));
 
-/** o que salvar vai fazer com a linha, para escrever nela; null = produto novo, nada a avisar */
-export function spotText(row: Named, { name, match, byNameOnly, other }: Spot<Named & { price: number; priceType: string }>): string | null {
+/** o que salvar vai fazer com a linha, para escrever nela; null = produto novo, nada a avisar. `keeps`: keepsOwnPrice; `shown`: preço de hoje escrito */
+export function spotText(row: Named, { name, match, byNameOnly, other }: Spot<Named & { price: number; priceType: string; shown?: string; keeps?: boolean }>): string | null {
   if (!match) return other ? `Novo: entra como “${name}”. O de ${sectionOf(other)} não muda.` : null;
   const which = byNameOnly
-    ? ` em ${sectionOf(match)} (${priceText(match)})`
+    ? ` em ${sectionOf(match)} (${match.shown ?? priceText(match)})`
     : normalize(match.name) !== normalize(row.name)
       ? ` como “${match.name}”`
       : "";
+  if (match.keeps) return `Já existe${which}: atualiza só a descrição. O preço por quantidade, medida ou sabor fica como está`;
   return `Já existe${which}: atualiza preço e descrição`;
 }
 

@@ -29,6 +29,16 @@ export function linkOrders(ids: readonly string[], account: string) {
   if (myOrdersStore.get().some(loose)) myOrdersStore.set((prev) => prev.map((o) => (loose(o) ? { ...o, account } : o)));
 }
 
+/** Pedido por peso: o total guardado na hora do pedido era aproximado, e o de depois de pesar entra no lugar */
+export function syncTotals(now: OrdersNow) {
+  const moved = (o: LocalOrder) => {
+    const n = now[o.id];
+    return n?.measured && n.total !== undefined && (n.total !== o.total || (n.estimate ?? null) !== (o.estimate ?? null));
+  };
+  if (myOrdersStore.get().some(moved))
+    myOrdersStore.set((prev) => prev.map((o) => (moved(o) ? { ...o, total: now[o.id]!.total!, estimate: now[o.id]!.estimate ?? null } : o)));
+}
+
 /** Marca neste aparelho os pedidos que o servidor já mostrou na conta de quem está usando */
 export function LinkOrders({ ids }: { ids: string[] }) {
   const account = useAccountId();
@@ -82,6 +92,7 @@ export function LocalOrders({
                     </span>
                     <StatusPill now={status[o.id]} />
                   </small>
+                  {status[o.id]?.measured && <small className="mt-1 truncate text-[12px] sm:text-[12.5px] text-fg-2 first-letter:uppercase">{status[o.id]!.measured}</small>}
                 </span>
                 <ChevronRight className="size-[18px] sm:size-5 shrink-0 text-fg-3" />
               </Link>
@@ -118,7 +129,10 @@ function useOrderStatuses(list: { id: string; token: string }[]): OrdersNow {
     const pairs = key.split(",").map((pair) => pair.split(":"));
     return followOrders(
       pairs.map(([id, token]) => ({ id, token })),
-      (now) => setMap((m) => ({ ...m, ...now })),
+      (now) => {
+        setMap((m) => ({ ...m, ...now }));
+        syncTotals(now);
+      },
     );
   }, [key]);
   return map;

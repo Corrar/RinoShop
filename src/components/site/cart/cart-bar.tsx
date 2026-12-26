@@ -53,7 +53,7 @@ export function CartBar() {
           {quoteOnly(lines) ? "Ver orçamento" : "Ver sacola"}
           {closedByHours(store) && <span className="font-normal text-white/80"> · loja fechada</span>}
         </span>
-        <b className="w-[84px] shrink-0 text-right text-[14.5px] sm:text-[15px] font-semibold tabular-nums">{estimateText(total, totals.estimate, true)}</b>
+        <b className="min-w-[84px] shrink-0 whitespace-nowrap text-right text-[14.5px] sm:text-[15px] font-semibold tabular-nums">{estimateText(total, totals.estimate, true)}</b>
       </button>
     </div>
   );

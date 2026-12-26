@@ -91,6 +91,14 @@ describe("o que a linha avisa antes de salvar", () => {
   });
 });
 
+describe("item com preço por quantidade, medida ou sabor", () => {
+  it("avisa que só a descrição muda e mostra o preço como o cliente vê", () => {
+    const bolo = { id: "b", name: "Bolo", section: "", price: 6000, priceType: "FIXED", keeps: true, shown: "R$ 60,00 o kg" };
+    const spot = nameIndex([bolo]).place({ name: "Bolo", section: "Doces" });
+    expect(spotText({ name: "Bolo", section: "Doces" }, spot)).toBe("Já existe em Outros (R$ 60,00 o kg): atualiza só a descrição. O preço por quantidade, medida ou sabor fica como está");
+  });
+});
+
 describe("a partir de", () => {
   it("fica quando a foto só mostra o número, e entra quando a foto diz", () => {
     expect(keepsFrom("FIXED", "FROM")).toBe(true);

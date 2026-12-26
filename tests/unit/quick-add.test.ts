@@ -12,6 +12,8 @@ describe("adicionar direto pelo +", () => {
     expect(quickAdd({ ...simple, options: [{ id: "g" }] }, { storeKind: "food", inCart: 0 })).toBe("open");
     expect(quickAdd({ ...simple, questions: [{ id: "q" }] }, { storeKind: "food", inCart: 0 })).toBe("open");
     expect(quickAdd({ ...simple, asks: [{ key: "Sabor" }] }, { storeKind: "food", inCart: 0 })).toBe("open");
+    expect(quickAdd({ ...simple, measure: { unit: "kg" } }, { storeKind: "food", inCart: 0 })).toBe("open");
+    expect(quickAdd({ ...simple, measure: null }, { storeKind: "food", inCart: 0 })).toBe("add");
     expect(quickAdd({ ...simple, requiresPrescription: true }, { storeKind: "retail", inCart: 0 })).toBe("open");
     expect(quickAdd(simple, { storeKind: "service", inCart: 0 })).toBe("open");
   });

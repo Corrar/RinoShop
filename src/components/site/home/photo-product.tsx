@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { money } from "@/lib/format";
-import { photoLabel, splitUnit } from "@/lib/home-shelves";
+import { photoName } from "@/lib/home-shelves";
 import { closedByHours } from "@/lib/hours";
 import type { PhotoTile as Item } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
@@ -17,16 +17,16 @@ import { storeHref } from "../item-href";
 /** as fotos do lojista costumam ter sobra em volta: um leve zoom aproxima o produto */
 const ZOOM = "[&>img]:scale-[1.12]";
 
-const nameOf = (p: Item) => splitUnit(photoLabel(p));
-
 function PriceLine({ item, unit, className }: { item: Item; unit: string | null; className?: string }) {
   const promo = item.promoPrice;
+  const now = promo ?? item.price;
   if (item.priceType === "QUOTE") return <span className={cn("block font-bold text-ink", className)}>Sob orçamento</span>;
-  if ((promo ?? item.price) === 0) return <span className={cn("block font-bold text-mint", className)}>Grátis</span>;
+  if (now === 0) return <span className={cn("block font-bold text-mint", className)}>Grátis</span>;
   return (
     <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-[1.25] tracking-[-0.02em]", className)}>
       {item.priceType === "FROM" && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">a partir de</small>}
-      <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>{money(promo ?? item.price)}</b>
+      <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>{money(now)}</b>
+      {item.priceType !== "FROM" && item.max != null && item.max > now && <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>a {money(item.max)}</b>}
       {promo != null && <s className="text-[11.5px] font-normal text-fg-3 sm:text-[12.5px]">{money(item.price)}</s>}
       {unit && <small className="text-[11.5px] font-normal tracking-normal text-fg-2 sm:text-[12.5px]">{unit}</small>}
     </span>
@@ -78,7 +78,7 @@ export function PhotoTile({
   priority?: boolean;
   className?: string;
 }) {
-  const { title, unit } = nameOf(item);
+  const { title, unit } = photoName(item);
   return (
     <article className={cn("group relative flex min-w-0 flex-col", className)}>
       <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press flex min-h-0 flex-1 flex-col rounded-[19px] sm:rounded-[22px]">
@@ -113,7 +113,7 @@ export function PhotoList({ items }: { items: Item[] }) {
   return (
     <ul className="grid rounded-[20px] bg-card px-3 py-0.5 shadow-float sm:rounded-[24px] sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2 lg:grid-cols-3">
       {items.map((p, i) => {
-        const { title, unit } = nameOf(p);
+        const { title, unit } = photoName(p);
         return (
           <li key={p.id} className={cn("relative flex items-center gap-2.5 border-line py-[9px] sm:gap-3 sm:py-[11px]", i > 0 && "border-t sm:border-t-0", i >= 3 && "max-sm:hidden")}>
             <Link href={storeHref(p.store.slug, "HOME", `p-${p.id}`)} className="press flex min-w-0 flex-1 items-center gap-3">

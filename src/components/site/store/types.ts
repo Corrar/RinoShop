@@ -5,6 +5,7 @@ import type { CardLook } from "@/lib/loyalty-look";
 import type { StoreKind } from "@/lib/verticals";
 import type { DeliveryZone, OptionGroup, PaymentMethod } from "@/lib/cart";
 import type { CartCoupon } from "@/lib/cart";
+import type { Measure } from "@/lib/measure";
 import type { EventSource } from "@/lib/constants";
 import type { ServiceQuestion } from "@/lib/service-questions";
 import type { ChoiceAsk } from "@/lib/choice-ask";
@@ -20,6 +21,8 @@ export type MenuProduct = {
   promoPrice: number | null;
   /** FIXED | FROM ("a partir de") | QUOTE (sob orçamento) */
   priceType: string;
+  /** por kg ou medida: o preço é de 1 unidade dela (null = por item) */
+  measure: Measure | null;
   imageUrl: string | null;
   section: string;
   available: boolean;

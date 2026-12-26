@@ -1,0 +1,115 @@
+"use client";
+
+import { PackageCheck, Zap } from "lucide-react";
+import { ItemArt } from "@/components/site/item-art";
+import { Input, Textarea } from "@/components/ui/field";
+import { ImageInput } from "@/components/ui/image-input";
+import { LEAD_DAY_OPTIONS, LEAD_DAYS_MAX, daysText } from "@/lib/made-to-order";
+import { PRODUCT_DESCRIPTION_MAX } from "@/lib/multiline";
+import { durationText } from "@/lib/service-questions";
+import { Block, Pills, Title, TwoWay, Wrong } from "./ui";
+
+type Err = (key: string) => string | undefined;
+
+/** Foto pequena com o selo de câmera e o nome ao lado */
+export function PhotoName({ image, seed, emoji, name, onName, example, err, children }: { /** foto com que o campo abre */ image: string; seed: string; emoji: string; name: string; onName: (v: string) => void; example: string; err: Err; children?: React.ReactNode }) {
+  return (
+    <Block label="Foto e nome">
+      <div className="flex items-start gap-3">
+        <ImageInput key={seed} name="imageUrl" defaultValue={image || null} aspect="product" crop label="Colocar foto" art={<ItemArt name={name || "Item"} emoji={emoji} rounded="rounded-[18px]" className="size-full" />} className="shrink-0 pb-1.5 pr-1.5" />
+        <div className="grid min-w-0 flex-1 gap-1.5">
+          <Title htmlFor="name">Nome</Title>
+          <Input id="name" name="name" value={name} onChange={(e) => onName(e.target.value)} placeholder={`Ex.: ${example}`} maxLength={80} aria-invalid={err("name") ? true : undefined} aria-describedby={err("name") ? "name-erro" : undefined} />
+          <Wrong id="name-erro">{err("name")}</Wrong>
+        </div>
+      </div>
+      <Wrong>{err("imageUrl")}</Wrong>
+      {children}
+    </Block>
+  );
+}
+
+export function Description({ value, onChange, example, rows, err }: { value: string; onChange: (v: string) => void; example: string; rows: number; err: Err }) {
+  return (
+    <div className="grid gap-1.5">
+      <Title htmlFor="description" extra="(opcional)">
+        Descrição
+      </Title>
+      <Textarea id="description" name="description" value={value} onChange={(e) => onChange(e.target.value)} maxLength={PRODUCT_DESCRIPTION_MAX} rows={rows} aria-invalid={err("description") ? true : undefined} />
+      {err("description") ? (
+        <Wrong>{err("description")}</Wrong>
+      ) : (
+        <p className="text-[12.5px] text-fg-3">
+          {example} {value.length}/{PRODUCT_DESCRIPTION_MAX}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const SHORT_DAYS = [1, 2, 3, 5, 7];
+
+/** "Já tem pronto ou faz por encomenda?" */
+export function ReadyOrOrder({ lead, onLead, note, err }: { lead: number | null; onLead: (d: number | null) => void; /** aviso de que volta à venda */ note?: string | null; err: Err }) {
+  // prazo já gravado fora da lista (o cadastro antigo e a planilha aceitam outros) continua aparecendo
+  const days = [...new Set([...SHORT_DAYS, ...(lead ? [lead] : [])])].sort((a, b) => a - b);
+  const longer = LEAD_DAY_OPTIONS.filter((d) => !days.includes(d) && d <= LEAD_DAYS_MAX);
+  return (
+    <Block label="Pronto ou por encomenda">
+      <Title>Já tem pronto ou faz por encomenda?</Title>
+      <TwoWay
+        label="Já tem pronto ou faz por encomenda?"
+        tall
+        value={Boolean(lead)}
+        onPick={(v) => onLead(v ? (lead ?? 3) : null)}
+        options={[
+          { value: false, text: "Tenho pronto", icon: <Zap /> },
+          { value: true, text: "Por encomenda", icon: <PackageCheck /> },
+        ]}
+      />
+      {lead && (
+        <>
+          <input type="hidden" name="leadTimeDays" value={lead} />
+          <p className="text-[13px] text-fg-2">Precisa de quanto tempo?</p>
+          <div className="flex flex-wrap gap-1.5">
+            <Pills className="contents!" label="Precisa de quanto tempo?" options={days.map((value) => ({ value, text: daysText(value) }))} value={lead} onPick={onLead} />
+            <span className="hit-y relative inline-flex h-9 items-center rounded-full border-[1.5px] border-dashed border-line-2 px-3.5 text-[13px] font-semibold text-ink has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-ink/10">
+              Mais dias
+              <select aria-label="Mais dias" value="" onChange={(e) => e.target.value && onLead(Number(e.target.value))} className="absolute inset-0 z-[1] cursor-pointer opacity-0">
+                <option value="">Mais dias</option>
+                {longer.map((d) => (
+                  <option key={d} value={d}>
+                    {daysText(d)}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </div>
+          <Wrong>{err("leadTimeDays")}</Wrong>
+        </>
+      )}
+      {note && (
+        <p role="status" className="text-[12.5px] font-medium leading-snug text-mint-deep">
+          {note}
+        </p>
+      )}
+    </Block>
+  );
+}
+
+/** durações que o lojista escolhe (minutos); null = não informar */
+const DURATIONS: readonly (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
+
+/** Serviço: quanto tempo leva, no lugar de estoque e encomenda */
+export function Duration({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const list = value && !DURATIONS.includes(value) ? [...DURATIONS, value].sort((a, b) => (a ?? 0) - (b ?? 0)) : DURATIONS;
+  return (
+    <Block label="Quanto tempo leva">
+      <input type="hidden" name="durationMin" value={value ?? ""} />
+      <Title extra="(opcional)" hint="É uma média: o cliente vê “≈ 1h” e se organiza.">
+        Quanto tempo leva?
+      </Title>
+      <Pills label="Quanto tempo leva?" options={list.map((d) => ({ value: d ?? 0, text: d ? durationText(d).replace("≈ ", "") : "Não informar" }))} value={value ?? 0} onPick={(v) => onChange(v || null)} />
+    </Block>
+  );
+}

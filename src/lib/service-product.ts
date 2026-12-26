@@ -5,8 +5,7 @@
 import { cleanDuration, parseQuestions, type ServiceQuestion } from "./service-questions";
 import { parseAgenda, type Agenda } from "./service-agenda";
 import { parseBooking, type Booking } from "./booking";
-import { cleanServiceKind, serviceSuggestions, type ServiceKind, type ServiceSuggestion } from "./service-kinds";
-import { normalize } from "./utils";
+import { cleanServiceKind, type ServiceKind } from "./service-kinds";
 
 const QUESTIONS_JSON_MAX = 5_000;
 const AGENDA_JSON_MAX = 2_000;
@@ -41,21 +40,4 @@ export function readStoreServiceFields(fd: FormData): { serviceKind?: ServiceKin
   if (fd.has("serviceAgenda")) out.serviceAgenda = parseAgenda(json(fd.get("serviceAgenda"), AGENDA_JSON_MAX));
   if (fd.has("booking")) out.booking = parseBooking(json(fd.get("booking"), BOOKING_JSON_MAX));
   return out;
-}
-
-/**
- * Serviços sugeridos que a loja escolheu: só nomes do ramo, sem repetir o que ela já
- * tem e sem passar do limite de produtos do plano.
- */
-export function pickSuggestions(
-  kind: ServiceKind,
-  names: readonly string[],
-  store: { count: number; max: number | null; existing: readonly string[] },
-): ServiceSuggestion[] {
-  const have = new Set(store.existing.map((n) => normalize(n)));
-  const wanted = new Set(names.map((n) => normalize(n)));
-  const room = store.max == null ? Infinity : Math.max(0, store.max - store.count);
-  return serviceSuggestions(kind)
-    .filter((s) => wanted.has(normalize(s.name)) && !have.has(normalize(s.name)))
-    .slice(0, room);
 }

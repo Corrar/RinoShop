@@ -8,6 +8,8 @@ import { date, money } from "@/lib/format";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { leadBadge } from "@/lib/made-to-order";
 import { optionText } from "@/lib/printer/ticket";
+import { isMeasurePart, needsWeighing } from "@/lib/measure";
+import { byWeight } from "@/lib/weigh-view";
 import { PrintButton } from "./print-button";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 
@@ -48,8 +50,10 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
               </div>
               {it.leadDays ? <p className="pl-4 font-bold">{leadBadge(it.leadDays)}</p> : null}
               {it.options.map((o) => (
-                <p key={o.id || o.name} className="pl-4">
-                  + {optionText(o)}
+                // quanto é (por kg ou medida) não é adicional: sai em destaque, sem o "+"
+                <p key={o.id || o.name} className={isMeasurePart(o.id) ? "pl-4 font-bold" : "pl-4"}>
+                  {isMeasurePart(o.id) ? "" : "+ "}
+                  {optionText(o)}
                 </p>
               ))}
               {it.answers?.map((a) => (
@@ -85,6 +89,7 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
             </div>
           )}
           <div className="flex justify-between text-[15px] font-bold"><dt>TOTAL</dt><dd>{orderTotalText(o)}</dd></div>
+          {needsWeighing(o.items) && <p>Valor aproximado: falta {byWeight(o.items) ? "pesar" : "medir"}</p>}
           <div className="flex justify-between">
             <dt>Pagamento</dt>
             <dd>{o.payment ? PAY[o.payment] : "A combinar"}</dd>

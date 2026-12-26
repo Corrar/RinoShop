@@ -216,3 +216,45 @@ describe("bairros da cidade", () => {
     expect(withOwnNeighborhood(["Centro", "Vila Nova"], "Jardim")).toEqual(["Centro", "Jardim", "Vila Nova"]);
   });
 });
+
+describe("como a loja cobra, nas vitrines e na busca", () => {
+  const kg = { unit: "kg", min: 1000, step: 500, weigh: true };
+  const packs = [{ id: "q", name: "Quantidade", role: "pack", min: 1, max: 1, choices: [{ id: "m", name: "Meio cento", price: 0 }, { id: "c", name: "Cento", price: 5500 }] }];
+  const flavors = (name: string) => [
+    { id: "s", name, role: "flavor", min: 1, max: 1, choices: [{ id: "a", name: "Tradicional", price: 0, per: true }, { id: "b", name: "Zumbalelê", price: 3000, per: true }] },
+  ];
+
+  it("a foto do Início traz a unidade, a faixa e a quantidade; o sob orçamento não traz o valor de referência", async () => {
+    const here = await makeStore("cobra");
+    const bolo = await makeProduct(here.id, { name: "Bolo", price: 6000, measure: kg, options: flavors("Sabor"), ...photo() });
+    const cento = await makeProduct(here.id, { name: "Coxinha", price: 7500, options: packs, ...photo() });
+    const mesa = await makeProduct(here.id, { name: "Mesa", price: 400, priceType: "QUOTE", ...photo() });
+    const tiles = new Map((await getPhotoTiles(DEFAULT_CITY)).map((t) => [t.id, t]));
+    expect(tiles.get(bolo)).toMatchObject({ price: 6000, max: 9000, unit: "kg", priceType: "FIXED" });
+    expect(tiles.get(cento)).toMatchObject({ price: 7500, pack: "o meio cento", priceType: "FROM" });
+    expect(tiles.get(mesa)).toMatchObject({ price: 0, promoPrice: null, priceType: "QUOTE" });
+  });
+
+  it("a busca acha pelo sabor de dentro do item e pela quantidade, com o preço certo", async () => {
+    const here = await makeStore("cobra", { neighborhood: "Vila Teste" });
+    const bolo = await makeProduct(here.id, { name: `Bolo ${WORD}`, price: 6000, measure: kg, options: flavors("Sabor") });
+    const cento = await makeProduct(here.id, { name: `Coxinha ${WORD}`, price: 7500, options: packs });
+    const blusa = await makeProduct(here.id, { name: `Blusa ${WORD}`, price: 5000, options: flavors("Tamanho") });
+    const mesa = await makeProduct(here.id, { name: `Mesa ${WORD}`, price: 400, promoPrice: 300, priceType: "QUOTE" });
+    clearPublicCache();
+    await getSearchIndex(DEFAULT_CITY);
+    const hits = async (q: string) => (await search(q, { city: DEFAULT_CITY })).products;
+    const flavor = await hits("zumbalele");
+    expect(flavor.map((p) => p.id)).toEqual([bolo]);
+    expect(flavor[0]).toMatchObject({ price: 6000, max: 9000, unit: "kg" });
+    expect((await hits(`cento de coxinha ${WORD}`))[0]).toMatchObject({ id: cento, pack: "o meio cento", priceType: "FROM" });
+    expect((await hits(`${WORD} por kg`))[0].id).toBe(bolo);
+    const all = await hits(WORD);
+    expect(all.map((p) => p.id).sort()).toEqual([bolo, cento, blusa, mesa].sort());
+    expect(all.find((p) => p.id === mesa)).toMatchObject({ price: 0, promoPrice: null, priceType: "QUOTE" });
+    // o bairro Centro não é "cento"
+    expect((await search("centro", { city: DEFAULT_CITY })).stores.map((s) => s.id)).not.toContain(here.id);
+    // promoção que sobrou no sob orçamento não faz a loja entrar em "ofertas"
+    expect((await getSearchIndex(DEFAULT_CITY)).stores.find((s) => s.row.id === here.id)?.hasPromo).toBe(false);
+  });
+});

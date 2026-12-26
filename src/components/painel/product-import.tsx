@@ -21,14 +21,15 @@ type State = { ok: boolean; message: string } | null;
 
 export function ProductImport({
   action,
-  existingNames,
+  existing: products,
   maxProducts,
   storeSlug,
   kind,
   examples,
 }: {
   action: (text: string, section: string) => Promise<State>;
-  existingNames: string[];
+  /** produtos da loja, na ordem do cardápio; `keeps`: o preço dele não muda por aqui (keepsOwnPrice) */
+  existing: { name: string; keeps: boolean }[];
   maxProducts: number | null;
   storeSlug: string;
   /** tipo da loja: só comida tem "Cardápio" */
@@ -57,11 +58,13 @@ export function ProductImport({
   );
   useUnsavedGuard(draft.dirty && !pending);
 
-  const existing = useMemo(() => new Set(existingNames.map(normalize)), [existingNames]);
+  const existing = useMemo(() => new Map(products.map((p) => [normalize(p.name), p])), [products]);
   const parsed = useMemo(() => parseProductSheet(text, section.trim() || noSection), [text, section, noSection]);
-  const updates = parsed.rows.filter((r) => existing.has(normalize(r.name))).length;
-  const creates = parsed.rows.length - updates;
-  const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existingNames.length);
+  const found = parsed.rows.flatMap((r) => existing.get(normalize(r.name)) ?? []);
+  const keeps = found.filter((p) => p.keeps).length;
+  const updates = found.length - keeps;
+  const creates = parsed.rows.length - found.length;
+  const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - products.length);
   const over = Math.max(0, creates - room);
 
   const onFile = (f: File | undefined) => {
@@ -172,7 +175,7 @@ export function ProductImport({
                 </thead>
                 <tbody className="divide-y divide-line">
                   {parsed.rows.map((r) => {
-                    const upd = existing.has(normalize(r.name));
+                    const upd = existing.get(normalize(r.name));
                     return (
                       <tr key={r.line}>
                         <td className="px-3 py-2">
@@ -182,8 +185,14 @@ export function ProductImport({
                         </td>
                         <td className="px-3 py-2 text-fg-2">{upd ? "—" : r.section}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                          {r.promoPrice != null && <s className="mr-1 text-fg-3">{money(r.price)}</s>}
-                          <b className="font-semibold text-ink">{money(r.promoPrice ?? r.price)}</b>
+                          {upd?.keeps ? (
+                            <span className="text-fg-3">não muda</span>
+                          ) : (
+                            <>
+                              {r.promoPrice != null && <s className="mr-1 text-fg-3">{money(r.price)}</s>}
+                              <b className="font-semibold text-ink">{money(r.promoPrice ?? r.price)}</b>
+                            </>
+                          )}
                         </td>
                       </tr>
                     );
@@ -203,6 +212,11 @@ export function ProductImport({
                 ))}
               </ul>
             </details>
+          )}
+          {keeps > 0 && (
+            <p className="text-[12.5px] text-fg-2">
+              {keeps === 1 ? "Um item tem" : `${keeps} itens têm`} preço por quantidade, medida ou sabor: por aqui muda só a descrição. O preço você muda dentro do item.
+            </p>
           )}
           {over > 0 && (
             <p className="text-[12.5px] text-coral">

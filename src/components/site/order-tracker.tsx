@@ -8,7 +8,7 @@ import { scheduleDue } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import { answerText } from "@/lib/service-questions";
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, ReceiptText, Stamp, Star, Store as StoreIcon, X } from "lucide-react";
 import { daysText, etaText } from "@/lib/made-to-order";
@@ -23,6 +23,8 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { runAction } from "@/lib/safe-action";
 import type { OrderPixView } from "@/lib/order-pix";
+import type { ItemMeasure } from "@/lib/measure";
+import { choicesOf, measureLine, openValueText } from "@/lib/weigh-view";
 import { saveHref } from "@/app/(site)/pedido/[id]/guardar/links";
 import { AccountInvite } from "@/components/site/account-invite";
 import { OrderPixCard } from "@/components/site/order-pix-card";
@@ -61,8 +63,10 @@ type Item = {
   qty: number;
   unitPrice: number;
   note: string;
-  options: { name: string }[];
+  options: { id: string; group: string; name: string; price: number; per?: boolean }[];
   priceType?: string;
+  /** por kg ou medida: quanto foi pedido e quanto deu */
+  measure?: ItemMeasure;
   /** serviço: o que o cliente respondeu à loja */
   answers?: { q: string; a: string }[];
 };
@@ -152,6 +156,14 @@ export function OrderTracker({
   const live = open || pixPending;
   const delivery = order.mode === "DELIVERY";
   const off = orderDiscounts(order);
+  // cancelado não vai mais ser pesado: a frase do valor aproximado não vale
+  const openValue = snap.status === "CANCELLED" && order.items.every((i) => !i.priceType || i.priceType === "ABOUT") ? null : openValueText(order.items);
+  // vendido por peso: os itens e o total vêm da página, e a consulta só diz que algo mudou
+  const measured = order.items.some((i) => i.measure);
+  const shownAt = useRef(initial.updatedAt);
+  useEffect(() => {
+    shownAt.current = initial.updatedAt;
+  }, [initial.updatedAt]);
 
   // Vindo da sacola, o Next rola até o início do segmento e o cabeçalho fixo cobre o número
   // do pedido. A tela de acompanhamento sempre abre no topo.
@@ -189,7 +201,11 @@ export function OrderTracker({
           const r = await fetch(url, { cache: "no-store" });
           if (r.ok) {
             const next = (await r.json()) as Snapshot;
-            if (!stop && run === gen) setSnap((prev) => (prev.updatedAt === next.updatedAt ? prev : next));
+            if (!stop && run === gen) {
+              setSnap((prev) => (prev.updatedAt === next.updatedAt ? prev : next));
+              // a loja pesou: a página busca o peso e o total certos (depois de uma resposta boa: sem rede, o refresh vira navegação)
+              if (measured && shownAt.current !== next.updatedAt) router.refresh();
+            }
           }
         } catch {
           /* sem rede: tenta de novo no próximo ciclo */
@@ -210,7 +226,7 @@ export function OrderTracker({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [live, order.id, token]);
+  }, [live, order.id, token, measured, router]);
 
   // encomenda: a loja providencia com o fornecedor; a previsão é uma data, não minutos
   const lead = snap.leadTimeDays ?? null;
@@ -433,8 +449,9 @@ export function OrderTracker({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="text-fg">{it.name}</span>
-                {it.options.length > 0 && (
-                  <span className="block text-[12px] sm:text-[12.5px] text-fg-2">{it.options.map((o) => o.name).join(", ")}</span>
+                {it.measure && <span className="block text-[12px] sm:text-[12.5px] font-medium text-ink">{measureLine(it.measure)}</span>}
+                {choicesOf(it.options).length > 0 && (
+                  <span className="block text-[12px] sm:text-[12.5px] text-fg-2">{choicesOf(it.options).map((o) => o.name).join(", ")}</span>
                 )}
                 {it.answers?.map((a) => (
                   <span key={a.q} className="block text-[12px] sm:text-[12.5px] text-fg-2">
@@ -458,9 +475,7 @@ export function OrderTracker({
           {off.loyalty > 0 && <Row label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} tone="mint" />}
           {delivery && <Row label={order.service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(order, off.delivery, order.couponCode)} />}
           <Row label="Total" value={orderTotalText(order)} strong />
-          {order.items.some((i) => i.priceType) && (
-            <p className="text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">O valor final a loja confirma com você.</p>
-          )}
+          {openValue && <p className="text-right text-[12px] sm:text-[12.5px] leading-snug text-fg-2">{openValue.customer}</p>}
         </dl>
         <div className="mt-4 grid gap-2 rounded-[16px] bg-sunken p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] text-fg">
           <p className="flex items-start gap-2">

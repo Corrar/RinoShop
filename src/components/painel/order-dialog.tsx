@@ -8,13 +8,15 @@ import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
+import { CalendarPlus, Check, ChefHat, Clock, MapPin, Pencil, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import { cancelReasons } from "@/lib/order-details";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
+import { byWeight, canReweigh, openValueText, optionPriceText } from "@/lib/weigh-view";
+import { needsWeighing } from "@/lib/measure";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -33,6 +35,7 @@ export function OrderDialog({
   onAdvance,
   onCancel,
   onPixPaid,
+  onReweigh,
   onDelete,
   couriers = [],
   onCourier,
@@ -52,6 +55,8 @@ export function OrderDialog({
   onCancel: (o: BoardOrder, reason: string) => Promise<boolean>;
   /** confirma (ou desfaz) o Pix recebido pelo app */
   onPixPaid: (o: BoardOrder, paid: boolean) => Promise<boolean>;
+  /** abre "Quanto pesou?" para corrigir um pedido que já está pronto */
+  onReweigh?: (o: BoardOrder) => void;
   /** apaga o pedido de vez (pedidos de teste) */
   onDelete?: (o: BoardOrder) => Promise<boolean>;
   /** entregadores da equipe; sem nenhum, a escolha não aparece */
@@ -78,6 +83,8 @@ export function OrderDialog({
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
   const next = orderNextLabel(o.status, o.mode, service);
+  // cancelado não vai mais ser pesado
+  const openValue = o.status === "CANCELLED" && needsWeighing(o.items) ? null : openValueText(o.items);
 
   const box = useRef<HTMLDivElement>(null);
   // com a pergunta de cancelar ou de apagar aberta, o Esc e o Voltar do celular fecham só a pergunta
@@ -241,7 +248,7 @@ export function OrderDialog({
                       <span key={o.id || o.name} className="block text-[12.5px] text-fg-2">
                         {o.group ? `${o.group}: ` : ""}
                         <b className="font-semibold text-ink">{o.name}</b>
-                        {o.price > 0 && ` (+${money(o.price)})`}
+                        {optionPriceText(o, it.measure) && ` (${optionPriceText(o, it.measure)})`}
                       </span>
                     ))}
                     {it.answers?.map((a) => (
@@ -269,14 +276,22 @@ export function OrderDialog({
               {o.mode === "DELIVERY" && <Line label={service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
               <Line label="Total" value={orderTotalText(o)} strong />
-              {o.items.some((i) => i.priceType) && (
-                <p className="text-[12.5px] font-medium leading-snug text-amber-deep">Valor em aberto: combine o valor final com o cliente antes de fazer.</p>
-              )}
+              {openValue && <p className="text-[12.5px] font-medium leading-snug text-amber-deep">{openValue.store}</p>}
               <Line
                 label="Pagamento"
                 value={`${o.payment ? PAY[o.payment] : "A combinar"}${o.payment === "CASH" ? (o.changeFor ? ` · troco para ${money(o.changeFor)}` : " · sem troco") : ""}`}
               />
             </dl>
+            {onReweigh && canReweigh(o) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onReweigh(o)}
+                className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-4 text-[13.5px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-60"
+              >
+                <Pencil className="size-4" /> {byWeight(o.items) ? "Corrigir o peso" : "Corrigir a medida"}
+              </button>
+            )}
             {o.pix && (
               <div
                 className={cn(
@@ -288,7 +303,9 @@ export function OrderDialog({
                   <b className={cn("font-semibold", o.pix.state === "PAID" ? "text-mint" : "text-ink")}>{pixBadge(o.pix)}</b>
                   <span className="block text-fg-2">
                     {o.pix.state === "WAITING"
-                      ? "O cliente vê o código Pix depois que você aceitar."
+                      ? o.pix.weighing && o.status !== "NEW"
+                        ? "O cliente vê o código Pix depois que você pesar e fechar o valor."
+                        : "O cliente vê o código Pix depois que você aceitar."
                       : o.pix.state === "PAY"
                         ? "O cliente paga direto na sua chave. Confira no app do banco antes de confirmar."
                         : o.pix.state === "CLAIMED"
