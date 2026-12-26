@@ -100,16 +100,16 @@ export function HeaderShell({
 
   return (
     <>
-      {/* espaçador = altura do cabeçalho aberto (celular: 52 no "start", 52 + 56 no "home", 60 no "search"; desktop 72),
+      {/* espaçador = altura do cabeçalho aberto (celular: 48 no "start", 48 + 56 no "home", 60 no "search"; desktop 72),
           mais a margem da barra do sistema quando o app desenha por trás dela */}
       <div
         aria-hidden
         className={cn(
           "shrink-0 md:h-[calc(72px+env(safe-area-inset-top))]",
           mode === "start"
-            ? "h-[calc(52px+env(safe-area-inset-top))]"
+            ? "h-[calc(48px+env(safe-area-inset-top))]"
             : mode === "home"
-            ? "h-[calc(108px+env(safe-area-inset-top))]"
+            ? "h-[calc(104px+env(safe-area-inset-top))]"
             : mode === "search"
               ? "h-[calc(60px+env(safe-area-inset-top))]"
               : pathname.startsWith("/categoria/")

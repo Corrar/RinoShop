@@ -30,7 +30,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
   // a página da loja tem a barra "Ver sacola" no lugar (como no iFood)
   if (realPath.startsWith("/loja/")) return null;
 
-  const iconCls = "size-[21px]";
+  const iconCls = "size-5";
   const tabs: Tab[] = [
     { key: "home", href: "/", label: "Início", match: (p) => p === "/", icon: (on) => <HomeLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} /> },
     {
@@ -55,7 +55,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
       match: (p) => p.startsWith("/perfil") || p.startsWith("/favoritos") || p.startsWith("/entrar") || p.startsWith("/cadastro"),
       icon: (on) =>
         user ? (
-          <Avatar name={user.name} className={cn("size-[22px] text-[11px] transition-shadow", on && "ring-2 ring-ink")} />
+          <Avatar name={user.name} className={cn("size-[20px] text-[10px] transition-shadow", on && "ring-2 ring-ink")} />
         ) : (
           <UserLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} />
         ),
@@ -85,7 +85,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
                 setTap({ from: realPath, to: t.href });
               }}
               className={cn(
-                "press relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[11.5px] leading-none tracking-[-0.01em] transition-colors duration-200",
+                "press relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[2.5px] rounded-full text-[10.5px] leading-none tracking-[-0.01em] transition-colors duration-200",
                 on ? "font-bold text-ink" : "font-medium text-fg-2",
               )}
             >
@@ -106,7 +106,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
 function GlassBar({ active, children }: { active: string | null; children: React.ReactNode }) {
   const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(active);
   return (
-    <div className="glass pointer-events-auto mx-auto h-[60px] max-w-[520px] rounded-full">
+    <div className="glass pointer-events-auto mx-auto h-[54px] max-w-[520px] rounded-full">
       <div ref={track} className="glass-track flex h-full items-stretch rounded-full p-[5px]" {...handlers}>
         <GlassPill pill={pill} lens={lens} />
         {children}

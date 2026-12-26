@@ -152,7 +152,7 @@ export function HeroCarousel({
             onClick={() => b.ad && track({ storeId: b.ad.storeId, type: "AD_CLICK", source: b.ad.source, refId: b.ad.promotionId })}
             className={cn(
               "press group relative block shrink-0 snap-start overflow-hidden",
-              look === "photo" ? "h-[248px] rounded-[28px] shadow-float max-[359px]:h-[224px] sm:h-[300px] lg:h-[320px]" : "h-[140px] rounded-[16px] sm:h-[196px] lg:h-[212px]",
+              look === "photo" ? "h-[194px] rounded-[24px] shadow-float max-[359px]:h-[178px] sm:h-[300px] sm:rounded-[28px] lg:h-[320px]" : "h-[140px] rounded-[16px] sm:h-[196px] lg:h-[212px]",
               banners.length === 1 ? "w-full" : look === "photo" ? "w-[calc(100%-30px)] sm:w-[64%] lg:w-[calc(50%-8px)]" : "w-[88%] sm:w-[64%] lg:w-[calc(50%-8px)]",
             )}
             aria-roledescription="slide"

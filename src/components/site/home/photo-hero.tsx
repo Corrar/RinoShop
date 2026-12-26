@@ -56,15 +56,15 @@ export function PhotoHeroArt({ photo: p, priority, single }: { photo: HeroPhoto;
           </span>
         }
       />
-      <span className="absolute inset-x-2.5 bottom-2.5 flex h-[62px] items-center gap-2.5 rounded-[21px] bg-card/90 px-2.5 backdrop-blur-xl sm:inset-x-3.5 sm:bottom-3.5 sm:h-[68px] sm:rounded-[24px] sm:px-3.5">
-        <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={40} />
+      <span className="absolute inset-x-2 bottom-2 flex h-[50px] items-center gap-2 rounded-[17px] bg-card/90 px-2 backdrop-blur-xl sm:inset-x-3.5 sm:bottom-3.5 sm:h-[68px] sm:rounded-[24px] sm:px-3.5">
+        <StoreLogo name={p.store.name} logoUrl={p.store.logoUrl} color={p.store.brandColor} size={40} className="max-sm:size-[34px]! max-sm:text-[12px]!" />
         <span className="grid min-w-0 flex-1 leading-[1.3]">
-          <b className="truncate text-[15px] font-semibold tracking-[-0.025em] text-ink sm:text-[16px]">{p.name}</b>
-          <span className="truncate text-[12.5px] text-fg-2 sm:text-[13.5px]">
+          <b className="truncate text-[13.5px] font-semibold tracking-[-0.025em] text-ink sm:text-[16px]">{p.name}</b>
+          <span className="truncate text-[11.5px] text-fg-2 sm:text-[13.5px]">
             <b className="font-bold text-ink">{p.price}</b> · {p.when}
           </span>
         </span>
-        <span aria-hidden className="grid h-[38px] shrink-0 place-items-center rounded-full bg-ink px-[17px] text-[13.5px] font-semibold text-on-ink max-[359px]:hidden">
+        <span aria-hidden className="grid h-[30px] shrink-0 place-items-center rounded-full bg-ink px-3.5 text-[12px] font-semibold text-on-ink sm:h-[38px] sm:px-[17px] sm:text-[13.5px] max-[359px]:hidden">
           Ver
         </span>
       </span>

@@ -35,10 +35,10 @@ function StoreText({ store, benefit }: { store: StoreCardData; benefit?: string 
   return (
     <div className="@container grid min-w-0 flex-1 gap-0.5">
       <div className="flex min-w-0 items-center gap-1">
-        <h3 className="truncate text-[14.5px] font-semibold leading-snug tracking-[-0.02em] text-ink sm:text-[15.5px]">{store.name}</h3>
-        {store.verified && <VerifiedMark className="size-[15px]" />}
+        <h3 className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.02em] text-ink sm:text-[15.5px]">{store.name}</h3>
+        {store.verified && <VerifiedMark className="size-[14px]" />}
       </div>
-      <p className="flex min-w-0 items-center text-[12.7px] leading-[1.35] text-fg-2 @max-[190px]:text-[12px] @max-[190px]:tracking-tight">
+      <p className="flex min-w-0 items-center text-[11.7px] leading-[1.35] text-fg-2 @max-[190px]:text-[11.5px] @max-[190px]:tracking-tight sm:text-[12.7px]">
         {store.ratingCount > 0 && (
           <>
             <Rating value={store.ratingAvg} count={store.ratingCount} />
@@ -53,7 +53,7 @@ function StoreText({ store, benefit }: { store: StoreCardData; benefit?: string 
         </span>
         <When store={store} />
       </p>
-      {benefit && <p className="truncate text-[12.7px] font-medium leading-[1.35] text-mint">{benefit}</p>}
+      {benefit && <p className="truncate text-[11.7px] font-medium leading-[1.35] text-mint sm:text-[12.7px]">{benefit}</p>}
     </div>
   );
 }
@@ -63,7 +63,7 @@ function Cover({ store, photos }: { store: StoreCardData; photos: ProductTileDat
   return (
     <span
       className={cn(
-        "grid h-[149px] gap-[5px] overflow-hidden rounded-[20px_20px_11px_11px] sm:h-[176px]",
+        "grid h-[122px] gap-1 overflow-hidden rounded-[17px_17px_10px_10px] sm:h-[176px] sm:gap-[5px] sm:rounded-[20px_20px_11px_11px]",
         photos.length >= 3 && "grid-cols-[2.05fr_1fr] grid-rows-2",
         photos.length === 2 && "grid-cols-2",
       )}
@@ -76,7 +76,7 @@ function Cover({ store, photos }: { store: StoreCardData; photos: ProductTileDat
           emoji={productEmoji(p, store.category)}
           sizes={photos.length >= 3 && i > 0 ? "(min-width: 640px) 160px, 34vw" : "(min-width: 640px) 400px, 100vw"}
           className={cn("size-full min-h-0 min-w-0 [&>img]:scale-[1.12]", photos.length >= 3 && i === 0 && "row-span-2")}
-          rounded="rounded-[11px]"
+          rounded="rounded-[10px] sm:rounded-[11px]"
         />
       ))}
     </span>
@@ -86,14 +86,14 @@ function Cover({ store, photos }: { store: StoreCardData; photos: ProductTileDat
 function ShowcaseCard({ store, photos, benefit, favorite }: { store: StoreCardData; photos: ProductTileData[]; benefit?: string; favorite: boolean }) {
   return (
     <div className="relative min-w-0">
-      <Link href={storeHref(store.slug, "HOME")} className="press lift block h-full rounded-[26px] bg-card p-[7px] pb-0 shadow-float">
+      <Link href={storeHref(store.slug, "HOME")} className="press lift block h-full rounded-[22px] bg-card p-1.5 pb-0 shadow-float sm:rounded-[26px] sm:p-[7px] sm:pb-0">
         <Cover store={store} photos={photos} />
-        <div className="flex items-center gap-[11px] pb-[13px] pl-2 pr-11 pt-[11px]">
-          <StoreAvatar store={store} size={44} />
+        <div className="flex items-center gap-2.5 pb-2.5 pl-1.5 pr-10 pt-[9px] sm:gap-[11px] sm:pb-[13px] sm:pl-2 sm:pr-11 sm:pt-[11px]">
+          <StoreAvatar store={store} size={44} className="max-sm:size-[38px]! max-sm:text-[13.5px]!" />
           <StoreText store={store} benefit={benefit} />
         </div>
       </Link>
-      <FavoriteButton storeId={store.id} initial={favorite} source="HOME" variant="plain" className="hit absolute bottom-3 right-2" />
+      <FavoriteButton storeId={store.id} initial={favorite} source="HOME" variant="plain" className="hit absolute bottom-2 right-1.5 sm:bottom-3 sm:right-2" />
     </div>
   );
 }
@@ -101,11 +101,11 @@ function ShowcaseCard({ store, photos, benefit, favorite }: { store: StoreCardDa
 /** Lojas ainda sem foto de produto: todas num cartão só, em linhas curtas */
 function CompactList({ stores, benefits, favoriteIds }: { stores: StoreCardData[]; benefits: Map<string, string>; favoriteIds: readonly string[] }) {
   return (
-    <ul className="rounded-[24px] bg-card px-3.5 py-1 shadow-float sm:grid sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2">
+    <ul className="rounded-[20px] bg-card px-3 py-0.5 shadow-float sm:grid sm:rounded-[24px] sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2">
       {stores.map((s, i) => (
         <li key={s.id} className={cn("relative border-line", i > 0 && "border-t sm:border-t-0")}>
-          <Link href={storeHref(s.slug, "HOME")} className="press flex items-center gap-3 py-[11px] pr-9">
-            <StoreAvatar store={s} size={44} />
+          <Link href={storeHref(s.slug, "HOME")} className="press flex items-center gap-2.5 py-[9px] pr-9 sm:gap-3 sm:py-[11px]">
+            <StoreAvatar store={s} size={44} className="max-sm:size-[38px]! max-sm:text-[13.5px]!" />
             <StoreText store={s} benefit={benefits.get(s.id)} />
           </Link>
           <FavoriteButton storeId={s.id} initial={favoriteIds.includes(s.id)} source="HOME" variant="plain" className="hit absolute -right-1.5 top-1/2 -translate-y-1/2" />
@@ -148,14 +148,14 @@ export function StoreShowcase({
   const hidden = ordered.length - shown.length;
   const groups = [shown.filter((s) => s.open), shown.filter((s) => !s.open)].filter((g) => g.length);
   return (
-    <div className="grid gap-3 sm:gap-4">
+    <div className="grid gap-2.5 sm:gap-4">
       {groups.map((g) => {
         const withPhoto = g.filter(covered);
         const rest = g.filter((s) => !covered(s));
         return (
-          <div key={g[0].open ? "abertas" : "outras"} className="grid gap-3 sm:gap-4">
+          <div key={g[0].open ? "abertas" : "outras"} className="grid gap-2.5 sm:gap-4">
             {withPhoto.length > 0 && (
-              <div className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+              <div className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
                 {withPhoto.map((s) => (
                   <ShowcaseCard key={s.id} store={s} photos={photos.get(s.id)!} benefit={benefits.get(s.id)} favorite={favoriteIds.includes(s.id)} />
                 ))}
@@ -170,7 +170,7 @@ export function StoreShowcase({
           <Link
             href={moreHref}
             scroll={false}
-            className="hit relative inline-flex h-10 items-center rounded-full border-[1.5px] border-ink px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink sm:h-11 sm:px-5 sm:text-[14.5px]"
+            className="hit relative inline-flex h-9 items-center rounded-full border-[1.5px] border-ink px-4 text-[12.5px] font-semibold text-ink transition-colors hover:bg-ink hover:text-on-ink sm:h-11 sm:px-5 sm:text-[14.5px]"
           >
             Ver mais lojas ({hidden})
           </Link>
