@@ -9,7 +9,7 @@ const tones: Record<BadgeTone, string> = {
   neutral: "bg-sunken text-fg-2",
   coral: "bg-coral-soft text-[#b0301b]",
   mint: "bg-mint-soft text-[#276b43]",
-  amber: "bg-amber/15 text-[#865c00]",
+  amber: "bg-amber/15 text-rating",
   lavender: "bg-lavender/15 text-[#6a3fc4]",
   pink: "bg-pink/15 text-[#a72a56]",
   sky: "bg-sky/15 text-[#1a59b0]",

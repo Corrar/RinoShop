@@ -189,6 +189,14 @@ describe("Início", () => {
     expect(four).toMatchObject({ layout: "mosaic", more: "phone" });
     expect(four.items).toHaveLength(5);
   });
+  it("capa começa pelo que a loja mais tem, um de cada tipo, e suco por último", () => {
+    const menu = [...[1, 2, 3, 4].map((i) => item(`Suco ${i}`)), ...[1, 2, 3, 4, 5, 6].map((i) => item(`Pastel ${i}`)), item("Crepe 1"), item("Crepe 2"), item("Batata frita")];
+    expect(buildHomeShelves(menu).byStore.get("s1")!.map((p) => typeOf(p)?.slug)).toEqual(["pasteis", "crepes", "batatas"]);
+  });
+  it("loja de beleza abre a capa com cosmético, mesmo com mais óculos", () => {
+    const shop = [...[1, 2, 3].map((i) => item(`Óculos de sol ${i}`, { cat: "beleza" })), item("Body splash", { cat: "beleza" }), item("Sérum facial", { cat: "beleza" })];
+    expect(buildHomeShelves(shop).byStore.get("s1")!.map((p) => typeOf(p)?.slug)).toEqual(["perfumaria", "pele", "oculos"]);
+  });
   it("garrafa de água só vira capa se faltar foto", () => {
     const water = [1, 2, 3].map((i) => item(`Água ${i}`, { loja: "s1", orders: 9 }));
     const cover = buildHomeShelves([...water, ...foods("s1", 14)]).byStore.get("s1")!;

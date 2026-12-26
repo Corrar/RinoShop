@@ -75,6 +75,8 @@ function sells(p: Named, family: Family): boolean {
   if (![FOOD_STORES, CARE_STORES, WEAR_STORES, OTHER_STORES].some((s) => s.has(cat))) return true;
   return (family === "food" ? FOOD_STORES : family === "care" ? CARE_STORES : WEAR_STORES).has(cat);
 }
+/** a cara da loja: beleza abre com cosmético mesmo vendendo óculos também */
+const MAIN: Record<string, Family> = { beleza: "care", farmacias: "care", saude: "care", moda: "worn", calcados: "worn" };
 const familyOf = (slug: string): Family => (CARE.has(slug) ? "care" : WORN.has(slug) ? "worn" : "food");
 
 /** objeto que leva nome de comida: "Blusa tom pastel", "Fita crepe", "Topo de bolo" */
@@ -359,7 +361,19 @@ export function buildHomeShelves<T extends PhotoItem>(all: readonly T[], { perSh
     const plain = (p: T) => !typeOf(p) && !shelf.get(p.id);
     const seen = new Set<string | null>();
     const order = [...own.filter((p) => !shown.has(p.imageUrl) && !used.has(p.imageUrl)), ...own.filter((p) => shown.has(p.imageUrl) && !used.has(p.imageUrl)), ...own.filter((p) => used.has(p.imageUrl))];
-    byStore.set(id, [...order.filter((p) => !plain(p)), ...order.filter(plain)].filter((p) => !seen.has(p.imageUrl) && seen.add(p.imageUrl)).slice(0, 3));
+    const photos = order.filter((p) => !seen.has(p.imageUrl) && seen.add(p.imageUrl));
+    // a capa mostra o que a loja mais tem, um de cada tipo: pastelaria abre com pastel, não com três sucos
+    const kinds = new Map<string, T[]>();
+    for (const p of photos.filter((x) => !plain(x))) {
+      const k = typeOf(p)?.slug ?? shelf.get(p.id)!;
+      kinds.set(k, [...(kinds.get(k) ?? []), p]);
+    }
+    const main = MAIN[own[0].store.category.slug];
+    const family = (k: string) => (k === "cuidar" ? "care" : k === "vestir" ? "worn" : familyOf(k));
+    const off = (k: string) => Number(Boolean(main) && family(k) !== main);
+    const groups = [...kinds].sort(([a, x], [b, y]) => off(a) - off(b) || Number(a === "sucos") - Number(b === "sucos") || y.length - x.length).map(([, g]) => g);
+    const cover = [0, 1, 2].flatMap((i) => groups.flatMap((g) => g[i] ?? []));
+    byStore.set(id, [...cover, ...photos.filter(plain)].slice(0, 3));
   }
 
   return { hero, types: types.length >= TYPES_MIN ? types : [], shelves, byStore };
