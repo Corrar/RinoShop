@@ -50,3 +50,4 @@ next-env.d.ts
 
 # worktrees temporários das sessões paralelas
 /.claude/worktrees/
+/scripts/arte/libs

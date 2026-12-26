@@ -172,6 +172,14 @@ export function addStamp(card: CardState, goal: number): CardState & { earned: b
   return { stamps: stamps - goal, rewards: card.rewards + 1, earned: true };
 }
 
+/** Aviso no atalho "Meus selos": prêmio esperando ou, dos cartões, o mais perto de completar ("7 de 10") */
+export function stampsBadge(cards: readonly { stamps: number; rewards: number; rules: Pick<LoyaltyRules, "goal"> }[]): string | null {
+  const prizes = cards.reduce((n, c) => n + c.rewards, 0);
+  if (prizes > 0) return prizes === 1 ? "1 prêmio" : `${prizes} prêmios`;
+  const best = [...cards].sort((a, b) => b.stamps / b.rules.goal - a.stamps / a.rules.goal)[0];
+  return best && best.stamps > 0 ? `${Math.min(best.stamps, best.rules.goal)} de ${best.rules.goal}` : null;
+}
+
 /** "Faltam 3 compras para ganhar 40% off" (`label` vem de rewardLabel) */
 export function progressText(card: CardState, rules: Pick<LoyaltyRules, "goal">, label: string) {
   if (card.rewards > 0)

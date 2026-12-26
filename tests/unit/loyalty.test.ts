@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, loyaltyStarters, progressText, reviewStampOk, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck } from "@/lib/loyalty";
+import { LOYALTY_MAX_REWARDS, addStamp, loyaltyRules, loyaltyStarters, progressText, reviewStampOk, rewardDiscount, rewardFor, rewardLabel, rulesText, stampCheck, stampsBadge } from "@/lib/loyalty";
 
 const rules = loyaltyRules({
   loyaltyEnabled: true,
@@ -219,5 +219,21 @@ describe("loyaltyStarters (ligar em 1 toque)", () => {
   it("sem produto que sirva (fora do ar, tudo caro), sugere só o desconto", () => {
     expect(loyaltyStarters({ avgTicket: null, products: [] }).map((s) => s.rewardType)).toEqual(["PERCENT"]);
     expect(loyaltyStarters({ avgTicket: 1000, products: [p("lata", 300, false), p("bolo", 9000)] }).map((s) => s.rewardType)).toEqual(["PERCENT"]);
+  });
+});
+
+describe("stampsBadge (aviso no atalho do Início)", () => {
+  const card = (stamps: number, goal = 10, rewards = 0) => ({ stamps, rewards, rules: { goal } });
+  it("mostra o cartão mais perto de completar", () => {
+    expect(stampsBadge([card(3), card(4, 5), card(6)])).toBe("4 de 5");
+  });
+  it("prêmio para usar vem antes dos selos", () => {
+    expect(stampsBadge([card(9), card(0, 10, 1)])).toBe("1 prêmio");
+    expect(stampsBadge([card(0, 10, 2), card(0, 5, 1)])).toBe("3 prêmios");
+  });
+  it("sem cartão ou sem selo, nada; meta reduzida pela loja não passa do total", () => {
+    expect(stampsBadge([])).toBeNull();
+    expect(stampsBadge([card(0)])).toBeNull();
+    expect(stampsBadge([card(8, 5)])).toBe("5 de 5");
   });
 });
