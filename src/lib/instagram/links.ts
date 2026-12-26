@@ -37,6 +37,9 @@ export function parseInstagramPost(raw: string | null | undefined): InstagramPos
 
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts[0]?.toLowerCase() === "stories") return fail("Stories somem em 24 horas. Use o link de um post ou de um Reels.");
+  // /share/… só leva até o post: o código dele não é o do post, e o quadro abriria vazio
+  if (parts[0]?.toLowerCase() === "share")
+    return fail("Esse é um link curto de compartilhamento. Abra ele no navegador, espere o post carregar e copie o endereço que aparece.");
 
   // instagram.com/p/CODIGO, instagram.com/reel/CODIGO ou instagram.com/conta/p/CODIGO
   const at = parts.findIndex((p) => KINDS[p.toLowerCase()]);
@@ -44,6 +47,12 @@ export function parseInstagramPost(raw: string | null | undefined): InstagramPos
   const shortcode = parts[at + 1] ?? "";
   if (!SHORTCODE.test(shortcode)) return fail("Link de post incompleto. Copie de novo pelo app do Instagram.");
   return { ok: true, kind: KINDS[parts[at].toLowerCase()], shortcode };
+}
+
+/** Recado depois de guardar um link. `fromAccount` = a página está mostrando os posts da conta conectada, não os links */
+export function linkSavedMessage({ live, fromAccount }: { live: boolean; fromAccount: boolean }): string {
+  if (fromAccount) return "Post guardado. Ele aparece se você desconectar a conta do Instagram.";
+  return live ? "Post adicionado. Já aparece na sua página." : "Post adicionado. Aparece quando sua loja entrar no ar.";
 }
 
 export const isInstagramKind = (v: string): v is InstagramKind => v === "p" || v === "reel";

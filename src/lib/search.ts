@@ -2,9 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { createHash } from "node:crypto";
 import { rateLimit } from "./rate-limit";
+import { openNow } from "./hours";
 import { normalize } from "./utils";
 import { isNoiseSearch } from "./search-noise";
-import type { ServedCity } from "./served-cities";
+import { mergePopular } from "./search-popular";
+import { SERVED_CITIES, type ServedCity } from "./served-cities";
 import { storeQuality, toStoreCard, type CategoryLite, type StoreCardData } from "./queries/public";
 import { STOPWORDS, stem, tokenize, damerauLevenshtein, maxTypos, termQuality, ROOTS, SHOP_WORDS, sameTrade, SYNONYMS, parseIntents, type SearchIntents } from "./search-text";
 import { prettify, getSearchIndex, type Field, type FieldLabel, type StoreDoc, type PopularSearch, type SearchIndex } from "./search-index";
@@ -248,7 +250,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     const card = toStoreCard(doc.row, now);
     // a categoria vale como principal ou segunda (igual à página da categoria)
     if (opts.category && card.category.slug !== opts.category && card.extraCategorySlug !== opts.category) continue;
-    if (want.open && !card.open) continue;
+    if (want.open && !openNow(card)) continue;
     if (want.delivery && !card.deliveryAvailable) continue;
     if (want.coupon && card.couponCount === 0) continue;
 
@@ -321,7 +323,7 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     if (card.verified) boost += 0.08;
     boost += Math.max(-0.1, Math.min(0.06, (card.ratingAvg - 4) * 0.06));
     boost += Math.min(0.05, card.ratingCount * 0.005);
-    if (card.open) boost += 0.07;
+    if (openNow(card)) boost += 0.07;
     if (intents.cheap) boost += (card.priceLevel <= 1 ? 0.18 : card.priceLevel === 2 ? 0.05 : -0.08) + (doc.hasPromo ? 0.06 : 0);
     rel *= boost;
 
@@ -352,6 +354,11 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
   let list = scored;
   const fullCount = n >= 2 ? scored.filter((s) => s.coverage === 1).length : 0;
   if (fullCount >= 3) list = scored.filter((s) => s.coverage === 1);
+  // só "promoção", "ofertas", "barato": quem tem item em promoção ou cupom, se houver alguém
+  if (n === 0 && intents.cheap) {
+    const deals = scored.filter((s) => s.doc.hasPromo || s.card.couponCount > 0);
+    if (deals.length) list = deals;
+  }
 
   const sort = opts.sort ?? "relevancia";
   list.sort((a, b) => {
@@ -360,10 +367,10 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
     return b.coverage - a.coverage || b.rel - a.rel;
   });
 
-  // patrocinados (SEARCH_TOP) que casaram com a busca vão para o topo
+  // patrocinados (SEARCH_TOP) que casaram com a busca vão para o topo: todos, porque cada vaga foi paga
   const sponsoredIds = new Set<string>();
   if (n > 0 && sort === "relevancia") {
-    const pinned = list.filter((s) => idx.sponsored.has(s.card.id) && s.coverage >= 0.5).slice(0, 2);
+    const pinned = list.filter((s) => idx.sponsored.has(s.card.id) && s.coverage >= 0.5);
     pinned.forEach((s) => sponsoredIds.add(s.card.id));
     list = [...pinned, ...list.filter((s) => !sponsoredIds.has(s.card.id))];
   }
@@ -424,10 +431,12 @@ function runSearch(idx: SearchIndex, query: string, opts: SearchOptions, now: Da
 
 /** Sugere a grafia mais provável para palavras que não existem no índice */
 function correctQuery(idx: SearchIndex, query: string): string | null {
+  // palavra que virou pedido está escrita certo: "barata" não é "batata" com erro
+  const kept = new Set(parseIntents(query).rest.split(" "));
   const words = normalize(query).split(" ").filter(Boolean);
   let changed = false;
   const out = words.map((w) => {
-    if (w.length < 3 || STOPWORDS.has(w) || /\d/.test(w) || idx.words.has(w) || idx.vocabSet.has(stem(w))) return w;
+    if (!kept.has(w) || w.length < 3 || STOPWORDS.has(w) || /\d/.test(w) || idx.words.has(w) || idx.vocabSet.has(stem(w))) return w;
     const max = Math.max(1, maxTypos(w.length));
     let best: { word: string; dist: number; freq: number } | null = null;
     for (const [cand, freq] of idx.words) {
@@ -477,6 +486,7 @@ export type Suggestions = {
     category: string;
     open: boolean;
     openLabel: string;
+    paused: boolean;
     sponsored: boolean;
     promotionId: string | null;
   }[];
@@ -518,6 +528,7 @@ export async function suggest(query: string): Promise<Suggestions> {
       category: s.category.name,
       open: s.open,
       openLabel: s.openLabel,
+      paused: s.paused,
       sponsored: s.sponsored,
       promotionId: s.promotionId,
     })),
@@ -525,10 +536,10 @@ export async function suggest(query: string): Promise<Suggestions> {
   };
 }
 
-/** Buscas populares (últimos 30 dias, com resultado) */
-export async function popularSearches(limit = 8): Promise<PopularSearch[]> {
-  const idx = await getSearchIndex();
-  return idx.popular.slice(0, limit);
+/** Buscas populares (últimos 30 dias, com resultado) da cidade; sem cidade, as de todas juntas (admin) */
+export async function popularSearches(limit = 8, city?: ServedCity): Promise<PopularSearch[]> {
+  const indexes = await Promise.all((city ? [city] : SERVED_CITIES).map((c) => getSearchIndex(c)));
+  return mergePopular(indexes.map((idx) => idx.popular)).slice(0, limit);
 }
 
 /** Hash do IP com o segredo do app: identifica o visitante sem guardar o IP (LGPD). */

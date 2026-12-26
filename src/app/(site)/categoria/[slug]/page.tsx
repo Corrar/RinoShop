@@ -4,9 +4,13 @@ import { storeKind } from "@/lib/verticals";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { categoryHighlights, noMatchText } from "@/lib/category-page";
 import { db } from "@/lib/db";
+import { freeDelivery } from "@/lib/delivery-text";
+import { openNow } from "@/lib/hours";
 import { OTHER_CATEGORY_SLUG } from "@/lib/constants";
 import { storeRequestTerm } from "@/lib/store-request";
+import { storeZone } from "@/lib/store-zone";
 import { BackLink } from "@/components/ui/back-link";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -98,22 +102,16 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
     ...categories.filter((c) => c.slug !== slug && c.count > 0),
   ];
   const others = categories.filter((c) => c.slug !== slug && c.count > 0);
-  const openCount = all.filter((s) => s.open).length;
-  // lista vazia com filtro: diz qual filtro esvaziou (e não só "nenhuma loja" sob "3 lojas")
-  const withoutOpen = f.aberto ? applyStoreFilters(ranked, toStoreFilters({ ...f, aberto: false }, { tag })).length : 0;
-  const allClosed = stores.length === 0 && withoutOpen > 0;
+  const openCount = all.filter(openNow).length;
+  // o que "Aberto agora" escondeu: as lojas que passam em todos os outros filtros
+  const hidden = f.aberto && stores.length === 0 ? applyStoreFilters(ranked, toStoreFilters({ ...f, aberto: false }, { tag })) : [];
+  const noMatch = all.length > 0 && stores.length === 0 ? noMatchText({ category: cat.name, total: all.length, hidden, tz: storeZone(city.uf) }) : null;
   // categoria sem loja: dá para pedir ("Outros" não diz que loja falta)
   const canRequest = all.length === 0 && slug !== OTHER_CATEGORY_SLUG && storeRequestTerm(cat.name) !== null;
-  // a próxima a abrir: hoje antes de amanhã; no mesmo dia, pelo horário ("HH:MM" ordena como texto)
-  const nextRank = (l: string) => (l.startsWith("Abre hoje") ? 0 : l.startsWith("Abre amanhã") ? 1 : 2);
-  const nextStore = allClosed
-    ? ranked
-        .filter((s) => s.openLabel.startsWith("Abre "))
-        .sort((a, b) => nextRank(a.openLabel) - nextRank(b.openLabel) || a.openLabel.localeCompare(b.openLabel))[0]
-    : undefined;
 
   // banners: anúncios HOME_HERO de lojas da categoria + destaques automáticos (cupons, entrega grátis)
-  const freeCount = all.filter((s) => s.deliveryAvailable && s.deliveryFee === 0).length;
+  // serviço não entrega nada: a barra de filtros já esconde "Entrega Grátis" nestas categorias
+  const freeCount = storeKind(cat.slug) === "service" ? 0 : all.filter(freeDelivery).length;
   const bestPct = Math.max(0, ...all.map((s) => (s.topCoupon?.discountType === "PERCENT" ? s.topCoupon.discountValue : 0)));
   const withCoupon = all.filter((s) => s.couponCount > 0).length;
   const banners: PromoBannerData[] = [
@@ -148,11 +146,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
   ];
 
   // "Lojas em destaque": CATEGORY_TOP (pago) + as mais bem colocadas abertas
-  const topIds = new Set(top.map((t) => t.store.id));
-  const highlights = [
-    ...top.map((t) => ({ store: t.store, promotionId: t.promotionId as string | null })),
-    ...ranked.filter((s) => !topIds.has(s.id) && s.open).map((s) => ({ store: s, promotionId: null })),
-  ].slice(0, 10);
+  const highlights = categoryHighlights(top, ranked);
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
@@ -239,7 +233,7 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
       )}
 
       {/* lojas em destaque */}
-      {highlights.length > 1 && (
+      {highlights.length > 0 && (
         <section className="mt-6 sm:mt-7 md:mt-10">
           <SectionHeader title="Lojas em destaque" href="#lojas" />
           <div className="stagger no-scrollbar -mx-4 grid snap-x auto-cols-[max(42%,152px)] grid-flow-col gap-2 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:auto-cols-auto sm:gap-2.5 sm:grid-flow-row sm:grid-cols-3 sm:px-0 md:grid-cols-4 lg:grid-cols-5">
@@ -271,28 +265,17 @@ export default async function CategoryPage(props: PageProps<"/categoria/[slug]">
           <IllustratedEmpty
             emoji={emoji}
             side={["🔎", "🌙"]}
-            title={
-              allClosed
-                ? withoutOpen === 1
-                  ? `A loja ${withoutOpen < all.length ? "com esses filtros" : `de ${cat.name.toLowerCase()}`} está fechada agora`
-                  : `As ${withoutOpen} lojas ${withoutOpen < all.length ? "com esses filtros" : `de ${cat.name.toLowerCase()}`} estão fechadas agora`
-                : all.length
-                  ? `Nenhuma das ${all.length} lojas tem esses filtros`
-                  : "Ainda não há lojas nesta categoria"
-            }
+            title={noMatch?.title ?? "Ainda não há lojas nesta categoria"}
             description={
-              allClosed
-                ? `${nextStore ? `${nextStore.name} ${nextStore.openLabel.replace(/^Abre/, "abre")}. ` : ""}Dá para ver as lojas e o catálogo mesmo fechadas.`
-                : all.length
-                  ? "Tente remover algum filtro para ver mais opções."
-                  : canRequest
-                    ? "Peça essa loja ou, se o negócio é seu, cadastre no Vitraa."
-                    : "Conhece algum comércio dessa área? Convide para entrar no Vitraa."
+              noMatch?.description ??
+              (canRequest
+                ? "Peça essa loja ou, se o negócio é seu, cadastre no Vitraa."
+                : "Conhece algum comércio dessa área? Convide para entrar no Vitraa.")
             }
             action={
-              allClosed ? (
+              hidden.length > 0 ? (
                 <Link href={href({ aberto: false }, "#lojas")} scroll={false} className={pillButton("light")}>
-                  Ver {withoutOpen === 1 ? "a loja" : `as ${withoutOpen} lojas`}
+                  Ver {hidden.length === 1 ? "a loja" : `as ${hidden.length} lojas`}
                 </Link>
               ) : all.length ? (
                 <Link href={`/categoria/${slug}`} scroll={false} className={pillButton("light")}>

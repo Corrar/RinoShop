@@ -1,4 +1,5 @@
 import "server-only";
+import { CONTACT_REFS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { blockLabel, funnelSteps, funnelWindow, worstDrop, type FunnelCounts } from "@/lib/funnel";
 
@@ -20,10 +21,10 @@ export async function getFunnel(days: number, now = new Date()) {
   const inRange = { createdAt: { gte: since, lte: now }, store: { isTest: false } };
   const [events, direct, blocks, orders] = await Promise.all([
     db.storeEvent.groupBy({ by: ["storeId", "type"], where: { ...inRange, type: { in: [...FUNNEL_TYPES] } }, _count: { _all: true } }),
-    // "mandar o pedido no WhatsApp" (refId order, ou quote no orçamento) é parte do pedido, não contato por fora
+    // mandar o pedido ou o orçamento no WhatsApp é parte do pedido, não contato por fora
     db.storeEvent.groupBy({
       by: ["storeId"],
-      where: { ...inRange, type: { in: DIRECT_TYPES }, OR: [{ refId: null }, { refId: { notIn: ["order", "quote"] } }] },
+      where: { ...inRange, type: { in: DIRECT_TYPES }, ...CONTACT_REFS },
       _count: { _all: true },
     }),
     db.storeEvent.groupBy({ by: ["refId"], where: { ...inRange, type: "CHECKOUT_BLOCK" }, _count: { _all: true } }),

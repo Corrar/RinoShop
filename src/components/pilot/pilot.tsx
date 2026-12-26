@@ -184,7 +184,7 @@ export function PilotCertificate({
             Projeto piloto Vitraa
           </p>
           <h2 className="mt-2 text-balance text-[28px] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[38px]">
-            {ownerName}, a {storeName} é a empresa piloto <span className="text-[#ff8a70]">nº {number}</span> de {PILOT_SEATS}.
+            {ownerName}, {storeName} é a empresa piloto <span className="text-[#ff8a70]">nº {number}</span> de {PILOT_SEATS}.
           </h2>
           <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/65">
             Você está entre as primeiras empresas no app.{" "}

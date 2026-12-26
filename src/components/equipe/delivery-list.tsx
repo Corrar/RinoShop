@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Bike, Check, MapPin, Phone } from "lucide-react";
 import { advanceDeliveryAction } from "@/app/equipe/actions";
@@ -13,11 +13,12 @@ import type { Delivery, DoneDelivery } from "@/lib/staff";
 import { cn, whatsappLink } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { startLive } from "@/components/site/quote/quote-live";
 import { iosNeedsInstall, notificationsSupported, pushSupported, subscribePush } from "@/components/painel/order-sound";
+import { readDeliveries, type Deliveries } from "./delivery-live";
 
 /* Entregas do entregador: endereço, contato, o que cobrar e o botão do próximo passo */
 
-const REFRESH_MS = 20_000;
 const outline = "inline-flex h-11 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken/60";
 
 /** O que cobrar na porta */
@@ -36,22 +37,33 @@ function charge(d: Delivery): { text: string; hint: string | null; done: boolean
   return { text: `Total ${total}`, hint: "Confirme com a loja como vai ser o pagamento.", done: false };
 }
 
-export function DeliveryList({ open, done, storeCity, storePhone, pushKey }: { open: Delivery[]; done: DoneDelivery[]; storeCity: string; storePhone: string | null; pushKey: string | null }) {
+export function DeliveryList({ slug, open: base, done: baseDone, storeCity, storePhone, pushKey }: { slug: string; open: Delivery[]; done: DoneDelivery[]; storeCity: string; storePhone: string | null; pushKey: string | null }) {
   const router = useRouter();
-  useEffect(() => {
-    const tick = () => document.visibilityState === "visible" && router.refresh();
-    const id = window.setInterval(tick, REFRESH_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [router]);
+  const [offline, setOffline] = useState(false);
+  // a última consulta vale enquanto a página não trouxer uma lista mais nova (depois de um botão)
+  const [live, setLive] = useState<{ base: Delivery[]; lists: Deliveries } | null>(null);
+  const { open, done } = live?.base === base ? live.lists : { open: base, done: baseDone };
+  const request = useRef(0);
+  const reload = useCallback(async () => {
+    const mine = ++request.current;
+    const lists = await readDeliveries(slug);
+    if (mine !== request.current) return;
+    // o servidor respondeu: a página leva para entrar ou para fora da equipe
+    if (lists === "out") return router.refresh();
+    setOffline(!lists);
+    if (lists) setLive({ base, lists });
+  }, [slug, base, router]);
+  useEffect(() => startLive(reload), [reload]);
   const storeWa = whatsappLink(storePhone, "Olá! Estou fazendo as entregas e preciso de uma ajuda.");
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PushCard pushKey={pushKey} />
-      <h1 className="px-1 text-[28px] font-bold tracking-[-0.03em] text-ink">Suas entregas</h1>
+      <div className="px-1">
+        <h2 className="text-[28px] font-bold tracking-[-0.03em] text-ink">Suas entregas</h2>
+        <p role="status" className={cn("text-[13.5px] font-medium text-danger", !offline && "hidden")}>
+          {offline && "Sem conexão. Esta é a última lista que chegou."}
+        </p>
+      </div>
       {open.length === 0 && (
         <div className="grid justify-items-center gap-2 rounded-[24px] border-[1.5px] border-dashed border-line-2 px-5 py-12 text-center">
           <span className="grid size-11 place-items-center rounded-full border-[1.5px] border-line-2 text-fg-3">
@@ -62,7 +74,7 @@ export function DeliveryList({ open, done, storeCity, storePhone, pushKey }: { o
         </div>
       )}
       {open.map((d) => (
-        <DeliveryCard key={d.id} d={d} storeCity={storeCity} />
+        <DeliveryCard key={d.id} d={d} storeCity={storeCity} onChanged={reload} />
       ))}
       {storeWa && open.length > 0 && (
         <a href={storeWa} target="_blank" rel="noopener noreferrer" className={cn(outline, "w-full border-line-2")}>
@@ -91,8 +103,7 @@ export function DeliveryList({ open, done, storeCity, storePhone, pushKey }: { o
   );
 }
 
-function DeliveryCard({ d, storeCity }: { d: Delivery; storeCity: string }) {
-  const router = useRouter();
+function DeliveryCard({ d, storeCity, onChanged }: { d: Delivery; storeCity: string; onChanged: () => Promise<void> }) {
   const [busy, start] = useTransition();
   const pay = charge(d);
   const slot = orderSlotText(d);
@@ -107,21 +118,21 @@ function DeliveryCard({ d, storeCity }: { d: Delivery; storeCity: string }) {
       <p className="mt-3 text-[18px] font-semibold leading-snug tracking-[-0.01em] text-ink">{d.address}</p>
       {d.reference && <p className="mt-0.5 text-[14px] text-fg-2">Ref.: {d.reference}</p>}
       <p className="mt-1 text-[14px] text-fg-2">{d.customerName}</p>
-      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] gap-2">
+      <div className="mt-3 flex gap-2">
         <a
           href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.address}, ${storeCity}`)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className={cn(outline, "px-2")}
+          className={cn(outline, "min-w-0 flex-1 px-2!")}
         >
           <MapPin className="size-4" /> Mapa
         </a>
         {wa && (
-          <a href={wa} target="_blank" rel="noopener noreferrer" className={cn(outline, "px-3")}>
+          <a href={wa} target="_blank" rel="noopener noreferrer" className={cn(outline, "shrink-0 px-3!")}>
             <WhatsAppIcon className="size-4 shrink-0 text-[#25D366]" /> WhatsApp
           </a>
         )}
-        <a href={`tel:${d.customerPhone}`} className={cn(outline, "px-2")}>
+        <a href={`tel:${d.customerPhone}`} className={cn(outline, "min-w-0 flex-1 px-2!")}>
           <Phone className="size-4" /> Ligar
         </a>
       </div>
@@ -147,7 +158,7 @@ function DeliveryCard({ d, storeCity }: { d: Delivery; storeCity: string }) {
         onClick={() =>
           start(async () => {
             await runAction(() => advanceDeliveryAction({ orderId: d.id, from: d.status }));
-            router.refresh();
+            await onChanged();
           })
         }
         className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-opacity hover:opacity-90 disabled:opacity-60"

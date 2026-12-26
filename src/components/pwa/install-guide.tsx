@@ -41,7 +41,7 @@ export function InstallButton({ className }: { className?: string }) {
     return (
       <p className={cn(base, "pointer-events-none bg-mint/12 text-ink", className)} role="status">
         <Check className="text-mint" strokeWidth={2.6} />
-        {s.standalone ? "Você já está usando o app" : "Instalado! Procure o rino na tela inicial"}
+        {s.standalone ? "Você já está usando o app" : "Instalado! Procure a etiqueta branca no vermelho"}
       </p>
     );
   }
@@ -122,7 +122,7 @@ export function InstallGuide() {
                 <b className="font-semibold">Instalar app</b> (ou &ldquo;Adicionar à tela inicial&rdquo;).
               </Step>
               <Step n={3}>
-                Confirme em <b className="font-semibold">Instalar</b>. O rino aparece junto dos seus apps.
+                Confirme em <b className="font-semibold">Instalar</b>. O ícone, a etiqueta branca no vermelho, aparece junto dos seus apps.
               </Step>
             </ol>
           </>

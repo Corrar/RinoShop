@@ -21,7 +21,9 @@ import { FormSection, MoneyInput, OptionCard, PendingButton, TagInput, useAction
 import { ActionButton } from "./confirm-button";
 import { ProductOptionsEditor } from "./product-options";
 import { choiceAsks } from "@/lib/choice-ask";
-import { storeKindOf } from "@/lib/verticals";
+import { catalogExamples } from "@/lib/catalog-examples";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
+import { importSection } from "@/lib/product-import";
 import type { OptionGroup } from "@/lib/cart";
 import { cleanPriceType, priceText, type PriceType } from "@/lib/price-type";
 import { optionPresets, questionPresets, type ServiceKind } from "@/lib/service-kinds";
@@ -32,6 +34,7 @@ import { SaleHoursEditor } from "./product-sale-hours";
 import type { ComboItem } from "@/lib/combo";
 import type { SaleWindow } from "@/lib/sale-hours";
 import { PRODUCT_DESCRIPTION_MAX, oneLine } from "@/lib/multiline";
+import { availableAfterStock } from "@/lib/stock-return";
 
 /** durações que o lojista escolhe (minutos); null = não informar */
 const DURATIONS: (number | null)[] = [null, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -68,7 +71,7 @@ export function ProductForm({
   product,
   sections,
   category,
-  services = false,
+  kind,
   serviceKind = null,
   action,
   deleteAction,
@@ -84,8 +87,8 @@ export function ProductForm({
   /** "colocando fotos": ao salvar, abre o próximo produto sem foto */
   photoRound?: boolean;
   sections: string[];
-  /** loja que presta serviços: mostra "a partir de" e "sob orçamento" */
-  services?: boolean;
+  /** ramo da loja: serviço mostra "a partir de" e "sob orçamento"; os textos dizem cardápio ou catálogo */
+  kind: StoreKind;
   /** ramo do serviço: escolhe as opções e perguntas prontas */
   serviceKind?: ServiceKind | null;
   /** categoria da loja: escolhe a ilustração quando o produto não tem foto */
@@ -94,6 +97,7 @@ export function ProductForm({
   deleteAction?: () => Promise<unknown>;
 }) {
   const { state, pending, onSubmit, err } = useActionForm(action);
+  const services = kind === "service";
   const ref = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(product.name);
   const [price, setPrice] = useState(centsToInput(product.price));
@@ -118,17 +122,30 @@ export function ProductForm({
   // estoque digitado e o do servidor naquela hora (null = não mexeu: segue o do servidor, que muda quando entra pedido)
   const serverStock = product.stock == null ? "" : String(product.stock);
   const [typedStock, setTypedStock] = useState<{ typed: string; from: string } | null>(null);
+  const stockText = typedStock?.typed ?? serverStock;
+  // "À venda" de quando a tela abriu: sem mexer nele, o servidor mantém o de agora
+  const [openedAvailable] = useState(product.available);
+  // esgotado que ganhou estoque volta à venda: a loja vê a chave ligar e pode desligar
+  const sellAgain = (next: { typed?: string; lead?: number | null }) => {
+    const before = { typed: stockText, lead };
+    setAvailable((a) => availableAfterStock(product, before, { ...before, ...next }, a));
+  };
+  const pickLead = (v: number | null) => {
+    sellAgain({ lead: v });
+    setLead(v);
+  };
   // a prévia mostra as perguntas como o cliente vai ver; os editores só leem o valor inicial,
   // então o rascunho troca a chave deles (seed) para abrirem já com o que foi recuperado
   const [optionsPreview, setOptionsPreview] = useState<OptionGroup[]>(product.options);
   const [optionsSeed, setOptionsSeed] = useState({ n: 0, value: product.options });
   const [questionsPreview, setQuestionsPreview] = useState<ServiceQuestion[]>(product.questions ?? []);
   const [questionsSeed, setQuestionsSeed] = useState({ n: 0, value: product.questions ?? [] });
-  const kind: ServiceKind = serviceKind ?? "other";
+  const trade: ServiceKind = serviceKind ?? "other";
+  const ex = catalogExamples({ kind, categorySlug: category.slug, serviceKind: trade });
   // o que o app vai perguntar ao cliente porque ainda não há opção cadastrada
   const asks = choiceAsks(
     { name, description, options: optionsPreview, requiresPrescription: rx },
-    storeKindOf({ categorySlug: category.slug, offersServices: services }),
+    kind,
   );
   const pharmacy = category.slug === "farmacias" || product.requiresPrescription;
   // foto do rascunho: troca a chave do campo de foto para ele abrir já com ela
@@ -190,6 +207,7 @@ export function ProductForm({
       // entrou pedido depois do rascunho: o estoque de agora vale mais que o número digitado antes
       stock: (v) => setTypedStock(v?.from === serverStock ? v : null),
     },
+    state,
   );
 
   // mexeu em algo (inclusive a foto, que avisa por "input") e ainda não salvou: pergunta antes de sair
@@ -236,7 +254,7 @@ export function ProductForm({
           <ImageInput key={imageSeed} name="imageUrl" defaultValue={imageSeed || null} aspect="product" crop label="Enviar foto do produto" />
         </FormSection>
         <div className="rounded-[28px] bg-card p-5 shadow-float">
-          <p className="text-[13px] font-medium text-fg-3">{services ? "Assim o cliente vê" : "Assim aparece no cardápio"}</p>
+          <p className="text-[13px] font-medium text-fg-3">{services ? "Assim o cliente vê" : `Assim aparece no ${catalogWord(kind)}`}</p>
           <div className="mt-3 flex gap-3.5 border-t border-line pt-4">
             <div className="min-w-0 flex-1">
               {featured && (
@@ -254,7 +272,7 @@ export function ProductForm({
                 </b>
                 {hasPromo && <s className="text-xs text-fg-3">{money(priceCents)}</s>}
                 {hasPromo && priceCents > 0 && (
-                  <span className="text-[12.5px] font-semibold text-[#2e7d4f]">-{Math.round((1 - promoCents / priceCents) * 100)}%</span>
+                  <span className="text-[12.5px] font-semibold text-mint-deep">-{Math.round((1 - promoCents / priceCents) * 100)}%</span>
                 )}
                 {!available && (
                   <TagPill size="sm" muted>
@@ -289,7 +307,7 @@ export function ProductForm({
         </div>
       </aside>
 
-      <div className="grid gap-5 lg:order-1">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:order-1">
         <FormSection title="Informações" description="Nome, descrição e preço como o cliente vai ver.">
           <Field label="Nome" htmlFor="name" error={err("name")}>
             <Input
@@ -297,7 +315,7 @@ export function ProductForm({
               name="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={services ? "Ex.: Lavagem completa" : "Ex.: X-Salada artesanal"}
+              placeholder={`Ex.: ${ex.name}`}
               maxLength={80}
               required
             />
@@ -306,7 +324,7 @@ export function ProductForm({
             label="Descrição"
             htmlFor="description"
             error={err("description")}
-            hint={`${services ? "O que está incluso, uma coisa por linha." : "Ingredientes, tamanho, sabores…"} ${description.length}/${PRODUCT_DESCRIPTION_MAX}`}
+            hint={`${ex.description} ${description.length}/${PRODUCT_DESCRIPTION_MAX}`}
           >
             <Textarea
               id="description"
@@ -318,7 +336,7 @@ export function ProductForm({
             />
           </Field>
           {showPriceType && (
-            <div className="grid gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
               <input type="hidden" name="priceType" value={priceType} />
               <p id="price-type" className="text-[13.5px] font-semibold text-ink">
                 Como você cobra
@@ -377,7 +395,7 @@ export function ProductForm({
             </Field>
           </div>
           {services ? (
-            <div className="grid gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
               <input type="hidden" name="durationMin" value={duration ?? ""} />
               <p id="duration" className="text-[13.5px] font-semibold text-ink">
                 Quanto tempo leva
@@ -410,13 +428,13 @@ export function ProductForm({
             <div role="radiogroup" aria-labelledby="sale-mode" className="grid grid-cols-2 gap-3">
               {(
                 [
-                  { on: !lead, icon: <Zap />, title: "Pronta entrega", text: "Você já tem o produto. Pode controlar o estoque.", pick: () => setLead(null) },
+                  { on: !lead, icon: <Zap />, title: "Pronta entrega", text: "Você já tem o produto. Pode controlar o estoque.", pick: () => pickLead(null) },
                   {
                     on: Boolean(lead),
                     icon: <PackageCheck />,
                     title: "Sob encomenda",
                     text: "Você pede ao fornecedor (ou produz) quando o pedido chega.",
-                    pick: () => setLead((v) => v ?? 3),
+                    pick: () => pickLead(lead ?? 3),
                   },
                 ] as const
               ).map((m) => (
@@ -441,7 +459,7 @@ export function ProductForm({
             </div>
           </div>
           {lead ? (
-            <div className="grid gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
               <input type="hidden" name="leadTimeDays" value={lead} />
               <p id="lead-days" className="text-[13.5px] font-semibold text-ink">
                 Prazo para ficar pronto
@@ -484,14 +502,20 @@ export function ProductForm({
                 max={99999}
                 step={1}
                 placeholder="Sem controle"
-                value={typedStock?.typed ?? serverStock}
-                onChange={(e) => setTypedStock(e.target.value === serverStock ? null : { typed: e.target.value, from: serverStock })}
+                value={stockText}
+                onChange={(e) => {
+                  sellAgain({ typed: e.target.value });
+                  setTypedStock(e.target.value === serverStock ? null : { typed: e.target.value, from: serverStock });
+                }}
                 className="sm:max-w-[200px]"
               />
               {/* estoque quando o formulário abriu: se não mexer, os pedidos de agora não são desfeitos */}
               <input type="hidden" name="stockBefore" value={serverStock} />
             </Field>
           )}
+          <p role="status" className="text-[12.5px] font-medium leading-snug text-mint-deep empty:hidden">
+            {!product.available && product.stock === 0 && available && "Ao salvar, o produto volta à venda. Se não quiser, desmarque “À venda” mais abaixo."}
+          </p>
             </>
           )}
         </FormSection>
@@ -501,20 +525,16 @@ export function ProductForm({
             title="O que o cliente precisa informar"
             description="Até 3 perguntas, como o modelo do carro ou se já tem o suporte instalado. Assim você chega sabendo o que fazer."
           >
-            <ServiceQuestionsEditor key={questionsSeed.n} initial={questionsSeed.value} presets={questionPresets(kind)} onChange={setQuestionsPreview} />
+            <ServiceQuestionsEditor key={questionsSeed.n} initial={questionsSeed.value} presets={questionPresets(trade)} onChange={setQuestionsPreview} />
           </FormSection>
         )}
 
         <FormSection
           title={services ? "Variações e adicionais" : "Opções e adicionais"}
-          description={
-            services
-              ? "Porte e pelo do pet, porte do veículo, comprimento do cabelo, adicionais pagos. O cliente escolhe e o preço e o tempo se ajustam."
-              : "Ponto da carne, tamanho, borda, adicionais pagos. O cliente escolhe antes de pôr na sacola."
-          }
+          description={`${ex.options} ${services ? "O cliente escolhe e o preço e o tempo se ajustam." : "O cliente escolhe antes de pôr na sacola."}`}
         >
           {asks.map((a) => (
-            <p key={a.key} role="status" className="mb-3 rounded-[14px] bg-[#FFF4DB] p-3 text-[13px] leading-snug text-fg">
+            <p key={a.key} role="status" className="mb-3 rounded-[14px] bg-amber-soft p-3 text-[13px] leading-snug text-fg">
               <b className="font-semibold text-ink">O app já pergunta “{a.label}” ao cliente</b>, porque{" "}
               {description.trim() ? "o nome ou a descrição deixa" : "o nome deixa"} a escolha para ele.{" "}
               {a.choices.length ? (
@@ -532,12 +552,13 @@ export function ProductForm({
             initial={optionsSeed.value}
             onChange={setOptionsPreview}
             suggestions={asks.filter((a) => a.choices.length > 0).map((a) => ({ label: a.key, min: 1, max: a.max, choices: a.choices }))}
-            {...(services ? { presets: optionPresets(kind), withMinutes: duration != null } : {})}
+            presets={services ? optionPresets(trade) : ex.presets}
+            withMinutes={services && duration != null}
           />
         </FormSection>
 
         {showCombo && (
-          <FormSection title="Combo" description="Junte produtos que você já vende por um preço só. As opções, o sabor e o estoque de cada um continuam valendo.">
+          <FormSection title="Combo" description="Junte produtos que você já vende por um preço só. As opções e o estoque de cada um continuam valendo.">
             <input type="hidden" name="comboShown" value="1" />
             <input type="hidden" name="comboItems" value={JSON.stringify(combo)} />
             <OptionCard
@@ -546,18 +567,18 @@ export function ProductForm({
               onChange={(v) => {
                 setComboOn(v);
                 // combo é de pronta entrega
-                if (v) setLead(null);
+                if (v) pickLead(null);
               }}
               icon={<Layers />}
               title="Este produto é um combo"
-              text="Ex.: lanche, batata e refrigerante. O pedido chega com cada item escrito."
+              text={`Ex.: ${ex.combo}. O pedido chega com cada item escrito.`}
             />
             {comboOn && <ComboEditor choices={comboChoices} lostNames={comboLost} value={combo} onChange={setCombo} price={hasPromo ? promoCents : priceCents} />}
           </FormSection>
         )}
 
         {!services && !lead && (
-          <FormSection title="Dias e horário" description="Para o que não vende o tempo todo, como almoço, café da manhã ou promoção de quinta.">
+          <FormSection title="Dias e horário" description={`Para o que não vende o tempo todo, como ${ex.saleHours}.`}>
             <input type="hidden" name="saleHoursShown" value="1" />
             <input type="hidden" name="saleHours" value={JSON.stringify(saleHours)} />
             <OptionCard
@@ -572,16 +593,16 @@ export function ProductForm({
           </FormSection>
         )}
 
-        <FormSection title="Organização" description="Em qual seção do seu cardápio/catálogo ele aparece.">
+        <FormSection title="Organização" description={`Em qual seção do seu ${catalogWord(kind)} ele aparece.`}>
           <div className="grid items-start gap-4">
-            <Field label="Seção" htmlFor="section" error={err("section")} hint="Ex.: Lanches, Bebidas, Sobremesas, Serviços.">
+            <Field label="Seção" htmlFor="section" error={err("section")} hint={`Ex.: ${ex.sections}.`}>
               <Input
                 id="section"
                 name="section"
                 list="sections"
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
-                placeholder="Destaques"
+                placeholder={importSection(kind)}
               />
               <datalist id="sections">
                 {sections.map((s) => (
@@ -609,9 +630,10 @@ export function ProductForm({
               ))}
             </div>
           )}
-          <Field label="Etiquetas" hint="Ajudam na busca. Ex.: vegano, sem glúten, 500ml.">
+          <Field label="Etiquetas" hint={`Ajudam na busca. Ex.: ${ex.tags}.`}>
             <TagInput name="tags" value={tags} onChange={setTags} max={10} />
           </Field>
+          <input type="hidden" name="availableBefore" value={openedAvailable ? "1" : "0"} />
           <div className="grid grid-cols-2 gap-3">
             <OptionCard
               name="available"
@@ -639,14 +661,14 @@ export function ProductForm({
                 }}
                 icon={<FileText />}
                 title="Venda sob prescrição"
-                text="Fica no seu cardápio só para consulta: o cliente não pede pelo app e fala com você pelo WhatsApp. Sai de ofertas, das vitrines do Início, dos destaques e da busca de itens (regra da Anvisa)."
+                text={`Fica no seu ${catalogWord(kind)} só para consulta: o cliente não pede pelo app e fala com você pelo WhatsApp. Sai de ofertas, das vitrines do Início, dos destaques e da busca de itens (regra da Anvisa).`}
               />
             )}
           </div>
         </FormSection>
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
+      <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
         {state?.message && (
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
             <FormMessage state={state} />

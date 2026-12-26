@@ -23,6 +23,8 @@ export const MAX_EMAILS_PER_SENDER_PER_DAY = 6;
 const CAP_PREFIX = "Limite";
 const AGENT_CAP_NOTE = `${CAP_PREFIX} diário do atendimento automático`;
 const SENDER_CAP_NOTE = `${CAP_PREFIX} por remetente`;
+/** começo da nota do caso que pedia o responsável e não chegou a ele: é por aqui que o resumo o encontra */
+export const OWNER_PENDING = "Precisa do responsável e não foi encaminhado";
 const envInt = (v: string | undefined, d: number) => {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) && n >= 0 ? n : d;
@@ -244,8 +246,10 @@ export async function handleSupportEmail(ev: { threadId: string; emailId: string
         replied,
       })
     : false;
-  if (forwardCapped) note = [note, FORWARD_CAP].filter(Boolean).join(" ");
-  if (replied && !escalated) await deps.api.markRead(ev.threadId).catch(() => {});
+  if (needsOwner && !escalated)
+    note = [`${OWNER_PENDING}.`, forwardCapped && FORWARD_CAP, note, decision.note_for_owner].filter(Boolean).join(" ").slice(0, 500);
+  // a pessoa leu que o responsável vai retornar: a conversa só conta como lida quando não precisava dele
+  if (replied && !needsOwner) await deps.api.markRead(ev.threadId).catch(() => {});
 
   await save({
     status: "DONE",

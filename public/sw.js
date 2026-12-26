@@ -146,7 +146,8 @@ self.addEventListener("push", (event) => {
       requireInteraction: !data.quiet,
       vibrate: data.calm ? [100] : [200, 100, 200, 100, 400],
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      // no topo do Android só a transparência conta: imagem cheia vira um quadrado branco
+      badge: "/icons/badge-96.png",
       data: { url: data.url || "/painel/pedidos" },
     }),
   );
@@ -155,17 +156,41 @@ self.addEventListener("push", (event) => {
 // O navegador trocou a inscrição sozinho: o painel inscreve de novo na próxima abertura
 self.addEventListener("pushsubscriptionchange", () => {});
 
+/** Tem papel saindo neste aparelho? A trava é a da impressora (src/components/painel/printer/device.ts) */
+async function printing() {
+  const locks = self.navigator && self.navigator.locks;
+  return Boolean(locks) && (await locks.query()).held.some((l) => l.name === "vitraa-impressora");
+}
+
+/** Pede para a própria página abrir o endereço, sem recarregar. false = não respondeu (é de antes deste service worker) */
+function openInPage(client, url) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const answer = (ok) => {
+      port1.close();
+      resolve(ok);
+    };
+    port1.onmessage = () => answer(true);
+    setTimeout(() => answer(false), 1000);
+    const to = new URL(url, self.location.origin);
+    client.postMessage({ type: "vitraa:abrir", path: to.pathname + to.search }, [port2]);
+  });
+}
+
 // Toque na notificação: foca uma aba da mesma área (painel ou o pedido) ou abre uma
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/painel/pedidos";
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
       const area = new URL(url, self.location.origin).pathname.startsWith("/painel") ? "/painel" : new URL(url, self.location.origin).pathname;
       for (const c of list) {
         if (new URL(c.url).pathname.startsWith(area) && "focus" in c) {
-          c.navigate(url).catch(() => {});
-          return c.focus();
+          const focused = c.focus();
+          // navigate() recarrega a página, e no meio de um papel isso corta a impressão
+          const opened = await printing().then((yes) => yes && openInPage(c, url)).catch(() => false);
+          if (!opened) c.navigate(url).catch(() => {});
+          return focused;
         }
       }
       return self.clients.openWindow(url);

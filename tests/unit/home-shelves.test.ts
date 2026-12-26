@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildHomeShelves, photoLabel, rankPhotos, sameThing, shelfOf, splitUnit, spread, typeOf, vitrineOf, type PhotoItem } from "@/lib/home-shelves";
 
 let n = 0;
-const item = (name: string, over: Partial<Omit<PhotoItem, "store">> & { loja?: string; aberta?: boolean; cat?: string } = {}): PhotoItem => {
+const item = (name: string, over: Partial<Omit<PhotoItem, "store">> & { loja?: string; aberta?: boolean; pausada?: boolean; cat?: string } = {}): PhotoItem => {
   const id = `p${n++}`;
-  const { loja = "s1", aberta = false, cat = "outros", ...rest } = over;
-  return { id, name, section: "Destaques", imageUrl: `/f/${id}.webp`, orders: 0, price: 1000, featured: false, ...rest, store: { id: loja, open: aberta, category: { slug: cat } } };
+  const { loja = "s1", aberta = false, pausada = false, cat = "outros", ...rest } = over;
+  return { id, name, section: "Destaques", imageUrl: `/f/${id}.webp`, orders: 0, price: 1000, featured: false, ...rest, store: { id: loja, open: aberta, paused: pausada, category: { slug: cat } } };
 };
 const names = (l: PhotoItem[]) => l.map((p) => p.name);
 
@@ -115,6 +115,12 @@ describe("ordem", () => {
     expect(spread(["a1", "a2", "a3", "b1", "c1", "c2"], (s) => s[0])).toEqual(["a1", "b1", "c1", "a2", "c2", "a3"]);
     expect(spread([], String)).toEqual([]);
   });
+  it("loja com os pedidos pausados não passa na frente de quem está recebendo", () => {
+    const list = [item("Pastel A", { orders: 9, aberta: true, pausada: true }), item("Pizza B", { loja: "s2", aberta: true })];
+    expect(names(rankPhotos(list))).toEqual(["Pizza B", "Pastel A"]);
+    expect(names(buildHomeShelves(list).hero)[0]).not.toBe("Pastel A");
+  });
+
   it("loja aberta vem antes, mesmo com menos pedidos; o mais pedido abre a loja", () => {
     const list = [item("Pastel A", { orders: 9 }), item("Pizza B", { loja: "s2", aberta: true }), item("Pizza C", { loja: "s2", aberta: true, orders: 3 })];
     expect(names(rankPhotos(list))).toEqual(["Pizza C", "Pizza B", "Pastel A"]);

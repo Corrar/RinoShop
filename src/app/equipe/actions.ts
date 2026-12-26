@@ -42,7 +42,7 @@ export async function leaveTeamAction(slug: string): Promise<Result> {
   await removeStaff(m.store.id, m.id);
   revalidatePath("/painel/equipe");
   revalidatePath("/equipe", "layout");
-  return { ok: true, message: `Você saiu da equipe da ${m.store.name}.` };
+  return { ok: true, message: `Você saiu da equipe de ${m.store.name}.` };
 }
 
 /** Atendente: "acabou" e "voltou" */
@@ -50,7 +50,9 @@ export async function toggleStaffProduct(slug: string, productId: string, next: 
   const user = await getCurrentUser();
   const m = user && (await memberOf(user.id, String(slug), "ATTENDANT"));
   if (!m) return NO_ACCESS;
-  return setProductAvailable(m.store, productId, next === true);
+  const res = await setProductAvailable(m.store, productId, next === true);
+  // quantidade é só com o dono: a página da equipe não tem a tela do produto
+  return res.code === "NO_STOCK" ? { ok: false, message: "O estoque está zerado. Peça ao dono da loja para informar a quantidade." } : res;
 }
 
 const deliverySchema = z.object({ orderId: z.string().min(8).max(40), from: z.enum(ORDER_STATUS) });

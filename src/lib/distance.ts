@@ -30,6 +30,9 @@ export function publicStoreGeo(s: { latitude: number | null; longitude: number |
   return { lat: round(s.latitude), lng: round(s.longitude) };
 }
 
+/** Posição guardada que já passou da validade (ou veio com o relógio adiantado): é para apagar do aparelho */
+export const positionExpired = (v: { at: number } | null, now = Date.now()): boolean => v != null && (now - v.at > POSITION_TTL_MS || v.at > now + 60_000);
+
 export function freshPosition(v: { lat: number; lng: number; at: number } | null, now = Date.now()): Point | null {
   if (!v || typeof v.lat !== "number" || typeof v.lng !== "number" || typeof v.at !== "number") return null;
   if (!Number.isFinite(v.lat) || !Number.isFinite(v.lng) || now - v.at > POSITION_TTL_MS) return null;

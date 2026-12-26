@@ -6,17 +6,20 @@ import { answerLabel, durationText } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { googleCalendarLink } from "@/lib/calendar-feed";
 import { MINUTES_PER_DAY, leadBadge } from "@/lib/made-to-order";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CalendarPlus, Check, ChefHat, Clock, MapPin, Phone, ReceiptText, Store as StoreIcon, Trash2, UserRound, X } from "lucide-react";
-import { CANCEL_REASONS, orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
+import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
+import { cancelReasons } from "@/lib/order-details";
 import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
-import { itemPriceText, orderTotalText } from "@/lib/price-type";
+import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { orderDeliveryText, orderDiscounts } from "@/lib/cart";
 import { cn, whatsappLink } from "@/lib/utils";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
+import { useModal } from "@/components/ui/use-modal";
 import { PAY, ago, hhmm, pixBadge } from "./order-format";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
 import { PrintOrderButton } from "./printer/print-order-button";
@@ -70,22 +73,19 @@ export function OrderDialog({
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
+  const [reason, setReason] = useState(cancelReasons(service)[0]);
   const [custom, setCustom] = useState("");
   const open = o.status === "NEW" || o.status === "ACCEPTED" || o.status === "READY";
   const off = orderDiscounts(o);
   const next = orderNextLabel(o.status, o.mode, service);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  // com a pergunta de cancelar ou de apagar aberta, o Esc e o Voltar do celular fecham só a pergunta
+  useModal(box, () => (cancelling ? setCancelling(false) : deleting ? setDeleting(false) : onClose()));
+  useBackToClose(cancelling || deleting, () => {
+    setCancelling(false);
+    setDeleting(false);
+  });
 
   const wa = whatsappLink(
     o.customerPhone,
@@ -93,21 +93,18 @@ export function OrderDialog({
   );
   const phoneLabel = o.customerPhone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
-  // aberto pelo link (?pedido=) o diálogo já vem no HTML do servidor, que não tem document:
-  // o portal só entra depois de montar no aparelho
-  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
-  if (!mounted) return null;
-
   // portal: o conteúdo do painel cria um contexto de empilhamento próprio,
   // e sem isso a barra de abas do celular ficaria por cima do rodapé do pedido
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onClick={onClose}>
       <div
+        ref={box}
         role="dialog"
         aria-modal="true"
         aria-label={`Pedido ${orderNumber(o.number)}`}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[28px] bg-bg shadow-2xl sm:rounded-[28px]"
+        className="flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[28px] bg-bg shadow-2xl outline-none sm:rounded-[28px]"
       >
         <header className="flex items-start gap-3 px-5 pb-4 pt-6 sm:px-6">
           <div className="min-w-0 flex-1">
@@ -258,7 +255,7 @@ export function OrderDialog({
                         {c.key}: <b className="font-semibold text-ink">{c.value}</b>
                       </span>
                     ))}
-                    {splitChoiceNote(it.note).rest && <span className="block text-[12.5px] font-medium text-[#8a5a00]">Obs.: {splitChoiceNote(it.note).rest}</span>}
+                    {splitChoiceNote(it.note).rest && <span className="block text-[12.5px] font-medium text-amber-deep">Obs.: {splitChoiceNote(it.note).rest}</span>}
                     {it.leadDays && <span className="block text-[12.5px] font-medium text-fg-2">{leadBadge(it.leadDays)} — peça ao fornecedor</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-fg-2">{itemPriceText(it)}</span>
@@ -266,14 +263,14 @@ export function OrderDialog({
               ))}
             </ul>
             <dl className="mt-3 grid gap-1 border-t border-line pt-2.5 text-[13.5px]">
-              <Line label="Subtotal" value={money(o.subtotal)} />
+              {showsSubtotal(o.subtotal, priceEstimate(o.items.map((i) => i.priceType))) && <Line label="Subtotal" value={money(o.subtotal)} />}
               {off.items > 0 && <Line label={`Desconto${o.couponCode ? ` (${o.couponCode})` : ""}`} value={`-${money(off.items)}`} />}
               {off.loyalty > 0 && <Line label="Prêmio do cartão fidelidade" value={`-${money(off.loyalty)}`} />}
               {o.mode === "DELIVERY" && <Line label={service ? "Deslocamento" : "Entrega"} value={orderDeliveryText(o, off.delivery, o.couponCode)} />}
               {o.gift && <Line label={`Brinde${o.couponCode ? ` (${o.couponCode})` : ""}`} value={o.gift} />}
               <Line label="Total" value={orderTotalText(o)} strong />
               {o.items.some((i) => i.priceType) && (
-                <p className="text-[12.5px] font-medium leading-snug text-[#8a5a00]">Valor em aberto: combine o valor final com o cliente antes de fazer.</p>
+                <p className="text-[12.5px] font-medium leading-snug text-amber-deep">Valor em aberto: combine o valor final com o cliente antes de fazer.</p>
               )}
               <Line
                 label="Pagamento"
@@ -284,10 +281,10 @@ export function OrderDialog({
               <div
                 className={cn(
                   "mt-3 flex flex-wrap items-center gap-2 rounded-[14px] p-3 text-[13px]",
-                  o.pix.state === "PAID" ? "bg-mint-soft" : o.pix.state === "CLAIMED" || o.pix.state === "CANCELLED" ? "bg-[#fdf3dc]" : "bg-sunken",
+                  o.pix.state === "PAID" ? "bg-mint-soft" : o.pix.state === "CLAIMED" || o.pix.state === "CANCELLED" ? "bg-amber-soft" : "bg-sunken",
                 )}
               >
-                <p className="min-w-0 flex-1 leading-snug">
+                <p className="min-w-[160px] flex-1 leading-snug">
                   <b className={cn("font-semibold", o.pix.state === "PAID" ? "text-mint" : "text-ink")}>{pixBadge(o.pix)}</b>
                   <span className="block text-fg-2">
                     {o.pix.state === "WAITING"
@@ -326,18 +323,18 @@ export function OrderDialog({
           </Box>
 
           {cancelling && (
-            <div className="mt-3 rounded-[24px] bg-card p-4 shadow-float ring-[1.5px] ring-coral/40 sm:p-5">
-              <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Por que vai cancelar?</p>
+            <div ref={reveal} tabIndex={-1} role="group" aria-labelledby="por-que-cancelar" className="mt-3 rounded-[24px] bg-card p-4 shadow-float outline-none ring-[1.5px] ring-coral/40 sm:p-5">
+              <p id="por-que-cancelar" className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Por que vai cancelar?</p>
               <p className="text-[13px] text-fg-2">O cliente vê o motivo na tela do pedido.</p>
               {(o.pix?.state === "CLAIMED" || o.pix?.state === "PAID" || o.pix?.state === "PAY") && (
-                <p className="mt-2 rounded-[12px] bg-[#fdf3dc] p-2.5 text-[13px] font-medium leading-snug text-[#8a5a00]">
+                <p className="mt-2 rounded-[12px] bg-amber-soft p-2.5 text-[13px] font-medium leading-snug text-amber-deep">
                   {o.pix.state === "PAY"
                     ? "O cliente já viu o código Pix: confira no app do banco se ele pagou e, se pagou, devolva o valor."
                     : "Este pedido tem Pix pago ou avisado: devolva o valor ao cliente pelo app do banco."}
                 </p>
               )}
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {[...CANCEL_REASONS, "Outro motivo"].map((r) => (
+                {[...cancelReasons(service), "Outro motivo"].map((r) => (
                   <button
                     key={r}
                     type="button"
@@ -394,12 +391,7 @@ export function OrderDialog({
           )}
 
           {onDelete && deleting && (
-            <div
-              role="alertdialog"
-              aria-label={DELETE_ORDER_TEXT.title}
-              // no celular a confirmação nasce atrás do rodapé: rola até ela ao abrir
-              ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
-              className="mt-3 rounded-[24px] bg-card p-4 shadow-float ring-[1.5px] ring-coral/40 sm:p-5">
+            <div ref={reveal} tabIndex={-1} role="alertdialog" aria-label={DELETE_ORDER_TEXT.title} className="mt-3 rounded-[24px] bg-card p-4 shadow-float outline-none ring-[1.5px] ring-coral/40 sm:p-5">
               <p className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{DELETE_ORDER_TEXT.title}</p>
               <p className="mt-1 text-[13.5px] leading-snug text-fg-2">{DELETE_ORDER_TEXT.body}</p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -460,7 +452,14 @@ export function OrderDialog({
   );
 }
 
-const noSubscribe = () => () => {};
+/**
+ * Pergunta que nasce no fim da rolagem, atrás do rodapé: leva a tela e o foco até ela. Fora do componente: ref
+ * criada a cada render roda de novo a cada render, e puxava a tela de volta enquanto a loja lia o pedido.
+ */
+export const reveal = (el: HTMLElement | null) => {
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
 
 export function Box({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (

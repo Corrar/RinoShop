@@ -21,7 +21,7 @@ export default async function NewVehiclePage() {
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <BigHeader eyebrow="Veículos" title="Novo veículo" description="Fotos, marca e modelo bastam para publicar; quanto mais detalhes, menos pergunta repetida." />
-      <VehicleForm item={newFormItem(last)} storePhone={store.whatsapp ? (phone(store.whatsapp) ?? "") : ""} />
+      <VehicleForm item={newFormItem(last)} storePhone={store.whatsapp ? (phone(store.whatsapp) ?? "") : ""} storeSlug={store.slug} />
     </div>
   );
 }

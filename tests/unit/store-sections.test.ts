@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanSection, hoursSummary, sectionOfErrors, sectionSummaries, sectionsWithError, STORE_SECTIONS, type SummaryInput } from "@/lib/store-sections";
 
@@ -92,4 +93,31 @@ describe("resumo de cada assunto na lista", () => {
     expect(sectionsWithError({ pixKey: ["x"], name: ["y"] })).toEqual(["sobre", "pagamento"]);
     expect(sectionsWithError(undefined)).toEqual([]);
   });
+});
+
+describe("textos de “Endereço e entrega” em loja de serviço", () => {
+  // Beleza, Saúde e Serviços já são serviço com a chave "presta serviços" desligada: o cliente lê "No seu
+  // endereço", e o painel não pode dizer "Retirada: o cliente busca no balcão"
+  const src = readFileSync("src/components/painel/store-form.tsx", "utf8");
+  const block = (id: string) => src.split(`{...at("${id}")}>`)[1]?.split("</FormSection>")[0] ?? "";
+
+  it("a tela segue a mesma regra do cliente (categoria ou chave), e não só a chave", () => {
+    const raw = block("entrega").match(/\bservices \?/g) ?? [];
+    expect(raw).toEqual([]);
+    for (const text of ["Onde você atende", "No meu endereço", "Na casa do cliente", "Taxa de deslocamento"]) {
+      expect(block("entrega").includes(`{isService ? "${text}"`), text).toBe(true);
+    }
+  });
+
+  it("o resumo na lista também; a chave em si continua mostrando o que foi marcado", () => {
+    expect(src.includes("atHome: isService,")).toBe(true);
+    expect(block("tipo").includes("checked={services}")).toBe(true);
+  });
+});
+
+it("o e-mail da loja não vai para a página dela, e o campo diz para que serve", () => {
+  // fica no meio do telefone, do WhatsApp e das redes, que aparecem para os clientes
+  const src = readFileSync("src/components/painel/store-form.tsx", "utf8");
+  const field = /<Field label="E-mail"[^>]*>/.exec(src)?.[0] ?? "";
+  expect(field).toContain('hint="Só o Vitraa vê. Usamos para falar com você."');
 });

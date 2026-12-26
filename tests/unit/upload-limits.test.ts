@@ -24,6 +24,14 @@ describe("envio de foto (/api/upload)", () => {
     expect(gif.kind === "error" && gif.message).toContain("4 MB");
   });
 
+  it("AVIF é sempre convertido no navegador: o servidor não abre esse formato", () => {
+    expect(uploadPlan(photo(300 * 1024, "image/avif"), false)).toEqual({ kind: "shrink" });
+    expect(uploadPlan(photo(6 * MB, "image/avif"), false)).toEqual({ kind: "shrink" });
+    // com recorte, a foto recortada já sai em outro formato
+    expect(uploadPlan(photo(300 * 1024, "image/avif"), true)).toEqual({ kind: "crop" });
+    expect(uploadPlan(photo(MAX_SOURCE_BYTES + 1, "image/avif"), false).kind).toBe("error");
+  });
+
   it("acima do limite da original, ou formato estranho: erro com o limite certo", () => {
     const big = uploadPlan(photo(MAX_SOURCE_BYTES + 1), false);
     expect(big.kind === "error" && big.message).toContain("25 MB");

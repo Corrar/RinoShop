@@ -12,14 +12,19 @@ function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) return null;
-  ctx ??= new AC();
+  if (!ctx || ctx.state === "closed") ctx = new AC();
   return ctx;
+}
+
+/** Parado por qualquer motivo: no iPhone, uma ligação ou a tela bloqueada deixam "interrupted", e não "suspended" */
+function wake(a: AudioContext) {
+  if (a.state !== "running") void a.resume().catch(() => {});
 }
 
 /** Navegadores só liberam som depois de um toque na página: chame num clique */
 export function unlockSound() {
   const a = audio();
-  if (a && a.state === "suspended") void a.resume().catch(() => {});
+  if (a) wake(a);
 }
 
 export const soundBlocked = () => {
@@ -32,7 +37,7 @@ export function playChime() {
   if (!soundStore.get()) return;
   const a = audio();
   if (!a) return;
-  if (a.state === "suspended") void a.resume().catch(() => {});
+  wake(a);
   const t0 = a.currentTime + 0.02;
   const notes = [
     [880, 0],

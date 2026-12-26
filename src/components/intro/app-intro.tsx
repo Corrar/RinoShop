@@ -7,6 +7,7 @@ import { DesktopSplash } from "./desktop-splash";
 import { PhoneSplash } from "./phone-splash";
 import { OPENING_MS, openingGone, openingLeft } from "./opening";
 import { ONBOARD_KEY } from "./keys";
+import { takeUrlParam } from "@/lib/url-param";
 
 /** Com animações reduzidas (e a saída simples, que só desfaz a tela) */
 const SPLASH_MS_REDUCED = 700;
@@ -53,11 +54,7 @@ export function AppIntro() {
       setOnboarding(deskSheet ? "desk" : "mobile");
     }
     // ?intro=1 já cumpriu o papel: some da barra de endereço
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("intro")) {
-      url.searchParams.delete("intro");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    }
+    timers.push(window.setTimeout(() => takeUrlParam("intro"), 0));
     if (html.hasAttribute("data-splash")) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const total = reduced ? SPLASH_MS_REDUCED : desk ? DESK_SPLASH_MS : OPENING_MS.splash;

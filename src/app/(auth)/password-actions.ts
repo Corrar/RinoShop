@@ -78,7 +78,7 @@ async function sendResetLink(email: string) {
   const s = await getSettings();
   const mail = buttonEmail({
     title: "Trocar sua senha",
-    intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta na ${s.platformName}.`,
+    intro: `Oi, ${user.name.split(" ")[0]}! Recebemos um pedido para trocar a senha da sua conta no ${s.platformName}.`,
     button: "Criar nova senha",
     url,
     outro: "O link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.",

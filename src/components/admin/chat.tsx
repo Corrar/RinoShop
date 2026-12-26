@@ -13,15 +13,15 @@ import { cn } from "@/lib/utils";
 export type Speaker = { name: string; color: string; emoji?: string };
 
 export const SPEAKERS = {
-  rino: { name: "Rino", color: "#B8461B" },
-  caixa: { name: "Caixa", color: "#2E7D4F", emoji: "💰" },
-  lojas: { name: "Lojas", color: "#6D3FC0", emoji: "🏪" },
-  destaques: { name: "Destaques", color: "#C0392B", emoji: "📣" },
-  financeiro: { name: "Financeiro", color: "#1F6FB2", emoji: "💳" },
-  analista: { name: "Analista", color: "#9A6200", emoji: "📊" },
-  conferencia: { name: "Conferência", color: "#A35A00", emoji: "⏳" },
-  extrato: { name: "Extrato", color: "#2E7D4F", emoji: "🧾" },
-  despesas: { name: "Despesas", color: "#C0392B", emoji: "💸" },
+  rino: { name: "Rino", color: "var(--color-coral-deep)" },
+  caixa: { name: "Caixa", color: "var(--color-mint-deep)", emoji: "💰" },
+  lojas: { name: "Lojas", color: "var(--color-lavender-deep)", emoji: "🏪" },
+  destaques: { name: "Destaques", color: "var(--color-danger-deep)", emoji: "📣" },
+  financeiro: { name: "Financeiro", color: "var(--color-sky-deep)", emoji: "💳" },
+  analista: { name: "Analista", color: "var(--color-amber-deep)", emoji: "📊" },
+  conferencia: { name: "Conferência", color: "var(--color-amber-deep)", emoji: "⏳" },
+  extrato: { name: "Extrato", color: "var(--color-mint-deep)", emoji: "🧾" },
+  despesas: { name: "Despesas", color: "var(--color-danger-deep)", emoji: "💸" },
 } satisfies Record<string, Speaker>;
 
 /** Faixa fixa dos chips no topo (fica abaixo da barra do celular) */
@@ -132,7 +132,7 @@ export function Pills({ label, className, children }: { label?: string; classNam
 export const pillClass = (tone: "default" | "primary" | "active" = "default") =>
   cn(
     "inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold transition-colors",
-    tone === "primary" && "bg-ink text-on-ink hover:bg-black",
+    tone === "primary" && "bg-ink text-on-ink hover:bg-ink/90",
     tone === "active" && "bg-card text-ink ring-[1.5px] ring-ink",
     tone === "default" && "bg-black/[.07] text-ink hover:bg-black/[.11]",
   );

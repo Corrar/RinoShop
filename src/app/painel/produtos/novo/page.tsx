@@ -9,6 +9,7 @@ import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ProductForm } from "@/components/painel/product-form";
 import { storeKindOf } from "@/lib/verticals";
 import { cleanServiceKind, defaultServiceKind } from "@/lib/service-kinds";
+import { importSection } from "@/lib/product-import";
 import { cleanSectionName } from "@/lib/menu-order";
 import { listComboChoices } from "@/lib/combo-server";
 import { saveProduct } from "../actions";
@@ -31,6 +32,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
   // loja que trabalha sob encomenda: o produto novo já vem com o prazo do último cadastrado
   const last = await db.product.findFirst({ where: { storeId: store.id }, orderBy: { createdAt: "desc" }, select: { leadTimeDays: true } });
 
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const comboChoices = await listComboChoices(store.id);
 
   return (
@@ -64,7 +66,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
           sections={names}
           category={store.category}
           comboChoices={comboChoices}
-          services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
+          kind={kind}
           serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
           product={{
             name: "",
@@ -72,7 +74,7 @@ export default async function NovoProdutoPage({ searchParams }: PageProps<"/pain
             price: null,
             promoPrice: null,
             imageUrl: null,
-            section: secao ?? sections[0]?.section ?? "Destaques",
+            section: secao ?? sections[0]?.section ?? importSection(kind),
             tags: "",
             available: true,
             stock: null,

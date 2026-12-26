@@ -39,15 +39,26 @@ export const closedByHours = (s: { open: boolean; openLabel: string }) => !s.ope
 /** A loja não informou o horário: não dá para dizer que está fechada (nem aberta) */
 export const unknownHours = (s: { open: boolean; openLabel: string }) => !s.open && s.openLabel === NO_HOURS_LABEL;
 
-/** "Aberta" | "Fechada" | "Horário não informado" (rótulo curto das listas) */
-export const openWord = (s: { open: boolean; openLabel: string }) =>
-  s.open ? "Aberta" : unknownHours(s) ? "Horário não informado" : "Fechada";
+/** Linha de horário da página da loja: a pausa vale também para quem não informou o horário; fechada tem o aviso dela */
+export const hoursRow = (s: { open: boolean; openLabel: string; acceptingOrders: boolean; garage?: boolean }) =>
+  !s.acceptingOrders && !s.garage && !closedByHours(s) ? "paused" : s.open ? "open" : "other";
 
-/** Abertas, sem horário informado e fechadas pelo horário (cada grupo na ordem em que veio) */
-export function groupByOpen<T extends { open: boolean; openLabel: string }>(stores: readonly T[]) {
+/** Depois de "Aberta agora": "até 22:00" ou "24 horas", sem repetir o "Aberto" do rótulo */
+export const untilText = (openLabel: string) => openLabel.replace(/^Aberto /, "");
+
+/** Aberta e recebendo pedidos: é o que "aberta agora" quer dizer nas listas (a loja pode pausar os pedidos) */
+export const openNow = (s: { open: boolean; paused?: boolean }) => s.open && !s.paused;
+
+/** "Aberta" | "Pedidos pausados" | "Fechada" | "Horário não informado" (rótulo curto das listas) */
+export const openWord = (s: { open: boolean; openLabel: string; paused?: boolean }) =>
+  s.paused && !closedByHours(s) ? "Pedidos pausados" : s.open ? "Aberta" : unknownHours(s) ? "Horário não informado" : "Fechada";
+
+/** Abertas, sem horário informado, com os pedidos pausados e fechadas pelo horário (cada grupo na ordem em que veio) */
+export function groupByOpen<T extends { open: boolean; openLabel: string; paused?: boolean }>(stores: readonly T[]) {
   return {
-    open: stores.filter((s) => s.open),
-    unknown: stores.filter(unknownHours),
+    open: stores.filter(openNow),
+    unknown: stores.filter((s) => unknownHours(s) && !s.paused),
+    paused: stores.filter((s) => s.paused && !closedByHours(s)),
     closed: stores.filter(closedByHours),
   };
 }

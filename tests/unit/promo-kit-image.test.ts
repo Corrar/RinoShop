@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { kitImage } from "@/lib/promo-kit-image";
 
-const store = { name: "Lava Rápido do Zé", slug: "lava-rapido", brandColor: "#1D4ED8", logoUrl: null, kind: "service" as const };
+const store = { name: "Lava Rápido do Zé", slug: "lava-rapido", brandColor: "#1D4ED8", logoUrl: null, kind: "service" as const, onRequest: false };
 
 async function png(piece: "cartaz" | "status", over: Partial<typeof store> = {}) {
   const res = await kitImage(piece, { ...store, ...over }, "https://vitraa.com.br");
@@ -48,6 +48,11 @@ describe("imagens do kit", () => {
     expect([meta.width, meta.height]).toEqual([1240, 1754]);
     const { data } = await sharp(buf).extract({ left: 0, top: 1700, width: 60, height: 40 }).raw().toBuffer({ resolveWithObject: true });
     expect(Math.min(...data)).toBeGreaterThan(240);
+  }, 30_000);
+
+  it("sob consulta: o cartaz convida a mandar a lista, como o texto da tela", async () => {
+    const [plain, list] = [await png("cartaz", { kind: "retail" as never }), await png("cartaz", { kind: "retail" as never, onRequest: true })];
+    expect(list.buf.equals(plain.buf)).toBe(false);
   }, 30_000);
 
   it("nome longo, cor inválida e loja sem logo não quebram a imagem", async () => {

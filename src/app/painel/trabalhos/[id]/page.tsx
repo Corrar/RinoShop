@@ -15,7 +15,7 @@ export default async function EditPortfolioItemPage(props: PageProps<"/painel/tr
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <BigHeader eyebrow={isService ? "Trabalhos realizados" : "Galeria"} title="Editar trabalho" />
-      <PortfolioForm item={toFormItem(row)} products={products} health={health} isService={isService} />
+      <PortfolioForm item={toFormItem(row)} products={products} health={health} isService={isService} storeSlug={store.slug} />
     </div>
   );
 }

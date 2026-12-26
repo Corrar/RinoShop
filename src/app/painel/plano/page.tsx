@@ -20,6 +20,7 @@ import { SubscribeButton } from "./subscribe-button";
 import { isAndroidApp } from "@/lib/app-mode-server";
 import { AppUnavailable } from "@/components/painel/app-unavailable";
 import { planPageView } from "@/lib/painel-app-mode";
+import { freePlanConfirm } from "@/lib/plan-rules";
 
 export const metadata: Metadata = { title: "Plano" };
 
@@ -61,7 +62,7 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
   const statusTone = !billing || subStatus === "ACTIVE" || subStatus === "FREE" ? "ok" : subStatus === "TRIAL" ? "wait" : "bad";
 
   return (
-    <div className="grid gap-6 sm:gap-8">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
       <BigHeader
         eyebrow="Acompanhar"
         title="Seu plano"
@@ -77,7 +78,9 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
             <p className="mt-1 text-[14px] leading-snug text-fg-2">Sua loja volta a aparecer para os clientes, com os limites desse plano.</p>
           </div>
           <div className="sm:w-[260px]">
-            <SubscribeButton action={subscribeToPlan.bind(null, offerFree.id)}>Mudar para o plano {offerFree.name}</SubscribeButton>
+            <SubscribeButton action={subscribeToPlan.bind(null, offerFree.id)} confirm={freePlanConfirm(sub, now)}>
+              Mudar para o plano {offerFree.name}
+            </SubscribeButton>
           </div>
         </section>
       )}
@@ -215,7 +218,11 @@ export default async function PlanoPage({ searchParams }: PageProps<"/painel/pla
                       Disponível após o lançamento
                     </span>
                   ) : (
-                    <SubscribeButton action={subscribeToPlan.bind(null, plan.id)} onDark={dark}>
+                    <SubscribeButton
+                      action={subscribeToPlan.bind(null, plan.id)}
+                      onDark={dark}
+                      confirm={plan.priceMonthly > 0 ? null : freePlanConfirm(sub, now)}
+                    >
                       {plan.priceMonthly > 0 ? `Assinar por ${money(plan.priceMonthly)}/mês` : "Mudar para o grátis"}
                     </SubscribeButton>
                   )}

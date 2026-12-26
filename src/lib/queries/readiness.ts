@@ -1,8 +1,9 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { activationMessage, checklistItems, isStalled, type ReadinessCounts } from "@/lib/store-readiness";
+import { CONTACT_REFS } from "@/lib/constants";
 import { whatsappLink } from "@/lib/utils";
-import { activeCouponWhere } from "@/lib/queries/public";
+import { validCouponWhere } from "@/lib/queries/public";
 
 /**
  * Contagens do checklist "Sua loja pronta para vender" para várias lojas de uma vez
@@ -14,8 +15,8 @@ export async function readinessCounts(storeIds: string[], now = new Date()): Pro
   const [products, photos, coupons, kit, qr, vehicles] = await Promise.all([
     db.product.groupBy({ ...byStore, where: { ...where, available: true } }),
     db.product.groupBy({ ...byStore, where: { ...where, available: true, imageUrl: { not: null } } }),
-    // só cupom que o cliente consegue usar hoje (ativo, no prazo e com unidades)
-    db.coupon.groupBy({ ...byStore, where: { ...where, ...activeCouponWhere(now) } }),
+    // só cupom que vale hoje (ativo, no prazo e com unidades)
+    db.coupon.groupBy({ ...byStore, where: { ...where, ...validCouponWhere(now) } }),
     // divulgou: baixou ou compartilhou o kit, ou alguém já chegou pelo QR code
     // (índice storeId+type+source: não varre as visitas comuns)
     db.storeEvent.groupBy({ ...byStore, where: { ...where, type: "KIT_SHARE" } }),
@@ -70,16 +71,18 @@ export async function activationRows(now = new Date()) {
     },
   });
   const ids = stores.map((s) => s.id);
-  const garages = stores.filter((s) => s.sellsVehicles).map((s) => s.id);
-  const [counts, orders, contacts] = await Promise.all([
+  const byContact = stores.filter((s) => s.sellsVehicles || s.catalogOnRequest).map((s) => s.id);
+  const [counts, orders, quotes, contacts] = await Promise.all([
     readinessCounts(ids, now),
     db.order.groupBy({ by: ["storeId"], where: { storeId: { in: ids }, status: { not: "CANCELLED" } }, _count: { _all: true }, _max: { createdAt: true } }),
-    // garagem não recebe pedido: quem mostra que ela está viva são os contatos
-    garages.length
-      ? db.storeEvent.groupBy({ by: ["storeId"], where: { storeId: { in: garages }, type: { in: ["WHATSAPP_CLICK", "PHONE_CLICK"] } }, _max: { createdAt: true } })
+    db.quote.groupBy({ by: ["storeId"], where: { storeId: { in: ids } }, _max: { createdAt: true } }),
+    // garagem e produtos sob consulta quase não recebem pedido: quem mostra que a loja está viva são os contatos
+    byContact.length
+      ? db.storeEvent.groupBy({ by: ["storeId"], where: { storeId: { in: byContact }, type: { in: ["WHATSAPP_CLICK", "PHONE_CLICK"] }, ...CONTACT_REFS }, _max: { createdAt: true } })
       : [],
   ]);
-  const contactOf = new Map(contacts.map((r) => [r.storeId, r._max.createdAt]));
+  const lastOf = (list: { storeId: string; _max: { createdAt: Date | null } }[]) => new Map(list.map((r) => [r.storeId, r._max.createdAt]));
+  const [quoteOf, contactOf] = [lastOf(quotes), lastOf(contacts)];
   const orderOf = new Map(orders.map((r) => [r.storeId, r]));
   const rows = stores.map((s) => {
     const checklist = checklistItems(s, counts.get(s.id) ?? { products: 0, withPhoto: 0, coupons: 0, shared: false });
@@ -95,7 +98,7 @@ export async function activationRows(now = new Date()) {
       checklist,
       orders: o?._count._all ?? 0,
       lastOrderAt,
-      stalled: isStalled(lastOrderAt, now) && isStalled(contactOf.get(s.id) ?? null, now),
+      stalled: [lastOrderAt, quoteOf.get(s.id), contactOf.get(s.id)].every((at) => isStalled(at ?? null, now)),
       whatsappHref: whatsappLink(s.whatsapp, activationMessage(s.name, checklist.items, s.sellsVehicles)),
     };
   });

@@ -3,13 +3,41 @@
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { orderNumber, orderStatusLabel } from "@/lib/constants";
+import { orderNumber } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { date } from "@/lib/format";
 import { DEFAULT_ZONE } from "@/lib/store-zone";
 import { estimateText } from "@/lib/price-type";
 import { useLocalStore } from "@/components/site/cart/local-store";
-import { myOrdersStore, trackingHref } from "@/components/site/cart/my-orders";
+import { myOrdersStore, trackingHref, type LocalOrder } from "@/components/site/cart/my-orders";
+import { useAccountId } from "@/components/site/account-context";
+import { followOrders, orderNowText, type OrderNow, type OrdersNow } from "@/components/site/order-live";
+
+/**
+ * Pedido com login (account) fica fora: num celular dividido, quem entra depois não vê o de quem saiu.
+ * O feito sem login por quem entrou depois (owner) só aparece para ela. viewer: a conta de agora (null = sem login)
+ */
+export const deviceOrders = (all: readonly LocalOrder[], exclude: readonly string[], viewer: string | null = null) =>
+  all.filter((o) => !o.account && (!o.owner || o.owner === viewer) && !exclude.includes(o.id));
+
+/** Removido do histórico sai do aparelho também: o feito sem conta e guardado nela depois voltaria nesta lista */
+export const forgetOrders = (ids: readonly string[]) => myOrdersStore.set((prev) => prev.filter((o) => !ids.includes(o.id)));
+
+/** Feito sem conta e guardado nela depois: no aparelho também passa a ser da conta, e some da lista quando ela sai */
+export function linkOrders(ids: readonly string[], account: string) {
+  const loose = (o: LocalOrder) => !o.account && ids.includes(o.id);
+  if (myOrdersStore.get().some(loose)) myOrdersStore.set((prev) => prev.map((o) => (loose(o) ? { ...o, account } : o)));
+}
+
+/** Marca neste aparelho os pedidos que o servidor já mostrou na conta de quem está usando */
+export function LinkOrders({ ids }: { ids: string[] }) {
+  const account = useAccountId();
+  const key = ids.join(",");
+  useEffect(() => {
+    if (account && key) linkOrders(key.split(","), account);
+  }, [account, key]);
+  return null;
+}
 
 /**
  * Pedidos feitos neste aparelho (sem conta): links de acompanhamento guardados localmente.
@@ -26,14 +54,12 @@ export function LocalOrders({
   empty?: ReactNode;
   after?: ReactNode;
 }) {
-  const all = useLocalStore(myOrdersStore);
-  const skip = new Set(exclude);
-  const list = all.filter((o) => !skip.has(o.id));
+  const list = deviceOrders(useLocalStore(myOrdersStore), exclude, useAccountId());
   const status = useOrderStatuses(list);
   if (!list.length) return <>{empty ?? null}</>;
   return (
     <>
-      <section className="grid gap-2" aria-label={title ?? "Pedidos neste aparelho"}>
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label={title ?? "Pedidos neste aparelho"}>
         {title && <h2 className="px-1 text-[13px] sm:text-[14px] font-semibold text-fg-2">{title}</h2>}
         <ul className="rise divide-y divide-line overflow-hidden rounded-[20px] sm:rounded-[26px] bg-card shadow-float" style={{ "--d": 1 } as CSSProperties}>
           {list.map((o) => (
@@ -45,7 +71,7 @@ export function LocalOrders({
                 <span className="grid size-10 sm:size-[46px] shrink-0 place-items-center rounded-full bg-sunken text-[12px] sm:text-[12.5px] font-bold tabular-nums text-ink">
                   {orderNumber(o.number).slice(1)}
                 </span>
-                <span className="grid min-w-0 flex-1 leading-tight">
+                <span className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 leading-tight">
                   <span className="flex items-baseline justify-between gap-3">
                     <b className="min-w-0 truncate text-[14px] sm:text-[15.5px] font-semibold text-ink">{o.storeName}</b>
                     <span className="shrink-0 text-[14px] sm:text-[15px] font-semibold tabular-nums text-ink">{estimateText(o.total, o.estimate ?? null, true)}</span>
@@ -54,20 +80,7 @@ export function LocalOrders({
                     <span className="truncate">
                       {orderNumber(o.number)} · {date(new Date(o.createdAt), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: o.tz ?? DEFAULT_ZONE })}
                     </span>
-                    {status[o.id] && (
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
-                          status[o.id].status === "CANCELLED"
-                            ? "bg-coral-soft text-coral"
-                            : status[o.id].status === "COMPLETED"
-                              ? "bg-sunken text-fg-2"
-                              : "bg-mint-soft text-mint",
-                        )}
-                      >
-                        {orderStatusLabel(status[o.id].status, status[o.id].mode, status[o.id].service, Boolean(status[o.id].leadTimeDays), Boolean(status[o.id].scheduledSlot))}
-                      </span>
-                    )}
+                    <StatusPill now={status[o.id]} />
                   </small>
                 </span>
                 <ChevronRight className="size-[18px] sm:size-5 shrink-0 text-fg-3" />
@@ -81,30 +94,32 @@ export function LocalOrders({
   );
 }
 
-type Status = { status: string; mode: string | null; leadTimeDays?: number | null; scheduledSlot?: string | null; service?: boolean };
+function StatusPill({ now }: { now: OrderNow | undefined }) {
+  // sem rede ou pedido apagado: a linha fica sem status
+  if (!now) return null;
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
+        now.status === "CANCELLED" ? "bg-coral-soft text-coral" : now.status === "COMPLETED" ? "bg-sunken text-fg-2" : "bg-mint-soft text-mint",
+      )}
+    >
+      {orderNowText(now)}
+    </span>
+  );
+}
 
-/** Status de agora dos pedidos do aparelho (os mais recentes), pelo mesmo link de acompanhamento */
-function useOrderStatuses(list: { id: string; token: string }[]) {
-  const [map, setMap] = useState<Record<string, Status>>({});
-  const key = list
-    .slice(0, 10)
-    .map((o) => `${o.id}:${o.token}`)
-    .join(",");
+/** Status de agora dos pedidos do aparelho, pelo mesmo link de acompanhamento */
+function useOrderStatuses(list: { id: string; token: string }[]): OrdersNow {
+  const [map, setMap] = useState<OrdersNow>({});
+  const key = list.map((o) => `${o.id}:${o.token}`).join(",");
   useEffect(() => {
     if (!key) return;
-    const ctrl = new AbortController();
-    for (const pair of key.split(",")) {
-      const [id, token] = pair.split(":");
-      fetch(`/api/pedido/${id}?t=${encodeURIComponent(token)}`, { cache: "no-store", signal: ctrl.signal })
-        .then((r) => (r.ok ? (r.json() as Promise<Status>) : null))
-        .then((s) => {
-          if (s?.status) setMap((m) => ({ ...m, [id]: { status: s.status, mode: s.mode ?? null, leadTimeDays: s.leadTimeDays ?? null, scheduledSlot: s.scheduledSlot ?? null, service: s.service } }));
-        })
-        .catch(() => {
-          /* sem rede ou pedido apagado: a linha fica sem status */
-        });
-    }
-    return () => ctrl.abort();
+    const pairs = key.split(",").map((pair) => pair.split(":"));
+    return followOrders(
+      pairs.map(([id, token]) => ({ id, token })),
+      (now) => setMap((m) => ({ ...m, ...now })),
+    );
   }, [key]);
   return map;
 }

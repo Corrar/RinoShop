@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ReactNode } from "react";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
+import { cutText } from "@/lib/cut-text";
 import { emojiAssetKey } from "@/lib/emoji-assets";
 import { siteUrl } from "@/lib/site";
 import { oneLine } from "@/lib/multiline";
@@ -113,7 +114,7 @@ export async function remoteImage(url: string | null | undefined): Promise<Buffe
 /** Corta texto longo com reticências (o renderizador não faz line-clamp) */
 export function clip(text: string, max: number) {
   const t = oneLine(text).replace(/\s+/g, " ");
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 export async function ogResponse(node: ReactNode) {

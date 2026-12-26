@@ -23,6 +23,8 @@ export type PlanValue = {
   sortOrder: number;
 };
 
+const LIST = "/admin/planos";
+
 /** Editor da lista de benefícios (inputs "features" repetidos) */
 function FeaturesEditor({ initial }: { initial: string[] }) {
   const [items, setItems] = useState(() => (initial.length ? initial : [""]).map((v, i) => ({ id: i, v })));
@@ -70,7 +72,7 @@ export function PlanForm({ action, plan }: { action: FormAction; plan?: PlanValu
   // após criar um plano o form é resetado; o editor de benefícios (controlado) também
   const [version, setVersion] = useState(0);
   return (
-    <ActionForm action={action} className="grid grid-cols-1 gap-3.5" key={plan?.id ?? "new"} onSuccess={() => setVersion((v) => v + 1)}>
+    <ActionForm action={action} className="grid grid-cols-1 gap-3.5" key={plan?.id ?? "new"} onSuccess={() => setVersion((v) => v + 1)} goTo={plan ? LIST : undefined}>
       {(state) => (
         <>
           {plan && <input type="hidden" name="id" value={plan.id} />}
@@ -107,7 +109,7 @@ export function PlanForm({ action, plan }: { action: FormAction; plan?: PlanValu
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <SubmitButton pendingText="Salvando…">{plan ? "Salvar plano" : "Criar plano"}</SubmitButton>
             {plan && (
-              <Link href="/admin/planos" className="px-3 text-[13px] text-fg-3 hover:text-fg">
+              <Link href={LIST} scroll={false} className="px-3 text-[13px] text-fg-3 hover:text-fg">
                 Cancelar
               </Link>
             )}

@@ -87,6 +87,16 @@ describe("vehicleInput", () => {
     expect(r.data.images).toHaveLength(3);
   });
 
+  it("descrição de 2000 com linhas passa: o navegador manda cada Enter como dois caracteres", () => {
+    const typed = `${"a".repeat(99)}\n`.repeat(19) + "b".repeat(100);
+    expect(typed).toHaveLength(2000);
+    const r = parse({ description: typed.replace(/\n/g, "\r\n") });
+    expect(r.success && r.data.description).toBe(typed);
+    expect(errorAt({ description: `${typed}c` }, "description")).toBe("Use no máximo 2000 caracteres.");
+    const none = parse({ description: undefined });
+    expect(none.success && none.data.description).toBe("");
+  });
+
   it("obrigatórios: marca, modelo e pelo menos uma foto; o resto pode faltar", () => {
     expect(errorAt({ brand: " " }, "brand")).toBeTruthy();
     expect(errorAt({ model: "" }, "model")).toBeTruthy();
@@ -235,7 +245,7 @@ describe("filterVehicles", () => {
 
 describe("compartilhar um veículo", () => {
   it("vendido diz Vendido, sem fingir que está a combinar", () => {
-    expect(vehicleShareText({ title: "Fiat Uno", year: "2015", price: 2_000_000, status: "AVAILABLE" }, "Garagem Silva")).toBe("Fiat Uno 2015 · R$ 20.000 na Garagem Silva".replace("R$ ", "R$\u00a0"));
-    expect(vehicleShareText({ title: "Fiat Uno", year: "", price: null, status: "SOLD" }, "Garagem Silva")).toBe("Fiat Uno · Vendido na Garagem Silva");
+    expect(vehicleShareText({ title: "Fiat Uno", year: "2015", price: 2_000_000, status: "AVAILABLE" }, "Garagem Silva")).toBe("Fiat Uno 2015 · R$ 20.000 · Garagem Silva".replace("R$ ", "R$\u00a0"));
+    expect(vehicleShareText({ title: "Fiat Uno", year: "", price: null, status: "SOLD" }, "Garagem Silva")).toBe("Fiat Uno · Vendido · Garagem Silva");
   });
 });

@@ -105,6 +105,7 @@ async function openStore(storeId: string) {
       pausedUntil: true,
       category: { select: { slug: true } },
       products: { where: { available: true }, select: { priceType: true } },
+      _count: { select: { products: true } },
     },
   });
   if (!s) throw new QuoteError("Esta loja não está disponível agora.");
@@ -117,6 +118,7 @@ async function openStore(storeId: string) {
     catalogOnRequest: s.catalogOnRequest,
     sellsVehicles: s.sellsVehicles,
     priceTypes: s.products.map((p) => p.priceType),
+    hasProducts: s._count.products > 0,
   });
   if (!ok) throw new QuoteError("Esta loja não recebe pedido de orçamento pelo app. Atualize a página.");
   if (!acceptingNow(s)) throw new QuoteError("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
@@ -252,7 +254,7 @@ export async function getTrackedQuote(id: string, token: string | null | undefin
       customerName: true,
       createdAt: true,
       photos: photoIds,
-      store: { select: { slug: true, name: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, deletedAt: true } },
+      store: { select: { slug: true, name: true, logoUrl: true, brandColor: true, state: true, whatsapp: true, phone: true, deletedAt: true } },
     },
   });
   if (!q || !isCustomer(q, token, viewerId)) return null;
@@ -269,7 +271,7 @@ export const listMyQuotes = (userId: string) =>
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: 30,
-    select: { id: true, status: true, text: true, priceMin: true, priceMax: true, createdAt: true, store: { select: { name: true, logoUrl: true, brandColor: true } } },
+    select: { id: true, status: true, text: true, priceMin: true, priceMax: true, createdAt: true, store: { select: { name: true, logoUrl: true, brandColor: true, state: true } } },
   });
 
 async function customerQuote(id: string, token: string | null, viewerId: string | null) {

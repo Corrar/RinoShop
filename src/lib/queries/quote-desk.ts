@@ -48,9 +48,10 @@ type OfferStore = {
 
 /** null = o botão aparece. A regra é a de acceptsQuotes, a mesma da página da loja e do envio; aqui só se descobre o motivo */
 export async function quoteButtonOff(store: OfferStore): Promise<QuoteButtonOff | null> {
-  const [extra, items] = await Promise.all([
+  const [extra, items, total] = await Promise.all([
     store.extraCategoryId ? db.category.findUnique({ where: { id: store.extraCategoryId }, select: { slug: true } }) : null,
     db.product.findMany({ where: { storeId: store.id, available: true }, distinct: ["priceType"], select: { priceType: true } }),
+    db.product.count({ where: { storeId: store.id } }),
   ]);
   const s = {
     kind: storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }),
@@ -60,10 +61,11 @@ export async function quoteButtonOff(store: OfferStore): Promise<QuoteButtonOff 
     catalogOnRequest: store.catalogOnRequest,
     sellsVehicles: store.sellsVehicles,
     priceTypes: items.map((p) => p.priceType),
+    hasProducts: total > 0,
   };
   if (acceptsQuotes(s)) return acceptingNow(store) ? null : "paused";
   if (isDiscreetStore(s)) return "health";
   if (s.catalogOnRequest) return "onRequest";
-  if (!s.priceTypes.length) return "vehicles";
+  if (!s.priceTypes.length) return s.sellsVehicles ? "vehicles" : "products";
   return s.kind === "service" ? "fixedPrices" : "products";
 }

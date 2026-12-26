@@ -43,6 +43,9 @@ function EraseButton({ id, role, compact }: { id: string; role: string; compact?
   );
 }
 
+/** quem tem loja leva a loja junto: ela sai do app na hora (ver visibleStoreWhere) */
+const deactivateConfirm = (stores: number) => (stores > 0 ? "Desativar a conta? A loja também sai do app." : "Desativar conta?");
+
 export default async function UsersPage({ searchParams }: PageProps<"/admin/usuarios">) {
   const params = await searchParams;
   const me = await requireAdmin();
@@ -129,7 +132,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                         </ActionForm>
                         {u.active && u.role !== "ADMIN" && <AccessLinkButton userId={u.id} action={accessLinkFor} variant="secondary" label="Gerar link de acesso" />}
                         {u.active ? (
-                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
+                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm={deactivateConfirm(u._count.stores)} confirmLabel="Desativar">
                             Desativar conta
                           </ActionButton>
                         ) : (
@@ -194,27 +197,27 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                         </ActionForm>
                       )}
                     </td>
-                    <td className="whitespace-nowrap text-[12.5px] text-fg-2">
-                      {u._count.stores > 0 && <span className="mr-2">{u._count.stores} loja(s)</span>}
-                      <span className="text-fg-3">
+                    <td className="text-[12.5px] text-fg-2">
+                      {u._count.stores > 0 && <span className="mr-2 inline-block whitespace-nowrap">{u._count.stores} loja(s)</span>}
+                      <span className="inline-block whitespace-nowrap text-fg-3">
                         {u._count.reviews} aval. · {u._count.favorites} fav.
                       </span>
                     </td>
                     <td className="hidden whitespace-nowrap text-[12.5px] text-fg-3 2xl:table-cell">{date(u.createdAt)}</td>
                     <td>{erased ? <Badge tone="danger">Excluída</Badge> : u.active ? <Badge tone="mint">Ativo</Badge> : <Badge tone="danger">Inativo</Badge>}</td>
-                    <td className="whitespace-nowrap text-right">
+                    <td className="text-right">
                       {self || erased ? (
                         <span className="text-[12px] text-fg-3">—</span>
                       ) : u.active ? (
-                        <div className="flex justify-end gap-1">
+                        <div className="flex flex-wrap justify-end gap-1">
                           {u.role !== "ADMIN" && <AccessLinkButton userId={u.id} action={accessLinkFor} />}
-                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm="Desativar conta?" confirmLabel="Desativar">
+                          <ActionButton action={setUserActive} fields={{ id: u.id, active: "false" }} variant="ghost" confirm={deactivateConfirm(u._count.stores)} confirmLabel="Desativar">
                             Desativar
                           </ActionButton>
                           {u.role !== "ADMIN" && <EraseButton id={u.id} role={u.role} compact />}
                         </div>
                       ) : (
-                        <div className="flex justify-end gap-1">
+                        <div className="flex flex-wrap justify-end gap-1">
                           <ActionButton action={setUserActive} fields={{ id: u.id, active: "true" }} variant="secondary">
                             Reativar
                           </ActionButton>

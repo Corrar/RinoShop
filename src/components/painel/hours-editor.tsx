@@ -47,6 +47,9 @@ export function HoursEditor({
     onChange(next);
   };
 
+  // semana toda "Fechado" não fecha a loja: sem horário nenhum, vale só a chave de receber pedidos
+  const anyDay = ORDER.some((d) => value[String(d)]?.length);
+
   const chip = "inline-flex h-10 items-center gap-1.5 rounded-full bg-sunken px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-raised active:scale-[.98]";
 
   return (
@@ -92,7 +95,8 @@ export function HoursEditor({
                     onClick={() => setEditing(editingDay ? null : d)}
                     className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    <span className="min-w-0 flex-1 text-[15.5px] font-semibold text-ink">{day}</span>
+                    {/* sem min-w-0: o nome do dia não quebra no meio, quem cede espaço são os horários */}
+                    <span className="flex-1 text-[15.5px] font-semibold text-ink">{day}</span>
                     <span className={cn("max-w-[60%] text-right text-[14.5px] leading-snug tabular-nums", wrong ? "font-semibold text-danger" : "text-fg-2 group-hover:text-ink")}>
                       {wrong ? "Corrija o horário" : slotText(slots)}
                     </span>
@@ -171,6 +175,11 @@ export function HoursEditor({
           );
         })}
       </ul>
+      {!anyDay && (
+        <p role="status" className="rounded-[14px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-fg">
+          Sem nenhum dia ligado, os clientes veem “Horário não informado” e a loja continua recebendo pedidos. Para parar por uns dias, use Pausar em Pedidos.
+        </p>
+      )}
       <p className="border-t border-line pt-3.5 text-[13px] leading-snug text-fg-2">
         Fecha depois da meia-noite? Coloque, por exemplo, 18:00 até 00:30. O app entende que vira a madrugada.
       </p>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { ownerStoreStatus, storeCanUseAi, takeAiBudget } from "@/lib/ai-budget-server";
+import { ownerStoreKind, ownerStoreStatus, storeCanUseAi, takeAiBudget } from "@/lib/ai-budget-server";
+import { importSection } from "@/lib/product-import";
 import { readProducts } from "@/lib/product-photo/agent";
 import { handlePhotoRequest } from "@/lib/product-photo/handle";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
@@ -31,7 +32,8 @@ export async function POST(request: Request) {
       limit: (userId, photos) => takeAiBudget("product-photo", userId, { perHour: 10, perDay: dailyLimit() }, photos),
       // mesma regra do envio de fotos: loja recusada, suspensa ou excluída não usa
       active: async (userId) => storeCanUseAi(await ownerStoreStatus(userId)),
-      ask: (images, signal) => readProducts(images, undefined, signal),
+      // sem seção na foto, vale o mesmo nome da planilha e do formulário
+      ask: async (images, signal) => readProducts(images, undefined, signal, importSection(await ownerStoreKind(user!.id))),
     },
   );
   return NextResponse.json(r.json, { status: r.status });

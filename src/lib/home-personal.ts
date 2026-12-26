@@ -1,14 +1,13 @@
 import "server-only";
 import { storeZone } from "@/lib/store-zone";
-import { slotText } from "@/lib/preferred-slot";
-import { isScheduled } from "@/lib/scheduled-order";
+import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { db } from "@/lib/db";
 import { listingStoreWhere } from "@/lib/city";
 import { readOrderItems } from "@/lib/orders";
 import { storeCardSelectFull, toStoreCard, type StoreCardData } from "@/lib/queries/public";
 import type { ServedCity } from "@/lib/served-cities";
 import { storeKindOf } from "@/lib/verticals";
-import { itemsSummary, liveOrders, pickReorders } from "@/lib/home-personal-rules";
+import { itemsSummary, liveOrders, pickReorders, scheduledAhead } from "@/lib/home-personal-rules";
 
 /**
  * Início personalizado (com login): pedido em andamento e "Peça de novo".
@@ -26,6 +25,8 @@ export type HomeLiveOrder = {
   leadTimeDays: number | null;
   /** pedido agendado: "amanhã, às 18:30" */
   scheduledWhen: string | null;
+  /** agendado que ainda espera a hora: "Agendado" vira "Em preparo" perto dela */
+  scheduledAhead: boolean;
   /** loja de serviço: atendimento no lugar de entrega e retirada */
   service: boolean;
   store: { name: string; logoUrl: string | null; brandColor: string | null };
@@ -48,6 +49,7 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       leadTimeDays: true,
       preferredSlot: true,
       slotMinutes: true,
+      professionalName: true,
       createdAt: true,
       items: true,
       store: { select: { name: true, logoUrl: true, brandColor: true, state: true, offersServices: true, category: { select: { slug: true } } } },
@@ -70,7 +72,8 @@ export async function getHomePersonal(userId: string, city: ServedCity, now = ne
       status: o.status,
       mode: o.mode,
       leadTimeDays: o.leadTimeDays,
-      scheduledWhen: isScheduled(o) ? slotText(o.preferredSlot, now, { tz: o.tz }) : null,
+      scheduledWhen: isTimedSlot(o.preferredSlot) ? orderSlotText(o, now) : null,
+      scheduledAhead: scheduledAhead(o, now),
       service: storeKindOf({ categorySlug: o.store.category?.slug, offersServices: o.store.offersServices }) === "service",
       store: o.store,
     })),

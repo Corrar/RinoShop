@@ -40,7 +40,23 @@ function contrast(a: string, b: string): number {
 }
 
 // superfícies e textos que precisam de outro valor no escuro
-const FLIPPED = ["bg", "side", "card", "sunken", "raised", "hover", "line", "line-2", "fg", "fg-2", "fg-3", "muted", "ink", "on-ink", "coral", "coral-soft", "mint", "mint-soft", "bone", "danger"];
+const FLIPPED = [
+  "bg", "side", "card", "sunken", "raised", "hover", "line", "line-2", "fg", "fg-2", "fg-3", "muted", "ink", "on-ink",
+  "coral", "coral-soft", "coral-deep", "mint", "mint-soft", "mint-deep", "bone", "danger", "danger-deep",
+  "amber-soft", "amber-deep", "ember-soft", "ember-deep", "lavender", "lavender-soft", "lavender-deep", "sky-deep", "pink-deep", "rating",
+];
+/** cor do botão cheio (texto branco em cima): --background-color-*, separada da cor do texto */
+function fills(block: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of block.matchAll(/--background-color-([a-z0-9-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+/** cor `fg` com opacidade `a` sobre `bg` */
+function mix(fg: string, bg: string, a: number): string {
+  const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [f, b] = [ch(fg), ch(bg)];
+  return `#${f.map((v, i) => Math.round(v * a + b[i] * (1 - a)).toString(16).padStart(2, "0")).join("")}`;
+}
 
 describe("tokens do modo escuro", () => {
   it("existe uma cor para texto sobre o fundo ink (botões pretos)", () => {
@@ -63,13 +79,45 @@ describe("tokens do modo escuro", () => {
     for (const fg of ["fg-2", "fg-3"]) expect(contrast(dark[fg], dark.sunken), `${fg} sobre sunken`).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("dicas e textos de apoio passam no AA também no claro, nas três superfícies", () => {
+    for (const fg of ["fg", "fg-2", "fg-3", "muted", "ink"])
+      for (const bg of ["bg", "card", "sunken"]) expect(contrast(light[fg], light[bg]), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("botões pretos viram claros com texto escuro legível", () => {
     expect(contrast(dark["on-ink"], dark.ink)).toBeGreaterThanOrEqual(7);
     expect(contrast(light["on-ink"], light.ink)).toBeGreaterThanOrEqual(7);
   });
 
-  it("botão coral com texto branco segue legível (texto grande/negrito, 3:1)", () => {
-    expect(contrast("#ffffff", dark.coral)).toBeGreaterThanOrEqual(3);
+  it("botão coral e verde com texto branco passa no AA nos dois temas (o fundo do botão tem cor própria)", () => {
+    const [l, d, at] = [fills(blockAfter(css.indexOf("@theme {"))), fills(blockAfter(darkAt)), fills(blockAfter(css.indexOf(".theme-light")))];
+    for (const c of ["coral", "mint"]) {
+      for (const [name, set] of [["claro", l], ["escuro", d]] as const) expect(contrast("#ffffff", set[c]), `branco sobre ${c} (${name})`).toBeGreaterThanOrEqual(4.5);
+      // o botão ainda se destaca do cartão escuro (3:1, regra de componente)
+      expect(contrast(d[c], dark.card), `${c} sobre o cartão escuro`).toBeGreaterThanOrEqual(3);
+      expect(at[c], `.theme-light --background-color-${c}`).toBe(l[c]);
+    }
+  });
+
+  it("avisos coloridos: o texto passa no AA sobre o próprio fundo suave, no claro e no escuro", () => {
+    for (const [name, t] of [["claro", light], ["escuro", dark]] as const) {
+      const ok = (fg: string, bg: string, what: string) => expect(contrast(fg, bg), `${what} (${name})`).toBeGreaterThanOrEqual(4.5);
+      for (const c of ["coral", "mint", "amber", "lavender", "ember"]) {
+        ok(t.fg, t[`${c}-soft`], `fg sobre ${c}-soft`);
+        ok(t.ink, t[`${c}-soft`], `ink sobre ${c}-soft`);
+        ok(t[`${c}-deep`], t[`${c}-soft`], `${c}-deep sobre ${c}-soft`);
+      }
+      for (const c of ["coral", "mint", "lavender"]) ok(t[c], t[`${c}-soft`], `${c} sobre ${c}-soft`);
+      for (const c of ["coral-deep", "mint-deep", "amber-deep", "lavender-deep", "danger-deep", "sky-deep", "pink-deep"])
+        for (const bg of ["bg", "card", "sunken"]) ok(t[c], t[bg], `${c} sobre ${bg}`);
+      ok(t["danger-deep"], mix(t.danger, t.card, 0.15), "danger-deep sobre danger/15");
+      ok(t["danger-deep"], mix(t.danger, t.bg, 0.15), "danger-deep sobre danger/15 no fundo da página");
+      // etiquetas (Badge) com 15% da cor
+      const base = { ...light, ...t };
+      ok(t["lavender-deep"], mix(base.lavender, t.card, 0.15), "lavender-deep sobre lavender/15");
+      ok(t["sky-deep"], mix(base.sky, t.card, 0.15), "sky-deep sobre sky/15");
+      ok(t["pink-deep"], mix(base.pink, t.card, 0.15), "pink-deep sobre pink/15");
+    }
   });
 
   it("o tema do celular sozinho não deixa o app escuro (claro é o padrão)", () => {
@@ -110,6 +158,52 @@ describe("classes que quebrariam no escuro", () => {
         if (solidInk.test(s) && white.test(s)) bad.push(`${f.split("/src/")[1]}: ${s.slice(0, 90)}`);
       }
     }
+    expect(bad).toEqual([]);
+  });
+
+  /** telas e desenhos que não trocam com o tema (login sempre claro, mapa, conversa de exemplo do WhatsApp...) */
+  const FIXED = ["/app/(auth)/", "/components/intro/", "/components/site/store/store-map.tsx", "/components/painel/whatsapp-settings-form.tsx"];
+  const swaps = files.filter((f) => !FIXED.some((x) => f.includes(x)));
+
+  it("nenhum fundo claro fixo em aviso ou etiqueta (use amber-soft, lavender-soft, mint-soft, coral-soft)", () => {
+    const bad: string[] = [];
+    for (const f of swaps)
+      for (const m of readFileSync(f, "utf8").matchAll(/(?:^|[\s"'`:])bg-\[(#[0-9a-fA-F]{6})\]/g))
+        if (lum(m[1]) > 0.55) bad.push(`${f.split("/src/")[1]}: ${m[0].trim()}`);
+    expect(bad).toEqual([]);
+  });
+
+  it("nenhum texto com cor escura fixa sobre fundo que troca (use os tons -deep, mint, coral...)", () => {
+    // fundos que ficam iguais nos dois temas: âmbar cheio, WhatsApp e afins
+    const fixedBg = /bg-(?:amber|white|\[#)/;
+    const bad: string[] = [];
+    for (const f of swaps)
+      for (const m of readFileSync(f, "utf8").matchAll(/"([^"\n]*)"|`([^`]*)`/g)) {
+        const s = m[1] ?? m[2] ?? "";
+        const c = s.match(/(?:^|\s)text-\[(#[0-9a-fA-F]{6})\]/)?.[1];
+        if (c && contrast(c, dark.card) < 4.5 && !fixedBg.test(s)) bad.push(`${f.split("/src/")[1]}: ${c}`);
+      }
+    expect(bad).toEqual([]);
+  });
+
+  it("botão cheio não vai para o preto com o mouse em cima: no escuro o texto dele também é escuro (use hover:bg-ink/90)", () => {
+    const bad: string[] = [];
+    for (const f of swaps)
+      for (const m of readFileSync(f, "utf8").matchAll(/"([^"\n]*)"|`([^`]*)`/g)) {
+        const s = m[1] ?? m[2] ?? "";
+        if (/\btext-on-ink\b/.test(s) && /hover:bg-black(?![\w/])/.test(s)) bad.push(f.split("/src/")[1]);
+      }
+    expect(bad).toEqual([]);
+  });
+
+  it("degradê claro fixo leva .theme-light junto: o texto por cima não pode clarear com o tema", () => {
+    const bad: string[] = [];
+    for (const f of swaps)
+      for (const m of readFileSync(f, "utf8").matchAll(/"([^"\n]*)"|`([^`]*)`/g)) {
+        const s = m[1] ?? m[2] ?? "";
+        const stops = s.match(/bg-\[(?:linear|radial)-gradient\(([^\]]*)\)\]/)?.[1].match(/#[0-9a-fA-F]{6}\b/g) ?? [];
+        if (stops.length > 0 && stops.every((c) => lum(c) > 0.55) && !/\btheme-light\b/.test(s)) bad.push(`${f.split("/src/")[1]}: ${stops.join(" ")}`);
+      }
     expect(bad).toEqual([]);
   });
 

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { storeKindOf } from "@/lib/verticals";
 import { SURFACE } from "@/components/painel/surface";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
+import { HISTORY_LIMIT, historyLimitNote } from "@/components/painel/order-format";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { deleteOrderAction } from "@/app/painel/pedidos/actions";
 import { DELETE_ORDER_TEXT } from "@/lib/order-delete";
@@ -26,10 +27,11 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 60) : "";
   const { store } = await requireMerchant();
-  const [orders, newCount, newQuotes] = await Promise.all([searchStoreOrders(store.id, q, 100), countNewOrders(store.id), countNewQuotes(store.id)]);
+  const [orders, newCount, newQuotes] = await Promise.all([searchStoreOrders(store.id, q, HISTORY_LIMIT), countNewOrders(store.id), countNewQuotes(store.id)]);
   // loja de serviço: as mesmas palavras do quadro e da tela do cliente
   const service = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service";
   const modes = service ? SERVICE_MODE : MODE;
+  const cut = historyLimitNote(orders.length, q);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -87,7 +89,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
                 <span className="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-line-2 text-ink max-sm:hidden [&_svg]:size-[18px]">
                   {o.mode === "DELIVERY" ? <Bike /> : o.mode === "PICKUP" ? <StoreIcon /> : <ShoppingBag />}
                 </span>
-                <div className="grid min-w-0 flex-1 gap-0.5">
+                <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-0.5">
                   <p className="flex min-w-0 items-baseline gap-2">
                     <b className="shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
                     <span className="truncate text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{o.customerName}</span>
@@ -130,6 +132,7 @@ export default async function OrderHistoryPage({ searchParams }: PageProps<"/pai
               </li>
             ))}
           </ul>
+          {cut && <p className="px-1 text-[13px] leading-relaxed text-fg-3">{cut}</p>}
         </section>
       )}
     </div>

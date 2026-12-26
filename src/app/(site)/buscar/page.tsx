@@ -4,9 +4,11 @@ import Link from "next/link";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { ChevronRight, Flame, Search, X } from "lucide-react";
+import { openNow } from "@/lib/hours";
 import { getCurrentUser } from "@/lib/auth";
 import {
   applyStoreFilters,
+  cityStoreCards,
   getAllStoreCards,
   getCategories,
   getFavoriteIds,
@@ -14,7 +16,7 @@ import {
   sortStores,
 } from "@/lib/queries/public";
 import { clientIp } from "@/lib/rate-limit";
-import { logSearch, parseIntents, popularSearches, search, type ProductHit, type SearchResult, type StoreHit } from "@/lib/search";
+import { logSearch, parseIntents, popularSearches, search, type ProductHit, type StoreHit } from "@/lib/search";
 import { isSearchFromPerson } from "@/lib/search-popular";
 import { elsewhereCity, storeRequestTerm } from "@/lib/store-request";
 import { cn } from "@/lib/utils";
@@ -28,17 +30,8 @@ import { ProductRow, type ProductRowData } from "@/components/site/discovery/pro
 import { IllustratedEmpty, pillButton } from "@/components/site/discovery/empty";
 import { SearchPending } from "@/components/site/discovery/search-pending";
 import { StoreRequest } from "@/components/site/discovery/store-request";
-import {
-  NO_FILTERS,
-  activeFilterCount,
-  one,
-  readFilters,
-  writeFilters,
-  type DiscoveryFilters,
-} from "@/components/site/discovery/filters";
-
-type Tab = "lojas" | "produtos";
-type Params = DiscoveryFilters & { q: string; categoria: string | null; aba: Tab };
+import { activeFilterCount, one, readFilters, type DiscoveryFilters } from "@/components/site/discovery/filters";
+import { clearHref, emptyView, filterHref, hrefWith, shortTerm, type EmptyView, type Params, type Tab } from "./view";
 
 function readParams(sp: Record<string, string | string[] | undefined>): Params {
   return {
@@ -47,17 +40,6 @@ function readParams(sp: Record<string, string | string[] | undefined>): Params {
     categoria: one(sp, "categoria") || null,
     aba: one(sp, "aba") === "produtos" ? "produtos" : "lojas",
   };
-}
-
-function hrefWith(p: Params, patch: Partial<Params>) {
-  const n = { ...p, ...patch };
-  const qs = new URLSearchParams();
-  if (n.q) qs.set("q", n.q);
-  if (n.categoria) qs.set("categoria", n.categoria);
-  writeFilters(qs, n);
-  if (n.aba !== "lojas") qs.set("aba", n.aba);
-  const s = qs.toString();
-  return `/buscar${s ? `?${s}` : ""}`;
 }
 
 export async function generateMetadata(props: PageProps<"/buscar">): Promise<Metadata> {
@@ -73,22 +55,27 @@ export async function generateMetadata(props: PageProps<"/buscar">): Promise<Met
 export default async function SearchPage(props: PageProps<"/buscar">) {
   const p = readParams(await props.searchParams);
   const engineSort = p.ordem === "avaliacao" || p.ordem === "nome" ? p.ordem : "relevancia";
-  const [result, categories, popular, user, h, cards, city] = await Promise.all([
+  const city = await currentCity();
+  const [result, categories, popular, user, h, cards] = await Promise.all([
     search(p.q, { category: p.categoria, open: p.aberto, delivery: p.entrega, coupon: p.cupom, sort: engineSort }),
     getCategories(),
-    popularSearches(8).catch(() => []),
+    popularSearches(8, city).catch(() => []),
     getCurrentUser(),
     headers(),
     getAllStoreCards(),
-    currentCity(),
   ]);
   const favoriteIds = user ? [...(await getFavoriteIds(user.id))] : [];
 
   // registra a busca (só a busca "pura", não cada clique em filtro; ignora prefetch)
   const pure = !p.categoria && activeFilterCount(p) === 0;
   // "chaveiro em Piacatu" com o app em Rinópolis: o que vale é o que existe em Piacatu
-  const elsewhere = pure ? elsewhereCity(p.q, city, result.stores) : null;
-  const there = elsewhere ? await search(p.q, { city: elsewhere }) : null;
+  const elsewhere = elsewhereCity(p.q, city, result.stores);
+  const [there, thereCards] = elsewhere
+    ? await Promise.all([
+        search(p.q, { city: elsewhere, category: p.categoria, open: p.aberto, delivery: p.entrega, coupon: p.cupom }),
+        cityStoreCards(elsewhere),
+      ])
+    : [null, []];
   const askCity = elsewhere ?? city;
   // imagem/iframe de outro site apontando para cá, robô ou prévia de link não entram (inflariam as populares)
   if (p.q.trim() && pure && !h.get("next-router-prefetch") && isSearchFromPerson({ dest: h.get("sec-fetch-dest"), ua: h.get("user-agent") })) {
@@ -97,7 +84,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   }
 
   // completa os resultados com os campos do card (tags, melhor cupom) e aplica os filtros extras
-  const byId = new Map(cards.map((c) => [c.id, c]));
+  const byId = new Map([...cards, ...thereCards].map((c) => [c.id, c]));
   const enrich = (s: StoreHit): StoreHit => {
     const c = byId.get(s.id);
     return c ? { ...s, tags: c.tags, topCoupon: c.topCoupon, pickupAvailable: c.pickupAvailable } : s;
@@ -155,6 +142,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
           brandColor: store.brandColor,
           open: store.open,
           openLabel: store.openLabel,
+          paused: store.paused,
           category: store.category,
         },
       },
@@ -170,16 +158,16 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   ].filter(Boolean) as string[];
   const activeCategory = p.categoria ? categories.find((c) => c.slug === p.categoria) : null;
   const visibleCats = categories.filter((c) => c.count > 0);
-  const hrefFor = (patch: Partial<DiscoveryFilters>) => hrefWith(p, patch);
-  const clearHref = hrefWith(p, { ...NO_FILTERS, categoria: null });
+  const hrefFor = (patch: Partial<DiscoveryFilters>) => filterHref(p, patch, result.query);
   const nothing = stores.length === 0;
   // achou de verdade? Só "relacionadas" não conta. `fit`: alguma é mesmo do ramo (chaveiro também mostra outra loja de Serviços)
-  const main = there ? there.stores.filter((s) => !s.related) : primary;
+  const main = there ? applyStoreFilters(there.stores.map(enrich), extra).filter((s) => !s.related) : primary;
   let found = main.length > 0;
+  const thereNow = found && Boolean(there?.fit);
   let { fit, correctedFrom } = there ?? result;
   const { rest, intents } = parseIntents(p.q);
-  // "farmácia aberta agora" também filtra: a loja pode existir e estar só fechada
-  if (pure && !fit && (intents.open || intents.delivery || intents.coupon)) {
+  // "farmácia aberta agora" também filtra, como os filtros da tela: a loja pode existir e estar só fechada
+  if (pure ? !fit && (intents.open || intents.delivery || intents.coupon) : hasQuery && nothing) {
     const all = await search(rest, { city: askCity });
     found ||= all.total > 0;
     fit = all.fit;
@@ -188,6 +176,20 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
   // "Quero essa loja no Vitraa": busca sem filtro em que nenhuma loja é do ramo procurado. Busca corrigida
   // sozinha fica de fora: não dá para saber se a palavra certa é a digitada ou a corrigida
   const wanted = pure && hasQuery && !fit && !correctedFrom ? storeRequestTerm(p.q) : null;
+  const empty = nothing
+    ? emptyView({
+        // o texto que a busca usou: pode ter sido corrigido
+        p: { ...p, q: result.query },
+        hasTerms: hasQuery,
+        city,
+        elsewhere,
+        thereNow,
+        fit,
+        found,
+        hasCategories: visibleCats.length > 0,
+        didYouMean: Boolean(result.didYouMean),
+      })
+    : null;
   const storeRow = (s: StoreHit) => <StoreRow hit={s} favorite={favoriteIds.includes(s.id)} />;
 
   // poucos resultados: completa a página com outras lojas bem avaliadas (abertas primeiro)
@@ -196,7 +198,7 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
     hasQuery && tab === "lojas" && !nothing && stores.length < 4
       ? cards
           .filter((c) => !shown.has(c.id))
-          .sort((a, b) => Number(b.open) - Number(a.open) || b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount)
+          .sort((a, b) => Number(openNow(b)) - Number(openNow(a)) || b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount)
           .slice(0, 6)
       : [];
 
@@ -285,10 +287,12 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
               <TrendingChips popular={popular} className={cn("no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0", CHIP_RAIL)} />
             </section>
           )}
-          <section id="categorias" className="mt-5 scroll-mt-24 sm:mt-7" aria-label="Categorias">
-            <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Categorias</h2>
-            <CategoryTiles categories={visibleCats} />
-          </section>
+          {visibleCats.length > 0 && (
+            <section id="categorias" className="mt-5 scroll-mt-24 sm:mt-7" aria-label="Categorias">
+              <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Categorias</h2>
+              <CategoryTiles categories={visibleCats} />
+            </section>
+          )}
         </>
       )}
 
@@ -316,33 +320,45 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
         </div>
       )}
 
-      {!p.q && (
+      {!p.q && !empty?.emptyCity && (
         <SectionHeader className="!mb-0 mt-6 sm:mt-8" title="Todas as lojas" caption={`${storeTotal} em ${city.name} · abertas primeiro`} />
       )}
 
-      {/* filtros fixos (+ abas Lojas | Itens) */}
-      <FilterBar
-        className={p.q ? "mt-0 md:mt-3" : undefined}
-        top={tabs}
-        filters={p}
-        hrefFor={hrefFor}
-        count={tab === "lojas" ? storeTotal : products.length}
-        noun={tab === "lojas" ? ["loja", "lojas"] : ["item", "itens"]}
-        clearHref={activeFilterCount(p) > 0 || p.categoria ? clearHref : undefined}
-        forceOn={{ aberto: result.intents.open, entrega: result.intents.delivery, cupom: result.intents.coupon }}
-      >
-        {activeCategory && (
-          <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-2.5 sm:pl-2.5")}>
-            <CategoryArt category={activeCategory} className="text-[16px]" />
-            {activeCategory.name}
-            <X className="-mr-1 size-3.5" strokeWidth={2.4} />
-          </Link>
-        )}
-      </FilterBar>
+      {/* filtros fixos (+ abas Lojas | Itens); na cidade sem loja não há o que filtrar */}
+      {!empty?.emptyCity && (
+        <FilterBar
+          className={p.q ? "mt-0 md:mt-3" : undefined}
+          top={tabs}
+          filters={p}
+          hrefFor={hrefFor}
+          count={tab === "lojas" ? storeTotal : products.length}
+          noun={tab === "lojas" ? ["loja", "lojas"] : ["item", "itens"]}
+          clearHref={activeFilterCount(p) > 0 || p.categoria ? clearHref(p) : undefined}
+          forceOn={{ aberto: result.intents.open, entrega: result.intents.delivery, cupom: result.intents.coupon }}
+        >
+          {activeCategory && (
+            <Link href={hrefWith(p, { categoria: null })} scroll={false} className={cn(chipClass(true), "pl-2.5 sm:pl-2.5")}>
+              <CategoryArt category={activeCategory} className="text-[16px]" />
+              {activeCategory.name}
+              <X className="-mr-1 size-3.5" strokeWidth={2.4} />
+            </Link>
+          )}
+        </FilterBar>
+      )}
 
       <SearchPending>
-      {nothing ? (
-        <EmptyResults result={result} params={p} popular={popular} categories={visibleCats} canRequest={wanted !== null} city={askCity} />
+      {empty ? (
+        <EmptyResults
+          view={empty}
+          params={p}
+          // a loja existe com a grafia digitada: corrigir a palavra não muda nada
+          didYouMean={fit ? null : result.didYouMean}
+          // sem busca, as duas listas já estão no começo da página
+          popular={p.q ? popular : []}
+          categories={p.q ? visibleCats : []}
+          canRequest={wanted !== null}
+          city={askCity}
+        />
       ) : tab === "produtos" ? (
         products.length > 0 ? (
           <div className="stagger grid grid-cols-1 gap-x-10 md:grid-cols-2">
@@ -410,15 +426,17 @@ export default async function SearchPage(props: PageProps<"/buscar">) {
 }
 
 function EmptyResults({
-  result,
+  view,
   params,
+  didYouMean,
   popular,
   categories,
   canRequest,
   city,
 }: {
-  result: SearchResult;
+  view: EmptyView;
   params: Params;
+  didYouMean: string | null;
   popular: { query: string; normalized: string }[];
   categories: Awaited<ReturnType<typeof getCategories>>;
   /** mostra "Quero essa loja no Vitraa" */
@@ -426,35 +444,40 @@ function EmptyResults({
   /** cidade do pedido: a escrita na busca ou a do app */
   city: { slug: string; name: string };
 }) {
-  const filtered = activeFilterCount(params) > 0 || Boolean(params.categoria);
   return (
     <div className="mt-1 grid grid-cols-1 gap-6 sm:mt-2 sm:gap-8">
+      {/* cidade sem loja: o mesmo aviso do Início */}
       <IllustratedEmpty
-        emoji="🔍"
-        side={["🍕", "💊"]}
-        title={result.terms.length ? `Ainda não temos “${shortTerm(params.q)}” por aqui` : "Nenhuma loja com esses filtros"}
-        description={
-          filtered
-            ? "Tente remover alguns filtros — pode ser que a loja esteja fechada agora ou não faça entrega."
-            : result.didYouMean
-              ? "Pode ser só a grafia. Toque na sugestão abaixo ou veja as categorias."
-              : "Novas lojas entram toda semana. Enquanto isso, veja o que já tem nas categorias abaixo."
-        }
+        emoji={view.emptyCity ? "🏪" : "🔍"}
+        side={view.emptyCity ? ["🌙", "🔎"] : ["🍕", "💊"]}
+        title={view.title}
+        description={view.description}
         action={
           <>
-            {filtered && (
-              <Link href={hrefWith(params, { ...NO_FILTERS, categoria: null })} scroll={false} className={pillButton("light")}>
+            {view.jump && <CityJump slug={view.jump.slug} className={pillButton("coral")} />}
+            {view.emptyCity && (
+              <Link href="/cadastro/empresa" className={pillButton(view.jump ? "light" : "coral")}>
+                Cadastre sua loja
+              </Link>
+            )}
+            {view.see && (
+              <Link href={view.see.href} scroll={false} className={pillButton("coral")}>
+                {view.see.label}
+              </Link>
+            )}
+            {view.clear && (
+              <Link href={clearHref(params)} scroll={false} className={pillButton("light")}>
                 Limpar filtros
               </Link>
             )}
-            {result.didYouMean && (
-              <Link href={hrefWith(params, { q: result.didYouMean })} className={pillButton("coral")}>
-                Buscar “{result.didYouMean}”
+            {didYouMean && (
+              <Link href={hrefWith(params, { q: didYouMean })} className={pillButton("coral")}>
+                Buscar “{didYouMean}”
               </Link>
             )}
             {/* com sugestão de grafia, ela continua sendo o botão principal */}
             {canRequest && (
-              <StoreRequest key={`${city.slug}:${params.q}`} term={params.q} city={city.name} tone={result.didYouMean ? "light" : "coral"} />
+              <StoreRequest key={`${city.slug}:${params.q}`} term={params.q} city={city.name} tone={didYouMean ? "light" : "coral"} />
             )}
           </>
         }
@@ -462,20 +485,20 @@ function EmptyResults({
 
       {popular.length > 0 && (
         <section>
-          <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">O que a Região está buscando</h2>
+          <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Buscas em alta</h2>
           <TrendingChips popular={popular} className="flex-wrap" />
         </section>
       )}
 
-      <section>
-        <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Ou navegue por categoria</h2>
-        <CategoryTiles categories={categories} />
-      </section>
+      {categories.length > 0 && (
+        <section>
+          <h2 className="mb-2.5 text-[16px] font-semibold text-ink sm:mb-3 sm:text-[18px]">Ou navegue por categoria</h2>
+          <CategoryTiles categories={categories} />
+        </section>
+      )}
     </div>
   );
 }
-
-const shortTerm = (q: string) => (q.length > 28 ? `${q.slice(0, 27).trimEnd()}…` : q);
 
 /** Buscas em alta: chips cinza-claro; as 3 primeiras ganham o foguinho 3D */
 function TrendingChips({ popular, className }: { popular: { query: string; normalized: string }[]; className?: string }) {

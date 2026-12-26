@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isKitPiece, kitFilename } from "@/lib/promo-kit";
+import { isListOnly } from "@/lib/queries/app-orders";
 import { getKitCard } from "@/lib/queries/kit-card";
 import { kitImage } from "@/lib/promo-kit-image";
 import { loyaltyStoreSelect } from "@/lib/loyalty-server";
@@ -24,7 +25,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
   const store = await db.store.findFirst({
     where: { ownerId: user.id, deletedAt: null },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, sellsVehicles: true, loyaltyCardColor: true, ...loyaltyStoreSelect, category: { select: { slug: true } } },
+    select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, offersServices: true, sellsVehicles: true, catalogOnRequest: true, loyaltyCardColor: true, ...loyaltyStoreSelect, category: { select: { slug: true } } },
   });
   if (!store) return NextResponse.json({ error: "no_store" }, { status: 404 });
   // gerar imagem custa processamento: um limite folgado por loja evita abuso
@@ -35,7 +36,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/painel/kit/[
 
   const res = await kitImage(
     piece,
-    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), garage: await isGarageOnly(store), ...(card ? { card } : {}), ...(piece === "avaliacao" ? { reviewCode: await ensureReviewCode(store.id) } : {}) },
+    { name: store.name, slug: store.slug, brandColor: store.brandColor, logoUrl: store.logoUrl, kind: storeKindOf({ categorySlug: store.category?.slug, offersServices: store.offersServices }), garage: await isGarageOnly(store), onRequest: await isListOnly(store), ...(card ? { card } : {}), ...(piece === "avaliacao" ? { reviewCode: await ensureReviewCode(store.id) } : {}) },
     siteUrl(),
   );
   if (new URL(request.url).searchParams.get("baixar") === "1") {

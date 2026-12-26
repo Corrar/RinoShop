@@ -5,7 +5,7 @@ import type { BoardOrder } from "@/lib/orders";
 import { isTimedSlot, orderSlotDateText } from "@/lib/preferred-slot";
 import { orderNumber, orderStatusLabel } from "@/lib/constants";
 import { date, money } from "@/lib/format";
-import { itemPriceText, orderTotalText } from "@/lib/price-type";
+import { itemPriceText, orderTotalText, priceEstimate, showsSubtotal } from "@/lib/price-type";
 import { leadBadge } from "@/lib/made-to-order";
 import { optionText } from "@/lib/printer/ticket";
 import { PrintButton } from "./print-button";
@@ -67,7 +67,9 @@ export function OrderTicket({ o, storeName, service }: { o: BoardOrder; storeNam
           ))}
         </ul>
         <dl className="grid gap-0.5 border-b border-dashed border-black py-2">
-          <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(o.subtotal)}</dd></div>
+          {showsSubtotal(o.subtotal, priceEstimate(o.items.map((i) => i.priceType))) && (
+            <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(o.subtotal)}</dd></div>
+          )}
           {off.items > 0 && <div className="flex justify-between"><dt>Desconto{o.couponCode ? ` ${o.couponCode}` : ""}</dt><dd>-{money(off.items)}</dd></div>}
           {off.loyalty > 0 && <div className="flex justify-between"><dt>Prêmio do cartão fidelidade</dt><dd>-{money(off.loyalty)}</dd></div>}
           {o.mode === "DELIVERY" && (

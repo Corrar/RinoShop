@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { StoreLogo } from "@/components/brand/store-visuals";
+import { useAccountId } from "@/components/site/account-context";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { date } from "@/lib/format";
 import { QUOTE_STATUS_LABEL, quoteHref, quotePriceText, type QuoteSnapshot, type QuoteStatus } from "@/lib/quote";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
 import { myQuotesStore, type LocalQuote } from "./my-quotes";
 import { readQuote } from "./quote-live";
@@ -21,6 +23,8 @@ export type QuoteRow = {
   brandColor?: string;
   text: string;
   createdAt: Date | number;
+  /** fuso da cidade da loja */
+  tz?: StoreZone;
   /** ausente = ainda consultando, ou sem rede */
   status?: QuoteStatus;
   priceMin?: number | null;
@@ -31,8 +35,9 @@ const rank = (s?: QuoteStatus) => (s === "ANSWERED" ? 0 : s === "NEW" ? 1 : 2);
 /** Respondidos primeiro (esperam a pessoa), depois os que esperam a loja; o resto na ordem em que veio */
 export const sortQuotes = (rows: readonly QuoteRow[]) => [...rows].sort((a, b) => rank(a.status) - rank(b.status));
 
-/** Pedido com login (account) fica fora: num celular dividido, quem entra depois não vê o de quem saiu */
-export const deviceQuotes = (all: readonly LocalQuote[], exclude: readonly string[]) => all.filter((q) => !q.account && !exclude.includes(q.id));
+/** Pedido com login (account), ou de quem entrou depois (owner), fica fora: num celular dividido, só a dona vê */
+export const deviceQuotes = (all: readonly LocalQuote[], exclude: readonly string[], viewer: string | null = null) =>
+  all.filter((q) => !q.account && (!q.owner || q.owner === viewer) && !exclude.includes(q.id));
 
 /** logo sem foto de orçamento guardado antes de a cor da loja ir junto */
 const NO_COLOR = "#6f6c68";
@@ -101,7 +106,7 @@ function Rows({ rows }: { rows: readonly QuoteRow[] }) {
               <b className="truncate text-[14px] sm:text-[15.5px] font-semibold text-ink">{q.storeName}</b>
               <span className="truncate text-[12.5px] sm:text-[13px] text-fg-2">{q.text}</span>
               <small className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] sm:text-[12.5px] text-fg-2">
-                {date(new Date(q.createdAt), { day: "numeric", month: "short" })}
+                {date(new Date(q.createdAt), { day: "numeric", month: "short", timeZone: q.tz ?? DEFAULT_ZONE })}
                 {q.status && (
                   <span
                     className={cn(
@@ -126,19 +131,19 @@ function Rows({ rows }: { rows: readonly QuoteRow[] }) {
 /* --------------------------- pedidos neste aparelho --------------------------- */
 
 export function DeviceQuotes({ exclude = [], title }: { exclude?: readonly string[]; title: string }) {
-  const list = deviceQuotes(useLocalStore(myQuotesStore), exclude);
+  const list = deviceQuotes(useLocalStore(myQuotesStore), exclude, useAccountId());
   const now = useQuoteStatuses(list);
   return (
     <QuoteSection
       title={title}
-      rows={list.map((q) => ({ id: q.id, href: quoteHref(q.id, q.token), storeName: q.storeName, brandColor: q.brandColor ?? NO_COLOR, text: q.text, createdAt: q.createdAt, status: now[q.id]?.status, priceMin: now[q.id]?.priceMin, priceMax: now[q.id]?.priceMax }))}
+      rows={list.map((q) => ({ id: q.id, href: quoteHref(q.id, q.token), storeName: q.storeName, brandColor: q.brandColor ?? NO_COLOR, text: q.text, createdAt: q.createdAt, tz: q.tz, status: now[q.id]?.status, priceMin: now[q.id]?.priceMin, priceMax: now[q.id]?.priceMax }))}
     />
   );
 }
 
 /** O aviso de "nenhum pedido" só vale para quem também não pediu orçamento neste aparelho */
 export function UnlessDeviceQuotes({ exclude = [], children }: { exclude?: readonly string[]; children: ReactNode }) {
-  return deviceQuotes(useLocalStore(myQuotesStore), exclude).length ? null : <>{children}</>;
+  return deviceQuotes(useLocalStore(myQuotesStore), exclude, useAccountId()).length ? null : <>{children}</>;
 }
 
 /** Situação de agora de cada um; o que foi apagado sai da lista do aparelho */

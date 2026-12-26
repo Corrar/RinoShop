@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Copy, Gift } from "lucide-react";
 import { referralLinkAction } from "@/app/(site)/indica/actions";
 import type { ReferralOffer } from "@/lib/referral";
-import { referralMessage, referralMinText, referralValueText } from "@/lib/referral-rules";
+import { referralCountText, referralHowText, referralMessage, referralValueText } from "@/lib/referral-rules";
 import { runAction } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/components/site/copy-code-button";
@@ -27,15 +27,8 @@ export function ReferralCard({ offer, className }: { offer: ReferralOffer; class
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] sm:text-[16px] font-semibold leading-tight text-ink">Indique um amigo: {referralValueText(rules)} para cada um</h2>
-          <p className="mt-1 text-[12.5px] sm:text-[13.5px] leading-snug text-fg-2">
-            Seu amigo usa no primeiro pedido na {offer.storeName}{referralMinText(rules)}. O seu cupom chega quando o pedido dele for concluído.
-          </p>
-          {invited > 0 && (
-            <p className="mt-1.5 text-[12.5px] sm:text-[13px] font-medium text-ink">
-              {invited === 1 ? "1 amigo aceitou" : `${invited} amigos aceitaram`}
-              {ordered > 0 && ` · ${ordered === 1 ? "1 já pediu" : `${ordered} já pediram`}`}
-            </p>
-          )}
+          <p className="mt-1 text-[12.5px] sm:text-[13.5px] leading-snug text-fg-2">{referralHowText(offer.storeName, rules)}</p>
+          {invited > 0 && <p className="mt-1.5 text-[12.5px] sm:text-[13px] font-medium text-ink">{referralCountText(invited, ordered)}</p>}
         </div>
       </div>
       {link ? (

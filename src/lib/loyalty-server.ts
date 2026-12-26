@@ -366,7 +366,8 @@ export async function getLoyaltySummary(storeId: string, rules: LoyaltyRules) {
 export async function getAvgTicket(storeId: string) {
   const since = new Date(Date.now() - 90 * 86_400_000);
   const r = await db.order.aggregate({
-    where: { storeId, channel: "APP", status: "COMPLETED", createdAt: { gte: since } },
+    // serviço sob orçamento não tem preço no pedido: contaria como zero
+    where: { storeId, channel: "APP", status: "COMPLETED", createdAt: { gte: since }, subtotal: { gt: 0 } },
     _avg: { subtotal: true },
   });
   return r._avg.subtotal ? Math.round(r._avg.subtotal) : null;

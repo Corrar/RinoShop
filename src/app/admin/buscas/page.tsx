@@ -33,7 +33,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
     getSearchInsights(days),
     getStoreDemand(days),
     getSettings(),
-    popularSearches(16).catch(() => []),
+    popularSearches(100).catch(() => []),
     db.hiddenSearchTerm.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
   ]);
   const maxTop = Math.max(1, ...s.top.map((t) => t.count));
@@ -135,7 +135,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
             </p>
           </div>
         </CardHeader>
-        <CardBody className="grid gap-4">
+        <CardBody className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {popular.length === 0 ? (
             <p className="text-sm text-fg-3">Nenhum termo em alta no momento.</p>
           ) : (
@@ -185,7 +185,7 @@ export default async function SearchInsightsPage({ searchParams }: PageProps<"/a
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="size-4 text-[#2e7d4f]" /> Mais buscados
+            <TrendingUp className="size-4 text-mint-deep" /> Mais buscados
           </CardTitle>
         </CardHeader>
         <CardBody>

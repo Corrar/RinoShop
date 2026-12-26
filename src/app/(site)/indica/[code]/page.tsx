@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import Link from "next/link";
 import { Gift } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
@@ -10,13 +10,15 @@ import { AcceptReferral } from "@/components/site/referral/accept-referral";
 const button = "inline-flex h-11 sm:h-12 w-full items-center justify-center rounded-full px-5 text-[14.5px] sm:text-[15px] font-semibold transition-opacity hover:opacity-90";
 const card = "mx-auto mt-5 max-w-[460px] rounded-[20px] sm:rounded-[28px] bg-card p-4 shadow-float sm:mt-10 sm:p-8";
 
-export async function generateMetadata({ params }: PageProps<"/indica/[code]">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/indica/[code]">, parent: ResolvingMetadata): Promise<Metadata> {
   const link = await findReferralLink((await params).code);
   const robots = { index: false, follow: false };
   if (!link) return { title: "Convite", robots };
   const title = `Você ganhou ${referralValueText(linkRules(link))} de desconto · ${link.store.name}`;
   const description = "Um amigo indicou esta loja para você. Pegue o desconto do primeiro pedido.";
-  return { title, description, robots, openGraph: { title, description } };
+  // o openGraph daqui troca o do layout inteiro: sem repetir a imagem, o convite chega ao WhatsApp sem ela
+  const images = (await parent).openGraph?.images ?? [];
+  return { title, description, robots, openGraph: { title, description, images } };
 }
 
 /** Convite de um amigo: mostra o desconto; pegar é sempre num toque, nunca ao abrir o link */

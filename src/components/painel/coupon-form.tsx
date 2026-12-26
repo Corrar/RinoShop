@@ -13,11 +13,24 @@ import { ButtonLink } from "@/components/ui/button";
 import { centsToInput, date, money, number, parseMoney } from "@/lib/format";
 import { dayEnd } from "@/lib/dates";
 import type { StoreZone } from "@/lib/store-zone";
+import { oneLine } from "@/lib/multiline";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { FormSection, MoneyInput, OptionCard, PendingButton, useActionForm } from "./fields";
 import { ActionButton } from "./confirm-button";
-import { COUPON_TEMPLATES, type CouponTemplate } from "./coupon-utils";
+import {
+  COUPON_IDLE,
+  COUPON_TEMPLATES,
+  addDays,
+  couponIsIdle,
+  deleteInAdsText,
+  followDescription,
+  followTitle,
+  isDay,
+  titleWarning,
+  type CouponIdle,
+  type CouponTemplate,
+} from "./coupon-utils";
 import { couponTemplateIcon, couponTypeIcon } from "./coupon-icons";
 import { TagPill } from "@/app/(site)/perfil/parts";
 
@@ -54,25 +67,24 @@ const DURATIONS = [
   { days: 30, label: "1 mês" },
 ];
 
-function addDays(day: string, n: number) {
-  const d = new Date(`${day}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
+const shortDay = (day: string) => date(`${day}T12:00:00`, { day: "2-digit", month: "short" });
 
 export function CouponForm({
   coupon,
   store,
   copies,
+  adTitles = [],
   template: initialTemplate,
   action,
   deleteAction,
 }: {
   coupon: CouponFormData;
-  /** tz: os dias do cupom são contados no relógio da loja */
-  store: { name: string; brandColor: string; logoUrl: string | null; tz: StoreZone };
+  /** tz: os dias do cupom são contados no relógio da loja; idle: por que a entrega grátis não serve aqui (freeDeliveryIdle); noBag: nada para pôr na sacola, nenhum cupom aparece */
+  store: { name: string; brandColor: string; logoUrl: string | null; tz: StoreZone; idle: CouponIdle | null; noBag: boolean };
   /** quantas vezes o código foi copiado no app (só ao editar) */
   copies?: number;
+  /** anúncios pagos que mostram este cupom: excluir avisa quais são */
+  adTitles?: string[];
   /** modelo que originou o cupom (?modelo=), para marcar o cartão */
   template?: string;
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -125,12 +137,24 @@ export function CouponForm({
       oncePerCustomer: setOncePerCustomer,
       firstOrderOnly: setFirstOrderOnly,
     },
+    state,
   );
 
-  const numeric = type === "FIXED" ? parseMoney(value) || 0 : Number.parseInt(value || "0", 10) || 0;
+  const numeric = numericValue(type, value);
   const minCents = minOrder ? parseMoney(minOrder) || 0 : 0;
+  const terms = { discountType: type, discountValue: numeric, minOrder: minCents || null, firstOrderOnly };
+  const warning = titleWarning(title, terms);
+  const idle = couponIsIdle(type, store.idle);
+  // o título que veio do modelo acompanha o valor, o mínimo e a regra; o que o lojista escreveu fica
+  const follow = (change: Partial<typeof terms>) => setTitle((t) => followTitle(t, terms, { ...terms, ...change }));
   const tone = couponTone(type);
-  const endsDate = endsAt ? dayEnd(endsAt, store.tz) : null;
+  const endsDate = isDay(endsAt) ? dayEnd(endsAt, store.tz) : null;
+
+  function changeFirstOrder(on: boolean) {
+    follow({ firstOrderOnly: on });
+    setDescription((d) => followDescription(d, on));
+    setFirstOrderOnly(on);
+  }
 
   function applyTemplate(t: CouponTemplate) {
     setTemplate(t.key);
@@ -154,7 +178,12 @@ export function CouponForm({
       className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
     >
       {coupon.id && <input type="hidden" name="id" value={coupon.id} />}
-      <div className="lg:col-span-2 empty:hidden">
+      <div className="grid gap-3 lg:col-span-2 empty:hidden">
+        {store.noBag && (
+          <p role="status" className="rounded-[16px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-amber-deep">
+            Sua loja ainda não tem produto para o cliente pôr na sacola. O cupom só aparece quando tiver.
+          </p>
+        )}
         <DraftNotice show={draft.restored} onDiscard={draft.discard} />
       </div>
 
@@ -187,6 +216,7 @@ export function CouponForm({
               <p className={cn("mt-1.5 line-clamp-2 text-[14px] font-semibold leading-snug", title ? "text-ink" : "text-fg-3")}>
                 {title || "Título do cupom"}
               </p>
+              {description.trim() && <p className="mt-1 text-[12.5px] leading-snug text-fg-2 [overflow-wrap:anywhere]">{oneLine(description)}</p>}
               <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-fg-2">
                 <span className={cn("inline-flex items-center gap-1", endsSoon(endsDate) && "font-medium text-coral")}>
                   <Clock className="size-3.5" />
@@ -215,11 +245,7 @@ export function CouponForm({
             <MiniStat value={number(copies)} label="Cópias no app" />
             <MiniStat
               label="Validade"
-              value={
-                endsAt
-                  ? `${date(`${startsAt}T12:00:00`, { day: "2-digit", month: "short" })} – ${date(`${endsAt}T12:00:00`, { day: "2-digit", month: "short" })}`
-                  : `Desde ${date(`${startsAt}T12:00:00`, { day: "2-digit", month: "short" })}`
-              }
+              value={!isDay(startsAt) ? "—" : isDay(endsAt) ? `${shortDay(startsAt)} – ${shortDay(endsAt)}` : `Desde ${shortDay(startsAt)}`}
             />
           </div>
         )}
@@ -242,7 +268,7 @@ export function CouponForm({
             </h2>
             <p className="mt-1 text-[13px] text-fg-2">Preenche tudo com um cupom que já funciona.</p>
             <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0">
-              {COUPON_TEMPLATES.map((t) => {
+              {COUPON_TEMPLATES.filter((t) => !couponIsIdle(t.coupon.discountType, store.idle)).map((t) => {
                 const on = template === t.key;
                 const Icon = couponTemplateIcon(t.key);
                 return (
@@ -288,7 +314,10 @@ export function CouponForm({
                   role="radio"
                   aria-checked={on}
                   onClick={() => {
-                    if (t.value !== type) setValue("");
+                    if (t.value !== type) {
+                      setValue("");
+                      follow({ discountType: t.value, discountValue: 0 });
+                    }
                     setType(t.value);
                   }}
                   className={cn(
@@ -318,6 +347,11 @@ export function CouponForm({
             })}
           </div>
           {err("discountType") && <p className="text-xs text-danger">{err("discountType")?.[0]}</p>}
+          {idle && (
+            <p role="status" className="rounded-[16px] bg-amber-soft px-3.5 py-2.5 text-[13px] leading-snug text-amber-deep">
+              {COUPON_IDLE[idle].form}
+            </p>
+          )}
           <div className="mt-1 grid items-start gap-4 sm:grid-cols-2">
             {type === "PERCENT" && (
               <Field label="Porcentagem de desconto" htmlFor="discountValue" error={err("discountValue")}>
@@ -327,7 +361,11 @@ export function CouponForm({
                     name="discountValue"
                     inputMode="numeric"
                     value={value}
-                    onChange={(e) => setValue(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+                      follow({ discountValue: numericValue(type, v) });
+                      setValue(v);
+                    }}
                     placeholder="10"
                     className="pr-9"
                   />
@@ -337,7 +375,15 @@ export function CouponForm({
             )}
             {type === "FIXED" && (
               <Field label="Valor do desconto" htmlFor="discountValue" error={err("discountValue")}>
-                <MoneyInput id="discountValue" name="discountValue" value={value} onChange={(e) => setValue(e.target.value)} />
+                <MoneyInput
+                  id="discountValue"
+                  name="discountValue"
+                  value={value}
+                  onChange={(e) => {
+                    follow({ discountValue: numericValue(type, e.target.value) });
+                    setValue(e.target.value);
+                  }}
+                />
               </Field>
             )}
             <Field
@@ -346,7 +392,15 @@ export function CouponForm({
               error={err("minOrder")}
               hint={minCents > 0 ? `Vale para pedidos a partir de ${money(minCents)}.` : "Em branco = vale para qualquer pedido."}
             >
-              <MoneyInput id="minOrder" name="minOrder" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
+              <MoneyInput
+                id="minOrder"
+                name="minOrder"
+                value={minOrder}
+                onChange={(e) => {
+                  follow({ minOrder: parseMoney(e.target.value) || null });
+                  setMinOrder(e.target.value);
+                }}
+              />
             </Field>
           </div>
         </FormSection>
@@ -367,7 +421,7 @@ export function CouponForm({
                 required
               />
             </Field>
-            <Field label="Título" htmlFor="title" error={err("title")} hint={`${title.length}/60`}>
+            <Field label="Título" htmlFor="title" error={err("title")} hint={warning ? <span className="text-amber-deep">{warning}</span> : `${title.length}/60`}>
               <Input
                 id="title"
                 name="title"
@@ -416,15 +470,17 @@ export function CouponForm({
             {DURATIONS.map((d) => {
               // o dia do início conta: "1 semana" de segunda termina no domingo (7 dias, não 8)
               const target = d.days ? addDays(startsAt, d.days - 1) : "";
-              const on = endsAt === target;
+              const waiting = d.days > 0 && !target;
+              const on = !waiting && endsAt === target;
               return (
                 <button
                   key={d.label}
                   type="button"
                   onClick={() => setEndsAt(target)}
+                  disabled={waiting}
                   aria-pressed={on}
                   className={cn(
-                    "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+                    "h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-45",
                     on ? "bg-ink text-on-ink" : "border-[1.5px] border-line-2 text-fg-2 hover:border-ink hover:text-ink",
                   )}
                 >
@@ -451,7 +507,7 @@ export function CouponForm({
               onChange={(v) => {
                 setOncePerCustomer(v);
                 // primeiro pedido só faz sentido com conta e uma vez por cliente
-                if (!v) setFirstOrderOnly(false);
+                if (!v) changeFirstOrder(false);
               }}
               icon={<UserCheck />}
               title="Uma vez por cliente"
@@ -461,7 +517,7 @@ export function CouponForm({
               name="firstOrderOnly"
               checked={firstOrderOnly}
               onChange={(v) => {
-                setFirstOrderOnly(v);
+                changeFirstOrder(v);
                 if (v) setOncePerCustomer(true);
               }}
               icon={<Sparkles />}
@@ -472,7 +528,7 @@ export function CouponForm({
         </FormSection>
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
+      <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-[20px] bg-card p-2.5 shadow-pop lg:order-3 lg:col-span-2 lg:bottom-4">
         {state?.message && (
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
             <FormMessage state={state} />
@@ -480,7 +536,12 @@ export function CouponForm({
         )}
         {!state?.message && <p className="hidden flex-1 px-2 text-[13px] text-fg-3 sm:block">Confira a prévia e salve.</p>}
         {deleteAction && (
-          <ActionButton action={deleteAction} confirm="Excluir este cupom? Esta ação não pode ser desfeita." variant="danger" size="lg">
+          <ActionButton
+            action={deleteAction}
+            confirm={adTitles.length > 0 ? deleteInAdsText(adTitles) : "Excluir este cupom? Esta ação não pode ser desfeita."}
+            variant="danger"
+            size="lg"
+          >
             <Trash2 className="size-4" /> Excluir
           </ActionButton>
         )}
@@ -494,6 +555,8 @@ export function CouponForm({
     </form>
   );
 }
+
+const numericValue = (type: string, text: string) => (type === "FIXED" ? parseMoney(text) : Number.parseInt(text || "0", 10)) || 0;
 
 function valueInput(type: string, value: number) {
   if (type === "FIXED") return centsToInput(value);

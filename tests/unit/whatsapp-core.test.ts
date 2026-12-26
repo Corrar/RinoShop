@@ -123,14 +123,14 @@ describe("robô", () => {
     const noHours = greetingText({ storeName: "P", customerName: "", custom: "", openLabel: "", open: null, link: "L", kind: "food" });
     expect(noHours).not.toMatch(/abertos|fechados/);
     expect(noHours).toContain("Veja o cardápio");
-    expect(orderAckText({ number: 52, storeName: "P", link: "T", statusUpdates: true })).toBe("Recebemos seu pedido #0052 na P. Avisamos por aqui quando ele andar.\n\nAcompanhe: T");
+    expect(orderAckText({ number: 52, storeName: "P", link: "T", statusUpdates: true })).toBe("P: recebemos seu pedido #0052. Avisamos por aqui quando ele andar.\n\nAcompanhe: T");
     expect(statusText({ title: "P aceitou seu pedido", body: "Já está sendo preparado.", number: 52, link: "T" })).toBe(
       "*P aceitou seu pedido* (pedido #0052)\nJá está sendo preparado.\n\nAcompanhe: T",
     );
   });
 
   it("confirmação do pedido: com os avisos desligados não promete avisar, só entrega o link", () => {
-    expect(orderAckText({ number: 52, storeName: "P", link: "T", statusUpdates: false })).toBe("Recebemos seu pedido #0052 na P.\n\nAcompanhe: T");
+    expect(orderAckText({ number: 52, storeName: "P", link: "T", statusUpdates: false })).toBe("P: recebemos seu pedido #0052.\n\nAcompanhe: T");
   });
 
   const base = { storeName: "P", customerName: "", custom: "", openLabel: "Aberto até 22:00", open: true, link: "L", kind: "food" } as const;

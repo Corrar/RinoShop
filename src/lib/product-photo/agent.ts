@@ -117,9 +117,10 @@ export async function readProducts(
   images: PhotoImage[],
   client: Anthropic = new Anthropic({ maxRetries: 0 }),
   signal?: AbortSignal,
+  noSection?: string,
 ): Promise<PhotoReading | null> {
   const answers = await Promise.all(images.map((img) => askProducts(img, client, signal)));
   const ok = answers.filter((a): a is PhotoAnswer => a != null);
   if (!ok.length) return null;
-  return { items: cleanPhotoItems(ok.flatMap((a) => a.raw)), unread: answers.length - ok.length, cut: ok.some((a) => a.cut) };
+  return { items: cleanPhotoItems(ok.flatMap((a) => a.raw), noSection), unread: answers.length - ok.length, cut: ok.some((a) => a.cut) };
 }

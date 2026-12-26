@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isHealthStore, portfolioInput, portfolioSectionTitle, visiblePortfolio } from "@/lib/portfolio";
 
@@ -34,6 +35,13 @@ describe("portfolioInput", () => {
     expect(portfolioInput.safeParse(form({ title: "a".repeat(60) })).success).toBe(true);
     expect(portfolioInput.safeParse(form({ details: "a".repeat(61) })).success).toBe(false);
     expect(portfolioInput.safeParse(form({ description: "a".repeat(401) })).success).toBe(false);
+  });
+
+  it("descrição de 400 com linhas passa: o navegador manda cada Enter como dois caracteres", () => {
+    const typed = `${"a".repeat(39)}\n`.repeat(9) + "b".repeat(40);
+    expect(typed).toHaveLength(400);
+    expect(portfolioInput.parse(form({ description: typed.replace(/\n/g, "\r\n") })).description).toBe(typed);
+    expect(portfolioInput.parse(form({ description: undefined })).description).toBe("");
   });
 
   it("só fotos enviadas pelo app", () => {
@@ -92,5 +100,17 @@ describe("portfolioSectionTitle", () => {
   it("serviço → Trabalhos realizados; outras → Galeria", () => {
     expect(portfolioSectionTitle(true)).toBe("Trabalhos realizados");
     expect(portfolioSectionTitle(false)).toBe("Galeria");
+  });
+});
+
+describe("janelas da vitrine que abrem outra janela", () => {
+  it("\"Ver serviço\" abre o produto pela página da loja: escrever o # criava um Voltar que não faz nada", () => {
+    const source = readFileSync("src/components/site/store/portfolio.tsx", "utf8");
+    expect(source).toContain("onProduct={openProduct}");
+    expect(source).toMatch(/\{ openProduct \} = useStorePage\(\)/);
+    expect(source).not.toMatch(/location\.hash\s*=[^=]/);
+  });
+  it("\"Ver contatos\" abre por cima do produto, sem fechar o produto no mesmo toque", () => {
+    expect(readFileSync("src/components/site/store/product-sheet.tsx", "utf8")).not.toMatch(/closeProduct\(\);\s*openInfo\(\)/);
   });
 });

@@ -132,7 +132,7 @@ export function ServiceQuestionsEditor({
                   <button
                     type="button"
                     onClick={() => update(q.id, (x) => ({ ...x, choices: [...x.choices, ""] }))}
-                    className="inline-flex items-center gap-1.5 justify-self-start text-[13px] font-semibold text-ink underline-offset-4 hover:underline"
+                    className="hit-y relative inline-flex min-h-9 items-center gap-1.5 justify-self-start text-[13px] font-semibold text-ink underline-offset-4 hover:underline"
                   >
                     <Plus className="size-4" /> Adicionar opção
                   </button>

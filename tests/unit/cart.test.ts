@@ -7,11 +7,16 @@ import {
   checkoutNeighborhood,
   clampQty,
   computeTotals,
+  couponAfterSend,
+  couponToSend,
+  deliveryFeePending,
   deliveryFeeRange,
   deliveryQuote,
   evaluateCoupon,
   findCoupon,
   lineKey,
+  MAX_LINES,
+  nothingPriced,
   orderDiscounts,
   parseOptionGroups,
   parseZones,
@@ -26,6 +31,7 @@ import {
   type OptionGroup,
   type CartProduct,
 } from "@/lib/cart";
+import { pendingFeeText } from "@/components/site/cart/checkout-texts";
 import { answerText } from "@/lib/service-questions";
 import type { LoyaltyRules, RewardProduct } from "@/lib/loyalty";
 
@@ -519,10 +525,24 @@ describe("buildOrderMessage em loja de serviço", () => {
     expect(msg).toContain("Cartão no local");
     expect(msg).not.toContain("Retirada");
   });
+  it("a cidade vem embaixo do endereço (a mesma rua existe em duas cidades), e não na retirada", () => {
+    const customer = { name: "Ana", address: "Rua Tiradentes, 88 — Centro", city: "Rinópolis, SP", reference: "casa azul" };
+    expect(buildOrderMessage({ ...base, customer, kind: "food", mode: "DELIVERY" })).toContain("*Entrega*\nRua Tiradentes, 88 — Centro\nRinópolis, SP\nRef.: casa azul");
+    expect(buildOrderMessage({ ...base, customer, kind: "food" })).not.toContain("Rinópolis");
+    expect(buildOrderMessage({ ...base, customer: { ...customer, city: "" }, kind: "food", mode: "DELIVERY" })).toContain("Centro\nRef.: casa azul");
+  });
   it("mantém a retirada nas outras lojas", () => {
     const msg = buildOrderMessage({ ...base, kind: "food" });
     expect(msg).toContain("*Retirada no local*");
     expect(msg).toContain("Cartão na retirada");
+  });
+  it("no endereço do cliente não existe entrega: o cartão é no atendimento", () => {
+    const home = buildOrderMessage({ ...base, kind: "service", mode: "DELIVERY" });
+    expect(home).toContain("*Atendimento no seu endereço*");
+    expect(home).toContain("Cartão no atendimento");
+    expect(home).not.toContain("na entrega");
+    // produto continua igual
+    expect(buildOrderMessage({ ...base, kind: "food", mode: "DELIVERY" })).toContain("Cartão na entrega");
   });
 });
 
@@ -617,5 +637,118 @@ describe("cupom de boas-vindas (só no primeiro pedido na loja)", () => {
     expect(novo.discount).toBeGreaterThan(0);
     expect(antigo.discount).toBe(0);
     expect(antigo.total).toBe(antigo.subtotal);
+  });
+});
+
+describe("cupom depois do envio", () => {
+  it("com o prêmio do cartão o cupom não vai no pedido e continua na sacola", () => {
+    const sent = couponToSend("PRACA10", { rewardApplied: true, unpriced: false });
+    expect(sent).toBeNull();
+    expect(couponAfterSend("PRACA10", sent)).toBe("PRACA10");
+  });
+  it("cupom que foi no pedido sai da sacola", () => {
+    const sent = couponToSend("PRACA10", { rewardApplied: false, unpriced: false });
+    expect(sent).toBe("PRACA10");
+    expect(couponAfterSend("PRACA10", sent)).toBeNull();
+  });
+  it("cupom trocado durante o envio fica", () => {
+    expect(couponAfterSend("OUTRO", "PRACA10")).toBe("OUTRO");
+    expect(couponAfterSend(null, "PRACA10")).toBeNull();
+    expect(couponAfterSend(null, null)).toBeNull();
+  });
+});
+
+describe("cupom de entrega grátis sem o bairro escolhido", () => {
+  const free = coupon({ discountType: "FREE_DELIVERY", discountValue: 0 });
+  const zones = [{ neighborhood: "Centro", fee: 400 }];
+  const onlyListed = { deliveryFee: null, deliveryZones: zones, deliveryZonesOnly: true };
+  const listed = { deliveryFee: null, deliveryZones: zones, deliveryZonesOnly: false };
+  const reason = (rules: typeof onlyListed, hood: string) =>
+    computeTotals({ lines: cart(), mode: "DELIVERY", deliveryFee: deliveryQuote(rules, hood).fee, feePending: deliveryFeePending(rules, hood), coupon: free }).coupon;
+
+  it("pede o bairro, sem dizer que o cupom não vale", () => {
+    expect(reason(onlyListed, "")).toMatchObject({ valid: false, reason: "Escolha o bairro da entrega para usar este cupom." });
+    expect(reason(listed, "")?.reason).toBe("Escolha o bairro da entrega para usar este cupom.");
+    // bairro que a loja não atende: também é preciso escolher outro
+    expect(reason(onlyListed, "Longe")?.reason).toBe("Escolha o bairro da entrega para usar este cupom.");
+  });
+  it("com o bairro da lista, o cupom vale", () => {
+    expect(reason(onlyListed, "centro")).toMatchObject({ valid: true, deliveryDiscount: 400 });
+  });
+  it("taxa a combinar de verdade continua com o texto dela", () => {
+    expect(reason(listed, "Chácara Boa Vista")?.reason).toMatch(/combinada com a loja/);
+    expect(reason({ deliveryFee: null, deliveryZones: [], deliveryZonesOnly: false }, "")?.reason).toMatch(/combinada com a loja/);
+    expect(deliveryFeePending({ deliveryFee: 500, deliveryZones: zones, deliveryZonesOnly: false }, "")).toBe(false);
+  });
+});
+
+describe("taxa por bairro antes de escolher o bairro", () => {
+  const rules = { deliveryFee: 500, deliveryZones: [{ neighborhood: "Centro", fee: 0 }, { neighborhood: "Vila Nova", fee: 700 }], deliveryZonesOnly: false };
+  /** o resumo da sacola: a taxa e o total com o bairro digitado até aqui */
+  const summary = (r: typeof rules, hood: string, hoodRequired = true) => {
+    const feePending = deliveryFeePending(r, hood, hoodRequired);
+    const t = computeTotals({ lines: cart(), mode: "DELIVERY", deliveryFee: feePending ? null : deliveryQuote(r, hood).fee, feePending, coupon: null });
+    return { fee: feePending ? pendingFeeText(deliveryFeeRange(r)).replace(/\u00a0/g, " ") : t.deliveryFee, extra: t.total - t.subtotal };
+  };
+
+  it("mostra a faixa e não soma a taxa padrão, que não é a de nenhum bairro escolhido", () => {
+    expect(summary(rules, "")).toEqual({ fee: "Grátis a R$ 7,00", extra: 0 });
+  });
+  it("bairro escolhido (na lista ou digitado): a taxa certa entra no total", () => {
+    expect(summary(rules, "Centro")).toEqual({ fee: 0, extra: 0 });
+    expect(summary(rules, "Vila Nova")).toEqual({ fee: 700, extra: 700 });
+    expect(summary(rules, "Chácara Boa Vista")).toEqual({ fee: 500, extra: 500 });
+  });
+  it("cidade sem lista de bairros: o pedido pode ir sem bairro, com a taxa padrão que o servidor cobra", () => {
+    expect(summary(rules, "", false)).toEqual({ fee: 500, extra: 500 });
+  });
+  it("a mesma taxa em todo bairro, ou loja sem lista: já é certa", () => {
+    const same = { ...rules, deliveryZones: [{ neighborhood: "Centro", fee: 500 }] };
+    expect(summary(same, "")).toEqual({ fee: 500, extra: 500 });
+    expect(summary({ ...rules, deliveryZones: [] }, "")).toEqual({ fee: 500, extra: 500 });
+  });
+  it("entrega só nos bairros da lista", () => {
+    const only = { ...rules, deliveryZonesOnly: true };
+    expect(summary(only, "")).toEqual({ fee: "Grátis a R$ 7,00", extra: 0 });
+    expect(summary(only, "centro")).toEqual({ fee: 0, extra: 0 });
+    expect(pendingFeeText({ min: null, max: null })).toBe("conforme o bairro");
+    expect(pendingFeeText({ min: 0, max: 0 })).toBe("Grátis");
+  });
+});
+
+describe("sacola só com itens sob orçamento", () => {
+  const quote = { id: "noiva", name: "Dia da noiva", price: 0, promoPrice: null, available: true, priceType: "QUOTE", options: parseOptionGroups([{ id: "ex", name: "Extras", min: 0, max: 1, choices: [{ id: "make", name: "Maquiagem", price: 8000 }] }]) };
+  const bag = (options: string[] = []) => resolveLines(addLine([], "noiva", 1, "", options), new Map<string, CartProduct>([["noiva", quote]]));
+
+  it("sem nenhum preço: não há o que descontar, e o cupom não vai no pedido", () => {
+    expect(nothingPriced(bag())).toBe(true);
+    expect(couponToSend("PROMO", { rewardApplied: false, unpriced: nothingPriced(bag()) })).toBeNull();
+  });
+  it("orçamento com adicional pago tem preço: o cupom vale", () => {
+    expect(nothingPriced(bag(["make"]))).toBe(false);
+    expect(computeTotals({ lines: bag(["make"]), mode: "PICKUP", deliveryFee: 0, coupon: coupon({}) }).coupon?.valid).toBe(true);
+  });
+  it("a sacola tem item: não pede para adicionar itens", () => {
+    const t = computeTotals({ lines: bag(), mode: "PICKUP", deliveryFee: 0, coupon: coupon({}) });
+    expect(t.coupon).toMatchObject({ valid: false, reason: "Este cupom precisa de um item com preço na sacola." });
+    expect(computeTotals({ lines: [], mode: "PICKUP", deliveryFee: 0, coupon: coupon({}) }).coupon?.reason).toBe("Adicione itens à sacola para usar o cupom.");
+    expect(nothingPriced([])).toBe(false);
+  });
+});
+
+describe("limite de itens diferentes", () => {
+  const many = (n: number) => {
+    const list = new Map<string, CartProduct>(Array.from({ length: n }, (_, i) => [`p${i}`, { id: `p${i}`, name: `Item ${i}`, price: 100, promoPrice: null, available: true }]));
+    return resolveLines([...list.keys()].reduce((acc, id) => addLine(acc, id, 1), [] as ReturnType<typeof addLine>), list);
+  };
+  const base = { modes: ["PICKUP" as const], mode: "PICKUP" as const, name: "Ana", address: "", payment: "PIX" as const, changeFor: null, total: 100 };
+  it("a sacola diz o limite antes do envio", () => {
+    expect(MAX_LINES).toBe(50);
+    expect(validateCheckout({ ...base, lines: many(50) }).items).toBeUndefined();
+    expect(validateCheckout({ ...base, lines: many(51) }).items).toBe("Um pedido aceita até 50 itens diferentes. Tire alguns e envie o restante em outro pedido.");
+  });
+  it("troco alto demais: pede para conferir (o servidor recusa acima de R$ 10.000)", () => {
+    expect(validateCheckout({ ...base, lines: many(1), payment: "CASH", changeFor: 10_000_00 }).changeFor).toBeUndefined();
+    expect(validateCheckout({ ...base, lines: many(1), payment: "CASH", changeFor: 10_000_01 }).changeFor).toBe("Confira o valor do troco.");
   });
 });

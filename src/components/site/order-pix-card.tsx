@@ -54,8 +54,8 @@ export function OrderPixCard({ pix, orderId, token, onClaimed }: { pix: OrderPix
 
   if (pix.state === "CANCELLED")
     return (
-      <section className="flex items-start gap-3 rounded-[20px] sm:rounded-[22px] bg-[#FFF4DB] p-3.5 sm:p-5" role="status">
-        <Undo2 className="mt-0.5 size-[18px] sm:size-5 shrink-0 text-[#b7791f]" />
+      <section className="flex items-start gap-3 rounded-[20px] sm:rounded-[22px] bg-amber-soft p-3.5 sm:p-5" role="status">
+        <Undo2 className="mt-0.5 size-[18px] sm:size-5 shrink-0 text-amber-deep" />
         <p className="text-[12.5px] sm:text-[13.5px] leading-snug text-fg">Se você já pagou o Pix, a loja devolve o valor.</p>
       </section>
     );
@@ -93,7 +93,10 @@ export function OrderPixCard({ pix, orderId, token, onClaimed }: { pix: OrderPix
         </div>
         <div className="min-w-0">
           <p className="text-[12px] sm:text-[12.5px] font-medium text-fg-2">Pix copia e cola</p>
-          <p className="mt-1 max-h-[4.5em] overflow-hidden break-all rounded-[12px] bg-sunken p-2.5 font-mono text-[11.5px] leading-snug text-fg select-all">{payload}</p>
+          {/* o respiro fica na caixa: dentro do texto cortado, ele mostraria parte da linha seguinte */}
+          <div className="mt-1 rounded-[12px] bg-sunken p-2.5">
+            <p className="line-clamp-2 break-all font-mono text-[11.5px] leading-snug text-fg select-all">{payload}</p>
+          </div>
           <button
             type="button"
             onClick={copy}

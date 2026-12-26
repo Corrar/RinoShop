@@ -1,6 +1,6 @@
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
-import { normalize } from "@/lib/utils";
 import type { PhotoReading } from "./agent";
+import { nameIndex, withSection } from "./names";
 import type { PhotoRow } from "./rows";
 
 /** Lado do navegador do cadastro por foto: reduz as fotos, pede a leitura e confere as linhas. */
@@ -75,20 +75,23 @@ export function rowIssue(row: PhotoRow): string | null {
 }
 
 /** junta uma leitura nova na lista que o lojista já está conferindo (o que ele corrigiu fica) */
-export function mergeRows(current: PhotoRow[], incoming: PhotoRow[], batch: number): PhotoRow[] {
-  const names = new Set(current.map((r) => normalize(r.name)));
-  const fresh = incoming.filter((r) => !names.has(normalize(r.name))).map((r) => ({ ...r, key: `b${batch}${r.key}` }));
+export function mergeRows(current: PhotoRow[], incoming: PhotoRow[]): PhotoRow[] {
+  const index = nameIndex(current);
+  // o número da leitura sai das chaves: a lista pode ter voltado do rascunho
+  const batch = 1 + Math.max(0, ...current.map((r) => Number(/^b(\d+)/.exec(r.key)?.[1] ?? 0)));
+  const fresh: PhotoRow[] = [];
+  for (const r of incoming) {
+    const spot = index.place(r);
+    // sem a seção de um dos lados, só o preço diferente mostra que é outro: fica na lista para a pessoa conferir
+    const another = spot.byNameOnly && r.price !== "" && parseMoney(r.price) !== parseMoney(spot.match!.price);
+    if (spot.match && !another) continue;
+    fresh.push({ ...r, name: another ? withSection(r.name, r.section) : spot.name, key: `b${batch}${r.key}` });
+  }
   return [...current, ...fresh];
 }
 
-/** nomes (normalizados) que aparecem mais de uma vez na lista */
-export function repeatedNames(rows: PhotoRow[]): Set<string> {
+/** chaves que aparecem mais de uma vez */
+export function repeatedKeys(keys: readonly string[]): Set<string> {
   const seen = new Set<string>();
-  const twice = new Set<string>();
-  for (const r of rows) {
-    const k = normalize(r.name);
-    if (seen.has(k)) twice.add(k);
-    seen.add(k);
-  }
-  return twice;
+  return new Set(keys.filter((k) => seen.has(k) || !seen.add(k)));
 }

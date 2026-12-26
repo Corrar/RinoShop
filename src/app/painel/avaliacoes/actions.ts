@@ -5,9 +5,10 @@ import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { invalid, type ActionState } from "@/components/painel/action-state";
+import { multilineText } from "@/components/painel/schemas";
 
 const schema = z.object({
-  reply: z.string().trim().max(600, "Use no máximo 600 caracteres."),
+  reply: multilineText(600),
 });
 
 /** Responde (ou apaga a resposta, se vazio) uma avaliação da própria loja */

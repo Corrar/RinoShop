@@ -5,8 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, LayoutGrid, Menu, Plus, X } from "lucide-react";
 import { GlassPill, useGlassPill } from "@/components/ui/glass";
-import { holdBack, isNavigationClick, linkOverSheet, releaseSheetEntry } from "@/lib/sheet-history";
-import { cn } from "@/lib/utils";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
+import { lockPage } from "@/lib/page-lock";
+import { cn, initials } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 
 export type ShellNavItem = {
@@ -103,38 +104,7 @@ export function AppShell({
   // com uma folha aberta: o Voltar do Android fecha a folha em vez de sair da página, o link desta
   // mesma página só fecha, e a página nova entra no lugar da folha no histórico
   const root = useRef<HTMLDivElement>(null);
-  const entry = useRef(0);
-  const leaving = useRef(false);
-  const sheetOpen = openKind != null;
-  useEffect(() => {
-    if (!sheetOpen) {
-      // fechou pelo X, no fundo ou no Esc (o Voltar e a troca de página já tiraram a entrada)
-      if (entry.current) releaseSheetEntry(window.history, entry.current, { navigating: leaving.current });
-      entry.current = 0;
-      leaving.current = false;
-      return;
-    }
-    const stop = holdBack(entry, () => setSheet(null));
-    const box = root.current;
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element).closest("a");
-      if (!a || !isNavigationClick(e, a, window.location.origin)) return;
-      e.preventDefault(); // o <Link> respeita e não navega: a troca é por aqui
-      const { closes, go } = linkOverSheet(a.href, window.location);
-      if (go) {
-        leaving.current = true;
-        router.replace(go);
-      }
-      if (closes) setSheet(null);
-    };
-    // no bloco, e não no onClickCapture do React (que ouve no documento): a pergunta de
-    // "alterações não salvas" vem antes
-    box?.addEventListener("click", onClick, true);
-    return () => {
-      stop();
-      box?.removeEventListener("click", onClick, true);
-    };
-  }, [sheetOpen, router]);
+  useBackToClose(openKind != null, close, { links: { box: root, visit: (to) => router.replace(to) } });
 
   const drawerRef = useRef<HTMLElement>(null);
   const createRef = useRef<HTMLElement>(null);
@@ -149,12 +119,10 @@ export function AppShell({
       if (e.key === "Escape") setSheet(null);
     };
     document.addEventListener("keydown", onKey);
-    const html = document.documentElement;
-    const prev = html.style.overflow;
-    if (locksPage) html.style.overflow = "hidden";
+    const unlock = locksPage ? lockPage() : undefined;
     return () => {
       document.removeEventListener("keydown", onKey);
-      html.style.overflow = prev;
+      unlock?.();
       opener?.focus?.({ preventScroll: true });
     };
   }, [openKind, locksPage]);
@@ -166,9 +134,9 @@ export function AppShell({
   const moreAlert = groups.some((g) => g.items.some((it) => !tabHrefs.has(it.href) && it.badge != null && it.badge !== 0));
 
   const nav = (
-    <nav className="grid gap-5">
+    <nav className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {groups.map((g, gi) => (
-        <div key={gi} className="grid gap-0.5">
+        <div key={gi} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           {g.title && <div className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-[.09em] text-fg-3">{g.title}</div>}
           {g.items.map((it) => {
             const active = isActive(it);
@@ -282,6 +250,11 @@ export function AppShell({
       {onHero && <div className="absolute inset-x-0 top-0 -z-10 lg:left-[240px]">{hero}</div>}
       <a
         href="#conteudo"
+        onClick={(e) => {
+          // sem mudar o endereço: o # criava uma parada a mais no Voltar
+          e.preventDefault();
+          document.getElementById("conteudo")?.focus();
+        }}
         className="sr-only z-[60] rounded-full bg-ink px-4 py-2 text-[14px] font-semibold text-on-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Pular para o conteúdo
@@ -454,6 +427,7 @@ export function AppShell({
       {tabs && (
         // barra flutuante: cartão arredondado solto da borda, com o botão de criar no meio
         <nav
+          data-abas
           className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden"
           aria-label="Navegação do painel"
         >
@@ -537,7 +511,7 @@ export function ShellUser({
   const content = (
     <>
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-semibold text-on-ink">
-        {name.slice(0, 1).toUpperCase()}
+        {initials(name)[0]}
       </span>
       <span className="grid min-w-0 leading-tight">
         <b className="truncate text-[13px] font-semibold text-ink">{name}</b>

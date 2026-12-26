@@ -9,7 +9,7 @@ import { Emoji } from "@/components/brand/emoji";
 import { useInstallState } from "@/components/pwa/pwa";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
-import { AccountLinks, Avatar, type SiteUser } from "./user-menu";
+import { AccountLinks, Avatar, LoginLink, type SiteUser } from "./user-menu";
 
 type SideCategory = { slug: string; name: string; icon: string | null };
 
@@ -18,6 +18,8 @@ const NAV = [
   { href: "/pedidos", label: "Pedidos", icon: ReceiptText },
   { href: "/favoritos", label: "Favoritos", icon: Heart },
 ];
+
+export const moreCategories = (rest: number) => `Mais ${rest} ${rest === 1 ? "categoria" : "categorias"}`;
 
 const row = "flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] transition-colors";
 
@@ -101,7 +103,7 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
           </Link>
         </div>
 
-        <nav aria-label="Categorias" id="side-categorias" className="mt-2 grid gap-px">
+        <nav aria-label="Categorias" id="side-categorias" className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-px">
           {shown.map((c) => {
             const href = `/categoria/${c.slug}`;
             const on = pathname === href;
@@ -131,7 +133,7 @@ export function SiteSidebar({ user, categories }: { user: SiteUser; categories: 
               className="flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
             >
               <ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} strokeWidth={2} />
-              {expanded ? "Menos categorias" : `Mais ${rest} categorias`}
+              {expanded ? "Menos categorias" : moreCategories(rest)}
             </button>
           )}
         </nav>
@@ -168,10 +170,9 @@ function SidebarUser({ user }: { user: SiteUser }) {
   const box = "flex w-full items-center gap-2.5 rounded-[12px] px-2 py-2 text-left transition-colors hover:bg-hover";
 
   if (!user) {
-    const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
     return (
       <div className="shrink-0 px-3 pb-3 pt-1">
-        <Link href={`/entrar${next}`} className={box}>
+        <LoginLink className={box}>
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-fg-2">
             <UserRound className="size-4" strokeWidth={2} />
           </span>
@@ -179,7 +180,7 @@ function SidebarUser({ user }: { user: SiteUser }) {
             <b className="truncate text-[14px] font-semibold text-ink">Entrar</b>
             <small className="truncate text-[12px] text-fg-2">ou criar sua conta grátis</small>
           </span>
-        </Link>
+        </LoginLink>
       </div>
     );
   }

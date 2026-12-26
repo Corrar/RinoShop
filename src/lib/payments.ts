@@ -6,7 +6,7 @@ import { getSettings } from "./settings";
 import { dayStart, localDayKey } from "./dates";
 import { pixKeyForPayload } from "./pix-key";
 import { buildPixPayload } from "./pix-code";
-import { remainingSlots } from "./ad-slots";
+import { adPlaceName, adPlaces, adPlaceWhere, remainingSlots } from "./ad-slots";
 
 /**
  * Pagamentos do Vitraa (destaques pagos e assinaturas).
@@ -209,7 +209,7 @@ export type SettleResult = {
  * Marca a transação como PAGA e aplica o efeito dela, numa única transação do banco:
  * - AD: destaque vai para PENDING_REVIEW. Se a data de início já passou, o período é
  *   deslocado para começar hoje (mesma quantidade de dias). Se não houver vaga, o
- *   destaque fica em análise com aviso para o admin reagendar ou estornar.
+ *   destaque fica em análise com aviso para o admin esperar uma vaga ou recusar (que estorna).
  * - SUBSCRIPTION: plano comprado ACTIVE por 30 dias. Renovar o mesmo plano soma ao
  *   período atual; pagar durante o teste do mesmo plano soma ao fim do teste; trocar de
  *   plano começa um período novo (sem "empilhar" meses).
@@ -242,7 +242,10 @@ export async function settleTransaction(
     const notes: string[] = [];
 
     if (t.type === "AD" && t.promotionId) {
-      const promo = await tx.promotion.findUnique({ where: { id: t.promotionId }, include: { adProduct: true } });
+      const promo = await tx.promotion.findUnique({
+        where: { id: t.promotionId },
+        include: { adProduct: true, store: { select: { city: true, state: true, categoryId: true, category: { select: { name: true } } } } },
+      });
       if (promo && ["PENDING_PAYMENT", "CANCELLED"].includes(promo.status)) {
         let { startsAt, endsAt } = promo;
         const todayStart = dayStart(localDayKey(now));
@@ -256,15 +259,16 @@ export async function settleTransaction(
             adProductId: promo.adProductId,
             id: { not: promo.id },
             status: { in: ["ACTIVE", "PENDING_REVIEW"] },
-            // loja excluída não aparece mais: o destaque dela não segura a vaga
-            store: { deletedAt: null },
+            // a mesma conta do assistente: só quem disputa o lugar na cidade (e na categoria)
+            store: adPlaceWhere(promo.adProduct.type, promo.store),
             startsAt: { lt: endsAt },
             endsAt: { gt: startsAt },
           },
           select: { startsAt: true, endsAt: true },
         });
-        if (remainingSlots(overlapping, promo.adProduct.maxActive, startsAt, endsAt) <= 0) {
-          notes.push("Sem vaga livre em parte do período: reagende o destaque ao aprovar ou faça o estorno.");
+        if (remainingSlots(overlapping, adPlaces(promo.adProduct), startsAt, endsAt) <= 0) {
+          const place = adPlaceName(promo.adProduct.type, promo.store);
+          notes.push(`Sem vaga livre em ${place} em parte do período: aprove quando abrir uma vaga ou recuse o destaque, que estorna o pagamento.`);
         }
         await tx.promotion.update({
           where: { id: promo.id },

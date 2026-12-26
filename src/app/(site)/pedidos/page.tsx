@@ -9,17 +9,19 @@ import { listMyQuotes } from "@/lib/quotes";
 import { OPEN_ORDER_STATUS, orderNumber, orderStatusLabel, type OrderStatus } from "@/lib/constants";
 import { getUserOrders, ORDER_HISTORY_LIMIT } from "@/lib/orders";
 import { db } from "@/lib/db";
-import { coversOrder } from "@/lib/ratings";
+import { ordersSummary, ownStoreIds, reviewsToAsk } from "@/lib/order-history";
 import { date, money } from "@/lib/format";
-import { orderSlotText, slotDay } from "@/lib/preferred-slot";
-import { isScheduled } from "@/lib/scheduled-order";
+import { scheduledAhead } from "@/lib/home-personal-rules";
+import { isTimedSlot, orderSlotText, slotDay } from "@/lib/preferred-slot";
 import { orderTotalText } from "@/lib/price-type";
 import { cn } from "@/lib/utils";
+import { storeZone } from "@/lib/store-zone";
 import { deliveryLabel, pickupLabel, storeKindOf } from "@/lib/verticals";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { ClearOrdersButton, DeleteOrderButton } from "@/components/site/order-buttons";
-import { LocalOrders } from "@/components/site/local-orders";
+import { LiveRefresh } from "@/components/site/live-refresh";
+import { LinkOrders, LocalOrders } from "@/components/site/local-orders";
 import { DeviceQuotes, QuoteSection, UnlessDeviceQuotes } from "@/components/site/quote/quote-list";
 import { OrderSteps } from "@/components/site/home/live-order-card";
 import { storeReviewHref } from "@/app/(site)/pedido/[id]/avaliar/links";
@@ -56,21 +58,14 @@ export default async function OrdersPage() {
   if (!user) return <GuestOrders />;
   const [orders, quotes] = await Promise.all([getUserOrders(user.id), listMyQuotes(user.id)]);
 
-  // "Avalie": no pedido concluído mais recente de cada loja (ativa), se ele ainda não tem nota —
-  // só quem comprou avalia, então pedido cancelado ou só pelo WhatsApp não pede nota
   const storeIds = [...new Set(orders.map((o) => o.storeId))];
-  const reviews = storeIds.length
-    ? await db.review.findMany({ where: { userId: user.id, storeId: { in: storeIds } }, select: { storeId: true, orderId: true, visitKey: true, createdAt: true } })
-    : [];
-  const rated = new Set(reviews.map((r) => r.orderId));
-  const askReview = new Set<string>();
-  const seen = new Set<string>();
-  for (const o of orders) {
-    if (seen.has(o.storeId) || o.channel !== "APP" || o.status !== "COMPLETED") continue;
-    seen.add(o.storeId);
-    const covered = reviews.some((r) => r.storeId === o.storeId && coversOrder(r, o));
-    if (!rated.has(o.id) && !covered && o.store.status === "ACTIVE") askReview.add(o.id);
-  }
+  const [reviews, ownStores] = await Promise.all([
+    storeIds.length
+      ? db.review.findMany({ where: { userId: user.id, storeId: { in: storeIds } }, select: { storeId: true, orderId: true, visitKey: true, createdAt: true } })
+      : [],
+    ownStoreIds(user.id, storeIds),
+  ]);
+  const askReview = reviewsToAsk(orders, reviews, ownStores);
 
   const live = orders.filter(isOpen);
   const past = orders.filter((o) => !isOpen(o));
@@ -82,8 +77,7 @@ export default async function OrdersPage() {
     else groups.push({ label, items: [o] });
   }
 
-  const done = orders.filter((o) => o.status !== "CANCELLED");
-  const spent = done.reduce((s, o) => s + o.total, 0);
+  const { count, spent, shops } = ordersSummary(orders);
 
   const quoteIds = quotes.map((q) => q.id);
   // resposta esperando a pessoa vem antes de tudo; sem isso, os pedidos em andamento ficam na frente
@@ -99,6 +93,7 @@ export default async function OrdersPage() {
         brandColor: q.store.brandColor,
         text: q.text.replace(/\s+/g, " ").slice(0, 80),
         createdAt: q.createdAt,
+        tz: storeZone(q.store.state),
         status: q.status,
         priceMin: q.priceMin,
         priceMax: q.priceMax,
@@ -107,12 +102,12 @@ export default async function OrdersPage() {
   );
 
   const summary =
-    done.length > 1 ? (
+    count > 1 ? (
       <Card className="rise" title="Seu resumo" caption="Somando os pedidos que não foram cancelados.">
         <dl className="grid grid-cols-3 divide-x divide-line">
-          <Stat label={done.length === 1 ? "pedido" : "pedidos"} value={String(done.length)} />
+          <Stat label="pedidos" value={String(count)} />
           <Stat label="no total" value={money(spent)} />
-          <Stat label={storeIds.length === 1 ? "loja" : "lojas"} value={String(storeIds.length)} />
+          <Stat label={shops === 1 ? "loja" : "lojas"} value={String(shops)} />
         </dl>
       </Card>
     ) : null;
@@ -144,6 +139,7 @@ export default async function OrdersPage() {
               {live.map((o, i) => (
                 <LiveCard key={o.id} order={o} d={i} />
               ))}
+              <LiveRefresh orders={live.map((o) => ({ id: o.id, status: o.status, scheduledAhead: scheduledAhead(o) }))} />
             </section>
           )}
 
@@ -172,13 +168,14 @@ export default async function OrdersPage() {
                 {orders.length >= ORDER_HISTORY_LIMIT ? `Mostrando os ${ORDER_HISTORY_LIMIT} pedidos mais recentes. ` : ""}
                 Remover do histórico não cancela o pedido nem apaga o registro da loja.
               </span>
-              <ClearOrdersButton />
+              <ClearOrdersButton ids={past.map((o) => o.id)} />
             </footer>
           )}
         </>
       )}
       <DeviceQuotes exclude={quoteIds} title="Orçamentos pedidos neste aparelho sem entrar na conta" />
       <LocalOrders exclude={orders.map((o) => o.id)} title="Feitos neste aparelho sem entrar na conta" />
+      <LinkOrders ids={orders.map((o) => o.id)} />
     </Page>
   );
 }
@@ -256,6 +253,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function LiveCard({ order: o, d }: { order: Order; d: number }) {
   const service = kindOf(o) === "service";
+  const madeToOrder = Boolean(o.leadTimeDays);
+  const ahead = scheduledAhead(o);
   return (
     <article
       className="rise relative overflow-hidden rounded-[20px] sm:rounded-[28px] bg-card p-3.5 shadow-float sm:p-6"
@@ -268,7 +267,7 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
           <p className="mt-0.5 text-[12.5px] sm:text-[13px] text-fg-2">
             {orderNumber(o.number)} · {hhmm(o.createdAt, o.tz)}
             {o.mode && <> · {modeText(o)}</>}
-            {isScheduled(o) && <> · para {orderSlotText(o)}</>}
+            {orderSlotText(o) && <> · {isTimedSlot(o.preferredSlot) ? "para" : "prefere"} {orderSlotText(o)}</>}
           </p>
         </div>
         <span className="inline-flex h-7 shrink-0 items-center gap-2 rounded-full bg-mint-soft px-3 text-[12px] font-semibold text-mint">
@@ -278,10 +277,10 @@ function LiveCard({ order: o, d }: { order: Order; d: number }) {
       </div>
 
       <p className="mt-3.5 sm:mt-5 text-[18px] font-bold leading-tight tracking-[-0.03em] text-ink sm:text-[26px]">
-        {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
+        {orderStatusLabel(o.status, o.mode, service, madeToOrder, ahead)}
       </p>
 
-      <OrderSteps status={o.status} mode={o.mode} service={service} className="mt-3" />
+      <OrderSteps status={o.status} mode={o.mode} service={service} waiting={madeToOrder || ahead} className="mt-3" />
 
       <div className="mt-3.5 sm:mt-5 flex items-baseline justify-between gap-4 border-t border-line pt-3 sm:pt-4">
         <p className="min-w-0 truncate text-[13px] sm:text-[14px] text-fg-2">{itemsLine(o)}</p>
@@ -346,7 +345,7 @@ function HistoryRow({ order: o, askReview }: { order: Order; askReview: boolean 
           <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-2.5 sm:flex-nowrap sm:gap-2">
             {app ? (
               <TagPill size="sm" muted={cancelled} className={cn("min-w-0", cancelled && "!border-coral/40 !text-coral")}>
-                {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
+                {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), scheduledAhead(o))}
               </TagPill>
             ) : (
               <TagPill size="sm" muted>

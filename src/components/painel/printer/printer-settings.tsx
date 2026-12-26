@@ -25,6 +25,7 @@ import {
 } from "@/lib/printer/config";
 import { hasCopies, type TicketOrder } from "@/lib/printer/ticket";
 import type { Page } from "@/lib/printer/layout";
+import { pollOutcome, toastSignedOut } from "../poll-outcome";
 import { SectionHead, SURFACE } from "../surface";
 import { choosePrinter, forgetPrinter, printerSupport, sendToPrinter, usePrinter, type PrinterVia } from "./device";
 import { drawPage, orderBytes, orderPages } from "./render";
@@ -231,7 +232,10 @@ function Auto({ slug, team, config, on, awake, onWhen }: { slug: string; team?: 
     try {
       // vale a hora do servidor: relógio errado no celular não pode pular (nem repetir) pedido
       const r = await fetch(`/api/painel/pedidos${team ? `?equipe=${encodeURIComponent(team)}` : ""}`, { cache: "no-store" });
-      if (!r.ok) throw new Error();
+      const outcome = pollOutcome(r.status);
+      if (outcome === "signed-out") return toastSignedOut("ligar a impressão", team ? `/equipe/${team}/impressora` : "/painel/impressora");
+      if (outcome === "no-access") return toast.error("Você não tem mais acesso a esta loja.");
+      if (outcome === "retry") throw new Error();
       const { at } = (await r.json()) as { at: number };
       store.set((a) => ({ ...a, on: true, since: new Date(at).toISOString() }));
     } catch {

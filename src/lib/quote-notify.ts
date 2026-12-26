@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { buttonEmail, emailEnabled, sendEmail } from "./email";
+import { pacedMailer } from "./email-pace";
 import { deliverPush, sendPushToDesk, sendPushToUser, type DeliveryOptions, type PushPayload } from "./push";
 import { photosText, quoteHref, quotePanelUrl, quotePriceText } from "./quote";
 import { quoteToken } from "./quotes";
@@ -37,17 +38,26 @@ const deskSelect = {
 const deskQuote = (id: string) => db.quote.findUnique({ where: { id }, select: deskSelect });
 type DeskQuote = NonNullable<Awaited<ReturnType<typeof deskQuote>>>;
 
+/** "failed": podia ter chegado e não chegou, vale tentar de novo. "none": não há por onde avisar, ou o e-mail já foi */
+type Told = "sent" | "failed" | "none";
+
 /** Push para dono e atendentes; se não chegou a nenhum aparelho, e-mail ao dono (um por orçamento e assunto) */
-async function tellDesk(q: DeskQuote, kind: string, push: Pick<PushPayload, "title" | "body">, mail: { title: string; intro: string; button: string }) {
+async function tellDesk(
+  q: DeskQuote,
+  kind: string,
+  push: Pick<PushPayload, "title" | "body">,
+  mail: { title: string; intro: string; button: string },
+  mailer = sendEmail,
+): Promise<Told> {
   const url = quotePanelUrl(q.id);
-  const { sent } = await sendPushToDesk(q.storeId, { ...push, url, tag: tagOf(q.id) }, LATER).catch((e) => {
+  const { sent, errors } = await sendPushToDesk(q.storeId, { ...push, url, tag: tagOf(q.id) }, LATER).catch((e) => {
     console.error("orçamento: push da loja", e);
-    return { sent: 0 };
+    return { sent: 0, errors: 1 };
   });
-  if (sent || !q.store.owner.active || !q.store.owner.email || !emailEnabled()) return;
+  if (sent) return "sent";
+  if (!q.store.owner.active || !q.store.owner.email || !emailEnabled()) return errors ? "failed" : "none";
   const once = `quote-email-once:${kind}:${q.id}`;
-  if (!(await rateLimit(once, 1, 7 * 86_400)).ok) return;
-  if (!(await rateLimit(`quote-email:${q.storeId}`, EMAILS_PER_HOUR, 3600)).ok) return;
+  if (!(await rateLimit(once, 1, 7 * 86_400)).ok) return "none";
   const m = buttonEmail({
     eyebrow: q.store.name,
     ...mail,
@@ -55,7 +65,10 @@ async function tellDesk(q: DeskQuote, kind: string, push: Pick<PushPayload, "tit
     outro: "Dica: ligue os avisos no início do painel para saber de cada pedido na hora, mesmo com a tela apagada.",
   });
   const subject = `${mail.title} · ${q.store.name}`.replace(/\s+/g, " ").slice(0, 150);
-  if (!(await sendEmail(q.store.owner.email, subject, m.html, m.text, `orcamento-${kind}-${q.id}`))) await resetRateLimit(once);
+  const allowed = (await rateLimit(`quote-email:${q.storeId}`, EMAILS_PER_HOUR, 3600)).ok;
+  const mailed = allowed && (await mailer(q.store.owner.email, subject, m.html, m.text, `orcamento-${kind}-${q.id}`));
+  if (!mailed) await resetRateLimit(once);
+  return mailed ? "sent" : "failed";
 }
 
 /** Pedido de orçamento novo: avisa a loja */
@@ -111,8 +124,9 @@ export async function notifyQuoteDecision(id: string) {
 /**
  * A loja respondeu ou recusou: avisa o cliente nos aparelhos que pediram aviso neste orçamento e, com
  * conta, nos aparelhos dela; se não chegou a nenhum, por e-mail. O link leva o segredo do orçamento.
+ * Quem avisa vários clientes seguidos passa o `mailer` com folga.
  */
-export async function notifyQuoteCustomer(id: string) {
+export async function notifyQuoteCustomer(id: string, mailer = sendEmail) {
   try {
     const q = await db.quote.findUnique({
       where: { id },
@@ -158,7 +172,7 @@ export async function notifyQuoteCustomer(id: string) {
       url: `${siteUrl()}${url}`,
       outro: "Você recebeu este e-mail porque pediu um orçamento pelo Vitraa.",
     });
-    await sendEmail(q.user.email, title.replace(/\s+/g, " ").slice(0, 150), m.html, m.text, `orcamento-resposta-${q.id}-${q.answeredAt?.getTime() ?? 0}-${q.status}`);
+    await mailer(q.user.email, title.replace(/\s+/g, " ").slice(0, 150), m.html, m.text, `orcamento-resposta-${q.id}-${q.answeredAt?.getTime() ?? 0}-${q.status}`);
   } catch (e) {
     console.error("orçamento: aviso ao cliente", e);
   }
@@ -169,9 +183,15 @@ const REMIND_UNTIL_MS = 7 * 86_400_000;
 
 /**
  * Lembrete da manhã (cron de /api/cron/resumo-do-dia): pedido de orçamento sem resposta há mais de 12 h
- * lembra a loja uma vez. Pedido com mais de uma semana não toca mais. Devolve quantos lembrou.
+ * lembra a loja uma vez. Pedido com mais de uma semana não toca mais. Se o aviso não saiu, ou se passou de
+ * `budgetMs` (a mesma rota ainda manda o resumo do dia), fica para a manhã seguinte. Devolve quantos lembrou.
  */
-export async function remindUnansweredQuotes({ now = new Date(), storeIds }: { now?: Date; storeIds?: string[] } = {}): Promise<number> {
+export async function remindUnansweredQuotes({
+  now = new Date(),
+  storeIds,
+  budgetMs = 25_000,
+}: { now?: Date; storeIds?: string[]; budgetMs?: number } = {}): Promise<number> {
+  const started = Date.now();
   const rows = await db.quote.findMany({
     where: {
       status: "NEW",
@@ -184,24 +204,34 @@ export async function remindUnansweredQuotes({ now = new Date(), storeIds }: { n
     take: 100,
     select: { id: true },
   });
+  const mailer = pacedMailer();
   let sent = 0;
   for (const { id } of rows) {
+    if (Date.now() - started >= budgetMs) break;
     // a marca vem antes do envio: duas execuções juntas não lembram duas vezes
     const mine = await db.quote.updateMany({ where: { id, status: "NEW", storeRemindedAt: null }, data: { storeRemindedAt: now } });
-    const q = mine.count ? await deskQuote(id) : null;
-    if (!q) continue;
-    const name = firstName(q.customerName);
+    if (!mine.count) continue;
+    let told: Told = "failed";
     try {
-      await tellDesk(
+      const q = await deskQuote(id);
+      if (!q) continue;
+      told = await tellDesk(
         q,
         "lembrete",
         { title: `Orçamento esperando resposta · ${q.store.name}`, body: `${q.customerName} ainda espera seu preço. Toque para responder.` },
-        { title: "Um cliente espera seu orçamento", intro: `${name} pediu um orçamento e ainda não teve resposta. Responda com preço e prazo, ou recuse se não puder atender.`, button: "Ver e responder" },
+        {
+          title: "Um cliente espera seu orçamento",
+          intro: `${firstName(q.customerName)} pediu um orçamento e ainda não teve resposta. Responda com preço e prazo, ou recuse se não puder atender.`,
+          button: "Ver e responder",
+        },
+        mailer,
       );
-      sent++;
     } catch (e) {
       console.error("orçamento: lembrete", id, e);
     }
+    if (told === "sent") sent++;
+    // nada chegou: solta a marca, a próxima manhã tenta de novo
+    if (told === "failed") await db.quote.updateMany({ where: { id, status: "NEW", storeRemindedAt: now }, data: { storeRemindedAt: null } }).catch(() => {});
   }
   return sent;
 }

@@ -259,31 +259,36 @@ async function openBle(d: BleDevice): Promise<Open> {
 
 const connect = () => (port ? openSerial(port) : device ? openBle(device) : Promise.reject(new PrinterError("Toque em Reconectar para escolher a impressora de novo.")));
 
-/** parou no meio de uma imagem: a impressora ainda espera o resto dela antes do próximo comando */
-let cutShort = false;
+/**
+ * Parou no meio de uma imagem: a impressora ainda espera o resto dela antes do próximo comando.
+ * Fica no aparelho porque recarregar ou fechar a página também corta.
+ */
+const cutShort = createLocalStore<boolean>("vitraa:impressora:cortou", false, (v) => v === true);
 const ESC = 0x1b;
 /** cabe uma faixa inteira da imagem (encode.ts) na impressora mais larga; zero é papel em branco */
 const FILL = new Uint8Array(128 * 156);
 
-async function send(bytes: Uint8Array) {
+async function send(bytes: Uint8Array, begin?: () => void) {
   window.clearTimeout(idle);
   await closing;
   if (!open) askToRelease();
   let sent = 0;
   for (let attempt = 0; ; attempt++) {
+    let started = false;
     try {
       open ??= await connect();
-      if (cutShort && bytes[0] === ESC) await write(open, FILL);
-      cutShort = false;
+      if (cutShort.get() && bytes[0] === ESC) await write(open, FILL);
+      started = true;
+      begin?.();
+      cutShort.set(true);
       await write(open, bytes, (n) => (sent = n));
+      cutShort.set(false);
       idle = window.setTimeout(() => void closeNow(), IDLE_MS);
       return;
     } catch (e) {
       await closeNow(false);
-      if (sent > 0) {
-        cutShort = true;
-        throw new PrinterError("A impressão parou no meio. Veja se acabou o papel.", true);
-      }
+      if (sent > 0) throw new PrinterError("A impressão parou no meio. Veja se acabou o papel.", true);
+      if (started) cutShort.set(false);
       // conexão guardada que caiu, ou ainda presa em outra aba: mais uma chance. Com papel já saindo, não
       if (attempt > 0) throw e;
       await wait(1200);
@@ -299,12 +304,17 @@ async function write(o: Open, bytes: Uint8Array, onSent?: (n: number) => void) {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+const LOCK = "vitraa-impressora";
+
+/** Espera a impressora ficar livre, nesta aba e nas outras deste aparelho (a que fechou no meio também solta) */
+export const whenFree = (f: () => void): Promise<unknown> => (navigator.locks ? navigator.locks.request(LOCK, { mode: "shared" }, () => f()) : queue.then(f));
 
 /**
  * Entra na fila (um de cada vez, também entre abas abertas no mesmo aparelho). `skip` é perguntado
  * na hora de enviar: outra aba pode ter impresso enquanto este esperava. false = foi pulado.
+ * `begin` roda logo antes do primeiro byte: dali em diante pode ter saído papel.
  */
-export function sendToPrinter(bytes: Uint8Array, { skip, done }: { skip?: () => boolean; done?: () => void } = {}): Promise<boolean> {
+export function sendToPrinter(bytes: Uint8Array, { skip, begin, done }: { skip?: () => boolean; begin?: () => void; done?: () => void } = {}): Promise<boolean> {
   const job = queue.then(async () => {
     await restorePrinter();
     if (!port && !device) {
@@ -315,12 +325,12 @@ export function sendToPrinter(bytes: Uint8Array, { skip, done }: { skip?: () => 
     const print = async () => {
       if (skip?.()) return false;
       set("printing");
-      await send(bytes);
+      await send(bytes, begin);
       done?.();
       return true;
     };
     try {
-      const sent = await (navigator.locks ? navigator.locks.request("vitraa-impressora", print) : print());
+      const sent = await (navigator.locks ? navigator.locks.request(LOCK, print) : print());
       set("ready");
       return sent;
     } catch (e) {

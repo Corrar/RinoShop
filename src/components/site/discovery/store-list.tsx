@@ -36,14 +36,14 @@ export function StoreList<T extends Listed>({
   /** link "Ver mais lojas" (recebe quantas mostrar na próxima página) */
   moreHref?: (next: number) => string;
 }) {
-  // abertas primeiro, depois as que não informaram horário (não dá para dizer que estão fechadas);
-  // fechadas pelo horário num grupo separado (ordem estável em cada grupo)
+  // abertas primeiro, depois as que não informaram horário (não dá para dizer que estão fechadas) e as
+  // com os pedidos pausados; fechadas pelo horário num grupo separado (ordem estável em cada grupo)
   const all = groupByOpen(stores);
-  const ordered = [...all.open, ...all.unknown, ...all.closed];
+  const ordered = [...all.open, ...all.unknown, ...all.paused, ...all.closed];
   const shown = limit != null ? ordered.slice(0, limit) : ordered;
   const hidden = ordered.length - shown.length;
   const shownGroups = groupByOpen(shown);
-  const open = [...shownGroups.open, ...shownGroups.unknown];
+  const open = [...shownGroups.open, ...shownGroups.unknown, ...shownGroups.paused];
   const closed = shownGroups.closed;
   const closedTotal = all.closed.length;
   const grid = cn("stagger grid grid-cols-1 gap-x-10 gap-y-0.5 sm:gap-y-2 md:grid-cols-2", columns === 3 && "xl:grid-cols-3");

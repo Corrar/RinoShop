@@ -1,6 +1,7 @@
 /**
  * Service worker (public/sw.js) rodando num ambiente de mentira: a página offline tem de
- * continuar com CSS/JS depois de muitos arquivos novos entrarem no cache (vários deploys).
+ * continuar com CSS/JS depois de muitos arquivos novos entrarem no cache (vários deploys),
+ * e o toque num aviso não pode recarregar o painel com a impressora no meio de um papel.
  */
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -120,5 +121,54 @@ describe("service worker: página offline", () => {
   it("se a página offline falhar no install, a instalação falha (e é tentada de novo)", async () => {
     const sw = setup({ ok: false, body: "erro" });
     await expect(sw.lifecycle("install")).rejects.toThrow();
+  });
+});
+
+describe("service worker: toque num aviso", () => {
+  const ORDER = "/painel/pedidos?pedido=abc12345";
+  type Ask = { type: string; path: string };
+
+  /** `page`: a janela aberta. `answers`: ela tem o código que abre o endereço sozinha */
+  async function tap({ page = "/painel/pedidos", url = ORDER, printing = false, answers = true, locks = true }: { page?: string | null; url?: string; printing?: boolean; answers?: boolean; locks?: boolean }) {
+    const did: string[] = [];
+    const client = {
+      url: `${ORIGIN}${page}`,
+      focus: async () => (did.push("focus"), client),
+      navigate: async (to: string) => void did.push(`navigate ${to}`),
+      postMessage: (m: Ask, [port]: MessagePort[]) => {
+        did.push(`${m.type} ${m.path}`);
+        if (answers) port.postMessage(true);
+      },
+    };
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const self = {
+      location: new URL(ORIGIN),
+      navigator: locks ? { locks: { query: async () => ({ held: printing ? [{ name: "vitraa-impressora", mode: "exclusive" }] : [{ name: "outra", mode: "exclusive" }] }) } } : {},
+      clients: { matchAll: async () => (page === null ? [] : [client]), openWindow: async (to: string) => void did.push(`openWindow ${to}`) },
+      addEventListener: (type: string, fn: (e: unknown) => void) => (handlers[type] = fn),
+    };
+    // página calada: não precisa esperar o segundo inteiro
+    runInNewContext(SOURCE, { self, URL, Promise, Set, MessageChannel, setTimeout: (f: () => void, ms: number) => setTimeout(f, answers ? ms : 0), console });
+    const waits: Promise<unknown>[] = [];
+    handlers.notificationclick({ notification: { close: () => {}, data: { url } }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    return did;
+  }
+
+  it("sem janela aberta, abre uma; com o painel aberto e nada imprimindo, foca e vai para o pedido", async () => {
+    expect(await tap({ page: null })).toEqual([`openWindow ${ORDER}`]);
+    expect((await tap({})).sort()).toEqual(["focus", `navigate ${ORDER}`]);
+    expect((await tap({ locks: false })).sort()).toEqual(["focus", `navigate ${ORDER}`]);
+    expect((await tap({ page: "/pedido/xyz", url: "/pedido/xyz?t=1" })).sort()).toEqual(["focus", "navigate /pedido/xyz?t=1"]);
+  });
+
+  it("papel saindo: não recarrega (cortaria a impressão); a própria página abre o pedido", async () => {
+    expect((await tap({ printing: true })).sort()).toEqual(["focus", `vitraa:abrir ${ORDER}`]);
+    // endereço completo também chega como caminho
+    expect((await tap({ printing: true, page: "/painel/produtos", url: `${ORIGIN}${ORDER}` })).sort()).toEqual(["focus", `vitraa:abrir ${ORDER}`]);
+  });
+
+  it("papel saindo numa página que não responde (aberta antes desta versão): recarrega, como antes", async () => {
+    expect((await tap({ printing: true, answers: false })).sort()).toEqual(["focus", `navigate ${ORDER}`, `vitraa:abrir ${ORDER}`]);
   });
 });

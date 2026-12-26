@@ -51,10 +51,12 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} 
  *   CNPJ/CPF, razão social, chave Pix, contatos e endereço, e a conta fica anonimizada e desativada.
  *   A linha não é apagada porque os pedidos da loja apontam para ela (caixa e histórico).
  *
+ * `endpoint`: o aparelho em que a pessoa está, quando é ela mesma que apaga (ver os avisos sem conta, abaixo).
+ *
  * Recusa: conta de admin, pedido em andamento como cliente e, a não ser que
  * `cancelStoreOrders` (admin), pedido em andamento na loja.
  */
-export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: boolean } = {}): Promise<EraseResult> {
+export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: boolean; endpoint?: string } = {}): Promise<EraseResult> {
   const row = await db.user.findUnique({
     where: { id: userId },
     select: {
@@ -66,7 +68,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   if (!row) return { ok: false, message: "Conta não encontrada." };
   if (row.role === "ADMIN") return { ok: false, message: "Conta de administrador não pode ser excluída. Mude o papel dela antes." };
 
-  const open = await db.order.count({ where: { userId, status: { in: OPEN_ORDER_STATUS } } });
+  const open = await db.order.count({ where: { userId, channel: "APP", status: { in: OPEN_ORDER_STATUS } } });
   if (open > 0) {
     return {
       ok: false,
@@ -75,7 +77,7 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   }
   const live = row.stores.filter((s) => s.status !== "DELETED");
   if (live.length && !opts.cancelStoreOrders) {
-    const storeOpen = await db.order.count({ where: { storeId: { in: live.map((s) => s.id) }, status: { in: OPEN_ORDER_STATUS } } });
+    const storeOpen = await db.order.count({ where: { storeId: { in: live.map((s) => s.id) }, channel: "APP", status: { in: OPEN_ORDER_STATUS } } });
     if (storeOpen > 0) {
       return {
         ok: false,
@@ -102,6 +104,21 @@ export async function eraseAccount(userId: string, opts: { cancelStoreOrders?: b
   const anonymizedOrders = await db.$transaction(async (tx) => {
     const orders = await tx.order.findMany({ where: { userId }, select: { id: true } });
     const ids = orders.map((o) => o.id);
+
+    // "avise-me quando voltar" e o lembrete da sacola não guardam a conta, só o aparelho: saem os dos aparelhos que
+    // esta conta já usou para algum aviso. Antes de apagar as linhas que dizem quais são
+    const mine = { select: { endpoint: true } };
+    const devices = [
+      ...(await tx.pushSubscription.findMany({ where: { userId }, ...mine })),
+      ...(await tx.orderWatch.findMany({ where: { orderId: { in: ids } }, ...mine })),
+      ...(await tx.quoteWatch.findMany({ where: { quote: { userId } }, ...mine })),
+      ...(opts.endpoint ? [{ endpoint: opts.endpoint }] : []),
+    ].map((d) => d.endpoint);
+    if (devices.length) {
+      await tx.stockAlert.deleteMany({ where: { endpoint: { in: devices } } });
+      await tx.cartReminder.deleteMany({ where: { endpoint: { in: devices } } });
+    }
+
     if (ids.length) {
       await tx.orderWatch.deleteMany({ where: { orderId: { in: ids } } });
       await tx.orderItem.updateMany({ where: { orderId: { in: ids } }, data: { note: "" } });

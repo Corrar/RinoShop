@@ -30,7 +30,8 @@ export const CHART = {
   blue: "#2F80ED",
   pink: "#E0457B",
   grey: "#A6A6A6",
-  grid: "#E9E8E5",
+  // segue o tema: uma cor fixa clara fica mais forte que os dados no escuro
+  grid: "var(--color-line)",
   axis: "#A6A6A6",
 };
 

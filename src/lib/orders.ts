@@ -4,20 +4,21 @@ import { allMadeToOrder, cleanLeadDays, orderLeadDays } from "./made-to-order";
 import { TERMS_VERSION } from "./legal";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { OPEN_ORDER_STATUS, ORDER_NEXT, type OrderStatus } from "@/lib/constants";
 import { orderPixView, type OrderPixView } from "@/lib/order-pix";
-import { onlyDigits } from "@/lib/utils";
+import { onlyDigits, phoneDigits } from "@/lib/utils";
+import { containsPlain } from "@/lib/accents";
 import { visibleStoreWhere } from "@/lib/billing";
 import { activeCouponWhere } from "@/lib/queries/public";
 import { openState, parseHours } from "@/lib/hours";
-import { canSchedule, isScheduled, isScheduleTime, slotInstant } from "@/lib/scheduled-order";
+import { canSchedule, isScheduled, isScheduleTime, slotInstant, takesEta } from "@/lib/scheduled-order";
 import { parseComboItems, saleRowSelect, saleView, type ComboPart, type SaleRow } from "@/lib/combo";
 import { onSaleAt, saleText } from "@/lib/sale-hours";
 import { loyaltyRules } from "@/lib/loyalty";
-import { cleanSlot, parseSlot, slotPassed } from "@/lib/preferred-slot";
-import { storeKindOf } from "@/lib/verticals";
+import { cleanSlot, isTimedSlot, parseSlot, slotDay, slotPassed } from "@/lib/preferred-slot";
+import { catalogWord, storeKindOf } from "@/lib/verticals";
 import { ANSWER_MAX, cleanAnswers, parseQuestions, type Answered } from "@/lib/service-questions";
 import { hasAgenda, parseAgenda, slotRefusal, type Agenda } from "@/lib/service-agenda";
 import { countSlots } from "@/lib/service-agenda-server";
@@ -38,8 +39,12 @@ import { rewardReferral } from "@/lib/referral";
 import { awardStamp, getRewardProduct, loyaltyStoreSelect, refundReward, spendReward } from "@/lib/loyalty-server";
 import { inBackground, syncWalletCard, syncWalletCardOf } from "@/lib/google-wallet-sync";
 import {
+  CHANGE_FOR_MAX,
+  CHANGE_FOR_WRONG,
+  MAX_LINES,
   MAX_QTY,
   NOTE_MAX,
+  TOO_MANY_LINES,
   cleanNote,
   computeTotals,
   deliveryQuote,
@@ -86,7 +91,7 @@ export const orderInputSchema = z.object({
       }),
     )
     .min(1)
-    .max(50),
+    .max(MAX_LINES, TOO_MANY_LINES),
   mode: z.enum(["DELIVERY", "PICKUP"]).nullable(),
   coupon: z.string().max(40).nullable(),
   /** bairro de entrega (define a taxa quando a loja cobra por bairro) */
@@ -243,8 +248,8 @@ export async function priceOrder(input: OrderInput, userId: string | null = null
     const name = byId.get(gone[0].productId)?.name;
     throw new OrderError(
       name
-        ? `${name} acabou ou saiu do cardápio. Tire da sacola e envie de novo.`
-        : "Um item da sacola saiu do cardápio. Atualize a página e envie de novo.",
+        ? `${name} acabou ou saiu do ${catalogWord(kind)}. Tire da sacola e envie de novo.`
+        : `Um item da sacola saiu do ${catalogWord(kind)}. Atualize a página e envie de novo.`,
     );
   }
 
@@ -416,15 +421,11 @@ export const ORDER_HISTORY_LIMIT = 60;
    Pedido pelo app (entra no painel da loja com status)
    ========================================================================== */
 
-/** WhatsApp do cliente: só dígitos, sem o 55 */
+/** WhatsApp do cliente: só dígitos, sem o 55 nem o zero do DDD */
 export const phoneField = z
   .string()
   .max(30)
-  .transform((v) => {
-    let d = onlyDigits(v);
-    if (d.startsWith("55") && d.length > 11) d = d.slice(2);
-    return d;
-  })
+  .transform((v) => phoneDigits(v))
   .refine((d) => d.length >= 10 && d.length <= 11, "Informe seu WhatsApp com DDD.");
 
 export const checkoutSchema = orderInputSchema.extend({
@@ -437,7 +438,7 @@ export const checkoutSchema = orderInputSchema.extend({
   }),
   /** null só no pedido só de orçamento (o servidor confere: com item de preço, é obrigatório) */
   payment: z.enum(["PIX", "CARD", "CASH"]).nullable(),
-  changeFor: z.number().int().min(0).max(10_000_00).nullable().default(null),
+  changeFor: z.number().int().min(0).max(CHANGE_FOR_MAX, CHANGE_FOR_WRONG).nullable().default(null),
   /** total que o cliente viu na sacola: se o servidor chegar a outro valor, o pedido não entra */
   expectedTotal: z.number().int().min(0).max(1_000_000_00).optional(),
   /** tempo de atendimento que a sacola mostrou (horário marcado) */
@@ -474,9 +475,13 @@ export type PlacedOrder = {
   number: number;
   token: string;
   total: number;
-  status: string;
+  status: OrderStatus;
+  /** o pedido está na conta do cliente? (a sessão pode ter acabado com a página aberta, ou o login veio depois) */
+  linked: boolean;
   /** reenvio com a mesma chave, mas com a sacola ou os dados mudados: este é o pedido que já tinha chegado */
   changed?: boolean;
+  /** este envio não criou pedido: a chave já tinha um */
+  resent?: true;
 };
 
 const submissionSelect = {
@@ -606,7 +611,7 @@ async function sameSubmission(saved: SavedSubmission, input: CheckoutInput) {
 }
 
 /** O pedido já gravado com esta chave (null = a chave é nova), com `changed` se o reenvio mudou alguma coisa */
-async function placedBefore(input: CheckoutInput, userId: string | null): Promise<PlacedOrder | null> {
+export async function placedBefore(input: CheckoutInput, userId: string | null): Promise<PlacedOrder | null> {
   const saved = await db.order.findUnique({ where: { idemKey: input.idemKey }, select: submissionSelect });
   if (!saved) return null;
   const token = orderToken(input.idemKey);
@@ -621,6 +626,8 @@ async function placedBefore(input: CheckoutInput, userId: string | null): Promis
     token,
     total: saved.total,
     status: saved.status,
+    linked: saved.userId !== null,
+    resent: true,
     ...((await sameSubmission(saved, input)) ? {} : { changed: true }),
   };
 }
@@ -658,9 +665,14 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
   const asked = parseSlot(input.preferredSlot);
   let slot = cleanSlot(input.preferredSlot, undefined, tz);
   // sacola aberta desde cedo: o período de hoje acabou no meio do caminho (não vira "sem preferência" calado)
+  // ou o dia inteiro passou (página aberta depois da meia-noite)
   if (asked && !slot && slotPassed(asked, undefined, tz))
     throw new OrderError(
-      asked.time ? "Esse horário de hoje já passou. Escolha outro." : "Esse período de hoje já passou. Escolha outro dia ou horário.",
+      asked.day < slotDay(new Date(), 0, tz)
+        ? "Esse dia já passou. Escolha outro dia ou horário."
+        : asked.time
+          ? "Esse horário de hoje já passou. Escolha outro."
+          : "Esse período de hoje já passou. Escolha outro dia ou horário.",
     );
   // horário marcado: liga com o funcionamento cadastrado, e só os itens com duração ocupam a agenda
   const timeMode = timeBookingOn(priced.booking, priced.openingHours);
@@ -790,7 +802,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
       throw new OrderError("O prêmio do cartão fidelidade acabou de ser usado em outro pedido. Confira a sacola e envie de novo.");
     // agenda do prestador: o período pode ter lotado enquanto a sacola estava aberta
     if (periodAgenda) {
-      const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId, undefined, tz), slot);
+      const refusal = slotRefusal(agenda, await countSlots(tx, priced.storeId, undefined, tz), slot, undefined, tz);
       if (refusal) throw new OrderError(refusal);
     }
     // horário marcado: confere de novo com a loja travada (outro cliente pode ter pego o horário)
@@ -861,7 +873,7 @@ async function placeNew(input: CheckoutInput, userId: string | null): Promise<Pl
       await tx.storeEvent.createMany({
         data: productIds.map((refId) => ({ storeId: priced.storeId, type: "PRODUCT_ORDER", source: "DIRECT", refId })),
       });
-    return { id: order.id, number: order.number!, token, total: order.total, status: order.status };
+    return { id: order.id, number: order.number!, token, total: order.total, status: order.status, linked: userId !== null };
   }));
   // prêmio gasto: o cartão na Carteira do Google mostra um prêmio a menos
   if (created && data.loyaltyDiscount > 0 && userId) {
@@ -1138,7 +1150,7 @@ const trackingSelect = {
   createdAt: true,
   updatedAt: true,
   store: {
-    select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, offersServices: true, category: { select: { slug: true } } },
+    select: { id: true, slug: true, name: true, city: true, state: true, logoUrl: true, brandColor: true, whatsapp: true, phone: true, address: true, openingHours: true, offersServices: true, category: { select: { slug: true } } },
   },
 } satisfies Prisma.OrderSelect;
 
@@ -1201,6 +1213,8 @@ export function trackingSnapshot(o: TrackedOrder) {
     leadTimeDays: o.leadTimeDays,
     /** pedido agendado: dia e hora combinados (null = para agora) */
     scheduledSlot: isScheduled(o) ? o.preferredSlot : null,
+    /** serviço com hora marcada na agenda */
+    bookedSlot: isTimedSlot(o.preferredSlot) && !isScheduled(o) ? o.preferredSlot : null,
     acceptedAt: o.acceptedAt?.toISOString() ?? null,
     readyAt: o.readyAt?.toISOString() ?? null,
     completedAt: o.completedAt?.toISOString() ?? null,
@@ -1234,6 +1248,11 @@ export async function advanceOrder(storeId: string, orderId: string, from: Order
   const to = ORDER_NEXT[from];
   if (!to) throw new OrderError("Este pedido já foi finalizado.");
   const stamp = STAMP[to]!;
+  // com hora marcada ou para outro dia, "cerca de 30 min" contradiz o combinado: a previsão não é gravada
+  if (to === "ACCEPTED" && etaMinutes) {
+    const o = await db.order.findFirst({ where: { id: orderId, storeId }, select: { preferredSlot: true, slotMinutes: true, leadTimeDays: true, store: { select: { state: true } } } });
+    if (o && !takesEta({ ...o, tz: storeZone(o.store.state) })) etaMinutes = null;
+  }
   const res = await db.order.updateMany({
     // previsão em dias só vale para pedido sob encomenda
     where: { id: orderId, storeId, channel: "APP", status: from, ...(courierId ? { courierId } : {}), ...(etaMinutes && etaMinutes > 240 ? { leadTimeDays: { not: null } } : {}) },
@@ -1407,20 +1426,23 @@ function toBoard(o: BoardRow, gifts: Map<string, string>): BoardOrder {
   };
 }
 
-/** Em andamento + finalizados nas últimas 12 horas */
+/** Pix que o cliente avisou num pedido já concluído: a loja tem 7 dias para conferir no quadro */
+export const donePixToCheck = (now: Date) =>
+  ({ status: "COMPLETED", paidAt: null, pixClaimedAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }) satisfies Prisma.OrderWhereInput;
+
+/** Em andamento + finalizados nas últimas 12 horas + concluídos com Pix para conferir */
 export async function getOrderBoard(storeId: string) {
-  const since = new Date(Date.now() - 12 * 3_600_000);
-  const rows = await db.order.findMany({
-    where: {
-      storeId,
-      channel: "APP",
-      OR: [{ status: { in: OPEN_ORDER_STATUS } }, { updatedAt: { gte: since } }],
-    },
-    orderBy: { createdAt: "desc" },
-    take: 150,
-    select: boardSelect,
-  });
-  return toBoardList(rows);
+  const now = new Date();
+  // pelas datas da etapa, não por updatedAt: limpar o histórico ou ligar o pedido à conta também mexe nele
+  const recent = { gte: new Date(now.getTime() - 12 * 3_600_000) };
+  const list = (where: Prisma.OrderWhereInput) =>
+    db.order.findMany({ where: { storeId, channel: "APP", ...where }, orderBy: { createdAt: "desc" }, take: 150, select: boardSelect });
+  // cada parte com o seu limite: muito Pix por conferir não pode tirar do quadro um pedido por fazer
+  const [open, done] = await Promise.all([
+    list({ status: { in: OPEN_ORDER_STATUS } }),
+    list({ status: { notIn: OPEN_ORDER_STATUS }, OR: [{ completedAt: recent }, { cancelledAt: recent }, { paidAt: recent }, donePixToCheck(now)] }),
+  ]);
+  return toBoardList([...open, ...done].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()));
 }
 
 export async function getBoardOrder(storeId: string, orderId: string) {
@@ -1436,10 +1458,14 @@ export async function searchStoreOrders(storeId: string, q: string, take = 50) {
   if (/^\s*\+?55/.test(term) && digits.length >= 12) digits = digits.slice(2);
   const where: Prisma.OrderWhereInput = { storeId, channel: "APP" };
   if (term) {
+    const byName = await db.$queryRaw<{ id: string }[]>`
+      select id from "Order" where "storeId" = ${storeId} and channel = 'APP' and ${containsPlain(Prisma.sql`"customerName"`, term)}
+      order by "createdAt" desc limit ${take}`;
     where.OR = [
       ...(digits && digits.length <= 6 ? [{ number: Number(digits) }] : []),
       ...(digits.length >= 4 ? [{ customerPhone: { contains: digits } }] : []),
       { customerName: { contains: term, mode: "insensitive" as const } },
+      { id: { in: byName.map((o) => o.id) } },
     ];
   }
   const rows = await db.order.findMany({ where, orderBy: { createdAt: "desc" }, take, select: boardSelect });

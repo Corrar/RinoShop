@@ -65,7 +65,9 @@ export async function saveLoyalty(_: ActionState, fd: FormData): Promise<ActionS
     message: enabled
       ? was
         ? "Cartão fidelidade atualizado. Os selos de quem já compra continuam valendo."
-        : "Cartão fidelidade ligado! Ele já aparece na sua página."
+        : store.status === "ACTIVE"
+          ? "Cartão fidelidade ligado! Ele já aparece na sua página."
+          : "Cartão fidelidade ligado! Ele aparece na sua página quando a loja estiver no ar."
       : "Cartão pausado. Os clientes não ganham selos novos, mas os prêmios já ganhos continuam valendo.",
   };
 }

@@ -7,17 +7,19 @@ import { catalogWord, emptyBagHint } from "@/lib/verticals";
 import { closedByHours } from "@/lib/hours";
 import { notePlaceholder } from "@/lib/verticals";
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { placeOrder } from "@/app/(site)/loja/[slug]/actions";
 import { track } from "@/components/site/track";
 import type { BlockReason } from "@/lib/funnel";
-import { Banknote, Check, ChevronRight, CreditCard, Loader2, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
-import { buildOrderMessage, CHECKOUT_FIELDS, checkoutDataTag, checkoutGapText, checkoutNeighborhood, FIRST_ORDER_ONLY_MESSAGE, quoteOnly, timeSlotGap, validateCheckout, type CheckoutErrors, type CheckoutGap, type PaymentMethod } from "@/lib/cart";
+import { Banknote, Check, ChevronRight, CreditCard, Loader2, MapPin, Moon, PackageCheck, PauseCircle, Plus, QrCode, ShoppingBag } from "lucide-react";
+import { buildOrderMessage, cardPlace, CHECKOUT_FIELDS, checkoutDataTag, checkoutGapText, checkoutNeighborhood, couponToSend, FIRST_ORDER_ONLY_MESSAGE, nothingPriced, quoteOnly, timeSlotGap, validateCheckout, type CheckoutErrors, type CheckoutGap, type PaymentMethod } from "@/lib/cart";
+import { CART_OPEN_PARAM } from "@/lib/cart-reminder-rules";
+import { reloadIfNewVersion } from "@/lib/safe-action";
 import { centsToInput, parseMoney } from "@/lib/format";
 import { estimateText } from "@/lib/price-type";
-import { periodOver, SLOT_PERIODS, slotDays, slotText, type SlotPeriod } from "@/lib/preferred-slot";
+import { isTimedSlot, periodOver, SLOT_PERIODS, slotDay, slotDays, slotText, type SlotPeriod } from "@/lib/preferred-slot";
 import { bookingMinutes, bookingTooLong } from "@/lib/booking";
 import { durationText } from "@/lib/service-questions";
 import { TimeSlotPicker, type TimeDay, type TimePro } from "./time-slot-picker";
@@ -29,11 +31,18 @@ import { CartLineRow, lineMaxQty, TotalsList } from "./cart-ui";
 import type { DayAvailability } from "@/lib/service-agenda";
 import { rememberOrder, trackingHref } from "./my-orders";
 import { orderNumber } from "@/lib/constants";
+import { servedCityByName, servedCityBySlug } from "@/lib/served-cities";
 import { useLocalStore } from "./local-store";
 import { addressMetaStore, addressStore, checkoutAddressParts, saveAddress, streetOk, type AddressParts } from "../address-store";
 import { useAccountId } from "../account-context";
+import { useCity } from "../city-context";
 import { Block, ModeCard, CouponBlock, LoyaltyBlock, TextField, NeighborhoodField } from "./checkout-fields";
-import { newKey, pendingKey, PlacedView, setPendingKey, type Placed } from "./placed-view";
+import { deliveryCityNote, keptDataText, sentCity } from "./checkout-texts";
+import { newKey, pendingKey, setPendingKey } from "./order-key";
+import { placedOutcome, type PlacedOutcome } from "./placed-outcome";
+import { PlacedView, type Placed } from "./placed-view";
+import { periodIssue, schedulePick } from "./schedule-pick";
+import { useNow } from "./use-now";
 import { orderButtonLabel } from "@/lib/order-whatsapp";
 import { WhatsAppIcon } from "@/components/site/icons";
 
@@ -47,6 +56,8 @@ import { WhatsAppIcon } from "@/components/site/icons";
 const SEND_LOCK_MS = 20_000;
 /** sem resposta da agenda nesse tempo, mostra "Tentar de novo" */
 const AGENDA_TIMEOUT_MS = 15_000;
+/** sacola aberta de um dia para o outro */
+const DAY_GONE = "O dia que você escolheu já passou. Escolha outro.";
 
 export function CartSheet() {
   const { cartOpen, closeCart, store } = useStorePage();
@@ -85,9 +96,16 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const leadDays = orderLeadDays(lines.map((l) => ({ leadDays: productsById.get(l.productId)?.leadTimeDays })));
   const saved = useLocalStore(addressStore);
   const accountId = useAccountId();
+  const showcase = useCity();
+  const addressCity = useLocalStore(addressMetaStore).city;
+  // sem rua não há endereço de outra cidade para avisar
+  const streetCity = customer.address.trim() ? servedCityBySlug(addressCity) : null;
+  const cityNote = deliveryCityNote(store, showcase, streetCity);
   // endereço antigo (só texto) vira a "rua" até o cliente separar as partes
   const parts: AddressParts = checkoutAddressParts(saved, customer);
-  const setPart = (k: keyof AddressParts, v: string) => saveAddress({ ...parts, [k]: v }, accountId);
+  // rua digitada aqui é da cidade da loja; número, bairro e complemento não mudam de que cidade ela é
+  const setPart = (k: keyof AddressParts, v: string) =>
+    saveAddress({ ...parts, [k]: v }, accountId, k === "street" ? (servedCityByName(store.city, store.state)?.slug ?? "") : undefined);
   const [tried, setTried] = useState(false);
   const router = useRouter();
   const [sending, setSending] = useState(false);
@@ -96,7 +114,12 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   // serviço: dia e período preferidos (opcional; a loja confirma com o cliente)
   const [slotDayPick, setSlotDayPick] = useState<string | null>(null);
   const [slotPeriod, setSlotPeriod] = useState<SlotPeriod>("ANY");
-  const [slotChoices] = useState(() => slotDays(undefined, store.tz));
+  // a hora de agora, e não só a de quando a sacola abriu: à meia-noite "Hoje" é outro dia, e o período que acabou
+  // deixa de valer (o servidor confere no envio)
+  const [openedAt] = useState(() => Date.now());
+  const at = useNow() ?? openedAt;
+  const today = slotDay(new Date(at), 0, store.tz);
+  const slotChoices = useMemo(() => slotDays(new Date(`${today}T12:00:00Z`), store.tz), [today, store.tz]);
   // agenda do prestador: períodos fechados ou lotados (null = sem agenda ou ainda não carregou)
   const [agenda, setAgenda] = useState<DayAvailability[] | null>(null);
   // muda para buscar as vagas de novo (o servidor recusou: lotou, ou a loja mudou algo)
@@ -119,7 +142,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const [timePro, setTimePro] = useState<string | null>(null);
   const [timePick, setTimePick] = useState<string | null>(null);
   // a busca que falhou (rede, limite por minuto): vale só para ela, uma busca nova já começa limpa
-  const agendaReq = `${store.slug}|${agendaTick}|${bookMinutes}|${timePro ?? ""}`;
+  const agendaReq = `${store.slug}|${today}|${agendaTick}|${bookMinutes}|${timePro ?? ""}`;
   const [failedReq, setFailedReq] = useState<string | null>(null);
   const agendaFailed = failedReq === agendaReq;
   useEffect(() => {
@@ -170,25 +193,26 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     : canSwitchPro
       ? "Sem horário livre com essa pessoa nos próximos dias. Escolha outra ou “Sem preferência”."
       : "Não há horário livre nos próximos dias. Fale com a loja pelo WhatsApp.";
-  // nenhuma vaga nos próximos dias
-  const agendaFull = Boolean(agenda) && !slotChoices.some((d) => SLOT_PERIODS.some((p) => agenda!.find((x) => x.day === d.day)?.periods[p.id] === "free"));
-  // "Hoje, Manhã" depois do meio-dia: o período já passou (a hora é a de quando a sacola abriu; o servidor confere no envio)
-  const [slotNow] = useState(() => new Date());
+  // "Hoje, Manhã" depois do meio-dia: o período já passou
   const slotState = (day: string, period: SlotPeriod) =>
-    periodOver(day, period, slotNow, store.tz) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
+    periodOver(day, period, new Date(at), store.tz) ? "past" : (agenda?.find((d) => d.day === day)?.periods[period] ?? "free");
   const dayOpen = (day: string) => SLOT_PERIODS.some((p) => slotState(day, p.id) === "free");
+  // nenhuma vaga nos próximos dias
+  const agendaFull = Boolean(agenda) && !slotChoices.some((d) => dayOpen(d.day));
   // o período escolhido lotou ou a loja não atende: a escolha não vai no pedido
   const slotOk = slotDayPick ? slotState(slotDayPick, slotPeriod) === "free" : true;
+  // o dia escolhido virou ontem: avisa e pede outro, em vez de mandar o pedido sem preferência
+  const slotIssue = periodIssue({ onScreen: store.kind === "service" && !useTime, day: slotDayPick, today, free: slotOk });
+  const dayGone = slotIssue === "gone";
   // loja fechada (pelo horário) que aceita agendar: o cliente escolhe um horário em que ela abre.
   // Se ela abrir com a sacola na tela, a escolha feita continua valendo até o cliente trocar.
   const paused = !store.acceptingOrders;
   const closedNow = closedByHours(store);
   const agendable = !onlyQuote && !paused && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: leadDays !== null });
-  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours, new Date(), (at) => lines.every((l) => onSaleAt(l.windows, at, store.tz)), store.tz) : [];
+  const scheduleChoices = agendable && (closedNow || timePick) ? scheduleDays(store.openingHours, new Date(at), (when) => lines.every((l) => onSaleAt(l.windows, when, store.tz)), store.tz) : [];
   const scheduling = scheduleChoices.length > 0;
-  const scheduleDay = scheduleChoices.find((d) => d.day === slotDayPick) ?? scheduleChoices[0];
-  const scheduleOk = Boolean(timePick && scheduleDay?.times.includes(timePick));
-  const scheduledSlot = scheduling && scheduleOk ? `${scheduleDay.day}|${timePick}` : null;
+  const { shown: scheduleDay, ok: scheduleOk } = schedulePick(scheduleChoices, slotDayPick, timePick);
+  const scheduledSlot = scheduleOk ? `${slotDayPick}|${timePick}` : null;
   const preferredSlot =
     store.kind !== "service"
       ? scheduledSlot
@@ -206,8 +230,9 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   // fora do dia ou horário de venda (agendando, o seletor já só mostra horas em que todos são vendidos)
   const offSale = scheduling ? undefined : lines.find((l) => productsById.get(l.productId)?.offHours);
   const bodyRef = useRef<HTMLDivElement>(null);
-  // mesma chave enquanto o pedido não for aceito pelo servidor: dois toques = um pedido
-  const idemKey = useRef<string>("");
+  // nada com preço na sacola: cupom e prêmio não têm o que descontar, então nem aparecem nem vão no pedido
+  const unpriced = nothingPriced(lines);
+  const rewardApplied = ctx.reward.applied && !unpriced;
 
   const checkout = () =>
     validateCheckout({
@@ -240,7 +265,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
   const noTime = useTime && !timeOk;
   const noSchedule = scheduling && !scheduleOk;
   const noPeriod = Boolean(agenda) && !slotDayPick;
-  const badPeriod = Boolean(slotDayPick) && !slotOk;
+  const badPeriod = slotIssue !== null;
   // agenda sem nenhuma vaga: não há o que escolher (o próprio bloco explica)
   const slotGap = timeSlotGap({ noTime, full: timeFull, tooLong: timeLong, canSwitch: canSwitchPro }) || noSchedule || (noPeriod && !agendaFull) || badPeriod;
   const gaps: Partial<Record<CheckoutGap, unknown>> = { ...issues, slot: slotGap };
@@ -284,24 +309,26 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     if (first) {
       blocked(`campo:${first}`);
       goToField(first);
+      // o texto fica no fim de uma lista comprida, fora da tela
+      if (first === "items") toast.error(errs.items!);
       return;
     }
     // cupom de uso único sem conta: avisa aqui em vez de o servidor recusar o pedido
-    if (totals.coupon?.needsLogin && !ctx.reward.applied) {
+    if (totals.coupon?.needsLogin && !rewardApplied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${totals.coupon.reason ?? "Este cupom vale uma vez por cliente. Entre na sua conta para usar."} Ou tire o cupom.`);
       blocked("cupom");
       return;
     }
     // cupom de uso único que a pessoa já usou aqui: o servidor recusaria o pedido inteiro
-    if (totals.coupon?.used && !ctx.reward.applied) {
+    if (totals.coupon?.used && !rewardApplied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${totals.coupon.reason} Tire o cupom para enviar.`);
       blocked("cupom");
       return;
     }
     // boas-vindas para quem já comprou: o servidor recusaria o pedido inteiro
-    if (totals.coupon?.notFirst && !ctx.reward.applied) {
+    if (totals.coupon?.notFirst && !rewardApplied) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="coupon"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast.error(`${FIRST_ORDER_ONLY_MESSAGE} Tire o cupom para enviar.`);
       blocked("cupom");
@@ -356,13 +383,15 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     }
     if (badPeriod) {
       bodyRef.current?.querySelector<HTMLElement>('[data-field="slot"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast.error("Esse período não está disponível. Escolha outro dia ou horário.");
+      toast.error(dayGone ? DAY_GONE : "Esse período não está disponível. Escolha outro dia ou horário.");
       blocked("horario");
       return;
     }
     if (paused) {
       toast.error("A loja pausou os pedidos pelo app agora. Tente daqui a pouco.");
       blocked("pausada");
+      // o lojista pode ter voltado antes da hora (ou a pausa não tem hora): confere, e o próximo toque já envia
+      router.refresh();
       return;
     }
     if (closed) {
@@ -370,19 +399,20 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       blocked("fechada");
       return;
     }
-    if (!idemKey.current) idemKey.current = pendingKey(store.id) || newKey();
-    setPendingKey(store.id, idemKey.current);
+    // mesma chave enquanto o servidor não confirmar: dois toques, ou o app fechado no meio do envio = um pedido
+    const idemKey = pendingKey(store.id) || newKey();
+    setPendingKey(store.id, idemKey);
+    const sentCoupon = couponToSend(ctx.cart?.coupon, { rewardApplied, unpriced });
     // a mensagem usa os itens como estão agora (antes de limpar a sacola)
     const paid = onlyQuote ? null : payment;
     const draft = { lines, totals, mode, payment: paid, changeFor: paid === "CASH" ? customer.changeFor : null };
     // pedido criado: mostra a confirmação aqui ou, com a sacola já fechada, num aviso com o link
-    const confirmPlaced = (p: Placed) => {
+    const confirmPlaced = (p: Placed & { outcome: PlacedOutcome }) => {
       if (onScreen.current) return setPlaced(p);
-      toast.success(
-        p.notice ? `O pedido ${orderNumber(p.number)} já tinha chegado na ${store.name}. Confira como ele ficou.` : `Pedido ${orderNumber(p.number)} enviado! A ${store.name} já recebeu.`,
-        { href: p.href, label: "Acompanhar pedido" },
-      );
+      if (p.outcome.live) toast.success(p.outcome.toast, { href: p.href, label: "Acompanhar pedido" });
+      else toast(p.outcome.toast, "info", { href: p.href, label: "Ver pedido" });
     };
+    let reloading = false;
     setSending(true);
     onLock(true);
     const slow = window.setTimeout(() => {
@@ -391,12 +421,12 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     }, SEND_LOCK_MS);
     try {
       const res = await placeOrder({
-        idemKey: idemKey.current,
+        idemKey,
         storeId: store.id,
         lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, note: l.note, options: l.options ?? [], ...(l.answers ? { answers: l.answers } : {}) })),
         mode,
-        coupon: ctx.reward.applied ? null : (ctx.cart?.coupon ?? null),
-        useReward: ctx.reward.applied,
+        coupon: sentCoupon,
+        useReward: rewardApplied,
         neighborhood: mode === "DELIVERY" ? parts.neighborhood : "",
         customer: { name: customer.name, phone: customer.phone, address: customer.address, reference: customer.reference },
         payment: paid,
@@ -411,10 +441,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       if (!res.ok) {
         blocked("recusado");
         // chave de outra conta (entrou/saiu no meio): a próxima tentativa usa uma nova
-        if (res.message === "Pedido inválido.") {
-          idemKey.current = "";
-          setPendingKey(store.id, null);
-        }
+        if (res.message === "Pedido inválido.") setPendingKey(store.id, null);
         // boas-vindas recusado pelo servidor (ex.: o WhatsApp já tem pedido na loja, e a vitrine só
         // conhece a conta): tira o cupom para o total ficar certo, em vez de ele seguir "valendo"
         if (res.message.startsWith(FIRST_ORDER_ONLY_MESSAGE)) {
@@ -426,7 +453,6 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         router.refresh();
         return;
       }
-      idemKey.current = "";
       setPendingKey(store.id, null);
       if (mode === "DELIVERY" && accountId) addressMetaStore.set((m) => ({ ...m, owner: accountId }));
       rememberOrder({
@@ -438,23 +464,19 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         total: res.total,
         estimate: draft.totals.estimate,
         tz: store.tz,
-        ...(scheduledSlot ? { scheduledFor: slotInstant(scheduledSlot, store.tz)!.getTime() } : {}),
-        ...(accountId ? { account: accountId } : {}),
+        ...(isTimedSlot(preferredSlot) && !res.changed ? { scheduledFor: slotInstant(preferredSlot, store.tz)!.getTime() } : {}),
+        // a conta é a que o servidor gravou: a sessão da página aberta pode ter vencido
+        ...(res.linked ? { account: accountId ?? "conta" } : {}),
       });
       const href = trackingHref({ id: res.orderId, token: res.token });
       // sem conta: a tela do pedido enviado convida a criar uma
-      const guest = accountId || store.loggedIn ? null : { id: res.orderId, token: res.token };
-      // o primeiro envio tinha chegado (a resposta se perdeu) e a sacola mudou depois: mostra o pedido que
-      // a loja recebeu, sem mensagem do WhatsApp montada com a sacola nova, e a sacola fica como está
-      if (res.changed) {
-        confirmPlaced({
-          number: res.number,
-          href,
-          guest,
-          whatsapp: null,
-          notice:
-            "Este pedido já tinha chegado na loja no primeiro envio, antes da internet cair, sem as mudanças que você fez depois. Confira em “Acompanhar pedido”. Sua sacola continua aqui: para mudar o pedido, cancele esse e envie de novo.",
-        });
+      const guest = res.linked || accountId || store.loggedIn ? null : { id: res.orderId, token: res.token };
+      // o primeiro envio pode ter chegado (a resposta se perdeu), a sacola pode ter mudado depois e a loja pode já
+      // ter aceitado ou cancelado: a tela diz o que aconteceu com o pedido que ela recebeu
+      const outcome = placedOutcome({ status: res.status, changed: res.changed, storeName: store.name, number: orderNumber(res.number) });
+      if (!outcome.openWhatsApp) {
+        confirmPlaced({ number: res.number, href, guest, whatsapp: null, outcome });
+        if (!outcome.keepBag) ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
         return;
       }
       const message = buildOrderMessage({
@@ -462,7 +484,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         lines: draft.lines,
         totals: draft.totals,
         mode: draft.mode,
-        customer: { name: customer.name, address: customer.address, reference: customer.reference },
+        customer: { name: customer.name, address: customer.address, city: sentCity(store, showcase, streetCity), reference: customer.reference },
         payment: draft.payment,
         changeFor: draft.changeFor,
         storeClosed: closedNow,
@@ -472,15 +494,19 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         kind: store.kind,
         tz: store.tz,
       });
-      confirmPlaced({ number: res.number, href, guest, whatsapp: whatsappLink(store.whatsapp, message), autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
+      confirmPlaced({ number: res.number, href, guest, whatsapp: whatsappLink(store.whatsapp, message), outcome, autoOpen: true, scheduledWhen: slotText(scheduledSlot, undefined, { tz: store.tz }) || undefined });
       // `ctx` é o do momento do envio: o que a pessoa pôs na sacola depois continua lá
-      ctx.clearSent(ctx.cart);
-    } catch {
-      toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);
+      ctx.clearSent(ctx.cart && { ...ctx.cart, coupon: sentCoupon });
+    } catch (e) {
+      // versão nova no ar: recarrega e a sacola abre de novo sozinha (os itens e a chave do envio ficam no aparelho)
+      reloading = reloadIfNewVersion(e, onScreen.current ? CART_OPEN_PARAM : undefined);
+      if (!reloading) toast.error(`Sem conexão. Confira a internet e toque em “${sendLabel}” de novo.`);
     } finally {
       window.clearTimeout(slow);
-      onLock(false);
-      setSending(false);
+      if (!reloading) {
+        onLock(false);
+        setSending(false);
+      }
     }
   }
 
@@ -497,7 +523,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
     void sendNow.current();
   }
 
-  if (placed) return <PlacedView titleId={titleId} placed={placed} />;
+  if (placed) return <PlacedView titleId={titleId} placed={placed} onBack={() => setPlaced(null)} />;
 
   if (!lines.length) {
     return (
@@ -527,7 +553,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
       <SheetHeader title={onlyQuote ? "Pedido de orçamento" : "Sua sacola"} titleId={titleId} eyebrow={store.name} onClose={closeCart} busy={locked} />
       <div ref={bodyRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-5 sm:pb-6">
         {closed && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-lavender-soft p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
             <span>
               <b className="font-semibold text-ink">Loja fechada agora.</b> {store.openLabel}. Monte a sacola e envie quando ela
@@ -538,7 +564,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         )}
 
         {closedNow && !closed && !paused && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#F1EAFD] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-lavender-soft p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
             <Moon className="mt-px size-4 shrink-0 text-lavender" />
             {onlyQuote ? (
               <span>
@@ -565,17 +591,17 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         )}
 
         {paused && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-[#FFF4DB] p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
-            <PauseCircle className="mt-px size-4 shrink-0 text-[#b7791f]" />
+          <p className="mt-4 flex items-start gap-2.5 rounded-[14px] bg-amber-soft p-3 sm:p-3.5 text-[12.5px] sm:text-[13.5px] leading-snug text-fg">
+            <PauseCircle className="mt-px size-4 shrink-0 text-amber-deep" />
             <span>
-              <b className="font-semibold text-ink">Pedidos pausados</b> — a {store.name} pausou os pedidos pelo app por agora
+              <b className="font-semibold text-ink">Pedidos pausados</b> — {store.name} pausou os pedidos pelo app por agora
               {store.pausedLabel ? ` (${store.pausedLabel})` : ""}. Você pode montar a sacola e enviar quando voltar.
             </span>
           </p>
         )}
 
         {/* ITENS */}
-        <Block field="items" error={errors.items}>
+        <Block field="items" error={issues.items}>
           {/* enviando: os itens ficam como foram no pedido (mudar agora não chegaria à loja) */}
           <fieldset disabled={sending} className="min-w-0">
             <ul className="divide-y divide-line">
@@ -615,14 +641,14 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
           <div className="mt-5 sm:mt-6 rounded-[18px] bg-card p-3 sm:p-4 shadow-float">
             <p className="text-[14px] sm:text-[15px] font-semibold text-ink">Sua sacola está guardada</p>
             <p className="mt-1 text-[12.5px] sm:text-[13.5px] leading-relaxed text-fg-2">
-              Os itens ficam salvos neste aparelho. Quando a {store.name} abrir ({store.openLabel.toLowerCase()}), volte aqui para
+              Os itens ficam salvos neste aparelho. Quando a loja abrir ({store.openLabel.toLowerCase()}), volte aqui para
               escolher entrega, cupom e pagamento e enviar o pedido.
             </p>
           </div>
         ) : (
           <>
         {/* PEDIDO AGENDADO */}
-        {scheduling && (
+        {scheduleDay && (
           <Block field="slot" title="Para quando?" hint={mode === "DELIVERY" ? "Horário para a loja entregar." : "Horário para o pedido ficar pronto."}>
             <TimeSlotPicker
               purpose="pedido"
@@ -635,8 +661,11 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                 setSlotDayPick(d);
                 setTimePick(null);
               }}
-              time={timePick}
-              onTime={setTimePick}
+              time={scheduleOk ? timePick : null}
+              onTime={(t) => {
+                setSlotDayPick(scheduleDay.day);
+                setTimePick(t);
+              }}
             />
             {!closedNow && (
               <button type="button" onClick={() => setTimePick(null)} className="hit relative mt-2 inline-flex h-9 sm:h-10 items-center text-[13px] sm:text-[14px] font-semibold text-coral hover:underline">
@@ -685,6 +714,10 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
             />
             {mode === "DELIVERY" && (
               <>
+                <p className={cn("flex items-start gap-2 text-[12.5px] sm:text-[13px] leading-snug", cityNote.warn ? "rounded-[14px] bg-amber-soft p-3 text-fg" : "text-fg-2")}>
+                  <MapPin className={cn("mt-px size-4 shrink-0", cityNote.warn && "text-amber-deep")} aria-hidden />
+                  <span>{cityNote.text}</span>
+                </p>
                 <div className="grid grid-cols-[minmax(0,1fr)_96px] items-start gap-2.5">
                   <TextField
                     field="address"
@@ -716,13 +749,17 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                 />
               </>
             )}
-            <p className="text-[12px] sm:text-[12.5px] text-fg-2">Guardamos esses dados só neste aparelho para o próximo pedido.</p>
+            <p className="text-[12px] sm:text-[12.5px] text-fg-2">{keptDataText(Boolean(accountId), mode)}</p>
           </div>
         </Block>
 
         {/* CUPOM */}
-        <LoyaltyBlock />
-        <CouponBlock />
+        {!unpriced && (
+          <>
+            <LoyaltyBlock />
+            <CouponBlock />
+          </>
+        )}
 
         {/* SERVIÇO: HORÁRIO MARCADO */}
         {useTime && (
@@ -762,6 +799,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
         {store.kind === "service" && !useTime && (
           <Block
             field="slot"
+            error={dayGone ? DAY_GONE : undefined}
             title="Quando você prefere?"
             hint={
               agendaFull
@@ -800,7 +838,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                 );
               })}
             </div>
-            {slotDayPick && (
+            {slotDayPick && !dayGone && (
               <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Período preferido">
                 {SLOT_PERIODS.map((p) => {
                   const active = slotPeriod === p.id;
@@ -858,7 +896,7 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
                   {p.label}
                   {/* a linha de baixo existe em todos para os nomes ficarem na mesma altura */}
                   <span className="mt-0.5 h-[14px] text-[11px] font-medium leading-[14px] text-fg-2">
-                    {p.id === "CARD" ? (mode === "PICKUP" ? (store.kind === "service" ? "no local" : "na retirada") : "na entrega") : p.id === "PIX" && store.pixEnabled ? "pelo app" : ""}
+                    {p.id === "CARD" ? cardPlace(mode, store.kind) : p.id === "PIX" && store.pixEnabled ? "pelo app" : ""}
                   </span>
                 </button>
               );
@@ -928,13 +966,13 @@ function CartBody({ titleId, locked, onLock }: { titleId: string; locked: boolea
 
         {/* TOTAIS */}
         <div className="mt-5 sm:mt-6 rounded-[14px] border border-line-2 bg-card p-3 sm:p-4">
-          <TotalsList totals={totals} mode={mode} kind={store.kind} />
+          <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={ctx.feeHint} />
         </div>
         {!closed && (
         <p className="mx-auto mt-3 max-w-[420px] text-center text-[12px] leading-relaxed text-fg-2">
           {viaWhatsApp
-            ? `O pedido chega na hora no painel da ${store.name} e o WhatsApp da loja abre com a mensagem pronta: é só tocar em Enviar.`
-            : `O pedido chega na hora no painel da ${store.name} e você acompanha cada etapa por aqui.`}{" "}
+            ? `${store.name} recebe o pedido na hora, e o WhatsApp da loja abre com a mensagem pronta: é só tocar em Enviar.`
+            : `${store.name} recebe o pedido na hora e você acompanha cada etapa por aqui.`}{" "}
           Ao enviar, você concorda
           com os <Link href="/termos" className="underline">termos de uso</Link> e a{" "}
           <Link href="/privacidade" className="underline">política de privacidade</Link>.

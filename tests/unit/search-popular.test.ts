@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlockedSearch, isSearchFromPerson, pickPopular } from "@/lib/search-popular";
+import { isBlockedSearch, isSearchFromPerson, mergePopular, pickPopular } from "@/lib/search-popular";
 import { normalize } from "@/lib/utils";
 
 const blocked = (q: string) => isBlockedSearch(normalize(q));
@@ -40,6 +40,15 @@ describe("buscas populares", () => {
     );
     expect(out.map((p) => p.normalized)).toEqual(["pizza", "pizzas", "remedio", "pizza de calabresa", "bolo de pote"]);
     expect(out[0].count).toBe(9);
+  });
+
+  it("lista do admin: junta as cidades, soma as pessoas do mesmo termo e põe na ordem", () => {
+    const p = (normalized: string, count: number) => ({ query: normalized, normalized, count });
+    const rinopolis = [p("pizza", 9), p("lanche", 4)];
+    const piacatu = [p("lanche", 6), p("bolo", 3)];
+    expect(mergePopular([rinopolis, piacatu, []]).map((x) => [x.normalized, x.count])).toEqual([["lanche", 10], ["pizza", 9], ["bolo", 3]]);
+    // as listas ficam guardadas no índice de cada cidade: somar não pode mexer nelas
+    expect(rinopolis[1].count).toBe(4);
   });
 
   it("respeita o limite", () => {

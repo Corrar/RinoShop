@@ -16,9 +16,11 @@ import { closedByHours, openState, parseHours, zonedClock } from "@/lib/hours";
 import { db } from "@/lib/db";
 import { cityCenterOf } from "@/lib/geo";
 import { readOrderItems } from "@/lib/orders";
-import { cleanPriceType, priceText } from "@/lib/price-type";
+import { cleanPriceType, priceText, shownPrice } from "@/lib/price-type";
 import { acceptsQuotes } from "@/lib/quote";
-import { hoodKey, parsePayments, parseZones } from "@/lib/cart";
+import { takesAppOrders } from "@/lib/app-orders";
+import { hoodKey, parseOptionGroups, parsePayments, parseZones } from "@/lib/cart";
+import { cutText } from "@/lib/cut-text";
 import { oneLine } from "@/lib/multiline";
 import { saleView } from "@/lib/combo";
 import { onSaleAt } from "@/lib/sale-hours";
@@ -82,9 +84,9 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   const pid = typeof sp.produto === "string" ? sp.produto : null;
   const product = pid ? store.products.find((p) => p.id === pid) : undefined;
   if (product) {
-    const price = priceText({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice });
+    const price = priceText(shownPrice({ ...product, promoPrice: product.requiresPrescription ? null : product.promoPrice, options: parseOptionGroups(product.options) }));
     const title = `${product.name} · ${price} — ${store.name}`;
-    const text = (oneLine(product.description) || `${product.name} na ${store.name}, em ${store.city}.`).slice(0, 160);
+    const text = cutText(oneLine(product.description) || `${product.name} · ${store.name}, em ${store.city}.`, 160);
     // a versão muda com o preço, a foto e o estoque: a imagem guardada na rede não fica velha
     const image = { url: `/og/produto/${product.id}?v=${product.updatedAt.getTime()}`, width: 1200, height: 630, alt: `${product.name} — ${store.name}` };
     return {
@@ -104,7 +106,7 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
   if (vrow && vehicle) {
     const name = [vehicle.title, vehicle.year].filter(Boolean).join(" ");
     const title = `${name} · ${vehicle.status === "SOLD" ? "Vendido" : vehiclePriceText(vehicle.price)} — ${store.name}`;
-    const text = (vehicle.description || `${name} na ${store.name}, em ${store.city}.`).slice(0, 160);
+    const text = cutText(vehicle.description || `${name} · ${store.name}, em ${store.city}.`, 160);
     // a versão muda com o preço e a situação: a imagem guardada na rede não fica velha
     const image = { url: `/og/veiculo/${vehicle.id}?v=${vrow.updatedAt.getTime()}`, width: 1200, height: 630, alt: `${name} — ${store.name}` };
     return {
@@ -119,12 +121,12 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]">): Promis
 
   return {
     title: `${store.name} — ${store.category.name} em ${store.city}`,
-    description: description.slice(0, 160),
+    description: cutText(description, 160),
     alternates: { canonical: `/loja/${store.slug}` },
     ...robots,
     openGraph: {
       title: store.name,
-      description: description.slice(0, 160),
+      description: cutText(description, 160),
     },
   };
 }
@@ -159,7 +161,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   const [user, h, similar, menu, dist, orderCounts, portfolioRows, extraCategory, instagram, vehicleRows] = await Promise.all([
     getCurrentUser(),
     headers(),
-    getSimilarStores(store.id, store.category.slug),
+    getSimilarStores(store),
     getStoreMenu(store.id),
     getRatingDistribution(store.id),
     getProductOrderCounts(store.id),
@@ -244,8 +246,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     const { options, asks } = views.get(id)!;
     return !options.some((g) => g.min > 0 && !g.fixed) && !parseQuestions(p.questions).some((q) => q.required) && !asks.length;
   };
+  // sem pedido pelo app ninguém junta selo (o prêmio já ganho segue valendo)
+  const canOrder = takesAppOrders(menu);
   const loyalty =
-    loyaltyOn.enabled || (loyaltyCard?.rewards ?? 0) > 0
+    (loyaltyOn.enabled && canOrder) || (loyaltyCard?.rewards ?? 0) > 0
       ? {
           rules: loyaltyOn,
           card:
@@ -307,6 +311,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
       sellsVehicles: store.sellsVehicles,
       // as duas listas: o cardápio corta no limite do plano, e a da loja tira o combo sem estoque
       priceTypes: [...menu.filter((p) => p.available), ...store.products].map((p) => p.priceType),
+      hasProducts: menu.length > 0,
     });
 
   const basics: StoreBasics = {
@@ -318,8 +323,11 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     whatsapp: waPhone,
     acceptingOrders: acceptingNow(store),
     pausedLabel: resumeText(store, undefined, tz),
+    pausedUntil: store.pausedUntil?.getTime() ?? null,
     address: store.address || null,
     neighborhood: store.neighborhood,
+    city: store.city,
+    state: store.state,
     open: state.open,
     openLabel: state.label,
     openingHours: store.openingHours,
@@ -351,7 +359,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
   };
 
   const contacts: StoreContacts = {
-    whatsapp: whatsappLink(store.whatsapp, `Olá! Encontrei a ${store.name} no Vitraa e gostaria de mais informações.`),
+    whatsapp: whatsappLink(store.whatsapp, `Olá, ${store.name}! Encontrei vocês no Vitraa e gostaria de mais informações.`),
     phone: store.phone ? `tel:+55${onlyDigits(store.phone).replace(/^55/, "")}` : null,
     phoneLabel: phoneText(store.phone),
     whatsappLabel: phoneText(store.whatsapp),
@@ -473,9 +481,10 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
     >
       {/* dados estruturados (Google: horário, nota, cardápio com preços) */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(storeJsonLd(store, siteUrl())) }} />
-      <div className="mx-auto max-w-[1200px] px-4 pb-8 sm:px-6">
+      {/* textos de cliente e lojista: palavra sem espaço (link, "kkkk…") quebra em vez de sair da tela */}
+      <div className="mx-auto max-w-[1200px] break-words px-4 pb-8 sm:px-6">
         {store.isTest && (
-          <p role="note" className="mb-3 mt-3 flex items-center gap-2 rounded-2xl bg-[#FFF1C7] px-4 py-3 text-[13.5px] leading-snug text-[#5C3B00]">
+          <p role="note" className="mb-3 mt-3 flex items-center gap-2 rounded-2xl bg-amber-soft px-4 py-3 text-[13.5px] leading-snug text-amber-deep">
             <FlaskConical className="size-4 shrink-0" aria-hidden />
             <span>
               <b className="font-semibold">Loja de teste.</b> Só abre por este link e não aparece para os clientes do Vitraa.
@@ -578,6 +587,7 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
               initialRating={nota}
               counterQr={Boolean(store.reviewCode)}
               open={isServiceStore}
+              canOrder={canOrder}
             />
 
             {/* política de conteúdo: qualquer pessoa denuncia uma loja pelo próprio app */}
@@ -596,14 +606,14 @@ export default async function StorePage(props: PageProps<"/loja/[slug]">) {
           )}
         </div>
 
-        {similar.length > 0 && (
+        {similar.stores.length > 0 && (
           <section className="mt-12">
             <SectionHeader
               title={`Mais ${store.category.name.toLowerCase()} na Região`}
-              href={`/categoria/${store.category.slug}`}
+              href={similar.inChosenCity ? `/categoria/${store.category.slug}` : undefined}
             />
             <Rail className="gap-2.5">
-              {similar.map((s) => (
+              {similar.stores.map((s) => (
                 <StoreCard key={s.id} store={s} from="CATEGORY" className="w-[45%] shrink-0 snap-start sm:w-[180px]" />
               ))}
             </Rail>

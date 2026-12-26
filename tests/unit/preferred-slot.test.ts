@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSlot, parseSlot, periodOver, slotDay, slotDays, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
+import { cleanSlot, parseSlot, periodOver, slotDay, slotDays, slotPassed, slotText, SLOT_DAYS_AHEAD } from "@/lib/preferred-slot";
 
 // quarta, 16/12/2026, 10h em São Paulo
 const NOW = new Date("2026-12-16T13:00:00Z");
@@ -47,6 +47,19 @@ describe("dia e horário preferido", () => {
     expect(periodOver("2026-12-16", "MORNING", noon)).toBe(true);
     expect(periodOver("2026-12-16", "AFTERNOON", noon)).toBe(false);
     expect(periodOver("2026-12-16", "MORNING", NOW)).toBe(false);
+  });
+
+  it("sacola que ficou aberta depois da meia-noite: o dia de ontem já passou, em qualquer período ou hora", () => {
+    // 00h11 de 17/12 em São Paulo; o cliente tinha escolhido "Hoje, Noite" no dia 16
+    const after = new Date("2026-12-17T03:11:00Z");
+    for (const s of ["MORNING", "EVENING", "ANY", "19:00", "23:59"]) expect(slotPassed(parseSlot(`2026-12-16|${s}`)!, after), s).toBe(true);
+    for (const s of ["MORNING", "ANY", "09:00"]) {
+      expect(slotPassed(parseSlot(`2026-12-17|${s}`)!, after), s).toBe(false);
+      expect(slotPassed(parseSlot(`2026-12-18|${s}`)!, after), s).toBe(false);
+    }
+    // vale o relógio da cidade da loja: em Mato Grosso do Sul ainda são 23h11 do dia 16
+    expect(slotPassed(parseSlot("2026-12-16|EVENING")!, after, "America/Campo_Grande")).toBe(false);
+    expect(slotPassed(parseSlot("2026-12-16|19:00")!, after, "America/Campo_Grande")).toBe(true);
   });
 
   it("escreve do jeito que se fala", () => {

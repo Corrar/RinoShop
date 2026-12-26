@@ -7,11 +7,12 @@ import { Bike, Check, Gift, Plus, Store as StoreIcon, TicketPercent, X } from "l
 import { ItemArt } from "@/components/site/item-art";
 import { StampRow } from "@/components/site/loyalty/stamp-card";
 import { couponHeadline, deliveryQuote, hoodKey, type FulfillmentMode } from "@/lib/cart";
+import { continueCartHref } from "@/lib/cart-reminder-rules";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { track } from "@/components/site/track";
 import { useStorePage } from "./cart-context";
-import { deliveryHint, deliveryLabel, pickupHint, pickupLabel } from "@/lib/verticals";
+import { deliveryHint, deliveryLabel, freeDeliveryName, pickupHint, pickupLabel } from "@/lib/verticals";
 import { deliveryFeeText, deliveryTime, feeRangeText } from "./cart-ui";
 
 /* Blocos do checkout na sacola: seção, entrega/retirada, cupom, campos e bairro */
@@ -71,7 +72,7 @@ export function ModeCard({
   // tempo e taxa em linhas separadas: no celular estreito o "a R$ 8,00" sumia no corte
   const sub = delivery
     ? [leadDays ? `Até ${daysText(leadDays)}` : store.kind === "service" ? deliveryHint(store.kind) : deliveryTime(store), feeText].filter(Boolean)
-    : [store.address || pickupHint(store.kind)];
+    : [store.address || pickupHint(store.kind), store.city];
   return (
     <button
       type="button"
@@ -133,23 +134,23 @@ export function CouponBlock() {
         <div
           className={cn(
             "flex items-center gap-3 rounded-[8px] border p-3",
-            r?.valid ? "border-mint bg-mint-soft" : "border-amber bg-[#FFF5D6]",
+            r?.valid ? "border-mint bg-mint-soft" : "border-amber bg-amber-soft",
           )}
         >
-          <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r?.valid ? "bg-mint text-white" : "bg-amber text-ink")}>
+          <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r?.valid ? "bg-mint text-white" : "theme-light bg-amber text-ink")}>
             <TicketPercent className="size-4 sm:size-[18px]" />
           </span>
           <div className="min-w-0 flex-1 leading-tight">
             <p className="text-[13px] sm:text-[14px] font-semibold text-ink">
               <span className="tracking-[.03em]">{coupon.code}</span>
-              <span className="text-fg-2"> · {couponHeadline(coupon)}</span>
+              <span className="text-fg-2"> · {couponHeadline(coupon, store.kind)}</span>
             </p>
-            <p className={cn("mt-0.5 text-[12px]", r?.valid ? "text-mint" : "text-[#8A6200]")}>
+            <p className={cn("mt-0.5 text-[12px]", r?.valid ? "text-mint" : "text-amber-deep")}>
               {r?.valid
                 ? r.discount > 0
                   ? `Você economiza ${money(r.discount)} no pedido`
                   : r.deliveryDiscount > 0
-                    ? "Entrega grátis aplicada"
+                    ? `${freeDeliveryName(store.kind)} aplicad${store.kind === "service" ? "o" : "a"}`
                     : r.gift
                       ? `Brinde: ${r.gift}`
                       : "Cupom aplicado"
@@ -159,7 +160,7 @@ export function CouponBlock() {
             </p>
             {r?.needsLogin && !reward.applied && (
               <Link
-                href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`}
+                href={`/entrar?next=${encodeURIComponent(continueCartHref(store.slug))}`}
                 className="mt-1.5 inline-flex text-[12.5px] sm:text-[13px] font-semibold text-ink underline underline-offset-2"
               >
                 Entrar e usar o cupom
@@ -220,13 +221,13 @@ export function CouponBlock() {
                     key={c.id}
                     type="button"
                     onClick={() => apply(c.code, c.id)}
-                    aria-label={`Usar o cupom ${c.code}: ${couponHeadline(c)}`}
+                    aria-label={`Usar o cupom ${c.code}: ${couponHeadline(c, store.kind)}`}
                     className="hit relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-line-2 bg-card pl-2.5 pr-3 text-[12.5px] sm:text-[13px] text-ink transition-colors hover:border-mint hover:bg-mint-soft"
                   >
                     <Plus className="size-4 text-mint" strokeWidth={2.4} />
                     <span className="font-semibold">Usar</span>
                     <b className="font-semibold tracking-[.03em] text-mint">{c.code}</b>
-                    <span className="text-fg-2">· {couponHeadline(c)}</span>
+                    <span className="text-fg-2">· {couponHeadline(c, store.kind)}</span>
                   </button>
                 ))}
               </div>
@@ -472,7 +473,7 @@ export function LoyaltyBlock() {
           {rules.rewardType === "PRODUCT" && !prize
             ? `Esta loja dá um prêmio a cada ${rules.goal} compras.`
             : `Esta loja dá ${label} a cada ${rules.goal} compras.`}{" "}
-          <Link href={`/entrar?next=${encodeURIComponent(`/loja/${store.slug}`)}`} className="font-semibold text-coral underline-offset-2 hover:underline">
+          <Link href={`/entrar?next=${encodeURIComponent(continueCartHref(store.slug))}`} className="font-semibold text-coral underline-offset-2 hover:underline">
             Entre para juntar selos
           </Link>
         </span>

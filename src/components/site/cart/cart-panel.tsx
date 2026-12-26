@@ -18,7 +18,7 @@ import { useLandBounce, useLandedValue } from "./use-cart-land";
 
 /** Painel "Sua sacola" fixo à direita (desktop largo) */
 export function CartPanel({ fallback }: { fallback?: ReactNode }) {
-  const { enabled, lines, totals, mode, store, setQty, openCart, productsById } = useStorePage();
+  const { enabled, lines, totals, mode, store, setQty, openCart, productsById, feeHint } = useStorePage();
   const pill = useRef<HTMLSpanElement>(null);
   const count = useLandedValue(totals.count);
   useLandBounce(pill, pill);
@@ -99,7 +99,7 @@ export function CartPanel({ fallback }: { fallback?: ReactNode }) {
                 </span>
               </p>
             )}
-            <TotalsList totals={totals} mode={mode} kind={store.kind} compact />
+            <TotalsList totals={totals} mode={mode} kind={store.kind} feeHint={feeHint} compact />
             <button
               type="button"
               onClick={blocked ? undefined : openCart}

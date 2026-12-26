@@ -1,12 +1,13 @@
 import { ChevronDown, Star, Store as StoreIcon } from "lucide-react";
 import { cameFromCounterQr } from "@/lib/open-review";
 import { relative } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { ratingText } from "@/components/site/bits";
 import { ReviewForm, type ReviewFormTarget } from "@/components/site/review-form";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import Link from "next/link";
 import { ReportButton } from "@/components/site/report-button";
+import { REVIEW_TONES } from "./review-tones";
 
 type Review = {
   id: string;
@@ -22,10 +23,6 @@ type Review = {
   user: { name: string };
 };
 
-/* avatares em tons pastel (fundo claro, letra escura) */
-const AVATAR = ["#FBE3DF", "#E3F0E6", "#ECE4FA", "#FBEFCF", "#E1ECFA", "#E8E7E4"];
-/** cor do nome acima do balão (tom escuro da cor do avatar, como no fivebot) */
-const NAME = ["#B4402F", "#4F7A43", "#6C49B6", "#9A6F0E", "#2F66A8", "#6B6964"];
 const VISIBLE = 6;
 
 function hash(s: string) {
@@ -60,6 +57,7 @@ export function StoreReviews({
   initialRating = 0,
   counterQr,
   open = false,
+  canOrder = true,
 }: {
   initialRating?: number;
   storeId: string;
@@ -80,7 +78,11 @@ export function StoreReviews({
   counterQr?: boolean;
   /** loja de serviço: avalia sem ter pedido pelo app */
   open?: boolean;
+  /** a loja recebe pedido pelo app; sem isso ninguém vira "quem comprou aqui" */
+  canOrder?: boolean;
 }) {
+  // sem pedido pelo app, só sobra o que a pessoa já pode avaliar e o QR code do balcão
+  const nothing = !canOrder && !open && !isOwner && !target;
   const total = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
   const first = reviews.slice(0, VISIBLE);
   const rest = reviews.slice(VISIBLE);
@@ -100,7 +102,9 @@ export function StoreReviews({
           </span>
           <span className="min-w-0">
             <b className="block text-[14px] font-semibold text-ink sm:text-[15px]">Ainda sem avaliações</b>
-            <span className="block text-[12.5px] text-fg-2 sm:text-[13px]">{open ? "Já foi cliente? Dê a primeira nota." : "Quem comprar aqui pode dar a primeira nota."}</span>
+            {(open || canOrder) && (
+              <span className="block text-[12.5px] text-fg-2 sm:text-[13px]">{open ? "Já foi cliente? Dê a primeira nota." : "Quem comprar aqui pode dar a primeira nota."}</span>
+            )}
           </span>
         </div>
       ) : (
@@ -137,7 +141,7 @@ export function StoreReviews({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <span className="w-9 text-right tabular-nums text-fg-2">{pct}%</span>
+                  <span className="w-11 whitespace-nowrap text-right tabular-nums text-fg-2">{pct}%</span>
                 </div>
               );
             })}
@@ -150,7 +154,13 @@ export function StoreReviews({
         </div>
       )}
 
-      {(target?.kind !== "edit" || editing) && (
+      {nothing ? (
+        counterQr && (
+          <p className="mt-3 rounded-[14px] bg-sunken p-3.5 text-[13px] text-fg-2 sm:mt-4 sm:p-4 sm:text-[14px]">
+            Comprou aqui? Aponte a câmera para o QR code de avaliação da loja.
+          </p>
+        )
+      ) : (target?.kind !== "edit" || editing) && (
         <div className="mt-3 sm:mt-4">
           <ReviewForm
             key={target ? (target.kind === "new" ? target.orderId : JSON.stringify(target)) : "none"}
@@ -194,19 +204,19 @@ export function StoreReviews({
 
 function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
   const first = r.user.name.split(" ")[0] || "Cliente";
-  const tone = hash(r.user.name) % AVATAR.length;
+  const tone = REVIEW_TONES[hash(r.user.name) % REVIEW_TONES.length];
   return (
     <li className="flex gap-2.5 py-2 sm:gap-3 sm:py-2.5">
       <span
-        className="mt-5 grid size-8 shrink-0 place-items-center rounded-full text-[13px] sm:size-9 sm:text-[14px] font-semibold text-ink"
-        style={{ background: AVATAR[tone] }}
+        className="theme-light mt-5 grid size-8 shrink-0 place-items-center rounded-full text-[13px] sm:size-9 sm:text-[14px] font-semibold text-ink"
+        style={{ background: tone.avatar }}
         aria-hidden
       >
-        {first.slice(0, 1).toUpperCase()}
+        {initials(r.user.name.trim() || first)[0]}
       </span>
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap items-center gap-x-2 pl-1 text-[12px] leading-tight sm:text-[12.5px]">
-          <b className="font-semibold" style={{ color: NAME[tone] }}>
+          <b className={cn("font-semibold", tone.name)}>
             {first}
             {mine && <span className="ml-1 font-normal text-fg-2">(você)</span>}
           </b>
@@ -225,7 +235,7 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
         {/* comentário num balão cinza, como as mensagens do chat */}
         <p
           className={cn(
-            "w-fit max-w-full rounded-[18px] bg-sunken px-3.5 py-2 leading-relaxed sm:rounded-[20px] sm:px-4 sm:py-2.5",
+            "w-fit max-w-full whitespace-pre-line rounded-[18px] bg-sunken px-3.5 py-2 leading-relaxed sm:rounded-[20px] sm:px-4 sm:py-2.5",
             r.comment ? "text-[13px] text-fg sm:text-[14.5px]" : "text-[12.5px] text-fg-2 sm:text-[13.5px]",
           )}
         >
@@ -250,7 +260,7 @@ function ReviewItem({ r, mine }: { r: Review; mine: boolean }) {
             <div className="mb-1 flex items-center gap-1.5 pl-1 text-[12px] font-semibold text-coral sm:text-[12.5px]">
               <StoreIcon className="size-3.5" /> Resposta da loja
             </div>
-            <p className="w-fit max-w-full rounded-[18px] bg-card px-3.5 py-2 text-[13px] leading-relaxed text-fg sm:rounded-[20px] sm:px-4 sm:py-2.5 sm:text-[14px] shadow-float">{r.reply}</p>
+            <p className="w-fit max-w-full whitespace-pre-line rounded-[18px] bg-card px-3.5 py-2 text-[13px] leading-relaxed text-fg sm:rounded-[20px] sm:px-4 sm:py-2.5 sm:text-[14px] shadow-float">{r.reply}</p>
           </div>
         )}
       </div>

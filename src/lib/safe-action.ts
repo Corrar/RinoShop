@@ -17,6 +17,22 @@ export function reloadForNewVersion() {
   window.setTimeout(() => window.location.reload(), 1200);
 }
 
+/**
+ * Para a tela que explica a falha com o próprio texto ("Sem conexão…"): se foi versão nova, recarrega e devolve
+ * true, porque tentar de novo daria sempre no mesmo. `reopen` é o parâmetro do endereço que abre a janela outra vez.
+ */
+export function reloadIfNewVersion(e: unknown, reopen?: string, value = "1"): boolean {
+  console.error(e);
+  if (!isNewVersionError(e)) return false;
+  if (reopen) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(reopen, value);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }
+  reloadForNewVersion();
+  return true;
+}
+
 /** Texto amigável para uma falha inesperada (rede, servidor fora, erro interno). */
 export function failureMessage(e: unknown) {
   if (isNewVersionError(e)) return "O Vitraa foi atualizado. Recarregue a página e tente de novo.";

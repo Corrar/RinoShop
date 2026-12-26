@@ -7,6 +7,7 @@ import { Loader2, Sparkles, X } from "lucide-react";
 import type { CropKind } from "@/lib/image-crop";
 import { DISPLAY_RATIOS } from "@/lib/image-crop";
 import { cn } from "@/lib/utils";
+import { useBackToClose } from "./use-back-to-close";
 import { useModal } from "./use-modal";
 import { previewMessage } from "@/lib/image-frame/messages";
 
@@ -37,6 +38,7 @@ export function ImageSmartPreview({
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModal(dialogRef, onCancel, busy);
+  useBackToClose(true, onCancel, { busy });
 
   return createPortal(
     <div
@@ -125,11 +127,11 @@ function Place({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** produto: a miniatura do cardápio e a foto grande quando o cliente abre o produto */
+/** produto: a miniatura da lista e a foto grande quando o cliente abre o produto */
 function ProductPlaces({ src }: { src: string }) {
   return (
     <>
-      <Place label="No cardápio">
+      <Place label="Na lista da sua página">
         <div className="flex items-start gap-3 rounded-[18px] bg-card p-3 shadow-float">
           <div className="grid min-w-0 flex-1 gap-1.5 pt-1" aria-hidden>
             <span className="h-3 w-32 rounded-full bg-fg-3/25" />

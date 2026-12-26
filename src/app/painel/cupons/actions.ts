@@ -5,13 +5,17 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireMerchant } from "@/lib/auth";
 import { couponActiveOnSave } from "@/lib/plan-rules";
-import { getStoreLimits } from "@/lib/billing";
+import { getStoreLimits, visibleStoreWhere } from "@/lib/billing";
+import { adCouponIssue } from "@/lib/ad-slots";
 import { DISCOUNT_TYPES } from "@/lib/constants";
 import { dayEnd, dayStart } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { MAX_MONEY_CENTS, parseMoney } from "@/lib/format";
+import { adsWithCoupon } from "@/lib/queries/ad-coupons";
+import { storeHasBagItem } from "@/lib/queries/app-orders";
 import { storeZone } from "@/lib/store-zone";
-import { intField, moneyField } from "@/components/painel/schemas";
+import { couponIsIdle, couponStatus, freeDeliveryIdle, pausedInAdsText, savedKey } from "@/components/painel/coupon-utils";
+import { intField, moneyField, multilineText } from "@/components/painel/schemas";
 import { checked, formToObject, invalid, type ActionState } from "@/components/painel/action-state";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,7 +28,7 @@ const schema = z
       .toUpperCase()
       .regex(/^[A-Z0-9_-]{3,20}$/, "Use de 3 a 20 letras/números, sem espaços (ex.: BEMVINDO10)."),
     title: z.string().trim().min(3, "Escreva um título curto, ex.: 10% na primeira compra.").max(60),
-    description: z.string().trim().max(300, "Use no máximo 300 caracteres."),
+    description: multilineText(300),
     discountType: z.enum(DISCOUNT_TYPES, { message: "Escolha o tipo de desconto." }),
     discountValue: z.string().optional(),
     minOrder: moneyField({ label: "o pedido mínimo" }),
@@ -146,7 +150,19 @@ export async function saveCoupon(_prev: ActionState, fd: FormData): Promise<Acti
   }
 
   revalidate(store.slug);
-  redirect(`/painel/cupons?salvo=${paused ? "pausado" : existing ? "editado" : "novo"}`);
+  const status = couponStatus({ ...data, uses: existing?.uses ?? 0 });
+  const usable = status === "ATIVO" || status === "AGENDADO";
+  const ads = existing ? await adsWithCoupon(existing.id) : [];
+  const key = savedKey({
+    existing: Boolean(existing),
+    paused,
+    idle: couponIsIdle(v.discountType, freeDeliveryIdle(store)),
+    status,
+    adGap: ads.some((a) => !usable || adCouponIssue({ code: v.code, from: v.startsAt, until: v.endsAt || null }, a.first, a.last)),
+    noBag: !(await storeHasBagItem(store.id)),
+    storeLive: (await db.store.count({ where: { AND: [await visibleStoreWhere(), { id: store.id, isTest: false }] } })) > 0,
+  });
+  redirect(`/painel/cupons?salvo=${key}`);
 }
 
 export async function toggleCouponActive(id: string, next?: boolean) {
@@ -161,7 +177,9 @@ export async function toggleCouponActive(id: string, next?: boolean) {
   }
   await db.coupon.update({ where: { id: coupon.id }, data: { active } });
   revalidate(store.slug);
-  return { ok: true };
+  // pausa na hora (o cupom pode estar errado), mas conta que o anúncio pago continua mostrando a oferta
+  const ads = active ? [] : await adsWithCoupon(coupon.id);
+  return ads.length ? { ok: true, message: pausedInAdsText(ads.map((a) => a.title)) } : { ok: true };
 }
 
 export async function deleteCoupon(id: string) {

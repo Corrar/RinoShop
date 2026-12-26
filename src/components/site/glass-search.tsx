@@ -4,8 +4,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpLeft, CircleX, Clock, Search, TrendingUp } from "lucide-react";
 import { announceSearch } from "@/lib/search-pending";
+import { holdWindow } from "@/lib/sheet-history";
 import { cn } from "@/lib/utils";
 import { startNavProgress } from "@/components/ui/nav-progress";
+import { keepPlace } from "./keep-place";
 import { itemHref, storeHref } from "./item-href";
 import { ItemArt } from "./item-art";
 import { RECENT_KEY, readRecent, rememberSearch, SuggestionRow, type Item } from "./search-box";
@@ -119,10 +121,20 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
   useEffect(() => {
     if (!focus) return;
     const away = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) close();
+      if (!root.current?.contains(e.target as Node)) dismiss();
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
+  }, [focus]);
+
+  // em uso, a busca tem uma entrada no histórico: o Voltar do Android fecha a busca em vez de sair do Início
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (!focus) return;
+    leaving.current = false;
+    const release = holdWindow(close);
+    // resultado tocado: a página nova fica no lugar da busca
+    return () => release({ navigating: leaving.current });
   }, [focus]);
 
   function close() {
@@ -131,6 +143,11 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
     setLayer(null);
     input.current?.blur();
   }
+  /** fechou sem ser pelo Voltar nem por um resultado: a pessoa segue na página, e o toque dela vale */
+  function dismiss() {
+    close();
+    keepPlace();
+  }
   /** troca o texto; sem texto, a busca volta a olhar tudo */
   function type(text: string) {
     setValue(text);
@@ -138,23 +155,27 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
     if (!text.trim()) setLayer(null);
   }
   function go(row?: Row) {
+    // no lugar da entrada da busca: o Voltar da página nova cai direto no Início
+    const visit = focus ? router.replace : router.push;
     if (!row || row.kind === "search" || row.kind === "recent" || row.kind === "popular") {
       const term = row ? row.label : q;
       if (!term) return;
+      leaving.current = true;
       close();
       rememberSearch(term);
       const to = `/buscar?q=${encodeURIComponent(term)}`;
       if (announceSearch(to)) startNavProgress();
-      return router.push(to);
+      return visit(to);
     }
+    leaving.current = true;
     close();
     if (q) rememberSearch(q);
-    if (row.kind === "category") return router.push(hrefOf("c", row.slug));
-    if (row.kind === "coupon") return router.push(storeHref(row.data.slug, "COUPONS"));
-    if (row.kind === "product") return router.push(itemHref(row.data.store.slug, "SEARCH", row.data));
+    if (row.kind === "category") return visit(hrefOf("c", row.slug));
+    if (row.kind === "coupon") return visit(storeHref(row.data.slug, "COUPONS"));
+    if (row.kind === "product") return visit(itemHref(row.data.store.slug, "SEARCH", row.data));
     const s = row.data;
     if (s.sponsored && s.promotionId) track({ storeId: s.id, type: "AD_CLICK", source: "SEARCH", refId: s.promotionId });
-    router.push(s.sponsored ? storeHref(s.slug, "AD") : hrefOf("s", s.slug));
+    visit(s.sponsored ? storeHref(s.slug, "AD") : hrefOf("s", s.slug));
   }
   function onKey(e: React.KeyboardEvent<HTMLInputElement>) {
     const end = e.currentTarget.selectionStart === value.length;
@@ -169,7 +190,7 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
     } else if (e.key === "Escape") {
       e.preventDefault();
       if (value) type("");
-      else close();
+      else dismiss();
     }
   }
 
@@ -202,9 +223,10 @@ export function GlassSearch({ placeholder, coupons, className }: { placeholder: 
       style={{ "--h": `${height}px` } as CSSProperties}
       onBlur={(e) => {
         // o Tab levou o foco para fora: fecha
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+        if (focus && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
           setFocus(false);
           setActive(-1);
+          keepPlace();
         }
       }}
       onPointerDown={shine}

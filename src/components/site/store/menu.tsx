@@ -8,7 +8,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, ChevronRight, Clock, FileText, Menu, PackageCheck, Plus, Search, SearchX, X } from "lucide-react";
 import { discountPercent, unitPrice } from "@/lib/cart";
 import { money } from "@/lib/format";
-import { cn, normalize, slugify } from "@/lib/utils";
+import { shownPrice } from "@/lib/price-type";
+import { sectionIds } from "@/lib/section-ids";
+import { cn, normalize } from "@/lib/utils";
 import { groupBySection } from "@/lib/menu-order";
 import { menuShelves } from "@/lib/store-menu";
 import { ItemArt } from "@/components/site/item-art";
@@ -24,6 +26,7 @@ import { saleText } from "@/lib/sale-hours";
 import { comboSaves } from "@/lib/combo";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { oneLine } from "@/lib/multiline";
+import { takeHash } from "@/lib/url-param";
 
 /* ==========================================================================
    Cardápio estilo iFood: busca interna, abas fixas com scroll-spy, menu ☰
@@ -35,12 +38,14 @@ import { oneLine } from "@/lib/multiline";
 const HIGHLIGHTS_ID = "shelf-destaques"; // prefixo diferente de sec-<seção>: nunca colide
 const TOP_ID = "shelf-mais-pedidos";
 
-function groupMenu(products: MenuProduct[]) {
+export function groupMenu(products: MenuProduct[]) {
   // a consulta já vem na ordem da loja; a posição vira a ordem para agrupar pela mesma regra do painel
-  const sections: MenuSection[] = groupBySection(products.map((p, i) => ({ p, section: p.section, sortOrder: i }))).map(({ section: label, items: rows }) => {
+  const groups = groupBySection(products.map((p, i) => ({ p, section: p.section, sortOrder: i })));
+  const ids = sectionIds(groups.map((g) => g.section), "sec-");
+  const sections: MenuSection[] = groups.map(({ section: label, items: rows }, i) => {
     const items = rows.map((r) => r.p);
     return {
-      id: `sec-${slugify(label)}`,
+      id: ids[i],
       label,
       // disponíveis primeiro, mantendo a ordem da loja
       items: [...items.filter((i) => i.available), ...items.filter((i) => !i.available)],
@@ -172,7 +177,7 @@ export function StoreMenu({ title }: { title: string }) {
   useEffect(() => {
     let timer = 0;
     function go() {
-      let id = decodeURIComponent(window.location.hash.slice(1));
+      let id = takeHash();
       // ?produto=<id> (link de produto compartilhado): abre o produto e limpa a URL
       const qs = new URLSearchParams(window.location.search);
       const shared = qs.get("produto");
@@ -187,7 +192,6 @@ export function StoreMenu({ title }: { title: string }) {
         const pid = id.slice(4);
         const p = products.find((x) => x.id === pid);
         id = `p-${pid}`;
-        history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${id}`);
         if (!p) {
           toast.error("Esse produto não está disponível agora. Veja as outras opções da loja.");
           return;
@@ -461,7 +465,7 @@ function TopBadge({ rank, className }: { rank: number; className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 self-start rounded-[6px] bg-[#FFF1E6] px-1.5 py-[3px] text-[11px] font-semibold leading-none sm:text-[12px] text-[#C2410C]",
+        "inline-flex items-center gap-1 self-start rounded-[6px] bg-ember-soft px-1.5 py-[3px] text-[11px] font-semibold leading-none sm:text-[12px] text-ember-deep",
         className,
       )}
     >
@@ -577,7 +581,7 @@ function ProductRow({
           <div className="mt-auto pt-1.5 sm:pt-2.5">
             {p.available ? (
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} />
+                <PriceTag {...shownPrice(p)} />
                 {comboSaves(p) > 0 && <span className="text-[12px] font-semibold text-mint sm:text-[12.5px]">economize {money(comboSaves(p))}</span>}
               </span>
             ) : p.combo.length > 0 ? (
@@ -625,7 +629,9 @@ function FeaturedCard({
   /** na grade de destaques: ocupa a coluna inteira (no trilho a largura é fixa) */
   fluid?: boolean;
 }) {
-  const off = discountPercent(p);
+  const price = shownPrice(p);
+  const off = discountPercent(price);
+  const free = price.priceType === "FIXED" && unitPrice(price) === 0;
   return (
     <button
       type="button"
@@ -648,9 +654,9 @@ function FeaturedCard({
         )}
       </ItemArt>
       <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 sm:mt-2">
-        {p.priceType === "FROM" && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">a partir de</span>}
-        <b className={cn("text-[14px] font-semibold tabular-nums sm:text-[15px]", off ? "text-mint" : "text-ink")}>
-          {p.priceType === "QUOTE" ? "Sob orçamento" : money(unitPrice(p))}
+        {price.priceType === "FROM" && <span className="text-[11.5px] text-fg-2 sm:text-[12px]">a partir de</span>}
+        <b className={cn("text-[14px] font-semibold tabular-nums sm:text-[15px]", off || free ? "text-mint" : "text-ink")}>
+          {price.priceType === "QUOTE" ? "Sob orçamento" : free ? "Grátis" : money(unitPrice(price))}
         </b>
         {off > 0 && <OffBadge percent={off} />}
       </span>

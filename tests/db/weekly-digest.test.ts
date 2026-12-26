@@ -86,6 +86,8 @@ beforeAll(async () => {
       ev("VIEW", BEFORE_WEEK), // fora da semana
       ev("WHATSAPP_CLICK", IN_WEEK),
       ev("WHATSAPP_CLICK", IN_WEEK, "order"), // envio do pedido não é contato
+      ev("WHATSAPP_CLICK", IN_WEEK, "order-auto"), // nem o WhatsApp que abre sozinho depois do pedido
+      ev("WHATSAPP_CLICK", IN_WEEK, "quote"), // nem o pedido de orçamento
       ev("PHONE_CLICK", IN_WEEK),
       ev("VIEW", NOW), // hoje: fica para a próxima semana
     ],

@@ -5,6 +5,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { money, moneyCompact, percent } from "@/lib/format";
 import { Emoji } from "@/components/brand/emoji";
+import { offAppReason } from "./texts";
 
 /**
  * Variação vs. período anterior (↑/↓ %). `invert` = subir é ruim (ex.: despesas).
@@ -32,7 +33,7 @@ export function Delta({
       <span
         className={cn(
           "inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[11.5px] font-semibold tabular-nums",
-          onColor ? "" : Math.abs(pp) < 0.05 ? "bg-sunken text-fg-2" : good ? "bg-mint-soft text-[#2e7d4f]" : "bg-coral-soft text-coral",
+          onColor ? "" : Math.abs(pp) < 0.05 ? "bg-sunken text-fg-2" : good ? "bg-mint-soft text-mint-deep" : "bg-coral-soft text-coral",
           className,
         )}
       >
@@ -47,7 +48,7 @@ export function Delta({
       <span
         className={cn(
           "inline-flex rounded-full px-1.5 py-px text-[11.5px] font-semibold",
-          onColor ? "" : "bg-mint-soft text-[#2e7d4f]",
+          onColor ? "" : "bg-mint-soft text-mint-deep",
           className,
         )}
       >
@@ -62,7 +63,7 @@ export function Delta({
     <span
       className={cn(
         "inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[11.5px] font-semibold tabular-nums",
-        onColor ? "" : flat ? "bg-sunken text-fg-2" : good ? "bg-mint-soft text-[#2e7d4f]" : "bg-coral-soft text-coral",
+        onColor ? "" : flat ? "bg-sunken text-fg-2" : good ? "bg-mint-soft text-mint-deep" : "bg-coral-soft text-coral",
         className,
       )}
       title="Variação vs. período anterior"
@@ -80,9 +81,36 @@ export function fmtChange(change: number) {
   return `${up ? "+" : "−"}${percent(Math.abs(change))}`;
 }
 
+/** "Margem de 50%, +12% vs. …": o que vem depois do lucro no Caixa (vazio quando não há margem nem comparação) */
+export function profitDetail(margin: number | null, change: number | null | undefined, vs: string | null) {
+  const delta =
+    !vs || change === undefined
+      ? null
+      : change === null
+        ? // null = o período comparado deu zero; outros meses podem ter tido venda
+          "sem resultado no período anterior para comparar"
+        : Math.abs(change) < 0.005
+          ? `estável ${vs}`
+          : `${fmtChange(change)} ${vs}`;
+  const text = [margin != null ? `Margem de ${percent(margin)}` : null, delta].filter(Boolean).join(", ");
+  return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
+}
+
 /** Valor em R$ para KPIs: compacto só a partir de R$ 10 mil (evita "R$ 13,4" ambíguo) */
 export function kpiMoney(cents: number) {
   return Math.abs(cents) >= 1_000_000 ? moneyCompact(cents) : money(cents);
+}
+
+/** "Loja suspensa", "Categoria oculta"…: o cliente não encontra esta loja no app. Nada quando ela está no ar */
+export function OffAppBadge({ store, className }: { store: Parameters<typeof offAppReason>[0]; className?: string }) {
+  const reason = offAppReason(store);
+  return (
+    reason && (
+      <Badge tone="danger" className={className}>
+        {reason[0].toUpperCase() + reason.slice(1)}
+      </Badge>
+    )
+  );
 }
 
 /** Card branco de KPI: ícone em chip colorido suave, número grande em ink */
@@ -126,8 +154,9 @@ export function Kpi({
         )}
         <span className="truncate text-[12.5px] font-medium text-fg-2">{label}</span>
       </div>
-      <div className="mt-3 truncate text-[22px] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums sm:text-[24px] xl:text-[28px]">
-        {value}
+      {/* a letra acompanha a largura do cartão: um valor de até R$ 999 mil aparece inteiro */}
+      <div className="@container mt-3">
+        <div className="whitespace-nowrap text-[clamp(16px,14cqw,28px)] font-bold leading-none tracking-[-0.02em] text-ink tabular-nums">{value}</div>
       </div>
       {(delta || hint) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-fg-2">

@@ -1,8 +1,10 @@
 /* eslint-disable @next/next/no-img-element */
 import { db } from "@/lib/db";
 import { visibleStoreWhere } from "@/lib/billing";
+import { parseOptionGroups } from "@/lib/cart";
 import { money } from "@/lib/format";
 import { brandLogoPng, BrandBar, clip, emojiPng, INK, ogResponse, remotePng } from "@/lib/og";
+import { priceText, shownPrice } from "@/lib/price-type";
 import { initials, readableOn } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 
@@ -20,6 +22,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
       price: true,
       promoPrice: true,
       priceType: true,
+      options: true,
       requiresPrescription: true,
       imageUrl: true,
       section: true,
@@ -42,7 +45,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
     p.imageUrl ? Promise.resolve(null) : emojiPng(productEmoji(p, p.store.category), 280),
     remotePng(p.store.logoUrl, 64, 64),
   ]);
-  const promo = !p.requiresPrescription && p.promoPrice != null && p.promoPrice < p.price;
+  const shown = shownPrice({ ...p, promoPrice: p.requiresPrescription ? null : p.promoPrice, options: parseOptionGroups(p.options) });
+  const promo = shown.promoPrice != null && shown.promoPrice < shown.price;
   const name = clip(p.name, 48);
 
   return ogResponse(
@@ -56,7 +60,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
         ) : null}
         {promo && (
           <div style={{ position: "absolute", left: 32, top: 32, display: "flex", height: 52, padding: "0 20px", alignItems: "center", borderRadius: 10, background: "#13804B", color: "#FFFFFF", fontSize: 26, fontWeight: 800 }}>
-            {Math.round((1 - p.promoPrice! / p.price) * 100)}% OFF
+            {Math.round((1 - shown.promoPrice! / shown.price) * 100)}% OFF
           </div>
         )}
       </div>
@@ -76,11 +80,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/og/produto/[id]">) 
           <span style={{ marginTop: 30, fontSize: name.length > 26 ? 52 : 62, fontWeight: 800, color: INK, lineHeight: 1.06, letterSpacing: -1.8 }}>{name}</span>
           {p.description && <span style={{ marginTop: 16, fontSize: 26, color: "#6B6B6B", lineHeight: 1.35 }}>{clip(p.description, 90)}</span>}
           <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 30 }}>
-            {p.priceType === "FROM" && <span style={{ fontSize: 30, color: "#6B6B6B" }}>a partir de</span>}
+            {shown.priceType === "FROM" && <span style={{ fontSize: 30, color: "#6B6B6B" }}>a partir de</span>}
             <span style={{ fontSize: 54, fontWeight: 800, color: promo ? "#13804B" : INK, letterSpacing: -1 }}>
-              {p.priceType === "QUOTE" ? "Sob orçamento" : money(promo ? p.promoPrice : p.price)}
+              {priceText({ ...shown, priceType: shown.priceType === "FROM" ? "FIXED" : shown.priceType })}
             </span>
-            {promo && <span style={{ fontSize: 32, color: "#9A9A9A", textDecoration: "line-through" }}>{money(p.price)}</span>}
+            {promo && <span style={{ fontSize: 32, color: "#9A9A9A", textDecoration: "line-through" }}>{money(shown.price)}</span>}
           </div>
         </div>
         <BrandBar logo={brand} />

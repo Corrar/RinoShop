@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, MapPin } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 import { Mascot } from "@/components/brand/mascot";
 import { Emoji } from "@/components/brand/emoji";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
+import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 
 export type Slide = { tag: string; title: string; body: string; art: ReactNode };
@@ -42,6 +45,7 @@ const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
  */
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const track = useRef<HTMLDivElement>(null);
+  const router = useRouter();
   const dialog = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   // telas já alcançadas: a ilustração entra uma vez, quando a tela aparece
@@ -49,16 +53,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false);
   const last = index === SLIDES.length - 1;
 
-  useEffect(() => {
-    const html = document.documentElement;
-    const prev = html.style.overflow;
-    html.style.overflow = "hidden";
-    // foco no próprio diálogo (leitor de tela anuncia as boas-vindas), sem anel no botão
-    dialog.current?.focus({ preventScroll: true });
-    return () => {
-      html.style.overflow = prev;
-    };
-  }, []);
+  // foco no próprio diálogo (leitor de tela anuncia as boas-vindas), Tab preso nele e Esc de onde o foco estiver
+  useModal(dialog, close);
+  // "Entrar" fecha e abre a página no lugar das boas-vindas
+  useBackToClose(!leaving, close, { links: { box: dialog, visit: (to) => router.replace(to) } });
 
   function close() {
     if (leaving) return;
@@ -82,8 +80,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape") close();
-    else if (e.key === "ArrowRight" && index < SLIDES.length - 1) go(index + 1);
+    if (e.key === "ArrowRight" && index < SLIDES.length - 1) go(index + 1);
     else if (e.key === "ArrowLeft" && index > 0) go(index - 1);
   }
 

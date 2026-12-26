@@ -9,8 +9,9 @@ import { ProductPhoto } from "@/components/painel/product-photo";
 import { importPhotoProducts } from "../actions";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { redirect } from "next/navigation";
+import { photoListWord, storeKindOf } from "@/lib/verticals";
 
-export const metadata: Metadata = { title: "Ler cardápio" };
+export const metadata: Metadata = { title: "Cadastrar por foto" };
 
 export default async function CadastrarPorFotoPage() {
   const { store } = await requireMerchant();
@@ -18,8 +19,13 @@ export default async function CadastrarPorFotoPage() {
   if (!productPhotoEnabled()) redirect("/painel/produtos");
   const [limits, products] = await Promise.all([
     getStoreLimits(store.id),
-    db.product.findMany({ where: { storeId: store.id }, select: { name: true } }),
+    db.product.findMany({
+      where: { storeId: store.id },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      select: { id: true, name: true, section: true, price: true, priceType: true },
+    }),
   ]);
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Link href="/painel/produtos" className="inline-flex items-center gap-1 text-[13.5px] font-medium text-fg-2 hover:text-ink">
@@ -27,10 +33,10 @@ export default async function CadastrarPorFotoPage() {
       </Link>
       <PageHeader
         eyebrow="Produtos"
-        title="Ler cardápio"
-        description="Fotografe seu cardápio, tabela de preços ou prateleira. A gente monta a lista de produtos e você confere antes de salvar. A foto de cada produto você coloca depois, dentro do produto."
+        title={`Ler ${photoListWord(kind)}`}
+        description={`Fotografe ${kind === "food" ? "seu cardápio, tabela de preços ou prateleira" : "sua tabela de preços ou prateleira"}. A gente monta a lista de produtos e você confere antes de salvar. A foto de cada produto você coloca depois, dentro do produto.`}
       />
-      <ProductPhoto action={importPhotoProducts} existingNames={products.map((p) => p.name)} maxProducts={limits.maxProducts} />
+      <ProductPhoto action={importPhotoProducts} existing={products} maxProducts={limits.maxProducts} storeSlug={store.slug} kind={kind} />
     </div>
   );
 }

@@ -84,7 +84,7 @@ describe("textos", () => {
   it("notificação com o nome da loja", () => {
     const p = cartReminderPush({ items: 3, storeName: "Burguer do Zé", storeSlug: "burguer-do-ze", discreet: false });
     expect(p.title).toBe("Sua sacola ficou esperando");
-    expect(p.body).toBe("Você deixou 3 itens na sacola da Burguer do Zé. É só continuar de onde parou.");
+    expect(p.body).toBe("Burguer do Zé: você deixou 3 itens na sacola. É só continuar de onde parou.");
     expect(p.url).toBe("/loja/burguer-do-ze?sacola=1");
     expect(p.tag).toBe("vitraa-cart");
     expect(p.quiet).toBe(true);

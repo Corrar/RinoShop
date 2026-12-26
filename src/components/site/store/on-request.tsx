@@ -99,7 +99,7 @@ export function OnRequestPanel({ maps, phone, hasOffers }: { maps: string | null
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => ping("list")}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] sm:h-12 sm:px-6 sm:text-[15px] font-semibold text-on-ink transition-[background-color,transform] hover:bg-black active:scale-[.97]"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[14.5px] sm:h-12 sm:px-6 sm:text-[15px] font-semibold text-on-ink transition-[background-color,transform] hover:bg-ink/90 active:scale-[.97]"
                 >
                   <WhatsAppIcon className="size-[17px] sm:size-[18px]" /> Enviar lista pelo WhatsApp
                 </a>

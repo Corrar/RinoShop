@@ -57,7 +57,7 @@ export function GoogleCalendarConnect({
       {back && !message && (
         <p
           role="status"
-          className={cn("flex items-start gap-2 rounded-[14px] px-3 py-2 text-[13px] leading-snug", back.ok ? "bg-mint-soft text-[#2e7d4f]" : "bg-amber/15 text-fg")}
+          className={cn("flex items-start gap-2 rounded-[14px] px-3 py-2 text-[13px] leading-snug", back.ok ? "bg-mint-soft text-mint-deep" : "bg-amber/15 text-fg")}
         >
           {back.ok ? <CircleCheck className="mt-px size-4 shrink-0" /> : <CircleAlert className="mt-px size-4 shrink-0" />}
           {back.text}

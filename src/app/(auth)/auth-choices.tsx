@@ -5,6 +5,8 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { Mail } from "lucide-react";
 import type { Provider } from "@/lib/oauth";
 import { cn } from "@/lib/utils";
+import { useInAppBrowser } from "@/lib/in-app-browser";
+import { InAppNote } from "./in-app-note";
 import { AppleLogo, GoogleLogo } from "./social-links";
 
 type Method = Provider | "email";
@@ -43,7 +45,7 @@ const onWhite = "lg:ring-[1.5px] lg:ring-inset lg:ring-line-2 lg:hover:bg-bg";
 /**
  * Pilha de botões da tela de boas-vindas (como no app da referência): Apple e Google
  * brancos, e-mail em tinta (o botão principal do app). Apple e Google seguem as regras de marca das duas
- * empresas (botão branco com o logotipo original).
+ * empresas (botão branco com o logotipo original). Dentro do Instagram ou do Facebook, o e-mail vem primeiro.
  */
 export function AuthChoices({
   providers,
@@ -57,10 +59,24 @@ export function AuthChoices({
   emailLabel?: string;
 }) {
   const last = useSyncExternalStore(subscribe, readLast, () => null);
+  const inApp = useInAppBrowser();
   const href = (p: Provider) => `/api/auth/${p}${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+
+  const email = (
+    <Link
+      href={emailHref}
+      onClick={() => remember("email")}
+      className={cn(pill, "bg-ink text-on-ink hover:bg-black")}
+    >
+      <Mail className="size-[17px] lg:size-[19px]" strokeWidth={2} />
+      {emailLabel}
+      {last === "email" && <LastUsed light />}
+    </Link>
+  );
 
   return (
     <div className="grid gap-2.5 lg:gap-3">
+      {inApp && email}
       {providers.includes("apple") && (
         <a href={href("apple")} onClick={() => remember("apple")} className={cn(pill, "bg-white text-black hover:bg-white/90", onWhite)}>
           <AppleLogo className="size-[18px] -translate-y-px lg:size-5" />
@@ -75,15 +91,7 @@ export function AuthChoices({
           {last === "google" && <LastUsed />}
         </a>
       )}
-      <Link
-        href={emailHref}
-        onClick={() => remember("email")}
-        className={cn(pill, "bg-ink text-on-ink hover:bg-black")}
-      >
-        <Mail className="size-[17px] lg:size-[19px]" strokeWidth={2} />
-        {emailLabel}
-        {last === "email" && <LastUsed light />}
-      </Link>
+      {inApp ? providers.includes("google") && <InAppNote app={inApp} className="mx-auto max-w-[340px] text-center text-ink lg:max-w-none lg:text-left lg:text-fg-2" /> : email}
     </div>
   );
 }

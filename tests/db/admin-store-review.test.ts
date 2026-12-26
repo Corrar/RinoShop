@@ -1,4 +1,4 @@
-/** Admin aprova ou recusa a loja na mão: o lojista fica sabendo (push e, na recusa, e-mail com o motivo). */
+/** Admin aprova ou recusa a loja na mão: o lojista fica sabendo por push e por e-mail (na recusa, com o motivo). */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
@@ -27,10 +27,10 @@ const fd = (o: Record<string, string>) => {
   for (const [k, v] of Object.entries(o)) f.set(k, v);
   return f;
 };
-const newStore = async () =>
+const newStore = async (status: "PENDING" | "REJECTED" = "PENDING") =>
   (
     await db.store.create({
-      data: { slug: `${TAG}-${randomUUID().slice(0, 4)}`, ownerId, categoryId, name: "Loja em Análise", whatsapp: "18990000000", city: "Rinópolis", state: "SP", address: "Rua A, 1", neighborhood: "Centro", status: "PENDING" },
+      data: { slug: `${TAG}-${randomUUID().slice(0, 4)}`, ownerId, categoryId, name: "Loja em Análise", whatsapp: "18990000000", city: "Rinópolis", state: "SP", address: "Rua A, 1", neighborhood: "Centro", status },
       select: { id: true },
     })
   ).id;
@@ -59,11 +59,15 @@ afterAll(async () => {
 });
 
 describe("aprovar ou recusar na mão", () => {
-  it("aprovar avisa o lojista no celular", async () => {
-    const id = await newStore();
+  // o e-mail é o canal que sempre existe: loja em análise ainda não foi convidada a ligar os avisos do celular
+  it.each(["PENDING", "REJECTED"] as const)("aprovar (loja %s) avisa o lojista no celular e por e-mail", async (status) => {
+    const id = await newStore(status);
     expect((await approveStore({ ok: false, message: "" }, fd({ id })))?.ok).toBe(true);
     await Promise.all(pending);
     expect(pushes).toEqual([expect.objectContaining({ userId: ownerId, title: "Sua loja foi aprovada!" })]);
+    expect(mails.map((m) => [m.to, m.subject])).toEqual([[[`${TAG}@teste.vitraa`], "Sua loja foi aprovada · Loja em Análise"]]);
+    expect(mails[0].text).toContain("Loja em Análise já aparece no Vitraa");
+    expect(mails[0].text).toMatch(/\/painel\b/);
   });
 
   it("recusar guarda o motivo escrito pelo admin e avisa o lojista por push e e-mail", async () => {

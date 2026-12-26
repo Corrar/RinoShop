@@ -1,6 +1,7 @@
 import { parseHours } from "./hours";
 import { minutesNow, slotDay, type SlotPeriod } from "./preferred-slot";
 import { DEFAULT_ZONE, type StoreZone } from "./store-zone";
+import { normalize } from "./utils";
 
 /**
  * Horário marcado: a loja de serviço troca a agenda por período (manhã/tarde/noite) por
@@ -123,6 +124,17 @@ export function periodOfTime(hhmm: string): Exclude<SlotPeriod, "ANY"> {
 
 /** Um atendimento já marcado: minutos do dia; pro null ocupa todas as profissionais */
 export type Busy = { day: string; start: number; end: number; pro: string | null };
+
+/**
+ * De quem é o horário já marcado, no cadastro de agora. Tirar uma profissional e cadastrar de novo muda o id:
+ * pelo nome gravado no pedido, os horários continuam sendo dela. Nome igual em duas ocupa as duas.
+ */
+export function busyPros(id: string | null, name: string | null, pros: readonly Professional[]): (string | null)[] {
+  if (!id || pros.some((p) => p.id === id)) return [id];
+  const key = normalize(name ?? "");
+  const same = key ? pros.filter((p) => normalize(p.name) === key) : [];
+  return same.length ? same.map((p) => p.id) : [id];
+}
 
 export type FreeTimesOptions = {
   day: string;

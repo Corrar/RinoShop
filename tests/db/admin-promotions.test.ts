@@ -140,7 +140,9 @@ describe("approvePromotion", () => {
       await db.promotion.create({
         data: { storeId: gone.id, adProductId, title: "Da loja excluída", startsAt: start, endsAt: end, days: 7, amount: 1000, status: "ACTIVE" },
       });
-      expect(await getAdRemainingSlots(adProductId, 1, start, end)).toBe(1);
+      const ad = await db.adProduct.findUniqueOrThrow({ where: { id: adProductId } });
+      const mine = await db.store.findUniqueOrThrow({ where: { id: storeId } });
+      expect(await getAdRemainingSlots(ad, mine, start, end)).toBe(1);
       const paid = await promo("PENDING_REVIEW", start, 7);
       expect((await approvePromotion({ ok: false, message: "" }, fd(paid.id)))?.ok).toBe(true);
     } finally {

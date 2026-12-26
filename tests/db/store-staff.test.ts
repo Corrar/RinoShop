@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { orderNumber } from "@/lib/constants";
 import { slotDay } from "@/lib/preferred-slot";
 
 type U = { id: string; role: string; name: string };
@@ -53,6 +54,7 @@ const ownerActions = await import("@/app/painel/equipe/actions");
 const { toggleProductAvailable } = await import("@/app/painel/produtos/actions");
 const { createAppOrder } = await import("@/lib/orders");
 const { GET } = await import("@/app/api/painel/pedidos/route");
+const { GET: getDeliveries } = await import("@/app/equipe/[slug]/entregas/route");
 const { notifyNewOrder } = await import("@/lib/push");
 const { canAskReview, reviewCheck } = await import("@/lib/ratings");
 const { awardReviewStamp, getUserLoyaltyCards, reviewStampOffer } = await import("@/lib/loyalty-server");
@@ -170,6 +172,19 @@ describe("atendente", () => {
     await team.toggleStaffProduct(TAG, productId, true);
   });
 
+  it("estoque zerado: o atendente não tem a tela do produto, então a mensagem manda falar com o dono", async () => {
+    const p = await db.product.create({ data: { storeId, name: "Bolo", price: 1000, stock: 0, available: false }, select: { id: true } });
+    try {
+      as(ana);
+      expect(await team.toggleStaffProduct(TAG, p.id, true)).toEqual({ ok: false, message: "O estoque está zerado. Peça ao dono da loja para informar a quantidade." });
+      as(owner);
+      expect(await toggleProductAvailable(p.id, true)).toMatchObject({ ok: false, message: "O estoque está zerado. Abra o produto e informe a quantidade para voltar à venda." });
+      expect((await db.product.findUniqueOrThrow({ where: { id: p.id } })).available).toBe(false);
+    } finally {
+      await db.product.delete({ where: { id: p.id } });
+    }
+  });
+
   it("não alcança o que é do dono nem outra loja", async () => {
     const mine = await order();
     const theirs = await order("DELIVERY", otherStoreId);
@@ -276,20 +291,43 @@ describe("agendado na hora de preparar", () => {
     await board(`?equipe=${TAG}&count=1`);
     await Promise.all(jobs.splice(0));
     expect(calls()).toHaveLength(2);
-    // o quadro que respondeu "nada mudou" também lembra
-    await db.order.update({ where: { id: o }, data: { storeRemindedAt: null } });
+    // o quadro que respondeu "nada mudou" também lembra (um minuto depois: as telas não tentam a cada consulta)
     as(owner);
     const now = await (await board("")).json();
     await Promise.all(jobs.splice(0));
     pushes.length = 0;
     await db.order.updateMany({ where: { id: o }, data: { storeRemindedAt: null, updatedAt: new Date(Number(String(now.version).split(".")[0])) } });
-    expect(await (await board(`?v=${now.version}`)).json()).toMatchObject({ unchanged: true });
-    await Promise.all(jobs.splice(0));
-    expect(calls()).toHaveLength(2);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    try {
+      // outra hora no relógio muda a versão: vale a do quadro que perguntou agora
+      const later = String(now.version).replace(/\d+$/, String(Math.floor(Date.now() / 3_600_000)));
+      expect(await (await board(`?v=${later}`)).json()).toMatchObject({ unchanged: true });
+      await Promise.all(jobs.splice(0));
+      expect(calls()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
 describe("entregador", () => {
+  it("a lista que a tela consulta na rua é só dele; atendente, estranho e sem conta não recebem nada", async () => {
+    await join(ana, "ATTENDANT");
+    const a = await order();
+    await staff.assignCourier(storeId, a, joaoId);
+    await db.order.update({ where: { id: a }, data: { status: "ACCEPTED" } });
+    const ask = async (u: U | null, slug = TAG) => {
+      as(u);
+      const r = await getDeliveries(new Request("http://x"), { params: Promise.resolve({ slug }) });
+      return { status: r.status, cache: r.headers.get("cache-control"), body: await r.json() };
+    };
+    const mine = await ask(joao);
+    expect(mine).toMatchObject({ status: 200, cache: "private, no-store" });
+    expect(mine.body.open.map((d: { id: string }) => d.id)).toEqual([a]);
+    expect(await ask(null)).toMatchObject({ status: 401, body: { error: "unauthorized" } });
+    for (const r of [await ask(ana), await ask(stranger), await ask(joao, `${TAG}-b`)]) expect(r).toMatchObject({ status: 404, body: { error: "no_access" } });
+  });
+
   let joaoId = "", zeId = "";
   beforeEach(async () => {
     joaoId = await join(joao, "COURIER");
@@ -301,8 +339,6 @@ describe("entregador", () => {
     as(owner);
     expect((await desk.assignCourierAction({ orderId: a, courierId: joaoId })).ok).toBe(true);
     expect((await desk.assignCourierAction({ orderId: b, courierId: zeId })).ok).toBe(true);
-    await Promise.all(jobs.splice(0));
-    expect(pushes.filter((p) => p.userId === joao.id)).toHaveLength(1);
     for (const o of [a, b]) await desk.advanceOrderAction({ orderId: o, from: "NEW", eta: 30 });
 
     as(joao);
@@ -372,13 +408,38 @@ describe("entregador", () => {
     expect(Object.fromEntries(rows.map((r) => [r.id, r.courierId]))).toEqual({ [a]: null, [b]: joaoId });
   });
 
-  it("cancelada pela loja: o entregador é avisado", async () => {
+  it("escolhido antes de a loja aceitar: o aviso só vai quando a entrega aparece para ele", async () => {
     const a = await order();
-    await staff.assignCourier(storeId, a, joaoId);
+    const told = async () => {
+      await Promise.all(jobs.splice(0));
+      return pushes.filter((p) => p.userId === joao.id).map((p) => p.title);
+    };
     as(owner);
-    await desk.cancelOrderAction({ orderId: a, reason: "Acabou o pão" });
+    expect((await desk.assignCourierAction({ orderId: a, courierId: joaoId })).message).toBe("Entregador escolhido. Ele recebe a entrega quando você aceitar o pedido.");
+    expect(await told()).toEqual([]);
+    expect((await staff.courierDeliveries(joaoId, storeId)).open).toEqual([]);
+    await desk.advanceOrderAction({ orderId: a, from: "NEW", eta: 30 });
+    expect(await told()).toEqual([expect.stringContaining("Entrega para você")]);
+    expect((await staff.courierDeliveries(joaoId, storeId)).open).toHaveLength(1);
+    // pronto não avisa outra vez; escolher com o pedido já aceito avisa na hora
+    await desk.advanceOrderAction({ orderId: a, from: "ACCEPTED" });
+    expect(await told()).toHaveLength(1);
+    await desk.assignCourierAction({ orderId: a, courierId: null });
+    expect((await desk.assignCourierAction({ orderId: a, courierId: joaoId })).message).toBe("Entregador escolhido. A entrega já aparece para ele.");
+    expect(await told()).toHaveLength(2);
+  });
+
+  it("cancelada pela loja: o entregador é avisado, menos da que nunca apareceu para ele", async () => {
+    const [seen, never] = [await order(), await order()];
+    for (const o of [seen, never]) await staff.assignCourier(storeId, o, joaoId);
+    as(owner);
+    await desk.advanceOrderAction({ orderId: seen, from: "NEW", eta: 30 });
     await Promise.all(jobs.splice(0));
-    expect(pushes.find((p) => p.userId === joao.id)?.title).toContain("cancelada");
+    pushes.length = 0;
+    for (const orderId of [seen, never]) expect((await desk.cancelOrderAction({ orderId, reason: "Acabou o pão" })).ok).toBe(true);
+    await Promise.all(jobs.splice(0));
+    const { number } = await db.order.findUniqueOrThrow({ where: { id: seen }, select: { number: true } });
+    expect(pushes.filter((p) => p.userId === joao.id).map((p) => p.title)).toEqual([`Entrega ${orderNumber(number)} cancelada · Loja ${TAG}`]);
   });
 });
 

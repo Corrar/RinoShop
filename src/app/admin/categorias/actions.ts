@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "@/lib/public-cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CATEGORY_ICON_NAMES } from "@/components/brand/category-icon";
 import { slugify, splitTags } from "@/lib/utils";
+import { visibleStoresByCategory } from "@/lib/queries/admin-categories";
 import type { ActionState } from "@/components/admin/action-state";
+import { plural } from "@/components/admin/texts";
 import { checkbox, fail, formObject, idSchema, invalid, ok } from "../_lib/action-utils";
 
 function revalidateCategories() {
@@ -40,7 +41,7 @@ export async function saveCategory(_prev: ActionState, fd: FormData): Promise<Ac
     if (!exists) return fail("Categoria não encontrada.");
     await db.category.update({ where: { id: raw.id }, data });
     revalidateCategories();
-    redirect("/admin/categorias");
+    return ok(`Categoria ${data.name} salva.`);
   }
   const last = await db.category.aggregate({ _max: { sortOrder: true } });
   await db.category.create({ data: { ...data, sortOrder: (last._max.sortOrder ?? -1) + 1 } });
@@ -71,9 +72,13 @@ export async function setCategoryActive(_prev: ActionState, fd: FormData): Promi
   await requireAdmin();
   const p = activeSchema.safeParse(formObject(fd));
   if (!p.success) return invalid(p.error);
-  await db.category.updateMany({ where: { id: p.data.id }, data: { active: p.data.active === "true" } });
+  const active = p.data.active === "true";
+  // contadas antes de ocultar: depois disso nenhuma loja da categoria aparece mais
+  const leaving = active ? 0 : ((await visibleStoresByCategory()).get(p.data.id) ?? 0);
+  await db.category.updateMany({ where: { id: p.data.id }, data: { active } });
   revalidateCategories();
-  return ok(p.data.active === "true" ? "Categoria ativada." : "Categoria oculta do app.");
+  if (active) return ok("Categoria ativada.");
+  return ok(leaving > 0 ? `Categoria oculta: ${plural(leaving, "loja saiu", "lojas saíram")} do app.` : "Categoria oculta do app.");
 }
 
 /** Exclui a categoria. Se houver lojas, exige `moveTo` e move todas antes. */
@@ -84,21 +89,36 @@ export async function deleteCategory(_prev: ActionState, fd: FormData): Promise<
   if (!p.success) return invalid(p.error);
   const cat = await db.category.findUnique({ where: { id: p.data.id }, include: { _count: { select: { stores: true } } } });
   if (!cat) return fail("Categoria não encontrada.");
+  // para o admin, "loja" é a que não foi excluída; a excluída só precisa de outra categoria no banco
+  const [moving, second] = await Promise.all([
+    db.store.count({ where: { categoryId: cat.id, deletedAt: null } }),
+    db.store.count({ where: { extraCategoryId: cat.id, categoryId: { not: cat.id }, deletedAt: null } }),
+  ]);
+  const lost = second > 0 ? ` ${plural(second, "loja perdeu", "lojas perderam")} a segunda categoria.` : "";
   if (cat._count.stores > 0) {
     if (!raw.moveTo || raw.moveTo === cat.id) {
-      return fail(`${cat._count.stores} loja(s) usam esta categoria. Escolha para onde movê-las.`);
+      return fail(
+        moving > 0
+          ? `${plural(moving, "loja usa", "lojas usam")} esta categoria. Escolha para onde mover.`
+          : "Lojas já excluídas ainda usam esta categoria. Escolha outra para elas.",
+      );
     }
-    const target = await db.category.findUnique({ where: { id: raw.moveTo }, select: { id: true, name: true } });
+    const target = await db.category.findUnique({ where: { id: raw.moveTo }, select: { id: true, name: true, active: true } });
     if (!target) return fail("Categoria de destino inválida.");
+    // categoria oculta tira do app todas as lojas dela
+    if (!target.active) return fail(`A categoria ${target.name} está oculta no app. Escolha outra, ou mostre essa antes.`);
     await db.$transaction([
+      // quem já tinha o destino como segunda categoria não fica com a mesma duas vezes
+      db.store.updateMany({ where: { categoryId: cat.id, extraCategoryId: target.id }, data: { extraCategoryId: null } }),
       db.store.updateMany({ where: { categoryId: cat.id }, data: { categoryId: target.id } }),
       db.category.delete({ where: { id: cat.id } }),
     ]);
     revalidateCategories();
     revalidatePath("/admin/lojas");
-    return ok(`${cat._count.stores} loja(s) movidas para ${target.name} e categoria excluída.`);
+    if (moving > 0) return ok(`${plural(moving, "loja movida", "lojas movidas")} para ${target.name} e categoria excluída.${lost}`);
+    return ok(`Categoria excluída.${lost}`);
   }
   await db.category.delete({ where: { id: cat.id } });
   revalidateCategories();
-  return ok("Categoria excluída.");
+  return ok(`Categoria excluída.${lost}`);
 }

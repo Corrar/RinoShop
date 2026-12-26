@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { newOrderItemsText, orderPanelUrl } from "@/lib/order-details";
+import { cancelReasons, newOrderItemsText, orderPanelUrl } from "@/lib/order-details";
+import { CANCEL_REASONS } from "@/lib/constants";
 
 describe("newOrderItemsText", () => {
   it("lista itens com quantidade, opções e observação", () => {
@@ -21,5 +22,15 @@ describe("newOrderItemsText", () => {
 describe("orderPanelUrl", () => {
   it("abre o pedido certo no painel", () => {
     expect(orderPanelUrl("abc123")).toBe("/painel/pedidos?pedido=abc123");
+  });
+});
+
+describe("motivos para cancelar", () => {
+  it("serviço não tem item em falta nem entrega", () => {
+    expect(cancelReasons(false)).toEqual([...CANCEL_REASONS]);
+    const service = cancelReasons(true);
+    expect(service[0]).toBe("Sem horário disponível");
+    expect(service.join(" ")).not.toMatch(/item|entrega/i);
+    expect(service).toContain("Cliente pediu para cancelar");
   });
 });

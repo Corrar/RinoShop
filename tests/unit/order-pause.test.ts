@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAUSE_OPTIONS, acceptingNow, cleanPauseMinutes, pauseUntil, resumeText } from "@/lib/order-pause";
+import { PAUSE_OPTIONS, acceptingNow, cleanPauseMinutes, pauseAt, pauseUntil, resumeText } from "@/lib/order-pause";
 
 const NOW = new Date("2026-12-21T17:10:00Z"); // 14:10 em Brasília
 
@@ -34,5 +34,16 @@ describe("pausa por um tempo", () => {
     expect(resumeText({ acceptingOrders: false, pausedUntil: null }, NOW)).toBeNull();
     // já voltou: nada a dizer
     expect(resumeText({ acceptingOrders: false, pausedUntil: new Date("2026-12-21T17:00:00Z") }, NOW)).toBeNull();
+  });
+
+  it("página aberta: na hora marcada a loja volta a receber sem precisar recarregar", () => {
+    const paused = { acceptingOrders: false, pausedUntil: new Date("2026-12-21T17:40:00Z").getTime() };
+    expect(pauseAt(paused, new Date("2026-12-21T17:39:59Z"))).toEqual({ acceptingOrders: false, pausedLabel: "volta às 14:40" });
+    expect(pauseAt(paused, new Date("2026-12-21T17:40:00Z"))).toEqual({ acceptingOrders: true, pausedLabel: null });
+    // a hora é no relógio da cidade da loja
+    expect(pauseAt(paused, NOW, "America/Campo_Grande").pausedLabel).toBe("volta às 13:40");
+    // pausada até o lojista retomar: não volta sozinha
+    expect(pauseAt({ acceptingOrders: false, pausedUntil: null }, new Date("2026-12-31T12:00:00Z"))).toEqual({ acceptingOrders: false, pausedLabel: null });
+    expect(pauseAt({ acceptingOrders: true, pausedUntil: null }, NOW)).toEqual({ acceptingOrders: true, pausedLabel: null });
   });
 });

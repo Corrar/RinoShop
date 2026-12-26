@@ -247,6 +247,10 @@ export const INTENT_PATTERNS: [keyof SearchIntents, RegExp][] = [
   ["coupon", /\b(cupom|cupons|cupon|desconto|descontos)\b/g],
 ];
 
+/** "de hoje", "do dia", "no domingo". O índice não tem dia nem hora: sozinhas, não dizem o que a pessoa procura */
+const TIME_WORDS =
+  /\b(?:(?:de|do|da|no|na|a|ao|aos|em|essa|esta|nessa|nesta|todo) )*(?:hoje|amanha|dia|noite|tarde|semana|sabados?|domingos?|feriados?)\b/g;
+
 /** Extrai intenções do texto e devolve o restante para a busca textual */
 export function parseIntents(text: string): { rest: string; intents: SearchIntents } {
   let s = normalize(text);
@@ -258,7 +262,61 @@ export function parseIntents(text: string): { rest: string; intents: SearchInten
       return " ";
     });
   }
-  return { rest: s.replace(/\s+/g, " ").trim(), intents };
+  const squeeze = (t: string) => t.replace(/\s+/g, " ").trim();
+  if (Object.values(intents).some(Boolean)) {
+    // "promoções de hoje", "aberto domingo": sem outra palavra, o tempo não é o que se procura.
+    // Com outra ("prato do dia com entrega", "Padaria Bom Dia aberta") ele faz parte dela
+    const noTime = squeeze(squeeze(s).replace(TIME_WORDS, " "));
+    if (tokenize(noTime).every((w) => STOPWORDS.has(w))) return { rest: noTime, intents };
+  }
+  return { rest: squeeze(s), intents };
+}
+
+/** Ligação que sobra quando o filtro sai do texto ("pizza com [cupom]"). Nome de cidade não entra: ele muda a busca */
+const LOOSE = new Set(
+  (
+    "a o as os um uma de da do das dos e em no na nos nas com sem que quem qual onde como para pra pro por eu mim " +
+    "quero queria preciso procuro busco tem ter ha loja lojas lugar perto aqui ja esta"
+  ).split(" "),
+);
+
+/**
+ * O texto sem as palavras que ligam um filtro (aberto, entrega, cupom), com o resto como a pessoa escreveu:
+ * "Açaí aberto agora" → "Açaí". "Barato" fica, porque não tem filtro na tela para ele.
+ */
+export function withoutFilterWords(text: string): string {
+  const read = (s: string) => {
+    const { rest, intents } = parseIntents(s);
+    return { filter: intents.open || intents.delivery || intents.coupon, more: Boolean(rest) || intents.cheap };
+  };
+  if (!read(text).filter) return text;
+  const words = text
+    .split(/[\s,;!?]+/)
+    // filtro grudado em outra palavra: "pizza/aberta"
+    .flatMap((w) => (read(w).filter ? w.split(/[^\p{L}\p{M}\p{N}]+/u) : w))
+    .filter(Boolean);
+  const loose = (w: string) => !normalize(w) || LOOSE.has(normalize(w));
+  const kept: string[] = [];
+  const dropLooseEnd = () => {
+    while (kept.length && loose(kept[kept.length - 1])) kept.pop();
+  };
+  for (let i = 0; i < words.length; ) {
+    // o maior trecho que é só filtro ("aberta agora com tele entrega em casa"); o "do dia" de um prato fica com ele
+    let n = words.length - i;
+    for (; n > 0; n--) {
+      const text = words.slice(i, i + n).join(" ");
+      const chunk = read(text);
+      if (chunk.filter && !chunk.more && normalize(text).search(TIME_WORDS) !== 0) break;
+    }
+    if (n === 0) kept.push(words[i++]);
+    else {
+      i += n;
+      dropLooseEnd();
+    }
+  }
+  dropLooseEnd();
+  while (kept.length && loose(kept[0])) kept.shift();
+  return kept.join(" ");
 }
 
 /* ------------------------------------------------------------------------ */

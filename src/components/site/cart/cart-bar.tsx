@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { ShoppingBag } from "lucide-react";
 import { estimateText } from "@/lib/price-type";
 import { quoteOnly } from "@/lib/cart";
+import { closedByHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import { useStorePage } from "./cart-context";
 import { useLandBounce, useLandedValue, useRolled } from "./use-cart-land";
@@ -50,7 +51,7 @@ export function CartBar() {
         </span>
         <span className="min-w-0 flex-1 text-center text-[14.5px] sm:text-[15px] font-semibold">
           {quoteOnly(lines) ? "Ver orçamento" : "Ver sacola"}
-          {!store.open && <span className="font-normal text-white/80"> · loja fechada</span>}
+          {closedByHours(store) && <span className="font-normal text-white/80"> · loja fechada</span>}
         </span>
         <b className="w-[84px] shrink-0 text-right text-[14.5px] sm:text-[15px] font-semibold tabular-nums">{estimateText(total, totals.estimate, true)}</b>
       </button>

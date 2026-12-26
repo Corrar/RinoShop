@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedByHours, NO_HOURS_LABEL, openState } from "@/lib/hours";
+import { closedByHours, hoursRow, NO_HOURS_LABEL, openState, untilText } from "@/lib/hours";
 import { storeClosedMessage } from "@/lib/orders";
 
 /** horário de Rinópolis (UTC-3) */
@@ -124,5 +124,28 @@ describe("nextShift (botão Intervalo)", () => {
     expect(nextShift([["08:00", "23:00"]])).toBeNull();
     expect(nextShift([["11:00", "14:00"], ["18:00", "23:00"]])).toBeNull();
     expect(nextShift([["00:00", "00:00"]])).toBeNull();
+  });
+});
+
+describe("linha de horário na página da loja", () => {
+  const shop = (open: boolean, openLabel: string, over: { acceptingOrders?: boolean; garage?: boolean } = {}) => ({ open, openLabel, acceptingOrders: true, ...over });
+
+  it("pedidos pausados aparecem também na loja que não informou o horário", () => {
+    expect(hoursRow(shop(false, NO_HOURS_LABEL, { acceptingOrders: false }))).toBe("paused");
+    expect(hoursRow(shop(true, "Aberto até 22:00", { acceptingOrders: false }))).toBe("paused");
+    // fechada pelo horário: o aviso dela já diz quando abre
+    expect(hoursRow(shop(false, "Abre hoje às 14:00", { acceptingOrders: false }))).toBe("other");
+    // garagem não recebe pedido pelo app: a pausa não interessa a quem visita
+    expect(hoursRow(shop(true, "Aberto até 22:00", { acceptingOrders: false, garage: true }))).toBe("open");
+  });
+  it("recebendo pedidos: aberta, ou só os horários", () => {
+    expect(hoursRow(shop(true, "Aberto 24 horas"))).toBe("open");
+    expect(hoursRow(shop(false, NO_HOURS_LABEL))).toBe("other");
+    expect(hoursRow(shop(false, "Abre amanhã às 08:00"))).toBe("other");
+  });
+  it("depois de 'Aberta agora' vem só até quando, sem repetir o 'Aberto'", () => {
+    const at = (raw: unknown) => untilText(openState(JSON.stringify(raw), new Date(`${MON}T10:00:00-03:00`)).label);
+    expect(at({ "1": [["08:00", "18:30"]] })).toBe("até 18:30");
+    expect(at({ "1": [["00:00", "00:00"]] })).toBe("24 horas");
   });
 });

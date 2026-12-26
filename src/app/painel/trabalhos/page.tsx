@@ -32,7 +32,7 @@ export default async function PortfolioPage() {
         description={
           isService
             ? "Mostre o que você já fez: fotos de trabalhos prontos e o antes e depois. Quem vê o resultado confia mais para chamar."
-            : "Fotos do ambiente, da equipe e dos seus produtos em uso. Aparecem na sua página, depois do cardápio."
+            : "Fotos do ambiente, da equipe e dos seus produtos em uso. Aparecem na sua página, depois dos produtos."
         }
       >
         {!full && (
@@ -62,33 +62,34 @@ export default async function PortfolioPage() {
           </ButtonLink>
         </section>
       ) : (
-        <section className="grid gap-3">
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <p className="px-1 text-[13.5px] text-fg-2">
             {items.length} de {PORTFOLIO_MAX_ITEMS} trabalhos · a ordem daqui é a ordem da sua página
             {full && ". Você chegou ao limite: apague um para adicionar outro."}
           </p>
-          <ul className="grid gap-3">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
             {items.map((it, i) => {
               const hidden = health && it.kind === "BEFORE_AFTER";
               const cover = it.kind === "BEFORE_AFTER" ? it.images[1] ?? it.images[0] : it.images[0];
               return (
-                <li key={it.id} className={cn(SURFACE, "flex items-center gap-3 p-3 sm:gap-4 sm:p-4")}>
+                <li key={it.id} className={cn(SURFACE, "flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap sm:gap-4 sm:p-4")}>
                   <div className="relative size-20 shrink-0 overflow-hidden rounded-[18px] bg-sunken sm:size-24">
                     {cover && <UploadedImage src={cover} alt="" sizes="96px" className="size-full object-cover" />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15.5px] font-semibold text-ink">{it.title}</p>
+                    <p className="line-clamp-2 text-[15.5px] font-semibold leading-snug text-ink">{it.title}</p>
                     <p className="mt-0.5 truncate text-[13.5px] text-fg-2">
                       {it.kind === "BEFORE_AFTER" ? "Antes e depois" : `${it.images.length} ${it.images.length === 1 ? "foto" : "fotos"}`}
                       {it.productName && ` · ${it.productName}`}
                     </p>
                     {hidden && (
-                      <p className="mt-1.5 inline-flex rounded-full bg-sunken px-2.5 py-0.5 text-[12px] font-medium text-fg-2">
+                      <p className="mt-1.5 inline-flex rounded-[12px] bg-sunken px-2.5 py-0.5 text-[12px] font-medium text-fg-2">
                         Oculto na vitrine: lojas de saúde usam só a galeria
                       </p>
                     )}
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                  {/* no celular os botões ficam embaixo: ao lado, escondiam o título e o Apagar saía da tela */}
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 max-sm:w-full">
                     {i > 0 && (
                       <ActionButton action={movePortfolioItem.bind(null, it.id, "up")} title={`Subir ${it.title}`}>
                         <ArrowUp />

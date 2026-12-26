@@ -75,7 +75,7 @@ export function FormMessage({ state }: { state?: { ok?: boolean; message?: strin
       tabIndex={-1}
       className={cn(
         "rounded-xl px-3.5 py-2.5 text-[13px] font-medium",
-        state.ok ? "bg-mint-soft text-[#2e7d4f]" : "bg-danger/10 text-danger",
+        state.ok ? "bg-mint-soft text-mint-deep" : "bg-danger/10 text-danger-deep",
       )}
     >
       {state.message}

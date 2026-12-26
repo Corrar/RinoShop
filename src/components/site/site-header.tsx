@@ -4,16 +4,18 @@ import { Bell } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { BetaBadge } from "@/components/brand/beta-badge";
 import { APP_BETA } from "@/lib/constants";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { SearchBox, SearchBoxFromUrl } from "./search-box";
 import { UserMenu, type SiteUser } from "./user-menu";
 import { HeaderShell } from "./discovery/header-shell";
 import { HeaderNav } from "./header-nav";
 import { CityPicker } from "./city-picker";
 
-export function greeting(now = new Date()) {
+/** "Bom dia" no relógio da cidade escolhida */
+export function greeting(now = new Date(), tz: StoreZone = DEFAULT_ZONE) {
   const h =
     Number(
-      new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }).format(now),
+      new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", hour12: false }).format(now),
     ) % 24;
   return h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }

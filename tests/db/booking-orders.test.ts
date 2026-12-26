@@ -150,6 +150,15 @@ describe("horário marcado no pedido", () => {
     await expect(book(`${DAY}|16:00`, { professionalId: "zeca" })).rejects.toThrow("Essa profissional não está mais na agenda");
   });
 
+  it("profissional tirada e cadastrada de novo não recebe dois clientes no mesmo horário", async () => {
+    // a Ana voltou com outro id; às 14h ela já tem o cliente do teste acima
+    await setStore({ booking: { mode: "TIME", step: 30, pros: [{ ...ANA, id: "ana2" }, BIA] } });
+    await expect(book(`${DAY}|14:00`, { professionalId: "ana2" })).rejects.toThrow("Esse horário acabou de ser marcado");
+    const o = await book(`${DAY}|11:00`, { professionalId: "ana2" });
+    expect(await saved(o.id)).toMatchObject({ professionalId: "ana2", professionalName: "Ana" });
+    await db.order.delete({ where: { id: o.id } });
+  });
+
   it("reenvio: outro horário ou outra profissional avisa; igual e sem preferência não", async () => {
     await setStore({ booking: { mode: "TIME", step: 30, pros: [ANA, BIA] } });
     const key = randomUUID();

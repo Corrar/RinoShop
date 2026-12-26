@@ -56,6 +56,33 @@ export function applyTheme(choice: ThemeChoice) {
   else d.removeAttribute("data-theme");
 }
 
+/** o tema salvo neste aparelho */
+export function savedTheme(): ThemeChoice {
+  try {
+    return parseTheme(localStorage.getItem(THEME_KEY));
+  } catch {
+    return "claro";
+  }
+}
+
+/**
+ * O tema salvo, de novo no <html>. Quando a página termina em notFound() ou em erro no servidor, o Next manda
+ * um HTML vazio e monta tudo no navegador, onde o script abaixo não roda. No resto, não muda nada.
+ */
+export function keepTheme() {
+  applyTheme(savedTheme());
+}
+
+/** Com "do celular", acompanha a troca do aparelho em qualquer tela. Uma vez no app inteiro (theme/bar-color). Devolve como parar */
+export function followPhone(): () => void {
+  const q = window.matchMedia("(prefers-color-scheme: dark)");
+  const on = () => {
+    if (savedTheme() === "sistema") applyTheme("sistema");
+  };
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+}
+
 /**
  * Roda no <head>/<body> antes de pintar; com "do celular", acompanha a troca do aparelho.
  * Na barra, só troca o fundo do app: página com cor própria (capa da loja, Entrar) fica com a dela.

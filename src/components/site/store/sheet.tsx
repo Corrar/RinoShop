@@ -1,42 +1,25 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useVisibleViewport } from "@/components/site/use-visible-viewport";
-import { isNavigationClick, popOutcome, pushSheetEntry, releaseSheetEntry, sheetEntryDepth } from "@/lib/sheet-history";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
+import { trapKeys } from "@/components/ui/use-modal";
+import { lockPage } from "@/lib/page-lock";
 
 /* ==========================================================================
    Sheet: "bottom sheet" no celular e modal centralizado no desktop.
    Acessível (role=dialog, aria-modal, foco preso, Esc, devolve o foco),
    animado (entrada via @starting-style, saída por transição), trava a
-   rolagem do body e pode ser arrastado para baixo para fechar no celular.
+   rolagem da página e pode ser arrastado para baixo para fechar no celular.
    O Voltar do Android fecha a janela (entrada própria no histórico).
    ========================================================================== */
 
-let locks = 0;
-let saved: { overflow: string; paddingRight: string } | null = null;
-function lockBody() {
-  if (locks++ > 0) return;
-  const b = document.body;
-  saved = { overflow: b.style.overflow, paddingRight: b.style.paddingRight };
-  const bar = window.innerWidth - document.documentElement.clientWidth;
-  b.style.overflow = "hidden";
-  if (bar > 0) b.style.paddingRight = `${bar}px`;
-}
-function unlockBody() {
-  if (--locks > 0 || !saved) return;
-  document.body.style.overflow = saved.overflow;
-  document.body.style.paddingRight = saved.paddingRight;
-  saved = null;
-}
-
-/** pilha de sheets abertos: Esc/Tab só valem para o do topo */
-const stack: string[] = [];
-
-const FOCUSABLE =
-  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+/** A janela abriu sozinha: ninguém tocou nem usou o teclado desde que a página carregou (link de produto) */
+export const openedByItself = (nav: { userActivation?: { hasBeenActive: boolean } }) => nav.userActivation?.hasBeenActive === false;
 
 const SIZES = {
   sm: "sm:max-w-[420px]",
@@ -44,17 +27,7 @@ const SIZES = {
   lg: "sm:max-w-[860px]",
 } as const;
 
-export function Sheet({
-  open,
-  onClose,
-  label,
-  labelledBy,
-  size = "md",
-  className,
-  children,
-  showHandle = true,
-  busy = false,
-}: {
+type SheetProps = {
   open: boolean;
   onClose: () => void;
   /** rótulo acessível (quando não há título visível) */
@@ -67,113 +40,55 @@ export function Sheet({
   showHandle?: boolean;
   /** não deixa fechar pelo fundo, Esc, arrasto ou Voltar (o X é de quem usa: SheetHeader `busy`) */
   busy?: boolean;
-}) {
-  const [present, setPresent] = useState(open);
-  // estado derivado: abrir monta imediatamente; fechar espera a transição
-  if (open && !present) setPresent(true);
+};
 
-  const id = useId();
+export function Sheet(props: SheetProps) {
+  const [present, setPresent] = useState(props.open);
+  // estado derivado: abrir monta imediatamente; fechar espera a transição
+  if (props.open && !present) setPresent(true);
+  return present ? <Panel {...props} onGone={() => setPresent(false)} /> : null;
+}
+
+/** A janela enquanto está na tela, contando a animação de saída */
+function Panel({ open, onClose, label, labelledBy, size = "md", className, children, showHandle = true, busy = false, onGone }: SheetProps & { onGone: () => void }) {
   // teclado aberto: a camada encolhe para a área visível e a folha sobe junto
-  const visible = useVisibleViewport(present);
+  const visible = useVisibleViewport(true);
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
+  const onGoneRef = useRef(onGone);
   useEffect(() => {
     onCloseRef.current = onClose;
+    onGoneRef.current = onGone;
     busyRef.current = busy;
   });
 
-  // trava de rolagem + pilha + foco
+  // teclado: foco dentro da janela enquanto ela está na tela
   useEffect(() => {
-    if (!present) return;
-    lockBody();
-    stack.push(id);
-    const previous = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    const target = panel?.querySelector<HTMLElement>("[data-autofocus]") ?? panel;
-    target?.focus({ preventScroll: true });
+    // sem toque antes, o foco num botão aparece com o anel preto de quem usa teclado: vai para a janela, que não tem anel
+    const target = (openedByItself(navigator) ? null : panel?.querySelector<HTMLElement>("[data-autofocus]")) ?? panel;
+    return trapKeys(() => panelRef.current, { focus: target, onEscape: () => void (busyRef.current || onCloseRef.current()) });
+  }, []);
 
-    function onKey(e: KeyboardEvent) {
-      if (stack[stack.length - 1] !== id || !panelRef.current) return;
-      if (e.key === "Escape") {
-        // Esc com a lista de um select aberta fecha só a lista
-        if (e.target instanceof HTMLOptionElement) return;
-        e.preventDefault();
-        if (!busyRef.current) onCloseRef.current();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const items = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-        (el) => el.offsetParent !== null || el === document.activeElement,
-      );
-      if (!items.length) {
-        e.preventDefault();
-        panelRef.current.focus();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === panelRef.current)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      } else if (!panelRef.current.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      const i = stack.lastIndexOf(id);
-      if (i !== -1) stack.splice(i, 1);
-      unlockBody();
-      if (previous && document.contains(previous)) previous.focus({ preventScroll: true });
-    };
-  }, [present, id]);
+  // a página atrás solta já ao fechar, sem esperar a animação
+  useEffect(() => (open ? lockPage() : undefined), [open]);
 
-  // Voltar do Android (gesto ou botão) fecha a janela em vez de sair da página: abrir cria
-  // uma entrada no histórico; fechar pelo X, arrasto, fundo ou Esc tira a entrada
-  const entry = useRef(0);
-  // link tocado dentro da janela (ex.: "Acompanhar pedido"): fechar não pode voltar no histórico
-  const navigating = useRef(false);
-  useEffect(() => {
-    if (!open) {
-      if (entry.current) releaseSheetEntry(window.history, entry.current, { navigating: navigating.current });
-      entry.current = 0;
-      navigating.current = false;
-      return;
-    }
-    navigating.current = false;
-    // em modo estrito o efeito roda duas vezes: não cria a entrada de novo
-    if (!entry.current || sheetEntryDepth(window.history.state) !== entry.current) entry.current = pushSheetEntry(window.history);
-    const depth = entry.current;
-    const page = window.location.pathname;
-    function onPop() {
-      const outcome = popOutcome(depth, window.history.state, { busy: busyRef.current, samePage: window.location.pathname === page });
-      if (outcome === "stay") return;
-      if (outcome === "hold") {
-        // a entrada da janela ainda está logo à frente: volta para ela, sem criar outra
-        window.history.forward();
-        return;
-      }
-      // o próprio Voltar já tirou a entrada
-      entry.current = 0;
-      onCloseRef.current();
-    }
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, [open]);
+  // Voltar do Android (gesto ou botão) fecha a janela em vez de sair da página, e a página de um link tocado
+  // dentro dela (ex.: termos de uso) entra no lugar dela: o Voltar de lá cai direto na loja
+  const router = useRouter();
+  useBackToClose(open, onClose, {
+    busy,
+    // na mesma página (ex.: ordenar a lista) a rolagem fica onde está
+    links: { box: panelRef, visit: (to, same) => router.replace(to, { scroll: !same || to.includes("#") }) },
+  });
 
   // fallback: desmonta mesmo sem transitionend (ex.: movimento reduzido)
   useEffect(() => {
-    if (open || !present) return;
-    const t = window.setTimeout(() => setPresent(false), 420);
+    if (open) return;
+    const t = window.setTimeout(() => onGoneRef.current(), 420);
     return () => window.clearTimeout(t);
-  }, [open, present]);
+  }, [open]);
 
   /* arrastar para fechar (celular) */
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
@@ -203,7 +118,7 @@ export function Sheet({
     }
   }
 
-  if (!present || typeof document === "undefined") return null;
+  if (typeof document === "undefined") return null;
   const closing = !open;
 
   return createPortal(
@@ -227,13 +142,8 @@ export function Sheet({
         aria-label={labelledBy ? undefined : label}
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        onClickCapture={(e) => {
-          // roda antes do onClick do link (que costuma fechar a janela): marca que é navegação
-          const a = (e.target as HTMLElement).closest?.("a[href]");
-          if (a instanceof HTMLAnchorElement && isNavigationClick(e.nativeEvent, a, window.location.origin)) navigating.current = true;
-        }}
         onTransitionEnd={(e) => {
-          if (e.target === e.currentTarget && closing) setPresent(false);
+          if (e.target === e.currentTarget && closing) onGone();
         }}
         className={cn(
           "relative flex max-h-[min(92dvh,100%)] w-full flex-col overflow-hidden rounded-t-[16px] bg-card shadow-pop outline-none",

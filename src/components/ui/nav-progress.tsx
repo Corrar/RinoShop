@@ -2,7 +2,8 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { pageAddress, recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
+import { blankEntry, pageAddress, recordInAppNavigation, resetInAppHistory } from "@/lib/nav-history";
+import { sweepOrphans } from "@/lib/sheet-history";
 import { loadingStage, type LoadingStage } from "@/lib/loading-stage";
 import { WORDMARK_TAG_PATH, WORDMARK_TAG_PIVOT } from "@/components/brand/wordmark-path";
 
@@ -120,10 +121,18 @@ export function NavProgress() {
       begin("push", a);
     };
     // Voltar que só fecha uma janela (mesmo endereço) não carrega página nenhuma
+    const adopt = () => window.history.replaceState(null, "", window.location.href);
+    const onHash = () => {
+      if (blankEntry(window.history.state, window.location, shown.current) === "adopt") adopt();
+    };
     const onPop = () => {
+      const blank = blankEntry(window.history.state, window.location, shown.current);
+      if (blank === "reload") return window.location.reload();
+      // estado null com o endereço: o Next completa a entrada com a página que está na tela
+      if (blank === "adopt") adopt();
       if (pageAddress(window.location) === shown.current) {
-        // a seta Voltar já tinha começado o carregamento, e o Voltar larga o que estava a caminho (menos na âncora)
-        if (window.history.state?.__NA) stop();
+        // a seta Voltar já tinha começado o carregamento, e o Voltar (ou a âncora) larga o que estava a caminho
+        stop();
         return;
       }
       // Minha loja troca de assunto sozinha, sem esperar o servidor: nada a carregar
@@ -144,17 +153,22 @@ export function NavProgress() {
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop);
+    window.addEventListener("hashchange", onHash);
     window.addEventListener("vitraa:nav-start", onManual);
     window.addEventListener("vitraa:nav-cancel", stop);
     window.addEventListener("pageshow", onShow);
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onHash);
       window.removeEventListener("vitraa:nav-start", onManual);
       window.removeEventListener("vitraa:nav-cancel", stop);
       window.removeEventListener("pageshow", onShow);
     };
   }, []);
+
+  // entrada de janela que ficou no histórico sem a janela (recarregou, voltou de um link): sai sozinha
+  useEffect(() => sweepOrphans(), []);
 
   useEffect(() => {
     if (state.phase === "idle") return;

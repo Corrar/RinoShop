@@ -1,9 +1,9 @@
 "use client";
 
-import { isScheduled, scheduleDue, slotInstant } from "@/lib/scheduled-order";
+import { isScheduled, orderLate, scheduleDue, slotLead, takesEta } from "@/lib/scheduled-order";
 import { splitChoiceNote } from "@/lib/choice-ask";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, BellRing, Bike, Check, ChefHat, Clock, PackageCheck, Pause, Play, Store as StoreIcon, Volume2, VolumeX } from "lucide-react";
 import { MINUTES_PER_DAY, acceptDayChoices, daysText, etaText, isDaysEta } from "@/lib/made-to-order";
@@ -11,7 +11,7 @@ import { advanceOrderAction, assignCourierAction, cancelOrderAction, deleteOrder
 import { orderNextLabel, orderNumber, orderStatusLabel } from "@/lib/constants";
 import type { BoardOrder } from "@/lib/orders";
 import type { StoreZone } from "@/lib/store-zone";
-import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
+import { orderSlotText } from "@/lib/preferred-slot";
 import { money } from "@/lib/format";
 import { orderTotalText } from "@/lib/price-type";
 import { GlassTabs } from "@/components/ui/glass";
@@ -21,12 +21,19 @@ import { reportActionFailure, runAction } from "@/lib/safe-action";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import type { QuoteDesk } from "@/lib/queries/quote-desk";
+import { useBackToClose } from "@/components/ui/use-back-to-close";
+import { dropOpenParam } from "./back-to-close";
+import { titleOnLeave } from "./board-open";
+import { boardTitle, etaPrompt, keepTitle } from "./order-board-text";
 import { raiseSeen } from "./order-seen";
+import { calledStore, dueToCall } from "./prep-call";
+import { pollOutcome } from "./poll-outcome";
 import { feedOrders } from "./printer/state";
+import { onOpenOrder } from "./printer/open-here";
 import { PrinterPill } from "./printer/printer-pill";
 import { announceQuote, seedQuotes } from "./quotes-alert";
 import { iosNeedsInstall, notificationsSupported, notify, playChime, pushSupported, soundBlocked, soundStore, subscribePush, unlockSound } from "./order-sound";
-import { ETAS, PAY, minutesSince, ago, hhmm, pixBadge } from "./order-format";
+import { ETAS, PAY, ago, doneSummary, hhmm, pixBadge } from "./order-format";
 import { NotifyHelp } from "./notify-help";
 import { OrderDialog } from "./order-dialog";
 import { PauseDialog } from "./pause-dialog";
@@ -49,6 +56,7 @@ const POLL_HIDDEN = 15000;
 // com aviso na tela bloqueada (push) ligado, a aba escondida pode esperar mais
 const POLL_HIDDEN_PUSH = 30000;
 const REPEAT_MS = 25000;
+const noSubscribe = () => () => {};
 
 export function OrderBoard({
   initial,
@@ -133,18 +141,18 @@ export function OrderBoard({
   const home = team ? `/equipe/${team}` : "/painel/pedidos";
   const newOrders = orders.filter((o) => o.status === "NEW");
 
-  /** fecha o pedido e tira o ?pedido= do endereço (recarregar não abre de novo) */
-  const dropOpenParam = useCallback(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("pedido")) {
-      url.searchParams.delete("pedido");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    }
-  }, []);
-  const closeOrder = useCallback(() => {
-    setSelected(null);
-    dropOpenParam();
-  }, [dropOpenParam]);
+  // aberto pelo link (?pedido=) o quadro já vem no HTML do servidor, que não tem document nem histórico:
+  // a janela do pedido só entra depois de montar no aparelho
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const sel = (mounted && orders.find((o) => o.id === selected)) || null;
+  const closeOrder = useCallback(() => setSelected(null), []);
+  const closePause = useCallback(() => setChoosingPause(false), []);
+  const isOpen = sel !== null;
+  useEffect(() => {
+    if (isOpen) dropOpenParam();
+  }, [isOpen]);
+  useBackToClose(isOpen, closeOrder);
+  useBackToClose(choosingPause, closePause);
 
   /* ------------------------------ atualização ------------------------------ */
   const refresh = useCallback(async () => {
@@ -154,7 +162,13 @@ export function OrderBoard({
       if (team) q.set("equipe", team);
       if (version.current) q.set("v", version.current);
       const r = await fetch(`/api/painel/pedidos?${q}`, { cache: "no-store" });
-      if (!r.ok) throw new Error(String(r.status));
+      const outcome = pollOutcome(r.status);
+      if (outcome === "signed-out" || outcome === "no-access") {
+        // não é a internet: a página leva para Entrar (ou para fora do quadro, se saiu da equipe)
+        if (mine === request.current) router.refresh();
+        return;
+      }
+      if (outcome === "retry") throw new Error(String(r.status));
       const data = (await r.json()) as QuoteDesk & { unchanged?: true; version?: string; orders: BoardOrder[]; acceptingOrders: boolean; pausedUntil?: string | null };
       if (mine !== request.current) return;
       setOffline(false);
@@ -183,6 +197,16 @@ export function OrderBoard({
       if (mine === request.current) setOffline(true);
     }
   }, [router, service, slug, team, home]);
+
+  // aviso tocado com o papel saindo: a janela abre aqui, sem recarregar. O pedido pode ter acabado de chegar
+  useEffect(
+    () =>
+      onOpenOrder(home, (id) => {
+        setSelected(id);
+        void refresh();
+      }),
+    [home, refresh],
+  );
 
   // o que o quadro já mostrou não toca de novo ao sair para outra tela do painel
   useEffect(() => raiseSeen(slug, orders.map((o) => o.number)), [slug, orders]);
@@ -217,19 +241,18 @@ export function OrderBoard({
   }, [refresh]);
 
   // agendado que chegou na hora de preparar: toca uma vez e avisa
-  const called = useRef(new Set<string>());
   useEffect(() => {
-    for (const o of orders) {
-      if (o.status !== "ACCEPTED" || called.current.has(o.id) || !scheduleDue(o, new Date(now))) continue;
-      called.current.add(o.id);
-      // aceito já em cima da hora: a loja acabou de ver
-      if (now - new Date(o.acceptedAt ?? now).getTime() < 2 * 60_000) continue;
+    const store = calledStore(slug);
+    const before = store.get();
+    const { ring, called } = dueToCall(orders, before, now);
+    if (called !== before) store.set(called);
+    for (const o of ring) {
       playChime();
       const text = `Hora de preparar o pedido ${orderNumber(o.number)} (${orderSlotText(o)})`;
       toast.success(text);
       if (document.visibilityState !== "visible") void notify(text, o.customerName ?? "", home);
     }
-  }, [orders, now, home]);
+  }, [orders, now, home, slug]);
 
   // relógio (tempo de espera nos cartões) + alarme repetido enquanto houver pedido novo
   const hasNew = newOrders.length > 0;
@@ -245,14 +268,21 @@ export function OrderBoard({
     return () => window.clearInterval(id);
   }, [hasNew]);
 
-  // título da aba pisca a contagem de novos
+  // título da aba com a contagem de novos. router.refresh() regrava o da página, então o título é vigiado:
+  // na aba escondida, onde ele mais importa, um relógio demoraria a corrigir
   useEffect(() => {
-    const base = "Pedidos · Painel Vitraa";
-    document.title = hasNew ? `(${newOrders.length}) Novo pedido! · ${storeName}` : base;
+    const { base, mine } = boardTitle(newOrders.length, storeName, Boolean(team));
+    document.title = mine;
+    const watch = new MutationObserver(() => {
+      const back = keepTitle(document.title, mine, base);
+      if (back) document.title = back;
+    });
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => {
-      document.title = base;
+      watch.disconnect();
+      document.title = titleOnLeave(document.title, mine, base);
     };
-  }, [hasNew, newOrders.length, storeName]);
+  }, [newOrders.length, storeName, team]);
 
   // estado inicial de som/notificação (só existe no navegador)
   useEffect(() => {
@@ -307,6 +337,7 @@ export function OrderBoard({
       ...(res.status === "READY" ? { readyAt: at } : {}),
       ...(res.status === "COMPLETED" ? { completedAt: at } : {}),
     });
+    void refresh(); // o que só o servidor sabe (código Pix liberado, previsão) entra no detalhe aberto sem esperar o ciclo
     router.refresh();
     return true;
   }
@@ -324,6 +355,7 @@ export function OrderBoard({
       return false;
     }
     patch(o.id, { status: "CANCELLED", cancelledAt: new Date().toISOString(), cancelledBy: "STORE", cancelReason: reason });
+    void refresh(); // a caixa do Pix passa a falar da devolução sem esperar o ciclo
     toast.success(res.message);
     router.refresh();
     return true;
@@ -337,13 +369,6 @@ export function OrderBoard({
     setOrders((list) => list.filter((x) => x.id !== o.id));
     version.current = null;
     setSelected(null);
-    // a resposta da ação volta com a URL de quando ela saiu (ainda com ?pedido=): troca pelo
-    // roteador, que é quem guarda essa URL (o replaceState do fechar seria desfeito)
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("pedido")) {
-      url.searchParams.delete("pedido");
-      router.replace(url.pathname + url.search, { scroll: false });
-    }
     return true;
   }
 
@@ -427,7 +452,6 @@ export function OrderBoard({
     return m;
   }, [orders]);
   const done = orders.filter((o) => o.status === "COMPLETED" || o.status === "CANCELLED");
-  const sel = orders.find((o) => o.id === selected) ?? null;
 
   const pill =
     "inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[14px] sm:px-4 font-semibold transition-[background-color,opacity,transform] active:scale-[.98] disabled:opacity-50 [&_svg]:size-[18px]";
@@ -601,10 +625,9 @@ export function OrderBoard({
             aria-expanded={showDone}
           >
             <span className="min-w-0">
-              <span className="block text-[16px] font-semibold tracking-[-0.01em] text-ink">Finalizados nas últimas horas</span>
+              <span className="block text-[16px] font-semibold tracking-[-0.01em] text-ink">Finalizados</span>
               <span className="text-[13px] text-fg-3">
-                {done.filter((o) => o.status === "COMPLETED").length} concluídos ·{" "}
-                {done.filter((o) => o.status === "CANCELLED").length} cancelados
+                {doneSummary(done)}
               </span>
             </span>
             <span className="inline-flex h-8 shrink-0 items-center rounded-full border-[1.5px] border-ink px-3 text-[12.5px] font-semibold text-ink">
@@ -621,7 +644,11 @@ export function OrderBoard({
                     className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-[14px] px-2 py-3 text-left transition-colors hover:bg-hover"
                   >
                     <b className="w-14 shrink-0 text-[13.5px] font-semibold tabular-nums text-fg-2">{orderNumber(o.number)}</b>
-                    <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14.5px] font-medium text-ink">{o.customerName}</span>
+                      {/* o Pix a conferir segura o pedido aqui por dias: a linha diz por quê */}
+                      {o.pix?.state === "CLAIMED" && <span className="block truncate text-[12.5px] font-semibold text-amber-deep">{pixBadge(o.pix)}</span>}
+                    </span>
                     <TagPill size="sm" muted={o.status === "CANCELLED"} className="max-sm:hidden">
                       {orderStatusLabel(o.status, o.mode, service, Boolean(o.leadTimeDays), isScheduled(o))}
                     </TagPill>
@@ -648,7 +675,7 @@ export function OrderBoard({
         )}
       </p>
 
-      {choosingPause && <PauseDialog onClose={() => setChoosingPause(false)} onPick={(m) => applyAccepting(false, m)} />}
+      {choosingPause && <PauseDialog onClose={closePause} onPick={(m) => applyAccepting(false, m)} />}
       {sel && <OrderDialog o={sel} now={now} storeCity={storeCity} service={service} onClose={closeOrder} onAdvance={advance} onCancel={cancel} onPixPaid={markPix} onDelete={team ? undefined : remove} couriers={couriers} onCourier={pickCourier} slug={slug} storeName={storeName} printHref={team ? `/equipe/${team}/pedido/${sel.id}/imprimir` : `/painel/pedidos/${sel.id}/imprimir`} />}
     </div>
   );
@@ -677,12 +704,12 @@ function OrderCard({
   const [eta, setEta] = useState<number | null>(lead ? lead * MINUTES_PER_DAY : null);
   const etaChoices = lead ? acceptDayChoices(lead).map((d) => d * MINUTES_PER_DAY) : ETAS;
   const etaChip = (m: number) => (isDaysEta(m) ? daysText(m / MINUTES_PER_DAY) : `${m} min`);
-  const wait = minutesSince(o.createdAt, now);
   // agendado: não atrasa pela hora do pedido, e sim pela hora combinada
   const scheduled = isScheduled(o);
   const due = scheduled && scheduleDue(o, new Date(now));
-  const slotAt = scheduled ? slotInstant(o.preferredSlot, o.tz) : null;
-  const late = slotAt ? (o.status === "NEW" ? due && wait >= 5 : o.status === "ACCEPTED" && now > slotAt.getTime()) : o.status === "NEW" ? wait >= 5 : o.status === "ACCEPTED" && o.etaMinutes ? minutesSince(o.acceptedAt ?? o.createdAt, now) > o.etaMinutes : false;
+  const late = orderLate(o, new Date(now));
+  // com hora marcada ou para outro dia não há previsão a escolher
+  const withEta = takesEta(o, new Date(now));
   const shown = o.items.slice(0, 3);
   const more = o.items.length - shown.length;
   const next = orderNextLabel(o.status, o.mode, service);
@@ -724,13 +751,13 @@ function OrderCard({
         </div>
         {o.mode === "DELIVERY" && o.address && <p className="truncate text-[13px] text-fg-2">{o.address}</p>}
         {o.courier && (
-          <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
-            <Bike className="size-3.5 shrink-0" /> Com {o.courier.name}
+          <p className="mt-0.5 flex items-start gap-1 text-[13px] font-medium leading-snug text-ink">
+            <Bike className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">Com {o.courier.name}</span>
           </p>
         )}
         {orderSlotText(o) && (
-          <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] font-medium text-ink">
-            <Clock className="size-3.5 shrink-0" /> {scheduled ? "Agendado para" : isTimedSlot(o.preferredSlot) ? "Marcado para" : "Prefere"} {orderSlotText(o)}
+          <p className="mt-0.5 flex items-start gap-1 text-[13px] font-medium leading-snug text-ink">
+            <Clock className="mt-0.5 size-3.5 shrink-0" /> <span className="min-w-0 break-words">{slotLead(o)} {orderSlotText(o)}</span>
           </p>
         )}
         <ul className="mt-2.5 grid gap-1 text-[13.5px] text-fg">
@@ -754,7 +781,7 @@ function OrderCard({
           <span className="min-w-0 truncate text-fg-2">
             {o.pix ? (
               // Pix pelo app: o selo diz em que pé está o pagamento
-              <span className={cn("font-semibold", o.pix.state === "PAID" ? "text-mint" : o.pix.state === "CLAIMED" || o.pix.state === "CANCELLED" ? "text-[#8a5a00]" : "text-fg-2")}>
+              <span className={cn("font-semibold", o.pix.state === "PAID" ? "text-mint" : o.pix.state === "CLAIMED" || o.pix.state === "CANCELLED" ? "text-amber-deep" : "text-fg-2")}>
                 {pixBadge(o.pix)}
               </span>
             ) : (
@@ -771,7 +798,7 @@ function OrderCard({
             {due ? (late ? "Passou da hora combinada" : "Hora de preparar") : "Avisamos você 45 min antes"}
           </p>
         )}
-        {o.status === "ACCEPTED" && o.etaMinutes && (
+        {o.status === "ACCEPTED" && o.etaMinutes && withEta && (
           <p className={cn("mt-1 text-[12.5px]", late ? "font-semibold text-coral" : "text-fg-3")}>
             {isDaysEta(o.etaMinutes)
               ? `Encomendado ${ago(o.acceptedAt ?? o.createdAt, now, o.tz)} · previsão ${etaText(o.acceptedAt, o.etaMinutes, o.tz)}${late ? " (passou do prazo)" : ""}`
@@ -782,9 +809,9 @@ function OrderCard({
 
       {o.status === "NEW" ? (
         <div className="mt-3.5 grid gap-2">
-          {!scheduled && (<>
+          {withEta && (<>
           <p id={`eta-${o.id}`} className="px-1 text-[12px] font-medium text-fg-3">
-            {lead ? "Prazo para chegar do fornecedor" : "Previsão de entrega (opcional)"}
+            {etaPrompt({ lead: Boolean(lead), mode: o.mode, service })}
           </p>
           <div role="group" aria-labelledby={`eta-${o.id}`} className="grid grid-cols-4 gap-1.5">
             {etaChoices.map((m) => (
@@ -807,11 +834,11 @@ function OrderCard({
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(eta ?? undefined)}
+            onClick={() => run((withEta && eta) || undefined)}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-on-ink transition-[opacity,transform] hover:opacity-90 active:scale-[.98] disabled:opacity-60"
           >
             {lead ? <PackageCheck className="size-[18px]" /> : <ChefHat className="size-[18px]" />}
-            {busy ? "Aceitando…" : eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled ? "Aceitar agendamento" : "Aceitar pedido"}
+            {busy ? "Aceitando…" : withEta && eta ? `${lead ? "Aceitar encomenda" : "Aceitar"} · ${etaChip(eta)}` : scheduled ? "Aceitar agendamento" : "Aceitar pedido"}
           </button>
         </div>
       ) : (

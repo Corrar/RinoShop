@@ -40,6 +40,12 @@ export type SubscriptionLike = {
   store?: { status: string; deletedAt?: Date | null };
 };
 
+/**
+ * Dia (AAAA-MM-DD) que pode ser lançado: de 2020 até hoje, no fuso da plataforma. As listas vão até agora,
+ * então uma data futura some até o dia chegar; ano menor é digitação pela metade ("0026").
+ */
+export const isPostingDay = (day: string, now: Date = new Date()) => /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= "2020-01-01" && day <= localDayKey(now);
+
 /** Janela de tempo [start, end). start null = desde sempre. */
 export type DateWindow = { start: Date | null; end: Date };
 

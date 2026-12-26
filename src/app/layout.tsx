@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/toast";
 import { NavProgress } from "@/components/ui/nav-progress";
 import { Suspense } from "react";
 import { PwaRegister } from "@/components/pwa/pwa";
+import { PasswordOffNotice } from "@/components/site/password-off-notice";
 import { AppModeSync } from "@/components/pwa/app-mode-sync";
 import { SiteAnalytics } from "@/components/site/site-analytics";
 import { ThemeScript } from "@/components/theme/theme-script";
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         {children}
         <Toaster />
+        <PasswordOffNotice />
         <PwaRegister />
         <AppModeSync />
         {onVercel && (

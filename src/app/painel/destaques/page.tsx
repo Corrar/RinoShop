@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, House, LayoutGrid, Plus, QrCode, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import { requireMerchant } from "@/lib/auth";
+import { adPlaces, firstAdOffer, lastDay } from "@/lib/ad-slots";
 import { db } from "@/lib/db";
-import { AD_TYPES, PROMOTION_STATUS_LABEL, type PromotionStatus } from "@/lib/constants";
+import { AD_TYPES } from "@/lib/constants";
 import { date, money, number, percent } from "@/lib/format";
+import { PROMO_STATE_LABEL, promoCanRenew, promoState } from "@/lib/promo-state";
 import { cn, readableOn } from "@/lib/utils";
 import { BigHeader, SURFACE, StatCell } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
@@ -43,18 +45,16 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
   ]);
   adProducts.sort((a, b) => AD_TYPES.indexOf(a.type as never) - AD_TYPES.indexOf(b.type as never));
   const slots = await Promise.all(
-    adProducts.map((a) => getAdRemainingSlots(a.id, a.maxActive, now, new Date(now.getTime() + 60_000))),
+    adProducts.map((a) => getAdRemainingSlots(a, store, now, new Date(now.getTime() + 60_000))),
   );
 
-  // "no ar" = aprovado e dentro do período
-  const live = promotions.filter((p) => p.status === "ACTIVE" && p.startsAt <= now && p.endsAt > now);
+  const live = promotions.filter((p) => promoState(p, now) === "LIVE");
   const totals = promotions.reduce(
     (acc, p) => ({ impressions: acc.impressions + p.impressions, clicks: acc.clicks + p.clicks }),
     { impressions: 0, clicks: 0 },
   );
   // app da Play Store: o histórico não mostra valores nem destaques esperando pagamento
   const listed = inApp ? promotions.filter((p) => p.status !== "PENDING_PAYMENT") : promotions;
-  const minPrice = adProducts.length ? Math.min(...adProducts.map((a) => a.pricePerDay)) : 0;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -91,14 +91,14 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
           />
         </div>
       ) : (
-        !inApp && <FirstPromo minPrice={minPrice} />
+        !inApp && <FirstPromo offer={firstAdOffer(adProducts)} />
       )}
 
       {/* app da Play Store: sem compra de destaque aqui dentro (ver lib/app-mode.ts) */}
       {inApp && <AppUnavailable what="seus destaques" />}
 
       {/* lugares */}
-      {!inApp && <section className="grid gap-3">
+      {!inApp && <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="px-1">
           <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Onde você pode aparecer</h2>
           <p className="mt-0.5 text-[14px] text-fg-2">Toque num lugar para montar o anúncio e ver a prévia.</p>
@@ -133,7 +133,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                       )}
                     >
                       <span className={cn("size-1.5 rounded-full", free ? "bg-mint" : "bg-amber")} aria-hidden />
-                      {free ? `${slots[i]} de ${a.maxActive} vagas hoje` : "Lotado hoje"}
+                      {free ? `${slots[i]} de ${adPlaces(a)} vagas hoje` : "Lotado hoje"}
                     </span>
                   </span>
                 </Link>
@@ -152,12 +152,11 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
           </h2>
           <ul className={cn(SURFACE, "divide-y divide-line px-4 sm:px-5")}>
             {listed.map((p) => {
-              const status = p.status as PromotionStatus;
-              const scheduled = status === "ACTIVE" && p.startsAt > now;
-              const isLive = status === "ACTIVE" && !scheduled && p.endsAt > now;
+              const state = promoState(p, now);
+              const renews = promoCanRenew(state);
               const pendingTx = p.transactions[0];
               // lojista já avisou "Já paguei": aguarda a conferência, não pede para pagar de novo
-              const claimed = status === "PENDING_PAYMENT" && Boolean(pendingTx?.claimedAt);
+              const claimed = state === "PENDING_PAYMENT" && Boolean(pendingTx?.claimedAt);
               const ctr = p.impressions ? p.clicks / p.impressions : 0;
               const fg = readableOn(p.bgColor) === "#0B0B0B" ? "#1A1A1A" : "#FFFFFF";
               return (
@@ -174,49 +173,48 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
                     <span className="relative line-clamp-3 text-[11.5px] font-extrabold leading-tight tracking-tight sm:text-[15px]">{p.title}</span>
                   </div>
 
-                  <div className="grid min-w-0 gap-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 gap-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusPill
-                        tone={isLive ? "live" : scheduled || claimed || status === "PENDING_REVIEW" ? "wait" : status === "PENDING_PAYMENT" ? "pay" : "off"}
-                        label={scheduled ? "Agendado" : claimed ? "Pagamento em conferência" : (PROMOTION_STATUS_LABEL[status] ?? p.status)}
+                        tone={state === "LIVE" ? "live" : claimed || renews ? "wait" : state === "PENDING_PAYMENT" ? "pay" : "off"}
+                        label={claimed ? "Pagamento em conferência" : (PROMO_STATE_LABEL[state] ?? p.status)}
                       />
                       <span className="truncate text-[13px] text-fg-3 max-sm:hidden">{p.adProduct.name}</span>
                     </div>
                     <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{p.title}</p>
                     <p className="text-[12.5px] text-fg-2 sm:text-[13px]">
-                      {date(p.startsAt, SHORT)} – {date(new Date(p.endsAt.getTime() - 1), SHORT)} · {p.days}{" "}
+                      {date(p.startsAt, SHORT)} – {date(lastDay(p.endsAt), SHORT)} · {p.days}{" "}
                       {p.days === 1 ? "dia" : "dias"}
                       {!inApp && ` · ${money(p.amount)}`}
                     </p>
-                    {status === "REJECTED" && p.rejectReason && (
+                    {state === "REJECTED" && p.rejectReason && (
                       <p className="text-[13px] font-medium text-danger">Motivo: {p.rejectReason}</p>
                     )}
                     {/* repetir o mesmo anúncio sem montar de novo; no ar: renova a partir do fim */}
-                    {!inApp && status !== "PENDING_PAYMENT" && (
+                    {!inApp && state !== "PENDING_PAYMENT" && (
                       <Link
-                        href={
-                          status === "ACTIVE" || status === "PENDING_REVIEW"
-                            ? `/painel/destaques/novo?de=${p.id}&inicio=${localDayKey(p.endsAt)}`
-                            : `/painel/destaques/novo?de=${p.id}`
-                        }
+                        href={renews ? `/painel/destaques/novo?de=${p.id}&inicio=${localDayKey(p.endsAt)}` : `/painel/destaques/novo?de=${p.id}`}
                         className="mt-1 inline-flex h-9 w-fit items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink"
                       >
                         <RotateCcw className="size-3.5" />
-                        {status === "ACTIVE" || status === "PENDING_REVIEW" ? "Renovar" : "Repetir"}
+                        {renews ? "Renovar" : "Repetir"}
                       </Link>
                     )}
                   </div>
 
-                  {status === "PENDING_PAYMENT" ? (
+                  {state === "PENDING_PAYMENT" ? (
                     <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
-                      <ActionButton
-                        action={cancelPromotion.bind(null, p.id)}
-                        confirm="Cancelar este destaque? O código PIX deixa de valer."
-                        variant="ghost"
-                        size="md"
-                      >
-                        <X className="size-4" /> Cancelar
-                      </ActionButton>
+                      {/* em conferência, só a tela do pagamento cancela: ela avisa para não desistir de um PIX já enviado */}
+                      {!claimed && (
+                        <ActionButton
+                          action={cancelPromotion.bind(null, p.id)}
+                          confirm="Cancelar este destaque? O código PIX deixa de valer."
+                          variant="ghost"
+                          size="md"
+                        >
+                          <X className="size-4" /> Cancelar
+                        </ActionButton>
+                      )}
                       {pendingTx && !inApp && (
                         <Link
                           href={`/painel/pagamento/${pendingTx.id}`}
@@ -246,7 +244,7 @@ export default async function DestaquesPage({ searchParams }: PageProps<"/painel
   );
 }
 
-function FirstPromo({ minPrice }: { minPrice: number }) {
+function FirstPromo({ offer }: { offer: ReturnType<typeof firstAdOffer> }) {
   return (
     <div className="relative isolate overflow-hidden rounded-[28px] theme-ink bg-ink px-5 pb-6 pt-6 text-on-ink shadow-[0_18px_36px_-20px_rgb(0_0_0/.55)] sm:p-8">
       <span
@@ -256,11 +254,13 @@ function FirstPromo({ minPrice }: { minPrice: number }) {
       <p className="text-[13px] font-semibold text-[#ff8a70]">Primeiro destaque</p>
       <h2 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[32px]">Seja a primeira loja que a Região vê</h2>
       <p className="mt-2 max-w-md text-[15px] leading-relaxed text-white/65">
-        Um banner na página inicial é a primeira coisa que todo mundo vê ao abrir o app
-        {minPrice ? `, a partir de ${money(minPrice)} por dia` : ""}. Você escolhe os dias e paga com PIX.
+        {offer.hero
+          ? `Um banner na página inicial é a primeira coisa que todo mundo vê ao abrir o app e custa ${money(offer.price)} por dia.`
+          : `Sua loja nos lugares mais vistos do app${offer.price ? `, a partir de ${money(offer.price)} por dia` : ""}.`}{" "}
+        Você escolhe os dias e paga com PIX.
       </p>
       <Link
-        href="/painel/destaques/novo?tipo=HOME_HERO"
+        href={offer.hero ? "/painel/destaques/novo?tipo=HOME_HERO" : "/painel/destaques/novo"}
         className="mt-5 inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-full bg-white px-6 text-[15px] font-semibold text-ink transition-transform active:scale-[.98] sm:w-auto"
       >
         Montar meu destaque <ArrowUpRight className="size-[18px]" />

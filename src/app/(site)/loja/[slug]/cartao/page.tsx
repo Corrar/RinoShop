@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -10,6 +10,7 @@ import { loyaltyRules, progressText, rewardLabel } from "@/lib/loyalty";
 import { resolveLook } from "@/lib/loyalty-look";
 import { getLoyaltyCard, getRewardProduct } from "@/lib/loyalty-server";
 import { kitCardCopy } from "@/lib/promo-kit";
+import { storeTakesAppOrders } from "@/lib/queries/app-orders";
 import { getStorePage, parseSource, recordStoreView } from "@/lib/queries/public";
 import { ipFromHeaders } from "@/lib/rate-limit";
 import { isStaffOf } from "@/lib/store-team";
@@ -18,7 +19,7 @@ import { NearbyHint } from "@/components/site/loyalty/nearby-hint";
 import { LoyaltyCardFace } from "@/components/site/loyalty/stamp-card";
 import { buttonClass } from "@/components/ui/button";
 
-export async function generateMetadata(props: PageProps<"/loja/[slug]/cartao">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/loja/[slug]/cartao">, parent: ResolvingMetadata): Promise<Metadata> {
   const store = await getStorePage((await props.params).slug);
   if (!store) return { title: "Cartão fidelidade" };
   const title = `Cartão fidelidade · ${store.name}`;
@@ -28,7 +29,8 @@ export async function generateMetadata(props: PageProps<"/loja/[slug]/cartao">):
     description,
     alternates: { canonical: `/loja/${store.slug}` },
     robots: { index: false, follow: true },
-    openGraph: { title, description },
+    // openGraph próprio apaga o herdado: sem isto a prévia sairia sem a imagem da loja
+    openGraph: { title, description, images: (await parent).openGraph?.images ?? [] },
   };
 }
 
@@ -48,8 +50,8 @@ export default async function StoreCardPage(props: PageProps<"/loja/[slug]/carta
   const isStaff = Boolean(user && !isOwner && (await isStaffOf(user.id, store.id)));
   const rules = loyaltyRules(store);
   const card = isOwner ? null : await getLoyaltyCard(store.id, user?.id);
-  // cartaz antigo de um cartão desligado: leva para a loja (que conta a visita)
-  if (!rules.enabled && !card?.rewards) redirect(`/loja/${store.slug}${source === "DIRECT" ? "" : `?from=${source.toLowerCase()}`}`);
+  // cartão desligado (cartaz antigo) ou loja sem pedido pelo app, onde ninguém junta selo: leva para a loja (que conta a visita)
+  if (!card?.rewards && !(rules.enabled && (await storeTakesAppOrders(store.id)))) redirect(`/loja/${store.slug}${source === "DIRECT" ? "" : `?from=${source.toLowerCase()}`}`);
 
   const viewer = {
     ip: ipFromHeaders(h),

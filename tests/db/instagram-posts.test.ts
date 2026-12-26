@@ -27,7 +27,7 @@ const links = () => db.instagramPost.findMany({ where: { storeId, source: "LINK"
 
 beforeAll(async () => {
   storeId = (await db.store.findUniqueOrThrow({ where: { slug: "acai-tropical" }, select: { id: true } })).id;
-  otherStoreId = (await db.store.findFirstOrThrow({ where: { slug: { not: "acai-tropical" } }, select: { id: true } })).id;
+  otherStoreId = (await db.store.findFirstOrThrow({ where: { slug: { not: "acai-tropical" }, deletedAt: null }, select: { id: true } })).id;
   await clean();
 });
 afterAll(clean);

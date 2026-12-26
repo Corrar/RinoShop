@@ -20,8 +20,8 @@ export default async function ForgotPasswordPage() {
   const wa = whatsappLink(
     s.supportPhone,
     byEmail
-      ? `Oi! Não consigo acessar o e-mail da minha conta na ${s.platformName} para trocar a senha. Meu e-mail de cadastro é: `
-      : `Oi! Esqueci a senha da minha conta na ${s.platformName}. Meu e-mail de cadastro é: `,
+      ? `Oi! Não consigo acessar o e-mail da minha conta no ${s.platformName} para trocar a senha. Meu e-mail de cadastro é: `
+      : `Oi! Esqueci a senha da minha conta no ${s.platformName}. Meu e-mail de cadastro é: `,
   );
   const mail = s.supportEmail ? `mailto:${s.supportEmail}?subject=${encodeURIComponent(`Esqueci minha senha · ${s.platformName}`)}` : null;
   return (

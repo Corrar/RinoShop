@@ -179,7 +179,7 @@ export const vehiclePath = (slug: string, id: string) => `/loja/${slug}?veiculo=
 
 /** Texto de quem compartilha um veículo (vendido não vira "A combinar") */
 export function vehicleShareText(v: Pick<PublicVehicle, "title" | "year" | "price" | "status">, storeName: string): string {
-  return `${titleYear(v)} · ${v.status === "SOLD" ? "Vendido" : vehiclePriceText(v.price)} na ${storeName}`;
+  return `${titleYear(v)} · ${v.status === "SOLD" ? "Vendido" : vehiclePriceText(v.price)} · ${storeName}`;
 }
 
 /** O que o veículo é, para a busca: "moto", "caminhonete" */

@@ -10,14 +10,20 @@ vi.mock("@/components/ui/toast", () => {
 });
 
 const { UnrecognizedActionError } = await import("next/dist/client/components/unrecognized-action-error");
-const { failureMessage, isNewVersionError, runAction, safeAction } = await import("@/lib/safe-action");
+const { failureMessage, isNewVersionError, reloadIfNewVersion, runAction, safeAction } = await import("@/lib/safe-action");
 
 let reload: ReturnType<typeof vi.fn>;
+let replaceState: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   shown.length = 0;
   reload = vi.fn();
+  replaceState = vi.fn();
   vi.useFakeTimers();
-  vi.stubGlobal("window", { location: { reload }, setTimeout: globalThis.setTimeout });
+  vi.stubGlobal("window", {
+    location: { reload, href: "https://vitraa.test/loja/x?produto=p1#precos" },
+    history: { state: { __NA: true, vitraaSheet: 1 }, replaceState },
+    setTimeout: globalThis.setTimeout,
+  });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -58,6 +64,35 @@ describe("runAction", () => {
     const r = await runAction(async () => ({ ok: false, message: "Pedido já foi aceito." }));
     expect(r).toEqual({ ok: false, message: "Pedido já foi aceito." });
     expect(shown.at(-1)).toEqual({ message: "Pedido já foi aceito.", tone: "error" });
+  });
+});
+
+// a sacola e os botões de aviso têm o próprio texto de falha ("Sem conexão…"): com versão nova ele não vale
+describe("reloadIfNewVersion", () => {
+  it("versão nova: avisa, recarrega e deixa no endereço o que abre a janela de novo", () => {
+    expect(reloadIfNewVersion(new UnrecognizedActionError("not found"), "sacola")).toBe(true);
+    expect(shown).toEqual([{ message: "O Vitraa foi atualizado. Recarregando a página…", tone: "info" }]);
+    // o estado do histórico (do Next e da janela aberta) fica como está
+    expect(replaceState).toHaveBeenCalledExactlyOnceWith({ __NA: true, vitraaSheet: 1 }, "", "/loja/x?produto=p1&sacola=1#precos");
+    expect(reload).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("a janela de um produto volta pelo link dele", () => {
+    reloadIfNewVersion(new UnrecognizedActionError("not found"), "produto", "p 2");
+    expect(replaceState.mock.calls[0][2]).toBe("/loja/x?produto=p+2#precos");
+  });
+
+  it("sem janela para reabrir, o endereço não muda", () => {
+    expect(reloadIfNewVersion(new UnrecognizedActionError("not found"))).toBe(true);
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it("outra falha: quem chamou mostra o próprio texto", () => {
+    expect(reloadIfNewVersion(new TypeError("Failed to fetch"), "sacola")).toBe(false);
+    vi.runAllTimers();
+    expect([shown.length, replaceState.mock.calls.length, reload.mock.calls.length]).toEqual([0, 0, 0]);
   });
 });
 

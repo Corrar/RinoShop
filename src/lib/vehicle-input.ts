@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { intField, moneyField, optionalPhone, optionalText } from "@/components/painel/schemas";
+import { intField, moneyField, multilineText, optionalPhone, optionalText } from "@/components/painel/schemas";
 import { isOwnImage } from "./images";
 import { cleanFeatures, cleanPayments, FUELS, GEARBOXES, VEHICLE_KINDS, VEHICLE_MAX_PHOTOS } from "./vehicles";
 
@@ -59,7 +59,7 @@ export const vehicleInput = (now = new Date()) => {
         .string()
         .optional()
         .transform((v) => cleanFeatures(jsonList(v))),
-      description: text(2000).default(""),
+      description: multilineText(2000).default(""),
       images: photos,
       payments: z
         .string()

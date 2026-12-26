@@ -62,7 +62,7 @@ export default async function ActivationPage({ searchParams }: PageProps<"/admin
           </CardBody>
         </Card>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {rows.map((r) => (
             <ActivationCard key={r.id} r={r} />
           ))}
@@ -85,7 +85,7 @@ function ActivationCard({ r }: { r: ActivationRow }) {
   const { done, total, items } = r.checklist;
   const missing = items.filter((i) => !i.done);
   return (
-    <li className="grid gap-3 rounded-[20px] bg-card p-4 shadow-float sm:p-5">
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[20px] bg-card p-4 shadow-float sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link href={`/admin/lojas/${r.id}`} className="inline-flex max-w-full items-center gap-1 text-[16px] font-semibold text-ink hover:underline">

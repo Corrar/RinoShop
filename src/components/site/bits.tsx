@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Star } from "lucide-react";
+import { deliveryTimeText, feeRangeText, freeDelivery, type FeeRange } from "@/lib/delivery-text";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { deliveryLabel, freeDeliveryName, type StoreKind } from "@/lib/verticals";
 import type { HighlightPart } from "@/lib/search";
 
 /* Pequenos blocos visuais do app público (estilo iFood; todos server-friendly) */
@@ -114,39 +116,37 @@ export function discountHeadline(type: string, value: number) {
   return "Brinde";
 }
 
-/** Valor curto do cupom para selos: "R$ 8", "15%", "Frete", "Brinde" */
-export function couponShort(type: string, value: number) {
+/** Valor curto do cupom para selos: "R$ 8", "15%", "Frete" ("Taxa" em serviço, que não tem frete), "Brinde" */
+export function couponShort(type: string, value: number, kind: StoreKind) {
   if (type === "PERCENT") return `${value}%`;
   if (type === "FIXED") return money(value).replace(",00", "");
-  if (type === "FREE_DELIVERY") return "Frete";
+  if (type === "FREE_DELIVERY") return kind === "service" ? "Taxa" : "Frete";
   return "Brinde";
 }
 
 /** "Cupom de R$ 8 disponível" (texto da pílula verde das linhas) */
-export function couponPillText(t: { discountType: string; discountValue: number } | null, count: number) {
+export function couponPillText(t: { discountType: string; discountValue: number } | null, count: number, kind: StoreKind) {
   if (!t) return count > 1 ? `${count} cupons disponíveis` : "Cupom disponível";
-  if (t.discountType === "FREE_DELIVERY") return "Cupom de entrega grátis";
+  if (t.discountType === "FREE_DELIVERY") return `Cupom de ${freeDeliveryName(kind).toLowerCase()}`;
   if (t.discountType === "GIFT") return "Cupom com brinde";
-  return `Cupom de ${couponShort(t.discountType, t.discountValue)} disponível`;
+  return `Cupom de ${couponShort(t.discountType, t.discountValue, kind)} disponível`;
 }
 
-/** Tempo + taxa curtos ("40-50 min", "R$ 4,00" | "Grátis") */
+/**
+ * Tempo + taxa curtos ("40–50 min", "R$ 4,00" | "R$ 4,00 a R$ 7,00" | "Grátis").
+ * Serviço diz onde atende no lugar do tempo, com as palavras da página da loja ("No seu endereço").
+ */
 export function deliveryParts(s: {
+  kind: StoreKind;
   deliveryAvailable: boolean;
-  deliveryFee: number | null;
+  feeRange: FeeRange;
   deliveryTimeMin: number | null;
   deliveryTimeMax: number | null;
-}): { time: string | null; fee: string | null; free: boolean } {
-  if (!s.deliveryAvailable) return { time: null, fee: null, free: false };
-  const time =
-    s.deliveryTimeMin && s.deliveryTimeMax
-      ? `${s.deliveryTimeMin}-${s.deliveryTimeMax} min`
-      : s.deliveryTimeMin
-        ? `${s.deliveryTimeMin} min`
-        : null;
-  const free = s.deliveryFee === 0;
-  const fee = s.deliveryFee == null ? null : free ? "Grátis" : money(s.deliveryFee);
-  return { time, fee, free };
+}): { lead: string | null; fee: string | null; free: boolean } {
+  if (!s.deliveryAvailable) return { lead: null, fee: null, free: false };
+  const free = freeDelivery(s);
+  const fee = s.feeRange.max == null ? null : free ? "Grátis" : feeRangeText(s.feeRange);
+  return { lead: s.kind === "service" ? deliveryLabel(s.kind) : deliveryTimeText(s.deliveryTimeMin, s.deliveryTimeMax), fee, free };
 }
 
 /** Trilho horizontal: mora em rail.tsx (é client, por causa das setas do desktop) */

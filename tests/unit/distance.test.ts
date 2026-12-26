@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distanceKm, distanceText, freshPosition, publicStoreGeo } from "@/lib/distance";
+import { distanceKm, distanceText, freshPosition, positionExpired, publicStoreGeo } from "@/lib/distance";
 
 describe("distância até a loja", () => {
   it("calcula em linha reta", () => {
@@ -31,5 +31,13 @@ describe("distância até a loja", () => {
     expect(freshPosition({ lat: -21.7, lng: -50.7, at: now - 31 * 60_000 }, now)).toBeNull();
     expect(freshPosition(null, now)).toBeNull();
     expect(freshPosition({ lat: "x", lng: -50.7, at: now } as never, now)).toBeNull();
+  });
+
+  it("posição vencida sai do aparelho, como diz a política de privacidade", () => {
+    const now = Date.now();
+    expect(positionExpired({ at: now - 31 * 60_000 }, now)).toBe(true);
+    expect(positionExpired({ at: now - 29 * 60_000 }, now)).toBe(false);
+    expect(positionExpired({ at: now + 3_600_000 }, now)).toBe(true);
+    expect(positionExpired(null, now)).toBe(false);
   });
 });

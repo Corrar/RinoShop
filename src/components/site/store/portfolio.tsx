@@ -6,9 +6,11 @@ import type { PublicPortfolioItem } from "@/lib/portfolio";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { Rail } from "@/components/site/rail";
 import { PhotoGallery } from "@/components/site/store/photo-gallery";
+import { useStorePage } from "@/components/site/cart/cart-context";
 import { Sheet, SheetClose } from "@/components/site/store/sheet";
 import { shareLink } from "@/components/site/share";
 import { toast } from "@/components/ui/toast";
+import { takeUrlParam } from "@/lib/url-param";
 import { cn } from "@/lib/utils";
 
 const RAIL_MAX = 6;
@@ -28,6 +30,8 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
   const [allOpen, setAllOpen] = useState(false);
   const current = items.find((i) => i.id === viewId) ?? null;
   const gridTitleId = useId();
+  // "Ver serviço": o produto abre por cima do trabalho, e o Voltar fecha um de cada vez
+  const { openProduct } = useStorePage();
 
   function open(id: string) {
     setViewId(id);
@@ -38,12 +42,8 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
   useEffect(() => {
     // depois da primeira pintura, como o ?produto= do cardápio
     const t = window.setTimeout(() => {
-      const qs = new URLSearchParams(window.location.search);
-      const id = qs.get("trabalho");
+      const id = takeUrlParam("trabalho");
       if (id === null) return;
-      qs.delete("trabalho");
-      const rest = qs.toString();
-      history.replaceState(history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
       if (items.some((i) => i.id === id)) {
         setViewId(id);
         setViewOpen(true);
@@ -51,22 +51,6 @@ export function StorePortfolio({ items, title, service, storeId, slug }: Props) 
     }, 0);
     return () => window.clearTimeout(t);
   }, [items]);
-
-  /** "Ver serviço": fecha as janelas e deixa o cardápio abrir o produto pelo #add-<id> */
-  function openProduct(productId: string) {
-    setViewOpen(false);
-    setAllOpen(false);
-    let done = false;
-    const go = () => {
-      if (done) return;
-      done = true;
-      window.removeEventListener("popstate", go);
-      window.location.hash = `add-${productId}`;
-    };
-    // espera o Voltar que tira a entrada da janela, senão ele desfaria o hash
-    window.addEventListener("popstate", go);
-    window.setTimeout(go, 450);
-  }
 
   async function share(item: PublicPortfolioItem) {
     const r = await shareLink({ storeId, title: item.title, text: `${item.title} · ${title}`, path: `/loja/${slug}?trabalho=${item.id}` });

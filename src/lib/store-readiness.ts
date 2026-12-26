@@ -75,8 +75,8 @@ export function checklistItems(store: ReadinessStore, c: ReadinessCounts) {
           },
         ]),
     { key: "descricao", short: "a descrição", label: "Escreva uma descrição", hint: "Conte o que você vende em 2 ou 3 frases.", done: store.description.trim().length >= 20, href: "/painel/loja?secao=sobre" },
-    // cupom vale na sacola, e veículo não passa por ela
-    ...(store.sellsVehicles ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
+    // cupom vale na sacola: veículo e loja só sob consulta não passam por ela
+    ...(store.sellsVehicles || (store.catalogOnRequest && c.products === 0) ? [] : [{ key: "cupom", short: "um cupom", label: "Crie um cupom", hint: "Um cupom de boas-vindas ajuda no primeiro pedido.", done: c.coupons > 0, href: "/painel/cupons/novo" }]),
     { key: "divulgar", short: "divulgar a loja (cartaz, status e link)", label: "Divulgue sua loja", hint: "Baixe o cartaz, poste no status ou mande o link.", done: c.shared, href: "/painel/divulgar" },
   ];
   return { items, done: items.filter((i) => i.done).length, total: items.length };

@@ -3,6 +3,7 @@ import { ChevronDown, Clock3, Monitor, Server } from "lucide-react";
 import { getErrorLog } from "@/lib/queries/admin";
 import { requireAdmin } from "@/lib/auth";
 import { ActionButton } from "@/components/admin/action-form";
+import { plural } from "@/components/admin/texts";
 import { Emoji } from "@/components/brand/emoji";
 import { Mascot } from "@/components/brand/mascot";
 import { pill } from "@/components/site/bits";
@@ -30,8 +31,6 @@ function groupByCause(rows: Row[]): Group[] {
   return [...map.values()].sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
 }
 
-const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
-
 export default async function ErrorsPage() {
   await requireAdmin();
   const { rows, last24, occurrences, server, browser } = await getErrorLog();
@@ -57,7 +56,7 @@ export default async function ErrorsPage() {
               Erros parecidos ficam juntos, com a causa explicada.{" "}
               {last24 > 0 ? (
                 <>
-                  <b className="font-semibold text-ink">{plural(last24, "tipo", "tipos")}</b> apareceram nas últimas 24 horas.
+                  <b className="font-semibold text-ink">{plural(last24, "tipo apareceu", "tipos apareceram")}</b> nas últimas 24 horas.
                 </>
               ) : (
                 "Nada novo nas últimas 24 horas."

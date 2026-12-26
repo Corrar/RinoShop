@@ -2,11 +2,12 @@ import { storeZone } from "@/lib/store-zone";
 import { acceptingNow } from "@/lib/order-pause";
 import type { Metadata } from "next";
 import { requireMerchant } from "@/lib/auth";
-import { getOrderBoard } from "@/lib/orders";
+import { getBoardOrder, getOrderBoard } from "@/lib/orders";
 import { getQuoteDesk } from "@/lib/queries/quote-desk";
 import { storeKindOf } from "@/lib/verticals";
 import { pushPublicKey } from "@/lib/push";
 import { OrdersHeader } from "@/components/painel/orders-tabs";
+import { OpenNotice, openNotice } from "@/components/painel/board-open";
 import { OrderBoard } from "@/components/painel/order-board";
 import { listCouriers } from "@/lib/staff";
 import Link from "next/link";
@@ -23,6 +24,9 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
   const startTab = (["NEW", "ACCEPTED", "READY"] as const).find((s) => s === sp.aba);
   const [orders, pushKey, gcal, couriers, quotes] = await Promise.all([getOrderBoard(store.id), pushPublicKey(), googleCalendarStatus(store.id), listCouriers(store.id), getQuoteDesk(store.id)]);
   const newCount = orders.filter((o) => o.status === "NEW").length;
+  const openInList = !openId || orders.some((o) => o.id === openId);
+  const found = openInList ? null : await getBoardOrder(store.id, openId);
+  const notice = openNotice({ inList: openInList, found });
   // o relógio do cartão ("há 3 min") começa na hora do servidor: assim o HTML e a hidratação batem
   const renderedAt = new Date().getTime();
   return (
@@ -40,6 +44,7 @@ export default async function PainelPedidosPage(props: { searchParams: Promise<R
           </Link>
         </p>
       )}
+      {notice && <OpenNotice kind={notice} number={found?.number ?? null} history />}
       <OrderBoard
         slug={store.slug}
         initial={orders}

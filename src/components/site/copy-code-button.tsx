@@ -69,7 +69,7 @@ export function CopyCodeButton({
       aria-label={`Copiar código ${code}`}
     >
       <span className="min-w-0 truncate font-semibold tracking-[.04em] text-ink">{code}</span>
-      <span className={cn("inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold sm:text-[13px]", copied ? "text-mint" : "text-coral")}>
+      <span className={cn("inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold sm:text-[13px]", copied ? "text-mint-deep" : "text-coral-deep")}>
         {copied ? <Check className="size-3.5 sm:size-4" /> : <Copy className="size-3.5 sm:size-4" />}
         {/* em telas bem estreitas o código tem prioridade: fica só o ícone */}
         <span className="max-[379px]:sr-only">{copied ? "Copiado!" : "Copiar"}</span>

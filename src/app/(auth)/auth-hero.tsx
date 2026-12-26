@@ -49,7 +49,7 @@ export function SwitchRow({ text, cta, href }: { text: string; cta: string; href
   return (
     <p className="mt-5 text-center text-[13.5px] text-fg-2 sm:mt-7 sm:text-[14.5px]">
       {text}{" "}
-      <Link href={href} className="group inline-flex items-center gap-0.5 font-semibold text-coral hover:underline hover:underline-offset-4">
+      <Link href={href} className="hit-y group relative inline-flex items-center gap-0.5 font-semibold text-coral hover:underline hover:underline-offset-4">
         {cta}
         <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
       </Link>

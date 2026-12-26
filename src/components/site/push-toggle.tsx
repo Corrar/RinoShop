@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Bell, BellRing } from "lucide-react";
 import { currentPushEndpoint, iosNeedsInstall, pushSupported, subscribePush } from "@/components/painel/order-sound";
 import { toast } from "@/components/ui/toast";
+import { reloadIfNewVersion } from "@/lib/safe-action";
 import { cn } from "@/lib/utils";
 
 /** Ações do servidor de cada assunto (pedido ou orçamento). Constante fora do componente: não muda a cada desenho da tela */
@@ -14,6 +15,9 @@ export type PushActions = {
   /** aviso ao desligar */
   offText: string;
 };
+
+/** Falhou: diz o que a pessoa tentou (`wasOn` = os avisos estavam ligados, e ela quis desligar) */
+export const pushErrorText = (wasOn: boolean) => `Não deu para ${wasOn ? "desligar" : "ativar"} os avisos agora.`;
 
 /** "Avisar no celular": push neste aparelho quando o pedido ou o orçamento andar */
 export function PushToggle({ id, token, pushKey, actions, tall = false }: { id: string; token: string | null; pushKey: string; actions: PushActions; tall?: boolean }) {
@@ -65,8 +69,9 @@ export function PushToggle({ id, token, pushKey, actions, tall = false }: { id: 
       if (r.ok) toast.success(r.message);
       else toast.error(r.message);
       setState(r.ok ? "on" : "off");
-    } catch {
-      toast.error("Não deu para ativar os avisos agora.");
+    } catch (e) {
+      if (reloadIfNewVersion(e)) return;
+      toast.error(pushErrorText(on));
       setState(on ? "on" : "off");
     }
   };

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { INSTAGRAM_POSTS_MAX, instagramPostUrl, isInstagramKind } from "@/lib/instagram/links";
 import { instagramApiEnabled } from "@/lib/instagram/api";
 import { listLinkPosts } from "@/lib/instagram/posts";
+import { publicStoreHref } from "@/lib/store-live";
 import { BigHeader, SURFACE } from "@/components/painel/surface";
 import { ActionButton } from "@/components/painel/confirm-button";
 import { InstagramLinkForm } from "@/components/painel/instagram-link-form";
@@ -47,6 +48,7 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
   ]);
   const notice = typeof sp.instagram === "string" ? NOTICE[sp.instagram] : undefined;
   const full = links.length >= INSTAGRAM_POSTS_MAX;
+  const publicHref = publicStoreHref(store, "#instagram");
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
@@ -55,15 +57,17 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
         title="Instagram"
         description="Mostre seus melhores posts na sua página do Vitraa. Quem chega pela vitrine vê o seu dia a dia e já pode seguir você."
       >
-        <ButtonLink href={`/loja/${store.slug}#instagram`} variant="ghost" target="_blank" className="w-full sm:w-auto">
-          Ver na minha página
-          <ArrowUpRight />
-        </ButtonLink>
+        {publicHref && (
+          <ButtonLink href={publicHref} variant="ghost" target="_blank" className="w-full sm:w-auto">
+            Ver na minha página
+            <ArrowUpRight />
+          </ButtonLink>
+        )}
       </BigHeader>
 
       {notice && (
         <p role="status" className={cn("rounded-[18px] px-4 py-3 text-[14.5px] font-medium", notice.ok ? "bg-mint/10 text-mint" : "bg-sunken text-fg")}>
-          {notice.text}
+          {sp.instagram === "conectado" && store.status !== "ACTIVE" ? "Instagram conectado. Os posts aparecem na sua página quando a loja estiver no ar." : notice.text}
         </p>
       )}
 
@@ -177,7 +181,7 @@ export default async function InstagramPage(props: { searchParams: Promise<Recor
               const label = kind === "reel" ? "Reels" : "Post";
               const name = `${label.toLowerCase()} ${i + 1}`;
               return (
-                <li key={p.id} className="relative grid aspect-[3/4] grid-rows-[1fr_auto] overflow-hidden rounded-[18px] bg-[linear-gradient(160deg,#fde7d3,#f9d3e3_55%,#e5dafc)]">
+                <li key={p.id} className="theme-light relative grid aspect-[3/4] grid-rows-[1fr_auto] overflow-hidden rounded-[18px] bg-[linear-gradient(160deg,#fde7d3,#f9d3e3_55%,#e5dafc)]">
                   <a
                     href={instagramPostUrl(kind, p.shortcode)}
                     target="_blank"

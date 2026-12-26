@@ -5,7 +5,7 @@ import { money } from "@/lib/format";
 import { photoLabel, splitUnit } from "@/lib/home-shelves";
 import type { PhotoTile } from "@/lib/queries/public";
 import { productEmoji } from "@/lib/visuals";
-import { unknownHours } from "@/lib/hours";
+import { closedByHours, unknownHours } from "@/lib/hours";
 import type { PromoBannerData } from "../promo-banner";
 import { storeHref } from "../item-href";
 
@@ -22,8 +22,18 @@ export type HeroPhoto = {
 
 export function photoToBanner(p: PhotoTile): PromoBannerData {
   const { title, unit } = splitUnit(photoLabel(p));
-  const value = money(p.promoPrice ?? p.price) + (unit ? ` ${unit}` : "");
-  const when = p.store.open ? (p.off ? p.off[0].toUpperCase() + p.off.slice(1) : "Aberta agora") : unknownHours(p.store) ? p.store.name : p.store.openLabel.replace(" às ", ", ");
+  const cents = p.promoPrice ?? p.price;
+  const value = money(cents) + (unit ? ` ${unit}` : "");
+  const when =
+    p.store.paused && !closedByHours(p.store)
+      ? "Pedidos pausados"
+      : p.store.open
+        ? p.off
+          ? p.off[0].toUpperCase() + p.off.slice(1)
+          : "Aberta agora"
+        : unknownHours(p.store)
+          ? p.store.name
+          : p.store.openLabel.replace(" às ", ", ");
   return {
     id: `foto-${p.id}`,
     href: storeHref(p.store.slug, "HOME", `p-${p.id}`),
@@ -33,7 +43,7 @@ export function photoToBanner(p: PhotoTile): PromoBannerData {
     photo: {
       imageUrl: p.imageUrl!,
       name: title,
-      price: p.priceType === "QUOTE" ? "Sob orçamento" : p.priceType === "FROM" ? `desde ${value}` : value,
+      price: p.priceType === "QUOTE" ? "Sob orçamento" : cents === 0 ? "Grátis" : p.priceType === "FROM" ? `desde ${value}` : value,
       when,
       emoji: productEmoji(p, p.store.category),
       store: { name: p.store.name, logoUrl: p.store.logoUrl, brandColor: p.store.brandColor },

@@ -8,7 +8,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: () => undefined }));
 
 const { acceptReferral, findReferralLink, friendCheck, myCoupons, referralCode, referralOffer, referralReport } = await import("@/lib/referral");
-const { REFERRAL_MONTH_MAX } = await import("@/lib/referral-rules");
+const { FRIEND_DAYS, REFERRAL_MONTH_MAX, REWARD_DAYS } = await import("@/lib/referral-rules");
+const { dayEnd, localDayKey } = await import("@/lib/dates");
 const { advanceOrder, createAppOrder } = await import("@/lib/orders");
 const { claimOrder } = await import("@/lib/claim-order");
 const { activeCouponWhere, getStorePage } = await import("@/lib/queries/public");
@@ -59,7 +60,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.referral.deleteMany({ where: { storeId } });
   await db.coupon.deleteMany({ where: { storeId } });
-  await db.store.update({ where: { id: storeId }, data: { referralEnabled: true, referralValue: 10 } });
+  await db.store.update({ where: { id: storeId }, data: { referralEnabled: true, referralValue: 10, state: "SP", status: "ACTIVE", deletedAt: null } });
 });
 afterAll(async () => {
   await db.order.deleteMany({ where: { storeId } });
@@ -78,6 +79,13 @@ describe("quem pode indicar", () => {
     expect(await referralCode(slug, ana.id)).toBe(await referralCode(slug, ana.id));
     await db.store.update({ where: { id: storeId }, data: { referralEnabled: false } });
     expect(await referralOffer(storeId, ana.id)).toBeNull();
+  });
+  it("loja suspensa ou que saiu do Vitraa: o pedido antigo não oferece um convite que daria erro", async () => {
+    expect(await referralOffer(storeId, ana.id, true)).not.toBeNull();
+    await db.store.update({ where: { id: storeId }, data: { status: "SUSPENDED" } });
+    expect(await referralOffer(storeId, ana.id, true)).toBeNull();
+    await db.store.update({ where: { id: storeId }, data: { status: "ACTIVE", deletedAt: new Date() } });
+    expect(await referralOffer(storeId, ana.id, true)).toBeNull();
   });
   it("dono e equipe não participam", async () => {
     const code = await referralCode(slug, ana.id);
@@ -107,11 +115,26 @@ describe("aceitar o convite", () => {
     expect(await db.order.findUnique({ where: { id }, select: { discount: true, couponId: true } })).toEqual({ discount: 200, couponId: c.id });
     expect(await myCoupons(leo.id)).toEqual([]);
   });
+  it("código digitado em minúscula abre o mesmo convite", async () => {
+    const code = await referralCode(slug, ana.id);
+    expect((await findReferralLink(code.toLowerCase()))?.store.slug).toBe(slug);
+    expect(await acceptReferral(` ${code.toLowerCase()} `, await user("Leo"))).toEqual({ slug });
+  });
+  it("esqueceu o cupom no primeiro pedido: ele sai do perfil, porque a loja não aceita mais; com o pedido cancelado, volta", async () => {
+    const leo = await user("Leo");
+    await acceptReferral(await referralCode(slug, ana.id), leo);
+    const id = await buy(leo);
+    expect(await myCoupons(leo.id)).toEqual([]);
+    await db.order.update({ where: { id }, data: { status: "CANCELLED" } });
+    expect(await myCoupons(leo.id)).toHaveLength(1);
+  });
   it("recusa a própria pessoa, quem já é cliente e quem já aceitou; dois toques juntos dão um cupom só", async () => {
     const code = await referralCode(slug, ana.id);
     await expect(acceptReferral(code, ana)).rejects.toThrow(/próprio link/);
     // segunda conta com o mesmo WhatsApp de quem indicou
     await expect(acceptReferral(code, await user("Ana 2", "CUSTOMER", ana.phone))).rejects.toThrow(/próprio link/);
+    // o mesmo WhatsApp, guardado com o zero do DDD ou com o 55
+    for (const p of [`0${ana.phone}`, `55${ana.phone}`]) await expect(acceptReferral(code, await user("Ana 3", "CUSTOMER", p))).rejects.toThrow(/próprio link/);
     const antigo = await user("Antigo");
     await buy(antigo);
     await expect(acceptReferral(code, antigo)).rejects.toThrow(/ainda não pediu/);
@@ -141,10 +164,24 @@ describe("prêmio de quem indicou", () => {
     expect(await couponsOf(ana)).toHaveLength(1);
     expect(await referralReport(storeId)).toMatchObject({ invited: 1, ordered: 1, rows: [{ friend: "Leo", by: "Ana", ordered: true }] });
     expect(await referralOffer(storeId, ana.id)).toMatchObject({ invited: 1, ordered: 1 });
-    // quem já é cliente usa o prêmio normalmente
+    // quem já é cliente vê no perfil e usa o prêmio normalmente
     const [c] = await couponsOf(ana);
+    expect((await myCoupons(ana.id)).map((x) => x.id)).toEqual([c.id]);
     const used = await buy(ana, { coupon: c.code });
     expect((await db.order.findUniqueOrThrow({ where: { id: used } })).discount).toBe(200);
+  });
+  it.each([
+    ["SP", "America/Sao_Paulo"],
+    ["MS", "America/Campo_Grande"],
+  ] as const)("os dois cupons valem até o fim do último dia, no relógio da loja (%s)", async (state, tz) => {
+    await db.store.update({ where: { id: storeId }, data: { state } });
+    const leo = await invite("Leo");
+    await finish(await buy(leo));
+    const [gift] = await couponsOf(leo);
+    const [prize] = await couponsOf(ana);
+    const lastDay = (c: { createdAt: Date }, days: number) => dayEnd(localDayKey(new Date(c.createdAt.getTime() + days * 86_400_000), tz), tz);
+    expect(gift.endsAt).toEqual(lastDay(gift, FRIEND_DAYS));
+    expect(prize.endsAt).toEqual(lastDay(prize, REWARD_DAYS));
   });
   it("pedido do amigo feito sem conta e guardado depois de concluído também premia, uma vez", async () => {
     const guest = async (phone: string) =>

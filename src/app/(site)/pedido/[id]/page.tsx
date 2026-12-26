@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { visibleStoreWhere } from "@/lib/billing";
+import { db } from "@/lib/db";
 import { getTrackedOrder, trackingSnapshot } from "@/lib/orders";
-import { isTimedSlot, orderSlotText } from "@/lib/preferred-slot";
 import { orderNumber } from "@/lib/constants";
 import { OrderTracker } from "@/components/site/order-tracker";
+import { LinkOrders } from "@/components/site/local-orders";
 import { pushPublicKey, remindStoreLater } from "@/lib/push";
 import { storeKindOf } from "@/lib/verticals";
 import { referralOffer } from "@/lib/referral";
@@ -25,6 +27,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
   // "Como foi?": também para pedido em andamento, que pode terminar com a tela aberta. Só para quem
   // pode avaliar por este pedido (sem conta ou seu): pedido de outra conta não oferece as estrelas
   const askReview = order.status !== "CANCELLED" && order.claimable && (await canAskReview(order.store.id, order.id, user?.id ?? null));
+  // loja suspensa ou com plano vencido: a página dela daria "não encontrado"
+  const storeOpen = (await db.store.count({ where: { AND: [await visibleStoreWhere(), { slug: order.store.slug }] } })) > 0;
   const reviewUnavailable = sp.avaliar === "indisponivel";
   // pedido sem conta numa loja com cartão fidelidade: convida a guardar e ganhar o selo
   const stampOffer = await guestStampOffer(order.id, user?.id ?? null);
@@ -54,6 +58,8 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           {saved.card && saved.card.stamps > 0 && ` Você tem ${saved.card.stamps} ${saved.card.stamps === 1 ? "selo" : "selos"} nesta loja.`}
         </p>
       )}
+      {/* o aparelho passa a saber de quem é o pedido: outra pessoa que entrar aqui não o vê */}
+      {saved && <LinkOrders ids={[order.id]} />}
       <OrderTracker
         stampOffer={stampOffer}
         accountInvite={canSave ? (user ? "logged" : "guest") : null}
@@ -75,8 +81,9 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           loyaltyDiscount: order.loyaltyDiscount,
           deliveryCharged: order.deliveryCharged,
           total: order.total,
-          preferredWhen: orderSlotText(order),
-          preferredTimed: isTimedSlot(order.preferredSlot),
+          preferredSlot: order.preferredSlot,
+          slotMinutes: order.slotMinutes,
+          professionalName: order.professionalName,
           couponCode: order.couponCode,
           customerName: order.customerName,
           address: order.address,
@@ -84,13 +91,14 @@ export default async function OrderTrackingPage({ params, searchParams }: PagePr
           payment: order.payment,
           changeFor: order.changeFor,
           store: {
-            slug: order.store.slug,
+            href: storeOpen ? `/loja/${order.store.slug}` : null,
             name: order.store.name,
             logoUrl: order.store.logoUrl,
             brandColor: order.store.brandColor,
             whatsapp: order.store.whatsapp,
             phone: order.store.phone,
             address: order.store.address,
+            openingHours: order.store.openingHours,
           },
           service: storeKindOf({ categorySlug: order.store.category?.slug, offersServices: order.store.offersServices }) === "service",
         }}

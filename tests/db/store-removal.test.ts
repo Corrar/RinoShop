@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 const jobs: (() => unknown)[] = [];
 /** o que acontece depois da resposta: os after() começam juntos, como no Next */
 const runJobs = () => Promise.all(jobs.splice(0).map((fn) => Promise.resolve().then(fn)));
-const pushes: { userId: string; title: string; url?: string }[] = [];
+const pushes: { userId: string; title: string; body?: string; url?: string }[] = [];
 /** quantas vezes o cancelamento deste pedido ainda vai falhar */
 const failing = new Map<string, number>();
 
@@ -38,6 +38,7 @@ vi.mock("web-push", async (orig) => {
 const { closeStore } = await import("@/lib/store-removal");
 const { deleteStore } = await import("@/app/admin/lojas/actions");
 const { eraseUserAccount } = await import("@/app/admin/usuarios/actions");
+const { eraseAccount } = await import("@/lib/account-deletion");
 const { purgeOldData } = await import("@/lib/retention");
 const { recordInbound, saveConnection } = await import("@/lib/whatsapp/store");
 const { sealToken } = await import("@/lib/oauth");
@@ -93,9 +94,22 @@ async function newStore(over: { ownerId?: string; status?: "ACTIVE" | "DELETED";
   const { ownerId = await newUser("MERCHANT"), ...extra } = over;
   return db.store.create({ data: { slug: `${TAG}-${++n}`, ownerId, categoryId, name: `Loja ${n}`, ...extra }, select: { id: true, slug: true, ownerId: true } });
 }
+/** com entregador, o pedido já foi aceito: antes disso a entrega não aparece para ele, e ele não é avisado */
 const newOrder = (storeId: string, over: { customerPhone?: string; courierId?: string } = {}) =>
   db.order.create({
-    data: { storeId, channel: "APP", number: ++n, status: "NEW", items: [], itemCount: 1, subtotal: 1000, total: 1000, idemKey: `${TAG}-${randomUUID()}`, mode: "DELIVERY", ...over },
+    data: {
+      storeId,
+      channel: "APP",
+      number: ++n,
+      items: [],
+      itemCount: 1,
+      subtotal: 1000,
+      total: 1000,
+      idemKey: `${TAG}-${randomUUID()}`,
+      mode: "DELIVERY",
+      ...(over.courierId ? { status: "ACCEPTED", acceptedAt: new Date() } : { status: "NEW" }),
+      ...over,
+    },
     select: { id: true },
   });
 const orderStatus = async (id: string) => (await db.order.findUniqueOrThrow({ where: { id } })).status;
@@ -156,7 +170,9 @@ describe("closeStore", () => {
     const unpaid = await promo("PENDING_PAYMENT", 1, 8);
     const claimed = await promo("PENDING_PAYMENT", 1, 8);
     const review = await promo("PENDING_REVIEW", 1, 8);
-    const [txLive, txUnpaid, txClaimed, txPlan] = [
+    const [txScheduled, txReview, txLive, txUnpaid, txClaimed, txPlan] = [
+      await charge(scheduled.id, "PAID"),
+      await charge(review.id, "PAID"),
       await charge(live.id, "PAID"),
       await charge(unpaid.id, "PENDING"),
       await charge(claimed.id, "PENDING", new Date()),
@@ -175,8 +191,49 @@ describe("closeStore", () => {
     expect((await p(unpaid.id)).status).toBe("CANCELLED");
     expect((await p(review.id)).status).toBe("PENDING_REVIEW");
     expect([await t(txLive.id), await t(txUnpaid.id), await t(txPlan.id)]).toEqual(["PAID", "CANCELLED", "CANCELLED"]);
+    // não chegou a começar: estornado, como no cancelar do admin. Em análise, quem estorna é a recusa
+    expect([await t(txScheduled.id), await t(txReview.id)]).toEqual(["REFUNDED", "PAID"]);
     // a loja avisou que pagou: o dinheiro pode ter caído, o admin confere e estorna
     expect(await t(txClaimed.id)).toBe("PENDING");
+  });
+});
+
+describe("destaque pago que não chegou a começar", () => {
+  /** loja com um destaque pago, aprovado, que começa (ou começou) em `start` dias */
+  async function withPaidAd(ownerId: string, start: number) {
+    const store = await newStore({ ownerId });
+    const { id: promotionId } = await db.promotion.create({
+      data: { storeId: store.id, adProductId, title: "T", startsAt: new Date(Date.now() + start * DAY), endsAt: new Date(Date.now() + (start + 7) * DAY), days: 7, amount: 3500, status: "ACTIVE" },
+      select: { id: true },
+    });
+    await db.transaction.create({ data: { type: "AD", storeId: store.id, promotionId, amount: 3500, status: "PAID", paidAt: new Date() } });
+    return store;
+  }
+  async function newAdmin() {
+    const admin = await newUser();
+    await db.user.update({ where: { id: admin }, data: { role: "ADMIN" } });
+    await db.pushSubscription.create({ data: { userId: admin, endpoint: `https://fcm.googleapis.com/fcm/send/${admin}`, p256dh: "k", auth: "a" } });
+    return admin;
+  }
+
+  it("a loja sai pelo admin ou pela conta do dono: o admin é avisado de que falta devolver o Pix", async () => {
+    const admin = await newAdmin();
+    const owner = await newUser("MERCHANT");
+    const [byAdmin, byAccount] = [await withPaidAd(await newUser("MERCHANT"), 3), await withPaidAd(owner, 3)];
+    await deleteStore(IDLE, fd(byAdmin.id));
+    await eraseAccount(owner);
+    await runJobs();
+    const notices = pushes.filter((p) => p.userId === admin);
+    expect(notices.map((p) => p.url).sort()).toEqual([`/admin/lojas/${byAdmin.id}`, `/admin/lojas/${byAccount.id}`].sort());
+    for (const p of notices) expect(`${p.title} ${p.body}`).toMatch(/R\$\s35,00.*devolver o Pix/);
+  });
+
+  it("no ar ou já encerrado: não há o que devolver, ninguém é avisado", async () => {
+    const admin = await newAdmin();
+    const store = await withPaidAd(await newUser("MERCHANT"), -2);
+    await deleteStore(IDLE, fd(store.id));
+    await runJobs();
+    expect(pushes.filter((p) => p.userId === admin)).toEqual([]);
   });
 });
 

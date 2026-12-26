@@ -9,7 +9,7 @@ let me: { id: string };
 vi.mock("@/lib/auth", () => ({ requireAdmin: async () => me }));
 vi.mock("@/lib/public-cache", () => ({ revalidatePath: () => undefined }));
 
-const { setUserRole } = await import("@/app/admin/usuarios/actions");
+const { setUserActive, setUserRole } = await import("@/app/admin/usuarios/actions");
 const { createAuthLink, findAuthToken } = await import("@/lib/tokens");
 const { revokeAllSessions } = await import("@/lib/revoke");
 
@@ -28,6 +28,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db.order.deleteMany({ where: { store: { slug: { startsWith: TAG } } } });
   await db.store.deleteMany({ where: { slug: { startsWith: TAG } } });
   await db.user.deleteMany({ where: { email: { startsWith: TAG } } });
   await db.$disconnect();
@@ -68,5 +69,46 @@ describe("setUserRole", () => {
     const reset = await createAuthLink(m.id, "RESET");
     await revokeAllSessions(m.id);
     expect(await findAuthToken(reset.url.split("/").at(-1)!)).toBeNull();
+  });
+});
+
+describe("setUserActive", () => {
+  const off = (id: string) => setUserActive(null, fd({ id, active: "false" }));
+  const shop = (ownerId: string, name: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE") =>
+    db.store.create({ data: { slug: `${TAG}-${randomUUID().slice(0, 6)}`, ownerId, categoryId, name, status }, select: { id: true } });
+  const order = (storeId: string, status: "NEW" | "COMPLETED") =>
+    db.order.create({ data: { storeId, channel: "APP", status, items: [], itemCount: 1, subtotal: 1000, total: 1000 }, select: { id: true } });
+
+  it("dono de loja com pedido em aberto: recusa e diz o que fazer, senão ninguém atende o cliente", async () => {
+    const m = await user("dono-aberto");
+    const s = await shop(m.id, "Burguer do Teste");
+    await order(s.id, "NEW");
+    await order(s.id, "COMPLETED");
+    const r = await off(m.id);
+    expect(r?.ok).toBe(false);
+    expect(r?.message).toContain("Burguer do Teste tem 1 pedido em aberto");
+    expect(r?.message).toMatch(/suspenda a loja/i);
+    expect((await db.user.findUniqueOrThrow({ where: { id: m.id } })).active).toBe(true);
+
+    // já suspensa: o conselho não pode ser o mesmo
+    await db.store.update({ where: { id: s.id }, data: { status: "SUSPENDED" } });
+    const again = await off(m.id);
+    expect(again?.ok).toBe(false);
+    expect(again?.message).not.toMatch(/suspenda/i);
+  });
+
+  it("dono de loja sem pedido em aberto: desativa e diz que a loja saiu do app", async () => {
+    const m = await user("dono-livre");
+    await order((await shop(m.id, "Padaria do Teste")).id, "COMPLETED");
+    const r = await off(m.id);
+    expect(r).toMatchObject({ ok: true, message: "Conta desativada. Padaria do Teste saiu do app." });
+    expect((await db.user.findUniqueOrThrow({ where: { id: m.id } })).active).toBe(false);
+  });
+
+  it("quem não tem loja no ar: só a conta", async () => {
+    const m = await user("sem-loja");
+    const removed = await shop(m.id, "Loja que saiu");
+    await db.store.update({ where: { id: removed.id }, data: { status: "DELETED", deletedAt: new Date() } });
+    expect(await off(m.id)).toMatchObject({ ok: true, message: "Conta desativada." });
   });
 });

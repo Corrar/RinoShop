@@ -76,7 +76,7 @@ export function StoreStatusBanner({
     banners.push(
       checking ? (
         <Banner key="pending" tone="amber" icon={<Clock />} title="Estamos conferindo os dados da sua loja">
-          Quase sempre leva poucos minutos e você não precisa fazer nada. Enquanto isso, monte o cardápio e as fotos:
+          Quase sempre leva poucos minutos e você não precisa fazer nada. Enquanto isso, monte sua página e as fotos:
           assim que for aprovada, ela aparece para toda a Região e você recebe um aviso.
         </Banner>
       ) : (
@@ -132,7 +132,7 @@ export function StoreStatusBanner({
           key="trial"
           tone="amber"
           icon={<CreditCard />}
-          title={`Faltam ${trial.daysLeft} dia${trial.daysLeft === 1 ? "" : "s"} do seu teste grátis`}
+          title={trial.daysLeft === 1 ? "Falta 1 dia do seu teste grátis" : `Faltam ${trial.daysLeft} dias do seu teste grátis`}
           action={inApp ? undefined : <PlanLink>Ver planos</PlanLink>}
         >
           O teste termina em {date(subscription.currentPeriodEnd)}.{inApp ? "" : " Assine para continuar aparecendo sem interrupção."}

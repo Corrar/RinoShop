@@ -3,12 +3,14 @@
 import { revalidatePath } from "@/lib/public-cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { multilineText } from "@/components/painel/schemas";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { visibleStoreWhere } from "@/lib/billing";
 import { trackEvent } from "@/lib/analytics";
 import { parseSource } from "@/lib/queries/public";
-import { clientIp, rateLimit, waitText } from "@/lib/rate-limit";
+import { clientIp, giveBackRateLimit, memoryRateLimit, rateLimit, waitText } from "@/lib/rate-limit";
+import { ORDER_TRIES, orderLimits, orderLimitText } from "@/lib/order-limits";
 import { isStaffOf, recalcStoreRating, reviewableOrder } from "@/lib/ratings";
 import { newVisitBlock, OPEN_REVIEWS_PER_IP, openReviewTarget, reviewCodeOk, visitKey, VISIT_REVIEWS_PER_IP } from "@/lib/visit-review";
 import { openReviewKey } from "@/lib/open-review";
@@ -17,7 +19,8 @@ import { inBackground, syncWalletCard } from "@/lib/google-wallet-sync";
 import { reviewPhotoCheck } from "@/lib/review-photo/server";
 import { deleteUpload, saveImageBytes, UploadError } from "@/lib/storage";
 import { MAX_UPLOAD_BYTES, UPLOAD_TOO_BIG } from "@/lib/upload-limits";
-import { OrderError, checkoutSchema, createAppOrder } from "@/lib/orders";
+import { OrderError, checkoutSchema, createAppOrder, placedBefore } from "@/lib/orders";
+import type { OrderStatus } from "@/lib/constants";
 import { rememberOrderAddress } from "@/lib/saved-addresses";
 import { notifyNewOrder } from "@/lib/push";
 
@@ -69,7 +72,7 @@ const reviewSchema = z.object({
   /** loja de serviço: avaliação sem pedido e sem QR code */
   open: z.string().max(5).default(""),
   rating: z.coerce.number().int().min(1, "Escolha de 1 a 5 estrelas").max(5, "Escolha de 1 a 5 estrelas"),
-  comment: z.string().trim().max(600, "Máximo de 600 caracteres").default(""),
+  comment: multilineText(600).default(""),
 });
 
 const NOT_BUYER = "Só quem já comprou nesta loja pode avaliar. Quando seu pedido for entregue, a avaliação fica liberada.";
@@ -219,7 +222,18 @@ export async function submitReview(_prev: ReviewState, formData: FormData): Prom
 /* --------------------------------- pedidos -------------------------------- */
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: string; number: number; token: string; total: number; changed?: boolean }
+  | {
+      ok: true;
+      orderId: string;
+      number: number;
+      token: string;
+      total: number;
+      /** o pedido ficou na conta (é o que o aparelho guarda, não o que a página achava) */
+      linked: boolean;
+      changed?: boolean;
+      /** só no reenvio de um pedido que já andou (a loja aceitou, cancelou, concluiu) */
+      status?: Exclude<OrderStatus, "NEW">;
+    }
   | { ok: false; message: string };
 
 /**
@@ -234,12 +248,22 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     return { ok: false, message: known ? first.message : "Confira os dados do pedido." };
   }
   const user = await getCurrentUser();
-  const who = user ? `u:${user.id}` : `ip:${await clientIp()}`;
-  const limit = await rateLimit(`order:${who}`, user ? 30 : 12, 60 * 60);
-  if (!limit.ok) return { ok: false, message: `Muitos pedidos seguidos. Tente de novo ${waitText(limit.retryAfterSec)}.` };
+  const userId = user?.id ?? null;
+  const ip = await clientIp();
+  const tries = memoryRateLimit(`order:try:${userId ? `u:${userId}` : `ip:${ip}`}`, ORDER_TRIES.limit, ORDER_TRIES.windowSec);
+  if (!tries.ok) return { ok: false, message: `Muitas tentativas seguidas. Tente de novo ${waitText(tries.retryAfterSec)}.` };
 
+  // a vaga é guardada antes (dois envios juntos não passam do limite) e volta se nenhum pedido novo nascer
+  const limits = orderLimits({ userId, ip, phone: parsed.data.customer.phone, storeId: parsed.data.storeId });
+  const counts = await Promise.all(limits.map((l) => rateLimit(l.key, l.limit, l.windowSec)));
+  const giveBack = () => Promise.all(limits.map((l) => giveBackRateLimit(l.key)));
+  const full = counts.findIndex((c) => !c.ok);
+  let created = false;
   try {
-    const order = await createAppOrder(parsed.data, user?.id ?? null);
+    // limite cheio: o pedido que já chegou continua respondendo (a resposta pode ter se perdido no caminho)
+    const order = full < 0 ? await createAppOrder(parsed.data, userId) : await placedBefore(parsed.data, userId);
+    if (!order) return { ok: false, message: orderLimitText(limits[full].reason, counts[full].retryAfterSec) };
+    created = !order.resent;
     revalidatePath("/pedidos");
     // avisa o celular do lojista depois de responder ao cliente (não atrasa o pedido)
     if (order.status === "NEW") after(() => notifyNewOrder(order.id));
@@ -247,10 +271,21 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     const parts = parsed.data.addressParts;
     if (user && parsed.data.mode === "DELIVERY" && parts)
       after(() => rememberOrderAddress(user.id, parsed.data.storeId, parsed.data.customer.address, parts));
-    return { ok: true, orderId: order.id, number: order.number, token: order.token, total: order.total, ...(order.changed ? { changed: true } : {}) };
+    return {
+      ok: true,
+      orderId: order.id,
+      number: order.number,
+      token: order.token,
+      total: order.total,
+      linked: order.linked,
+      ...(order.changed ? { changed: true } : {}),
+      ...(order.status !== "NEW" ? { status: order.status } : {}),
+    };
   } catch (e) {
     if (e instanceof OrderError) return { ok: false, message: e.message };
     console.error("placeOrder", e);
     return { ok: false, message: "Não conseguimos enviar o pedido agora. Confira a internet e tente de novo." };
+  } finally {
+    if (!created) await giveBack();
   }
 }

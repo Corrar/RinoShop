@@ -58,7 +58,7 @@ export function SavedToast({ message }: { message?: string | null }) {
   return (
     <p
       role="status"
-      className="animate-fade-up rounded-[20px] bg-mint-soft px-5 py-3 text-[14px] font-semibold text-[#2e7d4f]"
+      className="animate-fade-up rounded-[20px] bg-mint-soft px-5 py-3 text-[14px] font-semibold text-mint-deep"
     >
       {message}
     </p>

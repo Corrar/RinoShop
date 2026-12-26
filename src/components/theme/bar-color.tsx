@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { COVER_BAR_MEDIA, THEME_BAR, barColor } from "@/lib/theme";
+import { useEffect, useLayoutEffect } from "react";
+import { COVER_BAR_MEDIA, THEME_BAR, barColor, followPhone, keepTheme } from "@/lib/theme";
 
 /*
  * Quem pinta a barra do sistema (relógio e bateria) depois que o app carrega: o único lugar que
@@ -124,10 +124,13 @@ function createBar(): Bar {
 /** uma só por janela, mesmo que o módulo carregue de novo em desenvolvimento */
 export const systemBar = (): Bar => (window.__vitraaBarra ??= createBar());
 
-/** Liga a barra em todas as páginas (montado com o ThemeScript, no layout raiz) */
+/** Liga a barra em todas as páginas, e o tema "do celular" que acompanha o aparelho (montado com o ThemeScript, no layout raiz) */
 export function BarColorSync() {
+  // antes da pintura: a tela não aparece clara e depois escurece
+  useLayoutEffect(keepTheme, []);
   useEffect(() => {
     systemBar();
+    return followPhone();
   }, []);
   return null;
 }

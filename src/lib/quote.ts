@@ -4,6 +4,7 @@
  * (price-type.ts), que entra na sacola e vira um pedido comum.
  */
 import { isDiscreetStore } from "./cart-reminder-rules";
+import { cutText } from "./cut-text";
 import { money } from "./format";
 import type { StoreKind } from "./verticals";
 
@@ -43,9 +44,10 @@ export const QUOTE_STATUS_STORE: Record<QuoteStatus, string> = {
 };
 
 /**
- * A loja recebe pedido de orçamento? Prestador de serviço ou loja sem nada cadastrado. Nunca saúde
- * nem farmácia: texto livre com foto traria receita e dado de saúde. Salão e banho e tosa com todos
- * os preços fechados ficam só com o agendamento. `priceTypes`: os itens à venda agora.
+ * A loja recebe pedido de orçamento? Prestador de serviço ou loja sem nada cadastrado (com
+ * tudo esgotado não: ela vende produtos, só está sem agora). Nunca saúde nem farmácia: texto livre com
+ * foto traria receita e dado de saúde. Salão e banho e tosa com todos os preços fechados ficam só com o
+ * agendamento. `priceTypes`: os itens à venda agora.
  */
 export function acceptsQuotes(s: {
   kind: StoreKind;
@@ -55,9 +57,11 @@ export function acceptsQuotes(s: {
   catalogOnRequest: boolean;
   sellsVehicles: boolean;
   priceTypes: readonly (string | null | undefined)[];
+  /** tem produto cadastrado, à venda ou não */
+  hasProducts?: boolean;
 }): boolean {
   if (isDiscreetStore(s) || s.catalogOnRequest) return false;
-  if (s.priceTypes.length === 0) return !s.sellsVehicles;
+  if (s.priceTypes.length === 0) return !s.sellsVehicles && (s.kind === "service" || !s.hasProducts);
   if (s.kind !== "service") return false;
   const booked = s.serviceKind === "beauty" || s.serviceKind === "pet";
   return !booked || s.priceTypes.some((t) => t === "FROM" || t === "QUOTE");
@@ -85,7 +89,7 @@ const noLinks = (s: string) =>
     .replace(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S*/gi, "")
     .replace(/(?:[\p{L}\d-]+\.)+\p{L}{2,}\/\S*/gu, "")
     .replace(/([\p{L}\d-])\.(?=\p{L}{2})/gu, "$1. ");
-const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+const cut = (s: string, max: number) => (s.length > max ? `${cutText(s, max - 1).trimEnd()}…` : s);
 
 type MessageQuote = { id: string; storeName: string; customerName: string; text: string; wishDate: string; photos: number; origin: string };
 

@@ -1,16 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { OPEN_ORDER_STATUS } from "@/lib/constants";
 import { MAX_LIVE, recentDeviceOrders } from "@/lib/home-personal-rules";
 import { slotText } from "@/lib/preferred-slot";
-import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { useLocalStore } from "@/components/site/cart/local-store";
-import { myOrdersStore, trackingHref, type LocalOrder } from "@/components/site/cart/my-orders";
+import { myOrdersStore, trackingHref } from "@/components/site/cart/my-orders";
+import { aheadNow, followOrders, isOpenStatus, type OrdersNow } from "@/components/site/order-live";
 import { LiveOrderCard } from "./live-order-card";
-
-type Live = { order: LocalOrder; status: string; mode: string | null; leadTimeDays: number | null; scheduledSlot: string | null; service: boolean; tz: StoreZone };
-const open = new Set<string>(OPEN_ORDER_STATUS);
 
 /**
  * Sem login: pedidos deste aparelho das últimas 24 h que ainda estão em aberto.
@@ -18,7 +14,7 @@ const open = new Set<string>(OPEN_ORDER_STATUS);
  */
 export function DeviceLiveOrders({ className }: { className?: string }) {
   const all = useLocalStore(myOrdersStore);
-  const [live, setLive] = useState<Live[]>([]);
+  const [status, setStatus] = useState<OrdersNow>({});
   // a chave muda só quando a lista de pedidos recentes muda (não a cada render)
   const [now] = useState(() => Date.now());
   const recent = recentDeviceOrders(all, now);
@@ -26,25 +22,22 @@ export function DeviceLiveOrders({ className }: { className?: string }) {
 
   useEffect(() => {
     if (!key) return;
-    const ctrl = new AbortController();
-    const list = recentDeviceOrders(myOrdersStore.get(), now);
-    Promise.all(
-      list.map((o) =>
-        fetch(`/api/pedido/${o.id}?t=${encodeURIComponent(o.token)}`, { cache: "no-store", signal: ctrl.signal })
-          .then((r) => (r.ok ? (r.json() as Promise<{ status?: string; mode?: string | null; leadTimeDays?: number | null; scheduledSlot?: string | null; service?: boolean; tz?: StoreZone }>) : null))
-          .then((s) => (s?.status && open.has(s.status) ? { order: o, status: s.status, mode: s.mode ?? null, leadTimeDays: s.leadTimeDays ?? null, scheduledSlot: s.scheduledSlot ?? null, service: s.service ?? false, tz: s.tz ?? DEFAULT_ZONE } : null))
-          .catch(() => null),
-      ),
-    ).then((rows) => {
-      if (!ctrl.signal.aborted) setLive(rows.filter((r): r is Live => r !== null).slice(0, MAX_LIVE));
+    // espera todas as respostas: um cartão por vez empurraria a página duas vezes
+    return followOrders(recentDeviceOrders(myOrdersStore.get(), now), (map, done) => {
+      if (done) setStatus(map);
     });
-    return () => ctrl.abort();
   }, [key, now]);
 
+  const live = recent
+    .flatMap((order) => {
+      const s = status[order.id];
+      return s && isOpenStatus(s.status) ? [{ order, ...s }] : [];
+    })
+    .slice(0, MAX_LIVE);
   if (!live.length) return null;
   return (
     <div className={className}>
-      <div className="mx-auto grid max-w-xl gap-2.5">
+      <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-2.5">
         {live.map((l) => (
           <LiveOrderCard
             key={l.order.id}
@@ -55,7 +48,8 @@ export function DeviceLiveOrders({ className }: { className?: string }) {
             status={l.status}
             mode={l.mode}
             leadTimeDays={l.leadTimeDays}
-            scheduledWhen={slotText(l.scheduledSlot, undefined, { tz: l.tz }) || null}
+            scheduledWhen={slotText(l.scheduledSlot ?? l.bookedSlot, undefined, { tz: l.tz }) || null}
+            scheduledAhead={aheadNow(l)}
             service={l.service}
             href={trackingHref(l.order)}
           />

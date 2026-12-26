@@ -1,4 +1,4 @@
-import { isValidElement, type ComponentProps, type ReactNode } from "react";
+import { cloneElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const control =
@@ -16,7 +16,9 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 
 export function Select({ className, children, ...props }: ComponentProps<"select">) {
   return (
-    <select className={cn(control, "h-11 pr-10", className)} {...props}>
+    // a chave monta o campo de novo quando o valor salvo muda: um <select> já na tela ignora o
+    // defaultValue novo, e depois de salvar voltava a mostrar o valor antigo
+    <select key={props.defaultValue == null ? undefined : String(props.defaultValue)} className={cn(control, "h-11 pr-10", className)} {...props}>
       {children}
     </select>
   );
@@ -27,7 +29,7 @@ export function Label({ className, ...props }: ComponentProps<"label">) {
 }
 
 const SIMPLE = new Set<unknown>(["input", "select", "textarea", Input, Select, Textarea]);
-const isSimpleControl = (node: ReactNode) => isValidElement(node) && SIMPLE.has(node.type);
+const isSimpleControl = (node: ReactNode): node is ReactElement<{ "aria-invalid"?: boolean }> => isValidElement(node) && SIMPLE.has(node.type);
 
 /** Rótulo + controle + dica/erro */
 export function Field({
@@ -51,6 +53,8 @@ export function Field({
   ) : hint ? (
     <p className="text-xs text-fg-3">{hint}</p>
   ) : null;
+  // campo recusado: contorno vermelho, e o leitor de tela diz que está errado
+  const control = err && isSimpleControl(children) ? cloneElement(children, { "aria-invalid": true }) : children;
   // sem htmlFor e com um campo simples dentro, o rótulo envolve o campo: o leitor de tela anuncia o
   // nome do campo. Com grupos (botões, cores, switches) não: o rótulo acionaria o primeiro botão.
   if (label && !htmlFor && isSimpleControl(children))
@@ -58,7 +62,7 @@ export function Field({
       <div className={cn("grid gap-1.5", className)}>
         <label className="grid gap-1.5">
           <span className="text-[13px] font-medium text-fg-2">{label}</span>
-          {children}
+          {control}
         </label>
         {note}
       </div>
@@ -66,7 +70,7 @@ export function Field({
   return (
     <div className={cn("grid gap-1.5", className)}>
       {label && <Label htmlFor={htmlFor}>{label}</Label>}
-      {children}
+      {control}
       {note}
     </div>
   );

@@ -14,6 +14,8 @@ const PRODUCT_RULES: [RegExp, string][] = [
   [/batata|mandioca|porcao/, "🍟"],
   [/milkshake|shake/, "🥤"],
   [/refri|refrigerante|suco|caldo de cana/, "🧃"],
+  // água de beber (não a oxigenada nem a sanitária) e refrigerante vendido pela marca
+  [/\bagua$|\bagua (mineral|com gas|sem gas|[cs]\W+gas|tonica|de coco)|\bh2o\b|\btonica lata\b|\bcoca.?cola\b|\bguarana\b(?! em po)|\b(fanta|sprite|pepsi|schweppes|energetico|red.?bull)\b/, "🥤"],
   [/cerveja|chopp/, "🍺"],
   [/acai|cupuacu|copo da felicidade/, "🍇"],
   [/sorvete|gelato/, "🍦"],
@@ -75,6 +77,7 @@ const PRODUCT_RULES: [RegExp, string][] = [
   [/caderno|papelaria|escolar/, "📓"],
   [/consulta|avaliacao/, "📋"],
   [/combo/, "🍔"],
+  [/bebida/, "🥤"],
 ];
 
 const CATEGORY_EMOJI: Record<string, string> = {

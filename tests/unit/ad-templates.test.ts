@@ -40,6 +40,12 @@ describe("adTemplates: modelos prontos para o anúncio", () => {
     expect(q.ctaLabel).toBe("Ver loja");
   });
 
+  it("zero com tamanho pago mostra o tamanho mais barato; zero de verdade é grátis", () => {
+    const options = [{ min: 1, choices: [{ price: 1500 }, { price: 900 }] }];
+    expect(adTemplates(store, [p({ price: 0, options })], [])[0].title).toBe(`Bolo de pote a partir de ${money(900)}`);
+    expect(adTemplates(store, [p({ price: 0 })], [])[0].title).toBe("Bolo de pote grátis");
+  });
+
   it("nome longo: título cabe em 40 letras (sem preço se precisar)", () => {
     const [t] = adTemplates(store, [p({ name: "Torta holandesa de chocolate belga grande" })], []);
     expect(t.title.length).toBeLessThanOrEqual(40);
@@ -64,12 +70,12 @@ describe("adTemplates: modelos prontos para o anúncio", () => {
     expect(t).toMatchObject({ kind: "product", label: "Bolo de pote", imageUrl: null });
   });
 
-  it("cupom vira anúncio ligado ao cupom", () => {
+  it("cupom vira anúncio ligado ao cupom; o código não vai escrito no texto, que não muda se o cupom for pausado ou trocar de código", () => {
     const t = adTemplates(store, [], [{ id: "c1", code: "BEMVINDO", title: "10% no primeiro pedido" }]).find((x) => x.kind === "coupon");
     expect(t).toMatchObject({
       label: "Cupom BEMVINDO",
       title: "10% no primeiro pedido",
-      subtitle: "Use o código BEMVINDO no app",
+      subtitle: "Doces caseiros feitos todo dia",
       ctaLabel: "Pegar cupom",
       couponId: "c1",
       imageUrl: null,
@@ -79,7 +85,7 @@ describe("adTemplates: modelos prontos para o anúncio", () => {
   it("sempre há modelos de texto, mesmo sem produtos nem cupons", () => {
     const ts = adTemplates(store, [], []);
     expect(ts.map((t) => t.label)).toEqual(["Novidade", "Promoção da semana"]);
-    expect(ts[0].title).toBe("Novidade na Doceria da Ana");
+    expect(ts[0].title).toBe("Doceria da Ana tem novidade");
     for (const t of ts) {
       expect(t.title.length).toBeGreaterThanOrEqual(3);
       expect(t.title.length).toBeLessThanOrEqual(40);

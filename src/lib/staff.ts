@@ -162,8 +162,11 @@ export const listCouriers = (storeId: string) =>
     select: { id: true, name: true },
   });
 
-/** Escolhe (ou tira) quem leva o pedido. Só entrega em aberto e só entregador da mesma loja. */
-export async function assignCourier(storeId: string, orderId: string, courierId: string | null) {
+/**
+ * Escolhe (ou tira) quem leva o pedido. Só entrega em aberto e só entregador da mesma loja. Devolve se o
+ * pedido já foi aceito: antes disso, a entrega ainda não aparece para o entregador.
+ */
+export async function assignCourier(storeId: string, orderId: string, courierId: string | null): Promise<boolean> {
   if (courierId && !(await db.storeStaff.count({ where: { id: courierId, storeId, role: "COURIER", removedAt: null, userId: { not: null } } })))
     throw new OrderError("Este entregador não está mais na equipe.");
   const { count } = await db.order.updateMany({
@@ -171,6 +174,7 @@ export async function assignCourier(storeId: string, orderId: string, courierId:
     data: { courierId },
   });
   if (!count) throw new OrderError("Este pedido já foi finalizado.");
+  return (await db.order.count({ where: { id: orderId, status: "NEW" } })) === 0;
 }
 
 export type Delivery = {

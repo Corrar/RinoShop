@@ -1,6 +1,7 @@
 import { PRODUCT_DESCRIPTION_MAX } from "./multiline";
 import { parseMoney } from "@/lib/format";
 import { normalize } from "@/lib/utils";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 
 /** Linha pronta para virar produto (preços em centavos) */
 export type ImportRow = {
@@ -20,6 +21,9 @@ export type ImportResult = { rows: ImportRow[]; issues: ImportIssue[]; hasHeader
 
 export const IMPORT_MAX_ROWS = 500;
 
+/** Seção das linhas que vieram sem seção; o cliente lê esse nome na página da loja */
+export const importSection = (kind: StoreKind) => (catalogWord(kind) === "cardápio" ? "Cardápio" : "Catálogo");
+
 type Col = "name" | "price" | "promoPrice" | "description" | "section";
 const ALIASES: Record<Col, string[]> = {
   name: ["nome", "produto", "item", "nome do produto", "titulo", "name"],
@@ -30,6 +34,20 @@ const ALIASES: Record<Col, string[]> = {
 };
 /** Ordem usada quando a planilha não tem cabeçalho */
 const DEFAULT_ORDER: Col[] = ["name", "price", "description", "section", "promoPrice"];
+
+/**
+ * Texto do arquivo na codificação em que foi salvo. O Excel em português grava o CSV em Windows-1252 e o
+ * "Texto Unicode" em UTF-16; lidos como UTF-8, os acentos viravam lixo.
+ */
+export function decodeSheet(file: ArrayBuffer): string {
+  const bytes = new Uint8Array(file);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
 
 /** Detecta o separador: tab (colado do Excel/Sheets), ";" (CSV do Excel BR) ou "," */
 function delimiter(text: string): string {

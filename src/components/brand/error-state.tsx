@@ -6,6 +6,9 @@ import { RotateCcw } from "lucide-react";
 import { Emoji } from "./emoji";
 import { reportClientError } from "@/lib/report-error";
 
+/** o botão leva para a própria página que falhou: o link não troca de endereço, e o erro ficava na tela */
+export const alreadyThere = (homeHref: string, pathname: string) => homeHref === pathname;
+
 /**
  * Tela de erro amigável (usada pelos error.tsx). Nunca mostra detalhes técnicos —
  * só um código curto para o suporte achar o erro nos logs do servidor.
@@ -60,6 +63,13 @@ export function ErrorState({
         </button>
         <Link
           href={homeHref}
+          onClick={(e) => {
+            if (!alreadyThere(homeHref, window.location.pathname)) return;
+            e.preventDefault();
+            // sem internet, recarregar trocaria este aviso pela tela do navegador
+            if (navigator.onLine === false) retry();
+            else window.location.reload();
+          }}
           className="inline-flex h-11 items-center rounded-[8px] px-5 text-[14px] font-semibold text-coral transition-colors hover:bg-coral-soft"
         >
           {homeLabel}

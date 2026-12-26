@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Printer } from "lucide-react";
 import type { BoardOrder } from "@/lib/orders";
 import { orderNumber } from "@/lib/constants";
@@ -11,7 +11,8 @@ import { waitingToPrint } from "@/lib/printer/auto";
 import { useLocalStore } from "@/components/site/cart/local-store";
 import { hasCopies } from "@/lib/printer/ticket";
 import { toast } from "@/components/ui/toast";
-import { choosePrinter, usePrinter } from "./device";
+import { choosePrinter, usePrinter, whenFree } from "./device";
+import { openHere } from "./open-here";
 import { markPrinted, onOrders, printOrder, printerStores } from "./state";
 
 const POLL_MS = 10_000;
@@ -24,13 +25,14 @@ type WakeLock = { release(): Promise<void> };
  * Impressão automática, em qualquer tela do painel. No quadro de pedidos usa a lista que ele já
  * busca; nas outras telas consulta sozinha (resposta pequena quando nada mudou). Só marca como
  * impresso depois de a impressora receber tudo: se ela estiver desligada, o pedido espera. Se parou
- * no meio, não repete sozinho (sairia em dobro): pergunta para a loja.
+ * no meio, ou a página recarregou no meio, não repete sozinho (sairia em dobro): pergunta para a loja.
  */
 export function AutoPrint({ slug, storeName, service, team }: { slug: string; storeName: string; service: boolean; team?: string }) {
   const stores = printerStores(slug);
   const auto = useLocalStore(stores.auto);
   const half = useLocalStore(stores.half);
   const printer = usePrinter();
+  const router = useRouter();
   const pathname = usePathname();
   const onBoard = pathname === (team ? `/equipe/${team}` : "/painel/pedidos");
   const orders = useRef<BoardOrder[]>([]);
@@ -38,6 +40,11 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
   const [waiting, setWaiting] = useState<string[]>([]);
   const [stuck, setStuck] = useState<BoardOrder[]>([]);
   const [failed, setFailed] = useState(false);
+
+  // o que está saindo agora também está na lista de pela metade: só conta quem sobrou nela com a impressora livre
+  const checkStuck = useCallback(() => {
+    whenFree(() => setStuck(orders.current.filter((o) => printerStores(slug).half.get().includes(o.id)))).catch(() => {});
+  }, [slug]);
 
   const run = useCallback(async () => {
     const s = printerStores(slug);
@@ -60,9 +67,13 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
       const list = pending();
       if (!list.length) setFailed(false);
       setWaiting(list.map((o) => orderNumber(o.number)));
-      setStuck(orders.current.filter((o) => s.half.get().includes(o.id)));
+      checkStuck();
     }
-  }, [slug, storeName, service]);
+  }, [slug, storeName, service, checkStuck]);
+
+  useEffect(() => {
+    if (auto.on) checkStuck();
+  }, [auto.on, half, checkStuck]);
 
   useEffect(
     () =>
@@ -113,6 +124,9 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
     return () => window.clearInterval(id);
   }, [auto.on, left, run]);
 
+  // vale também com a automática desligada: o botão Imprimir usa a mesma impressora
+  useEffect(() => ("serviceWorker" in navigator ? openHere((path) => router.push(path)) : undefined), [router]);
+
   // tela apagada = o Android para o painel e nada imprime
   useEffect(() => {
     const wake = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLock> } }).wakeLock;
@@ -145,7 +159,7 @@ export function AutoPrint({ slug, storeName, service, team }: { slug: string; st
   return (
     <>
       {unknown.map((o) => (
-        <Notice key={o.id} title={`O pedido ${orderNumber(o.number)} pode ter saído pela metade`} text="A impressora parou no meio. Confira o papel.">
+        <Notice key={o.id} title={`O pedido ${orderNumber(o.number)} pode ter saído pela metade`} text="A impressão parou no meio. Confira o papel.">
           <button
             type="button"
             onClick={() => {

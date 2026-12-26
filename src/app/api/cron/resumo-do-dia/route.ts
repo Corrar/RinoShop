@@ -20,11 +20,12 @@ export async function GET(req: Request) {
   const auth = req.headers.get("authorization") ?? "";
   if (!secret || !timingSafeEqual(digest(auth), digest(`Bearer ${secret}`)))
     return NextResponse.json({ ok: false }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  const started = Date.now();
   const quotes = await remindUnansweredQuotes().catch((e) => {
     console.error("cron: orçamentos sem resposta", e);
     return 0;
   });
-  // folga para o banco e a resposta
-  const result = await sendDailySummaries({ budgetMs: (maxDuration - 40) * 1000 });
+  // folga para o banco e a resposta; o tempo dos orçamentos sai da conta
+  const result = await sendDailySummaries({ budgetMs: (maxDuration - 20) * 1000 - (Date.now() - started) });
   return NextResponse.json({ ok: true, ...result, quotes }, { headers: { "Cache-Control": "no-store" } });
 }

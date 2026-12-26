@@ -6,7 +6,7 @@ import { STOPWORDS, SYNONYMS, stem, tokenize } from "./search-text";
  * Para ninguém conseguir pôr palavrão, ofensa ou golpe ali, um termo só vira popular quando:
  * - várias pessoas diferentes buscaram (a consulta no banco já conta visitantes distintos);
  * - não é ruído (search-noise) nem está na lista de bloqueio abaixo;
- * - TODAS as palavras existem no catálogo de hoje (antes bastava uma: "pizza <ofensa>" passava);
+ * - TODAS as palavras existem hoje nas lojas da cidade (antes bastava uma: "pizza <ofensa>" passava);
  * - o admin não escondeu o termo (tabela HiddenSearchTerm).
  */
 
@@ -60,6 +60,16 @@ export function pickPopular(rows: PopularRow[], vocab: Set<string>, hidden: Set<
     )
     .slice(0, limit)
     .map((r) => ({ normalized: r.normalized, count: Number(r.people) }));
+}
+
+/** "Em alta" de várias cidades numa lista só (admin): soma as pessoas de cada termo */
+export function mergePopular<T extends { normalized: string; count: number }>(lists: T[][]): T[] {
+  const all = new Map<string, T>();
+  for (const p of lists.flat()) {
+    const same = all.get(p.normalized);
+    all.set(p.normalized, same ? { ...same, count: same.count + p.count } : p);
+  }
+  return [...all.values()].sort((a, b) => b.count - a.count);
 }
 
 /** Robôs e prévias de link (WhatsApp, Facebook…) */

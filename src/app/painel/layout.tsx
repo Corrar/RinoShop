@@ -1,4 +1,3 @@
-import { storeZone } from "@/lib/store-zone";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -28,14 +27,15 @@ import type { ReactNode } from "react";
 import { AppShell, ShellUser, type ShellNavGroup } from "@/components/shell/app-shell";
 import { requireMerchant } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { STORE_STATUS_LABEL, type StoreStatus } from "@/lib/constants";
-import { openState } from "@/lib/hours";
+import { panelStatusNow } from "@/lib/panel-status";
+import { publicStoreHref } from "@/lib/store-live";
 import { cn, whatsappLink } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { INSTAGRAM } from "@/lib/email-template";
 import { StoreCover, StoreLogo } from "@/components/brand/store-visuals";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { whatsappOpenFor } from "@/lib/whatsapp/config";
+import { DeviceAccount } from "@/components/site/cart/customer-seed";
 import { OrderAlert } from "@/components/painel/order-alert";
 import { AutoPrint } from "@/components/painel/printer/auto-print";
 import { countNewOrders } from "@/lib/orders";
@@ -52,12 +52,13 @@ export const metadata: Metadata = {
 
 export default async function PainelLayout({ children }: LayoutProps<"/painel">) {
   const { user, store } = await requireMerchant();
-  const [unanswered, pendingPayments, newOrders, quotes, settings] = await Promise.all([
+  const [unanswered, pendingPayments, newOrders, quotes, settings, takesOrders] = await Promise.all([
     db.review.count({ where: { storeId: store.id, reply: null, comment: { not: "" }, hiddenAt: null } }),
     db.promotion.count({ where: { storeId: store.id, status: "PENDING_PAYMENT" } }),
     countNewOrders(store.id),
     getQuoteDesk(store.id),
     getSettings(),
+    store.sellsVehicles ? db.product.findFirst({ where: { storeId: store.id }, select: { id: true } }).then(Boolean) : true,
   ]);
   // o selo de Pedidos soma os orçamentos sem resposta, que ficam numa aba dele
   const ordersBadge = newOrders + quotes.newQuotes || undefined;
@@ -168,36 +169,31 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
   const leave = { href: "/", label: "Usar como cliente", description: "Ver lojas, fazer pedidos e usar cupons", icon: <ShoppingBag /> };
 
   // cartão da loja no topo do menu: identidade, status de agora e atalho para a vitrine
-  const hours = openState(store.openingHours, undefined, storeZone(store.state));
-  const live = store.status === "ACTIVE";
-  const status = !live
-    ? { tone: "bg-amber", text: "text-fg-2", label: STORE_STATUS_LABEL[store.status as StoreStatus] ?? store.status }
-    : hours.open
-      ? { tone: "bg-mint", text: "text-mint", label: `Aberta agora · ${hours.label.replace("Aberto ", "")}` }
-      : { tone: "bg-fg-3", text: "text-fg-2", label: `Fechada · ${hours.label.replace(/^Abre /, "abre ")}` };
-  // na barra lateral (estreita) o status cabe numa linha só
-  const statusShort = { ...status, short: status.label.replace("Aberta agora · ", "Aberta · ") };
+  const status = panelStatusNow(store, takesOrders);
+  const publicHref = publicStoreHref(store);
   const top = (
     <div className="mx-1 shrink-0 overflow-hidden rounded-[18px] bg-card shadow-float">
       <Link href="/painel/loja" className="group flex items-center gap-2.5 p-3 pb-2.5 transition-colors hover:bg-hover">
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={40} />
-        <span className="grid min-w-0 flex-1 gap-1 leading-tight">
+        <span className="grid grid-cols-[minmax(0,1fr)] min-w-0 flex-1 gap-1 leading-tight">
           <b className="truncate text-[14px] font-semibold text-ink">{store.name}</b>
           <small className={cn("flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium leading-snug", status.text)}>
             <i className={cn("size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
-            <span className="truncate">{statusShort.short}</span>
+            <span className="truncate">{status.short}</span>
           </small>
         </span>
         <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
       </Link>
-      <Link
-        href={`/loja/${store.slug}`}
-        target="_blank"
-        className="flex h-9 items-center justify-between border-t border-line px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
-      >
-        Ver minha loja no app
-        <ArrowUpRight className="size-3.5" />
-      </Link>
+      {publicHref && (
+        <Link
+          href={publicHref}
+          target="_blank"
+          className="flex h-9 items-center justify-between border-t border-line px-3 text-[12.5px] font-medium text-fg-2 transition-colors hover:bg-hover hover:text-ink"
+        >
+          Ver minha loja no app
+          <ArrowUpRight className="size-3.5" />
+        </Link>
+      )}
       <Link
         href={leave.href}
         title={leave.description}
@@ -235,7 +231,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
     <div className="flex min-w-0 flex-1 items-center gap-2">
       <Link href="/painel/loja" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full py-1 pr-2 active:opacity-70">
         <StoreLogo name={store.name} logoUrl={store.logoUrl} color={store.brandColor} size={36} />
-        <span className="grid min-w-0 leading-tight">
+        <span className="grid grid-cols-[minmax(0,1fr)] min-w-0 leading-tight">
           <b className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{store.name}</b>
           <small className={cn("flex items-center gap-1.5 truncate text-[12px] font-medium", status.text)}>
             <i className={cn("size-1.5 shrink-0 rounded-full", status.tone)} aria-hidden />
@@ -243,14 +239,16 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
           </small>
         </span>
       </Link>
-      <Link
-        href={`/loja/${store.slug}`}
-        target="_blank"
-        aria-label="Ver minha loja no app"
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
-      >
-        <ArrowUpRight className="size-[18px]" />
-      </Link>
+      {publicHref && (
+        <Link
+          href={publicHref}
+          target="_blank"
+          aria-label="Ver minha loja no app"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/.06)] active:scale-95"
+        >
+          <ArrowUpRight className="size-[18px]" />
+        </Link>
+      )}
     </div>
   );
 
@@ -278,6 +276,7 @@ export default async function PainelLayout({ children }: LayoutProps<"/painel">)
       logoHref="/painel"
     >
       <OrderAlert initialCount={newOrders} slug={store.slug} lastNumber={store.orderSeq} quotes={quotes} pause={pauseKey(acceptingNow(store), store.pausedUntil?.toISOString() ?? null)} />
+      <DeviceAccount user={{ id: user.id, name: user.name, phone: user.phone }} />
       <AutoPrint slug={store.slug} storeName={store.name} service={isService} />
       {children}
     </AppShell>

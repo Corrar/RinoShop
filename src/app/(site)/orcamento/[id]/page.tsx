@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { pushPublicKey } from "@/lib/push";
 import { getTrackedQuote, quoteSnapshot } from "@/lib/quotes";
 import { siteUrl } from "@/lib/site";
+import { storeZone } from "@/lib/store-zone";
 import { QuoteTracker } from "@/components/site/quote/quote-tracker";
 
 // sem loja nem texto: o link pode ser colado numa conversa e virar prévia
@@ -43,6 +44,7 @@ export default async function QuoteTrackingPage({ params, searchParams }: PagePr
             name: store.name,
             logoUrl: store.logoUrl,
             brandColor: store.brandColor,
+            tz: storeZone(store.state),
             href: storeOpen ? `/loja/${store.slug}` : null,
             whatsapp: storeGone ? null : store.whatsapp,
             phone: storeGone ? null : store.phone,

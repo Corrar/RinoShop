@@ -1,5 +1,6 @@
 "use client";
 
+import { contactRate } from "@/lib/kpi";
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CHART } from "./ui";
 
@@ -35,8 +36,8 @@ function TooltipBox({
         <b className="ml-auto pl-4 font-semibold text-ink tabular-nums">{contacts}</b>
       </div>
       {views > 0 && (
-        <div className="mt-2 border-t border-line pt-2 text-[11.5px] font-medium text-[#2e7d4f]">
-          {Math.round((contacts / views) * 100)}% das visitas viraram contato
+        <div className="mt-2 border-t border-line pt-2 text-[11.5px] font-medium text-mint-deep">
+          {Math.round(contactRate(contacts, views) * 100)}% das visitas viraram contato
         </div>
       )}
     </div>

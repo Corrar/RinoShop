@@ -11,6 +11,7 @@ import { PushToggle, type PushActions } from "@/components/site/push-toggle";
 import { date } from "@/lib/format";
 import { isOpenQuote, QUOTE_STATUS_LABEL, quoteAcceptedMessage, quotePriceText, quoteRequestMessage, type QuoteSnapshot, type QuoteStatus } from "@/lib/quote";
 import { runAction } from "@/lib/safe-action";
+import { DEFAULT_ZONE, type StoreZone } from "@/lib/store-zone";
 import { cn, onlyDigits, whatsappLink } from "@/lib/utils";
 import { newest, readQuote, startLive } from "./quote-live";
 
@@ -36,6 +37,8 @@ export type QuoteView = {
     phone: string | null;
     /** a loja saiu do Vitraa */
     gone: boolean;
+    /** fuso da cidade da loja */
+    tz?: StoreZone;
   };
 };
 
@@ -162,7 +165,7 @@ export function QuoteTracker({
         <div className="min-w-0 flex-1">
           <p className="text-[12.5px] sm:text-[13px] font-medium text-fg-2">Pedido de orçamento</p>
           <h1 className="truncate text-[18px] sm:text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[26px]">{store.name}</h1>
-          <p className="text-[12.5px] sm:text-[13px] text-fg-2">Enviado em {date(quote.createdAt, { day: "numeric", month: "long" })}</p>
+          <p className="text-[12.5px] sm:text-[13px] text-fg-2">Enviado em {date(quote.createdAt, { day: "numeric", month: "long", timeZone: store.tz ?? DEFAULT_ZONE })}</p>
         </div>
       </header>
 

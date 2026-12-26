@@ -7,6 +7,7 @@ import { Loader2, Minus, Plus, X } from "lucide-react";
 import { CROP_PRESETS, MAX_ZOOM, clampCrop, frameOf, imageBox, zoomFloor, zoomTo, type CropKind, type CropState, type Fill, type Size } from "@/lib/image-crop";
 import { BLUR_SHADE, paintBlurThumb, renderFramed } from "@/lib/image-render";
 import { cn } from "@/lib/utils";
+import { useBackToClose } from "./use-back-to-close";
 import { useModal } from "./use-modal";
 
 /** xadrez de "fundo transparente": o que fica vazio sai transparente no arquivo */
@@ -57,6 +58,7 @@ export function ImageCropDialog({
 
   // foco na foto ao abrir, Tab preso na janela, Esc fecha, foco volta ao fechar
   useModal(dialogRef, onCancel, busy, frameRef);
+  useBackToClose(true, onCancel, { busy });
 
   const move = (dx: number, dy: number) => img && !busy && setState((s) => clampCrop(img, frame, { ...s, x: s.x + dx, y: s.y + dy }, round, safe));
   const zoom = (to: (z: number) => number) => img && !busy && setState((s) => zoomTo(img, frame, s, to(s.zoom), round, safe));

@@ -8,7 +8,8 @@ import { getStoreLimits } from "@/lib/billing";
 import { productPhotoEnabled } from "@/lib/product-photo/enabled";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
-import { priceText } from "@/lib/price-type";
+import { parseOptionGroups } from "@/lib/cart";
+import { priceText, shownPrice } from "@/lib/price-type";
 import { cn, normalize } from "@/lib/utils";
 import { productEmoji } from "@/lib/visuals";
 import { ItemArt } from "@/components/site/item-art";
@@ -16,22 +17,16 @@ import { AvailabilityToggle } from "@/components/painel/availability-toggle";
 import { TagPill } from "@/app/(site)/perfil/parts";
 import { LimitMeter, SavedToast } from "@/components/painel/limit-meter";
 import { addSuggestedServices, toggleProductAvailable } from "./actions";
+import { productSaved } from "./saved";
 import { SuggestedServices } from "@/components/painel/suggested-services";
 import { cleanServiceKind, defaultServiceKind, serviceKindLabel, serviceSuggestions } from "@/lib/service-kinds";
-import { storeKindOf } from "@/lib/verticals";
+import { sectionIds } from "@/lib/section-ids";
+import { catalogWord, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { parseComboItems, saleView, type SaleView } from "@/lib/combo";
 import { saleText } from "@/lib/sale-hours";
 import { groupBySection } from "@/lib/menu-order";
 
 export const metadata: Metadata = { title: "Produtos" };
-
-const SAVED: Record<string, string> = {
-  novo: "Produto cadastrado! Ele já aparece na sua página.",
-  editado: "Produto atualizado.",
-  removido: "Produto excluído.",
-  fotos: "Pronto: todos os produtos estão com foto.",
-  ordem: "Cardápio salvo: ordem, seções e destaques. A sua página já mostra assim.",
-};
 
 type Product = Awaited<ReturnType<typeof db.product.findMany>>[number] & { stockAlerts: { id: string }[] };
 
@@ -74,6 +69,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
   );
 
   const sections = new Map<string, Product[]>(groupBySection(shown).map((g) => [g.section, g.items]));
+  const ids = sectionIds([...sections.keys()], "secao-");
   const noPhoto = products.filter((p) => !p.imageUrl);
 
   const href = (filtro: string, busca = q) => {
@@ -93,7 +89,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           <p className="text-[13.5px] font-medium text-fg-3">Catálogo</p>
           <h1 className="mt-1 text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[38px]">Produtos</h1>
           <p className="mt-2 text-[15px] leading-snug text-fg-2">
-            O que você vende, com preço e foto. Organize por seções, como num cardápio.
+            O que você vende, com preço e foto. {storeKind === "food" ? "Organize por seções, como num cardápio." : "Organize por seções, para o cliente achar rápido."}
           </p>
         </div>
         {reached ? (
@@ -120,7 +116,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
             {productPhotoEnabled() && (
               <Link href="/painel/produtos/foto" className={btn("line")}>
                 <ScanText />
-                Ler cardápio
+                {storeKind === "food" ? "Ler cardápio" : "Ler tabela"}
               </Link>
             )}
             <Link href="/painel/produtos/importar" className={btn("line")}>
@@ -135,7 +131,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
         )}
       </header>
 
-      <SavedToast message={SAVED[String(sp.salvo)]} />
+      <SavedToast message={productSaved(sp.salvo, store.status, storeKind)} />
 
       {products.length > 0 && (
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-[28px] bg-line shadow-float" aria-label="Resumo do catálogo">
@@ -154,7 +150,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
       {store.catalogOnRequest && products.length > 0 && <OnRequestNote withOffers />}
 
       {products.length === 0 ? (
-        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled()} />
+        store.catalogOnRequest ? <OnRequestNote withOffers={false} /> : <EmptyCatalog photoOn={productPhotoEnabled()} kind={storeKind} />
       ) : (
         <>
           {/* busca + filtros com contagem */}
@@ -227,10 +223,10 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
           {/* atalhos para as seções */}
           {sections.size > 1 && (
             <nav aria-label="Seções do catálogo" className="no-scrollbar -mx-4 -mb-2 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-              {[...sections.entries()].map(([section, items]) => (
+              {[...sections.entries()].map(([section, items], i) => (
                 <a
                   key={section}
-                  href={`#secao-${slugify(section)}`}
+                  href={`#${ids[i]}`}
                   className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3 text-[13px] font-semibold text-fg-2 transition-colors hover:border-ink hover:text-ink"
                 >
                   {section}
@@ -254,8 +250,8 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/painel/
               </Link>
             </div>
           ) : (
-            [...sections.entries()].map(([section, items]) => (
-              <section key={section} id={`secao-${slugify(section)}`} className="grid scroll-mt-20 gap-3">
+            [...sections.entries()].map(([section, items], i) => (
+              <section key={section} id={ids[i]} className="grid scroll-mt-20 gap-3">
                 <h2 className="flex items-baseline gap-2 px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
                   {section}
                   <span className="text-[14px] font-medium text-fg-3 tabular-nums">{items.length}</span>
@@ -307,8 +303,10 @@ function Stat({ label, value, alert, href }: { label: string; value: number; ale
 
 function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleView; emoji: string }) {
   const combo = parseComboItems(p.comboItems).length > 0;
-  const promo = p.promoPrice != null && p.promoPrice < p.price;
-  const off = promo ? Math.round((1 - p.promoPrice! / p.price) * 100) : 0;
+  // o mesmo preço que o cliente lê: zero com o tamanho pago mostra o tamanho mais barato
+  const price = shownPrice({ ...p, options: parseOptionGroups(p.options) });
+  const promo = price.promoPrice != null && price.promoPrice < price.price;
+  const off = promo ? Math.round((1 - price.promoPrice! / price.price) * 100) : 0;
   return (
     <li className="flex items-center gap-2 py-3.5">
       <Link href={`/painel/produtos/${p.id}`} className="group flex min-w-0 flex-1 items-center gap-3.5">
@@ -320,19 +318,19 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
           rounded="rounded-[16px]"
           className="size-[68px]"
         />
-        <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
           <span className={cn("line-clamp-2 text-[15.5px] font-semibold leading-snug tracking-[-0.01em]", p.available ? "text-ink" : "text-fg-2")}>
             {p.name}
           </span>
           <span className="flex flex-wrap items-baseline gap-x-1.5 text-[14px]">
             {promo ? (
               <>
-                <b className="font-semibold text-ink">{money(p.promoPrice!)}</b>
-                <s className="text-[12.5px] text-fg-3">{money(p.price)}</s>
-                <span className="text-[12.5px] font-semibold text-[#2e7d4f]">-{off}%</span>
+                <b className="font-semibold text-ink">{money(price.promoPrice!)}</b>
+                <s className="text-[12.5px] text-fg-3">{money(price.price)}</s>
+                <span className="text-[12.5px] font-semibold text-mint-deep">-{off}%</span>
               </>
             ) : (
-              <b className="font-semibold text-ink">{priceText(p)}</b>
+              <b className="font-semibold text-ink">{priceText(price)}</b>
             )}
           </span>
           {(p.featured || !p.available || p.stock != null || p.leadTimeDays != null || combo || sale.windows.length > 0) && (
@@ -343,9 +341,10 @@ function ProductRow({ product: p, sale, emoji }: { product: Product; sale: SaleV
               {/* à venda aqui, mas o cliente vê esgotado: um dos itens acabou ou não pode mais entrar */}
               {combo && p.available && !sale.available && <TagPill size="sm" muted>Falta item do combo</TagPill>}
               {sale.windows.length > 0 && (
-                <TagPill size="sm" muted>
+                // texto comprido quebra dentro do cartão: a TagPill é de uma linha só
+                <span className="inline-flex max-w-full items-center rounded-[12px] border-[1.5px] border-line-2 px-2.5 py-[3px] text-[11.5px] font-semibold leading-[15px] text-fg-2">
                   Só {saleText(sale.windows)}
-                </TagPill>
+                </span>
               )}
               {p.leadTimeDays != null && (
                 <TagPill size="sm" muted>
@@ -397,13 +396,13 @@ function OnRequestNote({ withOffers }: { withOffers: boolean }) {
   );
 }
 
-function EmptyCatalog({ photoOn }: { photoOn: boolean }) {
+function EmptyCatalog({ photoOn, kind }: { photoOn: boolean; kind: StoreKind }) {
   return (
     <section className={cn(SURFACE, "grid justify-items-center gap-1.5 px-6 py-12 text-center")}>
       <span className="grid size-14 place-items-center rounded-full border-[1.5px] border-ink text-ink">
         <Plus className="size-6" />
       </span>
-      <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Monte seu cardápio</p>
+      <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Monte seu {catalogWord(kind)}</p>
       <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
         Cadastre seus produtos mais vendidos com foto e preço. Lojas com produtos recebem bem mais contatos.
       </p>
@@ -413,7 +412,7 @@ function EmptyCatalog({ photoOn }: { photoOn: boolean }) {
         </Link>
         {photoOn && (
           <Link href="/painel/produtos/foto" className={btn("line")}>
-            <ScanText /> Ler cardápio por foto
+            <ScanText /> {kind === "food" ? "Ler cardápio por foto" : "Ler tabela por foto"}
           </Link>
         )}
         <Link href="/painel/produtos/importar" className={btn("line")}>
@@ -422,8 +421,4 @@ function EmptyCatalog({ photoOn }: { photoOn: boolean }) {
       </div>
     </section>
   );
-}
-
-function slugify(s: string) {
-  return normalize(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "secao";
 }

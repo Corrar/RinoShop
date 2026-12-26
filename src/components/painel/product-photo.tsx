@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Camera, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import { Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { failureMessage } from "@/lib/safe-action";
-import { mergeRows, readPhotos, repeatedNames, rowIssue, shrinkPhoto } from "@/lib/product-photo/client";
+import { mergeRows, readPhotos, repeatedKeys, rowIssue, shrinkPhoto } from "@/lib/product-photo/client";
+import { keepsFrom, nameIndex, placeKey, spotText } from "@/lib/product-photo/names";
 import type { PhotoRow } from "@/lib/product-photo/rows";
-import { cn, normalize } from "@/lib/utils";
+import { importSection } from "@/lib/product-import";
+import { cn } from "@/lib/utils";
+import { catalogWord, type StoreKind } from "@/lib/verticals";
 import { groupRows, type HeldRow } from "./photo-groups";
 
 type State = { ok: boolean; message: string } | null;
@@ -24,12 +30,17 @@ const FAIL = "Não consegui ler agora. Tente de novo ou use a planilha.";
 
 export function ProductPhoto({
   action,
-  existingNames,
+  existing,
   maxProducts,
+  storeSlug,
+  kind,
 }: {
   action: (rows: PhotoRow[]) => Promise<State>;
-  existingNames: string[];
+  /** produtos que a loja já tem */
+  existing: { id: string; name: string; section: string; price: number; priceType: string }[];
   maxProducts: number | null;
+  storeSlug: string;
+  kind: StoreKind;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("pick");
@@ -40,22 +51,34 @@ export function ProductPhoto({
   const [pending, start] = useTransition();
   const input = useRef<HTMLInputElement>(null);
   const reading = useRef<AbortController | null>(null);
-  const batch = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   // saiu da tela no meio da leitura: para a chamada (e o gasto) no servidor
   useEffect(() => () => reading.current?.abort(), []);
 
-  const existing = useMemo(() => new Set(existingNames.map(normalize)), [existingNames]);
-  const updates = rows.filter((r) => existing.has(normalize(r.name))).length;
+  // a lista corrigida fica no aparelho: o voltar do celular sai sem perguntar, e a câmera pode fechar a aba
+  const [answer, setAnswer] = useState<{ ok: boolean } | null>(null);
+  const draft = useFormDraft(
+    `ler-cardapio:${storeSlug}`,
+    { rows },
+    { rows: [] },
+    { rows: (v) => (setRows(v), setStep(v.length ? "review" : "pick")) },
+    answer,
+  );
+  useUnsavedGuard(rows.length > 0 && !pending);
+
+  // o que salvar vai fazer com cada linha: a mesma regra do servidor
+  const index = useMemo(() => nameIndex(existing), [existing]);
+  const spots = useMemo(() => new Map(rows.map((r) => [r.key, index.place(r)])), [rows, index]);
+  const updates = [...spots.values()].filter((s) => s.match).length;
   const creates = rows.length - updates;
-  const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existingNames.length);
+  const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existing.length);
   const over = Math.max(0, creates - room);
-  const repeated = useMemo(() => repeatedNames(rows), [rows]);
-  const issueOf = (r: PhotoRow) => rowIssue(r) ?? (repeated.has(normalize(r.name)) ? "Nome repetido" : null);
+  const repeated = useMemo(() => repeatedKeys([...spots.values()].map(placeKey)), [spots]);
+  const issueOf = (r: PhotoRow) => rowIssue(r) ?? (repeated.has(placeKey(spots.get(r.key)!)) ? "Nome repetido" : null);
   const issues = rows.filter((r) => issueOf(r)).length;
   // linha com o campo Seção em edição: só troca de grupo quando a pessoa sai dela
   const [held, setHeld] = useState<HeldRow>(null);
-  const groups = useMemo(() => groupRows(rows, held), [rows, held]);
+  const groups = useMemo(() => groupRows(rows, held, importSection(kind)), [rows, held, kind]);
 
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -91,8 +114,7 @@ export function ProductPhoto({
     clearTimeout(timer);
     reading.current = null;
     if ("items" in r && (r.items.length || rows.length)) {
-      batch.current += 1;
-      setRows((cur) => mergeRows(cur, r.items, batch.current));
+      setRows((cur) => mergeRows(cur, r.items));
       setPhotos([]);
       setNotice(
         [
@@ -118,22 +140,26 @@ export function ProductPhoto({
   };
   const remove = (key: string) => setRows((list) => list.filter((r) => r.key !== key));
 
-  const save = () =>
+  const save = () => {
+    draft.clear();
     start(async () => {
+      let r: State;
       try {
-        const r = await action(rows);
-        setState(r);
-        if (r?.ok) {
-          setStep("done");
-          setPhotos([]);
-          setRows([]);
-          setNotice(null);
-          router.refresh();
-        }
+        r = await action(rows);
       } catch (e) {
-        setState({ ok: false, message: failureMessage(e) });
+        r = { ok: false, message: failureMessage(e) };
+      }
+      setState(r);
+      setAnswer({ ok: r?.ok === true });
+      if (r?.ok) {
+        setStep("done");
+        setPhotos([]);
+        setRows([]);
+        setNotice(null);
+        router.refresh();
       }
     });
+  };
 
   if (step === "done")
     return (
@@ -183,6 +209,11 @@ export function ProductPhoto({
     );
     return (
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+        {draft.restored && (
+          <div className="lg:col-span-2">
+            <DraftNotice show title="Lista recuperada" onDiscard={() => (setState(null), setNotice(null), draft.discard())} />
+          </div>
+        )}
         <Card className="lg:sticky lg:top-6 lg:order-2">
           <CardBody className="grid gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -192,11 +223,11 @@ export function ProductPhoto({
               </span>
             </div>
             <p className="text-[13px] leading-relaxed text-fg-2">
-              Corrija o que a leitura errou e remova o que não quer cadastrar. Linhas em amarelo merecem uma olhada. Produto com nome
-              igual a um que você já tem é atualizado, sem duplicar.
+              Corrija o que a leitura errou e remova o que não quer cadastrar. Linhas em amarelo merecem uma olhada. Se você já tem o
+              produto, a linha avisa e ele é atualizado, sem duplicar. Se for outro produto, mude o nome.
             </p>
             {notice && (
-              <p className="flex gap-2 rounded-[14px] bg-[#FFF8E6] p-3 text-[12.5px] leading-relaxed text-ink">
+              <p className="flex gap-2 rounded-[14px] bg-amber-soft p-3 text-[12.5px] leading-relaxed text-ink">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber" />
                 {notice}
               </p>
@@ -226,7 +257,8 @@ export function ProductPhoto({
               </h3>
               {list.map((r) => {
                 const issue = issueOf(r);
-                const upd = existing.has(normalize(r.name));
+                const spot = spots.get(r.key)!;
+                const what = issue ? null : spotText(r, spot);
                 return (
                   <div
                     key={r.key}
@@ -235,8 +267,8 @@ export function ProductPhoto({
                       if (!e.currentTarget.contains(e.relatedTarget)) setHeld(null);
                     }}
                     className={cn(
-                      "grid gap-2 rounded-[18px] border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_150px_170px_44px] sm:items-center",
-                      issue ? "border-coral/60" : r.unsure ? "border-amber/50 bg-[#FFF8E6]" : "border-line",
+                      "grid gap-2 rounded-[18px] border p-3 sm:grid-cols-[minmax(0,1fr)_150px_170px_44px] sm:items-center",
+                      issue ? "border-coral/60 bg-card" : r.unsure ? "border-amber/50 bg-amber-soft" : "border-line bg-card",
                     )}
                   >
                     <div className="flex items-start gap-2 sm:contents">
@@ -258,7 +290,7 @@ export function ProductPhoto({
                     </div>
                     <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 sm:contents">
                       <label className="flex h-11 items-center gap-1.5 rounded-[12px] border border-line-2 bg-card px-3 focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/[.06]">
-                        <span className="shrink-0 text-[12.5px] text-fg-3">{r.priceType === "FROM" ? "a partir de" : "R$"}</span>
+                        <span className="shrink-0 text-[12.5px] text-fg-3">{keepsFrom(r.priceType, spot.match?.priceType) ? "a partir de" : "R$"}</span>
                         <input
                           aria-label="Preço"
                           inputMode="decimal"
@@ -284,7 +316,7 @@ export function ProductPhoto({
                       onChange={(e) => update(r.key, { description: e.target.value })}
                       className="sm:col-span-3"
                     />
-                    {(issue || r.unsure || upd) && (
+                    {(issue || r.unsure || what) && (
                       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:col-span-4">
                         {issue && <span className="font-semibold text-coral">{issue}</span>}
                         {!issue && r.unsure && (
@@ -292,7 +324,7 @@ export function ProductPhoto({
                             <AlertTriangle className="size-3.5 text-amber" /> Confira
                           </span>
                         )}
-                        {upd && !issue && <span className="text-fg-2">Já existe: atualiza preço e descrição</span>}
+                        {what && <span className={spot.match ? "text-fg-2" : "font-medium text-ink"}>{what}</span>}
                       </p>
                     )}
                   </div>
@@ -301,7 +333,7 @@ export function ProductPhoto({
             </section>
           ))}
         </div>
-        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 grid gap-1.5 rounded-[20px] bg-card p-2.5 shadow-pop lg:hidden">
+        <div data-save-bar className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 grid gap-1.5 rounded-[20px] bg-card p-2.5 shadow-pop lg:hidden">
           <div className="grid gap-1 px-1">{notes}</div>
           <Button type="button" onClick={save} disabled={blocked}>
             {pending && <Loader2 className="size-4 animate-spin" />}
@@ -340,7 +372,7 @@ export function ProductPhoto({
               </span>
               <span className="mt-1 text-[16px] font-semibold text-ink">Tirar ou escolher fotos</span>
               <span className="max-w-xs text-[13px] leading-relaxed text-fg-2">
-                Até {MAX_PHOTOS} fotos. Cardápio de várias páginas: uma foto por página.
+                Até {MAX_PHOTOS} fotos. Se tiver várias páginas, uma foto por página.
               </span>
             </button>
           ) : (
@@ -384,9 +416,9 @@ export function ProductPhoto({
           <h2 className="text-[16px] font-semibold text-ink">Como funciona</h2>
           <ol className="grid gap-3 text-[13.5px] leading-relaxed text-fg-2">
             {[
-              ["Fotografe", "Cardápio, tabela, quadro na parede, print da lista do WhatsApp ou a prateleira."],
+              ["Fotografe", `${kind === "food" ? "Cardápio, tabela" : "Tabela de preços"}, quadro na parede, print da lista do WhatsApp ou a prateleira.`],
               ["Confira", "A lista vem pronta. Corrija o que precisar; o que faltar preço fica marcado."],
-              ["Salve", "Os produtos entram no cardápio. As fotos de cada um você coloca depois."],
+              ["Salve", `Os produtos entram no ${catalogWord(kind)}. As fotos de cada um você coloca depois.`],
             ].map(([t, d], i) => (
               <li key={t} className="flex gap-3">
                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[12px] font-semibold text-on-ink">{i + 1}</span>

@@ -1,4 +1,7 @@
+import { parseOptionGroups } from "./cart";
+import { cutText } from "./cut-text";
 import { parseHours } from "./hours";
+import { shownPrice } from "./price-type";
 import { onlyDigits } from "./utils";
 import { storeSocialLinks } from "@/lib/socials";
 import { FOOD_CATEGORIES } from "./verticals";
@@ -13,6 +16,8 @@ type SeoProduct = {
   promoPrice: number | null;
   /** FIXED | FROM | QUOTE (sob orçamento não tem preço para anunciar) */
   priceType?: string | null;
+  /** tamanho, sabor… como está no banco */
+  options?: unknown;
   imageUrl: string | null;
   section: string;
   requiresPrescription: boolean;
@@ -65,7 +70,8 @@ export function storeJsonLd(store: SeoStore, base: string) {
 
   const hours = parseHours(store.openingHours);
   const openingHoursSpecification = Object.entries(hours).flatMap(([d, slots]) =>
-    (slots ?? []).map(([opens, closes]) => ({
+    // horas iguais = 24 horas: escritas assim, o Google leria "fechada"
+    (slots ?? []).map(([opens, closes]) => (opens === closes ? ["00:00", "23:59"] : [opens, closes])).map(([opens, closes]) => ({
       "@type": "OpeningHoursSpecification",
       dayOfWeek: DAYS[Number(d)],
       opens,
@@ -81,20 +87,21 @@ export function storeJsonLd(store: SeoStore, base: string) {
     sections.set(p.section, list);
   }
   const menuItem = (p: SeoProduct) => {
-    const price = p.promoPrice != null && p.promoPrice < p.price ? p.promoPrice : p.price;
+    const shown = shownPrice({ ...p, options: parseOptionGroups(p.options) });
+    const price = shown.promoPrice != null && shown.promoPrice < shown.price ? shown.promoPrice : shown.price;
     return {
       "@type": food ? "MenuItem" : "Product",
       name: p.name,
-      ...(p.description ? { description: p.description.slice(0, 300) } : {}),
+      ...(p.description ? { description: cutText(p.description, 300) } : {}),
       ...(p.imageUrl ? { image: abs(base, p.imageUrl) } : {}),
       // sob orçamento: sem preço para anunciar (R$ 0 pareceria grátis)
-      ...(p.priceType === "QUOTE"
+      ...(shown.priceType === "QUOTE"
         ? {}
         : {
             offers: {
               "@type": "Offer",
               // "a partir de": o valor é o mínimo, não um preço fechado
-              ...(p.priceType === "FROM"
+              ...(shown.priceType === "FROM"
                 ? { priceSpecification: { "@type": "PriceSpecification", minPrice: reais(price), priceCurrency: "BRL" } }
                 : { price: reais(price) }),
               priceCurrency: "BRL",
@@ -141,7 +148,7 @@ export function storeJsonLd(store: SeoStore, base: string) {
     "@id": `${url}#loja`,
     name: store.name,
     url,
-    description: (store.tagline || store.description || `${store.category.name} em ${store.city}`).slice(0, 300),
+    description: cutText(store.tagline || store.description || `${store.category.name} em ${store.city}`, 300),
     ...(abs(base, store.coverUrl || store.logoUrl) ? { image: abs(base, store.coverUrl || store.logoUrl) } : {}),
     ...(store.logoUrl ? { logo: abs(base, store.logoUrl) } : {}),
     ...(phone ? { telephone: `+55${phone}` } : {}),

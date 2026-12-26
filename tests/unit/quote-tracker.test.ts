@@ -281,3 +281,23 @@ describe("lista", () => {
     expect(html).toContain("Ver mais 1 orçamento");
   });
 });
+
+describe("dia do pedido de orçamento no relógio da loja", () => {
+  // 23h30 de 24/12 em Três Lagoas, 0h30 de 25/12 em Brasília
+  const at = "2026-12-25T03:30:00.000Z";
+  it("na tela e na lista", () => {
+    const html = (tz?: "America/Campo_Grande") =>
+      renderToStaticMarkup(
+        createElement(QuoteTracker, {
+          token: null, pushKey: null, origin: "", initial: snap(),
+          quote: { id: "q1", text: "x", wishDate: "", customerName: "Ana", createdAt: at, photos: [], hasAccount: true, store: { ...shop, tz } },
+        }),
+      );
+    expect(html("America/Campo_Grande")).toContain("Enviado em 24 de dezembro");
+    expect(html()).toContain("Enviado em 25 de dezembro");
+    const row = (tz?: "America/Campo_Grande") =>
+      renderToStaticMarkup(createElement(QuoteSection, { title: "Orçamentos", rows: [{ id: "q", href: "/", storeName: "L", text: "x", createdAt: new Date(at), status: "NEW", tz }] }));
+    expect(row("America/Campo_Grande")).toContain("24 de dez");
+    expect(row()).toContain("25 de dez");
+  });
+});

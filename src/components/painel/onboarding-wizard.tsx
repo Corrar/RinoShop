@@ -5,21 +5,25 @@ import { useFormDraft } from "@/components/ui/use-draft";
 import { DraftNotice } from "@/components/ui/draft-notice";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Car, Check, CircleAlert, CircleHelp, ClipboardList, Eye, EyeOff, Loader2, PenLine, Pencil, Wrench, X } from "lucide-react";
-import { SERVICE_CATEGORY_SLUGS } from "@/lib/verticals";
+import { SERVICE_CATEGORY_SLUGS, storeKindOf, type StoreKind } from "@/lib/verticals";
 import { ON_REQUEST_SUGGESTED } from "@/lib/catalog-mode";
 import { Logo } from "@/components/brand/logo";
 import { CategoryIcon } from "@/components/brand/category-icon";
 import { ImageInput } from "@/components/ui/image-input";
 import { FormMessage } from "@/components/ui/misc";
+import { weakPassword } from "@/lib/password-strength";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { ColorField, PendingButton, useActionForm, useHiddenInputValue } from "./fields";
 import { StoreListingPreview } from "./store-preview";
 import { HoodPicker, exactHood } from "./hood-picker";
+import { hoodAfterCity } from "./hood-after-city";
+import { maskPhone } from "./phone-mask";
 import { CityPicker } from "./city-picker";
 import { StoreLocationButton, type FoundResult, type StoreLocated } from "./store-location-button";
 import { keepsGps, nearestServedCity, streetLine } from "@/lib/store-location";
 import { HOME_CITY, type City } from "@/lib/city-search";
+import { holdSteps, type StepHold } from "@/lib/step-history";
 import type { Provider } from "@/lib/oauth";
 import { SocialLinks } from "@/app/(auth)/social-links";
 import { isCarServiceNiche, isGarageNiche } from "@/lib/niche-search";
@@ -41,6 +45,7 @@ type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
 export type LookStore = {
   name: string;
+  kind: StoreKind;
   tagline: string;
   brandColor: string;
   logoUrl: string | null;
@@ -50,14 +55,6 @@ export type LookStore = {
   deliveryAvailable: boolean;
   pickupAvailable: boolean;
 };
-
-function maskPhone(v: string) {
-  const d = v.replace(/\D/g, "").slice(0, 11);
-  if (d.length <= 2) return d ? `(${d}` : "";
-  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-}
 
 function maskDocument(v: string) {
   const d = v.replace(/\D/g, "").slice(0, 14);
@@ -212,7 +209,7 @@ export function OnboardingWizard({
   /** login social disponível (Google/Apple): pula as telas da conta */
   socialProviders?: Provider[];
 }) {
-  const { state, pending, onSubmit } = useActionForm(action);
+  const { state, pending, onSubmit } = useActionForm(action, { ownFocus: true });
   const keys: StepKey[] = [...(loggedUser ? [] : ACCOUNT_STEPS), ...BUSINESS_STEPS, "review"];
   const [step, setStep] = useState(0);
   const current = keys[step];
@@ -251,11 +248,12 @@ export function OnboardingWizard({
   const [gps, setGps] = useState<{ lat: number; lng: number; address: string; neighborhood: string } | null>(null);
   const gpsPin = gps && keepsGps(gps, { address, neighborhood }) ? gps : null;
 
-  /** `keepHood`: bairro que veio do GPS, mantido mesmo fora da lista da cidade nova */
-  function chooseCity(next: City, keepHood?: string) {
+  /** `keepHood`: bairro mantido mesmo fora da lista da cidade nova (o do GPS; `true` = o que estiver no campo) */
+  function chooseCity(next: City, keepHood?: string | true) {
     if (next.id === city?.id) return;
     setCity(next);
     setHoodsLoading(true);
+    const before = neighborhood;
     const req = ++hoodReq.current;
     fetch(`/api/bairros?cidade=${next.id}`)
       .then((r) => (r.ok ? (r.json() as Promise<{ neighborhoods?: string[] }>) : { neighborhoods: [] }))
@@ -264,8 +262,7 @@ export function OnboardingWizard({
         if (req !== hoodReq.current) return;
         const list = d.neighborhoods ?? [];
         setHoods(list);
-        // o bairro digitado era da outra cidade: só fica se existir na nova (o do GPS fica de qualquer jeito)
-        setNeighborhood((cur) => exactHood(list, cur) ?? (keepHood && cur === keepHood ? cur : ""));
+        setNeighborhood((cur) => hoodAfterCity(list, cur, keepHood, before));
         setHoodsLoading(false);
       });
   }
@@ -342,6 +339,10 @@ export function OnboardingWizard({
     setStep(Math.max(0, Math.min(keys.length - 1, i)));
   }
 
+  // o Voltar do celular faz o mesmo que a seta do topo: só sai do cadastro na primeira tela
+  const hold = useRef<StepHold>({ depth: null, coming: false });
+  useEffect(() => holdSteps(hold.current, { step, busy: pending, onBack: () => goTo(step - 1) }));
+
   /** valida só a tela atual; avança sem erros */
   function advance() {
     const fields = STEP_FIELDS[current];
@@ -415,9 +416,10 @@ export function OnboardingWizard({
       whatsappOwn: setWhatsappOwn,
       address: setAddress,
       neighborhood: setNeighborhood,
-      // outra cidade: busca os bairros dela de novo
-      city: (c) => (c ? chooseCity(c) : setCity(c)),
+      // outra cidade: busca os bairros dela de novo, sem apagar o bairro que veio junto no rascunho
+      city: (c) => (c ? chooseCity(c, true) : setCity(c)),
     },
+    state,
   );
 
   const chosen = categoryIds.map((id) => categories.find((c) => c.id === id)).filter((c): c is Category => Boolean(c));
@@ -541,7 +543,7 @@ export function OnboardingWizard({
           </p>
           <DraftNotice show={draft.restored} onDiscard={draft.discard} title="Cadastro recuperado" label="Confira e continue." />
 
-          <div key={current} className="stagger grid">
+          <div key={current} className="stagger grid grid-cols-[minmax(0,1fr)]">
             {/* CONTA */}
             {!loggedUser && (
               <>
@@ -599,10 +601,14 @@ export function OnboardingWizard({
                     htmlFor="password"
                     error={errorOf("password")}
                     hint={
-                      <span className={cn("inline-flex items-center gap-1.5", password.length >= 8 && "font-medium text-mint")}>
-                        <Check className={cn("size-3.5", password.length < 8 && "opacity-40")} strokeWidth={2.8} aria-hidden />
-                        Pelo menos 8 caracteres
-                      </span>
+                      weakPassword(password) && password.length >= 8 ? (
+                        <span className="font-medium text-coral">Fácil de adivinhar</span>
+                      ) : (
+                        <span className={cn("inline-flex items-center gap-1.5", password.length >= 8 && "font-medium text-mint")}>
+                          <Check className={cn("size-3.5", password.length < 8 && "opacity-40")} strokeWidth={2.8} aria-hidden />
+                          Pelo menos 8 caracteres
+                        </span>
+                      )
                     }
                   >
                     <div className="relative">
@@ -834,7 +840,7 @@ export function OnboardingWizard({
             <section className={show("whatsapp")} {...stepProps("whatsapp")}>
               <Question id="q-whatsapp" title="Em qual WhatsApp chegam os pedidos?" text="Os clientes vão chamar a loja neste número." />
               {canShare && (
-                <div className="grid gap-2" role="radiogroup" aria-label="Número do WhatsApp da loja">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-2" role="radiogroup" aria-label="Número do WhatsApp da loja">
                   {[
                     { on: true, title: "Meu celular", detail: ownerNumber },
                     { on: false, title: "Outro número", detail: "Da loja ou de um funcionário" },
@@ -993,7 +999,7 @@ export function OnboardingWizard({
                 <button
                   type="submit"
                   disabled={pending}
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-on-ink transition-[background-color,transform,opacity] hover:bg-black active:scale-[.98] disabled:opacity-60"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-on-ink transition-[background-color,transform,opacity] hover:bg-ink/90 active:scale-[.98] disabled:opacity-60"
                 >
                   {pending ? (
                     <>
@@ -1021,7 +1027,7 @@ export function OnboardingWizard({
               <div className="grid gap-2">
                 <button
                   type="submit"
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-on-ink transition-[background-color,transform] hover:bg-black active:scale-[.98]"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-[16.5px] font-semibold text-on-ink transition-[background-color,transform] hover:bg-ink/90 active:scale-[.98]"
                 >
                   {current === "document" && !document ? "Pular esta etapa" : "Continuar"}
                   <ArrowRight className="size-[18px]" strokeWidth={2.4} />
@@ -1037,6 +1043,7 @@ export function OnboardingWizard({
           <StoreListingPreview
             store={{
               name: storeName,
+              kind: storeKindOf({ categorySlug: primary?.slug, offersServices: services }),
               tagline: "",
               logoUrl: null,
               coverUrl: null,
@@ -1131,7 +1138,7 @@ export function OnboardingLook({
             <Check className="size-3.5" strokeWidth={3} />
           </span>
           <p className="text-[13.5px] leading-snug text-fg">
-            <b className="font-semibold text-ink">{store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
+            <b className="font-semibold text-ink">Sua loja {store.name} foi criada!</b> Agora deixe ela com a sua cara. Leva 1 minuto.
           </p>
         </div>
         <StepTitle title="Deixe sua loja bonita" text="Dá para mudar tudo isso depois em “Minha loja”." />
@@ -1167,6 +1174,7 @@ export function OnboardingLook({
         <StoreListingPreview
           store={{
             name: store.name,
+            kind: store.kind,
             tagline,
             logoUrl: logoUrl || null,
             coverUrl: null,
@@ -1196,7 +1204,7 @@ function DoneStrip() {
   return (
     <div className="grid gap-2.5">
       <p className="flex items-center justify-between gap-3 text-[13px]">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#2e7d4f]">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-mint-deep">
           <Check className="size-4" strokeWidth={2.8} /> Cadastro concluído
         </span>
         <span className="font-medium text-fg-2">Toque final · opcional</span>

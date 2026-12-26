@@ -69,6 +69,43 @@ describe("entrar com Google/Apple", () => {
     expect(again.ok && again.user.sessionVersion).toBe(existing.sessionVersion + 1);
   });
 
+  it("diz que a senha foi desligada só na vez em que desligou", async () => {
+    await db.user.create({ data: { name: "Tinha Senha", email: mail("aviso"), passwordHash: "x", role: "MERCHANT" } });
+    const p = profile({ email: mail("aviso") });
+    const first = await loginWithProfile(p);
+    expect(first.ok && first.passwordTurnedOff).toBe(true);
+    const second = await loginWithProfile(p);
+    expect(second.ok && second.passwordTurnedOff).toBeFalsy();
+    // conta nova e conta que já estava sem senha: não havia o que desligar
+    const created = await loginWithProfile(profile({ email: mail("aviso-nova") }));
+    expect(created.ok && created.passwordTurnedOff).toBeFalsy();
+    const other = await loginWithProfile(profile({ email: mail("aviso-nova"), provider: "apple" }));
+    expect(other.ok && other.passwordTurnedOff).toBeFalsy();
+  });
+
+  it("e-mail já provado por outro provedor: a senha criada depois é de quem é dono, e continua", async () => {
+    // entrou com o Google (o e-mail ficou provado) e depois criou uma senha pelo link do e-mail
+    const r = await loginWithProfile(profile({ email: mail("provado") }));
+    if (!r.ok) throw new Error("devia criar");
+    const before = await db.user.update({ where: { id: r.user.id }, data: { passwordHash: "senha-do-dono", passwordSet: true } });
+    await db.pushSubscription.create({ data: { userId: before.id, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}-provado`, p256dh: "k", auth: "a" } });
+    const apple = await loginWithProfile(profile({ email: mail("provado"), provider: "apple" }));
+    expect(apple.ok && apple.passwordTurnedOff).toBeFalsy();
+    expect(await db.user.findUniqueOrThrow({ where: { id: before.id } })).toMatchObject({ passwordHash: "senha-do-dono", passwordSet: true, sessionVersion: before.sessionVersion });
+    expect(await db.pushSubscription.count({ where: { userId: before.id } })).toBe(1);
+    expect(await db.oAuthAccount.count({ where: { userId: before.id } })).toBe(2);
+  });
+
+  it("ligação de antes de a senha antiga ser desligada não prova nada: a senha cai", async () => {
+    const r = await loginWithProfile(profile({ email: mail("ligada-antes") }));
+    if (!r.ok) throw new Error("devia criar");
+    await db.oAuthAccount.updateMany({ where: { userId: r.user.id }, data: { createdAt: new Date("2026-12-15T10:00:00Z") } });
+    await db.user.update({ where: { id: r.user.id }, data: { passwordHash: "senha-de-quem", passwordSet: true } });
+    const apple = await loginWithProfile(profile({ email: mail("ligada-antes"), provider: "apple" }));
+    expect(apple.ok && apple.passwordTurnedOff).toBe(true);
+    expect((await db.user.findUniqueOrThrow({ where: { id: r.user.id } })).passwordSet).toBe(false);
+  });
+
   it("dono do e-mail assume a conta: aparelho e links de quem a criou antes deixam de valer", async () => {
     const u = await db.user.create({ data: { name: "Pré", email: mail("assume"), passwordHash: "x", role: "MERCHANT" } });
     await db.pushSubscription.create({ data: { userId: u.id, endpoint: `https://fcm.googleapis.com/fcm/send/${TAG}`, p256dh: "k", auth: "a" } });

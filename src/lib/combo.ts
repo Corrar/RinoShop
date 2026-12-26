@@ -1,4 +1,4 @@
-import { parseOptionGroups, unitPrice, type OptionChoice, type OptionGroup } from "./cart";
+import { OPTION_ID_MAX, parseOptionGroups, unitPrice, type OptionChoice, type OptionGroup } from "./cart";
 import { choiceAsks, type ChoiceAsk } from "./choice-ask";
 import { cleanPriceType } from "./price-type";
 import { parseSaleHours, type SaleWindow } from "./sale-hours";
@@ -100,16 +100,16 @@ const slug = (s: string) =>
   s
     .normalize("NFD")
     .replace(/[^A-Za-z0-9]/g, "")
-    .toLowerCase()
-    .slice(0, 18);
+    .toLowerCase();
 
 /** Sabores que a loja escreveu na descrição, como um grupo de escolha obrigatória do combo */
 function askGroup(a: ChoiceAsk, prefix: string, title: string): OptionGroup {
   const seen = new Set<string>();
   const choices: OptionChoice[] = [];
   for (const name of a.choices) {
-    // o id sai do nome: a loja mudar a ordem da lista não troca o sabor de quem está com a página aberta
-    const id = `${prefix}-${slug(name)}`;
+    // o id sai do nome: a loja mudar a ordem da lista não troca o sabor de quem está com a página aberta.
+    // Vai o nome inteiro que couber: cortado cedo, "frango com catupiry e bacon" sumia com o "e milho"
+    const id = `${prefix}-${slug(name)}`.slice(0, OPTION_ID_MAX);
     if (seen.has(id)) continue;
     seen.add(id);
     choices.push({ id, name, price: 0 });

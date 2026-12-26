@@ -1,7 +1,7 @@
 "use client";
 
 import { Input } from "@/components/ui/field";
-import { saleWindowText, type SaleWindow } from "@/lib/sale-hours";
+import { isAllDay, saleHoursError, saleWindowText, type SaleWindow } from "@/lib/sale-hours";
 import { cn } from "@/lib/utils";
 
 /** segunda primeiro, como no horário da loja */
@@ -17,7 +17,8 @@ const DAYS: [number, string, string][] = [
 
 /** Dias da semana e horário em que o produto é vendido */
 export function SaleHoursEditor({ value, onChange }: { value: SaleWindow; onChange: (v: SaleWindow) => void }) {
-  const allDay = value.from === value.to;
+  const allDay = isAllDay(value);
+  const wrong = value.days.length > 0 ? saleHoursError(value) : null;
   return (
     <div className="grid min-w-0 gap-3 rounded-[20px] border-[1.5px] border-line-2 p-4">
       <div role="group" aria-label="Dias em que vende" className="flex flex-wrap gap-1.5">
@@ -70,8 +71,10 @@ export function SaleHoursEditor({ value, onChange }: { value: SaleWindow; onChan
           <Input type="time" aria-label="Termina às" value={value.to} onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })} className="min-w-0 px-2 text-[14px]" />
         </div>
       )}
-      <p className="text-[12.5px] leading-snug text-fg-2">
-        {value.days.length ? (
+      <p role="status" className={cn("text-[12.5px] leading-snug", wrong ? "text-danger" : "text-fg-2")}>
+        {wrong ? (
+          wrong
+        ) : value.days.length ? (
           <>
             O cliente vê <b className="font-semibold text-ink">“Só {saleWindowText(value)}”</b>. Fora disso ele vê o produto, mas não consegue pedir.
           </>

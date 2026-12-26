@@ -3,9 +3,9 @@
 import { canSchedule } from "@/lib/scheduled-order";
 import { daysText } from "@/lib/made-to-order";
 import { useId, useRef, useState } from "react";
-import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, Share2, ShoppingBag } from "lucide-react";
+import { Check, Clock, FileText, MessageCircle, Moon, PackageCheck, PauseCircle, Share2, ShoppingBag } from "lucide-react";
 import { resolveOptions, serviceInCart, unitPrice, type OptionGroup } from "@/lib/cart";
-import { priceText } from "@/lib/price-type";
+import { productShareText, shownPrice } from "@/lib/price-type";
 import { ANSWER_MAX, NO, YES, cleanAnswers, durationRangeText, durationText, type ServiceQuestion } from "@/lib/service-questions";
 import { lineMinutes } from "@/lib/booking";
 import { money } from "@/lib/format";
@@ -20,6 +20,7 @@ import { choiceNote, noteRoom } from "@/lib/choice-ask";
 import { shareLink } from "@/components/site/share";
 import { Sheet, SheetClose } from "./sheet";
 import { PriceTag, ProductArt, QtyStepper } from "./product-bits";
+import { pausedNotice, savesForLater } from "./save-for-later";
 import { flyToCart, reducedMotion } from "@/components/site/cart/fly-to-cart";
 import { StockAlertButton } from "./stock-alert-button";
 import { ChoiceField } from "./choice-field";
@@ -76,7 +77,16 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   // loja fechada que aceita agendar: o cliente escolhe o horário na sacola
   const schedulable =
     store.acceptingOrders && canSchedule({ kind: store.kind, acceptsScheduled: Boolean(store.acceptsScheduled), hasMadeToOrder: Boolean(p.leadTimeDays) });
+  // pausada pelo lojista: a sacola não deixa enviar, então a ficha não promete
+  const paused = pausedNotice(store);
+  const keepsForLater = savesForLater(
+    { acceptingOrders: store.acceptingOrders, closed: closedByHours(store) },
+    { goesClosed: Boolean(quote || p.leadTimeDays || schedulable || (store.timeBooking && p.durationMin)) },
+  );
   const total = ((quote ? 0 : unitPrice(p)) + opts.extra) * qty;
+  // valor só no tamanho e nada escolhido ainda: o botão mostra o mínimo, não "Grátis"
+  const shown = shownPrice(p);
+  const least = !quote && missing && total === 0 && shown.priceType === "FROM" ? shown.price * qty : 0;
   const inCart = qtyByProduct.get(p.id) ?? 0;
   // estoque controlado: não deixa pôr na sacola mais do que a loja tem
   // serviço (corte, visita técnica…) é um por pedido: sem seletor de quantidade
@@ -86,15 +96,16 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
   const perAnswer = single && p.questions.length > 0;
   const cap = perAnswer ? p.stock : single ? Math.min(1, p.stock ?? 1) : p.stock;
   const left = cap == null ? null : Math.max(0, cap - inCart);
+  // à direita, no botão de adicionar; sob orçamento e sem adicional pago não há valor
+  const value = quote ? (total > 0 ? `${money(total)} +` : null) : least > 0 ? `${money(least)}+` : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total);
   const maxQty = left == null ? 99 : Math.max(1, Math.min(99, left));
 
   async function share() {
-    const price = priceText(p);
     const r = await shareLink({
       storeId: store.id,
       productId: p.id,
       title: `${p.name} — ${store.name}`,
-      text: quote ? `${p.name} (sob orçamento) na ${store.name}, no Vitraa` : `${p.name} por ${price} na ${store.name}, no Vitraa`,
+      text: productShareText(p, store.name),
       path: `/loja/${store.slug}?produto=${p.id}`,
     });
     if (r === "copied") toast("Link do produto copiado", "info");
@@ -193,7 +204,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
           </div>
           {p.description && <p className="mt-2 whitespace-pre-line break-words text-[13px] sm:text-[14px] leading-snug sm:leading-relaxed text-fg-2">{p.description}</p>}
           <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <PriceTag price={p.price} promoPrice={p.promoPrice} priceType={p.priceType} size="lg" />
+            <PriceTag {...shown} size="lg" />
             {timeText && (
               <span className="inline-flex items-center gap-1 text-[12.5px] sm:text-[13.5px] font-medium text-fg-2">
                 <Clock className="size-4" strokeWidth={2.2} aria-hidden /> {timeText}
@@ -356,7 +367,16 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
             </div>
           )}
 
-          {orderable && closedByHours(store) && p.available && (
+          {orderable && paused && p.available && (
+            <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-amber-soft p-3 text-[12.5px] sm:text-[13px] leading-snug text-fg">
+              <PauseCircle className="mt-px size-4 shrink-0 text-amber-deep" />
+              <span>
+                <b className="font-semibold text-ink">Pedidos pausados agora.</b> {paused}
+              </span>
+            </p>
+          )}
+
+          {orderable && !paused && closedByHours(store) && p.available && (
             <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-sunken p-3 text-[12.5px] sm:text-[13px] leading-snug text-fg-2">
               <Moon className="mt-px size-4 shrink-0 text-lavender" />
               {store.timeBooking && p.durationMin ? (
@@ -410,10 +430,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               <button
                 type="button"
                 data-autofocus
-                onClick={() => {
-                  closeProduct();
-                  openInfo();
-                }}
+                onClick={openInfo}
                 className="h-11 sm:h-12 w-full rounded-full bg-coral px-4 text-[14.5px] sm:text-[15px] font-semibold text-white hover:brightness-95"
               >
                 Ver contatos da farmácia
@@ -436,8 +453,9 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                 data-autofocus
                 onClick={submit}
                 className={cn(
-                  "flex h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-full bg-coral px-4 text-[14.5px] sm:text-[15px] font-semibold text-white max-[380px]:px-3 max-[380px]:text-[14px]",
+                  "flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full bg-coral px-4 text-[14.5px] sm:text-[15px] font-semibold text-white max-[380px]:px-3 max-[380px]:text-[14px]",
                   "transition-[transform,background-color] duration-200 hover:brightness-95 active:scale-[.98]",
+                  value ? "justify-between" : "justify-center",
                 )}
               >
                 <span className="truncate">{missing && tried ? (
@@ -448,7 +466,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                     undecided.label
                   ) : single && left === 0 ? (
                     "Já está na sacola"
-                  ) : closedByHours(store) && !quote && !p.leadTimeDays && !schedulable && !(store.timeBooking && p.durationMin) ? (
+                  ) : keepsForLater ? (
                     <>
                       Guardar<span className="max-sm:hidden"> na sacola</span>
                     </>
@@ -459,9 +477,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
                   ) : (
                     "Adicionar"
                   )}</span>
-                <span className="shrink-0 tabular-nums">
-                  {quote ? (total > 0 ? `${money(total)} +` : "") : total === 0 ? "Grátis" : p.priceType === "FROM" ? `${money(total)}+` : money(total)}
-                </span>
+                {value && <span className="shrink-0 tabular-nums">{value}</span>}
               </button>
             </div>
           ) : (
@@ -469,10 +485,7 @@ function ProductBody({ product: p, titleId }: { product: MenuProduct; titleId: s
               <p className="text-[12.5px] sm:text-[13px] leading-snug text-fg-2">Esta loja ainda não recebe pedidos pelo app.</p>
               <button
                 type="button"
-                onClick={() => {
-                  closeProduct();
-                  openInfo();
-                }}
+                onClick={openInfo}
                 className="hit relative h-9 sm:h-11 shrink-0 rounded-full bg-coral px-5 text-[13px] sm:text-[14px] font-semibold text-white hover:brightness-95"
               >
                 Ver contatos

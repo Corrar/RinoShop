@@ -64,6 +64,17 @@ export function memoryRateLimit(key: string, limit: number, windowSec: number, w
   return { ok: w.count <= limit, remaining: Math.max(0, limit - w.count), retryAfterSec: Math.max(1, Math.ceil((w.resetAt - now) / 1000)) };
 }
 
+/** Devolve o que `rateLimit` contou agora há pouco (ex.: pedido que a loja recusou não gasta a vez de ninguém). */
+export async function giveBackRateLimit(rawKey: string, weight = 1) {
+  const w = Math.max(1, Math.floor(weight));
+  // com o banco fora do ar a conta foi para a memória
+  const mem = memLimits.get(`db:${rawKey}`);
+  if (mem) mem.count = Math.max(0, mem.count - w);
+  await db.$executeRaw`
+    UPDATE "RateLimit" SET "count" = GREATEST("count" - ${w}, 0)
+    WHERE "key" = ${rateLimitStoreKey(rawKey)} AND "resetAt" >= ${new Date()}`.catch((e) => console.error("[rate-limit] não devolveu", e));
+}
+
 /** Zera o contador (ex.: login certo depois de errar a senha). */
 export async function resetRateLimit(key: string) {
   await db.rateLimit.delete({ where: { key: rateLimitStoreKey(key) } }).catch(() => {});

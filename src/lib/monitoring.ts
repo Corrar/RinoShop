@@ -5,7 +5,8 @@ import { db } from "./db";
 /**
  * Monitoramento sem serviço externo: cada erro vira uma linha de log em JSON
  * (aparece nos logs do Render/Vercel) e um registro agrupado no banco, que o
- * admin vê em /admin/erros. O mesmo erro só soma no contador.
+ * admin vê em /admin/erros. O mesmo erro só soma no contador e sai ERROR_KEEP_DAYS dias
+ * depois da última vez, na faxina diária (lib/retention.ts).
  */
 
 export type ErrorReport = {
@@ -18,7 +19,8 @@ export type ErrorReport = {
   stack?: string;
 };
 
-const RETENTION_DAYS = 30;
+/** prazo escrito na página de privacidade */
+export const ERROR_KEEP_DAYS = 30;
 /** avisa o admin quando um erro aparece pela 1ª vez e quando ele chega a 10 e 100 vezes */
 const ALERT_AT = new Set([1, 10, 100]);
 const ALERT_GAP_MS = 10 * 60_000;
@@ -41,7 +43,7 @@ async function alertAdmins(r: { source: string; message: string; path: string; c
       import("./site"),
     ]);
     const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true } });
-    const title = r.count === 1 ? "Erro novo na Vitraa" : `Erro repetido ${r.count} vezes`;
+    const title = r.count === 1 ? "Erro novo no Vitraa" : `Erro repetido ${r.count} vezes`;
     // erro do navegador chega de fora (qualquer um posta em /api/erro): o texto dele não vai
     // no e-mail/push, para ninguém usar o aviso da plataforma como isca
     const body =
@@ -118,9 +120,6 @@ export async function recordError(r: ErrorReport) {
       select: { count: true },
     });
     if (ALERT_AT.has(row.count)) await alertAdmins({ source: data.source, message, path, count: row.count });
-    if (Math.random() < 0.02) {
-      await db.errorLog.deleteMany({ where: { lastAt: { lt: new Date(now.getTime() - RETENTION_DAYS * 86_400_000) } } });
-    }
   } catch (e) {
     // banco fora do ar: fica só o log
     console.error("monitoring: não gravou o erro", e instanceof Error ? e.message : e);

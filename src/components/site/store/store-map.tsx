@@ -51,7 +51,8 @@ export function StoreMap({
   /** a rua não está no mapa: mostra uma área em volta, sem cravar o pino */
   approx?: boolean;
   name: string;
-  open: boolean;
+  /** null = a loja não informou o horário: o balão mostra só o nome */
+  open: boolean | null;
   street: string | null;
   neighborhood: string;
   mapsUrl: string | null;
@@ -150,7 +151,7 @@ export function StoreMap({
             <span className="map-ring absolute left-0 top-0 size-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-coral/30" />
             <span className="absolute left-0 top-0 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-coral shadow-[0_2px_6px_rgb(0_0_0/.3)]" />
             <span className="absolute bottom-[18px] left-0 flex max-w-[260px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-1.5 pl-2.5 pr-3 text-[12px] sm:py-2 sm:pl-3 sm:pr-3.5 sm:text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
-              <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />
+              {open !== null && <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />}
               <b className="truncate font-semibold text-ink">{name}</b>
               <span className="shrink-0 text-fg-2">· aprox.</span>
             </span>
@@ -165,9 +166,9 @@ export function StoreMap({
             <span className="absolute left-0 top-0 h-2 w-5 -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-black/25 blur-[2px]" />
             <MapsPin className="absolute bottom-0 left-0 h-[46px] w-auto -translate-x-1/2 drop-shadow-[0_6px_8px_rgb(0_0_0/.28)]" />
             <span className="absolute bottom-[54px] left-0 flex max-w-[240px] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-card py-1.5 pl-2.5 pr-3 text-[12px] sm:py-2 sm:pl-3 sm:pr-3.5 sm:text-[13px] shadow-[0_8px_24px_-6px_rgb(0_0_0/.25),0_0_0_1px_rgb(0_0_0/.04)]">
-              <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />
+              {open !== null && <span className={cn("shrink-0", open ? "live-pulse" : "size-2 rounded-full bg-fg-3")} />}
               <b className="truncate font-semibold text-ink">{name}</b>
-              <span className="shrink-0 text-fg-2">{open ? "Aberto" : "Fechado"}</span>
+              {open !== null && <span className="shrink-0 text-fg-2">{open ? "Aberto" : "Fechado"}</span>}
             </span>
           </div>
         )}

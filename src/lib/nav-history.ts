@@ -8,6 +8,8 @@
  * o link direto (WhatsApp, Instagram, Google) ele leva para o início.
  */
 
+import { sheetEntryDepth } from "@/lib/sheet-history";
+
 const KEY = "vitraa:nav-depth";
 
 type NavigationApi = { canGoBack?: boolean; currentEntry?: { index: number } | null; entries?: () => { url: string | null }[] };
@@ -17,6 +19,16 @@ const navigationApi = () => (window as unknown as { navigation?: NavigationApi }
 export function pageAddress(l: { pathname: string; search: string }): string {
   const search = new URLSearchParams(l.search).toString();
   return search ? `${l.pathname}?${search}` : l.pathname;
+}
+
+/**
+ * Link # comum (<a href="#avaliacoes">) cria uma entrada sem o estado do Next, e no Voltar até ela ele não troca a
+ * tela: o endereço era um e a página outra. "adopt" = a entrada é da página na tela (`shown`) e pode receber o
+ * estado agora; "reload" = já voltou para uma dessas, de outra página; null = entrada normal.
+ */
+export function blankEntry(state: unknown, here: { pathname: string; search: string }, shown: string): "adopt" | "reload" | null {
+  if (state) return null;
+  return pageAddress(here) === shown ? "adopt" : "reload";
 }
 
 /** Quantas entradas voltar até sair do endereço atual (0 = não há página anterior) */
@@ -64,7 +76,8 @@ export function stepsBackInApp(): number {
   const nav = navigationApi();
   if (nav?.entries && nav.currentEntry) return stepsToLeave(nav.entries().map((e) => e.url), nav.currentEntry.index);
   if (nav && typeof nav.canGoBack === "boolean") return nav.canGoBack ? 1 : 0;
-  if (readDepth() > 0) return 1;
+  // a entrada de uma janela ou das etapas de um formulário é desta mesma página
+  if (readDepth() > 0) return 1 + sheetEntryDepth(window.history.state);
   try {
     return document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1 ? 1 : 0;
   } catch {

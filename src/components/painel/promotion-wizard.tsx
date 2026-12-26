@@ -14,6 +14,7 @@ import {
   QrCode,
   Search,
   Sparkles,
+  Store,
   Ticket,
   Type,
 } from "lucide-react";
@@ -25,8 +26,10 @@ import { cn } from "@/lib/utils";
 import type { ActionState } from "./action-state";
 import { ColorField, scrollToTopOf, useActionForm, useHiddenInputValue } from "./fields";
 import { PlacementPreview } from "./ad-preview";
-import type { PreviewStore } from "./store-preview";
-import type { AdTemplate } from "@/lib/ad-templates";
+import { isDay } from "./coupon-utils";
+import type { StoreCardData } from "@/lib/queries/public";
+import { AD_MAX_DAYS, adCouponIssue, parseDays, type AdCoupon } from "@/lib/ad-slots";
+import { AD_SWATCHES, adHasArt, type AdTemplate } from "@/lib/ad-templates";
 import { parseAdDraft, type AdDraft } from "@/lib/ad-draft";
 import { createLocalStore, type LocalStore } from "@/components/site/cart/local-store";
 
@@ -74,7 +77,6 @@ const ICONS: Record<string, typeof House> = {
   SEARCH_TOP: Search,
 };
 
-const AD_SWATCHES = ["#EA1D2C", "#FF5A1F", "#FCBB00", "#50A773", "#2F80ED", "#8C3FE6", "#E0457B", "#1A1A1A", "#F5F5F5"];
 const CTAS = ["Ver loja", "Pegar cupom", "Pedir agora", "Ver ofertas", "Chamar no WhatsApp", "Agendar"];
 const DAY_OPTIONS = [3, 7, 15, 30];
 const STEPS = ["Onde aparecer", "Seu anúncio", "Período", "Pagamento"];
@@ -99,8 +101,9 @@ export function PromotionWizard({
   storeId: string;
   templates: AdTemplate[];
   findNextFreeStart: (input: { adProductId: string; startDay: string; days: number }) => Promise<string | null>;
-  store: PreviewStore & { logoUrl: string | null };
-  coupons: { id: string; code: string; title: string }[];
+  /** a loja como aparece nas listas do app (é ela que a prévia desenha) */
+  store: StoreCardData;
+  coupons: AdCoupon[];
   today: string;
   maxDay: string;
   checkAvailability: (input: { adProductId: string; startDay: string; days: number }) => Promise<Availability>;
@@ -108,11 +111,13 @@ export function PromotionWizard({
 }) {
   const { state, pending, onSubmit, err } = useActionForm(checkout);
   const formRef = useRef<HTMLFormElement>(null);
-  const firstAd = ads.find((a) => a.type === (initial?.type ?? initialType)) ?? ads[0];
+  // o lugar do link ou do anúncio repetido; se saiu de venda, começa pela escolha do lugar
+  const wanted = ads.find((a) => a.type === (initial?.type ?? initialType));
   // repetir: o anúncio já está pronto, vai direto para as datas
-  const [step, setStep] = useState(initial && firstAd ? 2 : initialType && firstAd ? 1 : 0);
-  const [adId, setAdId] = useState(firstAd?.id ?? "");
+  const [step, setStep] = useState(!wanted ? 0 : initial ? 2 : 1);
+  const [adId, setAdId] = useState((wanted ?? ads[0])?.id ?? "");
   const ad = ads.find((a) => a.id === adId);
+  const art = adHasArt(ad?.type);
 
   const brand = /^#[0-9a-fA-F]{6}$/.test(store.brandColor ?? "") ? store.brandColor! : "#EA1D2C";
   const [title, setTitle] = useState(initial?.title ?? store.name.slice(0, 40));
@@ -122,6 +127,12 @@ export function PromotionWizard({
   const [couponId, setCouponId] = useState(initial?.couponId ?? "");
   const [startDay, setStartDay] = useState(initial?.startDay ?? today);
   const [days, setDays] = useState(initial?.days ?? 7);
+  /** o que está escrito no campo (pode ficar vazio enquanto digita); `days` é sempre o número que será cobrado */
+  const [daysText, setDaysText] = useState(String(days));
+  const pickDays = (n: number) => {
+    setDays(n);
+    setDaysText(String(n));
+  };
   const [stepError, setStepError] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   // imagem pré-preenchida (modelo, rascunho ou repetir): remonta o campo com ela
@@ -165,7 +176,7 @@ export function PromotionWizard({
     setBgColor(draft.bgColor);
     setCta(CTAS.includes(draft.ctaLabel) ? draft.ctaLabel : "Ver loja");
     setCouponId(coupons.some((c) => c.id === draft.couponId) ? draft.couponId : "");
-    setDays(draft.days);
+    pickDays(draft.days);
     setImgSeed((s) => ({ key: s.key + 1, url: draft.imageUrl }));
     setStepError(null);
     setStep(a ? 1 : 0);
@@ -176,7 +187,7 @@ export function PromotionWizard({
     title,
     subtitle,
     bgColor,
-    imageUrl: ad?.type === "HOME_HERO" && imageUrl ? imageUrl : null,
+    imageUrl: imageUrl || null,
     ctaLabel: cta,
     couponCode: coupon?.code ?? null,
   };
@@ -185,7 +196,7 @@ export function PromotionWizard({
   const key = `${adId}|${startDay}|${days}`;
   const [avail, setAvail] = useState<{ key: string; data: Availability } | null>(null);
   useEffect(() => {
-    if (!adId || !startDay || !days) return;
+    if (!adId || !isDay(startDay)) return;
     let alive = true;
     const t = window.setTimeout(() => {
       checkAvailability({ adProductId: adId, startDay, days })
@@ -215,13 +226,17 @@ export function PromotionWizard({
   }, [full, adId, startDay, days, findNextFreeStart]);
   const suggestion = full && nextFree?.key === key ? nextFree : null;
   const total = (ad?.pricePerDay ?? 0) * days;
+  const howLong = `${days} ${days === 1 ? "dia" : "dias"}`;
+  const couponIssue = art && coupon && availability?.endDay ? adCouponIssue(coupon, startDay, availability.endDay) : null;
 
   function validate(s: number) {
     if (s === 0 && !ad) return "Escolha onde quer aparecer.";
-    if (s === 1 && title.trim().length < 3) return "Escreva um título com pelo menos 3 letras.";
+    if (s === 1 && title.trim().length < 3) return `Escreva um ${art ? "título" : "nome"} com pelo menos 3 letras.`;
     if (s === 2) {
+      if (!isDay(startDay)) return "Escolha a data de início.";
       if (checking) return "Aguarde a verificação das vagas…";
       if (!availability?.ok) return availability?.message ?? "Período indisponível.";
+      return couponIssue;
     }
     return null;
   }
@@ -254,13 +269,13 @@ export function PromotionWizard({
         draftStore.remove();
         onSubmit(e);
       }}
-      className="grid scroll-mt-20 gap-6"
+      className="grid grid-cols-[minmax(0,1fr)] scroll-mt-20 gap-6"
     >
       <input type="hidden" name="adProductId" value={adId} />
       <input type="hidden" name="startDay" value={startDay} />
       <input type="hidden" name="days" value={days} />
       <input type="hidden" name="ctaLabel" value={cta} />
-      <input type="hidden" name="couponId" value={couponId} />
+      <input type="hidden" name="couponId" value={art ? couponId : ""} />
 
       {offerDraft && (
         <div className="flex flex-wrap items-center gap-3 rounded-[22px] bg-card p-4 shadow-float sm:px-5">
@@ -330,7 +345,7 @@ export function PromotionWizard({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           {/* PASSO 1 */}
-          <section className={cn("grid gap-3", step !== 0 && "hidden")}>
+          <section className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", step !== 0 && "hidden")}>
             <h2 className="px-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Onde você quer aparecer?</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {ads.map((a) => {
@@ -346,7 +361,7 @@ export function PromotionWizard({
                       setStepError(null);
                     }}
                     className={cn(
-                      "grid content-start gap-3 rounded-[24px] border-[1.5px] bg-card p-5 text-left shadow-float transition-[border-color,transform] duration-200 active:scale-[.99]",
+                      "grid grid-cols-[minmax(0,1fr)] content-start gap-3 rounded-[24px] border-[1.5px] bg-card p-5 text-left shadow-float transition-[border-color,transform] duration-200 active:scale-[.99]",
                       active ? "border-ink" : "border-transparent hover:border-line-2",
                     )}
                   >
@@ -388,9 +403,16 @@ export function PromotionWizard({
           </section>
 
           {/* PASSO 2 */}
-          <section className={cn("grid gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6", step !== 1 && "hidden")}>
-            <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Monte seu anúncio</h2>
-            {templates.length > 0 && (
+          <section className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 rounded-[28px] bg-card p-5 shadow-float sm:p-6", step !== 1 && "hidden")}>
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">{art ? "Monte seu anúncio" : "Como sua loja vai aparecer"}</h2>
+            {!art && (
+              <p className="flex items-start gap-3 rounded-[20px] bg-sunken/70 p-4 text-[13px] leading-relaxed text-fg-2">
+                <Store className="mt-0.5 size-4 shrink-0 text-ink" />
+                Aqui o cliente vê o cartão normal da sua loja, com o selo “Patrocinado”. Não precisa montar nada: o cartão usa o logo, o nome, a
+                nota e a entrega que já estão na sua loja.
+              </p>
+            )}
+            {art && templates.length > 0 && (
               <div className="grid gap-2">
                 <p className="text-[13.5px] font-medium text-fg-2">Comece com um modelo pronto e ajuste se quiser</p>
                 <ul className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6" aria-label="Modelos de anúncio">
@@ -430,45 +452,59 @@ export function PromotionWizard({
                 </ul>
               </div>
             )}
-            <Field label="Título" htmlFor="ad-title" error={err("title")} hint={`Curto e direto. Ex.: “Smash duplo por R$ 24,90”. ${title.length}/40`}>
+            <Field
+              label={art ? "Título" : "Nome do anúncio"}
+              htmlFor="ad-title"
+              error={err("title")}
+              hint={art ? `Curto e direto. Ex.: “Smash duplo por R$ 24,90”. ${title.length}/40` : "Para você achar este destaque na sua lista. O cliente não vê."}
+            >
               <Input id="ad-title" name="title" value={title} onChange={(e) => edit(setTitle)(e.target.value)} maxLength={40} />
             </Field>
-            <Field label="Subtítulo (opcional)" htmlFor="ad-subtitle" error={err("subtitle")} hint={`${subtitle.length}/70`}>
-              <Input id="ad-subtitle" name="subtitle" value={subtitle} onChange={(e) => edit(setSubtitle)(e.target.value)} maxLength={70} placeholder="Só esta semana, entrega grátis no Centro" />
-            </Field>
-            <div className="grid items-start gap-4 sm:grid-cols-2">
-              <Field label="Texto do botão" htmlFor="ad-cta">
-                <Select id="ad-cta" value={cta} onChange={(e) => edit(setCta)(e.target.value)}>
-                  {CTAS.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </Select>
+            {/* escondidos, e não desmontados: quem volta para o banner encontra tudo como deixou */}
+            <div className={art ? "grid grid-cols-[minmax(0,1fr)] gap-4" : "hidden"}>
+              <Field label="Subtítulo (opcional)" htmlFor="ad-subtitle" error={err("subtitle")} hint={`${subtitle.length}/70`}>
+                <Input id="ad-subtitle" name="subtitle" value={subtitle} onChange={(e) => edit(setSubtitle)(e.target.value)} maxLength={70} placeholder="Só esta semana, entrega grátis no Centro" />
               </Field>
-              <Field label="Ligar a um cupom (opcional)" htmlFor="ad-coupon" hint={coupons.length ? "O código aparece no anúncio." : "Você ainda não tem cupons."}>
-                <Select
-                  id="ad-coupon"
-                  value={couponId}
-                  onChange={(e) => {
-                    edit(setCouponId)(e.target.value);
-                    if (e.target.value && cta === "Ver loja") setCta("Pegar cupom");
-                  }}
-                  disabled={!coupons.length}
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <Field label="Texto do botão" htmlFor="ad-cta">
+                  <Select id="ad-cta" value={cta} onChange={(e) => edit(setCta)(e.target.value)}>
+                    {CTAS.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field
+                  label="Ligar a um cupom (opcional)"
+                  htmlFor="ad-coupon"
+                  hint={
+                    !coupons.length
+                      ? "Você não tem nenhum cupom valendo."
+                      : `O código aparece no anúncio.${coupon?.until ? ` Este cupom vale até ${date(`${coupon.until}T12:00:00`, { day: "2-digit", month: "short" })}` : ""}`
+                  }
                 >
-                  <option value="">Sem cupom</option>
-                  {coupons.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.title}
-                    </option>
-                  ))}
-                </Select>
+                  <Select
+                    id="ad-coupon"
+                    value={couponId}
+                    onChange={(e) => {
+                      edit(setCouponId)(e.target.value);
+                      if (e.target.value && cta === "Ver loja") setCta("Pegar cupom");
+                    }}
+                    disabled={!coupons.length}
+                  >
+                    <option value="">Sem cupom</option>
+                    {coupons.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.title}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <Field label="Cor de fundo" hint="No banner a cor fica mais forte, para o texto branco aparecer bem." error={err("bgColor")}>
+                <ColorField name="bgColor" value={bgColor} onChange={edit(setBgColor)} swatches={[...new Set([brand, ...AD_SWATCHES])]} />
               </Field>
-            </div>
-            <Field label="Cor de fundo" error={err("bgColor")}>
-              <ColorField name="bgColor" value={bgColor} onChange={edit(setBgColor)} swatches={[...new Set([brand, ...AD_SWATCHES])]} />
-            </Field>
-            <div className={cn(ad?.type !== "HOME_HERO" && "hidden")}>
-              <Field label="Imagem de fundo (opcional)" hint="Foto do produto ou da fachada. Se enviar, ela substitui a cor de fundo." error={err("imageUrl")}>
-                <ImageInput key={imgSeed.key} name="imageUrl" defaultValue={imgSeed.url} aspect="banner" label="Enviar imagem do banner" crop />
+              <Field label="Foto (opcional)" hint="Do produto ou da fachada. Ela aparece ao lado do texto." error={err("imageUrl")}>
+                <ImageInput key={imgSeed.key} name="imageUrl" defaultValue={imgSeed.url} aspect="banner" label="Enviar foto do banner" crop />
               </Field>
             </div>
           </section>
@@ -484,7 +520,9 @@ export function PromotionWizard({
                   value={startDay}
                   min={today}
                   max={maxDay}
-                  onChange={(e) => edit(setStartDay)(e.target.value || today)}
+                  // digitando no computador, o campo passa por vazio e por anos como 0002: guarda como está
+                  onChange={(e) => edit(setStartDay)(e.target.value)}
+                  onBlur={() => !startDay && setStartDay(today)}
                 />
               </Field>
               <Field label="Quantos dias" error={err("days")}>
@@ -493,7 +531,7 @@ export function PromotionWizard({
                     <button
                       key={d}
                       type="button"
-                      onClick={() => edit(setDays)(d)}
+                      onClick={() => edit(pickDays)(d)}
                       className={cn(
                         "h-11 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors",
                         days === d ? "border-ink bg-ink text-on-ink" : "border-line-2 text-fg-2 hover:border-ink hover:text-ink",
@@ -505,10 +543,15 @@ export function PromotionWizard({
                   <Input
                     type="number"
                     min={1}
-                    max={60}
-                    value={days}
-                    onChange={(e) => edit(setDays)(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
-                    className="w-20 text-center"
+                    max={AD_MAX_DAYS}
+                    value={daysText}
+                    onChange={(e) => {
+                      setDaysText(e.target.value);
+                      const n = parseDays(e.target.value);
+                      if (n) edit(setDays)(n);
+                    }}
+                    onBlur={() => setDaysText(String(days))}
+                    className="w-20! text-center"
                     aria-label="Outro número de dias"
                   />
                 </div>
@@ -518,12 +561,14 @@ export function PromotionWizard({
             <div className="grid gap-3 rounded-[20px] bg-sunken/70 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3 text-[13.5px]">
                 <span className="text-fg">
-                  {money(ad?.pricePerDay ?? 0)} × {days} {days === 1 ? "dia" : "dias"}
+                  {money(ad?.pricePerDay ?? 0)} × {howLong}
                 </span>
                 <b className="text-[28px] font-bold tracking-[-0.03em] text-ink tabular-nums">{money(total)}</b>
               </div>
               <div className="flex items-center gap-2 border-t border-line pt-3 text-[13px]">
-                {checking ? (
+                {!isDay(startDay) ? (
+                  <span className="text-fg-2">Escolha a data de início.</span>
+                ) : checking ? (
                   <>
                     <Loader2 className="size-4 animate-spin text-fg-3" />
                     <span className="text-fg-3">Verificando vagas…</span>
@@ -532,7 +577,7 @@ export function PromotionWizard({
                   <>
                     <Check className="size-4 text-mint" />
                     <span>
-                      <b className="text-[#2e7d4f]">
+                      <b className="text-mint-deep">
                         {availability.remaining} {availability.remaining === 1 ? "vaga livre" : "vagas livres"}
                       </b>{" "}
                       <span className="text-fg-2">
@@ -544,8 +589,8 @@ export function PromotionWizard({
                 ) : (
                   <span className="grid min-w-0 flex-1 gap-2">
                     <span className="flex items-start gap-2">
-                      <CircleAlert className="mt-px size-4 shrink-0 text-[#946200]" />
-                      <span className="text-[#946200]">{availability?.message}</span>
+                      <CircleAlert className="mt-px size-4 shrink-0 text-amber-deep" />
+                      <span className="text-amber-deep">{availability?.message}</span>
                     </span>
                     {full &&
                       (!suggestion ? (
@@ -562,11 +607,16 @@ export function PromotionWizard({
                           Começar em {date(`${suggestion.day}T12:00:00`, { day: "2-digit", month: "short" })}, que tem vaga
                         </button>
                       ) : (
-                        <span className="text-fg-2">Sem vaga para {days} dias nos próximos 90 dias. Tente menos dias ou outro lugar.</span>
+                        <span className="text-fg-2">Sem vaga para {howLong} nos próximos 90 dias. Tente menos dias ou outro lugar.</span>
                       ))}
                   </span>
                 )}
               </div>
+              {couponIssue && availability?.ok && (
+                <p className="flex items-start gap-2 border-t border-line pt-3 text-[13px] text-amber-deep">
+                  <CircleAlert className="mt-px size-4 shrink-0" /> <span>{couponIssue}</span>
+                </p>
+              )}
             </div>
           </section>
 
@@ -576,9 +626,9 @@ export function PromotionWizard({
             <dl className="grid gap-2 text-[13.5px]">
               {[
                 ["Onde", ad?.name ?? "—"],
-                ["Título", title],
-                ["Período", availability?.endDay ? `${date(`${startDay}T12:00:00`)} a ${date(`${availability.endDay}T12:00:00`)} (${days} dias)` : `${days} dias`],
-                ["Cupom", coupon ? coupon.code : "Nenhum"],
+                ...(art ? [["Título", title]] : []),
+                ["Período", availability?.endDay ? `${date(`${startDay}T12:00:00`)} a ${date(`${availability.endDay}T12:00:00`)} (${howLong})` : howLong],
+                ...(art ? [["Cupom", coupon ? coupon.code : "Nenhum"]] : []),
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 border-b border-line pb-2">
                   <dt className="text-fg-2">{k}</dt>

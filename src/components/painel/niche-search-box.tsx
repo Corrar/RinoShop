@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2, PenLine, Search, X } from "lucide-react";
-import { searchNiches, type NicheCategory } from "@/lib/niche-search";
+import { searchNiches, type NicheCategory, type NicheSearch } from "@/lib/niche-search";
 import { normalize } from "@/lib/utils";
 
 type Verdict = { real: boolean; name: string; slug: string | null };
@@ -54,32 +54,39 @@ export function useNicheSearch(query: string, categories: NicheCategory[]): Nich
     };
   }, [pending, key, answers]);
 
+  return nicheView(query, result, key ? answers[key] : undefined, categories);
+}
+
+/**
+ * O que a tela mostra para o resultado da pesquisa (`answer`: undefined = ainda conferindo). Sem nada para
+ * oferecer, `ids` é null: as categorias e "Outro" ficam à vista, porque o aviso manda escolher uma delas.
+ */
+export function nicheView(query: string, result: NicheSearch, answer: Answer | undefined, categories: NicheCategory[]): NicheView {
   const name = (id: string) => categories.find((c) => c.id === id)?.name ?? "";
   const empty: NicheView = { ids: null, note: null, suggestion: null, message: null, loading: false };
   switch (result.status) {
     case "empty":
       return empty;
     case "noise":
-      return { ...empty, ids: [], message: `Não entendemos “${query.trim()}”. Escreva o ramo, por exemplo: padaria, oficina, floricultura.` };
+      return { ...empty, message: `Não entendemos “${query.trim()}”. Escreva o ramo, por exemplo: padaria, oficina, floricultura.` };
     case "match":
+      if (!result.ids.length) return { ...empty, message: "Nenhuma categoria com esse nome." };
       return {
         ...empty,
         ids: result.ids,
-        note: result.via && result.ids[0] && normalize(result.via) !== normalize(name(result.ids[0])) ? `${result.via} fica em ${name(result.ids[0])}.` : null,
-        message: result.ids.length ? null : "Nenhuma categoria com esse nome.",
+        note: result.via && normalize(result.via) !== normalize(name(result.ids[0])) ? `${result.via} fica em ${name(result.ids[0])}.` : null,
       };
     case "other":
       return { ...empty, ids: result.ids, suggestion: result.name };
     case "unknown": {
-      if (!key || !(key in answers)) return { ...empty, ids: [], loading: true };
-      const v = answers[key];
-      if (v?.real && v.slug) {
-        const cat = categories.find((c) => c.slug === v.slug);
-        if (cat) return { ...empty, ids: [cat.id], note: `${v.name} fica em ${cat.name}.` };
+      if (answer === undefined) return { ...empty, ids: [], loading: true };
+      if (answer?.real && answer.slug) {
+        const cat = categories.find((c) => c.slug === answer.slug);
+        if (cat) return { ...empty, ids: [cat.id], note: `${answer.name} fica em ${cat.name}.` };
       }
-      if (v?.real) return { ...empty, ids: [], suggestion: v.name };
-      if (v && !v.real) return { ...empty, ids: [], message: `Não encontramos “${result.term}” como ramo de comércio. Confira a escrita ou escolha uma categoria da lista.` };
-      return { ...empty, ids: [], message: `Não achamos “${result.term}” na lista. Escolha a categoria mais parecida ou toque em “Outro” e escreva o seu ramo.` };
+      if (answer?.real) return { ...empty, ids: [], suggestion: answer.name };
+      if (answer) return { ...empty, message: `Não encontramos “${result.term}” como ramo de comércio. Confira a escrita ou escolha uma categoria da lista.` };
+      return { ...empty, message: `Não achamos “${result.term}” na lista. Escolha a categoria mais parecida ou toque em “Outro” e escreva o seu ramo.` };
     }
   }
 }
@@ -92,7 +99,7 @@ export function NicheSearchInput({ value, onChange }: { value: string; onChange:
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Pesquisar ramo: padaria, oficina…"
+        placeholder="Pesquisar ramo"
         aria-label="Pesquisar o ramo da loja"
         enterKeyHint="search"
         autoComplete="off"

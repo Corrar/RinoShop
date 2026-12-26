@@ -42,7 +42,7 @@ const noSend = async () => {
 let owner: { id: string };
 let storeId: string;
 
-const order = async (data: { number: number; acceptedAt?: Date }) =>
+const order = async (data: { number: number; status?: "NEW"; createdAt?: Date; acceptedAt?: Date | null; preferredSlot?: string | null }) =>
   (
     await db.order.create({
       data: {
@@ -148,5 +148,61 @@ describe("lembrete de pedido agendado", () => {
     expect(await handleReminder(old, at("12:00", "2026-12-25"), noSend)).toBe("skipped");
     expect(await remindDueScheduled({ id: storeId, state: "SP" }, at("18:21"))).toBe(1);
     expect(mail.subjects).toEqual(["Hora de preparar o pedido #0005"]);
+  });
+  it("a tela avisou primeiro e nada saiu: a fila ainda lembra", async () => {
+    await subscribe();
+    const id = await order({ number: 7 });
+    push.down = true;
+    mail.ok = false;
+    expect(await remindStoreIfWaiting(id, at("18:15"))).toBe(false);
+    expect(await reminded(id)).toBeNull();
+    push.down = false;
+    expect(await handleReminder(id, at("18:16"), noSend)).toBe("sent");
+    expect(push.sent).toHaveLength(1);
+  });
+  it("painel aberto com o aviso falhando: tenta uma vez por minuto, não a cada consulta", async () => {
+    await order({ number: 8 });
+    mail.ok = false;
+    const poll = () => remindDueScheduled({ id: storeId, state: "SP" }, at("18:15"));
+    for (let i = 0; i < 3; i++) expect(await poll()).toBe(0);
+    expect(mail.keys).toHaveLength(1);
+    mail.ok = true;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    try {
+      expect(await poll()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("pedido parado sem aceite", () => {
+  const waiting = (number: number) => order({ number, status: "NEW", createdAt: new Date(Date.now() - 10 * 60_000), acceptedAt: null, preferredSlot: null });
+  it("nada saiu: solta a marca, e a próxima consulta lembra", async () => {
+    await subscribe();
+    const id = await waiting(20);
+    push.down = true;
+    mail.ok = false;
+    expect(await remindStoreIfWaiting(id)).toBe(false);
+    expect(await reminded(id)).toBeNull();
+    push.down = false;
+    expect(await remindStoreIfWaiting(id)).toBe(true);
+    expect(push.sent.map((p) => p.title)).toEqual(["Pedido #0020 esperando há 10 min"]);
+    expect(await reminded(id)).not.toBeNull();
+    expect(await remindStoreIfWaiting(id)).toBe(false);
+  });
+  it("a nova tentativa usa a mesma chave: o e-mail que saiu sem resposta não se repete", async () => {
+    const id = await waiting(21);
+    mail.ok = false;
+    expect(await remindStoreIfWaiting(id)).toBe(false);
+    mail.ok = true;
+    expect(await remindStoreIfWaiting(id)).toBe(true);
+    expect(mail.keys).toEqual([`parado-${id}`, `parado-${id}`]);
+  });
+  it("loja sem aparelho num sistema sem e-mail: não fica tentando à toa", async () => {
+    mail.ok = mail.enabled = false;
+    const id = await waiting(22);
+    expect(await remindStoreIfWaiting(id)).toBe(true);
+    expect(await reminded(id)).not.toBeNull();
   });
 });

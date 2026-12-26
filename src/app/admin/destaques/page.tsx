@@ -7,8 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Field, Input, Switch, Textarea } from "@/components/ui/field";
 import { StoreLogo } from "@/components/brand/store-visuals";
 import { ActionButton, ActionForm, ConfirmSubmit } from "@/components/admin/action-form";
-import { BannerPreview } from "@/components/admin/banner-preview";
-import { Kpi, Meter, SectionTitle, StatusBadge } from "@/components/admin/bits";
+import { HeroBannerPreview } from "@/components/painel/ad-preview";
+import { Kpi, Meter, OffAppBadge, SectionTitle, StatusBadge } from "@/components/admin/bits";
+import { endAdQuestion, plural } from "@/components/admin/texts";
+import { AD_SHOWN, adPlaceName, adPlaces, fullestPlace, lastDay } from "@/lib/ad-slots";
+import { adHasArt } from "@/lib/ad-templates";
+import { db } from "@/lib/db";
 import { getPromotionsBoard, PROMO_STATE_LABEL } from "@/lib/queries/admin";
 import { AD_TYPE_LABEL, TRANSACTION_STATUS_LABEL, type AdType, type TransactionStatus } from "@/lib/constants";
 import { centsToInput, date, money, number, percent, relative } from "@/lib/format";
@@ -22,12 +26,31 @@ export const metadata: Metadata = { title: "Destaques" };
 const DAY = 86_400_000;
 const daysLeft = (d: Date, now: Date) => Math.max(0, Math.ceil((d.getTime() - now.getTime()) / DAY));
 const ctr = (clicks: number, impressions: number) => (impressions > 0 ? clicks / impressions : 0);
+const paidFor = (p: { transactions: { status: string; amount: number }[] }) => sum(p.transactions.filter((t) => t.status === "PAID").map((t) => t.amount));
 
 export default async function PromotionsPage() {
   // o layout não roda em navegação de cliente (RSC só do segmento): cada página checa o papel
   await requireAdmin();
   const b = await getPromotionsBoard();
   const now = new Date();
+  // o que a arte do banner mostra além do que a fila já traz: o cupom e a ilustração da categoria
+  const pendingArt = new Map(
+    (
+      await db.promotion.findMany({
+        where: { id: { in: b.pending.map((p) => p.id) } },
+        select: { id: true, coupon: { select: { code: true } }, store: { select: { category: { select: { slug: true, name: true, icon: true } } } } },
+      })
+    ).map((p) => [p.id, p]),
+  );
+  // as vagas são de cada cidade (e categoria): o medidor mostra o lugar mais cheio, não a soma de todos
+  const onAir = await db.promotion.findMany({
+    where: { id: { in: b.live.map((p) => p.id) }, store: { deletedAt: null, isTest: false } },
+    select: { adProductId: true, store: { select: { city: true, state: true, categoryId: true, category: { select: { name: true } } } } },
+  });
+  const spaces = b.adProducts.map((a) => {
+    const top = fullestPlace(a.type, onAir.filter((p) => p.adProductId === a.id).map((p) => p.store));
+    return { ...a, places: adPlaces(a), used: top?.used ?? 0, place: top && adPlaceName(a.type, top.store) };
+  });
   const totalRevenue = sum(b.adProducts.map((a) => a.revenue));
   const liveImpressions = sum(b.live.map((p) => p.impressions));
   const liveClicks = sum(b.live.map((p) => p.clicks));
@@ -65,19 +88,17 @@ export default async function PromotionsPage() {
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {b.pending.map((p) => {
               const paid = p.transactions.find((t) => t.status === "PAID");
+              const art = pendingArt.get(p.id);
               return (
                 <Card key={p.id} className="overflow-hidden">
                   <div className="p-3 pb-0">
-                    <BannerPreview
-                      title={p.title}
-                      subtitle={p.subtitle}
-                      bgColor={p.bgColor}
-                      imageUrl={p.imageUrl}
-                      ctaLabel={p.ctaLabel}
-                      storeName={p.store.name}
-                      storeLogoUrl={p.store.logoUrl}
-                      storeColor={p.store.brandColor}
-                    />
+                    {adHasArt(p.adProduct.type) ? (
+                      <HeroBannerPreview creative={{ ...p, couponCode: art?.coupon?.code }} store={{ ...p.store, category: art?.store.category }} />
+                    ) : (
+                      <Sunken className="px-4 py-3 text-[13px] leading-relaxed text-fg-2">
+                        O cliente vê o cartão normal da loja, com o selo “Patrocinado”. A loja chamou este anúncio de “{p.title}”.
+                      </Sunken>
+                    )}
                   </div>
                   <CardBody className="grid grid-cols-1 gap-4">
                     <div className="flex items-center gap-3">
@@ -99,6 +120,7 @@ export default async function PromotionsPage() {
                         )}
                       </div>
                     </div>
+                    <OffAppBadge store={p.store} className="justify-self-start" />
                     <Sunken className="grid grid-cols-3 divide-x divide-line py-2.5 text-center text-[12.5px]">
                       <span>
                         <span className="block text-fg-3">Início</span>
@@ -106,7 +128,7 @@ export default async function PromotionsPage() {
                       </span>
                       <span>
                         <span className="block text-fg-3">Fim</span>
-                        <b>{date(p.endsAt, { day: "2-digit", month: "short" })}</b>
+                        <b>{date(lastDay(p.endsAt), { day: "2-digit", month: "short" })}</b>
                       </span>
                       <span>
                         <span className="block text-fg-3">Duração</span>
@@ -155,9 +177,10 @@ export default async function PromotionsPage() {
               {b.live.map((p) => {
                 const left = daysLeft(p.endsAt, now);
                 return (
-                  <li key={p.id} className="flex items-center gap-3 px-4 py-3.5">
+                  // flex-wrap: a pergunta do "Encerrar" desce para a linha de baixo em vez de espremer o texto
+                  <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5">
                     <i className="size-10 shrink-0 rounded-xl ring-1 ring-black/5" style={{ background: p.bgColor }} />
-                    <div className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                    <div className="grid min-w-0 grow basis-32 grid-cols-[minmax(0,1fr)] gap-0.5 leading-tight">
                       <b className="truncate text-[14px] font-semibold text-ink">{p.title}</b>
                       <small className="truncate text-[12px] text-fg-2">
                         {p.store.name} · {AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}
@@ -169,9 +192,10 @@ export default async function PromotionsPage() {
                         <span>
                           {number(p.clicks)} cliques · CTR <b className="font-semibold text-ink">{percent(ctr(p.clicks, p.impressions))}</b>
                         </span>
+                        <OffAppBadge store={p.store} />
                       </span>
                     </div>
-                    <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm="Tirar do ar agora?" confirmLabel="Encerrar">
+                    <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm={endAdQuestion("LIVE", paidFor(p))} confirmLabel="Encerrar">
                       Encerrar
                     </ActionButton>
                   </li>
@@ -203,6 +227,7 @@ export default async function PromotionsPage() {
                             <Link href={`/admin/lojas/${p.store.id}`} className="truncate text-[12px] text-fg-3 hover:text-fg">
                               {p.store.name}
                             </Link>
+                            <OffAppBadge store={p.store} className="mt-1 justify-self-start" />
                           </span>
                         </div>
                       </td>
@@ -216,7 +241,7 @@ export default async function PromotionsPage() {
                         </Badge>
                       </td>
                       <td className="text-right">
-                        <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm="Tirar do ar agora?" confirmLabel="Encerrar">
+                        <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm={endAdQuestion("LIVE", paidFor(p))} confirmLabel="Encerrar">
                           Encerrar
                         </ActionButton>
                       </td>
@@ -255,15 +280,16 @@ export default async function PromotionsPage() {
                         <span className="grid grid-cols-1 min-w-0 leading-tight">
                           <b className="truncate font-semibold">{p.title}</b>
                           <span className="truncate text-[12px] text-fg-3">{p.store.name}</span>
+                          <OffAppBadge store={p.store} className="mt-1 justify-self-start" />
                         </span>
                       </div>
                     </td>
                     <td className="whitespace-nowrap text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
                     <td className="whitespace-nowrap">em {daysLeft(p.startsAt, now)} dia(s) · {date(p.startsAt, { day: "2-digit", month: "short" })}</td>
-                    <td className="whitespace-nowrap text-fg-2">{date(p.endsAt, { day: "2-digit", month: "short" })}</td>
+                    <td className="whitespace-nowrap text-fg-2">{date(lastDay(p.endsAt), { day: "2-digit", month: "short" })}</td>
                     <td className="text-right font-semibold tabular-nums">{money(p.amount)}</td>
                     <td className="text-right">
-                      <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm="Cancelar agendamento?" confirmLabel="Cancelar">
+                      <ActionButton action={endPromotion} fields={{ id: p.id }} variant="ghost" confirm={endAdQuestion("SCHEDULED", paidFor(p))}>
                         Cancelar
                       </ActionButton>
                     </td>
@@ -279,7 +305,7 @@ export default async function PromotionsPage() {
       <section>
         <SectionTitle>Espaços à venda · preços e vagas</SectionTitle>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {b.adProducts.map((a) => (
+          {spaces.map((a) => (
             <Card key={a.id}>
               <CardHeader>
                 <div className="min-w-0">
@@ -290,15 +316,15 @@ export default async function PromotionsPage() {
               </CardHeader>
               <CardBody className="grid grid-cols-1 gap-4">
                 <div className="grid grid-cols-1 gap-1.5">
-                  <div className="flex items-baseline justify-between text-[12.5px] text-fg-3">
-                    <span>Vagas ocupadas agora</span>
-                    <span className="tabular-nums text-fg-2">
-                      {a.live}/{a.maxActive}
+                  <div className="flex items-baseline justify-between gap-3 text-[12.5px] text-fg-3">
+                    <span className="min-w-0">{a.place ? `Mais cheio agora: ${a.place}` : "Nenhum anúncio no ar"}</span>
+                    <span className="shrink-0 tabular-nums text-fg-2">
+                      {a.used} de {a.places}
                     </span>
                   </div>
-                  <Meter value={occupancy(a.live, a.maxActive)} color={a.live >= a.maxActive ? PALETTE.coral : PALETTE.mint} />
+                  <Meter value={occupancy(a.used, a.places)} color={a.used >= a.places ? PALETTE.coral : PALETTE.mint} />
                   <div className="flex justify-between text-[12px] text-fg-3">
-                    <span>{a._count.promotions} vendidos</span>
+                    <span>{plural(a._count.promotions, "vendido", "vendidos")}</span>
                     <span>{money(a.revenue)} faturados</span>
                   </div>
                 </div>
@@ -314,11 +340,14 @@ export default async function PromotionsPage() {
                     <Field label="Preço por dia (R$)">
                       <Input name="pricePerDay" inputMode="decimal" defaultValue={centsToInput(a.pricePerDay)} required />
                     </Field>
-                    <Field label="Vagas simultâneas">
-                      <Input name="maxActive" type="number" min={1} max={50} defaultValue={a.maxActive} required />
+                    <Field
+                      label="Vagas por cidade"
+                      hint={[a.type === "CATEGORY_TOP" && "Em cada categoria.", AD_SHOWN[a.type] && `O app mostra até ${AD_SHOWN[a.type]}.`].filter(Boolean).join(" ")}
+                    >
+                      <Input name="maxActive" type="number" min={1} max={AD_SHOWN[a.type] ?? 50} defaultValue={a.maxActive} required />
                     </Field>
                   </div>
-                  <Switch name="active" label="À venda" description="Desligado: lojistas não conseguem comprar este espaço." defaultChecked={a.active} />
+                  <Switch name="active" label="À venda" description="Desligado: lojistas não conseguem comprar este espaço. O que já foi pago continua no ar." defaultChecked={a.active} />
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[12px] text-fg-3">
                       7 dias = <b className="text-fg-2">{money(a.pricePerDay * 7)}</b> · 30 dias = <b className="text-fg-2">{money(a.pricePerDay * 30)}</b>
@@ -366,7 +395,7 @@ export default async function PromotionsPage() {
                     </td>
                     <td className="whitespace-nowrap text-fg-2">{AD_TYPE_LABEL[p.adProduct.type as AdType] ?? p.adProduct.name}</td>
                     <td className="whitespace-nowrap text-[12.5px] text-fg-2">
-                      {date(p.startsAt, { day: "2-digit", month: "short" })} → {date(p.endsAt, { day: "2-digit", month: "short", year: "2-digit" })}
+                      {date(p.startsAt, { day: "2-digit", month: "short" })} → {date(lastDay(p.endsAt), { day: "2-digit", month: "short", year: "2-digit" })}
                     </td>
                     <td>
                       <StatusBadge status={p.state} label={PROMO_STATE_LABEL[p.state]} />

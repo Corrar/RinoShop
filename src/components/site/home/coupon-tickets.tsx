@@ -27,7 +27,7 @@ export function CouponTickets({ coupons, photos }: { coupons: CouponCardData[]; 
           <div key={c.id} className="shrink-0 snap-start [filter:drop-shadow(0_4px_10px_rgb(20_18_10/.07))]">
             <Link
               href={storeHref(c.store.slug, "COUPONS")}
-              aria-label={`${benefitValue(c)}${rule ? ` ${rule}` : ""} em ${c.store.name}${rule ? "" : `, ${note}`}. Usar`}
+              aria-label={`${benefitValue(c, c.store.kind)}${rule ? ` ${rule}` : ""} em ${c.store.name}${rule ? "" : `, ${note}`}. Usar`}
               className="press relative flex h-[78px] focus-visible:-outline-offset-4 w-[min(284px,calc(100vw-36px))] items-center gap-2.5 rounded-[19px] bg-card py-2 pl-2 pr-3"
               style={{ mask: MASK, WebkitMask: MASK } as CSSProperties}
             >
@@ -40,7 +40,7 @@ export function CouponTickets({ coupons, photos }: { coupons: CouponCardData[]; 
               )}
               <span className="grid min-w-0 flex-1 leading-[1.3]">
                 <span className="truncate text-[11.5px] text-fg-2">{c.store.name}</span>
-                <b className="truncate text-[15px] font-bold tracking-[-0.04em] text-ink">{benefitValue(c)}</b>
+                <b className="truncate text-[15px] font-bold tracking-[-0.04em] text-ink">{benefitValue(c, c.store.kind)}</b>
                 <span className="truncate text-[11.5px] text-fg-2 first-letter:uppercase">{note}</span>
               </span>
               <span aria-hidden className="absolute inset-y-3 border-l-2 border-dotted border-line-2" style={{ right: NOTCH - 1 }} />

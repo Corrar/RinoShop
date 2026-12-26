@@ -40,9 +40,19 @@ export function pickupHint(kind: StoreKind): string {
   return kind === "service" ? "Atendimento no endereço da loja" : "Sem taxa, no balcão da loja";
 }
 
+/** Cupom que zera a taxa: em serviço ela é do deslocamento de quem atende */
+export function freeDeliveryName(kind: StoreKind | undefined): "Deslocamento grátis" | "Entrega grátis" {
+  return kind === "service" ? "Deslocamento grátis" : "Entrega grátis";
+}
+
 /** "cardápio" só para comida; o resto tem catálogo */
 export function catalogWord(kind: StoreKind): "cardápio" | "catálogo" {
   return kind === "food" ? "cardápio" : "catálogo";
+}
+
+/** O que a loja fotografa para cadastrar: "cardápio" só para comida */
+export function photoListWord(kind: StoreKind): "cardápio" | "tabela de preços" {
+  return kind === "food" ? "cardápio" : "tabela de preços";
 }
 
 /** Convite da sacola vazia */

@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "@/lib/public-cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -81,7 +80,7 @@ export async function savePlan(_prev: ActionState, fd: FormData): Promise<Action
     if (!exists) return fail("Plano não encontrado.");
     await db.plan.update({ where: { id: raw.id }, data });
     revalidatePlans();
-    redirect("/admin/planos");
+    return ok(`Plano ${data.name} salvo.`);
   }
   await db.plan.create({ data });
   revalidatePlans();

@@ -7,13 +7,13 @@ export type BadgeTone = "neutral" | "coral" | "mint" | "amber" | "lavender" | "p
 // próprio fundo suave, no cinza da página e nos cartões (AA)
 const tones: Record<BadgeTone, string> = {
   neutral: "bg-sunken text-fg-2",
-  coral: "bg-coral-soft text-[#b0301b]",
-  mint: "bg-mint-soft text-[#276b43]",
+  coral: "bg-coral-soft text-coral-deep",
+  mint: "bg-mint-soft text-mint-deep",
   amber: "bg-amber/15 text-rating",
-  lavender: "bg-lavender/15 text-[#6a3fc4]",
-  pink: "bg-pink/15 text-[#a72a56]",
-  sky: "bg-sky/15 text-[#1a59b0]",
-  danger: "bg-danger/15 text-[#b0261f]",
+  lavender: "bg-lavender/15 text-lavender-deep",
+  pink: "bg-pink/15 text-pink-deep",
+  sky: "bg-sky/15 text-sky-deep",
+  danger: "bg-danger/15 text-danger-deep",
   solid: "bg-ink text-on-ink",
 };
 

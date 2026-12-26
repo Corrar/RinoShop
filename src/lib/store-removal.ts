@@ -1,11 +1,13 @@
 import "server-only";
 import { db } from "./db";
 import { OPEN_ORDER_STATUS } from "./constants";
+import { pacedMailer } from "./email-pace";
+import { money } from "./format";
 import { disconnectStore as disconnectGoogleCalendar, syncOrderToGoogle } from "./google-calendar-sync";
 import { deactivateWalletCards, inBackground } from "./google-wallet-sync";
 import { disconnectInstagram } from "./instagram/sync";
 import { cancelOrderWhere } from "./orders";
-import { notifyCourier, notifyOrderStatus } from "./push";
+import { notifyAdmins, notifyCourier, notifyOrderStatus } from "./push";
 import { notifyQuoteCustomer } from "./quote-notify";
 import { closeOpenQuotes } from "./quotes";
 import { OPEN_QUOTE_STATUS } from "./quote";
@@ -22,7 +24,7 @@ const LEFT = "A loja saiu do Vitraa.";
  */
 export async function closeStore(store: { id: string; slug: string }, cancelReason = LEFT): Promise<string[]> {
   const now = new Date();
-  await db.$transaction([
+  const [{ name }, , refunded] = await db.$transaction([
     db.store.update({
       where: { id: store.id },
       data: {
@@ -31,11 +33,18 @@ export async function closeStore(store: { id: string; slug: string }, cancelReas
         acceptingOrders: false,
         slug: `${store.slug}-removida-${store.id.slice(-6)}`.slice(0, 120),
       },
+      select: { name: true },
     }),
     // cobrança aberta não vale mais. A que a loja avisou que pagou fica: o dinheiro pode ter
     // caído, e só o admin sabe (confirma e estorna, ou cancela). Vem antes dos destaques: um Pix
     // confirmado neste instante já levou o destaque para a análise, e ele não é cancelado abaixo
     db.transaction.updateMany({ where: { storeId: store.id, status: "PENDING", claimedAt: null }, data: { status: "CANCELLED" } }),
+    // pago e ainda não começou: não vai rodar, então é estornado (mesma regra do cancelar no admin)
+    db.transaction.updateManyAndReturn({
+      where: { storeId: store.id, status: "PAID", promotion: { status: "ACTIVE", startsAt: { gt: now } } },
+      data: { status: "REFUNDED" },
+      select: { amount: true },
+    }),
     // a vaga do destaque volta para as outras lojas (mesma regra do encerrar no admin). O que está
     // em análise já foi pago: continua na fila para o admin recusar, que é o que estorna
     db.promotion.updateMany({ where: { storeId: store.id, status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now } }, data: { status: "EXPIRED", endsAt: now } }),
@@ -44,6 +53,20 @@ export async function closeStore(store: { id: string; slug: string }, cancelReas
       data: { status: "CANCELLED" },
     }),
   ]);
+  // o estorno só acerta o caixa: o Pix é devolvido à mão, e a loja pode ter saído sem o admin (conta excluída pelo dono)
+  const due = refunded.reduce((sum, t) => sum + t.amount, 0);
+  if (due > 0)
+    inBackground(() =>
+      notifyAdmins(
+        {
+          title: `Devolva ${money(due)} para ${name}`,
+          body: "A loja saiu do Vitraa com destaque pago que ainda não tinha começado. No Financeiro o pagamento já está como estornado: falta devolver o Pix pelo banco.",
+          url: `/admin/lojas/${store.id}`,
+          tag: `refund-${store.id}`,
+        },
+        "Aviso automático do Vitraa.",
+      ),
+    );
   // cartões da loja na Carteira do Google ficam inativos (em segundo plano)
   inBackground(() => deactivateWalletCards({ storeId: store.id }));
   return cancelOpenOrders(store.id, cancelReason);
@@ -83,12 +106,14 @@ export async function cancelOpenOrders(storeId: string, cancelReason = LEFT): Pr
 export async function finishStoreRemoval(storeIds: string[], cancelledOrders: string[]): Promise<void> {
   await Promise.all(cancelledOrders.flatMap((id) => [notifyOrderStatus(id), notifyCourier(id, "CANCELLED")]));
   for (const id of cancelledOrders) await syncOrderToGoogle(id);
+  // um cliente por vez. O orçamento já fica encerrado e nenhuma rotina volta nele: o e-mail recusado vai de novo aqui
+  const mailer = pacedMailer(2);
   for (const storeId of storeIds) {
     const quotes = await closeOpenQuotes(storeId, LEFT).catch((e) => {
       console.error("loja fechada: orçamentos abertos", storeId, e);
       return [];
     });
-    await Promise.all(quotes.map((id) => notifyQuoteCustomer(id)));
+    for (const id of quotes) await notifyQuoteCustomer(id, mailer);
   }
   for (const id of storeIds)
     for (const disconnect of [disconnectGoogleCalendar, disconnectStoreWhatsApp, disconnectInstagram])

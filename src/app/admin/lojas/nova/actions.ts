@@ -15,6 +15,7 @@ import { slugify } from "@/lib/utils";
 import { siteUrl } from "@/lib/site";
 import { requiredPhone } from "@/components/painel/schemas";
 import type { InviteState } from "@/components/admin/invite-types";
+import { USUAL_LOGIN } from "@/components/admin/texts";
 import { formObject } from "../../_lib/action-utils";
 import { servedCityId } from "../city-schema";
 
@@ -121,7 +122,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
   if (!created) return { ok: false, message: "Não conseguimos criar a loja. Tente de novo." };
 
   // Para uma conta que já existe não geramos link que define senha: quem recebesse o link
-  // tomaria a conta. O dono entra com a senha que já usa.
+  // tomaria a conta. O dono entra como já entrava.
   const { url, expiresAt } = existing
     ? { url: `${siteUrl()}/entrar?next=/painel`, expiresAt: new Date() }
     : await createAuthLink(created.userId, "INVITE");
@@ -130,17 +131,17 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
     const first = d.ownerName.split(" ")[0];
     const mail = existing
       ? buttonEmail({
-          title: `${d.storeName} está na ${settings.platformName}`,
-          intro: `Oi, ${first}! Sua loja foi ligada à conta que você já tem. Entre com seu e-mail e senha de sempre para montar o cardápio e receber pedidos.`,
+          title: `${d.storeName} está no ${settings.platformName}`,
+          intro: `Oi, ${first}! Sua loja foi ligada à conta que você já tem. Entre nela ${USUAL_LOGIN} para montar o cardápio e receber pedidos.`,
           button: "Entrar no painel",
           url,
           outro: "Se você não pediu isso, fale com o suporte.",
           eyebrow: "Sua loja",
-          preheader: "Entre com seu e-mail e senha de sempre para montar a vitrine.",
+          preheader: "Entre na conta que você já tem para montar a vitrine.",
           support: settings.supportEmail,
         })
       : buttonEmail({
-          title: `${d.storeName} está na ${settings.platformName}`,
+          title: `${d.storeName} está no ${settings.platformName}`,
           intro: `Oi, ${first}! Sua loja já foi cadastrada. Crie sua senha para entrar no painel, montar o cardápio e começar a receber pedidos.`,
           button: "Criar minha senha",
           url,
@@ -149,7 +150,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
           preheader: "Crie sua senha para entrar no painel. O link vale por 7 dias.",
           support: settings.supportEmail,
         });
-    emailed = await sendEmail(d.email, `Sua loja na ${settings.platformName}`, mail.html, mail.text);
+    emailed = await sendEmail(d.email, `Sua loja no ${settings.platformName}`, mail.html, mail.text);
   }
 
   revalidatePath("/admin/lojas");
@@ -157,7 +158,7 @@ export async function inviteMerchant(_prev: InviteState, fd: FormData): Promise<
   return {
     ok: true,
     message: existing
-      ? "Loja criada e ligada à conta que já existia com este e-mail. O lojista entra com a senha que já usa."
+      ? `Loja criada e ligada à conta que já existia com este e-mail. O lojista entra ${USUAL_LOGIN}.`
       : emailed
         ? "Loja criada e convite enviado por e-mail."
         : "Loja criada. Envie o convite para o lojista.",

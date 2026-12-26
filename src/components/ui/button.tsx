@@ -15,7 +15,7 @@ const variants: Record<ButtonVariant, string> = {
   secondary: "bg-sunken text-ink hover:bg-raised",
   ghost: "text-fg-2 hover:text-fg hover:bg-hover",
   coral: "bg-coral text-white hover:brightness-95",
-  danger: "bg-danger/10 text-danger hover:bg-danger/15",
+  danger: "bg-danger/10 text-danger-deep hover:bg-danger/15",
   outline: "bg-card text-ink shadow-float hover:shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
   ink: "bg-ink text-on-ink hover:bg-ink/90",
 };

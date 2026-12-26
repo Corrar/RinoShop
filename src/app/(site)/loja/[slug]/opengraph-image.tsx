@@ -1,9 +1,10 @@
 /* eslint-disable @next/next/no-img-element */
 import { couponHeadline } from "@/lib/cart";
-import { money } from "@/lib/format";
+import { deliveryShareText, storeFeeRange } from "@/lib/delivery-text";
 import { brandLogoPng, Art, BrandBar, clip, emojiPng, INK, OG_SIZE, ogResponse, remotePng } from "@/lib/og";
 import { getStorePage } from "@/lib/queries/public";
 import { initials, readableOn } from "@/lib/utils";
+import { storeKindOf } from "@/lib/verticals";
 import { categoryEmoji } from "@/lib/visuals";
 
 /* Prévia da loja ao compartilhar o link: logo, nome, nota, entrega e cupom */
@@ -61,18 +62,12 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   ]);
   const coupon = store.coupons[0];
   const rating = store.ratingCount > 0 ? store.ratingAvg.toFixed(1).replace(".", ",") : null;
+  const kind = storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices });
   const delivery = store.deliveryAvailable
-    ? store.deliveryFee === 0
-      ? { text: "Entrega grátis", tone: "green" as const }
-      : {
-          text:
-            `Entrega${store.deliveryFee != null ? ` ${money(store.deliveryFee).replace(",00", "")}` : ""}` +
-            (store.deliveryTimeMin && store.deliveryTimeMax ? ` · ${store.deliveryTimeMin}–${store.deliveryTimeMax} min` : ""),
-          tone: "gray" as const,
-        }
+    ? { text: deliveryShareText({ ...store, kind }), tone: kind !== "service" && storeFeeRange(store).max === 0 ? ("green" as const) : ("gray" as const) }
     : // garagem sem produto à venda não tem retirada
       store.pickupAvailable && !(store.sellsVehicles && store.products.length === 0)
-      ? { text: "Retirada na loja", tone: "gray" as const }
+      ? { text: kind === "service" ? "Atende no local" : "Retirada na loja", tone: "gray" as const }
       : null;
   const name = clip(store.name, 34);
   const tagline = clip(store.tagline || store.description || `${store.category.name} em ${store.city}`, 70);
@@ -124,7 +119,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
               <Chip tone="red">
                 {ticketArt ? <img src={ticketArt} width={34} height={34} alt="" /> : null}
                 {coupon.discountType === "FREE_DELIVERY"
-                  ? "Cupom de entrega grátis"
+                  ? `Cupom de ${couponHeadline(coupon, kind).toLowerCase()}`
                   : coupon.discountType === "GIFT"
                     ? "Cupom com brinde"
                     : `Cupom de ${couponHeadline(coupon)}`}

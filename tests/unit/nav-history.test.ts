@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pageAddress, stepsBackInApp, stepsToLeave } from "@/lib/nav-history";
+import { blankEntry, pageAddress, stepsBackInApp, stepsToLeave } from "@/lib/nav-history";
 
 const at = (path: string) => new URL(path, "https://vitraa.teste");
 
@@ -54,5 +54,24 @@ describe("stepsBackInApp", () => {
     expect(open({ sessionStorage: { getItem: () => "1" } })).toBe(1);
     expect(open({}, "https://vitraa.teste/cupons")).toBe(1);
     expect(open({}, "https://www.google.com/")).toBe(0);
+  });
+
+  it("navegador antigo numa tela por etapas ou com janela: a entrada dela é da mesma página, e conta junto", () => {
+    const inside = { sessionStorage: { getItem: () => "1" } };
+    expect(open({ ...inside, history: { length: 4, state: { vitraaSheet: 1 } } })).toBe(2);
+    expect(open({ history: { length: 4, state: { vitraaSheet: 1 } } })).toBe(0);
+  });
+});
+
+describe("blankEntry: link # comum cria uma entrada que o Next não conhece", () => {
+  it("na página da tela: ganha o estado dele, para o Voltar até ela mostrar a página certa", () => {
+    expect(blankEntry(null, at("/loja/ana#avaliacoes"), "/loja/ana")).toBe("adopt");
+  });
+  it("voltou para uma sem estado, de outra página: o Next não troca a tela, então recarrega", () => {
+    expect(blankEntry(null, at("/loja/ana#avaliacoes"), "/categoria/lanches")).toBe("reload");
+  });
+  it("entrada do Next (link, voltar comum): nada a fazer", () => {
+    expect(blankEntry({ __NA: true }, at("/loja/ana#avaliacoes"), "/loja/ana")).toBeNull();
+    expect(blankEntry({ __NA: true }, at("/loja/ana"), "/categoria/lanches")).toBeNull();
   });
 });

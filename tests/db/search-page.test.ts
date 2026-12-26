@@ -6,10 +6,12 @@ import { db } from "@/lib/db";
 import { clearPublicCache } from "@/lib/public-cache";
 
 const logged = vi.hoisted(() => [] as (() => unknown)[]);
+/** cidade escolhida no app (sem cookie: a primeira) */
+const chosen = vi.hoisted(() => ({ city: undefined as string | undefined }));
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: (fn: () => unknown) => void logged.push(fn) }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "vitest-pagina-busca", "user-agent": "Mozilla/5.0", "sec-fetch-dest": "document" }),
-  cookies: async () => ({ get: () => undefined }),
+  cookies: async () => ({ get: (name: string) => (name === "vitraa_cidade" && chosen.city ? { value: chosen.city } : undefined) }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<object>()),
@@ -25,8 +27,10 @@ const { rateLimitStoreKey } = await import("@/lib/rate-limit");
 const near = `vt-carona-${randomUUID().slice(0, 8)}`;
 const slug = `vt-busca-${randomUUID().slice(0, 8)}`;
 const QUERY = "zimbabuca em Piacatu";
-const page = async (q: string) =>
-  renderToStaticMarkup(await SearchPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ q }) })).replace(/<!-- -->|<[^>]+>/g, "");
+const markup = async (searchParams: Record<string, string>) =>
+  renderToStaticMarkup(await SearchPage({ params: Promise.resolve({}), searchParams: Promise.resolve(searchParams) }));
+const plain = (html: string) => html.replace(/<!-- -->|<[^>]+>/g, "");
+const page = async (q: string) => plain(await markup({ q }));
 
 beforeAll(async () => {
   const base = await db.store.findFirstOrThrow({ where: { status: "ACTIVE", deletedAt: null }, select: { ownerId: true, categoryId: true } });
@@ -67,6 +71,16 @@ describe("busca com outra cidade escrita", () => {
     expect(html).not.toContain("Ver lojas de Piacatu");
     for (const fn of logged.splice(0)) await fn();
     expect(await db.searchLog.findFirst({ where: { query: "xilindrofonia em Piacatu" } })).toMatchObject({ citySlug: "piacatu", resultsCount: 0 });
+  });
+
+  it("com filtro ligado na tela: continua sabendo que a loja está na outra cidade", async () => {
+    const html = plain(await markup({ q: QUERY, retirada: "1" }));
+    expect(html).toContain("Quer ver as de Piacatu?");
+    expect(html).not.toContain("Ainda não temos");
+    // lá também não passa no filtro: diz de que cidade fala, e não que o tipo de loja falta
+    const none = plain(await markup({ q: QUERY, cupom: "1" }));
+    expect(none).toContain("Nenhuma loja de “zimbabuca” com cupom em Piacatu");
+    logged.length = 0;
   });
 
   it("sem cidade escrita: nada de outra cidade", async () => {
@@ -145,5 +159,65 @@ describe("achou loja, mas não do tipo procurado", () => {
     const html = renderToStaticMarkup(await SearchPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ q: "costureira", retirada: "1" }) }));
     expect(html).not.toContain("Quero essa loja");
     logged.length = 0;
+  });
+});
+
+describe("a loja existe, mas o filtro tirou ela da tela", () => {
+  const closed = (pausedUntil: Date | null) => db.store.update({ where: { slug: near }, data: { pausedUntil } }).then(clearPublicCache);
+
+  it("fechada agora: diz isso e mostra o caminho, com o filtro escrito ou ligado na tela", async () => {
+    await closed(new Date(Date.now() + 3_600_000));
+    try {
+      const ways: Record<string, string>[] = [{ q: "vitrolino aberto agora" }, { q: "vitrolino", aberto: "1" }, { q: "vitrolino", aberto: "1", aba: "produtos" }];
+      for (const params of ways) {
+        const raw = await markup(params);
+        const html = plain(raw);
+        expect(html).toContain("Nenhuma loja de “vitrolino” aberta agora");
+        expect(html).not.toContain("Ainda não temos");
+        expect(html).not.toContain("Quero essa loja");
+        expect(raw).toMatch(/href="\/buscar\?q=vitrolino"[^>]*>Ver lojas de vitrolino</);
+      }
+      // o caminho leva mesmo até ela
+      expect(await page("vitrolino")).toContain("Casa Vitrolino");
+    } finally {
+      await closed(null);
+    }
+  });
+
+  it("não existe nem sem o filtro: “ainda não temos”, e a busca sem filtro deixa pedir", async () => {
+    const html = plain(await markup({ q: "xilindrofonia", aberto: "1" }));
+    expect(html).toContain("Ainda não temos “xilindrofonia” por aqui");
+    expect(html).toContain("Limpar filtros");
+    expect(html).not.toMatch(/fechada agora|Quero essa loja/);
+    expect(await page("xilindrofonia aberto agora")).toContain("Quero essa loja no Vitraa");
+  });
+
+  it("o × do filtro escrito na busca leva para a busca sem ele", async () => {
+    const raw = await markup({ q: "vitrolino aberto agora com cupom" });
+    const chips = [...raw.matchAll(/<a[^>]*aria-current="true"[^>]*>/g)].map((m) => m[0].match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"));
+    expect(chips).toEqual(["/buscar?q=vitrolino&cupom=1", "/buscar?q=vitrolino&aberto=1"]);
+    logged.length = 0;
+  });
+});
+
+describe("cidade que ainda não tem loja", () => {
+  it("diz isso e mostra outra cidade e o cadastro, sem filtro, sem título vazio; buscar deixa pedir a loja", async (ctx) => {
+    if (await db.store.count({ where: { city: "Salmourão", deletedAt: null } })) ctx.skip();
+    chosen.city = "salmourao";
+    try {
+      const raw = await markup({});
+      const html = plain(raw);
+      expect(html).toContain("Ainda não temos lojas em Salmourão");
+      expect(html).toContain("Ver lojas de Rinópolis");
+      expect(raw).toContain('href="/cadastro/empresa"');
+      expect(html).not.toMatch(/filtro|Categorias|categoria|Todas as lojas|Aberto agora/);
+      const search = await page("zimbabuca");
+      expect(search).toContain("Ainda não temos “zimbabuca” por aqui");
+      expect(search).toContain("Quero essa loja no Vitraa");
+      expect(search).not.toMatch(/categorias? abaixo|Ou navegue por categoria/);
+    } finally {
+      chosen.city = undefined;
+      logged.length = 0;
+    }
   });
 });

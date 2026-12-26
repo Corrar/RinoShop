@@ -7,6 +7,7 @@ import { date, money, number, percent } from "@/lib/format";
 import { countNewOrders } from "@/lib/orders";
 import { countNewQuotes } from "@/lib/quotes";
 import { estimateText } from "@/lib/price-type";
+import { publicStoreHref } from "@/lib/store-live";
 import { cn } from "@/lib/utils";
 import { PERIODS, getOrderInsights, resolvePeriod, type OrderInsights } from "@/lib/queries/merchant";
 import { Progress } from "@/components/painel/ui";
@@ -53,12 +54,12 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </span>
           <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">Nenhum pedido {periodText}</p>
           <p className="max-w-sm text-[14.5px] leading-relaxed text-fg-2">
-            Quando um cliente fizer um pedido no seu cardápio, os números aparecem aqui. Fotos nos produtos e um cupom de
+            Quando um cliente fizer um pedido pelo app, os números aparecem aqui. Fotos nos produtos e um cupom de
             boas-vindas ajudam muito.
           </p>
           <div className="mt-4 grid w-full max-w-sm gap-2.5 sm:flex sm:w-auto sm:max-w-none">
             <Link href="/painel/produtos" className={btn("dark")}>
-              Revisar cardápio
+              Revisar produtos
             </Link>
             <Link href="/painel/cupons/novo" className={btn("line")}>
               Criar cupom
@@ -66,7 +67,7 @@ export default async function PainelPedidosRelatorioPage({ searchParams }: PageP
           </div>
         </section>
       ) : (
-        <Insights tz={tz} data={data} periodText={periodText} slug={store.slug} />
+        <Insights tz={tz} data={data} periodText={periodText} publicHref={publicStoreHref(store)} />
       )}
 
       <section className={cn(SURFACE, "flex items-center gap-3 px-5 py-4")}>
@@ -90,8 +91,9 @@ function btn(kind: "dark" | "line") {
   );
 }
 
-function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodText: string; slug: string; tz: StoreZone }) {
+function Insights({ data, periodText, publicHref, tz }: { data: OrderInsights; periodText: string; publicHref: string | null; tz: StoreZone }) {
   const coverage = data.sent ? data.valued / data.sent : 0;
+  const hasValue = data.priced > 0 || data.revenue > 0;
   return (
     <>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[28px] bg-line shadow-float xl:grid-cols-4" aria-label="Indicadores">
@@ -99,14 +101,19 @@ function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodT
           label="Pedidos enviados"
           value={number(data.sent)}
           delta={data.sentPrev != null ? delta(data.sent, data.sentPrev) : null}
+          caption={data.sentPrev && !delta(data.sent, data.sentPrev) ? "igual ao anterior" : undefined}
         />
         <StatCell
           label="Valor em pedidos"
-          value={data.valued ? money(data.revenue) : "—"}
-          delta={data.valued && data.revenuePrev != null ? delta(data.revenue, data.revenuePrev) : null}
-          caption={data.valued ? undefined : "Sem valores ainda"}
+          value={hasValue ? money(data.revenue) : "—"}
+          delta={hasValue && data.revenuePrev != null ? delta(data.revenue, data.revenuePrev) : null}
+          caption={!hasValue ? "Sem valores ainda" : data.revenuePrev && !delta(data.revenue, data.revenuePrev) ? "igual ao anterior" : undefined}
         />
-        <StatCell label="Ticket médio" value={data.valued ? money(data.avgTicket) : "—"} caption={data.valued ? "valor médio por pedido" : undefined} />
+        <StatCell
+          label="Ticket médio"
+          value={data.priced ? money(data.avgTicket) : "—"}
+          caption={!data.priced ? undefined : data.priced < data.valued ? `de ${number(data.priced)} ${data.priced === 1 ? "pedido" : "pedidos"} com valor` : "valor médio por pedido"}
+        />
         <StatCell
           label="Itens por pedido"
           value={data.valued ? data.avgItems.toFixed(1).replace(".", ",") : "—"}
@@ -129,7 +136,7 @@ function Insights({ data, periodText, slug, tz }: { data: OrderInsights; periodT
         </div>
       </div>
 
-      <RecentOrders data={data} slug={slug} tz={tz} />
+      <RecentOrders data={data} publicHref={publicHref} tz={tz} />
     </>
   );
 }
@@ -170,7 +177,7 @@ function TopProducts({ data }: { data: OrderInsights }) {
                   </span>
                   <Progress value={main / max} className="col-start-2" color={i < 3 ? "var(--color-ink)" : "var(--color-fg-3)"} />
                   <span className="text-right text-[11.5px] tabular-nums text-fg-3">
-                    {t.qty ? `${number(t.qty)} un. · ${money(t.revenue)}` : " "}
+                    {t.qty ? `${number(t.qty)} un.${t.revenue ? ` · ${money(t.revenue)}` : ""}` : " "}
                   </span>
                 </li>
               );
@@ -299,14 +306,14 @@ function Fulfillment({ data }: { data: OrderInsights }) {
 
 /* ------------------------------ últimos pedidos ------------------------------ */
 
-function RecentOrders({ data, slug, tz }: { data: OrderInsights; slug: string; tz: StoreZone }) {
+function RecentOrders({ data, publicHref, tz }: { data: OrderInsights; publicHref: string | null; tz: StoreZone }) {
   if (!data.recent.length) return null;
   return (
     <section className={cn(SURFACE, "px-5 pt-5 sm:px-6 sm:pt-6")}>
       <SectionHead
         title="Últimos pedidos"
         caption="Os 20 mais recentes no período. Os dados do cliente ficam no quadro de pedidos e no histórico."
-        more={{ href: `/loja/${slug}`, label: "Ver cardápio", external: true }}
+        more={publicHref ? { href: publicHref, label: "Ver minha loja", external: true } : undefined}
       />
       <ul className="mt-3 divide-y divide-line">
         {data.recent.map((o) => {

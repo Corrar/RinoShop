@@ -1,12 +1,26 @@
 "use client";
 
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { UploadedImage } from "@/components/ui/uploaded-image";
 import { cn } from "@/lib/utils";
 
 /** Fotos grandes de um item: desliza com o dedo, setas, contador e (opcional) miniaturas */
-export function PhotoGallery({ images, title, className, thumbs }: { images: string[]; title: string; /** proporção da área da foto */ className?: string; thumbs?: boolean }) {
+export function PhotoGallery({
+  images,
+  title,
+  className,
+  thumbs,
+  empty,
+}: {
+  images: string[];
+  title: string;
+  /** proporção da área da foto */
+  className?: string;
+  thumbs?: boolean;
+  /** o que aparece quando ainda não há foto */
+  empty?: ReactNode;
+}) {
   const [index, setIndex] = useState(0);
   const start = useRef<number | null>(null);
   const many = images.length > 1;
@@ -20,7 +34,7 @@ export function PhotoGallery({ images, title, className, thumbs }: { images: str
     if (many && Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
   }
 
-  if (!images.length) return <div className={cn("bg-sunken", className)} />;
+  if (!images.length) return empty ?? <div className={cn("bg-sunken", className)} />;
   return (
     <>
       <div

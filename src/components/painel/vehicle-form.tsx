@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { Banknote, Camera, Car, Check, ListChecks, Phone, Plus, Repeat, TextQuote } from "lucide-react";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ButtonLink } from "@/components/ui/button";
+import { FormMessage } from "@/components/ui/misc";
+import { DraftNotice } from "@/components/ui/draft-notice";
+import { useFormDraft } from "@/components/ui/use-draft";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { FormSection, MoneyInput, OptionCard, PendingButton, PillRadio, useActionForm } from "@/components/painel/fields";
 import { PhotoListInput } from "@/components/painel/photo-list-input";
@@ -21,7 +24,8 @@ import {
   type VehicleKind,
   type VehiclePayment,
 } from "@/lib/vehicles";
-import { cn, normalize } from "@/lib/utils";
+import { withTypedItem } from "@/lib/typed-item";
+import { cn } from "@/lib/utils";
 
 /** campos de texto já no formato de tela ("45.000", "45.900,00") */
 export type VehicleFormItem = {
@@ -57,30 +61,43 @@ const COLORS = ["Branco", "Preto", "Prata", "Cinza", "Vermelho", "Azul", "Bege",
 const digits = (v: string) => v.replace(/\D/g, "");
 const thousands = (v: string) => digits(v).slice(0, 7).replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
+type Fields = Omit<VehicleFormItem, "id" | "images" | "payments"> & { payments: string[]; /** opcional escrito e ainda não confirmado no "+" */ otherFeature: string };
+type TextField = { [K in keyof Fields]: string extends Fields[K] ? K : never }[keyof Fields];
+
 /** Formulário de um veículo (criar ou editar) */
-export function VehicleForm({ item, storePhone }: { item: VehicleFormItem; /** WhatsApp da loja, já formatado */ storePhone: string }) {
+export function VehicleForm({ item, storePhone, storeSlug }: { item: VehicleFormItem; /** WhatsApp da loja, já formatado */ storePhone: string; storeSlug: string }) {
   const { state, pending, onSubmit, err } = useActionForm(saveVehicle);
-  const [kind, setKind] = useState<VehicleKind>(item.kind);
-  const [km, setKm] = useState(item.km);
-  const [features, setFeatures] = useState(item.features);
-  const [payments, setPayments] = useState<string[]>(item.payments);
-  const [trade, setTrade] = useState(item.acceptsTrade);
+  const { id, images: savedImages, ...saved } = item;
+  const origin: Fields = { ...saved, otherFeature: "" };
+  const [f, setF] = useState(origin);
+  const [images, setImages] = useState(savedImages);
   const [uploading, setUploading] = useState(false);
-  const [touched, setTouched] = useState(false);
-  useUnsavedGuard(touched && !pending);
+  // o voltar do celular sai sem perguntar: o que foi preenchido fica no rascunho
+  const draft = useFormDraft(`veiculo:${storeSlug}:${id ?? "novo"}`, { f, images }, { f: origin, images: savedImages }, { f: setF, images: setImages }, state);
+  useUnsavedGuard((draft.dirty || uploading) && !pending);
+
+  const set = (patch: Partial<Fields>) => setF((o) => ({ ...o, ...patch }));
+  const text = (name: TextField) => ({
+    name,
+    value: f[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set({ [name]: e.target.value }),
+  });
+  const moto = f.kind === "MOTO";
 
   return (
-    <form onSubmit={onSubmit} onChange={() => setTouched(true)} onInput={() => setTouched(true)} className="grid gap-5" noValidate>
-      {item.id && <input type="hidden" name="id" value={item.id} />}
-
-      {state && !state.ok && state.message && (
-        <p role="alert" className="rounded-[16px] bg-coral-soft px-4 py-3 text-[14px] text-coral">
-          {state.message}
-        </p>
-      )}
+    <form
+      onSubmit={(e) => {
+        draft.clear();
+        onSubmit(e);
+      }}
+      className="grid grid-cols-[minmax(0,1fr)] gap-5"
+      noValidate
+    >
+      {id && <input type="hidden" name="id" value={id} />}
+      <DraftNotice show={draft.restored} onDiscard={draft.discard} />
 
       <FormSection title="Fotos" icon={<Camera />} description="Frente, traseira, lados, painel, bancos, motor e pneus. Escolha várias de uma vez.">
-        <PhotoListInput name="images" defaultValue={item.images} max={VEHICLE_MAX_PHOTOS} noun="veículo" onBusy={setUploading} />
+        <PhotoListInput name="images" value={images} onChange={setImages} max={VEHICLE_MAX_PHOTOS} noun="veículo" onBusy={setUploading} />
         {err("images") && <p className="mt-2 text-xs text-danger">{err("images")?.[0]}</p>}
       </FormSection>
 
@@ -89,40 +106,37 @@ export function VehicleForm({ item, storePhone }: { item: VehicleFormItem; /** W
           <Field label="Tipo" error={err("kind")}>
             <PillRadio
               name="kind"
-              value={kind}
-              onChange={(k) => {
-                setKind(k);
-                setTouched(true);
-              }}
+              value={f.kind}
+              onChange={(kind) => set({ kind })}
               options={VEHICLE_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Marca" htmlFor="v-brand" error={err("brand")}>
-              <Input id="v-brand" name="brand" list="v-brands" defaultValue={item.brand} maxLength={30} placeholder="Ex.: Volkswagen" autoComplete="off" />
+              <Input id="v-brand" {...text("brand")} list="v-brands" maxLength={30} placeholder="Ex.: Volkswagen" autoComplete="off" />
             </Field>
             <Field label="Modelo" htmlFor="v-model" error={err("model")}>
-              <Input id="v-model" name="model" defaultValue={item.model} maxLength={40} placeholder={kind === "MOTO" ? "Ex.: CG 160" : "Ex.: Gol"} autoComplete="off" />
+              <Input id="v-model" {...text("model")} maxLength={40} placeholder={moto ? "Ex.: CG 160" : "Ex.: Gol"} autoComplete="off" />
             </Field>
           </div>
           <Field label="Versão (opcional)" htmlFor="v-version" error={err("version")}>
-            <Input id="v-version" name="version" defaultValue={item.version} maxLength={60} placeholder={kind === "MOTO" ? "Ex.: Titan" : "Ex.: 1.0 MPI Trendline"} autoComplete="off" />
+            <Input id="v-version" {...text("version")} maxLength={60} placeholder={moto ? "Ex.: Titan" : "Ex.: 1.0 MPI Trendline"} autoComplete="off" />
           </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Ano de fabricação" htmlFor="v-made" error={err("yearMade")}>
-              <Input id="v-made" name="yearMade" inputMode="numeric" defaultValue={item.yearMade} maxLength={4} placeholder="2019" autoComplete="off" />
+              <Input id="v-made" {...text("yearMade")} inputMode="numeric" maxLength={4} placeholder="2019" autoComplete="off" />
             </Field>
             <Field label="Ano do modelo" htmlFor="v-year" error={err("yearModel")}>
-              <Input id="v-year" name="yearModel" inputMode="numeric" defaultValue={item.yearModel} maxLength={4} placeholder="2020" autoComplete="off" />
+              <Input id="v-year" {...text("yearModel")} inputMode="numeric" maxLength={4} placeholder="2020" autoComplete="off" />
             </Field>
             <Field label="Quilometragem" htmlFor="v-km" error={err("km")}>
-              <Input id="v-km" name="km" inputMode="numeric" value={km} onChange={(e) => setKm(thousands(e.target.value))} placeholder="45.000" autoComplete="off" />
+              <Input id="v-km" name="km" inputMode="numeric" value={f.km} onChange={(e) => set({ km: thousands(e.target.value) })} placeholder="45.000" autoComplete="off" />
             </Field>
             <Field label="Cor" htmlFor="v-color" error={err("color")}>
-              <Input id="v-color" name="color" list="v-colors" defaultValue={item.color} maxLength={24} placeholder="Prata" autoComplete="off" />
+              <Input id="v-color" {...text("color")} list="v-colors" maxLength={24} placeholder="Prata" autoComplete="off" />
             </Field>
             <Field label="Câmbio" htmlFor="v-gear">
-              <Select id="v-gear" name="gearbox" defaultValue={item.gearbox}>
+              <Select id="v-gear" {...text("gearbox")}>
                 <option value="">Não informar</option>
                 {Object.entries(GEARBOXES).map(([k, l]) => (
                   <option key={k} value={k}>{l}</option>
@@ -130,7 +144,7 @@ export function VehicleForm({ item, storePhone }: { item: VehicleFormItem; /** W
               </Select>
             </Field>
             <Field label="Combustível" htmlFor="v-fuel">
-              <Select id="v-fuel" name="fuel" defaultValue={item.fuel}>
+              <Select id="v-fuel" {...text("fuel")}>
                 <option value="">Não informar</option>
                 {Object.entries(FUELS).map(([k, l]) => (
                   <option key={k} value={k}>{l}</option>
@@ -146,27 +160,24 @@ export function VehicleForm({ item, storePhone }: { item: VehicleFormItem; /** W
       <FormSection title="Preço e pagamento" icon={<Banknote />}>
         <div className="grid gap-4">
           <Field label="Preço" htmlFor="v-price" hint="Em branco, aparece “A combinar”." error={err("price")}>
-            <MoneyInput id="v-price" name="price" defaultValue={item.price} placeholder="45.900" />
+            <MoneyInput id="v-price" {...text("price")} placeholder="45.900" thousands />
           </Field>
           <Field label="Formas de pagamento">
             <Chips
               name="payments"
               label="Formas de pagamento"
-              value={payments}
-              onChange={(v) => {
-                setPayments(v);
-                setTouched(true);
-              }}
+              value={f.payments}
+              onChange={(payments) => set({ payments })}
               options={Object.entries(VEHICLE_PAYMENTS).map(([value, label]) => ({ value, label }))}
             />
           </Field>
           <Field label="Condições (opcional)" htmlFor="v-pay" error={err("paymentNote")}>
-            <Input id="v-pay" name="paymentNote" defaultValue={item.paymentNote} maxLength={120} placeholder="Ex.: Entrada de R$ 10 mil e o resto em até 48x" />
+            <Input id="v-pay" {...text("paymentNote")} maxLength={120} placeholder="Ex.: Entrada de R$ 10 mil e o resto em até 48x" />
           </Field>
-          <OptionCard name="acceptsTrade" checked={trade} onChange={setTrade} icon={<Repeat />} title="Aceito troca" text="Na sua página aparece o botão “Propor troca”: o cliente já manda os dados do veículo dele." />
-          {trade && (
+          <OptionCard name="acceptsTrade" checked={f.acceptsTrade} onChange={(acceptsTrade) => set({ acceptsTrade })} icon={<Repeat />} title="Aceito troca" text="Na sua página aparece o botão “Propor troca”: o cliente já manda os dados do veículo dele." />
+          {f.acceptsTrade && (
             <Field label="O que você aceita na troca (opcional)" htmlFor="v-trade" error={err("tradeNote")}>
-              <Input id="v-trade" name="tradeNote" defaultValue={item.tradeNote} maxLength={120} placeholder="Ex.: Carro ou moto de menor valor" />
+              <Input id="v-trade" {...text("tradeNote")} maxLength={120} placeholder="Ex.: Carro ou moto de menor valor" />
             </Field>
           )}
         </div>
@@ -176,43 +187,40 @@ export function VehicleForm({ item, storePhone }: { item: VehicleFormItem; /** W
         <Chips
           name="features"
           label="Opcionais"
-          value={features}
-          onChange={(v) => {
-            setFeatures(v);
-            setTouched(true);
-          }}
-          options={(kind === "MOTO" ? MOTO_FEATURES : VEHICLE_FEATURES).map((f) => ({ value: f, label: f }))}
+          value={f.features}
+          onChange={(features) => set({ features })}
+          options={(moto ? MOTO_FEATURES : VEHICLE_FEATURES).map((v) => ({ value: v, label: v }))}
           max={VEHICLE_MAX_FEATURES}
-          custom
+          typed={f.otherFeature}
+          onTyped={(otherFeature) => set({ otherFeature })}
         />
       </FormSection>
 
       <FormSection title="Descrição" icon={<TextQuote />}>
         <Field label="Conte mais (opcional)" htmlFor="v-desc" error={err("description")}>
-          <Textarea id="v-desc" name="description" defaultValue={item.description} maxLength={2000} rows={5} placeholder="Revisões, detalhes de lataria, documento, motivo da venda…" />
+          <Textarea id="v-desc" {...text("description")} maxLength={2000} rows={5} placeholder="Revisões, detalhes de lataria, documento, motivo da venda…" />
         </Field>
       </FormSection>
 
       <FormSection title="Quem negocia" icon={<Phone />} description={storePhone ? `Em branco, o cliente fala no WhatsApp da loja: ${storePhone}.` : "Sua loja está sem WhatsApp: informe um número aqui."}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nome do vendedor (opcional)" htmlFor="v-cname" error={err("contactName")}>
-            <Input id="v-cname" name="contactName" defaultValue={item.contactName} maxLength={40} placeholder="Ex.: João" />
+            <Input id="v-cname" {...text("contactName")} maxLength={40} placeholder="Ex.: João" />
           </Field>
           <Field label="WhatsApp do vendedor (opcional)" htmlFor="v-cphone" error={err("contactPhone")}>
-            <Input id="v-cphone" name="contactPhone" type="tel" inputMode="tel" defaultValue={item.contactPhone} maxLength={20} placeholder="(18) 99999-9999" />
+            <Input id="v-cphone" {...text("contactPhone")} type="tel" inputMode="tel" maxLength={20} placeholder="(18) 99999-9999" />
           </Field>
         </div>
       </FormSection>
 
-      {state && !state.ok && state.message && (
-        <p className="text-right text-[13.5px] text-coral">Confira os campos em vermelho.</p>
-      )}
+      {/* ao lado do botão: no alto da página o motivo ficava fora da tela */}
+      <FormMessage state={state} />
       <div className="flex items-center justify-end gap-2">
         <ButtonLink href="/painel/veiculos" variant="ghost" size="lg">
           Cancelar
         </ButtonLink>
         <PendingButton pending={pending} pendingText="Salvando…" size="lg" variant="ink" disabled={uploading}>
-          {uploading ? "Enviando fotos…" : item.id ? "Salvar veículo" : "Publicar veículo"}
+          {uploading ? "Enviando fotos…" : id ? "Salvar veículo" : "Publicar veículo"}
         </PendingButton>
       </div>
     </form>
@@ -227,7 +235,8 @@ function Chips({
   onChange,
   options,
   max = 99,
-  custom,
+  typed = "",
+  onTyped,
 }: {
   name: string;
   label: string;
@@ -235,26 +244,25 @@ function Chips({
   onChange: (v: string[]) => void;
   options: { value: string; label: string }[];
   max?: number;
-  /** a pessoa também escreve os dela */
-  custom?: boolean;
+  /** a pessoa também escreve os dela: o texto ainda não confirmado no "+" */
+  typed?: string;
+  onTyped?: (text: string) => void;
 }) {
-  const [draft, setDraft] = useState("");
   const known = new Set(options.map((o) => o.value));
   const all = [...options, ...value.filter((v) => !known.has(v)).map((v) => ({ value: v, label: v }))];
   const full = value.length >= max;
+  // o que foi escrito e não confirmado vai junto ao salvar
+  const complete = withTypedItem(value, typed, all, max);
 
   function add() {
-    const t = draft.trim().replace(/\s+/g, " ").slice(0, 40);
-    if (!t) return;
-    // já existe nas opções (com outro acento ou maiúscula): só marca
-    const same = all.find((o) => normalize(o.label) === normalize(t))?.value ?? t;
-    if (!value.includes(same) && !full) onChange([...value, same]);
-    setDraft("");
+    if (!typed.trim()) return;
+    if (complete !== value) onChange(complete);
+    onTyped?.("");
   }
 
   return (
     <div className="grid gap-3">
-      <input type="hidden" name={name} value={JSON.stringify(value)} />
+      <input type="hidden" name={name} value={JSON.stringify(complete)} />
       <div role="group" aria-label={label} className="flex flex-wrap gap-2">
         {all.map((o) => {
           const on = value.includes(o.value);
@@ -276,11 +284,11 @@ function Chips({
           );
         })}
       </div>
-      {custom && !full && (
+      {onTyped && !full && (
         <div className="flex gap-2">
           <Input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            value={typed}
+            onChange={(e) => onTyped(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();

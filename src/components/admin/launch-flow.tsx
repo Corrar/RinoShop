@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -23,9 +21,14 @@ import {
 import { Emoji } from "@/components/brand/emoji";
 import { safeAction } from "@/lib/safe-action";
 import { EXPENSE_CATEGORY_LABEL, type ExpenseCategory, type PaymentMethod } from "@/lib/constants";
+import { isPostingDay } from "@/lib/finance";
 import { date as fmtDate, money, toDateInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { holdSteps, type StepHold } from "@/lib/step-history";
+import { useNotifiedAction } from "./action-notice";
 import type { FormAction } from "./action-state";
+import { lockPage } from "@/lib/page-lock";
+import { useLeave } from "@/components/ui/use-leave";
 
 /**
  * Lançamento manual por etapas, no jeito dos fluxos de pagamento do PicPay:
@@ -74,7 +77,25 @@ const STEPS: Record<Kind, StepId[]> = {
 const today = () => toDateInput(new Date());
 const yesterday = () => toDateInput(new Date(Date.now() - 86_400_000));
 const noon = (ymd: string) => new Date(`${ymd}T12:00:00-03:00`);
-const dayLabel = (ymd: string) => fmtDate(noon(ymd), { weekday: "short", day: "2-digit", month: "short" });
+/** "sex., 25 de dez."; com o ano quando não é o de hoje */
+export const dayLabel = (ymd: string) =>
+  fmtDate(noon(ymd), { weekday: "short", day: "2-digit", month: "short", ...(ymd.slice(0, 4) !== today().slice(0, 4) && { year: "numeric" }) });
+/** Para onde vai o toque num cartão: uma etapa depois de onde ele foi dado. No toque duplo a tela já andou, e o segundo não faz nada. */
+export const nextFrom = (steps: StepId[], from: StepId, cur: StepId, fromReview: boolean): StepId =>
+  cur !== from ? cur : fromReview ? "review" : (steps[steps.indexOf(from) + 1] ?? cur);
+/**
+ * Quantas telas o Voltar do celular ainda desfaz antes de sair, igual à seta do topo: 0 = a próxima vez sai.
+ * Alterando um item da revisão, a seta volta para a revisão, mesmo na primeira etapa.
+ */
+export const stepsToUndo = (steps: StepId[], step: StepId, { editing, fromReview }: { editing: boolean; fromReview: boolean }): number => {
+  if (step === "done") return 0;
+  if (step === "review") return editing ? 0 : steps.indexOf(step);
+  if (fromReview) return editing ? 1 : steps.length;
+  return steps.indexOf(step);
+};
+/** o erro aparece na revisão e o lançamento novo tem tela própria; a edição salva só avisa */
+const onScreen = (r: { ok: boolean }) => !r.ok;
+const always = () => true;
 /** centavos -> "1234,56" (o servidor lê vírgula como decimal) */
 const centsField = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
 
@@ -93,7 +114,7 @@ export function LaunchFlow({
   /** despesa em edição: abre direto na revisão */
   initial?: ExpenseInitial | null;
 }) {
-  const router = useRouter();
+  const leave = useLeave(backHref);
   const steps = STEPS[kind];
   const editing = Boolean(initial);
   const [step, setStep] = useState<StepId>(editing ? "review" : steps[0]);
@@ -118,9 +139,9 @@ export function LaunchFlow({
   const noun = kind === "despesa" ? "despesa" : "receita";
 
   const safe = useMemo(() => safeAction(action), [action]);
-  const [state, formAction, pending] = useActionState(safe, null);
+  const [state, formAction, pending] = useNotifiedAction(safe, editing ? { onScreen, goTo: leave } : { onScreen: always });
   const [doneAt, setDoneAt] = useState<typeof state>(null);
-  if (state?.ok && state !== doneAt) {
+  if (state?.ok && !editing && state !== doneAt) {
     // ajuste de estado no render: o envio deu certo, vai para a tela de sucesso
     setDoneAt(state);
     setDir("next");
@@ -135,7 +156,7 @@ export function LaunchFlow({
     amount: amount >= 1,
     description: description.trim().length >= (kind === "despesa" ? 2 : 3),
     method: Boolean(method),
-    date: dateMode === "other" ? /^\d{4}-\d{2}-\d{2}$/.test(customDate) : Boolean(dateMode),
+    date: dateMode !== "" && isPostingDay(ymd),
     repeat: recurring !== null,
     received: received !== null,
     review: false,
@@ -155,14 +176,17 @@ export function LaunchFlow({
   };
   const back = () => {
     if (step === "review") {
-      if (editing) return router.push(backHref);
+      if (editing) return leave();
       setFromReview(false);
       return go(steps[steps.length - 2], "back");
     }
     if (fromReview) return go("review", "back");
-    if (index <= 0) return router.push(backHref);
+    if (index <= 0) return leave();
     go(steps[index - 1], "back");
   };
+  // o Voltar do celular faz o mesmo que a seta do topo, em vez de sair e perder o que foi digitado
+  const hold = useRef<StepHold>({ depth: null, coming: false });
+  useEffect(() => holdSteps(hold.current, { step: stepsToUndo(steps, step, { editing, fromReview }), busy: pending, onBack: back }));
   const edit = (s: StepId) => {
     setFromReview(true);
     go(s, "back");
@@ -170,13 +194,10 @@ export function LaunchFlow({
   // escolha num cartão já avança, como no app
   const pick = (fn: () => void) => {
     fn();
+    const from = step;
     window.setTimeout(() => {
       setDir("next");
-      setStep((cur) => {
-        if (fromReview) return "review";
-        const i = steps.indexOf(cur);
-        return steps[i + 1] ?? cur;
-      });
+      setStep((cur) => nextFrom(steps, from, cur, fromReview));
     }, 240);
   };
 
@@ -196,17 +217,16 @@ export function LaunchFlow({
 
   // a tela cobre o painel: trava a rolagem do fundo e fecha no Esc
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockPage();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") router.push(backHref);
+      if (e.key === "Escape") leave();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
+      unlock();
       window.removeEventListener("keydown", onKey);
     };
-  }, [router, backHref]);
+  }, [leave]);
 
   // foco no título de cada etapa (leitores de tela anunciam a pergunta)
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -246,9 +266,9 @@ export function LaunchFlow({
           >
             <div className="h-full rounded-full bg-ink transition-[width] duration-500 ease-out" style={{ width: `${progress * 100}%` }} />
           </div>
-          <Link href={backHref} aria-label="Fechar" className="grid size-11 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-raised">
+          <button type="button" onClick={leave} aria-label="Fechar" className="grid size-11 place-items-center rounded-full bg-sunken text-ink transition-colors hover:bg-raised">
             <X className="size-5" />
-          </Link>
+          </button>
         </header>
 
         <form action={formAction} className="flex min-h-0 flex-1 flex-col">
@@ -376,15 +396,24 @@ export function LaunchFlow({
                     caption={dateMode === "other" && customDate ? dayLabel(customDate) : "Escolher no calendário"}
                   >
                     {dateMode === "other" && (
-                      <input
-                        type="date"
-                        autoFocus
-                        aria-label="Data"
-                        value={customDate}
-                        max={today()}
-                        onChange={(e) => setCustomDate(e.target.value)}
-                        className="mt-3 h-12 w-full rounded-[14px] bg-sunken px-4 text-[15px] text-ink outline-none focus:ring-2 focus:ring-ink"
-                      />
+                      <>
+                        <input
+                          type="date"
+                          autoFocus
+                          aria-label="Data"
+                          aria-describedby="flow-date-hint"
+                          aria-invalid={!valid.date}
+                          value={customDate}
+                          min="2020-01-01"
+                          max={today()}
+                          onChange={(e) => setCustomDate(e.target.value)}
+                          className="mt-3 h-12 w-full rounded-[14px] bg-sunken px-4 text-[15px] text-ink outline-none focus:ring-2 focus:ring-ink"
+                        />
+                        {/* no computador dá para digitar além do max: o aviso diz por que a seta não anda */}
+                        <p id="flow-date-hint" className={cn("mt-2 text-[13px]", valid.date ? "text-fg-2" : "text-danger-deep")}>
+                          Vale de 2020 até hoje.
+                        </p>
+                      </>
                     )}
                   </Option>
                 </Options>
@@ -487,7 +516,7 @@ export function LaunchFlow({
                   </details>
                 )}
                 {errors && (
-                  <p role="alert" className="mt-4 rounded-[14px] bg-danger/10 px-4 py-3 text-[13.5px] text-danger">
+                  <p role="alert" className="mt-4 rounded-[14px] bg-danger/10 px-4 py-3 text-[13.5px] text-danger-deep">
                     {Object.values(errors.errors ?? {})[0]?.[0] ?? errors.message ?? "Não deu para lançar. Tente de novo."}
                   </p>
                 )}
@@ -499,9 +528,9 @@ export function LaunchFlow({
                 <span className="flow-pop grid size-20 place-items-center rounded-full bg-ink text-on-ink">
                   <Check className="size-9" strokeWidth={2.6} />
                 </span>
-                <h2 id="flow-title" ref={titleRef} tabIndex={-1} className="mt-6 text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink outline-none">
+                <h1 id="flow-title" ref={titleRef} tabIndex={-1} className="mt-6 text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink outline-none">
                   {kind === "despesa" ? "Despesa lançada!" : received === false ? "Receita a receber lançada!" : "Receita lançada!"}
-                </h2>
+                </h1>
                 <p className="mt-2 max-w-[300px] text-[15px] leading-snug text-fg-2">
                   {money(amount)} · {description.trim()}. {kind === "despesa" ? "Já entrou no caixa e na DRE." : received === false ? "Está em “A receber”." : "Já entrou no caixa."}
                 </p>
@@ -518,19 +547,20 @@ export function LaunchFlow({
                 key="submit"
                 type="submit"
                 disabled={pending || !valid.review}
-                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-[background-color,opacity,transform] hover:bg-black active:scale-[.99] disabled:opacity-40"
+                className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-[background-color,opacity,transform] hover:bg-ink/90 active:scale-[.99] disabled:opacity-40"
               >
                 {pending && <Loader2 className="size-4 animate-spin" />}
-                {pending ? "Lançando…" : editing ? "Salvar alterações" : `Lançar ${noun}`}
+                {pending ? (editing ? "Salvando…" : "Lançando…") : editing ? "Salvar alterações" : `Lançar ${noun}`}
               </button>
             ) : step === "done" ? (
               <div key="done" className="grid w-full gap-2">
-                <Link
-                  href={backHref}
-                  className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-colors hover:bg-black"
+                <button
+                  type="button"
+                  onClick={leave}
+                  className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[16px] font-semibold text-on-ink transition-colors hover:bg-ink/90"
                 >
                   Voltar ao financeiro
-                </Link>
+                </button>
                 <button
                   type="button"
                   onClick={restart}
@@ -546,7 +576,7 @@ export function LaunchFlow({
                 onClick={next}
                 disabled={!valid[step]}
                 aria-label={fromReview ? "Voltar para a revisão" : "Continuar"}
-                className="grid size-14 place-items-center rounded-full bg-ink text-on-ink transition-[background-color,opacity,transform] hover:bg-black active:scale-95 disabled:opacity-25"
+                className="grid size-14 place-items-center rounded-full bg-ink text-on-ink transition-[background-color,opacity,transform] hover:bg-ink/90 active:scale-95 disabled:opacity-25"
               >
                 <ArrowRight className="size-6" />
               </button>
@@ -572,9 +602,9 @@ function dedupe(list: string[]) {
 function Question({ title, caption, titleRef }: { title: string; caption: string; titleRef: React.RefObject<HTMLHeadingElement | null> }) {
   return (
     <>
-      <h2 id="flow-title" ref={titleRef} tabIndex={-1} className="text-[28px] font-bold leading-[1.12] tracking-[-0.025em] text-ink outline-none">
+      <h1 id="flow-title" ref={titleRef} tabIndex={-1} className="text-[28px] font-bold leading-[1.12] tracking-[-0.025em] text-ink outline-none">
         {title}
-      </h2>
+      </h1>
       <p className="mt-3 text-[15px] leading-snug text-fg-2">{caption}</p>
     </>
   );

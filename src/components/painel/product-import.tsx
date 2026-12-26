@@ -5,41 +5,68 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, FileUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
+import { DraftNotice } from "@/components/ui/draft-notice";
 import { Field, Input } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/misc";
+import { useFormDraft } from "@/components/ui/use-draft";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { failureMessage } from "@/lib/safe-action";
 import { money } from "@/lib/format";
-import { parseProductSheet } from "@/lib/product-import";
+import { decodeSheet, importSection, parseProductSheet } from "@/lib/product-import";
+import { sheetExample, type CatalogExamples } from "@/lib/catalog-examples";
+import type { StoreKind } from "@/lib/verticals";
 import { cn, normalize } from "@/lib/utils";
 
 type State = { ok: boolean; message: string } | null;
-
-const EXAMPLE = "Nome\tPreço\tDescrição\tSeção\nX-Burger\t18,90\tPão, hambúrguer 120 g e queijo\tLanches\nCoca-Cola 2L\t12,00\t\tBebidas";
 
 export function ProductImport({
   action,
   existingNames,
   maxProducts,
+  storeSlug,
+  kind,
+  examples,
 }: {
   action: (text: string, section: string) => Promise<State>;
   existingNames: string[];
   maxProducts: number | null;
+  storeSlug: string;
+  /** tipo da loja: só comida tem "Cardápio" */
+  kind: StoreKind;
+  /** exemplos do ramo da loja */
+  examples: CatalogExamples;
 }) {
   const router = useRouter();
+  const noSection = importSection(kind);
+  const example = sheetExample(examples);
+  const empty = { text: "", section: noSection };
   const [text, setText] = useState("");
-  const [section, setSection] = useState("Cardápio");
+  const [section, setSection] = useState(noSection);
   const [state, setState] = useState<State>(null);
   const [pending, start] = useTransition();
   const file = useRef<HTMLInputElement>(null);
 
+  // sair com a planilha colada (o exemplo não conta) pergunta antes; o voltar do celular fica com o rascunho
+  const [answer, setAnswer] = useState<{ ok: boolean } | null>(null);
+  const draft = useFormDraft(
+    `importar:${storeSlug}`,
+    text.trim() && text !== example ? { text, section } : empty,
+    empty,
+    { text: setText, section: setSection },
+    answer,
+  );
+  useUnsavedGuard(draft.dirty && !pending);
+
   const existing = useMemo(() => new Set(existingNames.map(normalize)), [existingNames]);
-  const parsed = useMemo(() => parseProductSheet(text, section.trim() || "Cardápio"), [text, section]);
+  const parsed = useMemo(() => parseProductSheet(text, section.trim() || noSection), [text, section, noSection]);
   const updates = parsed.rows.filter((r) => existing.has(normalize(r.name))).length;
   const creates = parsed.rows.length - updates;
   const room = maxProducts == null ? Infinity : Math.max(0, maxProducts - existingNames.length);
   const over = Math.max(0, creates - room);
 
   const onFile = (f: File | undefined) => {
+    // vazio, o mesmo arquivo corrigido no computador pode ser escolhido de novo
+    if (file.current) file.current.value = "";
     if (!f) return;
     if (/\.xlsx?$/i.test(f.name)) {
       setState({ ok: false, message: "Arquivo do Excel: abra a planilha, selecione as colunas, copie (Ctrl+C) e cole aqui. Ou salve como CSV." });
@@ -49,28 +76,37 @@ export function ProductImport({
       setState({ ok: false, message: "Arquivo grande demais. Importe em partes." });
       return;
     }
-    f.text().then((t) => {
-      setText(t);
+    f.arrayBuffer().then((b) => {
+      setText(decodeSheet(b));
       setState(null);
     });
   };
 
-  const submit = () =>
+  const submit = () => {
+    draft.clear();
     start(async () => {
+      let r: State;
       try {
-        const r = await action(text, section);
-        setState(r);
-        if (r?.ok) {
-          setText("");
-          router.refresh();
-        }
+        r = await action(text, section);
       } catch (e) {
-        setState({ ok: false, message: failureMessage(e) });
+        r = { ok: false, message: failureMessage(e) };
+      }
+      setState(r);
+      setAnswer({ ok: r?.ok === true });
+      if (r?.ok) {
+        setText("");
+        router.refresh();
       }
     });
+  };
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start">
+      {draft.restored && (
+        <div className="lg:col-span-2">
+          <DraftNotice show title="Planilha recuperada" label="Confira e importe." onDiscard={draft.discard} />
+        </div>
+      )}
       <Card>
         <CardBody className="grid gap-4">
           <Field label="Cole aqui as linhas da planilha" hint="Nome e preço são obrigatórios">
@@ -82,7 +118,7 @@ export function ProductImport({
               }}
               rows={12}
               spellCheck={false}
-              placeholder={EXAMPLE}
+              placeholder={example}
               className="w-full resize-y rounded-[14px] border border-line-2 bg-card p-3 font-mono text-[12.5px] leading-relaxed text-ink outline-none placeholder:text-fg-3 focus:border-ink focus:ring-4 focus:ring-ink/[.06]"
             />
           </Field>
@@ -92,12 +128,12 @@ export function ProductImport({
               <FileUp className="size-4" /> Abrir arquivo CSV
             </Button>
             {!text && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setText(EXAMPLE)}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setText(example)}>
                 Ver exemplo
               </Button>
             )}
           </div>
-          <Field label="Seção para linhas sem seção" hint="Ex.: Lanches, Bebidas">
+          <Field label="Seção para linhas sem seção" hint={`Ex.: ${examples.sections}`}>
             <Input value={section} onChange={(e) => setSection(e.target.value.slice(0, 40))} />
           </Field>
           <div className="rounded-[14px] bg-sunken p-3 text-[12.5px] leading-relaxed text-fg-2">
@@ -157,7 +193,7 @@ export function ProductImport({
             </div>
           )}
           {parsed.issues.length > 0 && (
-            <details className="rounded-[14px] bg-[#FFF8E6] px-3 py-2 text-[12.5px] text-ink" open={parsed.rows.length === 0}>
+            <details className="rounded-[14px] bg-amber-soft px-3 py-2 text-[12.5px] text-ink" open={parsed.rows.length === 0}>
               <summary className="flex cursor-pointer items-center gap-1.5 font-medium">
                 <AlertTriangle className="size-4 text-amber" /> {parsed.issues.length} linha(s) com problema
               </summary>

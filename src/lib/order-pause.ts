@@ -35,3 +35,9 @@ export function resumeText(s: PauseState, now = new Date(), tz: StoreZone = DEFA
   const hhmm = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(s.pausedUntil);
   return `volta às ${hhmm}`;
 }
+
+/** A pausa como a página da loja mostra agora (`pausedUntil` em ms): a hora de voltar pode passar com ela aberta */
+export function pauseAt(s: { acceptingOrders: boolean; pausedUntil: number | null }, now = new Date(), tz: StoreZone = DEFAULT_ZONE) {
+  const state: PauseState = { acceptingOrders: s.acceptingOrders, pausedUntil: s.pausedUntil === null ? null : new Date(s.pausedUntil) };
+  return { acceptingOrders: acceptingNow(state, now), pausedLabel: resumeText(state, now, tz) };
+}

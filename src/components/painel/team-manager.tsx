@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bike, Copy, Headset, UserPlus, UsersRound } from "lucide-react";
 import type { StaffRole } from "@prisma/client";
@@ -23,7 +23,7 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
   const router = useRouter();
   const [name, setName] = useState("");
   const [role, setRole] = useState<StaffRole>("ATTENDANT");
-  const [invite, setInvite] = useState<{ id: string; name: string; role: StaffRole; link: string } | null>(null);
+  const [invite, setInvite] = useState<{ id: string; name: string; role: StaffRole; link: string; /** link novo de quem já está na lista: aparece na linha da pessoa */ again?: true } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, start] = useTransition();
 
@@ -37,7 +37,7 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
 
   return (
     <>
-      {invite && <InviteLink {...invite} storeName={storeName} onClose={() => setInvite(null)} />}
+      {invite && !invite.again && <InviteLink {...invite} storeName={storeName} onClose={() => setInvite(null)} />}
 
       <FormSection icon={<UserPlus />} title="Convidar uma pessoa" description="Você recebe um link para mandar no WhatsApp. Ele vale por 7 dias e serve para uma pessoa só.">
         <form
@@ -106,7 +106,7 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
                     {s.account && s.account !== s.name && <p className="truncate text-[12.5px] text-fg-3">Conta: {s.account}</p>}
                   </div>
                   {removing !== s.id && (
-                    <button type="button" onClick={() => setRemoving(s.id)} aria-label={`Tirar ${s.name} da equipe`} className={cn(pill, "px-3 text-fg-2 hover:bg-hover hover:text-ink")}>
+                    <button type="button" onClick={() => setRemoving(s.id)} aria-label={`Tirar ${s.name} da equipe`} className={cn(pill, "px-3! text-fg-2 hover:bg-hover hover:text-ink")}>
                       Tirar
                     </button>
                   )}
@@ -115,11 +115,14 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => go(() => renewInviteAction(s.id), (r) => setInvite({ id: s.id, name: s.name, role: s.role, link: r.link! }))}
+                    onClick={() => go(() => renewInviteAction(s.id), (r) => setInvite({ id: s.id, name: s.name, role: s.role, link: r.link!, again: true }))}
                     className={cn(pill, "ml-[52px] mt-2 border-[1.5px] border-line-2 text-ink hover:border-ink")}
                   >
                     Gerar outro link
                   </button>
+                )}
+                {invite?.again && invite.id === s.id && s.status !== "ACTIVE" && removing !== s.id && (
+                  <InviteLink {...invite} storeName={storeName} onClose={() => setInvite(null)} />
                 )}
                 {removing === s.id && (
                   <div role="alertdialog" aria-label={`Tirar ${s.name} da equipe`} className="mt-3 rounded-[20px] bg-sunken p-4">
@@ -158,12 +161,23 @@ export function TeamManager({ staff, storeName, full }: { staff: StaffRow[]; sto
   );
 }
 
-function InviteLink({ name, role, link, storeName, onClose }: { name: string; role: StaffRole; link: string; storeName: string; onClose: () => void }) {
-  const text = `Oi, ${name.split(" ")[0]}! Este é o seu convite para entrar na equipe da ${storeName} no Vitraa como ${STAFF_ROLE_LABEL[role].toLowerCase()}. Abra e toque em entrar: ${link}`;
+function InviteLink({ name, role, link, again, storeName, onClose }: { name: string; role: StaffRole; link: string; again?: true; storeName: string; onClose: () => void }) {
+  const card = useRef<HTMLElement>(null);
+  // o link aparece só uma vez e o anterior já não vale: o cartão novo não pode ficar fora da tela
+  useEffect(() => {
+    card.current?.focus({ preventScroll: true });
+    card.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [link]);
+  const text = `Oi, ${name.split(" ")[0]}! Este é o seu convite para entrar na equipe de ${storeName} no Vitraa como ${STAFF_ROLE_LABEL[role].toLowerCase()}. Abra e toque em entrar: ${link}`;
   return (
-    <section role="status" className="rounded-[28px] bg-card p-5 shadow-float ring-2 ring-ink sm:p-6">
+    <section
+      ref={card}
+      tabIndex={-1}
+      aria-label={`Convite de ${name}`}
+      className={cn("rounded-[28px] bg-card p-5 shadow-float outline-none ring-2 ring-ink sm:p-6", again && "mt-4")}
+    >
       <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">Mande o convite para {name}</h2>
-      <p className="mt-1 text-[13.5px] leading-snug text-fg-2">O link aparece só agora. Se perder, gere outro na lista abaixo.</p>
+      <p className="mt-1 text-[13.5px] leading-snug text-fg-2">O link aparece só agora. {again ? "Se perder, gere outro." : "Se perder, gere outro na lista abaixo."}</p>
       <p className="mt-3 break-all rounded-[16px] bg-sunken p-3 text-[13px] text-fg">{link}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className={cn(pill, "bg-ink text-on-ink hover:opacity-90 max-sm:w-full")}>

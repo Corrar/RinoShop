@@ -25,6 +25,8 @@ export type PromoBannerData = {
   /** foto do anúncio (ocupa o lado direito com degradê, como nos banners do iFood) */
   imageUrl?: string | null;
   cta?: string;
+  /** código do cupom ligado ao anúncio */
+  couponCode?: string | null;
   store?: { name: string; logoUrl: string | null; brandColor: string };
   /** foto grande de um produto (topo do Início), no lugar da arte do banner */
   photo?: HeroPhoto;
@@ -42,6 +44,7 @@ export function heroToBanner(s: HeroSlide, adSource: EventSource = "HOME"): Prom
     emoji: categoryEmoji({ slug: s.store.categorySlug, icon: s.store.categoryIcon }),
     imageUrl: s.imageUrl,
     cta: s.ctaLabel || "Ver loja",
+    couponCode: s.couponCode,
     store: { name: s.store.name, logoUrl: s.store.logoUrl, brandColor: s.store.brandColor },
     ad: { storeId: s.store.id, promotionId: s.id, source: adSource },
   };
@@ -87,47 +90,103 @@ export function promoBg(hex: string): string {
 
 type Big = { kind: "price"; int: string; cents: string | null } | { kind: "pct"; n: string } | null;
 
-/** "Smash Duplo por R$ 24,90" → lead "Smash Duplo", big R$ 24,90 */
+const PRICE_AT_END = /^(.*?)R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?[\s!.]*$/;
+// sem lookbehind: iPhone antigo não carrega a página com ele
+const PCT_AT_END = /^(|.*[^\d.,])(\d{1,3})\s?%(?:\s?OFF|\s+de desconto)[\s!.]*$/i;
+/** "acima de R$ 30", "Pizza de R$ 50": depois destas palavras o valor é condição ou preço antigo, não a oferta */
+const NOT_THE_OFFER = /(?:^|\s)(?:d[eoa]|at[eé]|com|sem|em|e|ou|mais|\+)$/i;
+const count = (s: string, part: string) => s.split(part).length - 1;
+/** tamanho do preço na tela: os centavos, menores, contam como um algarismo */
+const priceWidth = (int: string, cents: string | null | undefined) => int.replace(/\D/g, "").length + (cents ? 1 : 0);
+const tidy = (s: string) => s.replace(/[\s:,–—-]+$/, "");
+
+/**
+ * "Smash Duplo por R$ 24,90" → lead "Smash Duplo", big R$ 24,90.
+ * Só separa quando o título TERMINA em uma única oferta. No resto ("10% OFF na primeira compra",
+ * "Entrega grátis acima de R$ 30") aumentar o número mudaria a promessa: o título fica inteiro.
+ */
 export function splitPromoTitle(title: string): { lead: string; kicker: string | null; big: Big } {
-  const price = title.match(/R\$\s?(\d{1,4}(?:\.\d{3})?)(?:,(\d{2}))?/);
-  if (price && price.index != null) {
-    const before = title.slice(0, price.index).trim();
-    const from = /a partir de$/i.test(before);
-    const lead = before.replace(/\s*(por|a partir de|apenas|só)$/i, "").trim();
-    return { lead, kicker: from ? "a partir de" : "por apenas", big: { kind: "price", int: price[1], cents: price[2] ?? null } };
+  const whole = { lead: title, kicker: null, big: null };
+  const prices = count(title, "R$");
+  const pcts = count(title, "%");
+  if (prices + pcts !== 1) return whole;
+
+  const price = title.match(PRICE_AT_END);
+  if (price) {
+    // de um milhão para cima não cabe grande na coluna do texto
+    if (priceWidth(price[2], price[3]) > 6) return whole;
+    const before = price[1].trim();
+    const word = before.match(/(?:^|\s)(?:(?:por\s+)?(?:apenas|somente|só)|por|a|(a partir de))$/i);
+    if (!word && NOT_THE_OFFER.test(before)) return whole;
+    const lead = tidy(word ? before.slice(0, word.index) : before);
+    // "Entrega grátis a partir de R$ 50": o valor é o pedido mínimo
+    if (word?.[1] && /gr[áa]tis|brinde|desconto|\boff\b/i.test(lead)) return whole;
+    const kicker = word ? (word[1] ? "a partir de" : "por apenas") : null;
+    return { lead, kicker, big: { kind: "price", int: price[2], cents: price[3] ?? null } };
   }
-  const pct = title.match(/(\d{1,2})\s?%(\s?OFF)?/i);
-  if (pct && pct.index != null) {
-    const before = title.slice(0, pct.index).trim();
-    const lead = before.replace(/\s*(com|de|até|ate)$/i, "").trim();
-    const kicker = /até|ate/i.test(before.split(" ").pop() ?? "") ? "até" : "com";
-    return { lead, kicker, big: { kind: "pct", n: pct[1] } };
+
+  const pct = title.match(PCT_AT_END);
+  if (pct) {
+    const before = pct[1].trim();
+    const word = before.match(/(?:^|\s)((?:(?:com|de)\s+)?at[eé]|com|de)$/i);
+    const lead = tidy(word ? before.slice(0, word.index) : before);
+    return { lead, kicker: word ? word[1].toLowerCase() : null, big: { kind: "pct", n: pct[2] } };
   }
-  return { lead: title, kicker: null, big: null };
+  return whole;
 }
 
 /* ---------------------------------- arte ---------------------------------- */
+
+const longestWord = (s: string) => Math.max(...s.split(/\s+/).map((w) => w.length));
+
+/**
+ * Título inteiro: quanto mais longo, menor, para caber até a última palavra (40 letras) na coluna mais estreita.
+ * Na tela larga a palavra mais comprida também conta: a coluna do cartão de 364px (tela de 1024) tem uns 160px.
+ */
+const wholeTitleSize = (title: string) => {
+  const word = longestWord(title);
+  const small = title.length > 30;
+  return {
+    base: small ? "text-[15.5px] leading-[1.1] tracking-[-0.02em]" : "text-[19px] leading-[1.05] tracking-[-0.03em]",
+    wide: small || word > 11 ? "sm:text-[20px]" : title.length > 18 || word > 8 ? "sm:text-[24px]" : "sm:text-[30px]",
+  };
+};
 
 /** Conteúdo visual do banner (sem link; o pai decide o elemento clicável) */
 export function PromoBannerArt({
   banner: b,
   sponsored,
   tall,
+  phone,
 }: {
   banner: PromoBannerData;
   sponsored?: boolean;
   /** cartão alto do Início: a foto vira um quadro na proporção em que o lojista a recortou (DISPLAY_RATIOS.banner) */
   tall?: boolean;
+  /** prévia do painel: fica com as medidas do celular mesmo aberta no computador */
+  phone?: boolean;
 }) {
   const { lead, kicker, big } = splitPromoTitle(b.title);
   const bg = promoBg(b.bg);
+  const wide = (classes: string) => (phone ? "" : classes);
+  const size = wholeTitleSize(lead);
+  const longPrice = big?.kind === "price" && priceWidth(big.int, big.cents) > 4;
+  // cartão baixo (categoria): o nome em duas linhas empurraria o botão para fora. No celular o subtítulo
+  // fica em uma linha; na tela larga, onde a letra é maior e quebra antes, as letras diminuem
+  const low = !tall && Boolean(big);
+  const oneLineSub = low && lead.length > 17;
+  const smallWide = longPrice || (low && lead.length > 12);
+  const smallLead = (low && lead.length > 12) || longestWord(lead) > 11;
+  // na tela larga o prato tem no máximo 38% da largura (o texto fica com 58%) e 84% da altura do cartão
+  const plate = tall ? "sm:[--prato:min(38%,252px)] lg:[--prato:min(38%,268px)]" : "sm:[--prato:min(38%,164px)] lg:[--prato:min(38%,178px)]";
   return (
-    <span className="relative isolate flex size-full overflow-hidden text-white" style={{ background: bg }}>
+    <span className={cn("@container relative isolate flex size-full overflow-hidden text-white", wide(plate))} style={{ background: bg }}>
       {b.imageUrl && tall ? (
         <img
           src={b.imageUrl}
           alt=""
-          className="fade-in absolute right-3 top-1/2 -z-10 aspect-[183/172] w-[47%] -translate-y-1/2 rounded-[20px] object-cover sm:right-5 sm:rounded-[24px]"
+          // no banner único da tela larga, 47% da largura passaria da altura do cartão
+          className={cn("fade-in absolute right-3 top-1/2 -z-10 aspect-[183/172] w-[47%] -translate-y-1/2 rounded-[20px] object-cover", wide("sm:right-5 sm:w-[min(47%,277px)] sm:rounded-[24px] lg:w-[min(47%,298px)]"))}
         />
       ) : b.imageUrl ? (
         <>
@@ -136,11 +195,14 @@ export function PromoBannerArt({
             src={b.imageUrl}
             alt=""
             loading="lazy"
-            className="fade-in absolute inset-y-0 right-0 -z-10 h-full w-[58%] object-cover transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.04] motion-reduce:transition-none sm:w-[54%]"
+            className={cn(
+              "fade-in absolute inset-y-0 right-0 -z-10 h-full w-[58%] object-cover transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.04] motion-reduce:transition-none",
+              wide("sm:w-[54%]"),
+            )}
           />
           <span
             aria-hidden
-            className="absolute inset-y-0 right-0 -z-10 w-[58%] sm:w-[54%]"
+            className={cn("absolute inset-y-0 right-0 -z-10 w-[58%]", wide("sm:w-[54%]"))}
             style={{ background: `linear-gradient(90deg, ${bg} 0%, color-mix(in srgb, ${bg} 55%, transparent) 30%, transparent 62%)` }}
           />
         </>
@@ -154,17 +216,38 @@ export function PromoBannerArt({
           />
           <span
             aria-hidden
-            className="absolute -right-[12%] top-1/2 -z-10 aspect-square h-[86%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10),0_14px_30px_-12px_rgb(0_0_0/.45)] sm:right-[2%] sm:h-[84%]"
+            className={cn(
+              "absolute -right-[12%] top-1/2 -z-10 aspect-square h-[86%] -translate-y-1/2 rounded-full bg-white shadow-[inset_0_-10px_24px_rgb(0_0_0/.10),0_14px_30px_-12px_rgb(0_0_0/.45)]",
+              wide("sm:right-[2%] sm:h-auto sm:w-(--prato)"),
+            )}
           >
             <span className="absolute inset-[9%] rounded-full border-2 border-black/[.04]" />
           </span>
           <span
             aria-hidden
-            className="absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[66px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none sm:right-[10%] sm:text-[96px] lg:text-[104px]"
+            className={cn(
+              "absolute right-[3%] top-1/2 -z-10 -translate-y-1/2 rotate-[-8deg] select-none text-[66px] leading-none drop-shadow-[0_10px_12px_rgb(0_0_0/.28)] transition-transform duration-500 ease-spring group-hover:rotate-0 group-hover:scale-105 motion-reduce:transition-none",
+              // no centro do prato e do tamanho dele
+              wide("sm:right-[calc(2%+var(--prato)/2)] sm:translate-x-1/2 sm:text-[min(22cqw,104px)]"),
+            )}
           >
             <Emoji char={b.emoji} />
           </span>
         </>
+      )}
+      {b.couponCode && (
+        // no canto livre da arte: na coluna do texto o código empurraria o botão para fora do cartão
+        <span
+          className={cn(
+            "absolute right-3 top-3 grid justify-items-center rounded-[8px] bg-white px-1.5 py-[3px] text-[11px] font-bold leading-[1.15] shadow-[0_2px_8px_rgb(0_0_0/.25)]",
+            b.imageUrl && tall ? "max-w-[46%]" : "max-w-[38%]",
+            wide("sm:right-5 sm:top-4 sm:px-2.5 sm:py-1 sm:text-[14px]"),
+          )}
+          style={{ color: bg }}
+        >
+          <span className={cn("text-[10px] font-semibold", wide("sm:text-[11px]"))}>cupom </span>
+          <span className="break-all text-center">{b.couponCode}</span>
+        </span>
       )}
       {b.store && (
         <StoreLogo
@@ -172,16 +255,35 @@ export function PromoBannerArt({
           logoUrl={b.store.logoUrl}
           color={b.store.brandColor}
           size={30}
-          className="absolute bottom-3 right-3 -z-10 ring-2 ring-white sm:bottom-4 sm:right-4"
+          className={cn("absolute bottom-3 right-3 -z-10 ring-2 ring-white", wide("sm:bottom-4 sm:right-4"))}
         />
       )}
       {sponsored && (
-        <span className="absolute bottom-[19px] right-[50px] rounded-[4px] bg-black/45 px-1.5 py-px text-[11px] font-medium text-white sm:text-[10px] sm:bottom-[23px] sm:right-[54px]">Patrocinado</span>
+        <span
+          className={cn(
+            "absolute bottom-[19px] right-[50px] rounded-[4px] bg-black/45 px-1.5 py-px text-[11px] font-medium text-white",
+            wide("sm:text-[10px] sm:bottom-[23px] sm:right-[54px]"),
+          )}
+        >
+          Patrocinado
+        </span>
       )}
 
-      <span className={cn("flex min-w-0 flex-col justify-center px-3.5 py-2 sm:px-6 sm:py-3.5", b.imageUrl && tall ? "max-w-[50%] pr-2 sm:pr-3" : "max-w-[62%] sm:max-w-[58%]")}>
+      <span
+        className={cn(
+          "flex min-w-0 flex-col justify-center px-3.5 py-2",
+          wide("sm:px-6 sm:py-3.5"),
+          b.imageUrl && tall ? cn("max-w-[50%] pr-2", wide("sm:pr-3")) : cn("max-w-[62%]", wide("sm:max-w-[58%]")),
+        )}
+      >
         {b.subtitle && (
-          <span className="mb-0.5 line-clamp-2 shrink-0 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:mb-1 sm:text-[12px]">
+          <span
+            className={cn(
+              "mb-0.5 shrink-0 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85",
+              oneLineSub ? cn("line-clamp-1", wide("sm:line-clamp-2")) : "line-clamp-2",
+              wide("sm:mb-1 sm:text-[12px]"),
+            )}
+          >
             {b.subtitle}
           </span>
         )}
@@ -189,12 +291,18 @@ export function PromoBannerArt({
           <>
             {lead && (
               // shrink-0: com line-clamp o item flex podia encolher e cortar a 2ª linha no meio
-              <span className="line-clamp-2 shrink-0 text-[15.5px] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[24px]">
+              <span
+                className={cn(
+                  "shrink-0 text-[15.5px] font-extrabold leading-[1.1] tracking-[-0.02em]",
+                  low ? "line-clamp-2" : "line-clamp-3",
+                  wide(cn("sm:break-words", smallLead ? "sm:text-[19px]" : "sm:text-[24px]")),
+                )}
+              >
                 {lead}
               </span>
             )}
             {kicker && (
-              <span className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-white/90 sm:mt-1.5 sm:text-[12px]">
+              <span className={cn("mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-white/90", wide("sm:mt-1.5 sm:text-[12px]"))}>
                 <i aria-hidden className="h-px w-3 bg-white/70" />
                 {kicker}
                 <i aria-hidden className="h-px w-3 bg-white/70" />
@@ -202,26 +310,33 @@ export function PromoBannerArt({
             )}
             {big.kind === "price" ? (
               <span className="mt-0.5 flex items-start font-extrabold leading-none tracking-[-0.05em]">
-                <span className="mr-0.5 mt-[0.95em] text-[12px] tracking-normal sm:text-[18px]">R$</span>
-                <span className="text-[36px] sm:text-[60px]">{big.int}</span>
-                {big.cents && <span className="mt-[0.2em] text-[17px] sm:text-[26px]">,{big.cents}</span>}
+                <span className={cn("mr-0.5 mt-[0.95em] text-[12px] tracking-normal", wide("sm:text-[18px]"))}>R$</span>
+                <span className={cn(longPrice ? "text-[27px]" : "text-[36px]", wide(smallWide ? "sm:text-[44px]" : "sm:text-[60px]"))}>{big.int}</span>
+                {big.cents && (
+                  <span className={cn("mt-[0.2em]", longPrice ? "text-[14px]" : "text-[17px]", wide(smallWide ? "sm:text-[20px]" : "sm:text-[26px]"))}>
+                    ,{big.cents}
+                  </span>
+                )}
               </span>
             ) : (
               <span className="mt-0.5 flex items-start font-extrabold leading-none tracking-[-0.05em]">
-                <span className="text-[36px] sm:text-[60px]">{big.n}</span>
-                <span className="ml-0.5 mt-[0.22em] grid text-[15px] leading-[0.95] sm:text-[24px]">
+                <span className={cn("text-[36px]", wide(smallWide ? "sm:text-[44px]" : "sm:text-[60px]"))}>{big.n}</span>
+                <span className={cn("ml-0.5 mt-[0.22em] grid text-[15px] leading-[0.95]", wide(smallWide ? "sm:text-[18px]" : "sm:text-[24px]"))}>
                   <span>%</span>
-                  <span className="text-[12px] tracking-normal sm:text-[18px]">OFF</span>
+                  <span className={cn("text-[12px] tracking-normal", wide(smallWide ? "sm:text-[14px]" : "sm:text-[18px]"))}>OFF</span>
                 </span>
               </span>
             )}
           </>
         ) : (
-          <span className="line-clamp-3 shrink-0 text-[19px] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[30px]">{lead}</span>
+          <span className={cn("line-clamp-4 shrink-0 font-extrabold", size.base, wide(cn("sm:break-words", size.wide)))}>{lead}</span>
         )}
         {b.cta && (
           <span
-            className="mt-1.5 inline-flex h-6 shrink-0 items-center self-start rounded-[6px] bg-white px-2.5 text-[12px] font-bold sm:mt-2.5 sm:h-8 sm:px-3 sm:text-[13px]"
+            className={cn(
+              "mt-1.5 inline-flex h-6 shrink-0 items-center self-start rounded-[6px] bg-white px-2.5 text-[12px] font-bold",
+              wide("sm:mt-2.5 sm:h-8 sm:px-3 sm:text-[13px]"),
+            )}
             style={{ color: bg }}
           >
             {b.cta.toLowerCase()}

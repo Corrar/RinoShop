@@ -68,6 +68,9 @@ type Slotted = { preferredSlot: string | null; slotMinutes?: number | null };
 /** Pedido agendado (hora sem duração); com duração é atendimento marcado de serviço */
 export const isScheduled = (o: Slotted) => isTimedSlot(o.preferredSlot) && !o.slotMinutes;
 
+/** Antes do dia escolhido, em todo aviso e lista: período é só preferência, a hora a loja ainda combina */
+export const slotLead = (o: Slotted) => (isScheduled(o) ? "Agendado para" : isTimedSlot(o.preferredSlot) ? "Marcado para" : "Prefere");
+
 /** Momento combinado, no relógio da cidade da loja */
 export function slotInstant(raw: string | null | undefined, tz: StoreZone = DEFAULT_ZONE): Date | null {
   const s = parseSlot(raw);
@@ -80,13 +83,37 @@ export function scheduleDue(o: Slotted & { tz?: StoreZone }, now = new Date()): 
   return at !== null && at.getTime() - now.getTime() <= SCHEDULE_PREP_MIN * 60_000;
 }
 
+/** Cabe previsão ao aceitar ("cerca de 30 min")? Com hora marcada ou para outro dia, vale o combinado; encomenda tem prazo em dias */
+export function takesEta(o: Slotted & { leadTimeDays?: number | null; tz?: StoreZone }, now = new Date()): boolean {
+  const s = parseSlot(o.preferredSlot);
+  return !s || Boolean(o.leadTimeDays) || (s.time === undefined && s.day <= slotDay(now, 0, o.tz));
+}
+
+/** Cartão atrasado no quadro: esperando o aceite há 5 minutos, ou aceito e passou da hora combinada (sem hora, da previsão) */
+export function orderLate(
+  o: Slotted & { status: string; createdAt: string; acceptedAt: string | null; etaMinutes: number | null; leadTimeDays?: number | null; tz?: StoreZone },
+  now = new Date(),
+): boolean {
+  const minutesFrom = (iso: string) => Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (o.status === "NEW") return minutesFrom(o.createdAt) >= 5 && (!isScheduled(o) || scheduleDue(o, now));
+  if (o.status !== "ACCEPTED") return false;
+  const at = slotInstant(o.preferredSlot, o.tz);
+  if (at) return now > at;
+  return Boolean(o.etaMinutes) && takesEta(o, now) && minutesFrom(o.acceptedAt ?? o.createdAt) > o.etaMinutes!;
+}
+
 /** passou tanto da hora combinada: o aviso já não ajuda */
 const TOO_LATE_MS = 6 * 3600_000;
 
+/** Hora de chamar a loja para preparar: já chegou e não ficou para trás */
+export function prepCallOpen(o: Slotted & { tz?: StoreZone }, now = new Date()): boolean {
+  const at = slotInstant(o.preferredSlot, o.tz);
+  return at !== null && scheduleDue(o, now) && now.getTime() - at.getTime() <= TOO_LATE_MS;
+}
+
 /** Vale lembrar agora? Já é hora, a loja não aceitou em cima da hora (acabou de ver) e o horário não ficou para trás */
 export function reminderOpen(o: Slotted & { tz?: StoreZone; acceptedAt: Date | null }, now = new Date()): boolean {
-  const at = slotInstant(o.preferredSlot, o.tz);
-  return at !== null && scheduleDue(o, now) && now.getTime() - at.getTime() <= TOO_LATE_MS && !(o.acceptedAt && scheduleDue(o, o.acceptedAt));
+  return prepCallOpen(o, now) && !(o.acceptedAt && scheduleDue(o, o.acceptedAt));
 }
 
 /** Segundos até a hora de lembrar a loja; null se já chegou ou se o pedido não é agendado */

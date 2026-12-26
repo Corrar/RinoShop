@@ -2,12 +2,12 @@
 
 import { useEffect } from "react";
 import { createLocalStore, useLocalStore } from "@/components/site/cart/local-store";
-import { distanceKm, distanceText, freshPosition, POSITION_TTL_MS, type Point } from "@/lib/distance";
+import { distanceKm, distanceText, freshPosition, positionExpired, POSITION_TTL_MS, type Point } from "@/lib/distance";
 import { Dot } from "./bits";
 
 type Saved = { lat: number; lng: number; at: number } | null;
 
-/** onde o aparelho estava (fica só no aparelho; some sozinho depois de meia hora) */
+/** onde o aparelho estava (fica só no aparelho; ForgetPosition apaga depois de meia hora) */
 const positionStore = createLocalStore<Saved>("vitraa:posicao", null, (v) => {
   const p = v as Saved;
   return p && typeof p.lat === "number" && typeof p.lng === "number" && typeof p.at === "number" ? p : null;
@@ -16,6 +16,23 @@ const positionStore = createLocalStore<Saved>("vitraa:posicao", null, (v) => {
 /** Guarda a posição que a pessoa acabou de dar (ex.: "Usar minha localização" no endereço) */
 export function rememberPosition(lat: number, lng: number) {
   positionStore.set({ lat, lng, at: Date.now() });
+}
+
+/** Apaga do aparelho a posição vencida, mesmo nas páginas que não mostram distância (o que a política de privacidade promete) */
+export function ForgetPosition() {
+  useEffect(() => {
+    const check = () => {
+      if (positionExpired(positionStore.get())) positionStore.remove();
+    };
+    check();
+    const id = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+  return null;
 }
 
 let asked = false;

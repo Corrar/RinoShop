@@ -76,12 +76,26 @@ describe("cleanPhotoItems", () => {
     ]);
   });
 
+  it("nome comprido encurta para a seção caber inteira", () => {
+    const longo = `Pizza ${"q".repeat(74)}`;
+    const [, b] = cleanPhotoItems([item({ name: longo, section: "Pizzas" }), item({ name: longo, section: "Esfihas" })]);
+    expect(b.name).toHaveLength(80);
+    expect(b.name.endsWith("q (Esfihas)")).toBe(true);
+  });
+
   it("limita a quantidade, gera chaves únicas e ignora lixo", () => {
     const out = cleanPhotoItems(Array.from({ length: 350 }, (_, i) => item({ name: `Produto ${i}` })));
     expect(out).toHaveLength(PHOTO_MAX_ROWS);
     expect(new Set(out.map((r) => r.key)).size).toBe(PHOTO_MAX_ROWS);
     expect(cleanPhotoItems("nada")).toEqual([]);
     expect(cleanPhotoItems([null, 3, { name: 5 }])).toEqual([]);
+  });
+});
+
+describe("loja que não é de comida", () => {
+  it("sem seção escrita, a leitura e a gravação usam Catálogo", () => {
+    expect(cleanPhotoItems([item({ section: " " })], "Catálogo")[0].section).toBe("Catálogo");
+    expect(validatePhotoRows([row({ section: "" })], "Catálogo")).toMatchObject({ ok: true, rows: [{ section: "Catálogo" }] });
   });
 });
 
@@ -125,5 +139,10 @@ describe("validatePhotoRows", () => {
   it("repetidos entram uma vez só", () => {
     const r = validatePhotoRows([row(), row({ key: "r1", name: "x-burger" })]);
     expect(r.ok && r.rows).toHaveLength(1);
+  });
+
+  it("mesmo nome em outra seção não é repetido: quem decide o nome é a gravação, que conhece os produtos da loja", () => {
+    const r = validatePhotoRows([row({ name: "Calabresa", section: "Pizzas" }), row({ key: "r1", name: "Calabresa", section: "Esfihas" })]);
+    expect(r.ok && r.rows.map((x) => x.section)).toEqual(["Pizzas", "Esfihas"]);
   });
 });

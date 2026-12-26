@@ -96,7 +96,7 @@ export function QuoteSheet() {
 
       const { id, token, before, outdated, linked } = res;
       // o que a loja tem de verdade: num reenvio, pode ser o texto antigo
-      rememberQuote({ id, token, storeName: store.name, text: before?.text ?? values.text.trim(), brandColor: store.brandColor, linked, accountId });
+      rememberQuote({ id, token, storeName: store.name, text: before?.text ?? values.text.trim(), brandColor: store.brandColor, tz: store.tz, linked, accountId });
       // o que a pessoa mudou ainda não foi para a loja: fica para enviar como outro pedido
       if (!outdated) {
         setQuoteDraft(store.id, null);
@@ -113,7 +113,7 @@ export function QuoteSheet() {
         origin: window.location.origin,
       });
       if (onScreen.current) setSent({ href, whatsapp: whatsappLink(store.whatsapp, message), outdated, linked });
-      else toast.success(outdated ? `Seu pedido anterior já tinha chegado na ${store.name}.` : `Pedido de orçamento enviado para ${store.name}.`, { href, label: "Acompanhar" });
+      else toast.success(outdated ? `${store.name} já tinha recebido seu pedido anterior.` : `Pedido de orçamento enviado para ${store.name}.`, { href, label: "Acompanhar" });
     } catch (e) {
       console.error(e);
       if (isNewVersionError(e)) {

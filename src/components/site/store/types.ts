@@ -72,8 +72,13 @@ export type StoreBasics = {
   acceptingOrders: boolean;
   /** pausa com hora marcada: "volta às 14:40" (null = sem hora ou não pausada) */
   pausedLabel: string | null;
+  /** fim da pausa com hora marcada (ms): a página aberta volta a receber pedidos sozinha */
+  pausedUntil: number | null;
   address: string | null;
   neighborhood: string;
+  /** cidade e UF da loja: é para lá que a entrega vai */
+  city: string;
+  state: string;
   open: boolean;
   openLabel: string;
   /** horário cru (JSON): a sacola recalcula aberta/fechada enquanto a página fica aberta */

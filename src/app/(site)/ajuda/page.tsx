@@ -46,7 +46,7 @@ export default async function HelpPage() {
         <h2 id="contato" className="sr-only">
           Fale com a gente
         </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
           {wa && (
             <a
               href={wa}
@@ -73,7 +73,7 @@ export default async function HelpPage() {
             </span>
             <span className="min-w-0 flex-1">
               <b className="block text-[15px] font-semibold text-ink">E-mail</b>
-              <span className="block truncate text-[13.5px] text-fg-2">{email}</span>
+              <span className="block text-[13.5px] text-fg-2 [overflow-wrap:anywhere]">{email}</span>
             </span>
             <ArrowRight className="size-4 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
           </a>
@@ -87,13 +87,15 @@ export default async function HelpPage() {
       {/* ATALHOS */}
       <nav aria-label="Assuntos" className="no-scrollbar -mx-4 mt-8 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         {sections.map((sec) => (
-          <a
+          // Link com replace: a âncora comum deixa no histórico uma entrada que o Next não sabe voltar
+          <Link
             key={sec.id}
             href={`#${sec.id}`}
+            replace
             className="inline-flex h-10 shrink-0 items-center rounded-full border border-line-2 bg-card px-4 text-[14px] font-medium text-fg transition-colors hover:border-fg-3/60"
           >
             {sec.title}
-          </a>
+          </Link>
         ))}
       </nav>
 

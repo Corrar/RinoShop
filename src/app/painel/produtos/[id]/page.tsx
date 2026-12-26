@@ -49,7 +49,7 @@ export default async function EditarProdutoPage({ params, searchParams }: PagePr
         deleteAction={deleteProduct.bind(null, product.id)}
         sections={sections.map((s) => s.section)}
         category={store.category}
-        services={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices }) === "service"}
+        kind={storeKindOf({ categorySlug: store.category.slug, offersServices: store.offersServices })}
         serviceKind={cleanServiceKind(store.serviceKind) ?? defaultServiceKind(store.category.slug)}
         photoRound={photoRound}
         product={{ ...product, options: parseOptionGroups(product.options), questions: parseQuestions(product.questions), comboItems, saleHours: parseSaleHours(product.saleHours) }}

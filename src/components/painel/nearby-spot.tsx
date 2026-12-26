@@ -72,7 +72,7 @@ export function NearbySpot({
       {point ? (
         <StoreMap key={`${point.lat},${point.lng}`} lat={point.lat} lng={point.lng} name={name} open={open} street={address} neighborhood={neighborhood} mapsUrl={null} storeId={storeId} source="DIRECT" />
       ) : (
-        <p className="rounded-[18px] bg-[#FFF4DB] p-4 text-[13.5px] leading-snug text-fg">
+        <p className="rounded-[18px] bg-amber-soft p-4 text-[13.5px] leading-snug text-fg">
           <b className="font-semibold text-ink">Ainda não achamos sua loja no mapa.</b> Marque o ponto pelo celular, estando na loja. Sem ele, o aviso não funciona.
         </p>
       )}

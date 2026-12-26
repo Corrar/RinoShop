@@ -8,6 +8,7 @@ import {
   pickReorders,
   personalOrEmpty,
   recentDeviceOrders,
+  scheduledAhead,
 } from "@/lib/home-personal-rules";
 
 const now = new Date("2026-12-18T12:00:00Z");
@@ -74,8 +75,41 @@ describe("etapas e itens", () => {
     expect(orderStepLabels("DELIVERY", true)).toEqual(["Enviado", "Confirmado", "A caminho", "Concluído"]);
     expect(orderStepLabels("PICKUP", true)).toEqual(["Enviado", "Confirmado", "Pronto", "Concluído"]);
   });
+  it("encomenda ou agendado antes da hora: a loja confirmou e ainda não está preparando", () => {
+    expect(orderStepLabels("PICKUP", false, true)).toEqual(["Enviado", "Confirmado", "Pronto", "Retirado"]);
+    expect(orderStepLabels("DELIVERY", false, true)[1]).toBe("Confirmado");
+    expect(orderStepLabels("DELIVERY", true, true)).toEqual(orderStepLabels("DELIVERY", true));
+  });
   it("resumo dos itens", () =>
     expect(itemsSummary([{ qty: 2, name: "X-Burguer" }, { qty: 1, name: "Coca" }])).toBe("2× X-Burguer, 1× Coca"));
+});
+
+describe("hora marcada feita dias antes", () => {
+  it("continua entre os pedidos em andamento até o dia", () => {
+    const now = new Date("2026-12-26T15:00:00Z");
+    const o = { id: "a", channel: "APP", status: "ACCEPTED", createdAt: new Date("2026-12-23T12:00:00Z"), preferredSlot: "2026-12-28|10:00", slotMinutes: 60 };
+    expect(liveOrders([o], now)).toEqual([o]);
+  });
+});
+
+describe("scheduledAhead", () => {
+  const sp = { preferredSlot: "2026-12-26|18:30", tz: "America/Sao_Paulo" as const }; // 21:30Z
+  const ms = { preferredSlot: "2026-12-26|18:30", tz: "America/Campo_Grande" as const }; // 22:30Z
+  const at = (hm: string) => new Date(`2026-12-26T${hm}:00Z`);
+  it("espera até 45 min antes da hora combinada, como na tela do pedido", () => {
+    expect(scheduledAhead(sp, at("20:44"))).toBe(true);
+    expect(scheduledAhead(sp, at("20:45"))).toBe(false);
+    expect(scheduledAhead(sp, at("23:00"))).toBe(false);
+  });
+  it("a hora é no relógio da cidade da loja", () => {
+    expect(scheduledAhead(ms, at("21:44"))).toBe(true);
+    expect(scheduledAhead(ms, at("21:45"))).toBe(false);
+  });
+  it("pedido para agora, só com período ou hora marcada de serviço não é agendado", () => {
+    expect(scheduledAhead({ preferredSlot: null }, at("10:00"))).toBe(false);
+    expect(scheduledAhead({ preferredSlot: "2026-12-26|TARDE" }, at("10:00"))).toBe(false);
+    expect(scheduledAhead({ ...sp, slotMinutes: 60 }, at("10:00"))).toBe(false);
+  });
 });
 
 describe("personalOrEmpty", () => {

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, Clock } from "lucide-react";
 import { Emoji } from "@/components/brand/emoji";
@@ -5,9 +6,11 @@ import { StoreLogo } from "@/components/brand/store-visuals";
 import type { EventSource } from "@/lib/constants";
 import { couponScope } from "@/lib/cart";
 import { money } from "@/lib/format";
+import { oneLine } from "@/lib/multiline";
 import type { CouponCardData } from "@/lib/queries/public";
 import { storeZone } from "@/lib/store-zone";
 import { cn } from "@/lib/utils";
+import { freeDeliveryName, type StoreKind } from "@/lib/verticals";
 import { discountHeadline } from "./bits";
 import { CopyCodeButton } from "./copy-code-button";
 import { storeHref } from "./store-card";
@@ -17,9 +20,12 @@ export { discountHeadline, endsSoon, expiresLabel };
 
 const toneOf = (type: string) => COUPON_TONES[type as keyof typeof COUPON_TONES] ?? COUPON_TONES.GIFT;
 
+/** Quem pode usar: os dois pedem conta (sem ela a sacola recusa), então o aviso vem antes de copiar o código */
+const whoRule = (c: CouponCardData) => (c.firstOrderOnly ? "Primeiro pedido, com conta" : c.oncePerCustomer ? "1 por cliente, com conta" : null);
+
 /** Valor do cupom em tipografia grande e apertada: "15% OFF", "R$ 20 OFF", "Frete grátis" */
-export function CouponValue({ type, value, className, offClassName }: { type: string; value: number; className?: string; offClassName?: string }) {
-  const off = <span className={cn("ml-1 text-[0.42em] font-semibold tracking-normal opacity-70", offClassName)}>OFF</span>;
+export function CouponValue({ type, value, kind, className, offClassName }: { type: string; value: number; kind: StoreKind; className?: string; offClassName?: string }) {
+  const off = <span className={cn("ml-1 text-[0.42em] font-semibold tracking-normal", offClassName)}>OFF</span>;
   return (
     <span className={cn("inline-flex items-baseline font-bold leading-none tracking-[-0.05em]", className)}>
       {type === "PERCENT" ? (
@@ -33,7 +39,8 @@ export function CouponValue({ type, value, className, offClassName }: { type: st
           {off}
         </>
       ) : type === "FREE_DELIVERY" ? (
-        <span className="text-[0.82em] tracking-[-0.035em]">Frete grátis</span>
+        // nome mais comprido: letra menor para não passar por baixo da ilustração
+        kind === "service" ? <span className="text-[0.6em] tracking-[-0.035em]">{freeDeliveryName(kind)}</span> : <span className="text-[0.82em] tracking-[-0.035em]">Frete grátis</span>
       ) : (
         <span className="text-[0.82em] tracking-[-0.035em]">Brinde</span>
       )}
@@ -69,6 +76,8 @@ export function CouponCard({
 }) {
   const soon = endsSoon(coupon.endsAt);
   const tone = toneOf(coupon.discountType);
+  const who = whoRule(coupon);
+  const written = oneLine(coupon.description);
   return (
     <article className={cn("relative flex flex-col rounded-[20px] bg-card shadow-float sm:rounded-[26px]", className)}>
       <div className="flex items-start gap-3 px-3.5 pt-3 sm:px-4 sm:pt-4">
@@ -85,7 +94,7 @@ export function CouponCard({
             <ChevronRight className="-ml-1 size-3.5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <p className={cn("mt-1.5 sm:mt-3", tone.text)}>
-            <CouponValue type={coupon.discountType} value={coupon.discountValue} className="text-[27px] sm:text-[34px]" />
+            <CouponValue type={coupon.discountType} value={coupon.discountValue} kind={coupon.store.kind} className="text-[27px] sm:text-[34px]" />
           </p>
           <p className="mt-1 line-clamp-2 text-[13px] font-medium leading-snug text-ink sm:mt-1.5 sm:text-[14px]">{coupon.title}</p>
         </div>
@@ -93,43 +102,46 @@ export function CouponCard({
           <Emoji char={tone.emoji} className="rotate-[-8deg] text-[24px] drop-shadow-[0_6px_6px_rgb(0_0_0/.14)] sm:text-[32px]" />
         </span>
       </div>
+      {/* regras que a loja escreveu, sem cortar: o cliente precisa ler antes de copiar */}
+      {written && <p className="px-3.5 pt-1 text-[12.5px] leading-snug text-fg-2 [overflow-wrap:anywhere] sm:px-4 sm:pt-1.5 sm:text-[13px]">{written}</p>}
 
       <span aria-hidden className="min-h-1 flex-1 sm:min-h-2" />
       <Perforation className="my-1 sm:my-2.5" />
 
-      <div className="grid gap-2 px-3.5 pb-3.5 sm:gap-2.5 sm:px-4 sm:pb-4">
-        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-fg-2 sm:gap-y-1 sm:text-[12.5px]">
-          <span className={cn("inline-flex items-center gap-1", soon && "font-semibold text-coral")}>
-            <Clock className="size-3.5" />
-            {expiresLabel(coupon.endsAt, undefined, storeZone(coupon.store.state))}
-          </span>
-          {/* o "•" vai junto do item seguinte: ao quebrar a linha não sobra bolinha no fim */}
-          <span className="whitespace-nowrap">
-            <span aria-hidden className="mr-1 text-fg-3">•</span>
-            {coupon.minOrder ? `Pedido mín. ${money(coupon.minOrder)}` : "Sem pedido mínimo"}
-          </span>
-          {couponScope(coupon.discountType) && (
-            <span className="whitespace-nowrap">
-              <span aria-hidden className="mr-1 text-fg-3">•</span>
-              {couponScope(coupon.discountType)}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-3.5 pb-3.5 sm:gap-2.5 sm:px-4 sm:pb-4">
+        {/* o "•" fica no recuo à esquerda de cada item: o do começo da linha cai fora da caixa e some */}
+        <div className="overflow-hidden">
+          <p className="-ml-3.5 flex flex-wrap items-center gap-y-0.5 text-[12px] text-fg-2 sm:gap-y-1 sm:text-[12.5px]">
+            <span className={cn("inline-flex items-center gap-1 pl-3.5", soon && "font-semibold text-coral")}>
+              <Clock className="size-3.5" />
+              {expiresLabel(coupon.endsAt, undefined, storeZone(coupon.store.state))}
             </span>
-          )}
-          {coupon.firstOrderOnly && (
-            <span className="whitespace-nowrap font-medium text-ink">
-              <span aria-hidden className="mr-1 text-fg-3">•</span>
-              Primeiro pedido
-            </span>
-          )}
-        </p>
+            <Fact>{coupon.minOrder ? `Pedido mín. ${money(coupon.minOrder)}` : "Sem pedido mínimo"}</Fact>
+            {couponScope(coupon.discountType, coupon.store.kind) && <Fact>{couponScope(coupon.discountType, coupon.store.kind)}</Fact>}
+            {who && <Fact className="font-medium text-ink">{who}</Fact>}
+          </p>
+        </div>
         <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="hit relative h-10 w-full sm:h-11" />
       </div>
     </article>
   );
 }
 
+/** Uma regra do cupom, com o "•" no recuo da esquerda */
+function Fact({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span className={cn("relative whitespace-nowrap pl-3.5", className)}>
+      <span aria-hidden className="absolute left-[4px] text-fg-3">•</span>
+      {children}
+    </span>
+  );
+}
+
 /** Cupom em destaque (o maior desconto do momento), com tipografia gigante */
 export function CouponSpotlight({ coupon, source = "COUPONS", className }: { coupon: CouponCardData; source?: EventSource; className?: string }) {
   const tone = toneOf(coupon.discountType);
+  const who = whoRule(coupon)?.toLowerCase();
+  const written = oneLine(coupon.description);
   return (
     <article className={cn("relative isolate flex flex-col overflow-hidden rounded-[22px] bg-card shadow-float sm:rounded-[30px]", className)}>
       <div className="relative px-4 pt-4 sm:px-7 sm:pt-7">
@@ -140,9 +152,10 @@ export function CouponSpotlight({ coupon, source = "COUPONS", className }: { cou
         />
         <p className="eyebrow">Maior desconto agora</p>
         <p className="mt-1.5 text-ink sm:mt-3">
-          <CouponValue type={coupon.discountType} value={coupon.discountValue} className="text-[44px] sm:text-[88px]" offClassName="text-muted opacity-100" />
+          <CouponValue type={coupon.discountType} value={coupon.discountValue} kind={coupon.store.kind} className="text-[44px] sm:text-[88px]" offClassName="text-muted" />
         </p>
         <p className="mt-1.5 max-w-[30ch] text-[15px] font-medium leading-snug text-ink sm:mt-2 sm:text-[18px]">{coupon.title}</p>
+        {written && <p className="mt-1 max-w-[62ch] text-[13px] leading-snug text-fg-2 [overflow-wrap:anywhere] sm:text-[14px]">{written}</p>}
         <Link href={storeHref(coupon.store.slug, source)} className="hit-y group relative mt-2 inline-flex max-w-full items-center gap-2 sm:mt-3">
           <StoreLogo
             name={coupon.store.name}
@@ -159,24 +172,17 @@ export function CouponSpotlight({ coupon, source = "COUPONS", className }: { cou
       <Perforation className="my-2 sm:my-4" />
       <div className="grid gap-2.5 px-4 pb-4 sm:flex sm:items-center sm:gap-4 sm:px-7 sm:pb-6">
         <CopyCodeButton code={coupon.code} storeId={coupon.store.id} couponId={coupon.id} source={source} className="h-11 w-full sm:h-12 sm:w-[300px] sm:shrink-0" />
-        <p className="flex flex-wrap items-center justify-center gap-1.5 text-[12.5px] text-fg-2 sm:justify-start sm:text-[13px]">
-          <Clock className="size-3.5 sm:size-4" />
-          {expiresLabel(coupon.endsAt, undefined, storeZone(coupon.store.state))}
-          <span aria-hidden className="text-fg-3">•</span>
-          {coupon.minOrder ? `mín. ${money(coupon.minOrder)}` : "sem mínimo"}
-          {couponScope(coupon.discountType) && (
-            <>
-              <span aria-hidden className="text-fg-3">•</span>
-              {couponScope(coupon.discountType)!.toLowerCase()}
-            </>
-          )}
-          {coupon.firstOrderOnly && (
-            <>
-              <span aria-hidden className="text-fg-3">•</span>
-              <span className="font-medium text-ink">primeiro pedido</span>
-            </>
-          )}
-        </p>
+        <div className="overflow-hidden">
+          <p className="-ml-3.5 flex flex-wrap items-center gap-y-0.5 text-[12.5px] text-fg-2 sm:text-[13px]">
+            <span className="inline-flex items-center gap-1.5 pl-3.5">
+              <Clock className="size-3.5 sm:size-4" />
+              {expiresLabel(coupon.endsAt, undefined, storeZone(coupon.store.state))}
+            </span>
+            <Fact>{coupon.minOrder ? `mín. ${money(coupon.minOrder)}` : "sem mínimo"}</Fact>
+            {couponScope(coupon.discountType, coupon.store.kind) && <Fact>{couponScope(coupon.discountType, coupon.store.kind)!.toLowerCase()}</Fact>}
+            {who && <Fact className="font-medium text-ink">{who}</Fact>}
+          </p>
+        </div>
       </div>
     </article>
   );

@@ -30,6 +30,8 @@ export class UploadError extends Error {}
 
 /** lado maior das fotos guardadas (capa em tela cheia no desktop ainda fica nítida) */
 export const MAX_IMAGE_SIDE = 1600;
+/** pontos que uma imagem pode ter ao abrir (num GIF, a soma dos quadros): arquivo pequeno não vira gigabytes na memória */
+const MAX_PIXELS = 50_000_000;
 
 /**
  * Reduz e converte a foto para WebP antes de guardar: foto de celular de 4 MB vira
@@ -40,17 +42,22 @@ async function optimizeImage(bytes: Uint8Array, type: string): Promise<{ bytes: 
   if (type === "image/gif") {
     // GIF é regravado quadro a quadro (continua animado): o que vier escondido depois da imagem fica para trás
     try {
-      const out = await sharp(bytes, { animated: true, limitInputPixels: 50_000_000 })
+      // só lê o cabeçalho: a animação comprida é um arquivo bom, e "tente outra foto" não diz o que mudar
+      const m = await sharp(bytes, { animated: true, limitInputPixels: false }).metadata();
+      if (m.width * (m.pageHeight ?? m.height) * (m.pages ?? 1) > MAX_PIXELS)
+        throw new UploadError("Esta animação é longa demais. Use um GIF mais curto ou menor, ou envie uma foto.");
+      const out = await sharp(bytes, { animated: true, limitInputPixels: MAX_PIXELS })
         .resize({ width: MAX_IMAGE_SIDE, height: MAX_IMAGE_SIDE, fit: "inside", withoutEnlargement: true })
         .gif()
         .toBuffer();
       return { bytes: new Uint8Array(out), type };
-    } catch {
+    } catch (e) {
+      if (e instanceof UploadError) throw e;
       throw new UploadError("Não conseguimos abrir esta imagem. Tente outra foto.");
     }
   }
   try {
-    const out = await sharp(bytes, { limitInputPixels: 50_000_000 })
+    const out = await sharp(bytes, { limitInputPixels: MAX_PIXELS })
       .rotate() // aplica a orientação do EXIF antes de descartá-lo
       .resize({ width: MAX_IMAGE_SIDE, height: MAX_IMAGE_SIDE, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82 })

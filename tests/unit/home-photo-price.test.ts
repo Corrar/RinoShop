@@ -1,0 +1,70 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { photoToBanner } from "@/components/site/home/photo-hero";
+import { PhotoTile } from "@/components/site/home/photo-product";
+import type { PhotoTile as Item } from "@/lib/queries/public";
+
+/* O preço embaixo da foto, no Início, fala igual à busca e à página da loja */
+
+const item = (over: Partial<Item> = {}): Item => ({
+  id: "p1",
+  name: "Avaliação",
+  section: "Consultas",
+  tags: "",
+  imageUrl: "/f/p1.webp",
+  price: 0,
+  promoPrice: null,
+  priceType: "FIXED",
+  offPct: 0,
+  orders: 0,
+  featured: false,
+  off: null,
+  store: {
+    id: "l1",
+    slug: "clinica",
+    name: "Clínica",
+    logoUrl: null,
+    brandColor: "#000000",
+    open: true,
+    openLabel: "Aberto até 18:00",
+    paused: false,
+    deliveryAvailable: false,
+    deliveryTimeMin: null,
+    deliveryTimeMax: null,
+    category: { slug: "saude", name: "Saúde", color: "#000000", icon: "x" },
+  },
+  ...over,
+});
+
+const hero = (over?: Partial<Item>) => photoToBanner(item(over)).photo!.price.replace(/\u00a0/g, " ");
+const html = (over?: Partial<Item>) => renderToStaticMarkup(createElement(PhotoTile, { item: item(over), art: "h-40", showStore: false })).replace(/\u00a0/g, " ");
+const tile = (over?: Partial<Item>) => html(over).replace(/<[^>]+>/g, "");
+
+describe("produto de graça", () => {
+  it("na foto grande do topo", () => {
+    expect(hero()).toBe("Grátis");
+    expect(hero({ name: "Avaliação - unidade" })).toBe("Grátis");
+  });
+
+  it("no cartão da prateleira, em verde e sem a quantidade", () => {
+    expect(tile()).toBe("AvaliaçãoGrátis");
+    expect(tile({ name: "Avaliação - unidade" })).toBe("AvaliaçãoGrátis");
+    expect(html()).toMatch(/text-mint[^>]*>Grátis/);
+  });
+});
+
+describe("os outros preços seguem iguais", () => {
+  it("preço fechado, com quantidade, a partir de e promoção", () => {
+    expect(hero({ price: 990 })).toBe("R$ 9,90");
+    expect(hero({ price: 990, name: "Beijinho - meio cento" })).toBe("R$ 9,90 meio cento");
+    expect(hero({ price: 990, priceType: "FROM" })).toBe("desde R$ 9,90");
+    expect(hero({ price: 990, promoPrice: 790 })).toBe("R$ 7,90");
+    expect(tile({ price: 990, promoPrice: 790 })).toBe("AvaliaçãoR$ 7,90R$ 9,90");
+  });
+
+  it("sob orçamento é guardado com preço zero e não é de graça", () => {
+    expect(hero({ priceType: "QUOTE" })).toBe("Sob orçamento");
+    expect(tile({ priceType: "QUOTE" })).toBe("AvaliaçãoSob orçamento");
+  });
+});
