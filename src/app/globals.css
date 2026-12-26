@@ -29,6 +29,7 @@
   /* texto */
   --color-fg: #2c2b29;
   --color-fg-2: #646260; /* 5,5:1 no fundo, 4,9:1 no cinza (AA) */
+  --color-rating: #865c00; /* número da nota: 5,4:1 no cinza da página (AA) */
   --color-fg-3: #6f6c68; /* dicas, ícones e placeholders: 4,7:1 no fundo, 5:1 nos cartões (AA para texto) */
   --color-muted: #686662; /* cinza dos títulos grandes */
   --color-ink: #121211;
@@ -109,6 +110,7 @@
   --color-line-2: rgb(255 250 240 / 0.15);
   --color-fg: #ecebe7;
   --color-fg-2: #b5b2ab;
+  --color-rating: #e3b04b; /* número da nota no cartão escuro */
   --color-fg-3: #a19e97;
   --color-muted: #aaa7a0;
   --color-ink: #f3f2ee;
@@ -140,6 +142,7 @@
   --color-line-2: rgb(30 28 24 / 0.12);
   --color-fg: #2c2b29;
   --color-fg-2: #646260;
+  --color-rating: #865c00;
   --color-fg-3: #6f6c68;
   --color-muted: #686662;
   --color-ink: #121211;

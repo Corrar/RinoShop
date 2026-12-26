@@ -70,7 +70,7 @@ export function SearchBox({
   trailing?: ReactNode;
   /** busca restrita a uma categoria ("Buscar em Mercados") */
   scope?: { slug: string; name: string };
-  variant?: "header" | "hero";
+  variant?: "header" | "hero" | "page";
   defaultValue?: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -237,18 +237,18 @@ export function SearchBox({
         }}
         className={cn(
           "group/search relative flex items-center rounded-full bg-card shadow-float transition-[box-shadow] duration-200 focus-within:ring-[1.5px] focus-within:ring-ink",
-          hero ? "h-12 pl-1.5 pr-1.5 sm:h-16 sm:pl-2 sm:pr-2" : "h-11 pl-1.5 pr-1.5 md:h-12",
+          hero ? "h-12 pl-1.5 pr-1.5 sm:h-16 sm:pl-2 sm:pr-2" : variant === "page" ? "h-[46px] px-1.5" : "h-11 pl-1.5 pr-1.5 md:h-12",
           open && "shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-float)]",
         )}
       >
         <span
           aria-hidden
           className={cn(
-            "grid shrink-0 place-items-center rounded-full bg-sunken text-fg-2 transition-colors group-focus-within/search:text-ink",
-            hero ? "size-9 sm:size-11" : "size-8 md:size-9",
+            "grid shrink-0 place-items-center rounded-full transition-colors group-focus-within/search:text-ink",
+            hero ? "size-9 bg-sunken text-fg-2 sm:size-11" : "size-8 text-ink md:size-9 md:bg-sunken md:text-fg-2",
           )}
         >
-          <Search className={hero ? "size-[17px] sm:size-[19px]" : "size-4 md:size-[17px]"} strokeWidth={2} />
+          <Search className={hero ? "size-[17px] sm:size-[19px]" : "size-[18px] md:size-[17px]"} strokeWidth={2} />
         </span>
         <input
           ref={inputRef}
@@ -277,7 +277,7 @@ export function SearchBox({
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           className={cn(
-            "h-full min-w-0 flex-1 bg-transparent px-2.5 text-ink outline-none placeholder:text-fg-2 md:px-3 [&::-webkit-search-cancel-button]:hidden",
+            "h-full min-w-0 flex-1 bg-transparent px-1.5 text-ink outline-none placeholder:text-fg-2 md:px-3 [&::-webkit-search-cancel-button]:hidden",
             hero ? "text-[16px] sm:text-[17px]" : "text-[16px] md:text-[15px]",
           )}
         />

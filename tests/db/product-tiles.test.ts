@@ -1,12 +1,12 @@
 /**
- * Vitrines de produto e de loja: o Top 10 é da cidade, combo que não dá para comprar não aparece,
+ * Vitrines de produto e de loja: as fotos do Início são da cidade, combo que não dá para comprar não aparece,
  * garagem não entra em "Retirada" e o bairro público só vem de loja no ar.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { clearPublicCache } from "@/lib/public-cache";
-import { applyStoreFilters, getActiveCoupons, getAllStoreCards, getDailyDeals, getStorePage, getTopProducts } from "@/lib/queries/public";
+import { applyStoreFilters, getActiveCoupons, getAllStoreCards, getDailyDeals, getPhotoTiles, getStorePage } from "@/lib/queries/public";
 import { getSearchIndex, search } from "@/lib/search";
 import { neighborhoodsFor, withOwnNeighborhood } from "@/lib/neighborhoods";
 import { getCityNeighborhoods } from "@/lib/settings";
@@ -51,25 +51,48 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-describe("Top 10", () => {
-  it("é da cidade: outra cidade com muito mais pedidos não tira o produto daqui", async () => {
+const photo = () => ({ imageUrl: `/api/uploads/${randomUUID()}.webp` });
+
+describe("vitrine por foto do Início", () => {
+  it("traz os pedidos da cidade; a loja de outra cidade não toma as vagas", async () => {
     const big = await makeStore("grande", { city: "Três Lagoas", state: "MS" });
     const here = await makeStore("daqui");
-    for (let i = 0; i < 60; i++) await order(big.id, await makeProduct(big.id, { name: `Item ${i}` }), 12);
-    const mine = await makeProduct(here.id, { name: "Pastel daqui" });
+    for (let i = 0; i < 60; i++) await order(big.id, await makeProduct(big.id, { name: `Item ${i}`, ...photo() }), 12);
+    for (let i = 0; i < 210; i++) await order(here.id, `${TAG}-apagado-${i}`, 11);
+    const mine = await makeProduct(here.id, { name: "Pastel daqui", ...photo() });
     await order(here.id, mine, 9);
-    const top = await getTopProducts(500);
-    expect(top.items.find((i) => i.id === mine)?.orders).toBe(9);
-    expect(top.items.some((i) => i.store.id === big.id)).toBe(false);
+    const tiles = await getPhotoTiles(DEFAULT_CITY);
+    expect(tiles.find((i) => i.id === mine)?.orders).toBe(9);
+    expect(tiles.some((i) => i.store.id === big.id)).toBe(false);
   }, 60_000);
 
-  it("produto esgotado ou apagado não gasta as vagas do ranking", async () => {
+  it("só produto à venda, com foto, de loja no ar e que não pede receita", async () => {
     const here = await makeStore("daqui");
-    for (let i = 0; i < 65; i++) await order(here.id, `${TAG}-apagado-${i}`, 11);
-    const mine = await makeProduct(here.id, { name: "Pastel daqui" });
-    await order(here.id, mine, 9);
-    expect((await getTopProducts(500)).items.find((i) => i.id === mine)?.orders).toBe(9);
-  }, 60_000);
+    const ok = await makeProduct(here.id, { name: "Pastel", ...photo() });
+    await makeProduct(here.id, { name: "Sem foto" });
+    await makeProduct(here.id, { name: "Esgotado", available: false, ...photo() });
+    await makeProduct(here.id, { name: "Antibiótico", requiresPrescription: true, ...photo() });
+    const off = await makeStore("fora", { status: "SUSPENDED" });
+    const test = await makeStore("teste", { isTest: true });
+    for (const s of [off, test]) await makeProduct(s.id, { name: "Pastel", ...photo() });
+    const ids = new Set([here.id, off.id, test.id]);
+    expect((await getPhotoTiles(DEFAULT_CITY)).filter((p) => ids.has(p.store.id)).map((p) => p.id)).toEqual([ok]);
+  });
+});
+
+describe("produto com horário de venda", () => {
+  it("fora do horário avisa quando é vendido; encomenda e serviço não têm essa regra", async () => {
+    // só o dia da semana de depois de amanhã: agora está sempre fora
+    const saleHours = { days: [(new Date().getDay() + 2) % 7], from: "11:00", to: "14:00" };
+    const s = await makeStore("almoco");
+    const off = await makeProduct(s.id, { name: "Marmita", saleHours, ...photo() });
+    const always = await makeProduct(s.id, { name: "Pastel", ...photo() });
+    const byOrder = await makeProduct(s.id, { name: "Bolo", saleHours, leadTimeDays: 2, ...photo() });
+    const tiles = new Map((await getPhotoTiles(DEFAULT_CITY)).map((p) => [p.id, p.off]));
+    expect(tiles.get(off)).toContain("das 11:00 às 14:00");
+    expect(tiles.get(always)).toBeNull();
+    expect(tiles.get(byOrder)).toBeNull();
+  });
 });
 
 describe("combo que não dá para comprar", () => {
@@ -78,7 +101,7 @@ describe("combo que não dá para comprar", () => {
     const burger = await makeProduct(s.id, { name: "X-Burguer", price: 2000 });
     const soda = await makeProduct(s.id, { name: "Coca", price: 600, ...part });
     const combo = await makeProduct(s.id, {
-      name: `Combo ${WORD}`, price: 2600, promoPrice: 100, featured: true, sortOrder: -1000, comboItems: [{ productId: burger, qty: 1 }, { productId: soda, qty: 2 }],
+      name: `Combo ${WORD}`, price: 2600, promoPrice: 100, featured: true, sortOrder: -1000, ...photo(), comboItems: [{ productId: burger, qty: 1 }, { productId: soda, qty: 2 }],
     });
     clearPublicCache();
     return { ...s, combo, soda };
@@ -89,13 +112,13 @@ describe("combo que não dá para comprar", () => {
     const r = await search(WORD);
     return {
       deals: (await getDailyDeals(500)).some((d) => d.id === s.combo),
-      top: (await getTopProducts(500)).items.some((d) => d.id === s.combo),
+      photos: (await getPhotoTiles(DEFAULT_CITY)).some((d) => d.id === s.combo),
       search: [...r.products, ...r.stores.flatMap((x) => x.matchedProducts)].some((p) => p.id === s.combo),
       page: (await getStorePage(s.slug))!.products.some((p) => p.id === s.combo),
     };
   };
-  const on = { deals: true, top: true, search: true, page: true };
-  const off = { deals: false, top: false, search: false, page: false };
+  const on = { deals: true, photos: true, search: true, page: true };
+  const off = { deals: false, photos: false, search: false, page: false };
 
   it("aparece com os itens à venda e some quando falta um", async () => {
     const s = await setup({ stock: 2 });
@@ -113,7 +136,7 @@ describe("combo que não dá para comprar", () => {
   it("some também do ranking de pedidos e quando o item foi apagado", async () => {
     const s = await setup();
     await order(s.id, s.combo, 30);
-    expect((await getTopProducts(500)).items.find((i) => i.id === s.combo)?.orders).toBe(30);
+    expect((await getPhotoTiles(DEFAULT_CITY)).find((i) => i.id === s.combo)?.orders).toBe(30);
     await db.product.delete({ where: { id: s.soda } });
     expect(await seen(s)).toEqual(off);
   });

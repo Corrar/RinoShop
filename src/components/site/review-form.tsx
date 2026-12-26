@@ -157,7 +157,7 @@ export function ReviewForm({
             </span>
           )}
         </p>
-        <span className="text-[13px] font-medium text-[#865C00]">{LABELS[shown]}</span>
+        <span className="text-[13px] font-medium text-rating">{LABELS[shown]}</span>
       </div>
       {stampOffer && (
         <p className="flex items-center gap-2 rounded-[14px] bg-coral-soft px-3 py-2 text-[12.5px] sm:text-[13.5px] font-medium leading-snug text-coral">

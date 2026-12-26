@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { GlassPill, useGlassPill } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { CouponLineIcon, HomeLineIcon, ReceiptLineIcon, SearchLineIcon, UserLineIcon } from "./icons";
 import { Avatar, type SiteUser } from "./user-menu";
@@ -16,9 +17,8 @@ type Tab = {
 };
 
 /**
- * Barra de abas fixa no rodapé (somente celular), no estilo do iFood: ícones de
- * linha, a aba ativa em preto com um "pulinho" e um traço escuro que desliza
- * até ela.
+ * Barra de abas do celular: vidro flutuante, ícones de linha e uma pílula que desliza até a aba
+ * escolhida (a mesma do painel do lojista). Dá para arrastar a pílula de uma aba para outra.
  */
 export function MobileTabBar({ user }: { user: SiteUser }) {
   const realPath = usePathname();
@@ -30,7 +30,7 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
   // a página da loja tem a barra "Ver sacola" no lugar (como no iFood)
   if (realPath.startsWith("/loja/")) return null;
 
-  const iconCls = "size-[22px]";
+  const iconCls = "size-[21px]";
   const tabs: Tab[] = [
     { key: "home", href: "/", label: "Início", match: (p) => p === "/", icon: (on) => <HomeLineIcon className={iconCls} strokeWidth={on ? 2.3 : 1.9} /> },
     {
@@ -61,37 +61,32 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
         ),
     },
   ];
-  const activeIndex = tabs.findIndex((t) => t.match(pathname));
+  const active = tabs.find((t) => t.match(pathname))?.key ?? null;
 
   return (
+    // barra de vidro solta da borda; o fundo da página esmaece embaixo dela
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 bg-bg/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--color-line)] backdrop-blur-md md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-bg from-35% to-transparent px-3.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-6 md:hidden"
       aria-label="Navegação principal"
     >
-      <div className="relative flex h-[54px] items-stretch">
-        {/* traço da aba ativa: desliza entre as abas */}
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-0 h-[2.5px] w-6 rounded-b-full bg-ink transition-[left,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none",
-            activeIndex < 0 && "opacity-0",
-          )}
-          style={{ left: `calc(${(Math.max(activeIndex, 0) + 0.5) * (100 / tabs.length)}% - 12px)` }}
-        />
+      <GlassBar active={active}>
         {tabs.map((t) => {
-          const on = t.match(pathname);
+          const on = t.key === active;
           return (
             <Link
               key={t.key}
               href={t.href}
+              draggable={false}
+              data-glass={t.key}
+              data-on={on}
               aria-current={t.match(realPath) ? "page" : undefined}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || t.match(realPath)) return;
                 setTap({ from: realPath, to: t.href });
               }}
               className={cn(
-                "press relative flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors duration-200",
-                on ? "font-semibold text-ink" : "text-fg-2",
+                "press relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full text-[11.5px] leading-none tracking-[-0.01em] transition-colors duration-200",
+                on ? "font-bold text-ink" : "font-medium text-fg-2",
               )}
             >
               {/* a key troca ao ativar: remonta e toca o "pulinho" */}
@@ -102,7 +97,20 @@ export function MobileTabBar({ user }: { user: SiteUser }) {
             </Link>
           );
         })}
-      </div>
+      </GlassBar>
     </nav>
+  );
+}
+
+/** A trilha de vidro (componente à parte: a pílula só existe quando a barra está na tela) */
+function GlassBar({ active, children }: { active: string | null; children: React.ReactNode }) {
+  const { track, pill, lens, handlers } = useGlassPill<HTMLDivElement>(active);
+  return (
+    <div className="glass pointer-events-auto mx-auto h-[60px] max-w-[520px] rounded-full">
+      <div ref={track} className="glass-track flex h-full items-stretch rounded-full p-[5px]" {...handlers}>
+        <GlassPill pill={pill} lens={lens} />
+        {children}
+      </div>
+    </div>
   );
 }

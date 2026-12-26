@@ -1,0 +1,126 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { money } from "@/lib/format";
+import { photoLabel, splitUnit } from "@/lib/home-shelves";
+import { closedByHours } from "@/lib/hours";
+import type { PhotoTile as Item } from "@/lib/queries/public";
+import { productEmoji } from "@/lib/visuals";
+import { cn } from "@/lib/utils";
+import { ItemArt } from "../item-art";
+import { storeHref } from "../item-href";
+
+/*
+ * Produto por foto no Início: foto grande, nome, preço e o "+" preto. Tocar no cartão abre o produto
+ * na loja; o "+" já começa a pôr na sacola (com a loja fechada, ou sem preço fechado, só abre).
+ */
+
+/** as fotos do lojista costumam ter sobra em volta: um leve zoom aproxima o produto */
+const ZOOM = "[&>img]:scale-[1.12]";
+
+const nameOf = (p: Item) => splitUnit(photoLabel(p));
+
+function PriceLine({ item, unit, className }: { item: Item; unit: string | null; className?: string }) {
+  const promo = item.promoPrice;
+  if (item.priceType === "QUOTE") return <span className={cn("block font-bold text-ink", className)}>Sob orçamento</span>;
+  return (
+    <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-[1.25] tracking-[-0.02em]", className)}>
+      {item.priceType === "FROM" && <small className="text-[12.5px] font-normal tracking-normal text-fg-2">a partir de</small>}
+      <b className={cn("font-bold", promo != null ? "text-mint" : "text-ink")}>{money(promo ?? item.price)}</b>
+      {promo != null && <s className="text-[12.5px] font-normal text-fg-3">{money(item.price)}</s>}
+      {unit && <small className="text-[12.5px] font-normal tracking-normal text-fg-2">{unit}</small>}
+    </span>
+  );
+}
+
+function PlusLink({ item, className }: { item: Item; className?: string }) {
+  const adds = !closedByHours(item.store) && !item.off && item.priceType !== "QUOTE";
+  return (
+    <Link
+      href={storeHref(item.store.slug, "HOME", `${adds ? "add" : "p"}-${item.id}`)}
+      aria-label={`${adds ? "Adicionar" : "Ver"} ${item.name}`}
+      className={cn("hit press grid size-[34px] shrink-0 place-items-center rounded-full bg-ink text-on-ink", className)}
+    >
+      <Plus className="size-[17px]" strokeWidth={2.2} aria-hidden />
+    </Link>
+  );
+}
+
+/** "Pastelaria Mms · fechada": o nome encurta, o aviso fica inteiro */
+function StoreLine({ item }: { item: Item }) {
+  return (
+    <span className="mt-px flex min-w-0 text-[12.5px] leading-[1.35] text-fg-2">
+      <span className="truncate">{item.store.name}</span>
+      {closedByHours(item.store) ? <span className="shrink-0">&nbsp;· fechada</span> : item.off && <span className="shrink-0">&nbsp;· fora do horário</span>}
+    </span>
+  );
+}
+
+/** Cartão em pé. `art` traz a altura da foto; sem `store`, a linha da loja sai (já está no cartão ao lado) */
+export function PhotoTile({
+  item,
+  art,
+  showStore = true,
+  sizes = "(min-width: 768px) 320px, 50vw",
+  priority,
+  className,
+}: {
+  item: Item;
+  art: string;
+  showStore?: boolean;
+  sizes?: string;
+  priority?: boolean;
+  className?: string;
+}) {
+  const { title, unit } = nameOf(item);
+  return (
+    <article className={cn("group relative flex min-w-0 flex-col", className)}>
+      <Link href={storeHref(item.store.slug, "HOME", `p-${item.id}`)} className="press flex min-h-0 flex-1 flex-col rounded-[22px]">
+        <ItemArt name="" imageUrl={item.imageUrl} emoji={productEmoji(item, item.store.category)} className={cn("w-full", ZOOM, art)} rounded="rounded-[22px]" sizes={sizes} priority={priority} />
+        <span className="mt-2 truncate text-[13.5px] font-medium leading-[1.3] text-ink sm:text-[14.5px]">{title}</span>
+        <PriceLine item={item} unit={unit} className="text-[15px] sm:text-[16px]" />
+        {showStore && <StoreLine item={item} />}
+      </Link>
+      {/* fora do link do cartão (link dentro de link não vale), por cima do canto da foto */}
+      <span className={cn("pointer-events-none absolute inset-x-0 top-0 block w-full", art)}>
+        <PlusLink item={item} className="pointer-events-auto absolute bottom-2 right-2 ring-[2.5px] ring-white/55" />
+      </span>
+    </article>
+  );
+}
+
+/** Mosaico: uma foto alta e as outras ao lado (no computador, até quatro ao lado) */
+export function PhotoMosaic({ items }: { items: Item[] }) {
+  const [big, ...rest] = items;
+  return (
+    <div className="grid grid-cols-2 gap-x-3.5 gap-y-3.5 md:grid-cols-4 md:gap-x-4 md:gap-y-5">
+      <PhotoTile item={big} art="h-[clamp(210px,67vw,300px)] md:h-[372px]" sizes="(min-width: 1200px) 640px, 56vw" className="row-span-2 md:col-span-2" />
+      {rest.map((p, i) => (
+        <PhotoTile key={p.id} item={p} art="h-[clamp(88px,27.5vw,130px)] md:h-[148px]" showStore={p.store.id !== big.store.id} className={cn(i >= 2 && "max-md:hidden")} />
+      ))}
+    </div>
+  );
+}
+
+/** Lista num cartão branco: foto pequena, nome, loja e preço */
+export function PhotoList({ items }: { items: Item[] }) {
+  return (
+    <ul className="grid rounded-[24px] bg-card px-3.5 py-1 shadow-float sm:grid-cols-2 sm:gap-x-8 sm:px-5 sm:py-2 lg:grid-cols-3">
+      {items.map((p, i) => {
+        const { title, unit } = nameOf(p);
+        return (
+          <li key={p.id} className={cn("relative flex items-center gap-3 border-line py-[11px]", i > 0 && "border-t sm:border-t-0", i >= 3 && "max-sm:hidden")}>
+            <Link href={storeHref(p.store.slug, "HOME", `p-${p.id}`)} className="press flex min-w-0 flex-1 items-center gap-3">
+              <ItemArt name="" imageUrl={p.imageUrl} emoji={productEmoji(p, p.store.category)} className={cn("size-[68px]", ZOOM)} rounded="rounded-[17px]" sizes="77px" />
+              <span className="grid min-w-0 flex-1">
+                <span className="truncate text-[14.5px] font-medium leading-[1.3] tracking-[-0.02em] text-ink">{title}</span>
+                <StoreLine item={p} />
+                <PriceLine item={p} unit={unit} className="mt-0.5 text-[14.5px]" />
+              </span>
+            </Link>
+            <PlusLink item={p} className="relative" />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

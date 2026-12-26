@@ -8,7 +8,7 @@ import { betaPill } from "./logo";
  * "Beta" que explica o que é: toque abre um balão curto. Usado no topo do celular,
  * onde o logo não aparece.
  */
-export function BetaBadge({ className }: { className?: string }) {
+export function BetaBadge({ className, align = "left" }: { className?: string; /** lado em que o balão encosta no selo */ align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -42,7 +42,10 @@ export function BetaBadge({ className }: { className?: string }) {
         <div
           id={id}
           role="note"
-          className="hood-pop absolute left-0 top-full z-50 mt-2 w-[250px] rounded-[18px] bg-card p-4 text-left text-[13px] leading-snug text-fg-2 shadow-float"
+          className={cn(
+            "hood-pop absolute top-full z-50 mt-2 w-[250px] rounded-[18px] bg-card p-4 text-left text-[13px] leading-snug text-fg-2 shadow-float",
+            align === "right" ? "-right-12" : "left-0",
+          )}
         >
           <b className="block text-[14px] font-semibold text-ink">O Vitraa está em versão beta</b>
           <span className="mt-1 block">

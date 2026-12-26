@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
+import { ScrollToHash } from "@/components/site/scroll-to-hash";
 import { BarChart3, FileText, Lock, LogOut, Shield, ShieldCheck, Smartphone, Star, Store, UserRound, UsersRound } from "lucide-react";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { showsStoreLink } from "@/lib/account-links";
@@ -248,7 +249,12 @@ function YouTab({ user, counts, cards, addresses, teams, gifts }: { user: Curren
         </Card>
       )}
 
-      {cards.length > 0 && <LoyaltyCardsCard cards={cards} userId={user.id} wallet={walletOpenTo(user.role)} />}
+      {cards.length > 0 && (
+        <div>
+          <ScrollToHash id="selos" />
+          <LoyaltyCardsCard cards={cards} userId={user.id} wallet={walletOpenTo(user.role)} />
+        </div>
+      )}
 
       {/* atalhos com ícones 3D */}
       <nav aria-label="Atalhos" className="stagger grid grid-cols-4 gap-2 sm:gap-3">
@@ -280,6 +286,7 @@ function LoyaltyCardsCard({ cards, userId, wallet }: { cards: LoyaltyCards; user
   const ready = cards.filter((c) => c.rewards > 0).length;
   return (
     <Card
+      id="selos"
       className="rise"
       title="Cartões fidelidade"
       caption={

@@ -6,6 +6,7 @@ import type { HeroSlide } from "@/lib/queries/public";
 import { categoryEmoji } from "@/lib/visuals";
 import { cn } from "@/lib/utils";
 import { Emoji } from "@/components/brand/emoji";
+import type { HeroPhoto } from "./home/photo-hero";
 
 /* ==========================================================================
    Banners promocionais estilo iFood: fundo vivo, tipografia branca enorme
@@ -25,6 +26,8 @@ export type PromoBannerData = {
   imageUrl?: string | null;
   cta?: string;
   store?: { name: string; logoUrl: string | null; brandColor: string };
+  /** foto grande de um produto (topo do Início), no lugar da arte do banner */
+  photo?: HeroPhoto;
   /** anúncio pago: registra impressão/clique */
   ad?: { storeId: string; promotionId: string; source: EventSource };
 };
@@ -106,12 +109,27 @@ export function splitPromoTitle(title: string): { lead: string; kicker: string |
 /* ---------------------------------- arte ---------------------------------- */
 
 /** Conteúdo visual do banner (sem link; o pai decide o elemento clicável) */
-export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerData; sponsored?: boolean }) {
+export function PromoBannerArt({
+  banner: b,
+  sponsored,
+  tall,
+}: {
+  banner: PromoBannerData;
+  sponsored?: boolean;
+  /** cartão alto do Início: a foto vira um quadro na proporção em que o lojista a recortou (DISPLAY_RATIOS.banner) */
+  tall?: boolean;
+}) {
   const { lead, kicker, big } = splitPromoTitle(b.title);
   const bg = promoBg(b.bg);
   return (
     <span className="relative isolate flex size-full overflow-hidden text-white" style={{ background: bg }}>
-      {b.imageUrl ? (
+      {b.imageUrl && tall ? (
+        <img
+          src={b.imageUrl}
+          alt=""
+          className="fade-in absolute right-3 top-1/2 -z-10 aspect-[183/172] w-[47%] -translate-y-1/2 rounded-[20px] object-cover sm:right-5 sm:rounded-[24px]"
+        />
+      ) : b.imageUrl ? (
         <>
           {/* foto à direita, fundindo com a cor do banner */}
           <img
@@ -161,7 +179,7 @@ export function PromoBannerArt({ banner: b, sponsored }: { banner: PromoBannerDa
         <span className="absolute bottom-[19px] right-[50px] rounded-[4px] bg-black/45 px-1.5 py-px text-[11px] font-medium text-white sm:text-[10px] sm:bottom-[23px] sm:right-[54px]">Patrocinado</span>
       )}
 
-      <span className="flex min-w-0 max-w-[62%] flex-col justify-center px-3.5 py-2 sm:max-w-[58%] sm:px-6 sm:py-3.5">
+      <span className={cn("flex min-w-0 flex-col justify-center px-3.5 py-2 sm:px-6 sm:py-3.5", b.imageUrl && tall ? "max-w-[50%] pr-2 sm:pr-3" : "max-w-[62%] sm:max-w-[58%]")}>
         {b.subtitle && (
           <span className="mb-0.5 line-clamp-2 shrink-0 text-[11px] font-semibold uppercase leading-snug tracking-[.04em] text-white/85 sm:mb-1 sm:text-[12px]">
             {b.subtitle}

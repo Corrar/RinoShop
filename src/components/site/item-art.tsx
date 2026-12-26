@@ -17,6 +17,8 @@ export function ItemArt({
   rounded = "rounded-[8px]",
   scale = 0.56,
   dim,
+  sizes = "(min-width: 768px) 320px, 50vw",
+  priority,
   children,
 }: {
   name: string;
@@ -28,6 +30,10 @@ export function ItemArt({
   scale?: number;
   /** apagada (indisponível / loja fechada) */
   dim?: boolean;
+  /** largura da foto na tela, para baixar o arquivo do tamanho certo */
+  sizes?: string;
+  /** foto do alto da página: carrega na frente */
+  priority?: boolean;
   children?: ReactNode;
 }) {
   // ilustração: quando não há foto, e também quando a foto não carrega
@@ -52,7 +58,7 @@ export function ItemArt({
       )}
     >
       {imageUrl ? (
-        <UploadedImage src={imageUrl} alt={name} sizes="(min-width: 768px) 320px, 50vw" className="object-cover" fallback={art} />
+        <UploadedImage src={imageUrl} alt={name} sizes={sizes} priority={priority} className="object-cover" fallback={art} />
       ) : (
         art
       )}
